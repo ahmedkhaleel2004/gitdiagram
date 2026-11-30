@@ -970,7 +970,7 @@ export async function POST(request: Request) {
             stopCancellationPolling();
             request.signal.removeEventListener("abort", handleRequestAbort);
             deadlineSignal.removeEventListener("abort", handleDeadline);
-            // Queued even when finalizing throws, so /admin never shows the
+            // Queued even when finalizing throws, so the dashboard never shows the
             // job running forever. Sent after the response closes, while the
             // function stays up for its post-response work.
             const finishedAudit = audit;

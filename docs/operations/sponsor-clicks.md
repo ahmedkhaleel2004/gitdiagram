@@ -113,7 +113,7 @@ No campaign has it yet. The line reads `Sponsored by [Name](link): message
 creative's own name, message and button text. Its link is
 `/out/{campaign}?placement=markdown`, so clicks are counted and tagged
 `utm_content=markdown` like any other placement; fetches by automated agents are
-not counted as clicks. There are no impressions for it: `/admin` counts known
+not counted as clicks. There are no impressions for it: the dashboard counts known
 agents' fetches of Markdown pages as a whole. The line appears and disappears on
 the campaign's dates whatever is cached (the request is routed to a copy named
 after the campaign), and two campaigns with the placement take hourly turns per
@@ -141,7 +141,7 @@ campaign accepts at most `SPONSOR_IMPRESSIONS_PER_CAMPAIGN_HOUR` (default
 100,000) impressions an hour; events past it are dropped and logged once as
 `sponsor.campaign_ceiling.exceeded`. If Redis is down, impressions are recorded
 without these checks. `?test=1` permits controlled, excluded verification events
-before launch, but only from a browser signed in to `/admin`; for anyone else
+before launch, but only from a browser in operator mode (opened from the dashboard); for anyone else
 the flag is ignored. No page/repository path or visitor IP is sent with the
 event. Website CTR divides website clicks by loaded website ads; it never
 includes README clicks. As with clicks, blocked requests and unavailable
@@ -212,7 +212,7 @@ website clicks.
 ## Verification and future campaigns
 
 Add `&test=1` to a placement URL for controlled production checks, from a
-browser signed in to `/admin` (anyone else's flag is ignored). These clicks are
+browser in operator mode (anyone else's flag is ignored). These clicks are
 captured with `is_test: true`, skip the Redis dedupe, reach the sponsor even
 outside the campaign dates, and are excluded from all dashboard tiles. Use HEAD
 for routine URL checks without recording an event. Tests under

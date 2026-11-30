@@ -1,0 +1,144 @@
+import { describe, expect, it } from "bun:test";
+
+import type {
+  AdminState,
+  LiveVisitor,
+} from "../../../src/features/admin/types";
+import { EMPTY_SITE } from "../../../src/features/admin/live-link";
+import { utcMidnight } from "./money";
+import { searchView } from "./search";
+import { liveView, stateView } from "./view";
+
+const NOW = Date.parse("2026-11-30T12:00:00Z");
+
+function visitor(id: string, extra: Partial<LiveVisitor> = {}): LiveVisitor {
+  return {
+    id,
+    b: id,
+    p: "/",
+    v: 1,
+    h: 0,
+    z: "",
+    iz: "",
+    d: "d",
+    c: "US",
+    r: "CA",
+    ct: "San Francisco",
+    la: null,
+    lo: null,
+    ref: "",
+    t: NOW - 60_000,
+    ...extra,
+  };
+}
+
+describe("the live view", () => {
+  it("counts people once per browser, and who is looking", () => {
+    const site = {
+      ...EMPTY_SITE,
+      visitors: {
+        a: visitor("a"),
+        // A second tab of the same browser, in the background.
+        a2: visitor("a2", { b: "a", v: 0, h: NOW - 10_000 }),
+        b: visitor("b", { v: 0, h: NOW - 30_000, d: "m", c: "IN", r: "" }),
+        // Out of view for longer than two minutes: not here any more.
+        c: visitor("c", { v: 0, h: NOW - 5 * 60_000 }),
+      },
+    };
+    const view = liveView(site, "cities", NOW);
+    expect(view.people).toBe(2);
+    expect(view.looking).toBe(1);
+    expect(view.phones).toBe(1);
+    expect(view.priority).toBe(1);
+    expect(view.tabs).toBe(4);
+    expect(view.countries.map((c) => c.code).sort()).toEqual(["IN", "US"]);
+  });
+
+  it("describes the feed in plain words, without numeric regions", () => {
+    const site = {
+      ...EMPTY_SITE,
+      events: [
+        {
+          id: 1,
+          at: NOW,
+          kind: "diagram.started",
+          repo: "acme/app",
+          city: "Tanza",
+          region: "40",
+          country: "PH",
+        },
+      ],
+    };
+    const [line] = liveView(site, "cities", NOW).feed;
+    expect(line?.title).toBe("Diagram started");
+    expect(line?.detail).toContain("Tanza, PH");
+    expect(line?.repo).toBe("acme/app");
+  });
+});
+
+describe("the state view", () => {
+  it("keeps the presence token out and works out the credit left", () => {
+    const state = {
+      now: NOW,
+      controls: {} as AdminState["controls"],
+      controlsUnreadable: false,
+      video: null,
+      voicePausedUntil: null,
+      voiceCreditUsd: 12,
+      claudeCredit: { setUsd: 200, setAt: NOW - 1000, spentUsd: 5 },
+      diagramQuota: null,
+      mcp: null,
+      presence: { url: "wss://example", token: "secret" },
+      deployment: { commit: "abc" },
+    } satisfies AdminState;
+    const view = stateView(state);
+    expect(JSON.stringify(view)).not.toContain("secret");
+    expect(view.claude).toMatchObject({ leftUsd: 195 });
+    expect(view.presence).toBe(true);
+  });
+});
+
+describe("the search view", () => {
+  it("groups gaps that share one fix, biggest first", () => {
+    const gap = (text: string, fix: string) => ({
+      promptId: text,
+      group: "situation" as const,
+      text,
+      missedBy: [],
+      namedBy: [],
+      page: "/visualize-codebase",
+      diagnosis: "inaccessible page" as const,
+      fix,
+      citedInstead: [],
+      competitors: [],
+    });
+    const view = searchView(null, {
+      history: [],
+      latest: {
+        week: "2026-11-23",
+        startedAt: "",
+        finishedAt: "x",
+        costUsd: 1,
+        prompts: 3,
+        models: {},
+        engines: {} as never,
+        covered: 0,
+        gaps: [gap("a", "fix one"), gap("b", "fix two"), gap("c", "fix two")],
+        topCited: [],
+        topHosts: [],
+        competitors: [],
+      },
+    });
+    expect(
+      view.weekly?.groups.map((g) => g.questions.map((q) => q.text)),
+    ).toEqual([["b", "c"], ["a"]]);
+  });
+});
+
+describe("money", () => {
+  it("counts today from midnight UTC, like the site's budget", () => {
+    expect(utcMidnight(Date.parse("2026-11-30T23:59:00Z"))).toBe(
+      Date.parse("2026-11-30T00:00:00Z"),
+    );
+  });
+});

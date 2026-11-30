@@ -198,11 +198,76 @@ export async function readClaudeCredit(): Promise<ClaudeCredit | null> {
   const anchor = await readAnchor();
   const setAt = anchor?.at ?? null;
   if (!cache || now - cache.at > CACHE_MS || cache.setAt !== setAt) {
-    const credit = outliveRequest(computeCredit(anchor, now));
+    const credit = outliveRequest(sharedCredit(anchor, now));
     credit.catch(() => undefined); // Each caller still sees the failure.
     cache = { at: now, setAt, credit };
   }
   return cache.credit;
+}
+
+// The last read, shared by every instance through Redis: each instance only
+// caches for itself, and a dashboard polling every few seconds reaches many
+// of them, which together went over Anthropic's rate limit for these reports.
+const SHARED_KEY = "admin:v1:claude-credit-read";
+const SHARED_LOCK = "admin:v1:claude-credit-read:lock";
+
+interface SharedRead {
+  at: number;
+  setAt: number | null;
+  /** Null: the read failed (kept for the minute, like a success). */
+  spentUsd: number | null;
+}
+
+async function readShared(): Promise<SharedRead | null> {
+  try {
+    const raw = await upstashCommand<string | null>(["GET", SHARED_KEY]);
+    return raw ? (JSON.parse(raw) as SharedRead) : null;
+  } catch {
+    return null;
+  }
+}
+
+function fromShared(read: SharedRead, anchor: { usd: number; at: number }) {
+  if (read.spentUsd === null)
+    throw new Error("The Claude spend report failed in the last minute.");
+  return { setUsd: anchor.usd, setAt: anchor.at, spentUsd: read.spentUsd };
+}
+
+async function sharedCredit(
+  anchor: { usd: number; at: number } | null,
+  now: number,
+): Promise<ClaudeCredit> {
+  if (!anchor) return computeCredit(anchor, now);
+  const setAt = anchor.at;
+  const shared = await readShared();
+  const usable = shared?.setAt === setAt ? shared : null;
+  if (usable && now - usable.at <= CACHE_MS) return fromShared(usable, anchor);
+  // Another instance is reading it right now: its last answer will do.
+  const locked = await upstashCommand<string | null>([
+    "SET",
+    SHARED_LOCK,
+    "1",
+    "NX",
+    "EX",
+    30,
+  ]).catch(() => "OK");
+  if (locked !== "OK" && usable) return fromShared(usable, anchor);
+  const store = (spentUsd: number | null) =>
+    upstashCommand([
+      "SET",
+      SHARED_KEY,
+      JSON.stringify({ at: now, setAt, spentUsd } satisfies SharedRead),
+      "EX",
+      3600,
+    ]).catch(() => undefined);
+  try {
+    const credit = await computeCredit(anchor, now);
+    await store(credit.spentUsd);
+    return credit;
+  } catch (error) {
+    await store(null);
+    throw error;
+  }
 }
 
 /**

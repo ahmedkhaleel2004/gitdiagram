@@ -47,7 +47,7 @@ interface RunRecord {
   startedAt: number;
   /** Budget counters to give back if the run dies (see REFUND in limits.ts). */
   refund: string[];
-  /** The /admin feed's running-job id, so a lost run leaves that list. */
+  /** The dashboard feed's running-job id, so a lost run leaves that list. */
   jobId?: string;
 }
 
@@ -185,7 +185,7 @@ export function openRun(run: {
 
 /**
  * Settle runs that died without a word: give back the budget places they
- * held, count them as lost and say so (an error log line and the /admin
+ * held, count them as lost and say so (an error log line and the dashboard
  * feed). Safe to call from anywhere, any number of times at once: each
  * orphan is taken by exactly one caller. Returns how many were settled.
  */

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-// Every /admin API route but sign-in: signed-out callers get 401, and a
+// Every dashboard API route but sign-in: signed-out callers get 401, and a
 // signed-in browser's cookie cannot be ridden from another site (403).
 
 const mocks = vi.hoisted(() => ({

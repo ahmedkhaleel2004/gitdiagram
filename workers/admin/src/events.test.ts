@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import { describeEvent, eventTopic, movesCounters } from "./events";
-import { since, tally } from "./format";
+import { since, tally } from "../../../src/features/admin/format";
 
 const event = (kind: string, details: Record<string, unknown> = {}) => ({
   id: 1,
@@ -80,7 +80,7 @@ describe("the live feed's words", () => {
         }),
       ),
     ).toMatchObject({
-      tone: "text-red-700 dark:text-red-400",
+      tone: "bad",
       detail: "Searched diagrams · rate limited",
     });
   });

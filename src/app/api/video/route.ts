@@ -14,7 +14,6 @@ import {
   isVideoExplainerEnabled,
 } from "~/server/explainer/config";
 import { readAdmissionControls } from "~/server/admin/controls";
-import { viewAsCountry } from "~/server/admin/view-as";
 import { videoResponseTag } from "~/server/explainer/cache";
 import {
   anyDeviceHere,
@@ -77,11 +76,11 @@ async function videoAvailability(
       ? { canGenerate: false, paused: preview }
       : { canGenerate: true, paused: null };
   }
-  // The operator, signed in to /admin, may always make videos.
+  // The operator, signed in to the dashboard, may always make videos.
   if (await isVideoAdmin(request))
     return { canGenerate: true, paused: null, anyDevice: true };
   // Someone wanted a video and was held back: demand the operator sees, with
-  // the reason, on the /admin feed.
+  // the reason, on the dashboard feed.
   const heldBack = (reason: string) =>
     reportHeldBack(request, { username, repo, reason, step: "page" });
   try {
@@ -199,8 +198,6 @@ export async function GET(request: Request): Promise<Response> {
         ...availability,
         payable,
         priceCents: payable ? videoPriceCents() : null,
-        // The operator previewing the page as a visitor from this country.
-        viewingAs: viewAsCountry(request),
       },
       { headers: { ...NO_STORE_RESPONSE_HEADERS, "X-Robots-Tag": "noindex" } },
     ),

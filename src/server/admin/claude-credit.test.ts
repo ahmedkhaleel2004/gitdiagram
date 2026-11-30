@@ -144,6 +144,27 @@ describe("reading the Claude credit", () => {
     });
   });
 
+  it("uses another instance's read from the last minute, asking nobody", async () => {
+    const at = Number(anchor![3]);
+    upstashCommand.mockImplementation(async (command: unknown[]) => {
+      if (command[0] === "HGETALL") return anchor;
+      if (command[0] === "GET")
+        return JSON.stringify({
+          at: Date.now() - 10_000,
+          setAt: at,
+          spentUsd: 4,
+        });
+      throw new Error(`Unexpected ${String(command[0])}`);
+    });
+    const { readClaudeCredit } = await load();
+    await expect(readClaudeCredit()).resolves.toEqual({
+      setUsd: 50,
+      setAt: at,
+      spentUsd: 4,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("answers a new balance with the credit as it now stands", async () => {
     const { readClaudeCredit, setClaudeCredit } = await load();
     const credit = await setClaudeCredit(25);

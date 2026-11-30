@@ -50,7 +50,7 @@ const INPUT_ERRORS = new Map([
 
 /**
  * Whether GitHub reports the repository as public, for naming it on the
- * /admin feed. False when unsure (a slow or failed read), so a private name
+ * the dashboard feed. False when unsure (a slow or failed read), so a private name
  * is never sent. Best effort: a short timeout, never throws.
  */
 export async function isPublicRepository(

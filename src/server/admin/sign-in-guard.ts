@@ -7,7 +7,7 @@ import { getClientIp } from "~/server/http/client-ip";
 import { errorText, logEvent } from "~/server/log";
 import { upstashEval } from "~/server/storage/upstash";
 
-// Wrong operator tokens, per network, whether typed into /admin or sent as a
+// Wrong operator tokens, per network, whether sent to the sign-in route or as a
 // Bearer to the video API: after a handful, that network waits before it may
 // try again, and the dashboard's feed shows one "Failed sign-in" per network
 // every ten minutes rather than one per guess. The token is far too long to
@@ -109,7 +109,7 @@ const bearerChecks = new WeakMap<Request, Promise<boolean>>();
 /**
  * Whether the request's Bearer is the operator token (VIDEO_ADMIN_TOKEN), the
  * way scripts call the video API. Wrong tokens count against the network's
- * failed sign-ins and show on the dashboard, just like /admin's form.
+ * failed sign-ins and show on the dashboard, just like a wrong token sent to the sign-in route.
  */
 export function verifyOperatorBearer(
   request: Request,

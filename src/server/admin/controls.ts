@@ -10,7 +10,7 @@ import { errorText, logEvent } from "~/server/log";
 import { outliveRequest } from "~/server/shared-read";
 import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 
-// Switches the operator flips from /admin while the site is running. They live
+// Switches the operator flips from the dashboard while the site is running. They live
 // in Redis so every server instance sees a change within a second, with no
 // redeploy. Anything unset falls back to the deployment's environment:
 // - videoAudience: who may make new videos: the priority places on any

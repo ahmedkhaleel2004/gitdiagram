@@ -1,4 +1,4 @@
-// Shapes shared by the operator dashboard (/admin) and its API routes.
+// Shapes shared by the operator dashboard (workers/admin) and its API routes.
 
 export type VideoAudience = "priority" | "desktop" | "everyone";
 
@@ -33,6 +33,13 @@ interface DailyBudget {
 
 interface VideoBudget extends DailyBudget {
   priorityPersonLimit: number;
+  /** The deployment's limits, in force wherever no live override is set. */
+  defaults?: {
+    daily: number;
+    person: number;
+    priorityPerson: number;
+    network: number;
+  };
 }
 
 /** Claude API credit: the balance last entered from the Console, and spend since. */

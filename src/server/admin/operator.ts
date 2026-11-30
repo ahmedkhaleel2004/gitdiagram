@@ -1,15 +1,22 @@
 import "server-only";
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 
 import { readCookie } from "~/server/http/cookies";
 import { errorText, logEvent } from "~/server/log";
 import { sharedRead } from "~/server/shared-read";
 import { upstashCommand } from "~/server/storage/upstash";
 
-// The operator (the site's owner) signs in to /admin with the operator token,
-// VIDEO_ADMIN_TOKEN. The browser then holds a signed session cookie, never the
-// token itself.
+// The operator (the site's owner) runs the dashboard on their own server
+// (workers/admin), which signs in here with the operator token,
+// VIDEO_ADMIN_TOKEN, and holds a signed session cookie, never the token
+// itself. A browser gets operator mode on gitdiagram.com through a one-time
+// link that dashboard makes (createSessionTicket, claimSessionTicket).
 //
 // Signing out everywhere bumps a session generation number in Redis; every
 // cookie carries (and is signed over) the generation it was issued in, so
@@ -167,7 +174,59 @@ export function verifyAdminRequest(request: Request): Promise<boolean> {
   return verifyAdminSession(readCookie(request, ADMIN_SESSION_COOKIE));
 }
 
-/** Signs every browser out of /admin. Throws when Redis is unavailable. */
+/** The session cookie as a Set-Cookie value; a max age of 0 clears it. */
+export function adminSessionCookie(
+  value: string,
+  maxAgeSeconds: number,
+): string {
+  return [
+    `${ADMIN_SESSION_COOKIE}=${value}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+    `Max-Age=${maxAgeSeconds}`,
+    ...(process.env.NODE_ENV === "production" ? ["Secure"] : []),
+  ].join("; ");
+}
+
+/**
+ * Shows operator tools (Regenerate video) on public pages in this browser.
+ * Not a secret: the server checks the session on every operator action.
+ */
+export function adminToolsCookie(on: boolean): string {
+  return on
+    ? `${ADMIN_TOOLS_COOKIE}=1; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86_400}`
+    : `${ADMIN_TOOLS_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
+}
+
+export const ADMIN_TOOLS_COOKIE = "gd_admin_tools";
+
+const TICKET_SECONDS = 60;
+const ticketKey = (ticket: string) =>
+  `admin:v1:ticket:${createHash("sha256").update(ticket).digest("hex")}`;
+
+/**
+ * A one-time link secret, good for a minute, that signs a browser in when
+ * opened (claimSessionTicket). Only a signed-in operator may make one.
+ * Throws when Redis is unavailable.
+ */
+export async function createSessionTicket(): Promise<string> {
+  const ticket = randomBytes(32).toString("base64url");
+  await upstashCommand(["SET", ticketKey(ticket), "1", "EX", TICKET_SECONDS]);
+  return ticket;
+}
+
+/** Whether the ticket was real and unused; using it spends it. */
+export async function claimSessionTicket(ticket: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) return false;
+  const value = await upstashCommand<string | null>([
+    "GETDEL",
+    ticketKey(ticket),
+  ]);
+  return value === "1";
+}
+
+/** Signs every browser out of operator mode. Throws when Redis is unavailable. */
 export async function revokeAdminSessions(): Promise<number> {
   const value = Number(await upstashCommand<number>(["INCR", GENERATION_KEY]));
   generationCache = { at: Date.now(), value };

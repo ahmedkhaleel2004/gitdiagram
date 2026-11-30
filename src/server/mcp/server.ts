@@ -95,7 +95,7 @@ const MAX_SEARCH_RESULTS = 10;
 interface ToolOutcome {
   text: string;
   outcome: McpOutcome;
-  /** Named in the /admin feed only when a public artifact confirmed it. */
+  /** Named in the dashboard feed only when a public artifact confirmed it. */
   repo?: string;
   subject?: string;
   /** What the diagram view shows (get_repository_diagram only). */

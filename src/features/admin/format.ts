@@ -1,4 +1,4 @@
-// Small formatting rules the operator dashboard (/admin) shares.
+// Small formatting rules the operator dashboard (workers/admin) shares.
 
 /** A country's flag emoji from its ISO code; a globe when unknown. */
 export function flag(country: string): string {
@@ -15,11 +15,6 @@ export function since(ms: number, now: number): string {
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-/** A time of day on the operator's clock, 24-hour. */
-export function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString("en-GB", { hour12: false });
 }
 
 /** Counts by label, largest first; beyond `top`, the rest become "Other". */
@@ -41,6 +36,7 @@ export function tally<T>(
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 
+/** @public Read by the dashboard (workers/admin). */
 export function countryName(code: string): string {
   if (!/^[A-Z]{2}$/.test(code)) return "Unknown";
   try {

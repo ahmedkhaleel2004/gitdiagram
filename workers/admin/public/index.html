@@ -1,0 +1,2905 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0f0f10" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>GitDiagram</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23171715'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='6' width='8' height='8' rx='2'/%3E%3Crect x='18' y='18' width='8' height='8' rx='2'/%3E%3Cpath d='M10 14v4a4 4 0 0 0 4 4h4'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --bg: #0f0f10;
+        --card: #18181a;
+        --fg: #ededeb;
+        --mute: #a8a8a3;
+        --faint: #8b8b86;
+        --dim: #55554f;
+        --line: #262628;
+        --soft: #1f1f22;
+        --raise: #2c2c30;
+        --ring: #4a4a52;
+        --accent: #6f9bff;
+        --tint: rgba(111, 155, 255, 0.13);
+        --bar: #34477a;
+        --bar0: #232326;
+        --green: #5fd39a;
+        --blue: #8fb0ff;
+        --amber: #f0b552;
+        --amber-bg: #33260f;
+        --red: #ff8a7e;
+        --red-bg: #3a1714;
+        --violet: #c4a6ff;
+        --teal: #6ad4cf;
+        --pink: #ff9fcf;
+        --ease: cubic-bezier(0.23, 1, 0.32, 1);
+        --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+        --sans:
+          ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        background: var(--bg);
+        scrollbar-gutter: stable;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.45 var(--sans);
+        font-feature-settings: "tnum" 1;
+        -webkit-font-smoothing: antialiased;
+        padding: 10px 16px max(72px, env(safe-area-inset-bottom));
+      }
+      main {
+        max-width: 1040px;
+        margin: 0 auto;
+      }
+      a {
+        color: inherit;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        -webkit-tap-highlight-color: transparent;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .nw {
+        white-space: nowrap;
+      }
+
+      /* Top */
+      #back {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding: 0 15px 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--soft);
+        color: var(--fg);
+        font-size: 14.5px;
+        font-weight: 600;
+        text-decoration: none;
+        transition:
+          background-color 150ms ease,
+          transform 160ms var(--ease);
+      }
+      #back svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+      }
+      #back:active {
+        transform: scale(0.97);
+      }
+      @media (hover: hover) {
+        #back:hover {
+          background: var(--raise);
+        }
+      }
+      #status {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 13px;
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      #status i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--dim);
+        flex: none;
+        transition: background-color 200ms ease;
+      }
+      #status.live i {
+        background: var(--green);
+        box-shadow: 0 0 0 3px rgba(95, 211, 154, 0.14);
+      }
+      #status.stale {
+        color: var(--amber);
+      }
+      #status.stale i {
+        background: var(--amber);
+      }
+      #status.bad {
+        color: var(--red);
+      }
+      #status.bad i {
+        background: var(--red);
+      }
+      #bar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        padding: max(10px, env(safe-area-inset-top)) 16px 12px;
+        margin: 0 -16px 14px;
+        background: rgba(15, 15, 16, 0.88);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line);
+      }
+      #bar h1 {
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+      }
+      #tabs {
+        display: inline-flex;
+        gap: 2px;
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px;
+      }
+      #tabs button {
+        border: 0;
+        background: none;
+        color: var(--mute);
+        font-size: 14px;
+        font-weight: 600;
+        padding: 6px 14px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+          color 150ms ease,
+          background-color 150ms ease,
+          transform 160ms var(--ease);
+      }
+      #tabs button:active {
+        transform: scale(0.97);
+      }
+      #tabs button[aria-selected="true"] {
+        background: var(--tint);
+        color: #c9d8ff;
+        box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.45);
+      }
+
+      .alert {
+        font-size: 14px;
+        color: var(--amber);
+        background: var(--amber-bg);
+        border-radius: 12px;
+        padding: 10px 14px;
+        margin-bottom: 12px;
+      }
+      .alert.bad {
+        color: var(--red);
+        background: var(--red-bg);
+      }
+
+      /* Cards */
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 18px 20px;
+        margin-bottom: 12px;
+        min-width: 0;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+        min-height: 26px;
+      }
+      .head h2 {
+        font-size: 12px;
+        font-weight: 650;
+        color: var(--faint);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .head .meta {
+        font-size: 12.5px;
+        color: var(--faint);
+      }
+      .empty {
+        font-size: 14px;
+        color: var(--faint);
+      }
+      .z {
+        color: var(--faint) !important;
+      }
+      .up {
+        color: var(--green);
+      }
+      .down {
+        color: var(--red);
+      }
+      .warn {
+        color: var(--amber);
+      }
+      .seg {
+        display: inline-flex;
+        gap: 2px;
+        background: var(--soft);
+        border-radius: 999px;
+        padding: 3px;
+      }
+      .seg button {
+        border: 0;
+        background: none;
+        color: var(--mute);
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 4px 11px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+          color 150ms ease,
+          background-color 150ms ease;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--tint);
+        color: #c9d8ff;
+        box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.45);
+      }
+      .more {
+        display: block;
+        margin: 14px auto 0;
+        border: 0;
+        background: var(--soft);
+        color: var(--mute);
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 16px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+
+      /* Live: visitors */
+      #hero .top {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 8px 16px;
+        flex-wrap: wrap;
+      }
+      #people b {
+        display: block;
+        font-size: 56px;
+        font-weight: 650;
+        letter-spacing: -0.03em;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+      #people span {
+        display: block;
+        font-size: 14px;
+        color: var(--mute);
+        margin-top: 6px;
+      }
+      #peak {
+        font-size: 13px;
+        color: var(--faint);
+      }
+      #peak b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      #facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        font-size: 14px;
+        color: var(--mute);
+        margin-top: 14px;
+      }
+      #facts b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      #chart {
+        position: relative;
+        height: 64px;
+        margin-top: 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      #chart svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      #chart .area {
+        fill: url(#fade);
+      }
+      #chart .ln {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 1.5;
+        vector-effect: non-scaling-stroke;
+      }
+      #chart .grid {
+        stroke: var(--ring);
+        stroke-width: 1;
+        stroke-dasharray: 3 4;
+        vector-effect: non-scaling-stroke;
+      }
+      #chart .ymax {
+        position: absolute;
+        right: 0;
+        transform: translateY(-50%);
+        font-size: 11px;
+        color: var(--faint);
+        background: var(--card);
+        padding-left: 6px;
+      }
+      #axis {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--faint);
+        margin-top: 6px;
+      }
+
+      /* Tiles */
+      .tiles {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .tile {
+        display: flex;
+        flex-direction: column;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px 18px;
+        min-width: 0;
+      }
+      .tile b {
+        display: block;
+        font-size: 28px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile b small,
+      .big3 b small {
+        font-size: 16px;
+        font-weight: 500;
+        color: var(--faint);
+        letter-spacing: 0;
+      }
+      .tile > span {
+        display: block;
+        font-size: 13px;
+        color: var(--mute);
+        margin-top: 3px;
+      }
+      .tile p {
+        font-size: 12.5px;
+        color: var(--faint);
+        margin-top: auto;
+        padding-top: 8px;
+        line-height: 1.4;
+      }
+      .meter {
+        height: 4px;
+        border-radius: 4px;
+        background: var(--bar0);
+        margin-top: 10px;
+        overflow: hidden;
+      }
+      .meter i {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+        background: var(--accent);
+        transform-origin: left;
+        transition: transform 300ms var(--ease);
+      }
+      .meter.full i {
+        background: var(--amber);
+      }
+
+      .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
+      }
+      .col {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .col > * {
+        margin: 0;
+      }
+      .tiles.side {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin: 0;
+      }
+      @media (min-width: 861px) {
+        .col:last-child {
+          position: sticky;
+          top: 76px;
+        }
+      }
+      .tiles.side .tile {
+        padding: 14px 16px;
+      }
+      .tiles.side .tile b {
+        font-size: 24px;
+      }
+
+      /* Bar lists */
+      .bars {
+        list-style: none;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+      }
+      .bars li {
+        position: relative;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 14px;
+        padding-bottom: 7px;
+        min-width: 0;
+      }
+      .bars li::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 3px;
+        border-radius: 3px;
+        background: var(--accent);
+        opacity: 0.55;
+        transform: scaleX(var(--w));
+        transform-origin: left;
+        transition: transform 300ms var(--ease);
+      }
+      .bars li::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 3px;
+        border-radius: 3px;
+        background: var(--bar0);
+      }
+      .bars .other {
+        padding-bottom: 0;
+      }
+      .bars .other::before,
+      .bars .other::after {
+        display: none;
+      }
+      .bars.flat li {
+        padding-bottom: 0;
+      }
+      .bars.flat li::before,
+      .bars.flat li::after {
+        display: none;
+      }
+      .bars.flat {
+        gap: 7px;
+      }
+      .bars .k {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bars .k.mono {
+        font: 13px/1.45 var(--mono);
+      }
+      .bars .n {
+        flex: none;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .bars .other .k {
+        color: var(--faint);
+      }
+
+      /* Running */
+      #jobs {
+        list-style: none;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      #jobs li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 14px;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line);
+        min-width: 0;
+      }
+      #jobs li:first-child {
+        padding-top: 0;
+      }
+      #jobs li:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+      #jobs .k {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      #jobs .k em {
+        font-style: normal;
+        color: var(--mute);
+        margin-right: 6px;
+      }
+      #jobs li.slow .t,
+      #jobs li.slow .spin {
+        color: var(--amber);
+        background: none;
+      }
+      #jobs li.slow .spin {
+        background: var(--amber);
+      }
+      #jobs .t {
+        color: var(--mute);
+        font-variant-numeric: tabular-nums;
+        min-width: 6ch;
+        text-align: right;
+      }
+      .spin {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--violet);
+        margin-right: 9px;
+        vertical-align: 1px;
+        animation: breathe 1.4s ease-in-out infinite;
+      }
+      @keyframes breathe {
+        50% {
+          opacity: 0.3;
+        }
+      }
+
+      /* Feed */
+      #feed {
+        list-style: none;
+      }
+      #feed li {
+        display: grid;
+        grid-template-columns: 64px 7px minmax(0, 1fr);
+        align-items: baseline;
+        gap: 10px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+      #feed li:first-child {
+        padding-top: 0;
+      }
+      #feed li:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+      #feed li.new {
+        animation: arrive 500ms var(--ease) both;
+      }
+      @keyframes arrive {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+      }
+      #feed time {
+        color: var(--faint);
+        font-size: 12.5px;
+        font-variant-numeric: tabular-nums;
+      }
+      :where(#feed) .d {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--dim);
+        transform: translateY(-1px);
+      }
+      #feed .x {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        color: var(--mute);
+      }
+      #feed .x b {
+        font-weight: 600;
+        color: var(--fg);
+      }
+      #feed .x a {
+        color: var(--fg);
+        text-decoration: none;
+      }
+      @media (hover: hover) {
+        #feed .x a:hover {
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
+      }
+      #feed .x .times {
+        display: inline-block;
+        font-size: 11.5px;
+        font-weight: 650;
+        color: var(--fg);
+        background: var(--raise);
+        border-radius: 999px;
+        padding: 0 7px;
+        margin-left: 6px;
+      }
+      .t-good .d {
+        background: var(--green);
+      }
+      .t-video .d {
+        background: var(--violet);
+      }
+      .t-diagram .d {
+        background: var(--blue);
+      }
+      .t-agent .d {
+        background: var(--teal);
+      }
+      .t-note .d {
+        background: var(--pink);
+      }
+      .t-money .d {
+        background: var(--green);
+      }
+      .t-bad .d {
+        background: var(--red);
+      }
+      .t-bad b {
+        color: var(--red) !important;
+      }
+      .t-warn .d {
+        background: var(--amber);
+      }
+      .t-warn b {
+        color: var(--amber) !important;
+      }
+      .t-blocked .d {
+        background: var(--amber);
+      }
+      .t-dull b {
+        color: var(--mute) !important;
+      }
+      .t-dull .d {
+        background: var(--dim) !important;
+      }
+
+      /* Money */
+      .big3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .big3 > div {
+        min-width: 0;
+      }
+      .big3 b {
+        display: block;
+        font-size: 34px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        line-height: 1.05;
+        font-variant-numeric: tabular-nums;
+      }
+      .big3 > div > span {
+        display: block;
+        font-size: 13px;
+        color: var(--mute);
+        margin-top: 4px;
+      }
+      .big3 p {
+        font-size: 12.5px;
+        color: var(--faint);
+        margin-top: 6px;
+      }
+      .big3.pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .big3 p.second {
+        font-size: 13px;
+        color: var(--mute);
+      }
+      .big3 p.second b {
+        display: inline;
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+        margin-right: 4px;
+      }
+      .line {
+        font-size: 14px;
+        color: var(--mute);
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+      .line b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .two > * {
+        margin: 0;
+        min-width: 0;
+      }
+      #balances .tile p {
+        margin: 6px 0 14px;
+        padding-top: 0;
+      }
+      #balances .tile > :last-child:is(.btn, form) {
+        margin-top: auto;
+      }
+      .link {
+        display: inline-block;
+        margin-top: 12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--blue);
+        text-decoration: none;
+      }
+      @media (hover: hover) {
+        .link:hover {
+          text-decoration: underline;
+        }
+      }
+
+      /* Controls */
+      .sw {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px 20px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+        transition: opacity 200ms ease;
+      }
+      .sw:first-child {
+        padding-top: 0;
+      }
+      .sw:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+      .sw.dim {
+        opacity: 0.5;
+      }
+      .sw h3 {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .sw p {
+        font-size: 13px;
+        color: var(--mute);
+        margin-top: 2px;
+      }
+      .sw p.ask {
+        color: var(--amber);
+      }
+      .sw details.inline {
+        display: inline;
+      }
+      .sw details.inline summary {
+        display: inline;
+        font-size: 13px;
+        color: var(--blue);
+        cursor: pointer;
+        list-style: none;
+      }
+      .sw details.inline summary::-webkit-details-marker {
+        display: none;
+      }
+      .sw details.inline[open] summary {
+        display: none;
+      }
+      .rule {
+        font-size: 14px;
+        color: var(--fg);
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 16px;
+      }
+      .toggle {
+        position: relative;
+        width: 46px;
+        height: 28px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--raise);
+        cursor: pointer;
+        transition:
+          background-color 200ms ease,
+          box-shadow 200ms ease,
+          transform 160ms var(--ease);
+      }
+      .toggle::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #bdbdb8;
+        transition:
+          transform 200ms var(--ease),
+          background-color 200ms ease;
+      }
+      .toggle[aria-checked="true"] {
+        background: var(--green);
+      }
+      .toggle[aria-checked="true"]::after {
+        transform: translateX(18px);
+        background: #fff;
+      }
+      .toggle.confirm {
+        box-shadow:
+          0 0 0 2px var(--bg),
+          0 0 0 4px var(--amber);
+      }
+      .toggle:active {
+        transform: scale(0.96);
+      }
+      .opts {
+        display: inline-flex;
+        gap: 2px;
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 3px;
+      }
+      .opts button {
+        border: 0;
+        background: none;
+        color: var(--mute);
+        font-size: 13.5px;
+        font-weight: 600;
+        padding: 7px 13px;
+        border-radius: 9px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          color 150ms ease,
+          background-color 150ms ease,
+          transform 160ms var(--ease);
+      }
+      .opts button:active {
+        transform: scale(0.97);
+      }
+      @media (hover: hover) {
+        .opts button:not([aria-pressed="true"]):hover {
+          color: var(--fg);
+        }
+      }
+      .opts button[aria-pressed="true"] {
+        background: var(--tint);
+        color: #c9d8ff;
+        box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.45);
+      }
+      .opts button.confirm,
+      .btn.confirm {
+        background: var(--amber);
+        color: #1a1205;
+        border-color: transparent;
+        box-shadow: none;
+      }
+      .busy {
+        opacity: 0.55;
+        pointer-events: none;
+      }
+      .limits {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .limit {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        min-width: 0;
+      }
+      .limit label {
+        font-size: 13px;
+        color: var(--mute);
+        margin-bottom: 6px;
+      }
+      .limit .row {
+        display: flex;
+        gap: 6px;
+      }
+      .limit input {
+        width: 100%;
+        min-width: 0;
+        height: 40px;
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--fg);
+        border-radius: 10px;
+        padding: 0 12px;
+        font: 600 16px/1 var(--sans);
+        font-variant-numeric: tabular-nums;
+        transition: border-color 150ms ease;
+      }
+      .limit input:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+      .limit input::placeholder {
+        color: var(--mute);
+        font-weight: 500;
+      }
+      .limit.dirty input {
+        border-color: var(--amber);
+      }
+      .limit .save {
+        display: none;
+        flex: none;
+        height: 40px;
+      }
+      .limit.dirty .save {
+        display: block;
+      }
+      .limit .when-dirty,
+      .limit.dirty .when-clean {
+        display: none;
+      }
+      .limit.dirty .when-dirty {
+        display: inline;
+        color: var(--amber);
+      }
+      .limit small {
+        display: block;
+        font-size: 12px;
+        color: var(--faint);
+        margin-top: 5px;
+        min-height: 17px;
+      }
+      .limit small button {
+        border: 0;
+        background: none;
+        color: var(--blue);
+        font-size: 12px;
+        cursor: pointer;
+        padding: 0;
+      }
+      .capline {
+        font-size: 13px;
+        color: var(--faint);
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+      .btn {
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--fg);
+        font-size: 13.5px;
+        font-weight: 600;
+        padding: 8px 14px;
+        border-radius: 10px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          background-color 150ms ease,
+          color 150ms ease,
+          transform 160ms var(--ease);
+      }
+      .btn:active {
+        transform: scale(0.97);
+      }
+      @media (hover: hover) {
+        .btn:hover {
+          background: var(--raise);
+        }
+      }
+      .btn.primary {
+        background: var(--fg);
+        color: #111;
+        border-color: transparent;
+      }
+      .btn.danger {
+        color: var(--red);
+      }
+      .btn.small {
+        font-size: 12.5px;
+        padding: 6px 11px;
+        border-radius: 8px;
+        margin-top: 12px;
+        align-self: flex-start;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .note {
+        font-size: 13px;
+        color: var(--faint);
+      }
+      .credit-form {
+        display: flex;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      .credit-form input {
+        width: 100%;
+        min-width: 0;
+        height: 38px;
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--fg);
+        border-radius: 9px;
+        padding: 0 10px;
+        font: 600 16px/1 var(--sans);
+      }
+      .credit-form input:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+      .credit-form .btn {
+        padding: 0 12px;
+        height: 38px;
+      }
+
+      /* Search */
+      .grid2 {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      .grid2 th {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--mute);
+        text-align: left;
+        padding: 0 12px 8px 0;
+      }
+      .grid2 thead th:first-child,
+      .grid2 tbody th {
+        width: 78px;
+      }
+      .grid2 tbody th {
+        vertical-align: top;
+        padding-top: 14px;
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .grid2 td {
+        vertical-align: top;
+        padding: 10px 16px 12px 0;
+        border-top: 1px solid var(--line);
+      }
+      .grid2 td b {
+        font-size: 28px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      .grid2 .sub {
+        font-size: 12.5px;
+        color: var(--faint);
+        margin-top: 2px;
+      }
+      .grid2 .spark {
+        margin-top: 8px;
+        padding-top: 0;
+        height: 32px;
+      }
+      .dchip {
+        display: inline-block;
+        vertical-align: 6px;
+        margin-left: 8px;
+        font-size: 12px;
+        font-weight: 650;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: var(--raise);
+        color: var(--mute);
+      }
+      .dchip.up {
+        color: var(--green);
+        background: rgba(95, 211, 154, 0.12);
+      }
+      .dchip.down {
+        color: var(--red);
+        background: rgba(255, 138, 126, 0.12);
+      }
+      .vis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .vis > div {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .vis .lab {
+        font-size: 13px;
+        color: var(--mute);
+      }
+      .vis b {
+        display: block;
+        font-size: 30px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+        margin-top: 2px;
+      }
+      .vis .sub {
+        font-size: 12.5px;
+        color: var(--faint);
+        margin-top: 2px;
+      }
+      .spark {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 40px;
+        margin-top: auto;
+        padding-top: 12px;
+        box-sizing: content-box;
+      }
+      .spark i {
+        flex: 1;
+        background: var(--bar);
+        border-radius: 2px;
+        min-height: 2px;
+      }
+      .spark i.z {
+        background: var(--bar0);
+      }
+      .spark i.gap {
+        background: none;
+      }
+      .spark i.t {
+        background: var(--accent);
+      }
+      .covered {
+        font-size: 14px;
+        color: var(--mute);
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+      .covered b {
+        color: var(--fg);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 12px 0 6px;
+      }
+      .chip {
+        border: 0;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 999px;
+        white-space: nowrap;
+        color: var(--mute);
+        background: var(--soft);
+        cursor: pointer;
+        transition:
+          background-color 150ms ease,
+          color 150ms ease;
+      }
+      .chip[aria-pressed="true"] {
+        background: var(--tint);
+        color: #c9d8ff;
+        box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.45);
+      }
+      .why {
+        font-size: 13px;
+        color: var(--faint);
+        margin-bottom: 4px;
+      }
+      .gaps {
+        list-style: none;
+      }
+      .gaps > li {
+        padding: 10px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+      .gaps > li:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+      .gaps .fix {
+        overflow-wrap: anywhere;
+      }
+      .gaps .fix a {
+        color: var(--blue);
+        text-decoration: none;
+      }
+      .gaps .fix b {
+        font-weight: 600;
+      }
+      .gaps details {
+        margin: 0;
+      }
+      .gaps .q {
+        font-size: 13px;
+        color: var(--mute);
+        margin-top: 6px;
+      }
+      .gaps summary {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        cursor: pointer;
+        list-style: none;
+        padding: 2px 0;
+      }
+      .gaps summary::-webkit-details-marker {
+        display: none;
+      }
+      .gaps summary .cnt {
+        flex: none;
+        font-size: 13px;
+        color: var(--mute);
+      }
+      .gaps summary .cnt::after {
+        content: " ▸";
+      }
+      .gaps details[open] summary .cnt::after {
+        content: " ▾";
+      }
+      .gaps details ul {
+        list-style: none;
+        margin-top: 4px;
+      }
+      .gaps details li {
+        font-size: 13px;
+        color: var(--mute);
+        padding: 3px 0 3px 14px;
+      }
+
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        max-width: calc(100% - 32px);
+        background: var(--raise);
+        color: var(--fg);
+        border: 1px solid #38383d;
+        border-radius: 12px;
+        padding: 10px 16px;
+        font-size: 14px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+        transition:
+          opacity 200ms ease,
+          transform 200ms var(--ease);
+        z-index: 10;
+      }
+      #toast.bad {
+        color: var(--red);
+      }
+      #toast[hidden] {
+        display: block !important;
+        opacity: 0;
+        transform: translate(-50%, 8px);
+        pointer-events: none;
+      }
+
+      @media (max-width: 860px) {
+        .tiles {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .cols {
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .col {
+          display: contents;
+        }
+        #running {
+          order: 1;
+        }
+        #feedCard {
+          order: 2;
+        }
+        #whereCard {
+          order: 3;
+        }
+        #today {
+          order: 4;
+        }
+        #jobs li {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 1px;
+        }
+        #jobs .k {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        #jobs .t {
+          text-align: left;
+          padding-left: 16px;
+          font-size: 13px;
+        }
+        .tiles.side {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .vis {
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          row-gap: 22px;
+        }
+        .limits {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .two {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 560px) {
+        body {
+          padding-left: 14px;
+          padding-right: 14px;
+        }
+        #bar {
+          margin: 0 -14px 14px;
+          padding: max(8px, env(safe-area-inset-top)) 14px 10px;
+          gap: 8px 10px;
+        }
+        #bar h1 {
+          font-size: 15px;
+        }
+        #tabs button {
+          min-height: 40px;
+        }
+        .chip {
+          min-height: 36px;
+          padding: 8px 13px;
+        }
+        .gaps summary {
+          padding: 8px 0;
+        }
+        .toggle::before {
+          content: "";
+          position: absolute;
+          inset: -8px;
+        }
+        #tabs {
+          order: 3;
+          width: 100%;
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+        }
+        #tabs button {
+          padding: 0;
+        }
+        .card {
+          padding: 16px;
+        }
+        .tile {
+          padding: 14px;
+        }
+        .tile b {
+          font-size: 24px;
+        }
+        #people b {
+          font-size: 48px;
+        }
+        .big3 {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 18px;
+        }
+        .sw {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .sw.tog {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .opts {
+          display: flex;
+          width: 100%;
+        }
+        .opts button {
+          flex: 1 1 0;
+          min-width: 0;
+          min-height: 44px;
+          padding: 6px 4px;
+          white-space: normal;
+          line-height: 1.2;
+          font-size: 13px;
+        }
+        .seg button {
+          min-height: 34px;
+        }
+        .btn.small {
+          min-height: 38px;
+        }
+        .big3.pair {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .vis .lab {
+          min-height: 2.9em;
+        }
+        #feed li {
+          grid-template-columns: 7px minmax(0, 1fr) auto;
+        }
+        #feed time {
+          order: 3;
+          font-size: 11.5px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0ms !important;
+          animation: none !important;
+        }
+      }
+      /* ---- refinements ---- */
+      body { padding-top: 0; }
+      #bar { display: block; }
+      #bar .in { max-width: 1040px; margin: 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+      a, summary { -webkit-tap-highlight-color: transparent; }
+      #balances .tile b { font-size: 34px; }
+      .limit { justify-content: flex-start; }
+      .limit label { min-height: 1.45em; }
+      .sw details.inline[open] summary { display: inline; }
+      .sw details.inline summary { padding: 6px 0; }
+      .sw details.inline[open] summary::after { content: " (hide)"; }
+      .sw .again { font-size: 13px; font-weight: 600; color: var(--amber); white-space: nowrap; }
+      .sw.tog.arming { grid-template-columns: minmax(0, 1fr) auto auto; }
+      .tile.go { cursor: pointer; transition: background-color 150ms ease, transform 160ms var(--ease); }
+      .tile.go:active { transform: scale(0.98); }
+      @media (hover: hover) { .tile.go:hover { background: var(--soft); } }
+      #jobs .k a, .bars .k a { color: inherit; text-decoration: none; }
+      @media (hover: hover) { #jobs .k a:hover, .bars .k a:hover { text-decoration: underline; text-underline-offset: 3px; } }
+      .bars li.other { cursor: pointer; }
+      .bars li.other .k { color: var(--blue); }
+      .spark i[title] { cursor: default; }
+      .ext::after { content: " ↗"; }
+      .gaps details li .who { color: var(--faint); font-size: 12px; margin-left: 6px; }
+      @media (max-width: 860px) {
+        .col:last-child { display: flex; }
+      }
+      @media (max-width: 560px) {
+        #bar .in { gap: 8px 10px; }
+        .limit label { min-height: 2.9em; }
+        .limit .row { flex-wrap: wrap; }
+        .limit.dirty .save { width: 100%; }
+        .seg button, .more { min-height: 40px; }
+        .chip { min-height: 40px; }
+        .vis .lab { min-height: 0; }
+        .big3:not(.pair) > div + div, .big3.pair > div + div { border-top: 1px solid var(--line); padding-top: 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <div class="in">
+        <a id="back" href="/"
+          ><svg
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M10 3 5 8l5 5" /></svg
+          >ahmed-vps</a
+        >
+        <h1>GitDiagram</h1>
+        <nav id="tabs" role="tablist" aria-label="Sections">
+          <button role="tab" data-tab="live" aria-selected="true">Live</button>
+          <button role="tab" data-tab="money" aria-selected="false">
+            Money
+          </button>
+          <button role="tab" data-tab="controls" aria-selected="false">
+            Controls
+          </button>
+          <button role="tab" data-tab="search" aria-selected="false">
+            Search
+          </button>
+        </nav>
+        <div id="status"><i></i><span>Connecting</span></div>
+      </div>
+    </div>
+    <main>
+      <div id="alerts"></div>
+
+      <section id="tab-live">
+        <div class="card" id="hero">
+          <div class="top">
+            <div id="people">
+              <b>–</b><span>visitors, active in the last 2 minutes</span>
+            </div>
+            <div id="peak"></div>
+          </div>
+          <div id="facts"></div>
+          <div id="chart"></div>
+          <div id="axis"></div>
+        </div>
+        <div class="cols">
+          <div class="col">
+            <div class="card" id="running" hidden>
+              <div class="head">
+                <h2>Running now</h2>
+                <span class="meta" id="running-n"></span>
+              </div>
+              <ul id="jobs"></ul>
+            </div>
+            <div class="card" id="feedCard">
+              <div class="head">
+                <h2>Feed</h2>
+                <div class="seg" id="filter" role="group" aria-label="Show">
+                  <button data-f="all" aria-pressed="true">All</button>
+                  <button data-f="diagram" aria-pressed="false">
+                    Diagrams
+                  </button>
+                  <button data-f="video" aria-pressed="false">Videos</button>
+                  <button data-f="agent" aria-pressed="false">MCP</button>
+                </div>
+              </div>
+              <ul id="feed"></ul>
+              <p class="empty" id="feed-empty" hidden>Nothing yet.</p>
+              <button class="more" id="more" hidden>Show more</button>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card" id="whereCard">
+              <div class="head">
+                <h2>Right now</h2>
+                <div class="seg" id="where" role="group" aria-label="Show">
+                  <button data-w="pages" aria-pressed="true">Pages</button>
+                  <button data-w="countries" aria-pressed="false">
+                    Countries
+                  </button>
+                  <button data-w="from" aria-pressed="false">From</button>
+                </div>
+              </div>
+              <ul class="bars" id="whereList"></ul>
+              <button class="more" id="whereMore" hidden>Show all</button>
+            </div>
+            <div class="tiles side" id="today"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-money" hidden>
+        <div class="two" id="balances"></div>
+        <div class="card">
+          <div class="head">
+            <h2>Videos, last 30 days</h2>
+            <span class="meta" id="money-meta"></span>
+          </div>
+          <div class="big3" id="month"><p class="empty">Adding it up…</p></div>
+          <p class="line" id="money-today"></p>
+        </div>
+        <div class="card">
+          <div class="head">
+            <h2>How runs went</h2>
+            <span class="meta">last 48 hours; older runs aren't kept</span>
+          </div>
+          <div class="big3 pair" id="health"></div>
+        </div>
+      </section>
+
+      <section id="tab-controls" hidden>
+        <div class="card">
+          <div class="head">
+            <h2>Who can make videos</h2>
+            <span class="meta">Changes apply within a second</span>
+          </div>
+          <p class="rule" id="rule"></p>
+          <div id="sw"></div>
+        </div>
+        <div class="card">
+          <div class="head">
+            <h2>Daily limits</h2>
+            <span class="meta">Free videos only · blank uses the default</span>
+          </div>
+          <div class="limits" id="limits"></div>
+        </div>
+        <div class="card">
+          <div class="head">
+            <h2>Today so far</h2>
+            <span class="meta">Starts over at midnight UTC</span>
+          </div>
+          <div class="big3 pair" id="counts"></div>
+          <p class="capline" id="capline"></p>
+        </div>
+        <div class="card">
+          <div class="head"><h2>Operator mode</h2></div>
+          <p class="note" style="margin-bottom: 12px">
+            Opens gitdiagram.com in a new tab with Regenerate on video pages and
+            no limits, in that browser only.
+          </p>
+          <div class="actions">
+            <button class="btn" id="operator">
+              <span class="ext">Open gitdiagram.com as operator</span>
+            </button>
+            <button class="btn danger" id="signout">
+              Sign out every operator browser
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-search" hidden>
+        <div class="card">
+          <div class="head">
+            <h2>Daily check · 12 questions</h2>
+            <span class="meta" id="daily-meta"></span>
+          </div>
+          <div id="daily"><p class="empty">Loading…</p></div>
+        </div>
+        <div class="card">
+          <div class="head">
+            <h2>Weekly panel · 100 questions</h2>
+            <span class="meta" id="weekly-meta"></span>
+          </div>
+          <div class="vis" id="weekly"></div>
+          <p
+            class="note"
+            id="silent"
+            style="color: var(--amber); margin-top: 12px"
+            hidden
+          ></p>
+          <p class="covered" id="covered" hidden></p>
+          <div class="chips" id="chips"></div>
+          <p class="why" id="why"></p>
+          <ul class="gaps" id="gaps"></ul>
+          <button class="more" id="gaps-more" hidden>Show all</button>
+        </div>
+        <div class="two">
+          <div class="card">
+            <div class="head">
+              <h2>AI crawlers</h2>
+              <span class="meta" id="crawl-meta"></span>
+            </div>
+            <ul class="bars" id="crawl-ai"></ul>
+          </div>
+          <div class="card">
+            <div class="head">
+              <h2>Search engines</h2>
+              <span class="meta" id="crawl-meta2"></span>
+            </div>
+            <ul class="bars" id="crawl-search"></ul>
+          </div>
+        </div>
+      </section>
+    </main>
+    <div id="toast" hidden role="status" aria-live="polite"></div>
+
+    <script>
+      "use strict";
+      const BASE = "%BASE%";
+      const $ = (s) => document.querySelector(s);
+      const esc = (v) =>
+        String(v ?? "").replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      const num = (n) => Number(n).toLocaleString("en-US");
+      const usd = (n) =>
+        (n < 0 ? "−$" : "$") +
+        Math.abs(Number(n)).toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      const pct = (v) =>
+        v === null || v === undefined ? "–" : Math.round(v * 100) + "%";
+      const time = (ms) =>
+        new Date(ms)
+          .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+          .toLowerCase();
+      const clock = (ms) =>
+        new Date(ms).toLocaleTimeString("en-GB", { hour12: false });
+      const day = (ms) =>
+        new Date(ms).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        });
+      const isoDay = (iso) => day(Date.parse(iso + "T12:00:00Z"));
+      const ago = (ms, now = Date.now()) => {
+        const s = Math.max(0, Math.round((now - ms) / 1000));
+        if (s < 60) return s + "s";
+        const m = Math.floor(s / 60);
+        if (m < 60) return m + "m " + String(s % 60).padStart(2, "0") + "s";
+        return Math.floor(m / 60) + "h " + (m % 60) + "m";
+      };
+      const small = () => matchMedia("(max-width: 560px)").matches;
+      /** When the site's day (UTC) began, on this clock: "since 7 pm". */
+      const dayStart = () => {
+        const d = new Date();
+        d.setUTCHours(0, 0, 0, 0);
+        return "since " + time(d.getTime()).replace(":00", "");
+      };
+
+      let live = null,
+        st = null,
+        money = null,
+        liveAt = 0;
+      let tab = "live",
+        filter = "all",
+        where = "pages",
+        feedLimit = small() ? 4 : 15;
+      const seen = new Set();
+      const drawn = {};
+      /** Redraws a part only when what it shows changed. */
+      function put(id, html) {
+        if (drawn[id] === html) return;
+        drawn[id] = html;
+        document.getElementById(id).innerHTML = html;
+      }
+
+      // ---- tabs ------------------------------------------------------------------
+      const TABS = ["live", "money", "controls", "search"];
+      function show(name) {
+        tab = name;
+        for (const b of document.querySelectorAll("#tabs button"))
+          b.setAttribute("aria-selected", String(b.dataset.tab === name));
+        for (const t of TABS) $("#tab-" + t).hidden = t !== name;
+        if (name === "search") loadSearch(false);
+        if (location.hash !== "#" + name)
+          history.replaceState(null, "", "#" + name);
+        try {
+          localStorage.setItem("gd-tab", name);
+        } catch {}
+      }
+      $("#tabs").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (b) {
+          show(b.dataset.tab);
+          scrollTo({ top: 0 });
+        }
+      });
+      addEventListener("hashchange", () => {
+        const h = location.hash.slice(1);
+        if (TABS.includes(h) && h !== tab) show(h);
+      });
+
+      // ---- status ----------------------------------------------------------------
+      let streamOk = false;
+      function drawStatus() {
+        const el = $("#status");
+        const quiet = liveAt ? Math.round((Date.now() - liveAt) / 1000) : 0;
+        let text = "Connecting",
+          cls = "";
+        if (!streamOk) {
+          text = "Reconnecting";
+          cls = "bad";
+        } else if (live?.status === "offline") {
+          text = "Live feed offline";
+          cls = "bad";
+        } else if (live?.status === "live") {
+          cls = quiet > 30 ? "stale" : "live";
+          text =
+            quiet > 30
+              ? `No update for ${ago(liveAt)}`
+              : quiet <= 15
+                ? "Connected"
+                : `Connected · ${quiet}s ago`;
+        }
+        el.className = cls;
+        el.querySelector("span").textContent = text;
+      }
+      setInterval(drawStatus, 1000);
+      function drawAlerts() {
+        const a = [];
+        if (st?.error)
+          a.push(
+            `<p class="alert bad">gitdiagram.com did not answer: ${esc(st.error)}${st.at ? " The numbers are from " + clock(st.at) + "." : ""}</p>`,
+          );
+        if (st?.view?.controlsUnreadable)
+          a.push(
+            `<p class="alert">The switches could not be read from Redis just now. New videos cannot start while Redis stays down.</p>`,
+          );
+        if (live && typeof live.protocol === "number" && live.protocol !== 4)
+          a.push(
+            `<p class="alert">The presence worker speaks protocol ${esc(live.protocol)}, this page 4. Deploy workers/presence.</p>`,
+          );
+        put("alerts", a.join(""));
+      }
+
+      // ---- live ------------------------------------------------------------------
+      const JOB_KIND = {
+        video: "Video",
+        render: "MP4",
+        diagram: "Diagram",
+        generate: "Video",
+      };
+      function drawJobs() {
+        // Cut off from the site, times stop at the last word heard.
+        const v = live.view,
+          cut = !streamOk || live.status !== "live",
+          now = cut ? liveAt : Date.now();
+        $("#running").hidden = !v.jobs.length;
+        put(
+          "running-n",
+          !v.jobs.length
+            ? ""
+            : cut
+              ? `last seen ${esc(time(liveAt))} · reconnecting`
+              : `${v.jobs.length} ${v.jobs.length === 1 ? "job" : "jobs"}`,
+        );
+        put(
+          "jobs",
+          v.jobs
+            .map((j) => {
+              const kind = JOB_KIND[String(j.kind).split(/[.:]/)[0]] || "";
+              // Longer than such a job ever should take: worth a look.
+              const usual = { Diagram: 1, MP4: 3, Video: 6 }[kind] ?? 6;
+              const slow = now - j.started > usual * 3 * 60e3;
+              return `<li class="${slow ? "slow" : ""}"><span class="k" title="${esc(j.label)}"><i class="spin"></i>${kind ? `<em>${esc(kind)}</em>` : ""}${/^[\w.-]+\/[\w.-]+$/.test(j.label) ? `<a href="https://gitdiagram.com/${esc(j.label)}" target="_blank" rel="noopener noreferrer">${esc(j.label)}</a>` : esc(j.label)}</span><span class="t">${slow ? `stuck? usually under ${usual} min · ` : ""}${ago(j.started, now)}</span></li>`;
+            })
+            .join(""),
+        );
+      }
+      const WHERE_ROWS = 8;
+      let whereAll = false;
+      /** The first rows, the rest folded into one "Everything else" until opened. */
+      function cut(rows) {
+        if (whereAll || rows.length <= WHERE_ROWS) return rows;
+        return [
+          ...rows.slice(0, WHERE_ROWS - 1),
+          ["Other", rows.slice(WHERE_ROWS - 1).reduce((n, r) => n + r[1], 0)],
+        ];
+      }
+      function drawLive() {
+        if (!live) return;
+        const v = live.view,
+          now = Date.now();
+        $("#people b").textContent = num(v.people);
+        put(
+          "peak",
+          v.peak
+            ? `Peak today <b>${num(v.peak.count)}</b> at ${esc(time(v.peak.at))}`
+            : "",
+        );
+        put(
+          "facts",
+          [
+            [v.looking, "with the tab in front"],
+            [v.people - v.looking, "in a background tab"],
+            [v.phones, v.phones === 1 ? "on a phone" : "on phones"],
+            [v.priority, "in priority places"],
+            [
+              v.tabs,
+              (v.tabs === 1 ? "tab" : "tabs") + " open, idle ones included",
+            ],
+          ]
+            .map(([n, l]) => `<span><b>${num(n)}</b> ${l}</span>`)
+            .join(""),
+        );
+        drawChart(live.history, v.people, now);
+        drawJobs();
+        const lists = {
+          pages: () => bars(cut(v.pages), true, "Nobody right now.", (k) => `https://gitdiagram.com${k}`),
+          countries: () =>
+            bars(
+              cut(
+                v.countries.map((c) => [
+                  (c.flag ? c.flag + "  " : "") + c.name,
+                  c.count,
+                ]),
+              ),
+              false,
+              "Nobody right now.",
+            ),
+          from: () => bars(cut(v.from), false, "Nobody right now."),
+        };
+        const rows =
+          where === "pages"
+            ? v.pages
+            : where === "countries"
+              ? v.countries.map((c) => [c.code, c.count])
+              : v.from;
+        $("#whereList").classList.toggle("flat", isFlat(rows));
+        put("whereList", lists[where]());
+        const rest = rows.slice(WHERE_ROWS - 1).reduce((n, r) => n + r[1], 0);
+        $("#whereMore").hidden = !whereAll || rows.length <= WHERE_ROWS;
+        $("#whereMore").textContent = "Show fewer";
+        drawFeed();
+      }
+
+      /** Bars say nothing when every count is about the same small number. */
+      function isFlat(rows) {
+        return (
+          Math.max(
+            0,
+            ...rows.filter((r) => r[0] !== "Other").map((r) => r[1]),
+          ) <= 2
+        );
+      }
+      function bars(rows, mono, empty, href) {
+        if (!rows.length)
+          return `<li class="empty" style="padding:2px 0">${esc(empty)}</li>`;
+        const max = Math.max(
+          1,
+          ...rows.filter((r) => r[0] !== "Other").map((r) => r[1]),
+        );
+        return rows
+          .map(([k, n]) => {
+            const other = k === "Other";
+            const w = other ? 0 : Math.max(0.04, n / max);
+            const label = other ? "Everything else · show all" : href && k.startsWith("/") && k.length > 1 ? `<a href="${esc(href(k))}" target="_blank" rel="noopener noreferrer">${esc(k)}</a>` : esc(k);
+            return `<li class="${other ? "other" : ""}"${other ? ' role="button" tabindex="0"' : ""} style="--w:${other ? 0 : w.toFixed(3)}"><span class="k${mono && !other ? " mono" : ""}" title="${esc(k)}">${label}</span><span class="n">${num(n)}</span></li>`;
+          })
+          .join("");
+      }
+
+      function drawChart(history, nowCount, now) {
+        const pts = history
+          .filter(([at]) => at > now - 3 * 3600e3)
+          .concat([[now, nowCount]]);
+        if (pts.length < 3) {
+          put(
+            "chart",
+            `<p class="empty" style="padding-top:22px">The line fills in a minute at a time.</p>`,
+          );
+          put("axis", "");
+          return;
+        }
+        const from = pts[0][0],
+          span = Math.max(1, now - from);
+        const top = Math.max(4, ...pts.map((p) => p[1]));
+        const max = top * 1.12;
+        const x = (at) => ((at - from) / span) * 1000;
+        const y = (n) => 100 - (n / max) * 100;
+        let d = "";
+        pts.forEach(([at, n], i) => {
+          d += (i ? "L" : "M") + x(at).toFixed(1) + " " + y(n).toFixed(1);
+        });
+        put(
+          "chart",
+          `<span class="ymax" style="top:${y(top).toFixed(1)}%">${num(top)}</span><svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Visitors since ${esc(time(from))}"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f9bff" stop-opacity=".26"/><stop offset="1" stop-color="#6f9bff" stop-opacity="0"/></linearGradient></defs><line class="grid" x1="0" x2="1000" y1="${y(top).toFixed(1)}" y2="${y(top).toFixed(1)}"/><path class="area" d="${d}L1000 100L0 100Z"/><path class="ln" d="${d}"/></svg>`,
+        );
+        put(
+          "axis",
+          `<span>${esc(time(from))}</span><span>${esc(time(from + span / 2))}</span><span>now</span>`,
+        );
+      }
+
+      const FILTERS = {
+        all: (e) => !/^Operator signed in/.test(e.title),
+        diagram: (e) => /^Diagram/.test(e.title),
+        video: (e) =>
+          /^(Video|Paid video|MP4|Checkout|Count reset|Free video)/.test(
+            e.title,
+          ),
+        agent: (e) => /^MCP/.test(e.title),
+      };
+      /** Same kind of event, same repo: one line with a count. Durations and costs differ, so they're left out of the match. */
+      const sameish = (e) =>
+        `${e.title}|${e.repo}|${String(e.detail).replace(/[\d.$]+s?/g, "")}`;
+      function drawFeed() {
+        const all = live.view.feed;
+        const rows = [];
+        let notFound = null;
+        for (const e of all.filter(FILTERS[filter])) {
+          // Typos and private repos: one line for the hour, however spread out.
+          if (/not found/.test(e.detail)) {
+            if (notFound && notFound.e.at - e.at < 60 * 60e3) {
+              notFound.n++;
+              notFound.from = e.at;
+              continue;
+            }
+            notFound = { e, n: 1, from: e.at, nf: true };
+            rows.push(notFound);
+            continue;
+          }
+          const last = rows[rows.length - 1];
+          if (
+            last &&
+            !last.nf &&
+            sameish(last.e) === sameish(e) &&
+            last.e.at - e.at < 10 * 60e3
+          ) {
+            last.n++;
+            continue;
+          }
+          rows.push({ e, n: 1 });
+        }
+        const shown = rows.slice(0, feedLimit);
+        const first = seen.size === 0;
+        put(
+          "feed",
+          shown
+            .map(({ e, n, nf, from }) => {
+              if (nf)
+                return `<li class="t-dull"><time>${esc(time(e.at))}</time><i class="d"></i><div class="x"><b>${n > 1 ? `${num(n)} repos not found` : "Repo not found"}</b>${n > 1 ? ` · since ${esc(time(from))}` : ""} · typos or private repos</div></li>`;
+              const fresh = !first && !seen.has(e.id);
+              const tone =
+                /cancelled/i.test(e.title) || /not found/.test(e.detail)
+                  ? "dull"
+                  : e.tone || "plain";
+              const repo = !e.repo
+                ? ""
+                : e.repo === "a private repository"
+                  ? " a private repo"
+                  : /^[\w.-]+\/[\w.-]+$/.test(e.repo)
+                    ? ` <a href="https://gitdiagram.com/${esc(e.repo)}" target="_blank" rel="noopener noreferrer">${esc(e.repo)}</a>`
+                    : ` ${esc(e.repo)}`;
+              return `<li class="t-${esc(tone)}${fresh ? " new" : ""}"><time title="${esc(clock(e.at))}">${esc(time(e.at))}</time><i class="d"></i><div class="x"><b>${esc(e.title)}</b>${repo}${e.detail ? ` · ${esc(e.detail)}` : ""}${n > 1 ? `<span class="times">×${n}</span>` : ""}</div></li>`;
+            })
+            .join(""),
+        );
+        for (const e of all) seen.add(e.id);
+        $("#feed-empty").hidden = shown.length > 0;
+        $("#more").hidden = rows.length <= feedLimit;
+      }
+      $("#filter").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        filter = b.dataset.f;
+        feedLimit = small() ? 4 : 15;
+        for (const x of document.querySelectorAll("#filter button"))
+          x.setAttribute("aria-pressed", String(x === b));
+        drawFeed();
+      });
+      $("#where").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        where = b.dataset.w;
+        whereAll = false;
+        for (const x of document.querySelectorAll("#where button"))
+          x.setAttribute("aria-pressed", String(x === b));
+        drawLive();
+      });
+      $("#more").addEventListener("click", () => {
+        feedLimit += 30;
+        drawFeed();
+      });
+      $("#whereMore").addEventListener("click", () => {
+        whereAll = false;
+        drawLive();
+      });
+      $("#today").addEventListener("click", (e) => {
+        if (!e.target.closest("[data-go]")) return;
+        show("money");
+        scrollTo({ top: 0 });
+      });
+      $("#whereList").addEventListener("click", (e) => {
+        if (!e.target.closest("li.other")) return;
+        whereAll = true;
+        drawLive();
+      });
+
+      function meter(used, limit) {
+        const f = limit > 0 ? Math.min(1, used / limit) : 0;
+        return `<div class="meter${f >= 1 ? " full" : ""}"><i style="transform:scaleX(${f.toFixed(3)})"></i></div>`;
+      }
+      /** Days a balance lasts at the last 30 days' pace, or null when unknown. */
+      function runway(left, perMonth) {
+        return left !== null && perMonth > 0
+          ? Math.max(0, Math.round(left / (perMonth / 30)))
+          : null;
+      }
+      function claudeLeft() {
+        const c = st?.view?.claude;
+        return c && "leftUsd" in c ? c.leftUsd : null;
+      }
+      function drawToday() {
+        const v = st?.view;
+        if (!v) return;
+        const m = money?.view;
+        const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
+        const voiceDays = m ? runway(v.voiceUsd, m.month.voiceUsd) : null;
+        put(
+          "today",
+          [
+            `<div class="tile go" data-go="money"><b>${m ? usd(m.today.usd) : "–"}</b><span>spent on videos ${esc(dayStart())}</span><p>${m ? (m.today.videos ? `${num(m.today.videos)} made, ${usd(m.today.usd / m.today.videos)} each` : "None made yet.") : "Adding it up…"}</p></div>`,
+            `<div class="tile go" data-go="money"><b>${claudeLeft() === null ? "–" : usd(claudeLeft())}</b><span>Claude credit left</span><p>${claudeDays !== null ? `~${num(claudeDays)} days left` : "&nbsp;"}</p></div>`,
+            `<div class="tile go" data-go="money"><b class="${v.voiceUsd !== null && v.voiceUsd < 3 ? "warn" : ""}">${v.voiceUsd === null ? "–" : usd(v.voiceUsd)}</b><span>voice balance left</span><p>${voiceDays !== null ? `~${num(voiceDays)} days left` : "&nbsp;"}</p></div>`,
+            v.agents
+              ? `<div class="tile"><b>${num(v.agents.today)}</b><span>MCP calls ${esc(dayStart())}</span><p>${num(v.agents.week)} in the last 7 days</p></div>`
+              : "",
+          ].join(""),
+        );
+      }
+
+      // ---- money -----------------------------------------------------------------
+      let creditOpen = false;
+      function drawMoney() {
+        const m = money?.view;
+        const v = st?.view;
+        if (money?.error && !m)
+          put("month", `<p class="empty">${esc(money.error)}</p>`);
+        if (m) {
+          const s = m.sales;
+          const avg = m.month.videos ? m.month.usd / m.month.videos : 0;
+          const kept = s ? s.grossUsd - s.refundedUsd : null;
+          put("money-meta", `updated ${esc(time(m.at))}`);
+          const net = s ? kept - m.month.usd : null;
+          put(
+            "month",
+            [
+              s
+                ? `<div><b>${usd(kept)}</b><span>sales, ${num(s.paid - s.refunded)} paid videos</span><p>${s.refunded ? `${num(s.refunded)} more were refunded (${usd(s.refundedUsd)}).` : "None refunded."}</p></div>`
+                : `<div><b class="z">–</b><span>sales</span><p>Stripe could not be read.</p></div>`,
+              `<div><b>${usd(m.month.usd)}</b><span>cost of ${num(m.month.videos)} videos (${num(Math.max(0, m.month.videos - (s ? s.paid - s.refunded : 0)))} free)</span><p>Claude ${usd(m.month.modelUsd)} · voice ${usd(m.month.voiceUsd)} · ${usd(avg)} a video</p></div>`,
+              s
+                ? `<div><b class="${kept - m.month.voiceUsd < 0 ? "down" : "up"}">${usd(kept - m.month.voiceUsd)}</b><span>cash kept: sales less the voice</span><p class="second"><b class="${net < 0 ? "down" : "up"}">${usd(net)}</b> after the Claude plan credit too</p></div>`
+                : "",
+            ].join(""),
+          );
+          const midnight = new Date();
+          midnight.setUTCHours(0, 0, 0, 0);
+          put(
+            "money-today",
+            `All before Stripe's fee; failed tries aren't in the costs. ${esc(dayStart()[0].toUpperCase() + dayStart().slice(1))} (the site's day): <b>${num(m.today.videos)}</b> made for <b>${usd(m.today.usd)}</b>${s ? `, <b>${num(s.today)}</b> paid` : ""}.`,
+          );
+        }
+        if (!v) return;
+        const c = v.claude;
+        const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
+        const voiceDays = m ? runway(v.voiceUsd, m.month.voiceUsd) : null;
+        const claude =
+          "leftUsd" in c
+            ? `<b>${usd(c.leftUsd)}</b><span>Claude credit left</span><p>${claudeDays !== null ? `About ${num(claudeDays)} days at the last 30 days' video pace. ` : ""}${c.spentUsd > 0.005 ? `${usd(c.spentUsd)} used since` : "Nothing used yet since"} you entered ${usd(c.setUsd)} ${new Date(c.setAt).toDateString() === new Date().toDateString() ? "at " + esc(time(c.setAt)) : "on " + esc(day(c.setAt))}. The weekly AI check uses it too.</p>`
+            : `<b class="z">–</b><span>Claude credit left</span><p>${c.missing === "no-key" ? "No admin key on the site." : c.missing === "unset" ? "Enter the balance the Console shows." : "Could not be read just now."}</p>`;
+        const form = creditOpen
+          ? `<form class="credit-form" id="credit-form"><input inputmode="decimal" enterkeyhint="done" placeholder="Balance the Console shows" aria-label="Claude balance in dollars"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="credit-cancel">Cancel</button></form>`
+          : `<div class="actions" style="margin-top:auto"><button class="btn small" id="credit-edit" style="margin-top:0">Update the balance</button><a class="btn small" style="margin-top:0;text-decoration:none" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Console</span></a></div>`;
+        const low = v.voiceUsd !== null && v.voiceUsd < 3;
+        const voice =
+          v.voiceUsd === null
+            ? `<b class="z">–</b>`
+            : `<b class="${low ? "warn" : ""}">${usd(v.voiceUsd)}</b>`;
+        const paused =
+          v.voicePausedUntil && v.voicePausedUntil > Date.now()
+            ? `Paused until ${esc(time(v.voicePausedUntil))}.`
+            : `${voiceDays !== null ? `About ${num(voiceDays)} days at this pace. ` : ""}New videos pause when it runs out.`;
+        const keep =
+          creditOpen && document.activeElement?.closest?.("#credit-form");
+        if (!keep)
+          put(
+            "balances",
+            `<div class="tile">${claude}${form}</div><div class="tile">${voice}<span>Voice balance left</span><p>${paused}</p><a class="btn small" style="text-decoration:none" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener noreferrer"><span class="ext">Top up on OpenRouter</span></a></div>`,
+          );
+        if (creditOpen && !keep) $("#credit-form input")?.focus();
+        const h = v.health;
+        if (h) {
+          const running = Math.max(
+            0,
+            h.generate.started -
+              h.generate.complete -
+              h.generate.error -
+              h.generate.lost,
+          );
+          const failed = h.generate.error + h.generate.lost;
+          const rate = h.generate.started
+            ? Math.round((failed / h.generate.started) * 100)
+            : 0;
+          put(
+            "health",
+            [
+              `<div><b>${num(h.generate.complete)}<small> of ${num(h.generate.started)}</small></b><span>videos made</span><p>${failed ? `<span class="down">${num(failed)} failed (${rate}%)</span>` : "None failed"}${h.generate.lost ? `, ${num(h.generate.lost)} cut off mid-run` : ""}${running ? `, ${num(running)} still running` : ""}. A failed one never counts against anyone.</p></div>`,
+              `<div><b>${num(h.render.complete)}<small> of ${num(h.render.started)}</small></b><span>MP4s made</span><p>${h.render.error + h.render.lost ? `<span class="down">${num(h.render.error + h.render.lost)} failed</span>` : "None failed"}. An MP4 is made from any video, old or new, the first time someone downloads it.</p></div>`,
+            ].join(""),
+          );
+        }
+      }
+
+      // ---- controls --------------------------------------------------------------
+      const AUDIENCE = {
+        priority: "Any device, in the priority places only.",
+        desktop: "Any device in the priority places, plus desktops anywhere.",
+        everyone: "Every device, anywhere.",
+      };
+      const PLACES = {
+        cities:
+          "California, Washington, New York, Ontario, BC, London and Paris.",
+        countries: "All of the US, Canada and the UK, plus Paris.",
+      };
+      function opts(key, value, list) {
+        return `<div class="opts" role="group" data-key="${key}">${list.map(([v, l, risky]) => `<button data-v="${v}"${risky ? ' data-risky="1"' : ""} aria-pressed="${String(value === v)}">${l}</button>`).join("")}</div>`;
+      }
+      function drawControls() {
+        const v = st?.view;
+        if (!v) return;
+        const c = v.controls;
+        const share = c.limitedCountryShare ?? 10;
+        const dim = c.videosPaused ? " dim" : "";
+        if (!armed || !armed.closest("#sw"))
+          put(
+            "sw",
+            [
+              `<div class="sw tog"><div><h3>Free videos</h3><p>${c.videosPaused ? `Paused for everyone. Watching and downloading still work${c.paidVideos ? ", and so does buying" : ""}.` : "On, for the people chosen below."}</p></div><button class="toggle" role="switch" data-key="videosPaused" data-invert="1" aria-checked="${String(!c.videosPaused)}" aria-label="Free videos"></button></div>`,
+              `<div class="sw tog"><div><h3>Sell videos for $3</h3><p>${c.paidVideos ? "Anyone held back can pay for one. A failed one is refunded." : "Off. Nobody is offered a paid video."}</p></div><button class="toggle" role="switch" data-key="paidVideos" aria-checked="${String(c.paidVideos)}" aria-label="Sell videos"></button></div>`,
+              `<div class="sw${dim}"><div><h3>Who gets them free</h3><p>${AUDIENCE[c.videoAudience]}</p></div>${opts(
+                "videoAudience",
+                c.videoAudience,
+                [
+                  ["priority", "Priority only"],
+                  ["desktop", "+ desktops anywhere", 1],
+                  ["everyone", "Everyone", 1],
+                ],
+              )}</div>`,
+              `<div class="sw${dim}"><div><h3>Priority places</h3><p>${PLACES[c.priorityPlaces]}</p></div>${opts(
+                "priorityPlaces",
+                c.priorityPlaces,
+                [
+                  ["cities", "Regions"],
+                  ["countries", "Whole countries", 1],
+                ],
+              )}</div>`,
+              `<div class="sw${dim}"><div><h3>Limited countries</h3><p>${c.limitedCountryAccess === "blocked" ? `No free videos there, whatever is chosen above${c.paidVideos ? "; they can still buy one" : ""}.` : c.limitedCountryAccess === "some" ? `Each day a random ${share}% of their networks (IPs) may make a free one.` : "The same rules as everywhere else."} <details class="inline"><summary>Which countries</summary>${esc(v.limitedCountries)}.</details></p></div>${opts(
+                "limitedCountryAccess",
+                c.limitedCountryAccess,
+                [
+                  ["blocked", "Blocked"],
+                  ["some", share + "% of IPs daily", 1],
+                  ["open", "Like everyone", 1],
+                ],
+              )}</div>`,
+            ].join(""),
+          );
+        const who = c.videosPaused
+          ? "Nobody gets free videos right now"
+          : {
+              priority: "Free videos go to any device in the priority places",
+              desktop:
+                "Free videos go to the priority places, plus desktops anywhere",
+              everyone: "Free videos go to everyone",
+            }[c.videoAudience];
+        const limited = c.videosPaused
+          ? ""
+          : c.limitedCountryAccess === "blocked"
+            ? ", except the limited countries"
+            : c.limitedCountryAccess === "some"
+              ? `; in the limited countries, ${share}% of networks a day`
+              : "";
+        put(
+          "rule",
+          `${who}${limited}. ${c.paidVideos ? "Anyone else can buy one for $3." : "Nobody can buy one."}`,
+        );
+        const D = v.defaults || {};
+        const field = (key, label, deflt, over) => {
+          const set = over !== null && over !== undefined;
+          const d = deflt ?? "";
+          return `<div class="limit"><label for="l-${key}">${label}</label><div class="row"><input id="l-${key}" data-key="${key}" inputmode="numeric" enterkeyhint="done" autocomplete="off" placeholder="${esc(d)}" value="${set ? over : ""}"><button class="btn primary save" data-save="${key}">Save</button></div><small><span class="when-clean">${set ? `Set here · <button data-clear="${key}">use the default${d !== "" ? ` (${esc(d)})` : ""}</button>` : `The default`}</span><span class="when-dirty">Not saved · <button data-cancel="${key}">cancel</button></span></small></div>`;
+        };
+        const editing =
+          document.querySelector("#limits .dirty") ||
+          document.activeElement?.closest?.("#limits");
+        if (!editing)
+          put(
+            "limits",
+            [
+              field(
+                "videoDailyLimit",
+                "Sitewide daily cap",
+                D.daily,
+                c.videoDailyLimit,
+              ),
+              field(
+                "videoPersonDailyLimit",
+                "Per person",
+                D.person,
+                c.videoPersonDailyLimit,
+              ),
+              field(
+                "videoPriorityPersonDailyLimit",
+                "Per person, priority places",
+                D.priorityPerson,
+                c.videoPriorityPersonDailyLimit,
+              ),
+              field(
+                "videoNetworkDailyLimit",
+                "Per network (IP)",
+                D.network,
+                c.videoNetworkDailyLimit,
+              ),
+            ].join(""),
+          );
+        if (!armed || !armed.closest("#counts"))
+          put(
+            "counts",
+            [
+              v.videos
+                ? `<div><b>${num(v.videos.used)}<small> / ${num(v.videos.limit)}</small></b><span>videos started ${esc(dayStart())}</span>${meter(v.videos.used, v.videos.limit)}${v.videos.used ? `<button class="btn small danger" data-reset="videos" data-confirm="Reset ${num(v.videos.used)} to 0?">Reset the video count</button>` : ""}</div>`
+                : "",
+              v.renders
+                ? `<div><b>${num(v.renders.used)}<small> / ${num(v.renders.limit)}</small></b><span>MP4s rendered ${esc(dayStart())}</span><p>Cap of ${num(v.renders.limit)} set in the deployment.</p>${meter(v.renders.used, v.renders.limit)}${v.renders.used ? `<button class="btn small danger" data-reset="renders" data-confirm="Reset ${num(v.renders.used)} to 0?">Reset the MP4 count</button>` : ""}</div>`
+                : "",
+            ].join(""),
+          );
+        put(
+          "capline",
+          v.diagrams
+            ? v.diagrams.enabled
+              ? `Free diagrams: ${num(Math.round(v.diagrams.used / 1e3))}k of ${num(Math.round(v.diagrams.limit / 1e6))}M tokens used today.`
+              : "Free diagrams have no daily cap."
+            : "",
+        );
+      }
+
+      // ---- changes ---------------------------------------------------------------
+      let toastTimer;
+      function toast(text, bad) {
+        const t = $("#toast");
+        t.textContent = text;
+        t.className = bad ? "bad" : "";
+        t.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(
+          () => {
+            t.hidden = true;
+          },
+          bad ? 5000 : 2200,
+        );
+      }
+      async function post(path, body) {
+        const r = await fetch(BASE + "/api/" + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body ?? {}),
+        }).catch(() => null);
+        const data = r ? await r.json().catch(() => ({})) : {};
+        if (!r || !r.ok)
+          throw new Error(data.error || "That did not go through. Try again.");
+        return data;
+      }
+      async function change(patch, el) {
+        el?.classList.add("busy");
+        const before = st?.view ? { ...st.view.controls } : null;
+        if (st?.view) {
+          Object.assign(st.view.controls, patch);
+          drawControls();
+        }
+        try {
+          const r = await post("controls", patch);
+          if (st?.view && r.controls) {
+            st.view.controls = r.controls;
+            drawControls();
+          }
+          toast("Saved. Live in about a second.");
+        } catch (e) {
+          if (st?.view && before) {
+            st.view.controls = before;
+            drawControls();
+          }
+          toast(e.message, true);
+        } finally {
+          el?.classList.remove("busy");
+        }
+      }
+
+      // Anything that changes the live site takes a second tap within a few seconds.
+      let armed = null,
+        armTimer;
+      function disarm() {
+        if (!armed) return;
+        const was = armed;
+        armed = null;
+        was.classList.remove("confirm");
+        if (was.dataset.label !== undefined) {
+          was.textContent = was.dataset.label;
+          was.style.minWidth = "";
+          delete was.dataset.label;
+        }
+        was.closest(".sw")?.classList.remove("arming");
+        was.closest(".sw")?.querySelector(".again")?.remove();
+        const ask = was.closest(".sw")?.querySelector("p.ask");
+        if (ask) {
+          ask.textContent = ask.dataset.orig;
+          ask.classList.remove("ask");
+        }
+      }
+      function arm(btn, text, run) {
+        if (armed === btn) {
+          clearTimeout(armTimer);
+          disarm();
+          run();
+          return;
+        }
+        disarm();
+        armed = btn;
+        btn.classList.add("confirm");
+        if (text) {
+          btn.style.minWidth = btn.offsetWidth + "px";
+          btn.dataset.label = btn.textContent;
+          btn.textContent = text;
+        }
+        clearTimeout(armTimer);
+        armTimer = setTimeout(disarm, 4000);
+      }
+
+      async function saveLimit(box) {
+        const input = box.querySelector("input");
+        const raw = input.value.trim();
+        const value = raw === "" ? null : Number(raw);
+        if (value !== null && (!Number.isInteger(value) || value < 0)) {
+          toast("Use a whole number, or leave it blank for the default.", true);
+          return;
+        }
+        box.classList.remove("dirty");
+        input.blur();
+        if (value !== (st?.view?.controls[input.dataset.key] ?? null))
+          await change({ [input.dataset.key]: value }, box);
+        drawn.limits = null;
+        drawControls();
+      }
+      function restoreLimit(box) {
+        box.classList.remove("dirty");
+        box.querySelector("input").blur();
+        drawn.limits = null;
+        drawControls();
+      }
+
+      document.addEventListener("click", async (e) => {
+        const t = e.target.closest("button");
+        if (!t) return;
+        if (t.matches(".toggle")) {
+          const on = t.getAttribute("aria-checked") !== "true";
+          const p = t.closest(".sw").querySelector("p");
+          arm(t, null, () =>
+            change(
+              { [t.dataset.key]: t.dataset.invert ? !on : on },
+              t.closest(".sw"),
+            ),
+          );
+          if (armed === t) {
+            p.dataset.orig = p.textContent;
+            p.textContent = `Turns ${on ? "on" : "off"} for everyone, live.`;
+            p.classList.add("ask");
+            t.insertAdjacentHTML("beforebegin", `<span class="again">Tap again</span>`);
+            t.closest(".sw").classList.add("arming");
+          }
+        } else if (t.closest(".opts")) {
+          if (t.getAttribute("aria-pressed") === "true") return;
+          const go = () =>
+            change(
+              { [t.closest(".opts").dataset.key]: t.dataset.v },
+              t.closest(".sw"),
+            );
+          arm(t, t.textContent.trim() + "?", go);
+        } else if (t.dataset.clear) {
+          // Staged like a typed value: it applies on Save.
+          const box = t.closest(".limit"),
+            input = box.querySelector("input");
+          input.value = "";
+          box.classList.add("dirty");
+          input.focus();
+        } else if (t.dataset.cancel) {
+          restoreLimit(t.closest(".limit"));
+        } else if (t.dataset.save) {
+          saveLimit(t.closest(".limit"));
+        } else if (t.dataset.reset) {
+          arm(t, t.dataset.confirm, async () => {
+            try {
+              const r = await post("reset", { target: t.dataset.reset });
+              toast(`Reset. ${r.cleared ?? 0} had been used today.`);
+            } catch (err) {
+              toast(err.message, true);
+            }
+          });
+        } else if (t.id === "credit-edit") {
+          creditOpen = true;
+          drawMoney();
+        } else if (t.id === "credit-cancel") {
+          creditOpen = false;
+          document.activeElement?.blur();
+          drawMoney();
+        } else if (t.id === "operator") {
+          const w = window.open("about:blank", "_blank");
+          try {
+            const r = await post("operator");
+            if (w) w.location.href = r.url;
+            else location.href = r.url;
+          } catch (err) {
+            w?.close();
+            toast(err.message, true);
+          }
+        } else if (t.id === "signout") {
+          arm(t, "Tap again to sign them all out", async () => {
+            try {
+              await post("sign-out-everywhere");
+              toast("Every operator browser is signed out.");
+            } catch (err) {
+              toast(err.message, true);
+            }
+          });
+        }
+      });
+      document.addEventListener("submit", async (e) => {
+        if (e.target.id !== "credit-form") return;
+        e.preventDefault();
+        const raw = e.target.querySelector("input").value;
+        const value = Number(raw.replace(/[$,\s]/g, ""));
+        if (!raw.trim() || !Number.isFinite(value) || value < 0) {
+          toast("Type the dollar amount the Console shows.", true);
+          return;
+        }
+        try {
+          await post("claude-credit", { usd: value });
+          creditOpen = false;
+          document.activeElement?.blur();
+          toast("Saved.");
+          drawMoney();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+      document.addEventListener("input", (e) => {
+        if (!e.target.matches?.("#limits input")) return;
+        const over = st?.view?.controls[e.target.dataset.key];
+        e.target
+          .closest(".limit")
+          .classList.toggle(
+            "dirty",
+            e.target.value.trim() !==
+              (over === null || over === undefined ? "" : String(over)),
+          );
+      });
+      document.addEventListener("keydown", (e) => {
+        const box = e.target.closest?.(".limit");
+        if (box && e.key === "Enter" && e.target.matches("input")) {
+          e.preventDefault();
+          if (box.classList.contains("dirty")) saveLimit(box);
+          else e.target.blur();
+        }
+        if (box && e.key === "Escape") restoreLimit(box);
+        if (e.key === "Escape" && creditOpen) {
+          creditOpen = false;
+          document.activeElement?.blur();
+          drawMoney();
+        }
+      });
+
+      // ---- search ----------------------------------------------------------------
+      let searchAt = 0,
+        searchBusy = false,
+        search = null,
+        gapFilter = null,
+        gapsAll = false;
+      async function loadSearch(fresh) {
+        if (searchBusy || (!fresh && Date.now() - searchAt < 5 * 60e3)) return;
+        searchBusy = true;
+        try {
+          const r = await fetch(
+            BASE + "/api/search" + (fresh ? "?fresh=1" : ""),
+          );
+          const data = await r.json();
+          if (!r.ok)
+            throw new Error(data.error || "Could not read the reports.");
+          searchAt = Date.now();
+          search = data;
+          drawSearch();
+        } catch (e) {
+          put("daily", `<p class="empty">${esc(e.message)}</p>`);
+        } finally {
+          searchBusy = false;
+        }
+      }
+      function chip(now, before) {
+        if (now === null || before === null) return "";
+        const d = Math.round((now - before) * 100);
+        return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}</span>`;
+      }
+      function delta(now, before, label) {
+        if (now === null || before === null) return "";
+        const d = Math.round((now - before) * 100);
+        if (d === 0) return ` · <span class="nw">flat ${label}</span>`;
+        return ` · <span class="nw"><span class="${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)} ${Math.abs(d) === 1 ? "pt" : "pts"}</span> ${label}</span>`;
+      }
+      function spark(values, top, latest) {
+        // All four share one scale, so heights compare across them. A phone gets two weeks.
+        const days = small() ? values.slice(-14) : values;
+        const end = Date.parse(latest + "T12:00:00Z");
+        return `<div class="spark">${days.map((v, i) => `<i class="${v === null ? "gap" : v === 0 ? "z" : i === days.length - 1 ? "t" : ""}" title="${esc(day(end - (days.length - 1 - i) * 864e5))}: ${v === null ? "no run" : pct(v)}" style="height:${v === null ? 2 : Math.max(4, (v / top) * 100).toFixed(0)}%"></i>`).join("")}</div>`;
+      }
+      const DIAG = {
+        "inaccessible page": [
+          "not found by search",
+          "We have a page for these, but the assistants' searches didn't bring it up. Check it's indexed and its title matches the question.",
+        ],
+        "third-party gap": [
+          "cited elsewhere",
+          "The assistants answered from other sites' lists, which don't name GitDiagram. Getting onto those lists is the fix.",
+        ],
+        "weak page": [
+          "weak page",
+          "Search found our page, but the answer left GitDiagram out. The page needs to answer the question head on.",
+        ],
+        "missing page": ["no page", "We have no page that answers these."],
+      };
+      /** Plain text with its links shortened: our pages by path, others by site. */
+      function linked(text) {
+        return String(text)
+          .split(/(https?:\/\/[^\s),]+)/g)
+          .map((part, i) => {
+            if (i % 2 === 0) return esc(part);
+            let label = part;
+            try {
+              const u = new URL(part);
+              label =
+                /(^|\.)gitdiagram\.com$/.test(u.hostname) && u.pathname !== "/"
+                  ? u.pathname
+                  : u.hostname.replace(/^www\./, "");
+            } catch {}
+            return `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+          })
+          .join("");
+      }
+      function drawSearch() {
+        const s = search;
+        if (!s) return;
+        const d = s.daily;
+        put(
+          "daily-meta",
+          d ? `latest ${esc(isoDay(d.date))} · ${usd(d.costUsd)} a run` : "",
+        );
+        const label = (l) =>
+          l
+            .replace("· search", "· with web search")
+            .replace("· memory", "· no web search");
+        const top = d
+          ? Math.max(
+              0.01,
+              ...d.variants.flatMap((v) => v.trend.filter((x) => x !== null)),
+            )
+          : 1;
+        const cell = (v) =>
+          v
+            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">latest run ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))}/${num(v.answered)} (${pct(v.named)})` : "–"}</div>${spark(v.trend, top, d.date)}</td>`
+            : "<td></td>";
+        const find = (who, web) =>
+          d?.variants.find(
+            (v) =>
+              v.label.startsWith(who) &&
+              v.label.endsWith(web ? "· search" : "· memory"),
+          );
+        put(
+          "daily",
+          d
+            ? `<p class="why" style="margin:0 0 10px">How often each names GitDiagram: 7-day average, change from the week before, and the latest run (${esc(isoDay(d.date))}). Bars: one per day on one scale, latest in blue; tap or hover for the day.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
+            : `<p class="empty">No daily runs yet.</p>`,
+        );
+        const w = s.weekly;
+        put(
+          "weekly-meta",
+          w
+            ? `week of ${esc(isoDay(w.week))} · ${w.done ? usd(w.costUsd) : "still asking"}`
+            : "",
+        );
+        put(
+          "weekly",
+          w
+            ? w.engines
+                .filter((e) => e.answered)
+                .map(
+                  (e) =>
+                    `<div><div class="lab">${esc(e.label)}</div><b>${pct(e.named)}</b><div class="sub">named it on ${num(Math.round((e.named ?? 0) * e.answered))} of ${num(e.answered)}${delta(e.named, e.lastWeek, "vs last week")}</div></div>`,
+                )
+                .join("")
+            : `<p class="empty">No weekly run yet.</p>`,
+        );
+        $("#weekly").style.gridTemplateColumns = w
+          ? `repeat(${Math.max(1, w.engines.filter((e) => e.answered).length)}, minmax(0, 1fr))`
+          : "";
+        const silent = w
+          ? w.engines.filter((e) => !e.answered).map((e) => e.label)
+          : [];
+        $("#silent").hidden = !silent.length;
+        $("#silent").textContent = silent.length
+          ? `${silent.join(" and ")} gave no answers this week, so ${silent.length === 1 ? "it isn't" : "they aren't"} counted.`
+          : "";
+        const cov = $("#covered");
+        cov.hidden = !w;
+        if (w) {
+          const answering = w.engines
+            .filter((e) => e.answered)
+            .map((e) => e.label);
+          const who =
+            answering.length > 2
+              ? `${answering.slice(0, -1).join(", ")} and ${answering.at(-1)} all`
+              : answering.length === 2
+                ? `${answering[0]} and ${answering[1]} both`
+                : answering[0] || "No assistant";
+          cov.innerHTML = `Of ${num(w.prompts)} questions, ${esc(who)} named GitDiagram on <b>${num(w.covered)}</b>. At least one missed it on <b>${num(w.prompts - w.covered)}</b>:`;
+          if (!gapFilter || !w.gaps.some(([k]) => k === gapFilter))
+            gapFilter = w.gaps[0]?.[0] ?? null;
+          put(
+            "chips",
+            w.gaps
+              .map(
+                ([k, n]) =>
+                  `<button class="chip" data-gap="${esc(k)}" aria-pressed="${String(k === gapFilter)}">${esc(DIAG[k]?.[0] ?? k)} · ${num(n)}</button>`,
+              )
+              .join(""),
+          );
+          put("why", esc(DIAG[gapFilter]?.[1] ?? ""));
+          const groups = w.groups.filter((g) => g.diagnosis === gapFilter);
+          const shown = gapsAll ? groups : groups.slice(0, 5);
+          // Pages the assistants missed: the advice is the same for each, said once above.
+          const pageOnly = (g) =>
+            g.page &&
+            (g.diagnosis === "inaccessible page" ||
+              g.diagnosis === "weak page");
+          put(
+            "gaps",
+            shown
+              .map((g) => {
+                const n = g.questions.length;
+                const head = pageOnly(g)
+                  ? `<b>${linked("https://gitdiagram.com" + (g.page.startsWith("/") ? g.page : "/" + g.page))}</b>`
+                  : linked(g.fix);
+                return `<li><details><summary><span class="fix">${head}</span><span class="cnt">${n === 1 ? "1 question" : `${num(n)} questions`}</span></summary><ul>${g.questions.map((q) => `<li>${esc(q.text)}${q.missedBy.length ? `<span class="who">missed by ${esc(q.missedBy.join(" and "))}</span>` : ""}</li>`).join("")}</ul></details></li>`;
+              })
+              .join(""),
+          );
+          $("#gaps-more").hidden = gapsAll || groups.length <= 5;
+          $("#gaps-more").textContent =
+            `Show all ${groups.length} ${pageOnly(groups[0] ?? {}) ? "pages" : "fixes"}`;
+        }
+        const c = s.crawlers;
+        put(
+          "crawl-meta",
+          c ? `fetches, ${c.days} days · ${num(c.todayAi)} today` : "",
+        );
+        put(
+          "crawl-meta2",
+          c ? `fetches, ${c.days} days · ${num(c.todaySearch)} today` : "",
+        );
+        put(
+          "crawl-ai",
+          c
+            ? bars(c.ai, true, "None")
+            : `<li class="empty">Could not be read.</li>`,
+        );
+        $("#crawl-ai").classList.toggle("flat", !c || isFlat(c.ai));
+        $("#crawl-search").classList.toggle("flat", !c || isFlat(c.search));
+        put(
+          "crawl-search",
+          c
+            ? bars(c.search, true, "None")
+            : `<li class="empty">Could not be read.</li>`,
+        );
+      }
+      $("#chips").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        gapFilter = b.dataset.gap;
+        gapsAll = false;
+        drawSearch();
+      });
+      $("#gaps-more").addEventListener("click", () => {
+        gapsAll = true;
+        drawSearch();
+      });
+
+      // ---- the stream --------------------------------------------------------------
+      function connect() {
+        const es = new EventSource(BASE + "/api/stream");
+        es.addEventListener("open", () => {
+          streamOk = true;
+          drawStatus();
+        });
+        es.addEventListener("error", () => {
+          streamOk = false;
+          drawStatus();
+          if (live) drawJobs();
+        });
+        es.addEventListener("live", (e) => {
+          live = JSON.parse(e.data);
+          liveAt = Date.now();
+          drawStatus();
+          drawAlerts();
+          drawLive();
+        });
+        es.addEventListener("state", (e) => {
+          st = JSON.parse(e.data);
+          drawAlerts();
+          drawToday();
+          drawMoney();
+          drawControls();
+        });
+        es.addEventListener("money", (e) => {
+          money = JSON.parse(e.data);
+          drawToday();
+          drawMoney();
+        });
+      }
+      // Running jobs' times tick; only that list redraws.
+      setInterval(() => {
+        if (live?.view.jobs.length && !document.hidden) drawJobs();
+      }, 1000);
+
+      const start =
+        location.hash.slice(1) ||
+        (() => {
+          try {
+            return localStorage.getItem("gd-tab");
+          } catch {
+            return null;
+          }
+        })() ||
+        "live";
+      show(TABS.includes(start) ? start : "live");
+      connect();
+    </script>
+  </body>
+</html>

@@ -73,7 +73,7 @@ Optional browser analytics:
 Optional explainer videos, operator dashboard and live presence:
 
 - `VIDEO_EXPLAINER_ENABLED=1` and `NEXT_PUBLIC_VIDEO_EXPLAINER=1` turn videos on. They need `OPENAI_API_KEY` (GPT-6.2 Sol and whisper-1) and `OPENROUTER_API_KEY` (the voice), plus `ANTHROPIC_API_KEY` while a configured video model is a Claude model (the default).
-- `VIDEO_ADMIN_TOKEN` (32+ characters) signs in to `/admin` and skips the video limits. `ANTHROPIC_ADMIN_KEY` lets `/admin` show the Claude credit left.
+- `VIDEO_ADMIN_TOKEN` (32+ characters) signs the dashboard (`workers/admin`) in to the admin API and skips the video limits. `ANTHROPIC_ADMIN_KEY` lets the dashboard show the Claude credit left. To run the dashboard against a local site: `cd workers/admin && SITE_ORIGIN=http://localhost:3000 PORT=8798 DEV=1 bun src/server.ts`.
 - `NEXT_PUBLIC_PRESENCE_URL` and `PRESENCE_SECRET` connect the site to the presence worker (see [workers/presence/README.md](../workers/presence/README.md)).
 - Local MP4 renders need `VIDEO_RENDER_CHROME_PATH` and must run `next dev` under Node, not Bun.
 - The `VIDEO_*` limits, `SPONSOR_*` settings and `CRON_SECRET` are documented in `.env.example`.

@@ -187,7 +187,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     if (visitor.fresh)
       return jsonErrorResponse("Reload the page and try again.", 400);
     // The operator sets who may start new videos, and can pause them, live
-    // from /admin. By default anyone in a few places may. Unreadable
+    // from the dashboard. By default anyone in a few places may. Unreadable
     // controls stop new videos rather than skip a pause.
     let controls;
     try {

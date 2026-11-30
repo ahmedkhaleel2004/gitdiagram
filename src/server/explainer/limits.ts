@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import { networkOf } from "~/lib/network";
 import { readAdmissionControls, readControls } from "~/server/admin/controls";
 import { verifyAdminRequest } from "~/server/admin/operator";
-import { viewAsCountry } from "~/server/admin/view-as";
 import { verifyOperatorBearer } from "~/server/admin/sign-in-guard";
 import { readIntEnv } from "~/server/env";
 import { errorText, logEvent } from "~/server/log";
@@ -29,7 +28,7 @@ import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 // back its daily place, but it has still read the repository with the site's
 // credentials.
 //
-// The operator can start today's counts over from /admin. Rather than delete
+// The operator can start today's counts over from the dashboard. Rather than delete
 // counters that runs in flight still hold, a reset moves every count to a new
 // epoch (part of each counter's name): new runs count from zero, and a refund
 // from before the reset lands in the old, unread counters.
@@ -53,26 +52,30 @@ interface Limits {
 /**
  * New videos the public may create per UTC day: across everyone, per person
  * (higher for someone in a priority place) and per connection. The operator
- * can override each live from /admin. For admission the overrides must be
+ * can override each live from the dashboard. For admission the overrides must be
  * read (it throws without Redis); for display the last known ones do.
  */
 async function videoLimits(
   admission: boolean,
 ): Promise<Limits & { priorityPerson: number }> {
   const controls = await (admission ? readAdmissionControls() : readControls());
+  const defaults = defaultVideoLimits();
   return {
-    daily: controls.videoDailyLimit ?? readIntEnv("VIDEO_DAILY_LIMIT", 25),
-    person:
-      controls.videoPersonDailyLimit ??
-      readIntEnv("VIDEO_PERSON_DAILY_LIMIT", 1),
+    daily: controls.videoDailyLimit ?? defaults.daily,
+    person: controls.videoPersonDailyLimit ?? defaults.person,
     priorityPerson:
-      controls.videoPriorityPersonDailyLimit ??
-      readIntEnv("VIDEO_PRIORITY_PERSON_DAILY_LIMIT", 3),
-    network:
-      controls.videoNetworkDailyLimit ??
-      readIntEnv("VIDEO_NETWORK_DAILY_LIMIT", 10),
+      controls.videoPriorityPersonDailyLimit ?? defaults.priorityPerson,
+    network: controls.videoNetworkDailyLimit ?? defaults.network,
   };
 }
+
+/** The deployment's own limits, which a live override in the dashboard replaces. */
+const defaultVideoLimits = () => ({
+  daily: readIntEnv("VIDEO_DAILY_LIMIT", 25),
+  person: readIntEnv("VIDEO_PERSON_DAILY_LIMIT", 1),
+  priorityPerson: readIntEnv("VIDEO_PRIORITY_PERSON_DAILY_LIMIT", 3),
+  network: readIntEnv("VIDEO_NETWORK_DAILY_LIMIT", 10),
+});
 
 /** Premium-model videos per priority person per UTC day. */
 const premiumPerPerson = () =>
@@ -89,15 +92,13 @@ const renderLimits = (): Limits => ({
 
 /**
  * The operator skips limits and may regenerate: by the token
- * (VIDEO_ADMIN_TOKEN) as a Bearer, or signed in to /admin in this browser.
+ * (VIDEO_ADMIN_TOKEN) as a Bearer, or in operator mode in this browser.
  * Wrong Bearer tokens count as failed sign-ins (sign-in-guard.ts).
  */
 export async function isVideoAdmin(request: Request): Promise<boolean> {
   const header = request.headers.get("authorization") ?? "";
   if (header.startsWith("Bearer "))
     return verifyOperatorBearer(request, header.slice("Bearer ".length));
-  // Previewing the site as a visitor from elsewhere: treated as one.
-  if (viewAsCountry(request)) return false;
   return verifyAdminRequest(request);
 }
 
@@ -267,7 +268,7 @@ return 1
 /**
  * One of this person's premium-model videos for today, with a way to give it
  * back, or null when they, or their connection, have used theirs. It counts
- * in the same epoch as the video budget, so a reset in /admin starts it over
+ * in the same epoch as the video budget, so a reset in the dashboard starts it over
  * too.
  */
 export async function takePremiumVideo({
@@ -346,7 +347,7 @@ export async function videoLimitReached(
   return null;
 }
 
-/** Today's video and MP4 budgets and what the public has used, for /admin. */
+/** Today's video and MP4 budgets and what the public has used, for the dashboard. */
 export async function videoUsageToday() {
   const [[videos, renders], limits] = await Promise.all([
     usedToday(["generate", "render"]),
@@ -359,6 +360,7 @@ export async function videoUsageToday() {
       personLimit: limits.person,
       priorityPersonLimit: limits.priorityPerson,
       networkLimit: limits.network,
+      defaults: defaultVideoLimits(),
     },
     renders: {
       used: renders!,
@@ -373,7 +375,7 @@ export async function videoUsageToday() {
  * Start today's count over for new videos or MP4s: the overall total and
  * every person's and network's own count, all at once by moving to a new
  * epoch. Returns how many the public had started today before the reset.
- * The operator does this from /admin.
+ * The operator does this from the dashboard.
  */
 export async function resetUsageToday(kind: Kind): Promise<number> {
   const day = today();
@@ -511,11 +513,11 @@ export function takeCheckout(clientIp: string | null) {
   return countInWindow("checkout", clientIp, 20, 3600);
 }
 
-/** GitHub lookups for the /admin feed per connection every ten minutes. */
+/** GitHub lookups for the dashboard feed per connection every ten minutes. */
 const GATE_LOOKUPS = { limit: 5, windowSeconds: 600 };
 
 /**
- * Whether the /admin feed may look a held-back visitor's repository up on
+ * Whether the dashboard feed may look a held-back visitor's repository up on
  * GitHub (to name it only if it is public): a few lookups per connection
  * every ten minutes. The feed is only telemetry, so over the limit, or when
  * Redis cannot say, the answer is no.
@@ -538,7 +540,7 @@ export async function takeGateLookup(
 
 /**
  * Whether this is the first time in ten minutes that this connection was held
- * back from making a video of this repository, so the /admin feed shows
+ * back from making a video of this repository, so the dashboard feed shows
  * demand without a reload loop flooding it. False when Redis cannot say.
  */
 export async function firstGateNotice(params: {
@@ -631,7 +633,7 @@ export function limitMessage(
 }
 
 /**
- * Why new videos are paused: the operator paused them from /admin
+ * Why new videos are paused: the operator paused them from the dashboard
  * ("paused", until they resume), or the narrator's balance ran out ("voice",
  * which lifts on its own within minutes).
  */

@@ -1,4 +1,4 @@
-// Turns a week of panel answers into the /admin "Prompt gaps" report: per
+// Turns a week of panel answers into the dashboard "Prompt gaps" report: per
 // engine, how often GitDiagram is named; per missed prompt, one diagnosis and
 // one fix; and the external pages cited across the misses (the outreach
 // list). Pure, so it is tested on fixed answers.

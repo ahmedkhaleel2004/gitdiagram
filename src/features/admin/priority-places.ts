@@ -1,5 +1,5 @@
 // The priority places for making new videos. Two definitions, picked live
-// in /admin:
+// in the dashboard:
 // - "cities": California, Washington, New York, Ontario, British Columbia,
 //   or within 60 km of London or Paris (Paris also matches all of
 //   Île-de-France).

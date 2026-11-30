@@ -85,7 +85,7 @@ describe("ExplainerVideo regenerate", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("stays hidden for a browser that is not signed in to /admin", async () => {
+  it("stays hidden for a browser that is not in operator mode", async () => {
     signedIn = false;
     act(() => setAdminTools(true));
     await showVideo();

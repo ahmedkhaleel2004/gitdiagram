@@ -55,7 +55,7 @@ Several controls read request headers that the site's Worker writes on every req
 - the video early-access gate (`audience.ts`) can be passed by sending a matching `x-vercel-ip-*` location;
 - per-network (per-IP) video and MP4 limits and the diagram generation rate limit can be dodged by changing `x-forwarded-for` on each request.
 
-The overall daily caps, the per-browser limits and the complimentary token quota still bound total spend. Before sending real traffic to any other host, pause new videos or open the gate to everyone from `/admin` so the location rule is not relied on, and consider lowering the overall daily limits.
+The overall daily caps, the per-browser limits and the complimentary token quota still bound total spend. Before sending real traffic to any other host, pause new videos or open the gate to everyone from the dashboard so the location rule is not relied on, and consider lowering the overall daily limits.
 
 Because the whole Next.js application moves together, recovery does not need a browser CORS toggle, a public backend selector, or a data migration. R2 owns diagram artifacts and Upstash owns shared quota, cancellation, lock, and failure state.
 

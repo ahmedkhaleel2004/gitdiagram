@@ -8,7 +8,7 @@ import { firstGateNotice, takeGateLookup } from "./limits";
 import { isPublicRepository } from "./repository";
 
 /**
- * Tell the /admin feed that someone wanted a video and was held back, with
+ * Tell the dashboard feed that someone wanted a video and was held back, with
  * the reason: demand the operator should see. Sent after the response, at most
  * once per connection and repository every ten minutes, and naming the
  * repository only once GitHub confirms it is public. That check uses the

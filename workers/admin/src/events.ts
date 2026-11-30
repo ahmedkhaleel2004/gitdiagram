@@ -1,7 +1,7 @@
-import { flag } from "./format";
-import type { LiveFeedEvent } from "./types";
+import { flag } from "../../../src/features/admin/format";
+import type { LiveFeedEvent } from "../../../src/features/admin/types";
 
-// How the live feed on /admin reads each event the site sends
+// How the dashboard's live feed reads each event the site sends
 // (src/server/admin/live-events.ts), in plain words.
 
 /** Why a visitor could not make a video. */
@@ -33,23 +33,28 @@ const MCP_OUTCOMES: Record<string, string> = {
   error: "failed",
 };
 
-const FAILED = "text-red-700 dark:text-red-400";
-const DONE = "text-green-700 dark:text-green-400";
+const FAILED = "bad";
+const DONE = "good";
 // A run whose server was killed mid-way; what it reserved was given back.
 const LOST = "its server stopped; limit refunded";
 
 export interface EventLine {
   title: string;
-  /** Text colour classes. */
+  /** The colour the line is drawn in: good, bad, warn, video, diagram, money, note, agent, or "" for plain. */
   tone: string;
   detail: string;
 }
 
 const joined = (parts: unknown[]) => parts.filter(Boolean).join(" · ");
 
+/** REPOSITORY_NOT_FOUND reads "repository not found". */
+const errorWords = (code: unknown) =>
+  typeof code === "string" ? code.toLowerCase().replaceAll("_", " ") : "";
+
 export function describeEvent(event: LiveFeedEvent): EventLine {
+  // Numeric region codes ("Tanza, 40, PH") say nothing: left out.
   const where = [event.city, event.region, event.country]
-    .filter((part) => typeof part === "string" && part)
+    .filter((part) => typeof part === "string" && part && !/^\d+$/.test(part))
     .join(", ");
   const place = where ? `${flag(String(event.country ?? ""))} ${where}` : "";
   const seconds =
@@ -62,7 +67,7 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
     case "diagram.started":
       return {
         title: "Diagram started",
-        tone: "text-sky-700 dark:text-sky-300",
+        tone: "diagram",
         detail: joined([place, event.ownKey ? "own key" : ""]),
       };
     case "diagram.finished":
@@ -77,19 +82,19 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
         detail: joined([
           seconds,
           cost,
-          failed ? String(event.errorCode ?? "") : "",
+          failed ? errorWords(event.errorCode) : "",
         ]),
       };
     case "video.started":
       return {
         title: event.bought ? "Paid video started" : "Video started",
-        tone: "text-purple-700 dark:text-purple-300",
+        tone: "video",
         detail: joined([place, event.operator ? "you" : ""]),
       };
     case "video.checkout":
       return {
         title: "Checkout opened",
-        tone: "text-emerald-700 dark:text-emerald-300",
+        tone: "money",
         detail: place,
       };
     case "video.finished":
@@ -106,8 +111,8 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
       };
     case "video.gated":
       return {
-        title: "Video held back",
-        tone: "text-amber-700 dark:text-amber-300",
+        title: "Free video blocked",
+        tone: "blocked",
         detail: joined([
           HELD_BACK[String(event.reason)] ?? String(event.reason ?? ""),
           event.step === "start" ? "after pressing Make the video" : "",
@@ -118,13 +123,13 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
     case "video.feedback":
       return {
         title: "Video feedback",
-        tone: "text-pink-700 dark:text-pink-300",
+        tone: "note",
         detail: joined([place, String(event.note ?? "")]),
       };
     case "render.started":
       return {
         title: "MP4 started",
-        tone: "text-purple-700 dark:text-purple-300",
+        tone: "video",
         detail: String(event.format ?? ""),
       };
     case "render.finished":
@@ -141,14 +146,14 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
     case "limits.reset":
       return {
         title: "Count reset",
-        tone: "text-[hsl(var(--foreground))]",
+        tone: "",
         // `cleared`: how many the public had started today before the reset.
         detail: `Today's ${event.target === "renders" ? "MP4s" : "videos"} started over. ${String(event.cleared ?? 0)} were used today before the reset.`,
       };
     case "control.changed":
       return {
         title: "Setting changed",
-        tone: "text-[hsl(var(--foreground))]",
+        tone: "",
         detail: JSON.stringify(event.changes ?? {})
           .replace(/[{}"]/g, "")
           .replace(/,/g, ", "),
@@ -156,10 +161,7 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
     case "mcp.call":
       return {
         title: "MCP call",
-        tone:
-          outcome === "limited" || outcome === "error"
-            ? FAILED
-            : "text-teal-700 dark:text-teal-300",
+        tone: outcome === "limited" || outcome === "error" ? FAILED : "agent",
         detail: joined([
           MCP_TOOLS[String(event.tool)] ?? String(event.tool ?? ""),
           MCP_OUTCOMES[outcome] ?? outcome,
@@ -168,7 +170,7 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
         ]),
       };
     case "admin.signed_in":
-      return { title: "You signed in", tone: "", detail: place };
+      return { title: "Operator signed in", tone: "dull", detail: place };
     case "admin.signed_out_everywhere":
       return { title: "Signed out everywhere", tone: "", detail: place };
     case "admin.sign_in_failed":

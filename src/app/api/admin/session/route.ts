@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { emitLiveEvent, requestOrigin } from "~/server/admin/live-events";
 import {
-  ADMIN_SESSION_COOKIE,
+  adminSessionCookie,
   createAdminSession,
   isOperatorConfigured,
   isOperatorToken,
@@ -22,19 +22,8 @@ export const dynamic = "force-dynamic";
 
 const requestSchema = z.strictObject({ token: z.string().min(1).max(512) });
 
-function cookie(value: string, maxAgeSeconds: number): string {
-  return [
-    `${ADMIN_SESSION_COOKIE}=${value}`,
-    "Path=/",
-    "HttpOnly",
-    "SameSite=Strict",
-    `Max-Age=${maxAgeSeconds}`,
-    ...(process.env.NODE_ENV === "production" ? ["Secure"] : []),
-  ].join("; ");
-}
-
 /**
- * Whether this browser is signed in to /admin. Only browsers that turned on
+ * Whether this browser is in operator mode. Only browsers that turned on
  * operator tools ask, so a visitor's page never calls this.
  */
 export async function GET(request: Request): Promise<Response> {
@@ -44,7 +33,7 @@ export async function GET(request: Request): Promise<Response> {
   );
 }
 
-/** Sign in to /admin with the operator token. */
+/** Sign in with the operator token (the dashboard on the operator's server does). */
 export async function POST(request: Request): Promise<Response> {
   const parsed = await parseSameOriginJsonRequest(request, {
     schema: requestSchema,
@@ -97,14 +86,14 @@ export async function POST(request: Request): Promise<Response> {
     {
       headers: {
         ...NO_STORE_RESPONSE_HEADERS,
-        "Set-Cookie": cookie(session.value, session.maxAgeSeconds),
+        "Set-Cookie": adminSessionCookie(session.value, session.maxAgeSeconds),
       },
     },
   );
 }
 
 /**
- * Sign out. With ?everywhere=1, every browser signed in to /admin is signed
+ * Sign out. With ?everywhere=1, every operator session is signed
  * out too (needs a valid session, and Redis).
  */
 export async function DELETE(request: Request): Promise<Response> {
@@ -135,6 +124,11 @@ export async function DELETE(request: Request): Promise<Response> {
   }
   return Response.json(
     { ok: true },
-    { headers: { ...NO_STORE_RESPONSE_HEADERS, "Set-Cookie": cookie("", 0) } },
+    {
+      headers: {
+        ...NO_STORE_RESPONSE_HEADERS,
+        "Set-Cookie": adminSessionCookie("", 0),
+      },
+    },
   );
 }

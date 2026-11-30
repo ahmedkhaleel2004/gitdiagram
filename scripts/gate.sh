@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 # Run together first. The type check waits for the build, which writes the
 # route types (.next/types) and next-env.d.ts it reads; the two size checks
 # read the build's output.
-first=(lint format knip audit test build presence render)
+first=(lint format knip audit test build presence render admin)
 after_build=(typecheck tracing perf)
 
 command_for() {
@@ -28,7 +28,7 @@ command_for() {
     tracing) echo "bun run check:video-tracing" ;;
     perf) echo "bun run perf:budget" ;;
     # The Workers have their own lockfiles; the install is a no-op once done.
-    presence | render)
+    presence | render | admin)
       echo "cd workers/$1 && bun install --frozen-lockfile --silent && bun run typecheck && if grep -q '\"test\"' package.json; then bun run test; fi"
       ;;
     *) return 1 ;;

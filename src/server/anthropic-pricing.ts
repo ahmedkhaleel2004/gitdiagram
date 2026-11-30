@@ -1,7 +1,7 @@
 import "server-only";
 
 // Claude API list prices in USD per million tokens, shared by the video cost
-// accounting (explainer/director.ts) and the /admin credit estimate
+// accounting (explainer/director.ts) and the dashboard credit estimate
 // (admin/claude-credit.ts). Cache writes cost 1.25× input for 5 minutes and 2×
 // for an hour; cache reads have their own rate per model (0.1× input on most,
 // 0.05× on Opus 5.5, 0.025× on Fable 5.1). Haiku 5.5 alone charges by prompt

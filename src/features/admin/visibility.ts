@@ -1,4 +1,4 @@
-// What the /admin "Search & AI" panel shows: how often AI assistants name
+// What the dashboard "Search & AI" panel shows: how often AI assistants name
 // GitDiagram (a daily run of fixed questions, server/visibility/ai-visibility.ts)
 // and which crawlers and AI agents fetch the site (server/visibility/agent-fetch.ts).
 
@@ -14,6 +14,7 @@ export const AI_VARIANTS: AiVariant[] = [
   "anthropic:memory",
 ];
 
+/** @public Read by the dashboard (workers/admin). */
 export const AI_VARIANT_LABELS: Record<AiVariant, string> = {
   "openai:search": "ChatGPT · search",
   "openai:memory": "ChatGPT · memory",
@@ -87,6 +88,7 @@ export interface VisibilityReport {
 }
 
 /** Bot families that are AI crawlers or assistants, not search engines or link previews. */
+/** @public Read by the dashboard (workers/admin). */
 export const AI_AGENT_FAMILIES: ReadonlySet<string> = new Set([
   "ChatGPT-User",
   "OAI-SearchBot",
@@ -107,8 +109,3 @@ export const AI_AGENT_FAMILIES: ReadonlySet<string> = new Set([
   "cohere-ai",
   "YouBot",
 ]);
-
-/** A share as a whole percent, "–" when nothing was asked. */
-export function percent(part: number, whole: number): string {
-  return whole > 0 ? `${Math.round((part / whole) * 100)}%` : "–";
-}

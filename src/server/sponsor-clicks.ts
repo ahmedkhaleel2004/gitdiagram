@@ -79,7 +79,7 @@ export function sponsorVisitor(request: NextRequest, response: NextResponse) {
 }
 
 /**
- * Whether `?test=1` applies: only the operator's signed-in /admin browser may
+ * Whether `?test=1` applies: only the operator's browser in operator mode may
  * send verification events (which skip dedupe, reach ended sponsors and are
  * excluded from reports). For anyone else the flag is ignored.
  */

@@ -1,16 +1,9 @@
-// The weekly prompt panel shown in /admin "Prompt gaps": about 100 real buyer
+// The weekly prompt panel shown in the dashboard "Prompt gaps": about 100 real buyer
 // questions asked to four AI engines with web search
 // (server/visibility/ai-panel.ts), read for GitDiagram, and every miss turned
 // into one diagnosis and one fix.
 
 export type PanelGroup = "situation" | "comparison" | "constraint" | "repo";
-
-export const PANEL_GROUP_LABELS: Record<PanelGroup, string> = {
-  situation: "Situation",
-  comparison: "Comparison",
-  constraint: "Constraint",
-  repo: "Repo by name",
-};
 
 export type PanelEngine = "chatgpt" | "claude" | "gemini" | "perplexity";
 
@@ -21,6 +14,7 @@ export const PANEL_ENGINES: PanelEngine[] = [
   "perplexity",
 ];
 
+/** @public Read by the dashboard (workers/admin). */
 export const PANEL_ENGINE_LABELS: Record<PanelEngine, string> = {
   chatgpt: "ChatGPT",
   claude: "Claude",

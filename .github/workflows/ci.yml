@@ -161,3 +161,24 @@ jobs:
       - name: Dependency audit
         # GHSA-fc5q-39xc-vjpf: picomatch in test tooling only, no fix yet (see the app job).
         run: bun audit --ignore=GHSA-fc5q-39xc-vjpf
+
+  # The operator dashboard runs on the operator's own server (bun), with its
+  # own lockfile and tsconfig; the app's lint, typecheck and knip skip it.
+  admin-dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: workers/admin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
+      - name: Install dependencies
+        run: bun ci
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Tests
+        run: bun run test

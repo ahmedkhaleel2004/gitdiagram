@@ -11,7 +11,7 @@ production is cloudflare workers (opennext). vercel no longer builds or serves i
 - no real stripe charges while testing (staging has a test key). keep paid model, voice and video calls small. cloudflare has no hard spending cap, and i want no spend alerts on it.
 - never delete production R2 objects, redis keys or workers without my say-so. `bun run diagram:delete owner/repo` is for an owner's request only (dry run without `--apply`).
 - **sponsor campaigns** (`src/lib/sponsor-campaign.ts`, `sponsor-creative.ts`) are paid bookings with fixed dates. change them only when i say. `docs/operations/sponsor-clicks.md` records each booking.
-- **the live switches in `/admin`** change what visitors get. flip them only when asked, and read them live (`HGETALL admin:v1:controls`), never from a note.
+- **the live switches in the dashboard** change what visitors get. flip them only when asked, and read them live (`HGETALL admin:v1:controls`), never from a note.
 - private repos: public reads use only the public R2 namespace. a visitor's github token travels per request and is never stored. private diagrams from a sign-in are stored under a key made with `CACHE_KEY_SECRET` (`githubConnectionStorageKey`), never a readable `github-user:<id>`.
 - what a video cost never reaches the browser (`publicVideoArtifact` strips it).
 - diagram safety is three layers (server validation, the deterministic compiler, client sanitizing). a change to one leaves the others intact.
@@ -90,7 +90,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 ## explainer videos (`src/{server,features,components}/explainer/`)
 - which model does which role: `planner.ts` and the `VIDEO_*` settings in `.env.example`.
 - one narrator through openrouter, one take, no fallback voice and no delivery tags. whisper gives the word timings and is never prompted with the script (it hallucinated).
-- who may start one is set live in `/admin`. the limits are per person (a browser cookie), never per IP as the main limit, and a limit message never says "network". only the operator may regenerate a video.
+- who may start one is set live in the dashboard. the limits are per person (a browser cookie), never per IP as the main limit, and a limit message never says "network". only the operator may regenerate a video.
 - paid videos: every failure refunds. don't change refund or claim logic without tests.
 - **with any change under `public/video-engine`, bump `ENGINE_VERSION` and every `?v=` in `stage.html` and `engine.css` together** (a test enforces it).
 - in the live frame keep `gsap.config({ force3D: false })`, and no `will-change`, 3d transforms or live svg filters on full-frame elements: webkit gives every such layer a full-size buffer and iphone safari crashes.
@@ -99,13 +99,13 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 
 ## ai visibility, admin, mcp
 - never reword or drop the 12 `AI_VISIBILITY_PROMPTS`: their history is the trend. the weekly panel is capped by `AI_PANEL_MAX_USD`.
-- `/admin`: sign in with `VIDEO_ADMIN_TOKEN` (`~/.config/gitdiagram/video-admin-token`).
+- the dashboard is not on gitdiagram.com: it runs on `ahmed-vps` (`workers/admin`, user service `gitdiagram-admin`) at `vps.ahmedkhaleel.com/gitdiagram/`, signing in to the admin api with `VIDEO_ADMIN_TOKEN` (`~/.config/gitdiagram/video-admin-token`). ship it with `workers/admin/deploy.sh`. operator mode on gitdiagram.com (regenerate, no limits) comes from its one-time "open as operator" link.
 - `/mcp` is public, read-only and never starts a generation. **the tool descriptions are what make agents pick gitdiagram: edit them with care.** keep `server.json`'s version equal to `MCP_SERVER_VERSION`.
 - the markdown twin is chosen by `.md` or `Accept: text/markdown`, never by user agent.
 - a repo page whose read succeeded with no diagram is `noindex`. a failed read never is.
 
 ## known weak spot
-the audience and country rules trust headers the worker writes. on any host that doesn't rewrite them a caller can forge them: pause videos from `/admin` before sending real traffic to such a host.
+the audience and country rules trust headers the worker writes. on any host that doesn't rewrite them a caller can forge them: pause videos from the dashboard before sending real traffic to such a host.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

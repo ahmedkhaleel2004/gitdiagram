@@ -62,7 +62,7 @@ async function pauseVoice(ms: number, reason: string) {
   );
 }
 
-/** The OpenRouter balance left in USD, for /admin; null when unreadable. */
+/** The OpenRouter balance left in USD, for the dashboard; null when unreadable. */
 export async function voiceCreditUsd(): Promise<number | null> {
   const response = await fetch("https://openrouter.ai/api/v1/credits", {
     headers: {

@@ -23,7 +23,7 @@ import { requestGeo } from "~/server/http/vercel-geo";
 // report, so this is an access rule, not a security boundary: VPNs and
 // spoofed user agents get through. The daily budgets still bound spend.
 
-// The places themselves live in one shared rule, which the /admin dashboard's
+// The places themselves live in one shared rule, which the dashboard's
 // "Priority places" count also uses.
 
 const MOBILE =

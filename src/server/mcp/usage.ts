@@ -30,7 +30,7 @@ const MAX_DAY_FIELDS = 200;
 export type McpToolName =
   "get_repository_diagram" | "find_repository_diagrams" | "get_explainer_video";
 
-/** How a tool call ended, for the counts and the /admin feed. */
+/** How a tool call ended, for the counts and the dashboard feed. */
 export type McpOutcome = "found" | "missing" | "invalid" | "limited" | "error";
 
 function getMcpRateLimitMax(): number {
@@ -163,7 +163,7 @@ async function record(fields: string[], noticeKey?: string): Promise<boolean> {
 
 /**
  * Counts one tool call (and its outcome, when not a plain hit). Resolves true
- * when the /admin feed should hear about it: the first call from this network
+ * when the dashboard feed should hear about it: the first call from this network
  * for this tool and subject in ten minutes.
  */
 export function recordMcpCall(params: {

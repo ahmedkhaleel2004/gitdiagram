@@ -26,6 +26,8 @@ on:
       # Deployed by hand, each from its own folder.
       - "workers/errors/**"
       - "workers/presence/**"
+      # The operator dashboard runs on the operator's own server.
+      - "workers/admin/**"
       - "scripts/bench.mjs"
       # The staging copy and the video pipeline's test tools.
       - "cloudflare/staging.ts"
