@@ -2115,6 +2115,47 @@
           border-color: var(--amber);
         }
       }
+      /* The header every page under ahmed-vps shares: the back pill on its
+         own line at the top left of a 1040px column, then the title (and its
+         status) at one size, then the page. No bar, no line. */
+      #bar {
+        position: static;
+        margin: 0 0 18px;
+        padding: max(22px, env(safe-area-inset-top)) 0 0;
+        background: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        border: 0;
+      }
+      #bar .in {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0 14px;
+      }
+      #back {
+        grid-column: 1 / -1;
+        justify-self: start;
+        margin-bottom: 16px;
+      }
+      #bar h1 {
+        font-size: 22px;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+      }
+      #tabs {
+        grid-column: 1 / -1;
+        justify-self: start;
+        margin-top: 18px;
+      }
+      @media (min-width: 880px) {
+        #bar {
+          padding-top: 56px;
+        }
+        #bar h1 {
+          font-size: 26px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -2134,6 +2175,7 @@
           >ahmed-vps</a
         >
         <h1>GitDiagram</h1>
+        <div id="status"><i></i><span>Connecting</span></div>
         <nav id="tabs" role="tablist" aria-label="Sections">
           <button role="tab" data-tab="live" aria-selected="true">Live</button>
           <button role="tab" data-tab="money" aria-selected="false">
@@ -2146,7 +2188,6 @@
             Search
           </button>
         </nav>
-        <div id="status"><i></i><span>Connecting</span></div>
       </div>
     </div>
     <main>
