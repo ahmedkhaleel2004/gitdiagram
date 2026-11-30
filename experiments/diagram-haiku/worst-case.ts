@@ -16,7 +16,7 @@ import { SYSTEM_ARCHITECTURE_PROMPT } from "~/server/generate/prompts";
 
 const client = new Anthropic({
   apiKey: readFileSync(
-    `${homedir()}/.config/gitdiagram/anthropic-api-key`,
+    `${homedir()}/.config/gitdiagram/anthropic-api-key-production`,
     "utf8",
   ).trim(),
 });

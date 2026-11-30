@@ -271,7 +271,7 @@ zodOutputFormat(schema) }`, usage mapped to `GenerationTokenUsage` (input =
   this experiment), and an uncommitted edit to `src/server/generate/pricing.ts`
   that was present at the start was gone too. The runs used
   `/home/ahmed/repos/gitdiagram/.env` for OpenAI, OpenRouter and GitHub, and
-  `~/.config/gitdiagram/anthropic-api-key` for Anthropic.
+  `~/.config/gitdiagram/anthropic-api-key-production` for Anthropic.
 - Luna's price on OpenRouter's listing steps up at 272,000 prompt tokens, which
   does not match "flat up to 922K". It does not matter at these prompt sizes;
   OpenAI's own price page was not checked.

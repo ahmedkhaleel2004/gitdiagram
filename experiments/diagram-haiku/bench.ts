@@ -33,7 +33,7 @@ const user = body.input.find((entry) => entry.role === "user")!.content;
 const openai = new OpenAI({ maxRetries: 0 });
 const anthropic = new Anthropic({
   apiKey: readFileSync(
-    `${homedir()}/.config/gitdiagram/anthropic-api-key`,
+    `${homedir()}/.config/gitdiagram/anthropic-api-key-production`,
     "utf8",
   ).trim(),
   maxRetries: 0,

@@ -98,7 +98,7 @@ const arms = armsArg.split(",");
 
 const anthropic = new Anthropic({
   apiKey: readFileSync(
-    `${process.env.HOME}/.config/gitdiagram/anthropic-api-key`,
+    `${process.env.HOME}/.config/gitdiagram/anthropic-api-key-production`,
     "utf8",
   ).trim(),
   // Production makes one attempt per call (AI_MAX_RETRIES = 0 in openai.ts).
