@@ -199,11 +199,12 @@ describe("MermaidChart", () => {
 
     expect(renderTarget).toBeInstanceOf(HTMLDivElement);
     expect(renderTarget).not.toBe(visibleMermaid);
-    expect(renderTarget).toHaveStyle({
-      position: "absolute",
-      visibility: "hidden",
-      pointerEvents: "none",
-    });
+    // The target is removed after the render, and jsdom gives a detached
+    // element no computed style, so read the inline style it was given.
+    const { style } = renderTarget as HTMLDivElement;
+    expect(style.position).toBe("absolute");
+    expect(style.visibility).toBe("hidden");
+    expect(style.pointerEvents).toBe("none");
   });
 
   it("restores Element serialization after a successful Mermaid render", async () => {
