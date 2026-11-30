@@ -131,7 +131,7 @@ The test suite includes real Mermaid parser contract tests for the deterministic
 ## Troubleshooting
 
 - **Typecheck or build fails on files under `.next/dev/types`.** `tsconfig.json` includes the route type validators that `next dev` generates there, and a stale copy from an older checkout can break `bun run typecheck` and `bun run build`. Delete it with `rm -rf .next/dev`; the next `bun run dev` regenerates it.
-- **MP4 renders.** Renders launch the Chromium named by `VIDEO_RENDER_CHROME_PATH` (Debian's, in the render container). `puppeteer-core` is pinned and bumped by hand so it keeps matching that Chromium (see `lib/puppeteer/revisions.js` in puppeteer-core); the weekly dependency job leaves it alone. The Bun dev server cannot load the render externals: run `next dev` under Node to test renders locally.
+- **MP4 renders.** Renders launch the Chromium named by `VIDEO_RENDER_CHROME_PATH` (Debian's, in the render container). `puppeteer-core` is pinned and bumped by hand so it keeps matching that Chromium (see `lib/puppeteer/revisions.js` in puppeteer-core). The Bun dev server cannot load the render externals: run `next dev` under Node to test renders locally.
 
 ## Deploy
 
