@@ -1618,6 +1618,8 @@
       @media (hover: hover) { .spark:hover i:not(.on) { opacity: 0.8; } }
       #weekly > div { align-items: flex-start; }
       #weekly .dchip { width: fit-content; }
+      .dchip.flat { background: none; color: var(--faint); padding-left: 0; }
+      #jobs .k a, #jobs .k { overflow-wrap: anywhere; word-break: break-word; }
       /* ---- v9b ---- */
       .btn { display: inline-flex; align-items: center; justify-content: center; }
       @media (hover: hover) { .btn.small.danger:hover { background: var(--raise); } }
@@ -1690,13 +1692,6 @@
         <div class="tiles" id="today"></div>
         <div class="cols">
           <div class="col">
-            <div class="card" id="running" hidden>
-              <div class="head">
-                <h2>Running now</h2>
-                <span class="meta" id="running-n"></span>
-              </div>
-              <ul id="jobs"></ul>
-            </div>
             <div class="card" id="feedCard">
               <div class="head">
                 <h2>Feed</h2>
@@ -1715,6 +1710,13 @@
             </div>
           </div>
           <div class="col">
+            <div class="card" id="running" hidden>
+              <div class="head">
+                <h2>Running now</h2>
+                <span class="meta" id="running-n"></span>
+              </div>
+              <ul id="jobs"></ul>
+            </div>
             <div class="card" id="whereCard">
               <div class="head">
                 <h2>Right now</h2>
@@ -1723,7 +1725,7 @@
                   <button data-w="countries" aria-pressed="false">
                     Countries
                   </button>
-                  <button data-w="from" aria-pressed="false">From</button>
+                  <button data-w="from" aria-pressed="false">Sources</button>
                 </div>
               </div>
               <ul class="bars" id="whereList"></ul>
@@ -2273,7 +2275,7 @@
           "today",
           [
             `<div class="tile go" data-go="money" role="button" tabindex="0"><b>${m ? usd(m.today.usd) : "–"}</b><span>spent on videos today (${esc(dayStart())})</span><p>${m ? (m.today.videos ? `${num(m.today.videos)} made, ${usd(m.today.usd / m.today.videos)} each` : "None made yet.") : "Adding it up…"}</p></div>`,
-            `<div class="tile go" data-go="money" role="button" tabindex="0">${claudeLeft() === null ? `<b class="na">Unavailable</b>` : `<b>${usd(claudeLeft())}</b>`}<span>Claude credit left</span><p>${claudeDays !== null ? `~${num(claudeDays)} days left` : "&nbsp;"}</p></div>`,
+            `<div class="tile go" data-go="money" role="button" tabindex="0">${claudeLeft() === null ? `<b class="na">–</b>` : `<b>${usd(claudeLeft())}</b>`}<span>Claude credit left</span><p>${claudeDays !== null ? `~${num(claudeDays)} days left` : "&nbsp;"}</p></div>`,
             `<div class="tile go" data-go="money" role="button" tabindex="0"><b class="${v.voiceUsd !== null && v.voiceUsd < 3 ? "warn" : ""}">${v.voiceUsd === null ? "–" : usd(v.voiceUsd)}</b><span>voice balance left</span><p>${voiceDays !== null ? `~${num(voiceDays)} days left` : "&nbsp;"}</p></div>`,
             v.agents
               ? `<div class="tile"><b>${num(v.agents.today)}</b><span>MCP calls ${esc(dayStart())}</span><p>${num(v.agents.week)} in the last 7 days</p></div>`
@@ -2304,7 +2306,7 @@
               s
                 ? `<div><b>${usd(kept)}</b><span>sales after refunds, ${num(s.paid - s.refunded)} paid videos</span><p>${s.refunded ? `${num(s.refunded)} more were refunded (${usd(s.refundedUsd)}).` : "None refunded."}</p></div>`
                 : `<div><b class="z">–</b><span>sales</span><p>Stripe could not be read.</p></div>`,
-              `<div><b>${usd(m.month.usd)}</b><span>cost of ${num(m.month.videos)} videos ${s ? `(${num(Math.max(0, m.month.videos - (s.paid - s.refunded)))} free)` : ""}</span><p>Claude ${usd(m.month.modelUsd)} · voice ${usd(m.month.voiceUsd)} · ${usd(avg)} a video</p></div>`,
+              `<div><b>${usd(m.month.usd)}</b><span>cost of ${num(m.month.videos)} finished videos</span><p>Claude ${usd(m.month.modelUsd)} · voice ${usd(m.month.voiceUsd)} · ${usd(avg)} a video</p></div>`,
               s
                 ? `<div class="result"><b class="${net < 0 ? "down" : "up"}">${usd(net)}</b><span>after voice and Claude usage · before Stripe fees</span><p class="sum">${usd(cents(kept))} sales − ${usd(cents(m.month.voiceUsd))} voice − ${usd(cents(m.month.modelUsd))} Claude</p><p>${usd(afterVoice)} before Claude usage, which runs on prepaid plan credit.</p></div>`
                 : "",
@@ -2324,7 +2326,7 @@
         const claude =
           "leftUsd" in c
             ? `<b>${usd(c.leftUsd)}</b><span>Claude credit left</span><p>${claudeDays !== null ? `About ${num(claudeDays)} days at the last 30 days' video pace. ` : ""}${c.spentUsd > 0.005 ? `${usd(c.spentUsd)} used since` : "Nothing used yet since"} you entered ${usd(c.setUsd)} ${new Date(c.setAt).toDateString() === new Date().toDateString() ? "at " + esc(time(c.setAt)) : "on " + esc(day(c.setAt))}. The weekly AI check uses it too.</p>`
-            : `<b class="na">Unavailable</b><span>Claude credit left</span><p>${c.missing === "no-key" ? "No admin key on the site." : c.missing === "unset" ? "Enter the balance the Console shows." : "Could not be read just now."}</p>`;
+            : `<b class="na">–</b><span>Claude credit left</span><p>${c.missing === "no-key" ? "No admin key on the site." : c.missing === "unset" ? "Enter the balance the Console shows." : "Can't be read right now; it retries every few minutes."}</p>`;
         const form = creditOpen
           ? `<form class="credit-form" id="credit-form"><input inputmode="decimal" enterkeyhint="done" placeholder="Balance the Console shows" aria-label="Claude balance in dollars"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="credit-cancel">Cancel</button></form>`
           : `<div class="actions" style="margin-top:auto"><button class="btn small" id="credit-edit" style="margin-top:0">Set balance</button><a class="btn small" style="margin-top:0;text-decoration:none;display:inline-flex;align-items:center" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Anthropic console</span></a></div>`;
@@ -2362,7 +2364,7 @@
             "health",
             [
               `<div><b>${num(h.generate.complete)}<small> of ${num(h.generate.started)}</small></b><span>videos made</span><p>${failed ? `<span class="down">${num(failed)} failed (${rate}%)</span>` : "None failed"}${h.generate.lost ? `, ${num(h.generate.lost)} cut off mid-run` : ""}${running ? `, ${num(running)} still running` : ""}. A failed one never counts against anyone.</p></div>`,
-              `<div><b>${num(h.render.complete)}<small> of ${num(h.render.started)}</small></b><span>MP4s made</span><p>${h.render.error + h.render.lost ? `<span class="down">${num(h.render.error + h.render.lost)} failed</span>` : "None failed"}. An MP4 is made from any video, old or new, the first time someone downloads it.</p></div>`,
+              `<div><b>${num(h.render.complete)}<small> of ${num(h.render.started)}</small></b><span>MP4s made</span><p>${h.render.error + h.render.lost ? `<span class="down">${num(h.render.error + h.render.lost)} failed</span>` : "None failed"}.</p></div>`,
             ].join(""),
           );
         }
@@ -2657,7 +2659,8 @@
           } else {
             key = t.closest(".opts").dataset.key;
             value = t.dataset.v;
-            ask = `Switch to “${t.textContent.trim()}”?`;
+            const was = t.closest(".opts").querySelector('[aria-pressed="true"]')?.textContent.trim();
+            ask = was ? `Change from “${was}” to “${t.textContent.trim()}”?` : `Switch to “${t.textContent.trim()}”?`;
           }
           window.__stageTarget = t;
           stage(t.closest(".sw"), { [key]: value }, ask);
@@ -2718,9 +2721,11 @@
       document.addEventListener("change", (e) => {
         const sel = e.target.closest?.(".pick-opt");
         if (!sel) return;
-        const label = sel.options[sel.selectedIndex].textContent;
+        const label = sel.options[sel.selectedIndex].textContent, proposed = sel.value;
+        const was = [...sel.options].find((o) => o.value === st?.view?.controls[sel.dataset.key])?.textContent;
         window.__stageTarget = sel;
-        stage(sel.closest(".sw"), { [sel.dataset.key]: sel.value }, `Switch to “${label}”?`);
+        stage(sel.closest(".sw"), { [sel.dataset.key]: proposed }, was ? `Change from “${was}” to “${label}”?` : `Switch to “${label}”?`);
+        sel.value = proposed;
       });
       document.addEventListener("submit", async (e) => {
         if (e.target.id !== "credit-form") return;
@@ -2795,7 +2800,7 @@
       function chip(now, before) {
         if (now === null || before === null) return "";
         const d = Math.round((now - before) * 100);
-        return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : ""}" title="vs the previous 7 days">${d ? `${d > 0 ? "+" : "−"}${Math.abs(d)} pts` : "No change"}</span>`;
+        return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" title="vs the previous 7 days">${d ? `${d > 0 ? "+" : "−"}${Math.abs(d)} pts` : "no change"}</span>`;
       }
       function delta(now, before, label) {
         if (now === null || before === null) return "";
@@ -2869,7 +2874,7 @@
           : 1;
         const cell = (v) =>
           v
-            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">Latest run · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}${sparkEnds(v.trend, d.date)}<div class="pick"></div></td>`
+            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">Latest day · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}${sparkEnds(v.trend, d.date)}<div class="pick"></div></td>`
             : "<td></td>";
         const find = (who, web) =>
           d?.variants.find(
@@ -3019,7 +3024,7 @@
         const x = (e.touches?.[0] ?? e).clientX;
         const i = Math.max(0, Math.min(bars.length - 1, Math.floor(((x - r.left) / r.width) * bars.length)));
         bars.forEach((b, k) => b.classList.toggle("on", k === i));
-        box.nextElementSibling.textContent = bars[i]?.title ?? "";
+        box.closest("td").querySelector(".pick").textContent = bars[i]?.title ?? "";
       };
       $("#daily").addEventListener("click", pick);
       $("#daily").addEventListener("pointermove", pick);
@@ -3028,7 +3033,7 @@
         const box = e.target.closest?.("#daily .spark");
         if (!box || box.contains(e.relatedTarget)) return;
         [...box.children].forEach((b) => b.classList.remove("on"));
-        box.nextElementSibling.textContent = "";
+        box.closest("td").querySelector(".pick").textContent = "";
       });
       $("#gaps-more").addEventListener("click", () => {
         gapsAll = true;

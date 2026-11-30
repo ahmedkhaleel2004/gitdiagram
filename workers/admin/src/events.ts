@@ -7,7 +7,7 @@ import type { LiveFeedEvent } from "../../../src/features/admin/types";
 /** Why a visitor could not make a video. */
 const HELD_BACK: Record<string, string> = {
   mobile: "On a phone or tablet",
-  place: "Outside the priority places",
+  place: "Outside priority places",
   country: "In a limited country",
   audience: "Not in early access",
   paused: "Videos are paused",
