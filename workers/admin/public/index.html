@@ -2358,8 +2358,11 @@
     <div id="toast" hidden role="status" aria-live="polite"></div>
 
     <script>
-      // Flags: Windows draws the two letters instead, in grey. Where a flag
-      // comes out grey, add a font with just the flags (loaded only then).
+      // Flags: Windows draws the two letters instead. Where a flag has no
+      // strongly coloured pixels, add a font with just the flags (loaded only
+      // then). Windows' text smoothing tints letter edges, so any colour is
+      // not enough: measured, a US flag gives 0 such pixels in Helium on
+      // Windows, 89 on a Mac, 54 on Linux.
       (() => {
         try {
           const c = document.createElement("canvas");
@@ -2368,9 +2371,16 @@
           x.font = "16px sans-serif";
           x.fillText("\u{1F1FA}\u{1F1F8}", 0, 16);
           const d = x.getImageData(0, 0, 20, 20).data;
+          let vivid = 0;
           for (let i = 0; i < d.length; i += 4)
-            if (d[i + 3] && (d[i] !== d[i + 1] || d[i + 1] !== d[i + 2]))
-              return;
+            if (
+              d[i + 3] > 200 &&
+              Math.max(d[i], d[i + 1], d[i + 2]) -
+                Math.min(d[i], d[i + 1], d[i + 2]) >
+                90
+            )
+              vivid++;
+          if (vivid >= 20) return;
         } catch {
           return;
         }
