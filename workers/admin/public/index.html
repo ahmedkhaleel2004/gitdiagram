@@ -1625,6 +1625,19 @@
       .toggle.staged-target { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--amber) !important; }
       @media (max-width: 560px) { .pending .actions { width: 100%; } .pending .actions .btn { flex: 1; } }
       .spark { border-bottom: 1px solid var(--line); }
+      /* ---- v10 ---- */
+      @media (max-width: 860px) {
+        #tab-live:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
+        #tab-live > .card, #tab-live > .tiles { margin: 0; }
+        #tab-live .cols { display: contents; }
+        #hero { order: 0; } #running { order: 1; } #feedCard { order: 2; } #whereCard { order: 3; } #today { order: 4; }
+      }
+      .pick-opt { display: none; }
+      @media (max-width: 560px) {
+        .sw .opts { display: none !important; }
+        .pick-opt { display: block; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--ring); background: var(--soft); color: var(--fg); font: 600 15px/1 var(--sans); -webkit-appearance: none; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--mute) 50%), linear-gradient(135deg, var(--mute) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+        .pick-opt.staged-target { border-color: var(--amber); }
+      }
     </style>
   </head>
   <body>
@@ -2146,9 +2159,10 @@
             continue;
           }
           const job = /^(Diagram|Video|MP4) (made|failed|cancelled|lost)/.exec(e.title);
-          if (job && e.repo) { const row = { e, n: 1 }; finished.set(`${job[1]}|${e.repo}`, row); rows.push(row); continue; }
+          const named = e.repo && /^[\w.-]+\/[\w.-]+$/.test(e.repo);
+          if (job && named) { const row = { e, n: 1 }; finished.set(`${job[1]}|${e.repo}`, row); rows.push(row); continue; }
           const start = /^(Diagram|Video|MP4) started/.exec(e.title);
-          const done = start && e.repo && finished.get(`${start[1]}|${e.repo}`);
+          const done = start && named && finished.get(`${start[1]}|${e.repo}`);
           if (done && done.e.at - e.at < 15 * 60e3) { done.place = e.detail; finished.delete(`${start[1]}|${e.repo}`); continue; }
           const last = rows[rows.length - 1];
           if (
@@ -2292,7 +2306,7 @@
                 : `<div><b class="z">–</b><span>sales</span><p>Stripe could not be read.</p></div>`,
               `<div><b>${usd(m.month.usd)}</b><span>cost of ${num(m.month.videos)} videos ${s ? `(${num(Math.max(0, m.month.videos - (s.paid - s.refunded)))} free)` : ""}</span><p>Claude ${usd(m.month.modelUsd)} · voice ${usd(m.month.voiceUsd)} · ${usd(avg)} a video</p></div>`,
               s
-                ? `<div class="result"><b class="${net < 0 ? "down" : "up"}">${usd(net)}</b><span>after all costs</span><p class="sum">${usd(cents(kept))} sales − ${usd(cents(m.month.voiceUsd))} voice − ${usd(cents(m.month.modelUsd))} Claude</p><p>${usd(afterVoice)} before Claude, which runs on prepaid plan credit.</p></div>`
+                ? `<div class="result"><b class="${net < 0 ? "down" : "up"}">${usd(net)}</b><span>after voice and Claude usage · before Stripe fees</span><p class="sum">${usd(cents(kept))} sales − ${usd(cents(m.month.voiceUsd))} voice − ${usd(cents(m.month.modelUsd))} Claude</p><p>${usd(afterVoice)} before Claude usage, which runs on prepaid plan credit.</p></div>`
                 : "",
             ].join(""),
           );
@@ -2366,7 +2380,8 @@
         countries: "All of the US, Canada and the UK, plus Paris.",
       };
       function opts(key, value, list) {
-        return `<div class="opts" role="group" data-key="${key}">${list.map(([v, l, risky]) => `<button data-v="${v}"${risky ? ' data-risky="1"' : ""} aria-pressed="${String(value === v)}">${l}</button>`).join("")}</div>`;
+        const picker = `<select class="pick-opt" data-key="${key}" aria-label="Choose">${list.map(([v, l]) => `<option value="${v}"${value === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+        return picker + `<div class="opts" role="group" data-key="${key}">${list.map(([v, l, risky]) => `<button data-v="${v}"${risky ? ' data-risky="1"' : ""} aria-pressed="${String(value === v)}">${l}</button>`).join("")}</div>`;
       }
       function drawControls() {
         { const d = new Date(); d.setUTCHours(0, 0, 0, 0); put("resets", `Resets at ${esc(time(d.getTime()))} (midnight UTC)`); }
@@ -2597,6 +2612,7 @@
         if (pending.row.nextElementSibling?.classList.contains("pending")) pending.row.nextElementSibling.remove();
         pending = null;
         if (!quiet) { drawn.sw = null; drawControls(); }
+        else document.querySelectorAll(".pick-opt").forEach((x) => { const c = st?.view?.controls; if (c) x.value = c[x.dataset.key]; });
       }
       async function saveLimit(box) {
         const input = box.querySelector("input");
@@ -2699,6 +2715,13 @@
           });
         }
       });
+      document.addEventListener("change", (e) => {
+        const sel = e.target.closest?.(".pick-opt");
+        if (!sel) return;
+        const label = sel.options[sel.selectedIndex].textContent;
+        window.__stageTarget = sel;
+        stage(sel.closest(".sw"), { [sel.dataset.key]: sel.value }, `Switch to “${label}”?`);
+      });
       document.addEventListener("submit", async (e) => {
         if (e.target.id !== "credit-form") return;
         e.preventDefault();
@@ -2772,7 +2795,7 @@
       function chip(now, before) {
         if (now === null || before === null) return "";
         const d = Math.round((now - before) * 100);
-        return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : ""}" title="vs the week before">${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}${d ? " pts" : ""}</span>`;
+        return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : ""}" title="vs the previous 7 days">${d ? `${d > 0 ? "+" : "−"}${Math.abs(d)} pts` : "No change"}</span>`;
       }
       function delta(now, before, label) {
         if (now === null || before === null) return "";
@@ -2846,7 +2869,7 @@
           : 1;
         const cell = (v) =>
           v
-            ? `<td><div class="cap">7-day average</div><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">${esc(isoDay(d.date))} · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}${sparkEnds(v.trend, d.date)}<div class="pick"></div></td>`
+            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">Latest run · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}${sparkEnds(v.trend, d.date)}<div class="pick"></div></td>`
             : "<td></td>";
         const find = (who, web) =>
           d?.variants.find(
@@ -2857,7 +2880,7 @@
         put(
           "daily",
           d
-            ? `<p class="why" style="margin:0 0 10px">12 questions a day.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
+            ? `<p class="why" style="margin:0 0 10px">7-day mention rate · change from the previous 7 days · 12 questions a day.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
             : `<p class="empty">No daily runs yet.</p>`,
         );
         const w = s.weekly;
