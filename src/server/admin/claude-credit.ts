@@ -209,6 +209,9 @@ export async function readClaudeCredit(): Promise<ClaudeCredit | null> {
 // caches for itself, and a dashboard polling every few seconds reaches many
 // of them, which together went over Anthropic's rate limit for these reports.
 const SHARED_KEY = "admin:v1:claude-credit-read";
+// Anthropic allows 90 usage-report requests an hour and a read takes up to
+// three, so the shared read is kept for five minutes (about 36 an hour).
+const SHARED_MS = 5 * 60_000;
 const SHARED_LOCK = "admin:v1:claude-credit-read:lock";
 
 interface SharedRead {
@@ -241,7 +244,7 @@ async function sharedCredit(
   const setAt = anchor.at;
   const shared = await readShared();
   const usable = shared?.setAt === setAt ? shared : null;
-  if (usable && now - usable.at <= CACHE_MS) return fromShared(usable, anchor);
+  if (usable && now - usable.at <= SHARED_MS) return fromShared(usable, anchor);
   // Another instance is reading it right now: its last answer will do.
   const locked = await upstashCommand<string | null>([
     "SET",
