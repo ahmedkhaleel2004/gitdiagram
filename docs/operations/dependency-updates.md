@@ -1,6 +1,6 @@
 # weekly dependency updates
 
-a scheduled t3 job ("GitDiagram weekly dependency update") does this every tuesday. it replaced dependabot. github's security alerts stay on.
+a scheduled t3 job ("GitDiagram weekly dependency update") does this every monday at 6am toronto time, on ahmed-vps. it replaced dependabot. github's security alerts stay on.
 
 ## what gets updated
 - bun packages in `/`, `workers/presence` and `workers/render`.
