@@ -15,7 +15,8 @@ concurrency:
 permissions:
   contents: read
 
-# Third-party actions are pinned to full commit SHAs; Dependabot keeps them
+# Third-party actions are pinned to full commit SHAs; the weekly dependency
+# job (docs/operations/dependency-updates.md) keeps them
 # current along with the version comments.
 jobs:
   app:
