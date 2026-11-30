@@ -14,7 +14,7 @@ const WINDOW_DAYS = 30;
 export interface MoneyView {
   at: number;
   /** Videos made today (UTC, the same day as the site's budget). */
-  today: { videos: number; usd: number };
+  today: { videos: number; voiceUsd: number };
   month: {
     days: number;
     videos: number;
@@ -152,7 +152,7 @@ export class Money {
     const today = costs.filter((c) => c.at >= midnight);
     return {
       at: now,
-      today: { videos: today.length, usd: sum(today, null) },
+      today: { videos: today.length, voiceUsd: sum(today, 1) },
       month: {
         days: WINDOW_DAYS,
         videos: costs.length,

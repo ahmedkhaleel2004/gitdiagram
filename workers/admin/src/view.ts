@@ -16,6 +16,12 @@ import type { LiveSite } from "../../../src/features/admin/live-link";
 /** Rows per list; the page shows the first few and opens the rest. */
 export const TOP = 40;
 export const FEED = 80;
+/**
+ * The site stops a diagram at 220 s. One shown longer lost its end signal
+ * (its server was killed), so it is not running; the worker would keep it
+ * for 15 minutes.
+ */
+const DIAGRAM_MAX_MS = 5 * 60_000;
 
 export interface LiveView {
   people: number;
@@ -58,12 +64,11 @@ export function liveView(
     ).length,
     tabs: tabs.length,
     peak: site.peak ? { count: site.peak.count, at: site.peak.at } : null,
-    jobs: site.jobs.map(({ id, kind, label, started }) => ({
-      id,
-      kind,
-      label,
-      started,
-    })),
+    jobs: site.jobs
+      .filter(
+        (job) => job.kind !== "diagram" || now - job.started < DIAGRAM_MAX_MS,
+      )
+      .map(({ id, kind, label, started }) => ({ id, kind, label, started })),
     pages: tally(people, (v) => v.p, TOP),
     countries: byCountry.map(([code, count]) => ({
       code,

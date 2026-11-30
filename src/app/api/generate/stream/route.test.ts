@@ -328,9 +328,10 @@ describe("POST /api/generate/stream", () => {
     mocks.streamCompletion.mockRejectedValue(new Error("upstream exploded"));
     mocks.finalizeStream.mockRejectedValueOnce(new Error("storage exploded"));
 
-    // The response ends (no hang until the platform timeout).
+    // The response ends (no hang until the platform timeout), and the end
+    // goes out without waiting on the post-response work, which the
+    // platform may cut.
     await (await POST(request())).text();
-    await mocks.afterCallback?.();
 
     expect(
       vi

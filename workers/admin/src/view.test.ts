@@ -54,6 +54,27 @@ describe("the live view", () => {
     expect(view.countries.map((c) => c.code).sort()).toEqual(["IN", "US"]);
   });
 
+  it("drops a diagram that outlived the site's time limit", () => {
+    const job = (id: string, kind: string, minutes: number) => ({
+      id,
+      kind,
+      label: id,
+      started: NOW - minutes * 60_000,
+    });
+    const site = {
+      ...EMPTY_SITE,
+      jobs: [
+        job("fresh", "diagram", 1),
+        job("lost", "diagram", 8),
+        job("video", "video", 8),
+      ],
+    };
+    expect(liveView(site, "cities", NOW).jobs.map((j) => j.id)).toEqual([
+      "fresh",
+      "video",
+    ]);
+  });
+
   it("describes the feed in plain words, without numeric regions", () => {
     const site = {
       ...EMPTY_SITE,

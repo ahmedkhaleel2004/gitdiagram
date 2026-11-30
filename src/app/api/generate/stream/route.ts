@@ -970,33 +970,25 @@ export async function POST(request: Request) {
             stopCancellationPolling();
             request.signal.removeEventListener("abort", handleRequestAbort);
             deadlineSignal.removeEventListener("abort", handleDeadline);
-            // Queued even when finalizing throws, so the dashboard never shows the
-            // job running forever. Sent after the response closes, while the
-            // function stays up for its post-response work.
-            const finishedAudit = audit;
-            postResponseTasks.push(() => {
-              const finishedCost =
-                finishedAudit.finalCost ?? finishedAudit.estimatedCost;
-              return emitLiveEvent({
-                kind: "diagram.finished",
-                repo: liveLabel,
-                outcome: streamState.wasCancelled
-                  ? "cancelled"
-                  : finishedAudit.status === "succeeded"
-                    ? "complete"
-                    : "error",
-                errorCode: terminalErrorCode,
-                ms: Math.round(performance.now() - invocationStartedAt),
-                costUsd: finishedCost?.amountUsd ?? null,
-                ...(liveStarted
-                  ? {
-                      job: {
-                        id: finishedAudit.sessionId,
-                        state: "end" as const,
-                      },
-                    }
-                  : {}),
-              });
+            // Sent now, even when finalizing throws, so the dashboard never
+            // shows the job running forever. Not queued with the post-response
+            // tasks: when those outrun the platform's time after the response
+            // (a busy browse-index lock), everything still waiting is cut.
+            const finishedCost = audit.finalCost ?? audit.estimatedCost;
+            void emitLiveEvent({
+              kind: "diagram.finished",
+              repo: liveLabel,
+              outcome: streamState.wasCancelled
+                ? "cancelled"
+                : audit.status === "succeeded"
+                  ? "complete"
+                  : "error",
+              errorCode: terminalErrorCode,
+              ms: Math.round(performance.now() - invocationStartedAt),
+              costUsd: finishedCost?.amountUsd ?? null,
+              ...(liveStarted
+                ? { job: { id: audit.sessionId, state: "end" as const } }
+                : {}),
             });
             await closeStream();
           }
