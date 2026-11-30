@@ -6,10 +6,12 @@ on:
     branches:
       - main
 
-# A newer push to a branch or pull request replaces its running checks; every
-# push to main still gets a full run.
+# A newer push to a branch or pull request replaces its running checks. Every
+# push to main gets its own full run at once: one group per commit, so a run
+# neither waits behind the last push's nor is dropped from the queue by the
+# next one.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
