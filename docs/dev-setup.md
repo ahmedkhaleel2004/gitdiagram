@@ -113,18 +113,12 @@ bun run start
 ## Verify
 
 ```bash
-bun run lint           # fails on any warning
-bun run typecheck      # TypeScript 7; `next build` also checks with TypeScript 6
-bun run format:check   # TS/JS/MDX, CSS, JSON and YAML
-bun run knip           # unused files, exports and dependencies
-bun audit
-bun run test
-bun run build
-bun run check:video-tracing   # after build: video routes trace ffmpeg, never the Chromium launcher where it is not needed, within size ceilings
-bun run perf:budget           # after build: route, chunk and video engine size budgets
+bun run gate
 ```
 
-This is the same sequence CI runs. `workers/presence` has its own lockfile and CI job; check it from that folder with `bun ci && bun run typecheck && bun run test && bun audit`.
+The gate runs every check CI runs, side by side, in about 30 s: lint (fails on any warning), formatting, knip (unused files, exports and dependencies), the dependency audit (`scripts/audit.sh` lists the ignored advisories and why), the tests, the build, and typecheck, typecheck and test for `workers/presence` and `workers/render`. After the build it runs the TypeScript 7 type check (with the route types the build writes), `check:video-tracing` (video routes trace ffmpeg, never the Chromium launcher where it is not needed, within size ceilings) and `perf:budget` (route, chunk and video engine size budgets). `bun run gate test lint` runs only the checks named. Each is also its own script (`bun run lint`, `bun run test` and so on).
+
+CI runs the same checks as parallel jobs (`.github/workflows/ci.yml`), plus a build of the `Dockerfile`.
 
 The test suite includes real Mermaid parser contract tests for the deterministic graph compiler, API route tests, cancellation and quota tests, storage concurrency tests, and browser-rendering safety tests.
 

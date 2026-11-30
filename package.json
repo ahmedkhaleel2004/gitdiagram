@@ -10,6 +10,7 @@
     "cf:deploy": "bash scripts/cf-deploy.sh",
     "cf:usage": "node scripts/cf-usage.mjs",
     "check": "bun run lint && bun run typecheck",
+    "gate": "bash scripts/gate.sh",
     "dev": "bun run build:mcp-app && ./scripts/dev-turbo.sh",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0",
     "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix",
@@ -33,6 +34,7 @@
     "perf:budget": "node scripts/check-performance-budgets.mjs",
     "check:video-tracing": "node scripts/check-video-render-tracing.mjs",
     "knip": "knip --reporter compact",
+    "audit": "bash scripts/audit.sh",
     "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "dependencies": {

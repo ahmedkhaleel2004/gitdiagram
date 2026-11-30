@@ -19,6 +19,9 @@ on:
       - ".github/workflows/ci.yml"
       - ".github/workflows/cost-watch.yml"
       - ".github/workflows/sponsor-readme.yml"
+      - ".github/actions/**"
+      - "scripts/gate.sh"
+      - "scripts/audit.sh"
       - "scripts/cf-usage.mjs"
       # Deployed by hand, each from its own folder.
       - "workers/errors/**"
@@ -56,12 +59,12 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.3.14
+      # The same cache as CI's (.github/actions/setup), exact lockfile only.
       - name: Cache Bun packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
+          key: bun-v2-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - name: Install dependencies
         run: bun ci
       # Turbopack's build cache: a push that changes a few files recompiles

@@ -25,8 +25,9 @@ bun run dev            # localhost:3000
 bun run test           # vitest (server project: node, client project: jsdom)
 bun run check          # lint + typecheck
 bun run build
+bun run gate           # everything ci checks, side by side, about 30 s
 ```
-the gate ci runs: `bun run lint && bun run typecheck && bun run format:check && bun run knip && bun audit && bun run test && bun run build && bun run check:video-tracing && bun run perf:budget`.
+the gate is `bun run gate`: lint, format, knip, audit, tests, build, both workers, then typecheck, video tracing and perf budgets. it prints one line per check and the full log of any that failed. run it in the foreground; `bun run gate test lint` runs only those.
 
 environment: copy `.env.example` to `.env` (`docs/dev-setup.md`). path alias `~` is `src/`. `experiments/` is left out of typecheck and lint.
 
