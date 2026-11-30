@@ -2358,7 +2358,27 @@
     <div id="toast" hidden role="status" aria-live="polite"></div>
 
     <script>
-      "use strict";
+      // Flags: Windows draws the two letters instead, in grey. Where a flag
+      // comes out grey, add a font with just the flags (loaded only then).
+      (() => {
+        try {
+          const c = document.createElement("canvas");
+          c.width = c.height = 20;
+          const x = c.getContext("2d", { willReadFrequently: true });
+          x.font = "16px sans-serif";
+          x.fillText("\u{1F1FA}\u{1F1F8}", 0, 16);
+          const d = x.getImageData(0, 0, 20, 20).data;
+          for (let i = 0; i < d.length; i += 4)
+            if (d[i + 3] && (d[i] !== d[i + 1] || d[i + 1] !== d[i + 2]))
+              return;
+        } catch {
+          return;
+        }
+        const s = document.createElement("style");
+        s.textContent = `@font-face{font-family:"Flags";src:url("%BASE%/flags.woff2") format("woff2");unicode-range:U+1F1E6-1F1FF;font-display:swap}:root{--sans:"Flags",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"Flags",ui-monospace,SFMono-Regular,Menlo,monospace}`;
+        document.head.append(s);
+      })();
+      ("use strict");
       const BASE = "%BASE%";
       const $ = (s) => document.querySelector(s);
       const esc = (v) =>

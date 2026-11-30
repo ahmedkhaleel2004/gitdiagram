@@ -402,6 +402,15 @@ Bun.serve({
         },
       });
     }
+    // Windows draws no flag emoji (just the two letters): the page loads this
+    // font (Twemoji's flags, MIT) only where flags don't draw by themselves.
+    if (path === `${BASE}/flags.woff2` && request.method === "GET")
+      return new Response(Bun.file(join(PUBLIC, "flags.woff2")), {
+        headers: {
+          "Content-Type": "font/woff2",
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
     if (path === `${BASE}/api/stream` && request.method === "GET")
       return stream(request);
     if (path === `${BASE}/api/search` && request.method === "GET") {
