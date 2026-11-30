@@ -336,13 +336,15 @@
         color: var(--mute);
         margin-top: 14px;
       }
+      #facts p { display: flex; flex-wrap: wrap; gap: 4px 6px; width: 100%; }
+      #facts p.slices { gap: 4px 16px; color: var(--faint); }
       #facts b {
         color: var(--fg);
         font-weight: 600;
       }
       #chart {
         position: relative;
-        height: 64px;
+        height: 96px;
         margin-top: 20px;
         border-bottom: 1px solid var(--line);
       }
@@ -668,6 +670,7 @@
         font-weight: 600;
         color: var(--fg);
       }
+      #feed .x a { font: 13px/1.45 var(--mono); margin-left: 2px; }
       #feed .x a {
         color: var(--fg);
         text-decoration: none;
@@ -770,6 +773,12 @@
         letter-spacing: -0.01em;
         margin-right: 4px;
       }
+      .result .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+      .result .row span { font-size: 14px; color: var(--mute); margin: 0; }
+      .result .row b { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+      .result .row.net b { font-size: 30px; }
+      .result .row.net { border-bottom: 0; }
+      .result p { margin-top: 4px; }
       .line {
         font-size: 14px;
         color: var(--mute);
@@ -1067,6 +1076,9 @@
         color: #111;
         border-color: transparent;
       }
+      .btn.small.danger { background: none; border-color: transparent; color: var(--faint); padding-left: 0; }
+      @media (hover: hover) { .btn.small.danger:hover { color: var(--red); background: none; } }
+      .btn.small.danger.confirm { color: #1a1205; background: var(--amber); padding-left: 11px; }
       .btn.danger {
         color: var(--red);
       }
@@ -1149,6 +1161,14 @@
         color: var(--faint);
         margin-top: 2px;
       }
+      @media (max-width: 560px) {
+        .grid2 thead tr, .grid2 tbody tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+        .grid2 thead th:first-child { display: none; }
+        .grid2 tbody th { grid-column: 1 / -1; width: auto; padding: 12px 0 0; }
+        .grid2 td { padding-right: 0; border-top: 0; }
+        .grid2 tbody tr { border-top: 1px solid var(--line); }
+      }
+      .grid2 .pick { font-size: 12px; color: var(--mute); min-height: 16px; margin-top: 4px; }
       .grid2 .spark {
         margin-top: 8px;
         padding-top: 0;
@@ -1520,6 +1540,8 @@
       .sw details.inline[open] summary::after { content: " (hide)"; }
       .sw .again { font-size: 13px; font-weight: 600; color: var(--amber); white-space: nowrap; }
       .sw.tog.arming { grid-template-columns: minmax(0, 1fr) auto auto; }
+      .tile.go { position: relative; }
+      .tile.go::after { content: "›"; position: absolute; top: 12px; right: 14px; font-size: 18px; line-height: 1; color: var(--dim); }
       .tile.go { cursor: pointer; transition: background-color 150ms ease, transform 160ms var(--ease); }
       .tile.go:active { transform: scale(0.98); }
       @media (hover: hover) { .tile.go:hover { background: var(--soft); } }
@@ -1527,15 +1549,20 @@
       @media (hover: hover) { #jobs .k a:hover, .bars .k a:hover { text-decoration: underline; text-underline-offset: 3px; } }
       .bars li.other { cursor: pointer; }
       .bars li.other .k { color: var(--blue); }
+      .bars li.other .n { display: none; }
       .spark i[title] { cursor: default; }
       .ext::after { content: " ↗"; }
+      .gaps .openpage { display: inline-block; margin: 8px 0 2px; font-size: 13px; font-weight: 600; color: var(--blue); text-decoration: none; }
+      .gaps .fixtext { font-size: 13px; color: var(--mute); margin: 6px 0 2px; overflow-wrap: anywhere; }
+      .gaps .fixtext a { color: var(--blue); text-decoration: none; }
+      .gaps summary .fix b { color: var(--fg); }
+      .gaps summary .fix { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .gaps details li .who { color: var(--faint); font-size: 12px; margin-left: 6px; }
       @media (max-width: 860px) {
-        .col:last-child { display: flex; }
       }
       @media (max-width: 560px) {
         #bar .in { gap: 8px 10px; }
-        .limit label { min-height: 2.9em; }
+        .limit label { min-height: 0; }
         .limit .row { flex-wrap: wrap; }
         .limit.dirty .save { width: 100%; }
         .seg button, .more { min-height: 40px; }
@@ -1676,7 +1703,7 @@
         <div class="card">
           <div class="head">
             <h2>Today so far</h2>
-            <span class="meta">Starts over at midnight UTC</span>
+            <span class="meta" id="resets">Starts over at midnight UTC</span>
           </div>
           <div class="big3 pair" id="counts"></div>
           <p class="capline" id="capline"></p>
@@ -1701,7 +1728,7 @@
       <section id="tab-search" hidden>
         <div class="card">
           <div class="head">
-            <h2>Daily check · 12 questions</h2>
+            <h2>How often AI mentions GitDiagram</h2>
             <span class="meta" id="daily-meta"></span>
           </div>
           <div id="daily"><p class="empty">Loading…</p></div>
@@ -1803,7 +1830,7 @@
       let tab = "live",
         filter = "all",
         where = "pages",
-        feedLimit = small() ? 4 : 15;
+        feedLimit = small() ? 5 : 15;
       const seen = new Set();
       const drawn = {};
       /** Redraws a part only when what it shows changed. */
@@ -1856,7 +1883,7 @@
           cls = quiet > 30 ? "stale" : "live";
           text =
             quiet > 30
-              ? `No update for ${ago(liveAt)}`
+              ? small() ? `Quiet ${ago(liveAt)}` : `No update for ${ago(liveAt)}`
               : quiet <= 15
                 ? "Connected"
                 : `Connected · ${quiet}s ago`;
@@ -1916,7 +1943,7 @@
             .join(""),
         );
       }
-      const WHERE_ROWS = 8;
+      const WHERE_ROWS = small() ? 4 : 8;
       let whereAll = false;
       /** The first rows, the rest folded into one "Everything else" until opened. */
       function cut(rows) {
@@ -1939,18 +1966,7 @@
         );
         put(
           "facts",
-          [
-            [v.looking, "with the tab in front"],
-            [v.people - v.looking, "in a background tab"],
-            [v.phones, v.phones === 1 ? "on a phone" : "on phones"],
-            [v.priority, "in priority places"],
-            [
-              v.tabs,
-              (v.tabs === 1 ? "tab" : "tabs") + " open, idle ones included",
-            ],
-          ]
-            .map(([n, l]) => `<span><b>${num(n)}</b> ${l}</span>`)
-            .join(""),
+          `<p><span><b>${num(v.looking)}</b> looking at it</span> + <span><b>${num(v.people - v.looking)}</b> in a background tab</span></p><p class="slices"><span><b>${num(v.phones)}</b> ${v.phones === 1 ? "on a phone" : "on phones"}</span><span><b>${num(v.priority)}</b> in priority places</span></p>`,
         );
         drawChart(live.history, v.people, now);
         drawJobs();
@@ -2003,7 +2019,7 @@
           .map(([k, n]) => {
             const other = k === "Other";
             const w = other ? 0 : Math.max(0.04, n / max);
-            const label = other ? "Everything else · show all" : href && k.startsWith("/") && k.length > 1 ? `<a href="${esc(href(k))}" target="_blank" rel="noopener noreferrer">${esc(k)}</a>` : esc(k);
+            const label = other ? `+${num(n)} more` : href && k.startsWith("/") && k.length > 1 ? `<a href="${esc(href(k))}" target="_blank" rel="noopener noreferrer">${esc(k)}</a>` : esc(k);
             return `<li class="${other ? "other" : ""}"${other ? ' role="button" tabindex="0"' : ""} style="--w:${other ? 0 : w.toFixed(3)}"><span class="k${mono && !other ? " mono" : ""}" title="${esc(k)}">${label}</span><span class="n">${num(n)}</span></li>`;
           })
           .join("");
@@ -2024,16 +2040,19 @@
         const from = pts[0][0],
           span = Math.max(1, now - from);
         const top = Math.max(4, ...pts.map((p) => p[1]));
-        const max = top * 1.12;
+        const low = Math.min(...pts.map((p) => p[1]));
+        // From a bit under the lowest to a bit over the highest, so the shape shows.
+        const floor = Math.max(0, Math.floor(low * 0.8));
+        const max = top * 1.1;
         const x = (at) => ((at - from) / span) * 1000;
-        const y = (n) => 100 - (n / max) * 100;
+        const y = (n) => 100 - ((n - floor) / (max - floor)) * 100;
         let d = "";
         pts.forEach(([at, n], i) => {
           d += (i ? "L" : "M") + x(at).toFixed(1) + " " + y(n).toFixed(1);
         });
         put(
           "chart",
-          `<span class="ymax" style="top:${y(top).toFixed(1)}%">${num(top)}</span><svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Visitors since ${esc(time(from))}"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f9bff" stop-opacity=".26"/><stop offset="1" stop-color="#6f9bff" stop-opacity="0"/></linearGradient></defs><line class="grid" x1="0" x2="1000" y1="${y(top).toFixed(1)}" y2="${y(top).toFixed(1)}"/><path class="area" d="${d}L1000 100L0 100Z"/><path class="ln" d="${d}"/></svg>`,
+          `<span class="ymax" style="top:${y(top).toFixed(1)}%">high ${num(top)} on this chart</span><svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Visitors since ${esc(time(from))}"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f9bff" stop-opacity=".26"/><stop offset="1" stop-color="#6f9bff" stop-opacity="0"/></linearGradient></defs><line class="grid" x1="0" x2="1000" y1="${y(top).toFixed(1)}" y2="${y(top).toFixed(1)}"/><path class="area" d="${d}L1000 100L0 100Z"/><path class="ln" d="${d}"/></svg>`,
         );
         put(
           "axis",
@@ -2098,10 +2117,12 @@
                 ? ""
                 : e.repo === "a private repository"
                   ? " a private repo"
+                  : e.repo === "a repository"
+                  ? " a repo (name not shown)"
                   : /^[\w.-]+\/[\w.-]+$/.test(e.repo)
                     ? ` <a href="https://gitdiagram.com/${esc(e.repo)}" target="_blank" rel="noopener noreferrer">${esc(e.repo)}</a>`
                     : ` ${esc(e.repo)}`;
-              return `<li class="t-${esc(tone)}${fresh ? " new" : ""}"><time title="${esc(clock(e.at))}">${esc(time(e.at))}</time><i class="d"></i><div class="x"><b>${esc(e.title)}</b>${repo}${e.detail ? ` · ${esc(e.detail)}` : ""}${n > 1 ? `<span class="times">×${n}</span>` : ""}</div></li>`;
+              return `<li class="t-${esc(tone)}${fresh ? " new" : ""}"><time title="${esc(clock(e.at))}">${esc(time(e.at))}</time><i class="d"></i><div class="x"><b>${esc(e.title)}</b>${repo}${e.detail ? ` · ${esc(e.detail)}` : ""}${n > 1 ? `<span class="times" title="${num(n)} in a row">×${n}</span>` : ""}</div></li>`;
             })
             .join(""),
         );
@@ -2113,7 +2134,7 @@
         const b = e.target.closest("button");
         if (!b) return;
         filter = b.dataset.f;
-        feedLimit = small() ? 4 : 15;
+        feedLimit = small() ? 5 : 15;
         for (const x of document.querySelectorAll("#filter button"))
           x.setAttribute("aria-pressed", String(x === b));
         drawFeed();
@@ -2134,6 +2155,9 @@
       $("#whereMore").addEventListener("click", () => {
         whereAll = false;
         drawLive();
+      });
+      $("#today").addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-go]")) { e.preventDefault(); show("money"); scrollTo({ top: 0 }); }
       });
       $("#today").addEventListener("click", (e) => {
         if (!e.target.closest("[data-go]")) return;
@@ -2169,9 +2193,9 @@
         put(
           "today",
           [
-            `<div class="tile go" data-go="money"><b>${m ? usd(m.today.usd) : "–"}</b><span>spent on videos ${esc(dayStart())}</span><p>${m ? (m.today.videos ? `${num(m.today.videos)} made, ${usd(m.today.usd / m.today.videos)} each` : "None made yet.") : "Adding it up…"}</p></div>`,
-            `<div class="tile go" data-go="money"><b>${claudeLeft() === null ? "–" : usd(claudeLeft())}</b><span>Claude credit left</span><p>${claudeDays !== null ? `~${num(claudeDays)} days left` : "&nbsp;"}</p></div>`,
-            `<div class="tile go" data-go="money"><b class="${v.voiceUsd !== null && v.voiceUsd < 3 ? "warn" : ""}">${v.voiceUsd === null ? "–" : usd(v.voiceUsd)}</b><span>voice balance left</span><p>${voiceDays !== null ? `~${num(voiceDays)} days left` : "&nbsp;"}</p></div>`,
+            `<div class="tile go" data-go="money" role="button" tabindex="0"><b>${m ? usd(m.today.usd) : "–"}</b><span>spent on videos ${esc(dayStart())}</span><p>${m ? (m.today.videos ? `${num(m.today.videos)} made, ${usd(m.today.usd / m.today.videos)} each` : "None made yet.") : "Adding it up…"}</p></div>`,
+            `<div class="tile go" data-go="money" role="button" tabindex="0"><b>${claudeLeft() === null ? "–" : usd(claudeLeft())}</b><span>Claude credit left</span><p>${claudeDays !== null ? `~${num(claudeDays)} days left` : "&nbsp;"}</p></div>`,
+            `<div class="tile go" data-go="money" role="button" tabindex="0"><b class="${v.voiceUsd !== null && v.voiceUsd < 3 ? "warn" : ""}">${v.voiceUsd === null ? "–" : usd(v.voiceUsd)}</b><span>voice balance left</span><p>${voiceDays !== null ? `~${num(voiceDays)} days left` : "&nbsp;"}</p></div>`,
             v.agents
               ? `<div class="tile"><b>${num(v.agents.today)}</b><span>MCP calls ${esc(dayStart())}</span><p>${num(v.agents.week)} in the last 7 days</p></div>`
               : "",
@@ -2200,7 +2224,7 @@
                 : `<div><b class="z">–</b><span>sales</span><p>Stripe could not be read.</p></div>`,
               `<div><b>${usd(m.month.usd)}</b><span>cost of ${num(m.month.videos)} videos (${num(Math.max(0, m.month.videos - (s ? s.paid - s.refunded : 0)))} free)</span><p>Claude ${usd(m.month.modelUsd)} · voice ${usd(m.month.voiceUsd)} · ${usd(avg)} a video</p></div>`,
               s
-                ? `<div><b class="${kept - m.month.voiceUsd < 0 ? "down" : "up"}">${usd(kept - m.month.voiceUsd)}</b><span>cash kept: sales less the voice</span><p class="second"><b class="${net < 0 ? "down" : "up"}">${usd(net)}</b> after the Claude plan credit too</p></div>`
+                ? `<div class="result"><div class="row"><span>Sales less the voice</span><b>${usd(kept - m.month.voiceUsd)}</b></div><div class="row net"><span>Less Claude too</span><b class="${net < 0 ? "down" : "up"}">${usd(net)}</b></div><p>Before Stripe's fee. Claude is prepaid plan credit, not cash.</p></div>`
                 : "",
             ].join(""),
           );
@@ -2221,7 +2245,7 @@
             : `<b class="z">–</b><span>Claude credit left</span><p>${c.missing === "no-key" ? "No admin key on the site." : c.missing === "unset" ? "Enter the balance the Console shows." : "Could not be read just now."}</p>`;
         const form = creditOpen
           ? `<form class="credit-form" id="credit-form"><input inputmode="decimal" enterkeyhint="done" placeholder="Balance the Console shows" aria-label="Claude balance in dollars"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="credit-cancel">Cancel</button></form>`
-          : `<div class="actions" style="margin-top:auto"><button class="btn small" id="credit-edit" style="margin-top:0">Update the balance</button><a class="btn small" style="margin-top:0;text-decoration:none" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Console</span></a></div>`;
+          : `<div class="actions" style="margin-top:auto"><button class="btn small" id="credit-edit" style="margin-top:0">Update the balance</button><a class="btn small" style="margin-top:0;text-decoration:none;display:inline-flex;align-items:center" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Anthropic console</span></a></div>`;
         const low = v.voiceUsd !== null && v.voiceUsd < 3;
         const voice =
           v.voiceUsd === null
@@ -2277,6 +2301,7 @@
         return `<div class="opts" role="group" data-key="${key}">${list.map(([v, l, risky]) => `<button data-v="${v}"${risky ? ' data-risky="1"' : ""} aria-pressed="${String(value === v)}">${l}</button>`).join("")}</div>`;
       }
       function drawControls() {
+        { const d = new Date(); d.setUTCHours(0, 0, 0, 0); put("resets", `Resets at ${esc(time(d.getTime()))} (midnight UTC)`); }
         const v = st?.view;
         if (!v) return;
         const c = v.controls;
@@ -2379,10 +2404,10 @@
             "counts",
             [
               v.videos
-                ? `<div><b>${num(v.videos.used)}<small> / ${num(v.videos.limit)}</small></b><span>videos started ${esc(dayStart())}</span>${meter(v.videos.used, v.videos.limit)}${v.videos.used ? `<button class="btn small danger" data-reset="videos" data-confirm="Reset ${num(v.videos.used)} to 0?">Reset the video count</button>` : ""}</div>`
+                ? `<div><b>${num(v.videos.used)}<small> / ${num(v.videos.limit)}</small></b><span>videos started today</span>${meter(v.videos.used, v.videos.limit)}${v.videos.used ? `<button class="btn small danger" data-reset="videos" data-confirm="Reset ${num(v.videos.used)} to 0?">Reset the video count</button>` : ""}</div>`
                 : "",
               v.renders
-                ? `<div><b>${num(v.renders.used)}<small> / ${num(v.renders.limit)}</small></b><span>MP4s rendered ${esc(dayStart())}</span><p>Cap of ${num(v.renders.limit)} set in the deployment.</p>${meter(v.renders.used, v.renders.limit)}${v.renders.used ? `<button class="btn small danger" data-reset="renders" data-confirm="Reset ${num(v.renders.used)} to 0?">Reset the MP4 count</button>` : ""}</div>`
+                ? `<div><b>${num(v.renders.used)}<small> / ${num(v.renders.limit)}</small></b><span>MP4s rendered today</span>${meter(v.renders.used, v.renders.limit)}${v.renders.used ? `<button class="btn small danger" data-reset="renders" data-confirm="Reset ${num(v.renders.used)} to 0?">Reset the MP4 count</button>` : ""}</div>`
                 : "",
             ].join(""),
           );
@@ -2523,10 +2548,17 @@
           );
           if (armed === t) {
             p.dataset.orig = p.textContent;
-            p.textContent = `Turns ${on ? "on" : "off"} for everyone, live.`;
+            const c = st?.view?.controls;
+            p.textContent =
+              t.dataset.key === "paidVideos"
+                ? on
+                  ? "Offer anyone held back a $3 video?"
+                  : "Stop offering paid videos?"
+                : on
+                  ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and desktops anywhere", everyone: "everyone" }[c.videoAudience] : "the people below"}?${c && c.limitedCountryAccess === "blocked" ? " Limited countries stay blocked." : ""}`
+                  : "Pause free videos for everyone? Watching and downloading keep working.";
             p.classList.add("ask");
-            t.insertAdjacentHTML("beforebegin", `<span class="again">Tap again</span>`);
-            t.closest(".sw").classList.add("arming");
+            p.textContent += " Tap the switch again to apply.";
           }
         } else if (t.closest(".opts")) {
           if (t.getAttribute("aria-pressed") === "true") return;
@@ -2657,7 +2689,7 @@
       function chip(now, before) {
         if (now === null || before === null) return "";
         const d = Math.round((now - before) * 100);
-        return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}</span>`;
+        return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : ""}" title="vs the week before">${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d)} pts</span>`;
       }
       function delta(now, before, label) {
         if (now === null || before === null) return "";
@@ -2698,7 +2730,9 @@
               label =
                 /(^|\.)gitdiagram\.com$/.test(u.hostname) && u.pathname !== "/"
                   ? u.pathname
-                  : u.hostname.replace(/^www\./, "");
+                  : /(^|\.)gitdiagram\.com$/.test(u.hostname)
+                    ? "/ (home page)"
+                    : u.hostname.replace(/^www\./, "");
             } catch {}
             return `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
           })
@@ -2724,7 +2758,7 @@
           : 1;
         const cell = (v) =>
           v
-            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">latest run ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))}/${num(v.answered)} (${pct(v.named)})` : "–"}</div>${spark(v.trend, top, d.date)}</td>`
+            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">latest · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}<div class="pick"></div></td>`
             : "<td></td>";
         const find = (who, web) =>
           d?.variants.find(
@@ -2735,7 +2769,7 @@
         put(
           "daily",
           d
-            ? `<p class="why" style="margin:0 0 10px">How often each names GitDiagram: 7-day average, change from the week before, and the latest run (${esc(isoDay(d.date))}). Bars: one per day on one scale, latest in blue; tap or hover for the day.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
+            ? `<p class="why" style="margin:0 0 10px">12 everyday questions, asked every day. Big number: 7-day average, with the change from the week before. Latest run ${esc(isoDay(d.date))}. Bars: the last ${small() ? 14 : 30} days on one scale, latest in blue; tap a chart for a day.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
             : `<p class="empty">No daily runs yet.</p>`,
         );
         const w = s.weekly;
@@ -2807,7 +2841,9 @@
                 const head = pageOnly(g)
                   ? `<b>${linked("https://gitdiagram.com" + (g.page.startsWith("/") ? g.page : "/" + g.page))}</b>`
                   : linked(g.fix);
-                return `<li><details><summary><span class="fix">${head}</span><span class="cnt">${n === 1 ? "1 question" : `${num(n)} questions`}</span></summary><ul>${g.questions.map((q) => `<li>${esc(q.text)}${q.missedBy.length ? `<span class="who">missed by ${esc(q.missedBy.join(" and "))}</span>` : ""}</li>`).join("")}</ul></details></li>`;
+                const plain = pageOnly(g) ? `<b>${esc(g.page === "/" ? "/ (home page)" : g.page)}</b>` : esc(g.fix);
+                const open = pageOnly(g) ? `<a class="openpage ext" href="https://gitdiagram.com${esc(g.page)}" target="_blank" rel="noopener noreferrer">Open the page</a>` : `<p class="fixtext">${linked(g.fix)}</p>`;
+                return `<li><details><summary><span class="fix">${plain}</span><span class="cnt">${n === 1 ? "1 question" : `${num(n)} questions`}</span></summary>${open}<ul>${g.questions.map((q) => `<li>${esc(q.text)}${q.missedBy.length ? `<span class="who">missed by ${esc(q.missedBy.join(" and "))}</span>` : ""}</li>`).join("")}</ul></details></li>`;
               })
               .join(""),
           );
@@ -2818,11 +2854,11 @@
         const c = s.crawlers;
         put(
           "crawl-meta",
-          c ? `fetches, ${c.days} days · ${num(c.todayAi)} today` : "",
+          c ? `${c.days}-day fetches · ${num(c.todayAi)} today` : "",
         );
         put(
           "crawl-meta2",
-          c ? `fetches, ${c.days} days · ${num(c.todaySearch)} today` : "",
+          c ? `${c.days}-day fetches · ${num(c.todaySearch)} today` : "",
         );
         put(
           "crawl-ai",
@@ -2846,6 +2882,18 @@
         gapsAll = false;
         drawSearch();
       });
+      // Tap or hover a bar chart: the day and its rate, under it.
+      const pick = (e) => {
+        const box = e.target.closest?.("#daily .spark");
+        if (!box) return;
+        const bars = [...box.children];
+        const r = box.getBoundingClientRect();
+        const x = (e.touches?.[0] ?? e).clientX;
+        const i = Math.max(0, Math.min(bars.length - 1, Math.floor(((x - r.left) / r.width) * bars.length)));
+        box.nextElementSibling.textContent = bars[i]?.title ?? "";
+      };
+      $("#daily").addEventListener("click", pick);
+      $("#daily").addEventListener("pointermove", pick);
       $("#gaps-more").addEventListener("click", () => {
         gapsAll = true;
         drawSearch();

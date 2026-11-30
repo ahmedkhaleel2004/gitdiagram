@@ -23,7 +23,7 @@ describe("the live feed's words", () => {
       ),
     ).toMatchObject({
       title: "Diagram started",
-      detail: "🇫🇷 Paris, IDF, FR · own key",
+      detail: "🇫🇷 Paris, FR · own key",
     });
     expect(
       describeEvent(

@@ -52,9 +52,12 @@ const errorWords = (code: unknown) =>
   typeof code === "string" ? code.toLowerCase().replaceAll("_", " ") : "";
 
 export function describeEvent(event: LiveFeedEvent): EventLine {
-  // Numeric region codes ("Tanza, 40, PH") say nothing: left out.
-  const where = [event.city, event.region, event.country]
-    .filter((part) => typeof part === "string" && part && !/^\d+$/.test(part))
+  // A region only where people know the codes (US states, Canadian
+  // provinces); elsewhere "Tanza, 40, PH" just says less than "Tanza, PH".
+  const region =
+    event.country === "US" || event.country === "CA" ? event.region : "";
+  const where = [event.city, region, event.country]
+    .filter((part) => typeof part === "string" && part)
     .join(", ");
   const place = where ? `${flag(String(event.country ?? ""))} ${where}` : "";
   const seconds =
