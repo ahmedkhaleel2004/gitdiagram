@@ -20,6 +20,21 @@ export interface GitHubUserTokens {
 export interface GitHubUser {
   id: number;
   login: string;
+  /** The account's public profile, as GitHub shows it to anyone. */
+  profile?: GitHubProfile;
+}
+
+interface GitHubProfile {
+  name: string | null;
+  company: string | null;
+  location: string | null;
+  blog: string | null;
+  /** The public email on the profile; null when the person keeps it private. */
+  email: string | null;
+  twitter: string | null;
+  bio: string | null;
+  followers: number;
+  avatar: string | null;
 }
 
 /** A failed code exchange or refresh, with GitHub's error code when it gave one. */
@@ -176,10 +191,26 @@ export async function fetchGitHubUser(
       signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
     });
     if (!response.ok) return null;
-    const user = (await response.json()) as { id?: unknown; login?: unknown };
-    return typeof user.id === "number" && typeof user.login === "string"
-      ? { id: user.id, login: user.login }
-      : null;
+    const user = (await response.json()) as Record<string, unknown>;
+    if (typeof user.id !== "number" || typeof user.login !== "string")
+      return null;
+    const text = (v: unknown) =>
+      typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null;
+    return {
+      id: user.id,
+      login: user.login,
+      profile: {
+        name: text(user.name),
+        company: text(user.company),
+        location: text(user.location),
+        blog: text(user.blog),
+        email: text(user.email),
+        twitter: text(user.twitter_username),
+        bio: text(user.bio),
+        followers: typeof user.followers === "number" ? user.followers : 0,
+        avatar: text(user.avatar_url),
+      },
+    };
   } catch {
     return null;
   }

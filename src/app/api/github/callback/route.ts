@@ -29,6 +29,7 @@ import {
   GITHUB_CONNECT_CALLBACK_PATH,
   GitHubTokenError,
 } from "~/server/github-connect/oauth";
+import { recordSignIn } from "~/server/github-connect/people";
 import { clearStoredCredential } from "~/server/http/request-credentials";
 
 export const runtime = "nodejs";
@@ -136,6 +137,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     const user = await fetchGitHubUser(tokens.accessToken);
     if (!user) return fail("exchange_failed");
     connection = toGitHubConnection(user, tokens);
+    await recordSignIn(user);
   } catch (caught) {
     log("exchange_failed", {
       code: caught instanceof GitHubTokenError ? caught.code : "unknown",

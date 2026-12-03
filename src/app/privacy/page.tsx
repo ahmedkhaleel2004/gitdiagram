@@ -24,6 +24,12 @@ const sections: TextPageSection[] = [
     ],
   },
   {
+    heading: "Continue with GitHub",
+    body: [
+      "When you continue with GitHub, we keep your public GitHub profile: your username, name, company, location, website, public email and follower count, and when you signed in. We use it to know who uses GitDiagram and may email you about GitDiagram. Your GitHub token is still never saved on our servers. You can ask us to delete your profile at any time.",
+    ],
+  },
+  {
     heading: "Keys you enter",
     body: [
       "GitHub tokens and OpenAI keys you enter are kept in a secure, HttpOnly cookie in your browser for up to 30 days and sent with your requests. They are never saved on our servers, and you can remove them at any time from the same settings.",
@@ -56,13 +62,13 @@ const sections: TextPageSection[] = [
   {
     heading: "How long we keep data",
     body: [
-      "Diagrams and videos of public repositories stay published until they are replaced or removed; private diagrams can only be read with the token that made them. Keys you enter stay in your browser for up to 30 days; the random video ID cookie, up to a year. Rate-limit counters expire at the end of their window, at most a day. Payment records are kept as long as tax and accounting rules require. Analytics events and session replays are kept under our PostHog plan's retention. Emails are kept while we need them to help you. You can ask us to delete anything about you at any time.",
+      "Diagrams and videos of public repositories stay published until they are replaced or removed; private diagrams can only be read with the token that made them. Keys you enter stay in your browser for up to 30 days; the random video ID cookie, up to a year. Rate-limit counters expire at the end of their window, at most a day. Payment records are kept as long as tax and accounting rules require. Analytics events and session replays are kept under our PostHog plan's retention. Emails are kept while we need them to help you. Public GitHub profiles from a sign-in are kept until you ask us to delete them. You can ask us to delete anything about you at any time.",
     ],
   },
   {
     heading: "Email",
     body: [
-      "If you email us or send feedback, we keep that conversation to reply to you. We don't sell personal data or use it for advertising. Sponsors see only aggregate numbers, such as clicks on their placement.",
+      "If you email us or send feedback, we keep that conversation to reply to you. We don't sell personal data or use it for advertising by others. Sponsors see only aggregate numbers, such as clicks on their placement.",
     ],
   },
   {
@@ -75,7 +81,7 @@ export default function PrivacyPage() {
   return (
     <TextPage
       title="Privacy Policy"
-      updated="October 8, 2026"
+      updated="December 3, 2026"
       sections={sections}
     />
   );

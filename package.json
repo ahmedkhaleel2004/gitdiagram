@@ -87,7 +87,10 @@
     "source-map-js": "1.2.2",
     "undici": "8.12.3",
     "vite": "7.3.7",
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "cross-spawn": "7.1.2",
+    "terser": "5.51.4",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@cloudflare/containers": "0.3.7",
