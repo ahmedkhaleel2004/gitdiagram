@@ -3036,6 +3036,121 @@
         color: var(--mute);
         font-weight: 650;
       }
+      /* People: who signed in with GitHub or installed the app (src/people.ts). */
+      #people-card {
+        margin-top: 12px;
+      }
+      .p-meta {
+        font-size: 13px;
+        color: var(--faint);
+        margin: -4px 0 12px;
+      }
+      .p-meta b {
+        color: var(--mute);
+        font-weight: 650;
+      }
+      #p-find {
+        width: 100%;
+        height: 38px;
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--fg);
+        font: inherit;
+        font-size: 16px;
+        border-radius: 10px;
+        padding: 0 12px;
+        margin-bottom: 8px;
+        outline: none;
+        transition: border-color 150ms ease;
+      }
+      #p-find:focus {
+        border-color: var(--ring);
+      }
+      .p-list {
+        list-style: none;
+      }
+      .p-list li {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        padding: 10px 2px;
+        border-top: 1px solid var(--line);
+      }
+      .p-list li:first-child {
+        border-top: 0;
+      }
+      .p-list img,
+      .p-list .noimg {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--raise);
+      }
+      .p-list img.org {
+        border-radius: 8px;
+      }
+      .p-who {
+        min-width: 0;
+      }
+      .p-who .n {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        min-width: 0;
+        font-size: 14px;
+        font-weight: 650;
+      }
+      .p-who .n span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .p-who .n a {
+        color: var(--faint);
+        font-weight: 500;
+        font-size: 13px;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .p-who .n a:hover {
+        color: var(--mute);
+      }
+      .p-who .w {
+        font-size: 12.5px;
+        color: var(--mute);
+        margin-top: 1px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .p-who .w a {
+        color: #c9d8ff;
+        text-decoration: none;
+      }
+      .p-side {
+        text-align: right;
+        font-size: 12.5px;
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      .p-side b {
+        display: block;
+        color: var(--fg);
+        font-size: 13.5px;
+        font-weight: 650;
+        font-variant-numeric: tabular-nums;
+      }
+      .p-tag {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 650;
+        color: var(--mute);
+        background: var(--soft);
+        border-radius: 999px;
+        padding: 1px 7px;
+        margin-left: 4px;
+      }
       .u-note {
         font-size: 12px;
         color: var(--faint);
@@ -3303,6 +3418,31 @@
               so sessions run far ahead of calls.
             </p>
           </div>
+        </div>
+        <div class="card" id="people-card">
+          <div class="head">
+            <h2>People</h2>
+            <div class="seg" id="p-sort" role="group" aria-label="Sort">
+              <button type="button" data-s="followers" aria-pressed="true">
+                Most followed
+              </button>
+              <button type="button" data-s="new" aria-pressed="false">
+                Newest
+              </button>
+              <button type="button" data-s="work" aria-pressed="false">
+                Say where they work
+              </button>
+            </div>
+          </div>
+          <p class="p-meta" id="p-meta">Loading…</p>
+          <input
+            id="p-find"
+            type="search"
+            placeholder="Find a name, company, place or email"
+            autocomplete="off"
+          />
+          <ul class="p-list" id="p-list"></ul>
+          <button class="more" id="p-more" hidden>Show more</button>
         </div>
       </section>
 
@@ -6452,6 +6592,7 @@
       function showUsage() {
         loadUsage();
         loadTops(false);
+        loadPeople();
         if (U.d) drawUsage({ instant: true });
       }
       // Live: the stream says when there is something new; ask every 30 s too.
@@ -6738,6 +6879,127 @@
           drawUsage({ instant: true, still: true });
         }
       }).observe(plot);
+
+      // ---- people ----
+      // Who signed in with GitHub (their public profile, kept by the site since
+      // Dec 3, 2026) and every account that installed the GitHub app.
+      const P = { d: null, at: 0, sort: "followers", q: "", shown: 30 };
+      async function loadPeople() {
+        if (Date.now() - P.at < 60e3 && P.d) return drawPeople();
+        P.at = Date.now();
+        try {
+          const res = await fetch(BASE + "/api/people", { cache: "no-store" });
+          const body = await res.json();
+          if (!res.ok) throw new Error(body.error);
+          P.d = body;
+        } catch (error) {
+          P.at = 0;
+          if (!P.d) $("#p-meta").textContent = "Couldn't read people just now.";
+          return;
+        }
+        drawPeople();
+      }
+      const compact = (n) =>
+        n >= 1e4
+          ? Math.round(n / 1e3) + "k"
+          : n >= 1e3
+            ? +(n / 1e3).toFixed(1) + "k"
+            : String(n);
+      function drawPeople() {
+        const d = P.d;
+        if (!d) return;
+        if (d.loadingList && !d.people.length) {
+          $("#p-meta").textContent =
+            "Reading GitHub's list of everyone who installed the app (a few minutes)…";
+          return;
+        }
+        const pending = d.pending
+          ? ` · looking up ${num(d.pending)} more profiles`
+          : "";
+        const err = d.installsError
+          ? ` · couldn't read the installs: ${esc(d.installsError)}`
+          : "";
+        const withEmail = d.people.filter((p) => p.email).length;
+        $("#p-meta").innerHTML =
+          `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(withEmail)}</b> show an email${pending}${err}`;
+        const q = P.q.trim().toLowerCase();
+        let list = d.people;
+        if (q)
+          list = list.filter((p) =>
+            [p.login, p.name, p.company, p.location, p.email, p.bio].some(
+              (v) => v && v.toLowerCase().includes(q),
+            ),
+          );
+        if (P.sort === "new")
+          list = [...list].sort(
+            (a, b) => (b.last || 0) - (a.last || 0) || b.id - a.id,
+          );
+        if (P.sort === "work") list = list.filter((p) => p.company);
+        const rows = list.slice(0, P.shown).map((p) => {
+          const site = p.blog
+            ? /^https?:/i.test(p.blog)
+              ? p.blog
+              : "https://" + p.blog
+            : null;
+          const where = [p.company, p.location]
+            .filter(Boolean)
+            .map(esc)
+            .join(" · ");
+          const links = [
+            p.email
+              ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`
+              : "",
+            site
+              ? `<a href="${esc(site)}" target="_blank" rel="noreferrer">site</a>`
+              : "",
+            p.twitter
+              ? `<a href="https://x.com/${esc(p.twitter)}" target="_blank" rel="noreferrer">@${esc(p.twitter)}</a>`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          const org = p.type === "Organization";
+          const tag = org
+            ? `<span class="p-tag">company</span>`
+            : p.signedIn
+              ? `<span class="p-tag">signed in</span>`
+              : "";
+          return (
+            `<li>${p.avatar ? `<img src="${esc(p.avatar + (p.avatar.includes("?") ? "&" : "?") + "s=64")}" alt="" loading="lazy" class="${org ? "org" : ""}">` : `<i class="noimg"></i>`}` +
+            `<div class="p-who"><div class="n"><span>${esc(p.name || p.login)}</span><a href="https://github.com/${esc(p.login)}" target="_blank" rel="noreferrer">@${esc(p.login)}</a>${tag}</div>` +
+            `<div class="w">${where || `<span class="z">${esc(p.bio || "no profile details")}</span>`}${links ? (where ? " · " : " ") + links : ""}</div></div>` +
+            `<div class="p-side"><b>${compact(p.followers)}</b>${org ? "members" : "followers"}</div></li>`
+          );
+        });
+        put(
+          "p-list",
+          rows.join("") || `<li><span class="z">Nobody matches.</span></li>`,
+        );
+        $("#p-more").hidden = list.length <= P.shown;
+        $("#p-more").textContent =
+          `Show more (${num(list.length - P.shown)} left)`;
+      }
+      $("#p-sort").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-s]");
+        if (!b) return;
+        P.sort = b.dataset.s;
+        P.shown = 30;
+        for (const x of $("#p-sort").children)
+          x.setAttribute("aria-pressed", String(x === b));
+        drawPeople();
+      });
+      $("#p-find").addEventListener("input", (e) => {
+        P.q = e.target.value;
+        P.shown = 30;
+        drawPeople();
+      });
+      $("#p-more").addEventListener("click", () => {
+        P.shown += 60;
+        drawPeople();
+      });
+      setInterval(() => {
+        if (tab === "usage" && !document.hidden) loadPeople();
+      }, 30e3);
 
       const start =
         location.hash.slice(1) ||

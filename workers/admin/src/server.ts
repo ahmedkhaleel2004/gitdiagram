@@ -18,6 +18,7 @@ import { LiveLink } from "./live";
 import { Money, type MoneyView } from "./money";
 import { searchView, type SearchView } from "./search";
 import { Site, SiteError } from "./site";
+import { People } from "./people";
 import { Usage } from "./usage";
 import { liveView, stateView } from "./view";
 
@@ -211,6 +212,15 @@ async function readSearch(fresh: boolean): Promise<SearchView> {
 }
 
 // ---- money -----------------------------------------------------------------
+
+// Who signed in and who installed the GitHub app (the Usage tab's People card).
+const people = new People(
+  JSON.parse(readFileSync(SECRETS_FILE, "utf8")) as ConstructorParameters<
+    typeof People
+  >[0],
+  STATE_DIR,
+);
+void people.read().catch(() => undefined);
 
 const money = new Money(
   JSON.parse(readFileSync(SECRETS_FILE, "utf8")) as ConstructorParameters<
@@ -462,6 +472,19 @@ Bun.serve({
     }
     if (path === `${BASE}/api/usage` && request.method === "GET")
       return usageResponse(request);
+    if (path === `${BASE}/api/people` && request.method === "GET") {
+      try {
+        return json(await people.read());
+      } catch (error) {
+        return json(
+          {
+            error:
+              error instanceof Error ? error.message : "Could not read people.",
+          },
+          502,
+        );
+      }
+    }
     if (path === `${BASE}/api/usage/top` && request.method === "GET") {
       try {
         const from = Number(url.searchParams.get("from"));
