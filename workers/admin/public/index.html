@@ -3060,6 +3060,19 @@
         #p-sort .sm {
           display: inline;
         }
+        /* The name stays whole; the @username gives way first. */
+        .p-who .n span {
+          flex: 0 1 auto;
+          max-width: 72%;
+        }
+        .p-who .n a {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .p-who .n .p-tag {
+          display: none;
+        }
         .p-list li {
           grid-template-columns: 28px minmax(0, 1fr) auto;
           gap: 10px;
