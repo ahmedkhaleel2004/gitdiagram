@@ -230,8 +230,10 @@ function schedulePoll() {
 
 // ---- live ------------------------------------------------------------------
 
+let presenceAt = 0;
 const live = new LiveLink(
   (message) => {
+    if (message) presenceAt = Date.now();
     if (message?.type === "snapshot") receivedPresence = true;
     if (message?.type === "event" && movesCounters(message.event.kind))
       refreshSoon();
@@ -261,6 +263,7 @@ function currentLive() {
   return {
     rev: liveRev,
     status: live.status,
+    sourceAt: presenceAt,
     latency: live.latency,
     protocol: live.site.protocol,
     view: liveView(live.site, state?.controls.priorityPlaces ?? "cities", now),
@@ -429,9 +432,18 @@ const firstPeople = new Promise<void>((resolve, reject) => {
   peopleWorker.once("error", reject);
   peopleWorker.on("message", (directory: Directory) => {
     people = directory;
-    void avatars.refresh(
-      JSON.parse(directory.lists["people|followers"]!.first.json).rows,
-    );
+    const photos = new Set<string>();
+    for (const list of Object.values(directory.lists)) {
+      const page = JSON.parse(list.first.json) as {
+        rows: { avatar?: string; top?: { avatar?: string }[] }[];
+      };
+      // Cover the first viewport in every sort, including the faces on company rows.
+      for (const row of page.rows.slice(0, 16)) {
+        for (const person of row.top || [row])
+          if (person.avatar) photos.add(person.avatar);
+      }
+    }
+    void avatars.refresh([...photos]);
     peopleRev++;
     broadcast("people", { v: peopleRev });
     resolve();
@@ -773,6 +785,14 @@ Bun.serve({
           "Cache-Control": "public, max-age=31536000, immutable",
         },
       });
+    if (path === `${BASE}/api/core` && request.method === "GET") {
+      const tab = url.searchParams.get("tab");
+      return json({
+        state: stateMessage(),
+        ...(tab === "live" ? { live: liveMessage() } : {}),
+        ...(tab === "live" || tab === "money" ? { money: moneyMessage() } : {}),
+      });
+    }
     if (path === `${BASE}/api/stream` && request.method === "GET")
       return stream(request, url);
     if (path === `${BASE}/api/search` && request.method === "GET") {

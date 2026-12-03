@@ -5,7 +5,13 @@
 // each account's public profile looked up once a week).
 
 import { createPrivateKey, createSign } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildDirectory, type Directory } from "./people-directory";
@@ -60,6 +66,7 @@ export interface CompanyRow {
 
 /** One page of a list, sorted and searched on the server. */
 export interface PeoplePage {
+  signedInAt?: number;
   rows: Person[] | CompanyRow[];
   total: number;
   signedIn: number;
@@ -85,6 +92,7 @@ export class People {
   private readonly accountsFile: string;
   private readonly signedInFile: string;
   private signedInRows: Person[] = [];
+  private signedInAt = 0;
   private signedInError: string | null = null;
   private starsRevision: Record<string, number> | null = null;
   directory!: Directory;
@@ -125,6 +133,7 @@ export class People {
     }
     try {
       this.signedInRows = JSON.parse(readFileSync(this.signedInFile, "utf8"));
+      this.signedInAt = statSync(this.signedInFile).mtimeMs;
     } catch {
       this.signedInRows = [];
     }
@@ -176,6 +185,7 @@ export class People {
         const prevJson = JSON.stringify(this.signedInRows);
         const nextJson = JSON.stringify(nextSignedIn);
         this.signedInRows = nextSignedIn;
+        this.signedInAt = Date.now();
         changed ||= this.signedInError !== null;
         this.signedInError = null;
         if (nextJson !== prevJson) {
@@ -313,6 +323,7 @@ export class People {
       .sort((a, b) => (b.starredAt ?? 0) - (a.starredAt ?? 0));
 
     this.directory = buildDirectory(people, stars, companies(stars), {
+      signedInAt: this.signedInAt,
       installed,
       signedIn: people.filter((p) => p.signedIn).length,
       starred: stars.length,

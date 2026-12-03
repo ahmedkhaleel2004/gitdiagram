@@ -21,13 +21,8 @@ export class Avatars {
     } catch {}
   }
 
-  async refresh(rows: { avatar?: string | null }[]) {
+  async refresh(urls: string[]) {
     if (this.busy) return;
-    const urls = [
-      ...new Set(
-        rows.slice(0, 24).flatMap((row) => (row.avatar ? [row.avatar] : [])),
-      ),
-    ];
     if (
       !urls.length ||
       (Date.now() - this.checked < WEEK && urls.every((u) => this.faces[u]))

@@ -187,10 +187,7 @@
         padding: 6px 14px;
         border-radius: 999px;
         cursor: pointer;
-        transition: transform 140ms var(--ease);
-      }
-      #tabs button:active {
-        transform: scale(0.97);
+        touch-action: manipulation;
       }
       #tabs button[aria-selected="true"] {
         background: var(--tint);
@@ -2452,6 +2449,12 @@
         -webkit-tap-highlight-color: transparent;
         transition: transform 140ms var(--ease);
       }
+      #p-view button,
+      #p-sort button {
+        transform: none;
+        transition: none;
+        touch-action: manipulation;
+      }
       @media (hover: hover) {
         .seg button:not([aria-pressed="true"]):hover {
           color: var(--fg);
@@ -3684,6 +3687,17 @@
           return null;
         }
       }
+      const parked = () =>
+        document.hidden || !!window.frameElement?.closest("[inert],[hidden]");
+      function whileVisible(fn, delay) {
+        let timer;
+        function sync() {
+          clearInterval(timer);
+          if (!parked()) timer = setInterval(fn, delay);
+        }
+        document.addEventListener("visibilitychange", sync);
+        sync();
+      }
       const INIT = readEmbedded("gd-init");
       const revs = Object.assign(
         { s: 0, l: 0, m: 0, u: 0, t: 0, q: 0, p: 0 },
@@ -3746,7 +3760,7 @@
       let live = INIT?.live ?? null,
         st = INIT?.state ?? null,
         money = INIT?.money ?? null,
-        liveAt = INIT?.live ? INIT.live.now || Date.now() : 0;
+        liveAt = INIT?.live?.sourceAt ?? INIT?.live?.now ?? 0;
       let tab = "live",
         filter = "all",
         where = "pages",
@@ -3801,15 +3815,25 @@
       });
 
       // ---- status ----------------------------------------------------------------
-      let streamOk = Boolean(INIT?.live && INIT.live.status === "live");
+      let streamOk = false,
+        streamOpened = false,
+        connectingAt = 0,
+        slowTimer = 0;
       function drawStatus() {
         const el = $("#status");
         const quiet = liveAt ? Math.round((Date.now() - liveAt) / 1000) : 0;
         let text = "Connecting",
           cls = "";
         if (!streamOk) {
-          text = live ? "Reconnecting" : "Connecting";
-          cls = live ? "bad" : "";
+          const retry =
+            streamOpened &&
+            !parked() &&
+            connectingAt &&
+            Date.now() - connectingAt >= 300;
+          text = liveAt
+            ? `${retry ? "Reconnecting" : "Updating"} · ${quiet}s ago`
+            : "Connecting";
+          cls = retry ? "bad" : "";
         } else if (live?.status === "offline") {
           text = "Live feed offline";
           cls = "bad";
@@ -3828,8 +3852,8 @@
         const label = el.querySelector("span");
         if (label.textContent !== text) label.textContent = text;
       }
-      setInterval(() => {
-        if (document.hidden) return;
+      whileVisible(() => {
+        if (parked()) return;
         drawStatus();
         if (
           tab === "search" &&
@@ -4460,7 +4484,7 @@
         );
       }
       async function post(path, body) {
-        if (document.hidden)
+        if (parked())
           throw new Error("Open the dashboard to make this change.");
         const r = await fetch(BASE + "/api/" + path, {
           method: "POST",
@@ -4591,7 +4615,7 @@
       }
 
       document.addEventListener("click", async (e) => {
-        if (document.hidden) return;
+        if (parked()) return;
         const t = e.target.closest("button");
         if (!t) return;
         if (t.matches(".toggle") || (t.closest(".opts") && t.closest("#sw"))) {
@@ -4773,6 +4797,7 @@
           loadSearch(false);
       }
       async function loadSearch(fresh) {
+        if (parked()) return;
         hydrateSearch();
         if (
           searchBusy ||
@@ -5127,50 +5152,60 @@
       });
 
       // ---- the stream --------------------------------------------------------------
-      let es = null,
-        hideTimer = 0;
+      let es = null;
       function disconnect() {
         if (!es) return;
+        clearTimeout(slowTimer);
+        connectingAt = 0;
         es.close();
         es = null;
         streamOk = false;
+        drawStatus();
       }
       function connect() {
-        if (es || document.hidden) return;
+        if (es || parked()) return;
         const qs = `s=${revs.s}&l=${revs.l}&m=${revs.m}&u=${revs.u}&t=${revs.t}&q=${revs.q}&p=${revs.p}`;
         const src = new EventSource(`${BASE}/api/stream?${qs}`);
         es = src;
+        function checking() {
+          connectingAt = Date.now();
+          clearTimeout(slowTimer);
+          slowTimer = setTimeout(drawStatus, 310);
+          drawStatus();
+        }
+        checking();
         src.addEventListener("open", () => {
           if (es !== src) return;
           streamOk = true;
-          drawStatus();
+          streamOpened = true;
+          clearTimeout(slowTimer);
+          queueLivePaint();
         });
         src.addEventListener("error", () => {
           if (es !== src) return;
           streamOk = false;
-          drawStatus();
+          checking();
+          parent.__VPS_SHELL?.checkAfterReadError?.();
           if (live && tab === "live") drawJobs();
         });
         src.addEventListener("live", (e) => {
           live = JSON.parse(e.data);
           if (typeof live.rev === "number") revs.l = live.rev;
-          liveAt = Date.now();
-          drawStatus();
-          drawAlerts();
-          if (tab === "live") drawLive();
+          liveAt = live.sourceAt ?? live.now ?? 0;
+          queueLivePaint();
         });
         src.addEventListener("state", (e) => {
           st = JSON.parse(e.data);
           if (typeof st.rev === "number") revs.s = st.rev;
           drawAlerts();
-          if (tab === "live") drawToday();
+          if (tab === "live") queueLivePaint();
           if (tab === "money") drawMoney();
           if (tab === "controls") drawControls();
         });
         src.addEventListener("usage", (e) => {
           const { v } = JSON.parse(e.data);
           if (v > latestRevs.u) latestRevs.u = v;
-          if (!document.hidden && v > revs.u) loadUsage();
+          if (!parked() && v > revs.u) loadUsage();
         });
         src.addEventListener("tops", (e) => {
           const { v, lists } = JSON.parse(e.data);
@@ -5179,17 +5214,17 @@
           if (lists) {
             hydrateUsage();
             acceptTops(v, lists);
-          } else if (!document.hidden) loadAllTops();
+          } else if (!parked()) loadAllTops();
         });
         src.addEventListener("search", (e) => {
           const { v } = JSON.parse(e.data);
           if (v > latestRevs.q) latestRevs.q = v;
-          if (!document.hidden && v > revs.q) loadSearch(false);
+          if (!parked() && v > revs.q) loadSearch(false);
         });
         src.addEventListener("people", (e) => {
           const { v } = JSON.parse(e.data);
           if (v > latestRevs.p) latestRevs.p = v;
-          if (tab === "people" && !document.hidden && v > revs.p) {
+          if (tab === "people" && !parked() && v > revs.p) {
             if (!P.q.trim() && P.rows.length <= 60) warmPeople();
             else loadPeople(false, true);
           }
@@ -5197,14 +5232,27 @@
         src.addEventListener("money", (e) => {
           money = JSON.parse(e.data);
           if (typeof money.rev === "number") revs.m = money.rev;
-          if (tab === "live") drawToday();
+          if (tab === "live") queueLivePaint();
           if (tab === "money") drawMoney();
+        });
+      }
+      let paintFrame = 0;
+      function queueLivePaint() {
+        if (paintFrame || parked()) return;
+        paintFrame = requestAnimationFrame(() => {
+          paintFrame = 0;
+          if (parked()) return;
+          drawStatus();
+          drawAlerts();
+          if (tab === "live") {
+            drawLive();
+            drawToday();
+          }
         });
       }
       function resume() {
         schedulePrep();
-        clearTimeout(hideTimer);
-        hideTimer = 0;
+        if (parked()) return;
         drawStatus();
         if (tab === "live" && live?.view.jobs.length) drawJobs();
         if (!es) {
@@ -5224,29 +5272,20 @@
             loadPeople(false, true);
         }
       }
-      addEventListener("pagehide", () => {
-        clearTimeout(hideTimer);
-        hideTimer = 0;
-        disconnect();
-      });
+      addEventListener("pagehide", disconnect);
       addEventListener("pageshow", (e) => {
-        if (e.persisted && !document.hidden) resume();
+        if (e.persisted && !parked()) resume();
       });
       document.addEventListener("visibilitychange", () => {
-        if (document.hidden) {
-          clearTimeout(hideTimer);
-          // Stay warm across brief tab switches; close cleanly when parked in the shell.
-          hideTimer = setTimeout(() => {
-            if (document.hidden) disconnect();
-          }, 15_000);
-        } else {
-          resume();
-        }
+        if (parked()) {
+          cancelAnimationFrame(paintFrame);
+          paintFrame = 0;
+          disconnect();
+        } else resume();
       });
       // Running jobs' times tick; only that list redraws, and only when visible.
-      setInterval(() => {
-        if (tab === "live" && live?.view.jobs.length && !document.hidden)
-          drawJobs();
+      whileVisible(() => {
+        if (tab === "live" && live?.view.jobs.length && !parked()) drawJobs();
       }, 1000);
 
       // ---- usage -------------------------------------------------------------------
@@ -6744,10 +6783,11 @@
           U.topAt[key] = now;
         }
         revs.t = revision;
-        if (tab === "usage" && !document.hidden && !U.topSpan) drawTops();
+        if (tab === "usage" && !parked() && !U.topSpan) drawTops();
       }
       let allTopsLoading = null;
       async function loadAllTops() {
+        if (parked()) return;
         hydrateUsage();
         if (allTopsLoading) return allTopsLoading;
         allTopsLoading = (async () => {
@@ -6770,6 +6810,7 @@
       }
       let topRetry = 0;
       async function loadTops(force) {
+        if (parked()) return;
         const r = topKey();
         const span = U.topSpan;
         if (!span) {
@@ -6799,10 +6840,10 @@
           const body = await res.json();
           if (res.status === 202) {
             U.topAt[r] = 0;
-            if (topKey() === r && tab === "usage" && !document.hidden) {
+            if (topKey() === r && tab === "usage" && !parked()) {
               clearTimeout(topRetry);
               topRetry = setTimeout(() => {
-                if (topKey() === r && tab === "usage" && !document.hidden)
+                if (topKey() === r && tab === "usage" && !parked())
                   loadTops(true);
               }, 1500);
             }
@@ -6822,6 +6863,7 @@
       }
       let usageLoading = null;
       async function loadUsage() {
+        if (parked()) return;
         hydrateUsage();
         if (usageLoading) return usageLoading;
         usageLoading = (async () => {
@@ -6860,8 +6902,8 @@
           loadTops(false);
       }
       // Live: the stream says when there is something new; ask every 30 s too.
-      setInterval(() => {
-        if (tab !== "usage" || document.hidden) return;
+      whileVisible(() => {
+        if (tab !== "usage" || parked()) return;
         if (Date.now() - U.asked > 25e3) loadUsage();
         if (
           !U.topSpan &&
@@ -7195,6 +7237,7 @@
         revs.p = revision;
       }
       async function warmPeople() {
+        if (parked()) return;
         hydratePeople();
         if (P.warming || P.warmedRev >= latestRevs.p) return P.warming;
         P.warming = (async () => {
@@ -7207,7 +7250,7 @@
             usePeoplePages(await res.json(), revision);
             if (
               tab === "people" &&
-              !document.hidden &&
+              !parked() &&
               !P.fetching &&
               !P.q.trim() &&
               P.rows.length <= 60
@@ -7289,7 +7332,7 @@
         return entry;
       }
       function prepareDirectory() {
-        if (tab !== "people" || document.hidden || !window.Worker) return;
+        if (tab !== "people" || parked() || !window.Worker) return;
         const view = P.view;
         const entry = directoryWorker(view);
         if ((entry.rev && entry.rev >= latestRevs.p) || entry.loading) return;
@@ -7329,12 +7372,14 @@
           P.key = key;
           drawPeople();
         }
+        if (parked()) return;
         if (stale) loadPeople(false, true);
         if (P.warmedRev < latestRevs.p) warmPeople();
         // Load the full index after the first screen has painted.
         requestAnimationFrame(() => setTimeout(prepareDirectory, 0));
       }
       async function loadPeople(more = false, force = false) {
+        if (parked()) return;
         const key = peopleKey();
         const revision = latestRevs.p;
         const hit = !more && P.cache[key];
@@ -7599,8 +7644,8 @@
           openCompany(li);
         }
       });
-      setInterval(() => {
-        if (tab === "people" && !document.hidden && Date.now() - P.at > 60e3)
+      whileVisible(() => {
+        if (tab === "people" && !parked() && Date.now() - P.at > 60e3)
           loadPeople(false, true);
       }, 30e3);
 
@@ -7608,7 +7653,7 @@
       // idle turns, so the next press only reveals DOM that is already drawn.
       let prepQueued = false;
       function schedulePrep() {
-        if (prepQueued || document.hidden) return;
+        if (prepQueued || parked()) return;
         prepQueued = true;
         const idle = window.requestIdleCallback || ((f) => setTimeout(f, 0));
         const jobs = [
@@ -7647,7 +7692,7 @@
           },
         ];
         function next() {
-          if (document.hidden || !jobs.length) {
+          if (parked() || !jobs.length) {
             prepQueued = false;
             return;
           }
@@ -7656,6 +7701,90 @@
         }
         idle(next, { timeout: 500 });
       }
+      const metricSource = {
+        videos: "videos",
+        revenue: "stripe",
+        stars: "stars",
+        mcp: "mcp",
+      };
+      window.__VPS_DATA_AT = () => {
+        if (tab === "live") return liveAt;
+        if (tab === "controls") return st?.at || 0;
+        if (tab === "money") return money?.view?.at || 0;
+        if (tab === "search") return searchAt;
+        if (tab === "usage")
+          return U.d?.readAt?.[metricSource[metric().k] || "posthog"] || 0;
+        if (P.view === "stars") {
+          hydrateUsage();
+          return U.d?.readAt?.stars || 0;
+        }
+        return P.d?.signedInAt || 0;
+      };
+      addEventListener("vps:refresh", async ({ detail: { signal } }) => {
+        const current = tab,
+          key = peopleKey();
+        const query = new URLSearchParams({
+          view: P.view,
+          sort: P.sort,
+          q: P.q,
+          offset: "0",
+          limit: String(Math.max(60, Math.min(P.rows.length, 200))),
+        });
+        const path =
+          current === "people"
+            ? "people?" + query
+            : current === "usage" || current === "search"
+              ? current
+              : "core?tab=" + current;
+        try {
+          const res = await fetch(BASE + "/api/" + path, {
+            cache: "no-store",
+            signal,
+          });
+          if (!res.ok) return;
+          const d = await res.json();
+          if (signal.aborted || !parked() || current !== tab) return;
+          if (current === "people") {
+            if (key !== peopleKey()) return;
+            P.d = d;
+            P.rows = d.rows.concat(
+              P.rows.slice(d.rows.length, Math.min(d.total, P.rows.length)),
+            );
+            P.key = key;
+            drawPeople();
+          } else if (current === "usage") {
+            U.d = d;
+            U.asked = Date.now();
+            revs.u = d.v;
+            drawUsage();
+          } else if (current === "search") {
+            search = d;
+            searchAt = Number(res.headers.get("X-Snapshot-At"));
+            drawSearch();
+          } else {
+            st = d.state;
+            revs.s = st.rev;
+            if (d.money) {
+              money = d.money;
+              revs.m = money.rev;
+            }
+            if (d.live) {
+              live = d.live;
+              liveAt = live.sourceAt ?? live.now ?? 0;
+              revs.l = live.rev;
+            }
+            if (current === "live") {
+              drawLive();
+              drawToday();
+              drawStatus();
+            }
+            if (current === "money") drawMoney();
+            if (current === "controls") drawControls();
+          }
+        } catch {
+          /* A cancelled hover leaves the last reading in place. */
+        }
+      });
       drawStatus();
       drawAlerts();
       const start =
