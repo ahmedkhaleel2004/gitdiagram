@@ -187,10 +187,7 @@
         padding: 6px 14px;
         border-radius: 999px;
         cursor: pointer;
-        transition:
-          color 150ms ease,
-          background-color 150ms ease,
-          transform 160ms var(--ease);
+        transition: transform 140ms var(--ease);
       }
       #tabs button:active {
         transform: scale(0.97);
@@ -275,9 +272,6 @@
         padding: 4px 11px;
         border-radius: 999px;
         cursor: pointer;
-        transition:
-          color 150ms ease,
-          background-color 150ms ease;
       }
       .seg button[aria-pressed="true"] {
         background: var(--tint);
@@ -485,7 +479,6 @@
         border-radius: 4px;
         background: var(--accent);
         transform-origin: left;
-        transition: transform 300ms var(--ease);
       }
       .meter.full i {
         background: var(--amber);
@@ -552,7 +545,6 @@
         opacity: 0.55;
         transform: scaleX(var(--w));
         transform-origin: left;
-        transition: transform 300ms var(--ease);
       }
       .bars li::before {
         content: "";
@@ -680,15 +672,6 @@
       #feed li:last-child {
         border-bottom: 0;
         padding-bottom: 0;
-      }
-      #feed li.new {
-        animation: arrive 500ms var(--ease) both;
-      }
-      @keyframes arrive {
-        from {
-          opacity: 0;
-          transform: translateY(-4px);
-        }
       }
       #feed time {
         color: var(--faint);
@@ -1415,9 +1398,10 @@
         color: var(--mute);
         background: var(--soft);
         cursor: pointer;
-        transition:
-          background-color 150ms ease,
-          color 150ms ease;
+        transition: transform 140ms var(--ease);
+      }
+      .chip:active {
+        transform: scale(0.97);
       }
       .chip[aria-pressed="true"] {
         background: var(--tint);
@@ -2486,11 +2470,7 @@
       .seg button {
         white-space: nowrap;
         -webkit-tap-highlight-color: transparent;
-        transition:
-          color 150ms ease,
-          background-color 150ms ease,
-          box-shadow 150ms ease,
-          transform 160ms var(--ease);
+        transition: transform 140ms var(--ease);
       }
       @media (hover: hover) {
         .seg button:not([aria-pressed="true"]):hover {
@@ -2592,19 +2572,6 @@
       }
       #u-svg .xl text {
         fill: var(--mute);
-      }
-      #u-svg .grid,
-      #u-svg .yl {
-        animation: u-in 200ms ease-out both;
-      }
-      #u-svg .grid.still,
-      #u-svg .yl.still {
-        animation: none;
-      }
-      @keyframes u-in {
-        from {
-          opacity: 0;
-        }
       }
       #u-svg .bars path {
         fill: var(--accent);
@@ -2819,10 +2786,7 @@
         padding: 13px 14px 12px;
         min-width: 0;
         cursor: pointer;
-        transition:
-          border-color 150ms ease,
-          background-color 150ms ease,
-          transform 160ms var(--ease);
+        transition: transform 140ms var(--ease);
       }
       .u-tile:active {
         transform: scale(0.98);
@@ -2997,11 +2961,8 @@
       .u-tops .head {
         min-height: 32px;
       }
-      .u-tops > .card {
-        transition: opacity 150ms ease;
-      }
       .u-tops.loading > .card {
-        opacity: 0.45;
+        opacity: 0.65;
       }
       #u-svg .area .lone {
         fill: var(--accent);
@@ -3086,12 +3047,6 @@
       }
       .p-sorts {
         margin: -2px 0 10px;
-      }
-      #p-list {
-        transition: opacity 150ms ease;
-      }
-      #p-list.loading {
-        opacity: 0.5;
       }
       .p-meta {
         font-size: 13px;
@@ -3320,6 +3275,7 @@
         }
       }
     </style>
+    <!-- dashboard-snapshots -->
   </head>
   <body>
     <div id="bar">
@@ -3660,7 +3616,6 @@
       </section>
     </main>
     <div id="toast" hidden role="status" aria-live="polite"></div>
-
     <script>
       // Flags: Windows draws the two letters instead. Where a flag has no
       // strongly coloured pixels, add a font with just the flags (loaded only
@@ -3743,15 +3698,84 @@
         return "since " + time(d.getTime()).replace(":00", "");
       };
 
-      let live = null,
-        st = null,
-        money = null,
-        liveAt = 0;
+      function readEmbedded(id) {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        try {
+          const v = JSON.parse(el.textContent || "null");
+          el.remove();
+          return v;
+        } catch {
+          return null;
+        }
+      }
+      const INIT = readEmbedded("gd-init");
+      const revs = Object.assign(
+        { s: 0, l: 0, m: 0, u: 0, t: 0, q: 0, p: 0 },
+        INIT?.rev || {},
+      );
+      const latestRevs = { ...revs };
+
+      /** Fires on primary mouse press for instant response, and on click for keyboard/touch. */
+      function onPress(el, fn) {
+        let mouseTarget = null;
+        el.addEventListener("pointerdown", (e) => {
+          mouseTarget = null;
+          if (
+            e.pointerType !== "mouse" ||
+            e.button !== 0 ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.shiftKey ||
+            e.altKey
+          )
+            return;
+          mouseTarget =
+            e.target.closest("button, li.co, [data-f], [data-w], a") ||
+            e.target;
+          fn(e);
+        });
+        el.addEventListener("pointercancel", () => {
+          mouseTarget = null;
+        });
+        el.addEventListener("click", (e) => {
+          const target =
+            e.target.closest("button, li.co, [data-f], [data-w], a") ||
+            e.target;
+          const handled = e.detail > 0 && mouseTarget === target;
+          mouseTarget = null;
+          if (!handled) fn(e);
+        });
+      }
+
+      let pressedSummary = null;
+      document.addEventListener("pointerdown", (e) => {
+        pressedSummary = null;
+        if (e.pointerType !== "mouse" || e.button !== 0) return;
+        const summary = e.target.closest("summary");
+        if (summary && !e.target.closest("a, button, input")) {
+          pressedSummary = summary;
+          summary.parentElement.open = !summary.parentElement.open;
+        }
+      });
+      document.addEventListener("click", (e) => {
+        if (
+          e.detail &&
+          pressedSummary &&
+          pressedSummary === e.target.closest("summary")
+        )
+          e.preventDefault();
+        pressedSummary = null;
+      });
+
+      let live = INIT?.live ?? null,
+        st = INIT?.state ?? null,
+        money = INIT?.money ?? null,
+        liveAt = INIT?.live ? INIT.live.now || Date.now() : 0;
       let tab = "live",
         filter = "all",
         where = "pages",
         feedLimit = small() ? 5 : 15;
-      const seen = new Set();
       const drawn = {};
       /** Redraws a part only when what it shows changed. */
       function put(id, html) {
@@ -3767,16 +3791,22 @@
         for (const b of document.querySelectorAll("#tabs button"))
           b.setAttribute("aria-selected", String(b.dataset.tab === name));
         for (const t of TABS) $("#tab-" + t).hidden = t !== name;
-        if (name === "search") loadSearch(false);
+        if (name === "live") {
+          drawLive();
+          drawToday();
+        }
+        if (name === "money") drawMoney();
+        if (name === "controls") drawControls();
+        if (name === "search") showSearch();
         if (name === "usage") showUsage();
-        if (name === "people") loadPeople();
+        if (name === "people") showPeople();
         if (location.hash !== "#" + name)
           history.replaceState(null, "", "#" + name);
         try {
           localStorage.setItem("gd-tab", name);
         } catch {}
       }
-      $("#tabs").addEventListener("click", (e) => {
+      onPress($("#tabs"), (e) => {
         const b = e.target.closest("button");
         if (b) {
           show(b.dataset.tab);
@@ -3789,15 +3819,15 @@
       });
 
       // ---- status ----------------------------------------------------------------
-      let streamOk = false;
+      let streamOk = Boolean(INIT?.live && INIT.live.status === "live");
       function drawStatus() {
         const el = $("#status");
         const quiet = liveAt ? Math.round((Date.now() - liveAt) / 1000) : 0;
         let text = "Connecting",
           cls = "";
         if (!streamOk) {
-          text = "Reconnecting";
-          cls = "bad";
+          text = live ? "Reconnecting" : "Connecting";
+          cls = live ? "bad" : "";
         } else if (live?.status === "offline") {
           text = "Live feed offline";
           cls = "bad";
@@ -3812,10 +3842,21 @@
                 ? "Connected"
                 : `Connected · ${quiet}s ago`;
         }
-        el.className = cls;
-        el.querySelector("span").textContent = text;
+        if (el.className !== cls) el.className = cls;
+        const label = el.querySelector("span");
+        if (label.textContent !== text) label.textContent = text;
       }
-      setInterval(drawStatus, 1000);
+      setInterval(() => {
+        if (document.hidden) return;
+        drawStatus();
+        if (
+          tab === "search" &&
+          search &&
+          !searchWasStale &&
+          Date.now() - searchAt > 5 * 60e3
+        )
+          drawSearch();
+      }, 1000);
       function drawAlerts() {
         const a = [];
         if (st?.error)
@@ -4054,14 +4095,12 @@
           rows.push({ e, n: 1 });
         }
         const shown = rows.slice(0, feedLimit);
-        const first = seen.size === 0;
         put(
           "feed",
           shown
             .map(({ e, n, nf, from, place }) => {
               if (nf)
                 return `<li class="t-dull"><time>${esc(time(e.at))}</time><i class="d"></i><div class="x"><b>${n > 1 ? `${num(n)} repos not found` : "Repo not found"}</b> <span class="rest lead">${n > 1 ? `since ${esc(time(from))} · ` : ""}typos or private repos</span></div></li>`;
-              const fresh = !first && !seen.has(e.id);
               const tone =
                 /cancelled/i.test(e.title) || /not found/.test(e.detail)
                   ? "dull"
@@ -4075,7 +4114,7 @@
                     : /^[\w.-]+\/[\w.-]+$/.test(e.repo)
                       ? ` <a href="https://gitdiagram.com/${esc(e.repo)}" target="_blank" rel="noopener noreferrer">${esc(e.repo)}</a>`
                       : ` ${esc(e.repo)}`;
-              return `<li class="t-${esc(tone)}${fresh ? " new" : ""}"><time title="${esc(clock(e.at))}">${esc(time(e.at))}</time><i class="d"></i><div class="x"><b>${esc(e.title)}</b> <span class="rest${repo ? "" : " lead"}">${[
+              return `<li class="t-${esc(tone)}"><time title="${esc(clock(e.at))}">${esc(time(e.at))}</time><i class="d"></i><div class="x"><b>${esc(e.title)}</b> <span class="rest${repo ? "" : " lead"}">${[
                 repo.trim(),
                 e.detail ? esc(e.detail) : "",
                 place ? esc(place) : "",
@@ -4093,11 +4132,10 @@
             })
             .join(""),
         );
-        for (const e of all) seen.add(e.id);
         $("#feed-empty").hidden = shown.length > 0;
         $("#more").hidden = rows.length <= feedLimit;
       }
-      $("#filter").addEventListener("click", (e) => {
+      onPress($("#filter"), (e) => {
         const b = e.target.closest("button");
         if (!b) return;
         filter = b.dataset.f;
@@ -4106,7 +4144,7 @@
           x.setAttribute("aria-pressed", String(x === b));
         drawFeed();
       });
-      $("#where").addEventListener("click", (e) => {
+      onPress($("#where"), (e) => {
         const b = e.target.closest("button");
         if (!b) return;
         where = b.dataset.w;
@@ -4115,11 +4153,11 @@
           x.setAttribute("aria-pressed", String(x === b));
         drawLive();
       });
-      $("#more").addEventListener("click", () => {
+      onPress($("#more"), () => {
         feedLimit += 30;
         drawFeed();
       });
-      $("#whereMore").addEventListener("click", () => {
+      onPress($("#whereMore"), () => {
         whereAll = false;
         drawLive();
       });
@@ -4133,7 +4171,7 @@
           scrollTo({ top: 0 });
         }
       });
-      $("#today").addEventListener("click", (e) => {
+      onPress($("#today"), (e) => {
         if (!e.target.closest("[data-go]")) return;
         show("money");
         scrollTo({ top: 0 });
@@ -4148,7 +4186,7 @@
           drawLive();
         }
       });
-      $("#whereList").addEventListener("click", (e) => {
+      onPress($("#whereList"), (e) => {
         if (!e.target.closest("li.other")) return;
         whereAll = true;
         drawLive();
@@ -4433,6 +4471,8 @@
         );
       }
       async function post(path, body) {
+        if (document.hidden)
+          throw new Error("Open the dashboard to make this change.");
         const r = await fetch(BASE + "/api/" + path, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -4445,11 +4485,6 @@
       }
       async function change(patch, el) {
         el?.classList.add("busy");
-        const before = st?.view ? { ...st.view.controls } : null;
-        if (st?.view) {
-          Object.assign(st.view.controls, patch);
-          drawControls();
-        }
         try {
           const r = await post("controls", patch);
           if (st?.view && r.controls) {
@@ -4458,10 +4493,6 @@
           }
           toast("Saved. Live in about a second.");
         } catch (e) {
-          if (st?.view && before) {
-            st.view.controls = before;
-            drawControls();
-          }
           toast(e.message, true);
         } finally {
           el?.classList.remove("busy");
@@ -4571,6 +4602,7 @@
       }
 
       document.addEventListener("click", async (e) => {
+        if (document.hidden) return;
         const t = e.target.closest("button");
         if (!t) return;
         if (t.matches(".toggle") || (t.closest(".opts") && t.closest("#sw"))) {
@@ -4722,23 +4754,62 @@
       let searchAt = 0,
         searchBusy = false,
         search = null,
+        searchHydrated = false,
         gapFilter = null,
         gapsAll = false;
+      function hydrateSearch() {
+        if (searchHydrated) return;
+        searchHydrated = true;
+        const s = readEmbedded("gd-search");
+        if (s) {
+          search = s;
+          searchAt = INIT?.searchAt || Date.now();
+        }
+      }
+      let renderedSearch, searchWidth, searchWasStale;
+      function showSearch() {
+        hydrateSearch();
+        if (
+          search &&
+          (search !== renderedSearch ||
+            searchWidth !== small() ||
+            searchWasStale !== Date.now() - searchAt > 5 * 60e3)
+        )
+          drawSearch();
+        if (
+          !search ||
+          latestRevs.q > revs.q ||
+          Date.now() - searchAt >= 5 * 60e3
+        )
+          loadSearch(false);
+      }
       async function loadSearch(fresh) {
-        if (searchBusy || (!fresh && Date.now() - searchAt < 5 * 60e3)) return;
+        hydrateSearch();
+        if (
+          searchBusy ||
+          (!fresh &&
+            search &&
+            latestRevs.q <= revs.q &&
+            Date.now() - searchAt < 5 * 60e3)
+        )
+          return;
         searchBusy = true;
         try {
           const r = await fetch(
             BASE + "/api/search" + (fresh ? "?fresh=1" : ""),
+            { cache: "no-store" },
           );
           const data = await r.json();
           if (!r.ok)
             throw new Error(data.error || "Could not read the reports.");
-          searchAt = Date.now();
+          searchAt = Number(r.headers.get("X-Snapshot-At")) || Date.now();
+          revs.q = Number(r.headers.get("X-Revision")) || revs.q;
           search = data;
-          drawSearch();
+          if (tab === "search") drawSearch();
+          else schedulePrep();
         } catch (e) {
-          put("daily", `<p class="empty">${esc(e.message)}</p>`);
+          if (search && tab === "search") drawSearch();
+          if (!search) put("daily", `<p class="empty">${esc(e.message)}</p>`);
         } finally {
           searchBusy = false;
         }
@@ -4850,10 +4921,16 @@
       function drawSearch() {
         const s = search;
         if (!s) return;
+        renderedSearch = s;
+        searchWidth = small();
+        searchWasStale = Date.now() - searchAt > 5 * 60e3;
         const d = s.daily;
         put(
           "daily-meta",
-          d ? `latest ${esc(isoDay(d.date))} · ${usd(d.costUsd)} a run` : "",
+          (d ? `latest ${esc(isoDay(d.date))} · ${usd(d.costUsd)} a run` : "") +
+            (searchAt && Date.now() - searchAt > 5 * 60e3
+              ? ` · last checked ${esc(clock(searchAt))}`
+              : ""),
         );
         const label = (l) =>
           l
@@ -4995,7 +5072,7 @@
             : `<li class="empty">Could not be read.</li>`,
         );
       }
-      $("#chips").addEventListener("click", (e) => {
+      onPress($("#chips"), (e) => {
         const b = e.target.closest("button");
         if (!b) return;
         gapFilter = b.dataset.gap;
@@ -5055,51 +5132,127 @@
         [...box.children].forEach((b) => b.classList.remove("on"));
         box.closest("td").querySelector(".pick").textContent = "";
       });
-      $("#gaps-more").addEventListener("click", () => {
+      onPress($("#gaps-more"), () => {
         gapsAll = true;
         drawSearch();
       });
 
       // ---- the stream --------------------------------------------------------------
+      let es = null,
+        hideTimer = 0;
+      function disconnect() {
+        if (!es) return;
+        es.close();
+        es = null;
+        streamOk = false;
+      }
       function connect() {
-        const es = new EventSource(BASE + "/api/stream");
-        es.addEventListener("open", () => {
+        if (es || document.hidden) return;
+        const qs = `s=${revs.s}&l=${revs.l}&m=${revs.m}&u=${revs.u}&t=${revs.t}&q=${revs.q}&p=${revs.p}`;
+        const src = new EventSource(`${BASE}/api/stream?${qs}`);
+        es = src;
+        src.addEventListener("open", () => {
+          if (es !== src) return;
           streamOk = true;
           drawStatus();
         });
-        es.addEventListener("error", () => {
+        src.addEventListener("error", () => {
+          if (es !== src) return;
           streamOk = false;
           drawStatus();
-          if (live) drawJobs();
+          if (live && tab === "live") drawJobs();
         });
-        es.addEventListener("live", (e) => {
+        src.addEventListener("live", (e) => {
           live = JSON.parse(e.data);
+          if (typeof live.rev === "number") revs.l = live.rev;
           liveAt = Date.now();
           drawStatus();
           drawAlerts();
-          drawLive();
+          if (tab === "live") drawLive();
         });
-        es.addEventListener("state", (e) => {
+        src.addEventListener("state", (e) => {
           st = JSON.parse(e.data);
+          if (typeof st.rev === "number") revs.s = st.rev;
           drawAlerts();
-          drawToday();
-          drawMoney();
-          drawControls();
+          if (tab === "live") drawToday();
+          if (tab === "money") drawMoney();
+          if (tab === "controls") drawControls();
         });
-        es.addEventListener("usage", (e) => {
+        src.addEventListener("usage", (e) => {
           const { v } = JSON.parse(e.data);
-          if (tab === "usage" && !document.hidden && (!U.d || v > U.d.v))
-            loadUsage();
+          if (v > latestRevs.u) latestRevs.u = v;
+          if (!document.hidden && v > revs.u) loadUsage();
         });
-        es.addEventListener("money", (e) => {
+        src.addEventListener("tops", (e) => {
+          const { v } = JSON.parse(e.data);
+          if (v > latestRevs.t) latestRevs.t = v;
+          if (!document.hidden && v > revs.t) loadAllTops();
+        });
+        src.addEventListener("search", (e) => {
+          const { v } = JSON.parse(e.data);
+          if (v > latestRevs.q) latestRevs.q = v;
+          if (!document.hidden && v > revs.q) loadSearch(false);
+        });
+        src.addEventListener("people", (e) => {
+          const { v } = JSON.parse(e.data);
+          if (v > latestRevs.p) latestRevs.p = v;
+          if (tab === "people" && !document.hidden && v > revs.p) {
+            if (!P.q.trim() && P.rows.length <= 60) warmPeople();
+            else loadPeople(false, true);
+          }
+        });
+        src.addEventListener("money", (e) => {
           money = JSON.parse(e.data);
-          drawToday();
-          drawMoney();
+          if (typeof money.rev === "number") revs.m = money.rev;
+          if (tab === "live") drawToday();
+          if (tab === "money") drawMoney();
         });
       }
-      // Running jobs' times tick; only that list redraws.
+      function resume() {
+        schedulePrep();
+        clearTimeout(hideTimer);
+        hideTimer = 0;
+        drawStatus();
+        if (tab === "live" && live?.view.jobs.length) drawJobs();
+        if (!es) {
+          streamOk = false;
+          connect();
+        }
+        if (tab === "usage") {
+          if (latestRevs.u > revs.u || Date.now() - U.asked > 25e3) loadUsage();
+          if (U.topSpan) loadTops(false);
+          else if (latestRevs.t > revs.t) loadAllTops();
+        } else if (tab === "search") {
+          if (latestRevs.q > revs.q || Date.now() - searchAt > 5 * 60e3)
+            loadSearch(false);
+        } else if (tab === "people") {
+          if (latestRevs.p > revs.p || Date.now() - P.at > 60e3)
+            loadPeople(false, true);
+        }
+      }
+      addEventListener("pagehide", () => {
+        clearTimeout(hideTimer);
+        hideTimer = 0;
+        disconnect();
+      });
+      addEventListener("pageshow", (e) => {
+        if (e.persisted && !document.hidden) resume();
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          clearTimeout(hideTimer);
+          // Stay warm across brief tab switches; close cleanly when parked in the shell.
+          hideTimer = setTimeout(() => {
+            if (document.hidden) disconnect();
+          }, 15_000);
+        } else {
+          resume();
+        }
+      });
+      // Running jobs' times tick; only that list redraws, and only when visible.
       setInterval(() => {
-        if (live?.view.jobs.length && !document.hidden) drawJobs();
+        if (tab === "live" && live?.view.jobs.length && !document.hidden)
+          drawJobs();
       }, 1000);
 
       // ---- usage -------------------------------------------------------------------
@@ -5242,18 +5395,32 @@
         z: {},
         top: {},
         topAt: {},
-        shown: null,
-        anim: null,
+        hydrated: false,
         hover: -1,
         sel: null,
         drag: null,
-        num: null,
-        numAnim: null,
         W: 0,
         H: 0,
         asked: 0,
         gridKey: "",
       };
+      function hydrateUsage() {
+        if (U.hydrated) return;
+        U.hydrated = true;
+        const d = readEmbedded("gd-usage");
+        if (d) {
+          U.d = d;
+          U.asked = Date.now();
+        }
+        const tops = readEmbedded("gd-tops");
+        if (tops) {
+          const now = Date.now();
+          for (const [k, v] of Object.entries(tops)) {
+            U.top[k] = v;
+            U.topAt[k] = now;
+          }
+        }
+      }
       try {
         const saved = JSON.parse(localStorage.getItem("gd-usage") || "{}");
         if (UM.some((x) => x.k === saved.m)) U.m = saved.m;
@@ -5318,15 +5485,19 @@
         return d.toISOString().slice(0, 10);
       };
       /** When a Toronto date began, in seconds. */
+      const midnights = new Map();
       function midnight(date) {
+        if (midnights.has(date)) return midnights.get(date);
         const [y, m, d] = date.split("-").map(Number);
         for (const off of [5, 4, 6, 3]) {
           const s = Date.UTC(y, m - 1, d, off) / 1000;
           if (
             tDate(s) === date &&
             Number(F.h23.format(new Date(s * 1000))) % 24 === 0
-          )
+          ) {
+            midnights.set(date, s);
             return s;
+          }
         }
         return Date.UTC(y, m - 1, d, 5) / 1000;
       }
@@ -5682,13 +5853,14 @@
         U.H = plot.clientHeight;
         return { W: U.W, H: U.H, top: 10, bottom: 22 };
       }
-      function drawUsage(opts = {}) {
-        if (!U.d || tab !== "usage") return;
+      function drawUsage(preparing = false) {
+        if (!U.d || (tab !== "usage" && !preparing)) return;
         // Hidden or not laid out yet: nothing sensible to draw.
         if ($("#u-plot").clientWidth < 60) return;
         const m = metric(),
           r = range(),
           z = size();
+        U.rendered = U.d;
         const list = uBars(m.k, r.k, z);
         if (cumulative() && list.length) {
           // End on the lifetime total, so every range and bar size agrees on it.
@@ -5754,23 +5926,6 @@
           v ? Math.max(0, ((v - lo) / (max - lo)) * plotH) : 0;
         const target = list.map((b) => hOf(b.v));
         const gTarget = list.map((b) => (ghosts && b.pv ? hOf(b.pv) : 0));
-        // From what is on screen now, sampled at the same place across the width.
-        let from = target.slice(),
-          gFrom = gTarget.slice();
-        const resample = (old, like) =>
-          like.map(
-            (_, i) =>
-              old[
-                Math.min(
-                  old.length - 1,
-                  Math.floor(((i + 0.5) / n) * old.length),
-                )
-              ] || 0,
-          );
-        if (U.shown && !RM.matches && !opts.instant) {
-          from = resample(U.shown, target);
-          gFrom = U.shownG ? resample(U.shownG, gTarget) : gTarget.map(() => 0);
-        }
         const svg = $("#u-svg");
         // Redrawn when the scale, the size or the time the bars cover changes.
         const gridKey = [
@@ -5790,9 +5945,7 @@
           const y = (v) => g.top + plotH - ((v - lo) / (max - lo)) * plotH;
           const lab = (v) => axisLab(m, v, (max - lo) / 2);
           let s = `<defs><pattern id="u-live" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#6f9bff" fill-opacity=".55"/><rect width="2" height="5" fill="#6f9bff"/></pattern><pattern id="u-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="transparent"/><line x1="0" y1="0" x2="0" y2="6" stroke="#2a2a2e" stroke-width="2"/></pattern></defs>`;
-          const still = opts.still || U.drawnOnce;
-          U.drawnOnce = true;
-          s += `<g transform="translate(${U.gl},0)"><g class="grid${still ? " still" : ""}">`;
+          s += `<g transform="translate(${U.gl},0)"><g class="grid">`;
           const mid = (lo + max) / 2;
           s += `<defs><linearGradient id="u-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f9bff" stop-opacity=".28"/><stop offset="1" stop-color="#6f9bff" stop-opacity=".02"/></linearGradient></defs>`;
           s += `<line x1="0" x2="${g.W}" y1="${y(max)}" y2="${y(max)}"/><line x1="0" x2="${g.W}" y1="${y(mid)}" y2="${y(mid)}"/>`;
@@ -5803,7 +5956,7 @@
             s += `<text x="${x}" y="${g.H - 4}" text-anchor="${anchor}">${esc(text)}</text>`;
           }
           s += `</g><g class="none"></g><g class="ghost"></g><g class="nubs"></g><g class="bars"></g><g class="area"></g><g class="caps"></g><g class="lit"></g><g class="ov"></g></g>`;
-          s += `<g class="yl${still ? " still" : ""}"><text x="${U.gl - 8}" y="${y(max) + 4}" text-anchor="end">${lab(max)}</text><text x="${U.gl - 8}" y="${y(mid) + 4}" text-anchor="end">${lab(mid)}</text><text x="${U.gl - 8}" y="${g.top + plotH + 4}" text-anchor="end">${lo ? lab(lo) : "0"}</text></g>`;
+          s += `<g class="yl"><text x="${U.gl - 8}" y="${y(max) + 4}" text-anchor="end">${lab(max)}</text><text x="${U.gl - 8}" y="${y(mid) + 4}" text-anchor="end">${lab(mid)}</text><text x="${U.gl - 8}" y="${g.top + plotH + 4}" text-anchor="end">${lo ? lab(lo) : "0"}</text></g>`;
           svg.innerHTML = s;
         }
         const paint = (hs, gs) => {
@@ -5901,31 +6054,7 @@
           svg.querySelector(".caps").innerHTML = cp ? `<path d="${cp}"/>` : "";
           svg.querySelector(".none").innerHTML = nn ? `<path d="${nn}"/>` : "";
         };
-        if (U.anim) cancelAnimationFrame(U.anim);
-        const same =
-          from.every((v, i) => Math.abs(v - target[i]) < 0.5) &&
-          gFrom.every((v, i) => Math.abs(v - gTarget[i]) < 0.5);
-        if (same || RM.matches || opts.instant) {
-          U.shown = target;
-          U.shownG = gTarget;
-          paint(target, gTarget);
-        } else {
-          const t0 = performance.now(),
-            dur = 240;
-          const ease = (t) => 1 - Math.pow(1 - t, 3);
-          const step = (t) => {
-            const k = Math.min(1, (t - t0) / dur),
-              e = ease(k);
-            const hs = target.map((v, i) => from[i] + (v - from[i]) * e);
-            const gs = gTarget.map((v, i) => gFrom[i] + (v - gFrom[i]) * e);
-            U.shown = hs;
-            U.shownG = gs;
-            paint(hs, gs);
-            if (k < 1) U.anim = requestAnimationFrame(step);
-            else U.anim = null;
-          };
-          U.anim = requestAnimationFrame(step);
-        }
+        paint(target, gTarget);
         U.geo = {
           bw,
           gap,
@@ -6091,32 +6220,7 @@
         tip.classList.add("on");
       }
       function setNum(v, m) {
-        const el = $("#u-num");
-        if (U.numAnim) cancelAnimationFrame(U.numAnim);
-        const from = U.numK === m.k ? U.num : null;
-        U.num = v;
-        U.numK = m.k;
-        if (
-          v === null ||
-          from === null ||
-          from === v ||
-          RM.matches ||
-          !Number.isFinite(from)
-        ) {
-          el.textContent = fmtV(m, v);
-          return;
-        }
-        const t0 = performance.now(),
-          dur = 260;
-        const step = (t) => {
-          const k = Math.min(1, (t - t0) / dur),
-            e = 1 - Math.pow(1 - k, 3);
-          const x = from + (v - from) * e;
-          el.textContent = fmtV(m, m.money ? Math.round(x) : Math.round(x));
-          if (k < 1) U.numAnim = requestAnimationFrame(step);
-          else el.textContent = fmtV(m, v);
-        };
-        U.numAnim = requestAnimationFrame(step);
+        $("#u-num").textContent = fmtV(m, v);
       }
       function uChange(cur, prev, m) {
         if (cur === null || prev === null || prev === undefined) return "";
@@ -6516,7 +6620,7 @@
       function drawTops() {
         const t = U.top[topKey()];
         $(".u-tops").classList.toggle("loading", !t && !!U.shownTop);
-        if (!t && U.shownTop) return;
+
         if (t) U.shownTop = true;
         const old =
           t?.at && (t.stale?.length || Date.now() - t.at > 3 * 60e3)
@@ -6641,9 +6745,48 @@
       /** Which lists show: the range's, or those of the bars picked on the graph. */
       const topKey = () =>
         U.topSpan ? U.topSpan.from + "-" + U.topSpan.to : U.r;
+      let allTopsLoading = null;
+      async function loadAllTops() {
+        hydrateUsage();
+        if (allTopsLoading) return allTopsLoading;
+        allTopsLoading = (async () => {
+          try {
+            const res = await fetch(BASE + "/api/usage/tops", {
+              cache: "no-store",
+            });
+            if (!res.ok) return;
+            const map = await res.json();
+            const now = Date.now();
+            for (const [k, v] of Object.entries(map)) {
+              U.top[k] = v;
+              U.topAt[k] = now;
+            }
+            revs.t = Number(res.headers.get("X-Revision")) || revs.t;
+            if (tab === "usage" && !U.topSpan) drawTops();
+          } catch {
+            // Keep warm data on screen.
+          } finally {
+            allTopsLoading = null;
+          }
+        })();
+        return allTopsLoading;
+      }
+      let topRetry = 0;
       async function loadTops(force) {
         const r = topKey();
         const span = U.topSpan;
+        if (!span) {
+          drawTops();
+          if (
+            !force &&
+            U.top[r] &&
+            latestRevs.t <= revs.t &&
+            U.topAt[r] &&
+            Date.now() - U.topAt[r] < 60e3
+          )
+            return;
+          if (U.top[r] && !force) return loadAllTops();
+        }
         if (!force && U.topAt[r] && Date.now() - U.topAt[r] < 60e3)
           return drawTops();
         U.topAt[r] = Date.now();
@@ -6657,6 +6800,17 @@
             { cache: "no-store" },
           );
           const body = await res.json();
+          if (res.status === 202) {
+            U.topAt[r] = 0;
+            if (topKey() === r && tab === "usage" && !document.hidden) {
+              clearTimeout(topRetry);
+              topRetry = setTimeout(() => {
+                if (topKey() === r && tab === "usage" && !document.hidden)
+                  loadTops(true);
+              }, 1500);
+            }
+            return;
+          }
           U.top[r] = res.ok
             ? body
             : { error: body.error || "Couldn't read the lists." };
@@ -6671,16 +6825,18 @@
       }
       let usageLoading = null;
       async function loadUsage() {
+        hydrateUsage();
         if (usageLoading) return usageLoading;
         usageLoading = (async () => {
           try {
-            const res = await fetch(BASE + "/api/usage", { cache: "no-cache" });
+            const res = await fetch(BASE + "/api/usage", { cache: "no-store" });
             if (!res.ok) throw new Error();
             const data = await res.json();
-            const first = !U.d;
             U.d = data;
             U.asked = Date.now();
-            drawUsage({ still: !first });
+            if (typeof data.v === "number") revs.u = data.v;
+            if (tab === "usage") drawUsage();
+            else schedulePrep();
           } catch (error) {
             console.error(error);
             if (!U.d)
@@ -6693,29 +6849,42 @@
         return usageLoading;
       }
       function showUsage() {
-        loadUsage();
-        loadTops(false);
-        if (U.d) drawUsage({ instant: true });
+        hydrateUsage();
+        if (U.d && (U.rendered !== U.d || plot.clientWidth !== U.full))
+          drawUsage();
+        if (!U.d || latestRevs.u > revs.u || Date.now() - U.asked >= 30e3)
+          loadUsage();
+        if (
+          !U.top[topKey()] ||
+          latestRevs.t > revs.t ||
+          Date.now() - (U.topAt[topKey()] || 0) >= 60e3
+        )
+          loadTops(false);
       }
       // Live: the stream says when there is something new; ask every 30 s too.
       setInterval(() => {
-        if (tab === "usage" && !document.hidden && Date.now() - U.asked > 25e3)
-          loadUsage();
-        if (tab === "usage" && !document.hidden) loadTops(false);
+        if (tab !== "usage" || document.hidden) return;
+        if (Date.now() - U.asked > 25e3) loadUsage();
+        if (
+          !U.topSpan &&
+          (!U.top[U.r] || Date.now() - (U.topAt[U.r] || 0) > 60e3)
+        )
+          loadAllTops();
       }, 5e3);
 
       // ---- input ----
-      $("#u-range").addEventListener("click", (e) => {
+      onPress($("#u-range"), (e) => {
         const b = e.target.closest("button[data-r]");
         if (!b || b.dataset.r === U.r) return;
         U.r = b.dataset.r;
         U.sel = null;
         U.hover = -1;
+        U.topSpan = null;
         saveUsage();
         drawUsage();
         loadTops(false);
       });
-      $("#u-size").addEventListener("click", (e) => {
+      onPress($("#u-size"), (e) => {
         const b = e.target.closest("button[data-z]");
         if (!b) return;
         U.z[U.r] = b.dataset.z;
@@ -6724,23 +6893,23 @@
         saveUsage();
         drawUsage();
       });
-      $("#t-pick-clear").addEventListener("click", () => {
+      onPress($("#t-pick-clear"), () => {
         U.sel = null;
         drawOverlay();
         drawHead();
       });
-      $("#t-kind").addEventListener("click", (e) => {
+      onPress($("#t-kind"), (e) => {
         const b = e.target.closest("button[data-k]");
         if (!b) return;
         U.topKind = b.dataset.k;
         drawTops();
       });
-      $("#u-cmp").addEventListener("click", () => {
+      onPress($("#u-cmp"), () => {
         U.cmp = !U.cmp;
         saveUsage();
         drawUsage();
       });
-      $("#u-cum").addEventListener("click", () => {
+      onPress($("#u-cum"), () => {
         U.cum = !U.cum;
         U.sel = null;
         saveUsage();
@@ -6762,7 +6931,7 @@
         menu.hidden = false;
         U.menu = true;
         btn.setAttribute("aria-expanded", "true");
-        requestAnimationFrame(() => menu.setAttribute("data-open", ""));
+        menu.setAttribute("data-open", "");
         (
           menu.querySelector('[aria-selected="true"]') || menu.firstElementChild
         ).focus({ preventScroll: true });
@@ -6773,16 +6942,14 @@
         U.menu = false;
         menu.removeAttribute("data-open");
         $("#u-pick-btn")?.setAttribute("aria-expanded", "false");
-        setTimeout(() => {
-          if (!U.menu) menu.hidden = true;
-        }, 120);
+        menu.hidden = true;
         if (refocus) $("#u-pick-btn")?.focus();
       }
-      $("#u-name").addEventListener("click", (e) => {
+      onPress($("#u-name"), (e) => {
         if (!e.target.closest("#u-pick-btn")) return;
         U.menu ? closeMenu() : openMenu();
       });
-      $("#u-menu").addEventListener("click", (e) => {
+      onPress($("#u-menu"), (e) => {
         const b = e.target.closest("button[data-m]");
         if (!b) return;
         closeMenu(true);
@@ -6819,7 +6986,7 @@
         saveUsage();
         drawUsage();
       });
-      $("#u-tiles").addEventListener("click", (e) => {
+      onPress($("#u-tiles"), (e) => {
         const b = e.target.closest("button[data-m]");
         if (!b || b.dataset.m === U.m) return;
         U.m = b.dataset.m;
@@ -6833,7 +7000,7 @@
             block: "start",
           });
       });
-      $("#u-sub").addEventListener("click", (e) => {
+      onPress($("#u-sub"), (e) => {
         if (e.target.id !== "u-clear") return;
         U.sel = null;
         drawOverlay();
@@ -6978,14 +7145,15 @@
           U.hover = -1;
           $("#u-tip").classList.remove("on");
           $("#u-tip").style.transform = "";
-          drawUsage({ instant: true, still: true });
+          drawUsage();
         }
       }).observe(plot);
 
       // ---- people ----
-      // Two lists, sorted and searched on the server, 60 at a time: everyone
-      // who signed in with GitHub or installed the app, and everyone who
-      // starred the repository.
+      // Two lists, pre-sorted and searched in memory on the server, 60 at a
+      // time. First pages stay warm in the page; sorts, filters and search
+      // render what is already loaded on the next frame and merge the server's
+      // authoritative answer when it arrives (latest input always wins).
       const P = {
         view: "people",
         sort: "followers",
@@ -6994,33 +7162,271 @@
         d: null,
         at: 0,
         seq: 0,
+        key: "",
+        fetching: false,
+        ac: null,
+        cache: {},
+        pool: { people: new Map(), stars: new Map(), companies: [] },
+        warmedRev: 0,
+        warming: null,
       };
-      async function loadPeople(more) {
-        if (!more && Date.now() - P.at < 60e3 && P.d && P.key === peopleKey())
+      const peopleKey = (view = P.view, sort = P.sort, q = P.q) =>
+        [view, sort, q.trim().toLowerCase()].join("|");
+      function mergePool(view, sort, rows) {
+        if (!Array.isArray(rows)) return;
+        if (view === "stars" && sort === "orgs") {
+          if (!P.pool.companies.length || !P.q) P.pool.companies = rows;
           return;
+        }
+        const map = view === "stars" ? P.pool.stars : P.pool.people;
+        for (const p of rows) {
+          if (p && p.login) map.set(p.login.toLowerCase(), p);
+        }
+      }
+      let peopleHydrated = false;
+      function hydratePeople() {
+        if (peopleHydrated) return;
+        peopleHydrated = true;
+        const pages = readEmbedded("gd-people");
+        if (pages) usePeoplePages(pages, revs.p);
+      }
+      function usePeoplePages(pages, revision) {
+        const now = Date.now();
+        for (const [k, d] of Object.entries(pages)) {
+          const [view, sort] = k.split("|");
+          P.cache[k + "|"] = { d, rows: d.rows, at: now, rev: revision };
+          mergePool(view, sort, d.rows);
+        }
+        P.warmedRev = revision;
+        revs.p = revision;
+      }
+      async function warmPeople() {
+        hydratePeople();
+        if (P.warming || P.warmedRev >= latestRevs.p) return P.warming;
+        P.warming = (async () => {
+          try {
+            const res = await fetch(BASE + "/api/people/warm", {
+              cache: "no-store",
+            });
+            if (!res.ok) return;
+            const revision = Number(res.headers.get("X-Revision"));
+            usePeoplePages(await res.json(), revision);
+            if (
+              tab === "people" &&
+              !document.hidden &&
+              !P.fetching &&
+              !P.q.trim() &&
+              P.rows.length <= 60
+            )
+              showPeople();
+          } finally {
+            P.warming = null;
+          }
+        })().catch(() => {});
+        return P.warming;
+      }
+      function localPeoplePreview() {
+        const q = P.q.trim().toLowerCase();
+        const base = P.d;
+        if (!base) return null;
+        if (P.view === "stars" && P.sort === "orgs") {
+          const list = q
+            ? P.pool.companies.filter((g) =>
+                g.company.toLowerCase().includes(q),
+              )
+            : P.pool.companies;
+          return {
+            d: { ...base, total: list.length },
+            rows: list.slice(0, 60),
+          };
+        }
+        const map = P.view === "stars" ? P.pool.stars : P.pool.people;
+        let list = [...map.values()];
+        if (q)
+          list = list.filter((p) =>
+            [p.login, p.name, p.company, p.location, p.email, p.bio].some(
+              (x) => x && x.toLowerCase().includes(q),
+            ),
+          );
+        if (P.sort === "orgs")
+          list = list.filter((p) => p.type === "Organization");
+        if (P.sort === "new")
+          list.sort((a, b) =>
+            P.view === "stars"
+              ? (b.starredAt ?? 0) - (a.starredAt ?? 0)
+              : (b.last ?? 0) - (a.last ?? 0) || b.id - a.id,
+          );
+        else list.sort((a, b) => (b.followers ?? 0) - (a.followers ?? 0));
+        return {
+          d: { ...base, total: list.length },
+          rows: list.slice(0, 60),
+        };
+      }
+      const directories = new Map();
+      function prepareDirectory() {
+        if (tab !== "people" || document.hidden || !window.Worker) return;
+        const view = P.view;
+        let entry = directories.get(view);
+        if (!entry) {
+          const worker = new Worker(BASE + "/people-search.js");
+          entry = { worker, rev: 0, loading: false };
+          directories.set(view, entry);
+          worker.onmessage = ({ data }) => {
+            if (data.type === "ready") {
+              entry.rev = data.rev;
+              entry.loading = false;
+              return;
+            }
+            if (data.type === "unavailable") {
+              entry.loading = false;
+              return;
+            }
+            if (data.seq === P.seq && P.view === view && entry.resolve)
+              entry.resolve(data.body);
+          };
+          worker.onerror = () => {
+            worker.terminate();
+            directories.delete(view);
+            entry.reject?.(new Error("The directory could not be searched."));
+          };
+        }
+        if ((entry.rev && entry.rev >= latestRevs.p) || entry.loading) return;
+        entry.loading = true;
+        entry.worker.postMessage({
+          type: "load",
+          view,
+          url: BASE + "/api/people/directory?view=" + view,
+        });
+      }
+      function localPage(entry, query, signal) {
+        return new Promise((resolve, reject) => {
+          const abort = () =>
+            reject(new DOMException("Cancelled", "AbortError"));
+          signal.addEventListener("abort", abort, { once: true });
+          entry.resolve = (body) => {
+            signal.removeEventListener("abort", abort);
+            resolve(body);
+          };
+          entry.reject = reject;
+          entry.worker.postMessage({ type: "page", ...query });
+        });
+      }
+      function showPeople() {
+        hydratePeople();
+        const key = peopleKey();
+        const hit = P.cache[key];
+        const stale =
+          !hit || latestRevs.p > hit.rev || Date.now() - hit.at >= 60e3;
+        if (hit && (P.key !== key || (P.d !== hit.d && P.rows.length <= 60))) {
+          P.d = hit.d;
+          P.rows = hit.rows;
+          P.at = hit.at;
+          P.key = key;
+          drawPeople();
+        }
+        if (stale) loadPeople(false, true);
+        if (P.warmedRev < latestRevs.p) warmPeople();
+        // Load the full index after the first screen has painted.
+        requestAnimationFrame(() => setTimeout(prepareDirectory, 0));
+      }
+      async function loadPeople(more = false, force = false) {
+        const key = peopleKey();
+        const revision = latestRevs.p;
+        const hit = !more && P.cache[key];
+        const fresh =
+          hit && latestRevs.p <= hit.rev && Date.now() - hit.at < 60e3;
+        if (!more && fresh && !force) {
+          if (P.ac) {
+            P.ac.abort();
+            P.ac = null;
+          }
+          P.seq++;
+          P.fetching = false;
+          P.d = hit.d;
+          P.rows = hit.rows;
+          P.at = hit.at;
+          P.key = key;
+          drawPeople();
+          return;
+        }
         const seq = ++P.seq;
+        const view = P.view,
+          sort = P.sort,
+          q = P.q;
         const offset = more ? P.rows.length : 0;
-        P.at = Date.now();
-        P.key = peopleKey();
-        $("#p-list").classList.toggle("loading", !more);
+        if (!more) {
+          if (hit) {
+            P.d = hit.d;
+            P.rows = hit.rows;
+            P.key = key;
+          } else {
+            const preview = localPeoplePreview();
+            if (preview) {
+              P.d = preview.d;
+              P.rows = preview.rows;
+              P.key = key;
+            }
+          }
+          P.fetching = true;
+          drawPeople();
+        }
+        if (P.ac) P.ac.abort();
+        const ac = new AbortController();
+        P.ac = ac;
         try {
-          const url = `${BASE}/api/people?view=${P.view}&sort=${P.sort}&q=${encodeURIComponent(P.q)}&offset=${offset}&limit=60`;
-          const res = await fetch(url, { cache: "no-store" });
-          const body = await res.json();
-          if (!res.ok) throw new Error(body.error);
-          if (seq !== P.seq) return; // a newer search went out
+          const url = `${BASE}/api/people?view=${view}&sort=${sort}&q=${encodeURIComponent(q)}&offset=${offset}&limit=60`;
+          prepareDirectory();
+          const local = directories.get(view);
+          let body;
+          if (local?.rev && local.rev >= revision && !local.loading) {
+            body = await localPage(
+              local,
+              { view, sort, q, offset, seq },
+              ac.signal,
+            );
+          } else {
+            const res = await fetch(url, {
+              cache: "no-store",
+              signal: ac.signal,
+            });
+            body = await res.json();
+            if (!res.ok) throw new Error(body.error);
+          }
+          if (seq !== P.seq) return;
+          mergePool(view, sort, body.rows);
+          const now = Date.now();
+          if (!more) {
+            if (q.trim()) {
+              P.recentQueries = (P.recentQueries || []).filter(
+                (k) => k !== key,
+              );
+              P.recentQueries.push(key);
+              if (P.recentQueries.length > 40)
+                delete P.cache[P.recentQueries.shift()];
+            }
+            P.cache[key] = { d: body, rows: body.rows, at: now, rev: revision };
+          }
+
+          P.fetching = false;
+          P.ac = null;
           P.d = body;
           P.rows = more ? P.rows.concat(body.rows) : body.rows;
-        } catch {
-          P.at = 0;
-          if (!P.d) $("#p-meta").textContent = "Couldn't read people just now.";
-          return;
-        } finally {
-          if (seq === P.seq) $("#p-list").classList.remove("loading");
+          P.at = now;
+          P.key = key;
+          revs.p = revision;
+
+          drawPeople();
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+          if (seq === P.seq) {
+            P.fetching = false;
+            P.ac = null;
+            P.at = 0;
+            drawPeople();
+            $("#p-meta").textContent = "Couldn't refresh people just now.";
+          }
         }
-        drawPeople();
       }
-      const peopleKey = () => [P.view, P.sort, P.q].join("|");
       const compact = (n) =>
         n >= 1e4
           ? Math.round(n / 1e3) + "k"
@@ -7059,29 +7465,31 @@
             : "";
         $("#p-meta").innerHTML = stars
           ? `<b>${num(d.starred)}</b> starred the repo · <b>${num(d.withEmail)}</b> show an email${pending}`
-          : `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(d.withEmail)}</b> show an email${pending}${err}`;
+          : `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(d.withEmail)}</b> show an email${pending}${err}${d.signedInError ? " · could not refresh sign-ins" : ""}`;
         if (byCompany) {
           $("#p-meta").innerHTML =
             `<b>${num(d.total)}</b> companies named by people who starred the repo · press one to see its people`;
           const rows = P.rows.map((c) => {
-            const faces = c.top
+            const faces = (c.top || [])
               .map((t) =>
                 t.avatar
                   ? `<img src="${esc(t.avatar + (t.avatar.includes("?") ? "&" : "?") + "s=48")}" alt="" loading="lazy">`
                   : "",
               )
               .join("");
-            const who = c.top.map((t) => esc(t.name || t.login)).join(", ");
+            const who = (c.top || [])
+              .map((t) => esc(t.name || t.login))
+              .join(", ");
             return (
               `<li class="co" data-co="${esc(c.company)}" tabindex="0"><span class="faces">${faces}</span>` +
-              `<div class="p-who"><div class="n"><span>${esc(c.company)}</span></div><div class="w">${who}${c.count > c.top.length ? " and more" : ""}</div></div>` +
+              `<div class="p-who"><div class="n"><span>${esc(c.company)}</span></div><div class="w">${who}${c.count > (c.top || []).length ? " and more" : ""}</div></div>` +
               `<div class="p-side"><b>${num(c.count)}</b>${c.count === 1 ? "person" : "people"}</div></li>`
             );
           });
           put(
             "p-list",
             rows.join("") ||
-              `<li><span class="z">No company matches.</span></li>`,
+              `<li><span class="z">${P.fetching ? "Searching…" : "No company matches."}</span></li>`,
           );
           $("#p-more").hidden = P.rows.length >= d.total;
           $("#p-more").textContent =
@@ -7135,32 +7543,31 @@
         });
         put(
           "p-list",
-          rows.join("") || `<li><span class="z">Nobody matches.</span></li>`,
+          rows.join("") ||
+            `<li><span class="z">${P.fetching ? "Searching…" : "Nobody matches."}</span></li>`,
         );
         $("#p-more").hidden = P.rows.length >= d.total;
         $("#p-more").textContent =
           `Show more (${num(d.total - P.rows.length)} left)`;
       }
-      $("#p-view").addEventListener("click", (e) => {
+      onPress($("#p-view"), (e) => {
         const b = e.target.closest("button[data-v]");
         if (!b || b.dataset.v === P.view) return;
         P.view = b.dataset.v;
         if (P.view === "stars" && P.sort === "orgs") P.sort = "followers";
         loadPeople();
       });
-      $("#p-sort").addEventListener("click", (e) => {
+      onPress($("#p-sort"), (e) => {
         const b = e.target.closest("button[data-s]");
         if (!b || b.dataset.s === P.sort) return;
         P.sort = b.dataset.s;
         loadPeople();
       });
-      let findTimer = 0;
       $("#p-find").addEventListener("input", (e) => {
         P.q = e.target.value;
-        clearTimeout(findTimer);
-        findTimer = setTimeout(() => loadPeople(), 180);
+        loadPeople();
       });
-      $("#p-more").addEventListener("click", () => loadPeople(true));
+      onPress($("#p-more"), () => loadPeople(true));
       // A company in the starred view: show its people.
       const openCompany = (li) => {
         P.sort = "followers";
@@ -7168,7 +7575,7 @@
         $("#p-find").value = P.q;
         loadPeople();
       };
-      $("#p-list").addEventListener("click", (e) => {
+      onPress($("#p-list"), (e) => {
         const li = e.target.closest("li.co");
         if (li) openCompany(li);
       });
@@ -7181,9 +7588,62 @@
       });
       setInterval(() => {
         if (tab === "people" && !document.hidden && Date.now() - P.at > 60e3)
-          loadPeople();
+          loadPeople(false, true);
       }, 30e3);
 
+      // Paint the requested tab first. Prepare the heavier hidden panels on
+      // idle turns, so the next press only reveals DOM that is already drawn.
+      let prepQueued = false;
+      function schedulePrep() {
+        if (prepQueued || document.hidden) return;
+        prepQueued = true;
+        const idle = window.requestIdleCallback || ((f) => setTimeout(f, 0));
+        const jobs = [
+          () => {
+            hydrateUsage();
+            if (tab === "usage" || !U.d || U.rendered === U.d) return;
+            const panel = $("#tab-usage");
+            panel.style.setProperty("display", "block", "important");
+            panel.style.visibility = "hidden";
+            panel.style.position = "absolute";
+            panel.style.width = $("main").clientWidth + "px";
+            try {
+              drawUsage(true);
+            } finally {
+              for (const prop of ["display", "visibility", "position", "width"])
+                panel.style.removeProperty(prop);
+            }
+          },
+          () => {
+            if (tab === "people") return;
+            hydratePeople();
+            const hit = P.cache[peopleKey()];
+            if (hit && !P.d) {
+              P.d = hit.d;
+              P.rows = hit.rows;
+              P.key = peopleKey();
+              P.at = hit.at;
+              drawPeople();
+            }
+          },
+          () => {
+            hydrateSearch();
+            if (tab !== "search" && search && renderedSearch !== search)
+              drawSearch();
+          },
+        ];
+        function next() {
+          if (document.hidden || !jobs.length) {
+            prepQueued = false;
+            return;
+          }
+          jobs.shift()();
+          idle(next, { timeout: 500 });
+        }
+        idle(next, { timeout: 500 });
+      }
+      drawStatus();
+      drawAlerts();
       const start =
         location.hash.slice(1) ||
         (() => {
@@ -7196,6 +7656,7 @@
         "live";
       show(TABS.includes(start) ? start : "live");
       connect();
+      requestAnimationFrame(() => setTimeout(schedulePrep, 0));
     </script>
   </body>
 </html>

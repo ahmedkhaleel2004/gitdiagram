@@ -20,6 +20,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { packPayload } from "./payload";
 
 import { S3Client } from "bun";
 
@@ -271,8 +272,18 @@ export class Usage {
   /** When each source was last read without an error (ms). */
   private readAt: Record<string, number> = {};
   private watchedAt = 0;
-  private payload: { json: string; gz: Uint8Array; etag: string } | null = null;
-  private version = 0;
+  private payload: {
+    json: string;
+    gz: Uint8Array;
+    br: Uint8Array;
+    etag: string;
+  } | null = null;
+  private topsPayload: {
+    json: string;
+    gz: Uint8Array;
+    br: Uint8Array;
+  } | null = null;
+  private version = Date.now();
   private tops = new Map<string, { at: number; view: TopView }>();
   private topping = new Map<string, Promise<TopView>>();
   private backfilling: Promise<void> | null = null;
@@ -283,6 +294,10 @@ export class Usage {
     stateDir: string,
     private readonly here: () => number | null,
     private readonly changed: (version: number) => void,
+    private readonly onTopsChanged: () => void = () => {},
+    private readonly onStars: (
+      stars: Record<string, number>,
+    ) => void = () => {},
   ) {
     this.file = join(stateDir, "usage.json");
     try {
@@ -301,10 +316,40 @@ export class Usage {
     this.addOffStripe();
     this.s.acted ??= {};
     this.s.partials ??= {};
-    // Lists kept from before a restart answer at once; they refresh as usual.
+    // Lists kept from before a restart answer at once; preserve their timestamps
+    // so long ranges don't stampede PostHog immediately on startup.
     for (const [k, v] of Object.entries(this.s.tops ?? {}))
-      this.tops.set(k, { at: 0, view: v.view });
+      this.tops.set(k, { at: v.at || 0, view: v.view });
+    this.rebuildTopsPayload(false);
     mkdirSync(stateDir, { recursive: true });
+  }
+
+  /** Current usage snapshot version. */
+  currentVersion(): number {
+    return this.version;
+  }
+
+  /** All warm preset-range top lists in one map (pure in-memory read). */
+  allTops(): Record<string, TopView> {
+    const out: Record<string, TopView> = {};
+    for (const r of RANGES) {
+      const entry = this.tops.get(r);
+      if (entry) out[r] = entry.view;
+    }
+    return out;
+  }
+
+  /** Pre-serialized and pre-compressed map of all warm preset top lists. */
+  allTopsPayload(): { json: string; gz: Uint8Array; br: Uint8Array } {
+    if (!this.topsPayload) this.rebuildTopsPayload(false);
+    return this.topsPayload!;
+  }
+
+  private rebuildTopsPayload(notify: boolean) {
+    const json = JSON.stringify(this.allTops());
+    if (this.topsPayload?.json === json) return;
+    this.topsPayload = packPayload(json);
+    if (notify) this.onTopsChanged();
   }
 
   /** Starts the reading: the long history once, then a steady beat. */
@@ -347,10 +392,16 @@ export class Usage {
         jobs.push(this.guard("posthog", () => this.readRecent()));
       if (due("mcp", 30_000))
         jobs.push(this.guard("mcp", () => this.readMcp()));
-      // The lists the page is likely to ask for, ready before it asks.
-      if (watched && !this.backfilling && due("tops", 55_000))
-        for (const r of new Set(["h24", this.lastTop]))
-          void this.top(r).catch(() => undefined);
+      // Keep every preset warm. All of the underlying queries share the
+      // existing two-slot PostHog queue, including custom chart selections.
+      if (!this.backfilling)
+        for (const r of RANGES) {
+          const long = r === "y1" || r === "all";
+          if (
+            due("top_" + r, long ? 10 * 60_000 : watched ? 60_000 : 3 * 60_000)
+          )
+            void this.top(r).catch(() => undefined);
+        }
       if (due("slow", 5 * 60_000)) {
         jobs.push(this.guard("posthog", () => this.readLate()));
         jobs.push(this.guard("videos", () => this.readVideos()));
@@ -1094,6 +1145,7 @@ return out`,
       this.s.stars = fresh;
       this.s.starsFull = Date.now();
     } else Object.assign(this.s.stars, fresh);
+    this.onStars(this.s.stars);
   }
 
   // ---- what the page gets ------------------------------------------------------
@@ -1307,11 +1359,7 @@ return out`,
       errors: this.errors,
     };
     const json = JSON.stringify(data);
-    this.payload = {
-      json,
-      gz: Bun.gzipSync(new TextEncoder().encode(json)),
-      etag: `"u${this.version}"`,
-    };
+    this.payload = { ...packPayload(json), etag: `"u${this.version}"` };
     this.changed(this.version);
   }
 
@@ -1425,7 +1473,21 @@ return out`,
     return { agents: top(apps, 8), tools: top(tools, 4), agentDays };
   }
 
-  private lastTop = "h24";
+  cachedTop(range: string, span?: { from: number; to: number }) {
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      span
+        ? !(
+            span.from >= FIRST_SEC - DAY &&
+            span.to <= now + DAY &&
+            span.from < span.to
+          )
+        : !rangeWindow(range, now)
+    )
+      throw new Error("That range can't be read.");
+    return this.tops.get(span ? `${span.from}-${span.to}` : range)?.view;
+  }
+
   /**
    * The lists for a range, or for a span of bars the page picked (`span`,
    * seconds): what drove a spike.
@@ -1448,7 +1510,6 @@ return out`,
       const w = rangeWindow(range, now);
       if (!w) throw new Error("Unknown range.");
       window = { from: w.from, to: now + 60, long: w.long };
-      this.lastTop = range;
     }
     const key = span ? `${span.from}-${span.to}` : range;
     const ttl = window.long ? 10 * 60_000 : 60_000;
@@ -1571,6 +1632,10 @@ return out`,
         at: errors.length ? Date.now() - ttl + 60_000 : Date.now(),
         view,
       });
+      if (!span) {
+        this.rebuildTopsPayload(true);
+        this.save();
+      }
       return view;
     })().finally(() => this.topping.delete(key));
     job.catch(() => undefined);

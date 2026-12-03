@@ -8,6 +8,7 @@ import { createPrivateKey, createSign } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { buildDirectory, type Directory } from "./people-directory";
 
 const APP_ID = 5127019;
 const KEY_FILE =
@@ -39,22 +40,6 @@ export interface Person {
   starredAt: number | null;
 }
 
-export interface PeopleView {
-  at: number;
-  /** Signed in or installed the app. */
-  people: Person[];
-  /** Starred the repository, newest first. */
-  stars: Person[];
-  signedIn: number;
-  installed: number;
-  /** Why the installs could not be read, if they couldn't. */
-  installsError: string | null;
-  /** Installers whose profiles are still being looked up. */
-  pending: number;
-  /** GitHub's install list is still being read (a few minutes). */
-  loadingList: boolean;
-}
-
 type Secrets = {
   UPSTASH_REDIS_REST_URL: string;
   UPSTASH_REDIS_REST_TOKEN: string;
@@ -84,6 +69,7 @@ export interface PeoplePage {
   pending: number;
   loadingList: boolean;
   installsError: string | null;
+  signedInError?: string | null;
 }
 
 /** An account to look up: installs by id, stargazers by "@login". */
@@ -97,8 +83,12 @@ export class People {
   private profiles: Record<string, Profile & { at: number }> = {};
   private readonly cacheFile: string;
   private readonly accountsFile: string;
-  private view: PeopleView | null = null;
-  private reading: Promise<PeopleView> | null = null;
+  private readonly signedInFile: string;
+  private signedInRows: Person[] = [];
+  private signedInError: string | null = null;
+  private starsRevision: Record<string, number> | null = null;
+  directory!: Directory;
+  private refreshing: Promise<void> | null = null;
   private ghToken: string | null = null;
   private accounts: Array<{ id: number; login: string; type: string }> = [];
   private accountsAt = 0;
@@ -117,9 +107,11 @@ export class People {
     stateDir: string,
     /** login -> when they starred the repo (seconds), from the Usage tab's record. */
     private readonly stargazers: () => Record<string, number> = () => ({}),
+    private readonly onChange: () => void = () => {},
   ) {
     this.cacheFile = join(stateDir, "people-profiles.json");
     this.accountsFile = join(stateDir, "people-installs.json");
+    this.signedInFile = join(stateDir, "people-signedin.json");
     try {
       this.profiles = JSON.parse(readFileSync(this.cacheFile, "utf8"));
     } catch {
@@ -131,117 +123,81 @@ export class People {
     } catch {
       this.accounts = [];
     }
-  }
-
-  /** One page of a list: "people" (signed in or installed) or "stars". */
-  async page(params: {
-    view: string;
-    sort: string;
-    q: string;
-    offset: number;
-    limit: number;
-  }): Promise<PeoplePage> {
-    const v = await this.read();
-    let list = params.view === "stars" ? v.stars : v.people;
-    const q = params.q.trim().toLowerCase();
-    if (q)
-      list = list.filter((p) =>
-        [p.login, p.name, p.company, p.location, p.email, p.bio].some(
-          (x) => x && x.toLowerCase().includes(q),
-        ),
-      );
-    // Starred, by company: GitHub companies can't star, so group stargazers
-    // by the company their profile names, most stargazers first.
-    if (params.view === "stars" && params.sort === "orgs") {
-      const groups = companies(v.stars);
-      const found = q
-        ? groups.filter((g) => g.company.toLowerCase().includes(q))
-        : groups;
-      const offset = Math.max(0, params.offset | 0);
-      return {
-        rows: found.slice(
-          offset,
-          offset + Math.min(200, Math.max(1, params.limit | 0)),
-        ),
-        total: found.length,
-        signedIn: v.signedIn,
-        installed: v.installed,
-        starred: v.stars.length,
-        withEmail: v.stars.filter((p) => p.email).length,
-        pending: v.pending,
-        loadingList: v.loadingList,
-        installsError: v.installsError,
-      };
-    }
-    if (params.sort === "orgs")
-      list = list.filter((p) => p.type === "Organization");
-    if (params.sort === "new")
-      list = [...list].sort((a, b) =>
-        params.view === "stars"
-          ? (b.starredAt ?? 0) - (a.starredAt ?? 0)
-          : (b.last ?? 0) - (a.last ?? 0) || b.id - a.id,
-      );
-    else if (params.view === "stars")
-      list = [...list].sort((a, b) => b.followers - a.followers);
-    const offset = Math.max(0, params.offset | 0);
-    const limit = Math.min(200, Math.max(1, params.limit | 0));
-    const all = params.view === "stars" ? v.stars : v.people;
-    return {
-      rows: list.slice(offset, offset + limit),
-      total: list.length,
-      signedIn: v.signedIn,
-      installed: v.installed,
-      starred: v.stars.length,
-      withEmail: all.filter((p) => p.email).length,
-      pending: v.pending,
-      loadingList: v.loadingList,
-      installsError: v.installsError,
-    };
-  }
-
-  async read(): Promise<PeopleView> {
-    if (this.view && Date.now() - this.view.at < 60_000) return this.view;
-    this.reading ??= this.build().finally(() => {
-      this.reading = null;
-    });
-    return this.reading;
-  }
-
-  private async build(): Promise<PeopleView> {
-    const byId = new Map<number, Person>();
-    // Signed in: the site's own record.
-    const raw = await this.redis<string[]>(["HGETALL", "people:v1"]);
-    for (let i = 1; i < raw.length; i += 2) {
-      try {
-        const p = JSON.parse(raw[i]!) as Partial<Person> & { id: number };
-        byId.set(p.id, {
-          id: p.id,
-          login: p.login ?? "",
-          name: p.name ?? null,
-          company: p.company ?? null,
-          location: p.location ?? null,
-          blog: p.blog ?? null,
-          email: p.email ?? null,
-          twitter: p.twitter ?? null,
-          bio: p.bio ?? null,
-          followers: p.followers ?? 0,
-          avatar: p.avatar ?? null,
-          type: "User",
-          signedIn: true,
-          installed: false,
-          first: p.first ?? null,
-          last: p.last ?? null,
-          n: p.n ?? 1,
-          starredAt: null,
-        });
-      } catch {
-        // A malformed row: skipped.
-      }
-    }
-    // Installed the app: GitHub's list, with each account's public profile.
-    let installsError: string | null = null;
-    let installed = 0;
     try {
+      this.signedInRows = JSON.parse(readFileSync(this.signedInFile, "utf8"));
+    } catch {
+      this.signedInRows = [];
+    }
+    // Build an initial in-memory index synchronously from disk so even the
+    // very first request after a restart answers in under 1 ms.
+    this.rebuildIndex(false);
+  }
+
+  /** Starts background refreshes so no request ever waits on Redis or GitHub. */
+  start() {
+    void this.refresh();
+    setInterval(() => void this.refresh(), 60_000).unref();
+  }
+
+  /** Background refresh from Redis + GitHub; swaps the in-memory index atomically. */
+  async refresh(): Promise<void> {
+    this.refreshing ??= (async () => {
+      let changed = this.starsRevision !== this.stargazers();
+      try {
+        const raw = await this.redis<string[]>(["HGETALL", "people:v1"]);
+        const nextSignedIn: Person[] = [];
+        for (let i = 1; i < raw.length; i += 2) {
+          try {
+            const p = JSON.parse(raw[i]!) as Partial<Person> & { id: number };
+            nextSignedIn.push({
+              id: p.id,
+              login: p.login ?? "",
+              name: p.name ?? null,
+              company: p.company ?? null,
+              location: p.location ?? null,
+              blog: p.blog ?? null,
+              email: p.email ?? null,
+              twitter: p.twitter ?? null,
+              bio: p.bio ?? null,
+              followers: p.followers ?? 0,
+              avatar: p.avatar ?? null,
+              type: "User",
+              signedIn: true,
+              installed: false,
+              first: p.first ?? null,
+              last: p.last ?? null,
+              n: p.n ?? 1,
+              starredAt: null,
+            });
+          } catch {
+            // A malformed row: skipped.
+          }
+        }
+        const prevJson = JSON.stringify(this.signedInRows);
+        const nextJson = JSON.stringify(nextSignedIn);
+        this.signedInRows = nextSignedIn;
+        changed ||= this.signedInError !== null;
+        this.signedInError = null;
+        if (nextJson !== prevJson) {
+          changed = true;
+          try {
+            mkdirSync(join(this.signedInFile, ".."), { recursive: true });
+            writeFileSync(this.signedInFile, nextJson);
+          } catch {
+            // Only a head start for the next restart.
+          }
+        }
+      } catch (error) {
+        changed ||= this.signedInError === null;
+        this.signedInError = "Could not refresh sign-ins";
+        console.error(
+          JSON.stringify({
+            event: "people_redis_failed",
+            error: String(error),
+          }),
+        );
+      }
+
       // GitHub's install list (minutes to read: 134 slow pages), read in the
       // background every 10 minutes; the card shows what it has meanwhile.
       if (Date.now() - this.accountsAt > 10 * 60_000 && !this.listing) {
@@ -249,61 +205,73 @@ export class People {
           .then((list) => {
             this.accounts = list;
             try {
+              mkdirSync(join(this.accountsFile, ".."), { recursive: true });
               writeFileSync(this.accountsFile, JSON.stringify(list));
             } catch {
               // Only a head start for the next restart.
             }
             this.accountsAt = Date.now();
             this.listError = null;
-            this.view = null;
+            this.rebuildIndex(true);
           })
           .catch((error: unknown) => {
             this.listError =
               error instanceof Error ? error.message : String(error);
             this.accountsAt = Date.now() - 9 * 60_000; // try again in a minute
+            this.rebuildIndex(true);
           })
           .finally(() => {
             this.listing = null;
           });
       }
-      if (this.listError) installsError = this.listError;
-      const accounts = this.accounts;
-      installed = accounts.length;
-      for (const account of accounts) {
-        const known = byId.get(account.id);
-        if (known) {
-          known.installed = true;
-          continue;
-        }
-        const cached = this.profiles[account.id];
-        byId.set(account.id, {
-          ...(cached ?? {
-            id: account.id,
-            login: account.login,
-            name: null,
-            company: null,
-            location: null,
-            blog: null,
-            email: null,
-            twitter: null,
-            bio: null,
-            followers: 0,
-            avatar: null,
-          }),
-          type: account.type,
-          signedIn: false,
-          installed: true,
-          first: null,
-          last: null,
-          n: 0,
-          starredAt: null,
-        });
-      }
+      if (changed || this.loadingList !== this.directory.meta.loadingList)
+        this.rebuildIndex(true);
       void this.fill();
-    } catch (error) {
-      installsError = error instanceof Error ? error.message : String(error);
+    })().finally(() => {
+      this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+
+  /** Rebuilds all sorted/grouped views and pre-serialized default pages in memory. */
+  private rebuildIndex(notify = true): void {
+    const byId = new Map<number, Person>();
+    for (const p of this.signedInRows) byId.set(p.id, { ...p });
+
+    const installsError = this.listError;
+    const accounts = this.accounts;
+    const installed = accounts.length;
+    for (const account of accounts) {
+      const known = byId.get(account.id);
+      if (known) {
+        known.installed = true;
+        continue;
+      }
+      const cached = this.profiles[account.id];
+      byId.set(account.id, {
+        id: cached?.id ?? account.id,
+        login: cached?.login ?? account.login,
+        name: cached?.name ?? null,
+        company: cached?.company ?? null,
+        location: cached?.location ?? null,
+        blog: cached?.blog ?? null,
+        email: cached?.email ?? null,
+        twitter: cached?.twitter ?? null,
+        bio: cached?.bio ?? null,
+        followers: cached?.followers ?? 0,
+        avatar: cached?.avatar ?? null,
+        type: account.type,
+        signedIn: false,
+        installed: true,
+        first: null,
+        last: null,
+        n: 0,
+        starredAt: null,
+      });
     }
+
     const starred = this.stargazers();
+    this.starsRevision = starred;
     const starredAt = new Map(
       Object.entries(starred).map(([login, t]) => [
         login.toLowerCase(),
@@ -322,20 +290,18 @@ export class People {
         if (known) return { ...known, starredAt: t * 1000 };
         const cached = this.profiles[`@${login.toLowerCase()}`];
         return {
-          ...(cached ?? {
-            id: 0,
-            login,
-            name: null,
-            company: null,
-            location: null,
-            blog: null,
-            email: null,
-            twitter: null,
-            bio: null,
-            followers: 0,
-            avatar: null,
-            type: "User",
-          }),
+          id: cached?.id ?? 0,
+          login: cached?.login ?? login,
+          name: cached?.name ?? null,
+          company: cached?.company ?? null,
+          location: cached?.location ?? null,
+          blog: cached?.blog ?? null,
+          email: cached?.email ?? null,
+          twitter: cached?.twitter ?? null,
+          bio: cached?.bio ?? null,
+          followers: cached?.followers ?? 0,
+          avatar: cached?.avatar ?? null,
+          type: cached?.type ?? "User",
           signedIn: false,
           installed: false,
           first: null,
@@ -345,17 +311,17 @@ export class People {
         };
       })
       .sort((a, b) => (b.starredAt ?? 0) - (a.starredAt ?? 0));
-    this.view = {
-      at: Date.now(),
-      people,
-      stars,
-      signedIn: people.filter((p) => p.signedIn).length,
+
+    this.directory = buildDirectory(people, stars, companies(stars), {
       installed,
-      installsError,
+      signedIn: people.filter((p) => p.signedIn).length,
+      starred: stars.length,
       pending: this.pending,
       loadingList: this.loadingList,
-    };
-    return this.view;
+      installsError,
+      signedInError: this.signedInError,
+    });
+    if (notify) this.onChange();
   }
 
   private async redis<T>(command: unknown[]): Promise<T> {
@@ -455,13 +421,17 @@ export class People {
           })),
         ].filter((a) => stale(a.key));
         this.pending = due.length;
+        if (!due.length) return;
         for (let i = 0; i < due.length; i += 50) {
           await this.lookUp(due.slice(i, i + 50));
           this.pending = Math.max(0, due.length - i - 50);
-          if (i % 1000 === 0) this.saveProfiles();
+          if (i % 1000 === 0) {
+            this.saveProfiles();
+            this.rebuildIndex(true);
+          }
         }
         this.saveProfiles();
-        this.view = null; // the next read shows the new names
+        this.rebuildIndex(true);
       } catch (error) {
         console.error(
           JSON.stringify({
