@@ -4,6 +4,7 @@ import type { RefObject } from "react";
 import { ChevronDown, Clapperboard, RotateCcw, Scan } from "lucide-react";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import { DiagramExport } from "./diagram-export";
+import { EditInMermaid } from "./edit-in-mermaid";
 import { NewBadge } from "~/components/new-badge";
 import styles from "./workspace.module.css";
 
@@ -99,6 +100,11 @@ export function RepositoryToolbar({
             readme={readme}
           />
         </div>
+        <EditInMermaid
+          repository={repository}
+          diagram={diagram}
+          disabled={pending}
+        />
         <button
           ref={regenerateRef}
           type="button"

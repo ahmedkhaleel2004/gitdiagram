@@ -270,6 +270,7 @@
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
@@ -321,7 +322,8 @@
   visibility: hidden;
 }
 .workspace button:disabled,
-.actionButton:disabled {
+.actionButton:disabled,
+.actionButton[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -513,7 +515,7 @@
     background: hsl(var(--neo-button-hover));
   }
   .stop:hover,
-  .actionButton:not(.primary):hover:not(:disabled),
+  .actionButton:not(.primary):hover:not(:disabled):not([aria-disabled="true"]),
   .exportActionButton:hover:not(:disabled) {
     background: var(--wash);
     color: var(--ink);
@@ -525,7 +527,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .primary:active:not(:disabled),
   .stop:active,
-  .actionButton:active:not(:disabled) {
+  .actionButton:active:not(:disabled):not([aria-disabled="true"]) {
     transform: translate(2px, 2px);
     box-shadow: none;
   }
@@ -567,6 +569,10 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+  }
+  /* An odd button out takes the whole last row instead of half of it. */
+  .actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .actionButton {
     width: 100%;
