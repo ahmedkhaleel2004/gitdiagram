@@ -6,7 +6,7 @@ import type {
 } from "../../../src/features/admin/types";
 import { EMPTY_SITE } from "../../../src/features/admin/live-link";
 import { utcMidnight } from "./money";
-import { searchView } from "./search";
+import { quoteOf, searchView } from "./search";
 import { liveView, stateView } from "./view";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
@@ -153,6 +153,87 @@ describe("the search view", () => {
     expect(
       view.weekly?.groups.map((g) => g.questions.map((q) => q.text)),
     ).toEqual([["b", "c"], ["a"]]);
+  });
+});
+
+describe("the daily questions", () => {
+  const run = (date: string, marks: Record<string, string>) => ({
+    date,
+    ranAt: "",
+    durationMs: 0,
+    costUsd: 0,
+    models: { openai: "", anthropic: "" },
+    prompts: ["a", "b"],
+    variants: {} as never,
+    marks: {
+      "openai:search": "00",
+      "openai:memory": "00",
+      "anthropic:search": "00",
+      "anthropic:memory": "00",
+      ...marks,
+    },
+    competitors: [],
+  });
+  const answer = (promptId: string, variant: string, text: string) => ({
+    variant,
+    promptId,
+    prompt: `Question ${promptId}?`,
+    mentioned: /gitdiagram/i.test(text),
+    cited: false,
+    inSources: false,
+    position: /gitdiagram/i.test(text) ? 2 : null,
+    tools: [],
+    text,
+    citations: [],
+    costUsd: 0,
+  });
+
+  it("shows each question, the most named first, oldest day first", () => {
+    const view = searchView(
+      {
+        summaries: [
+          run("2026-12-02", { "anthropic:search": "01" }),
+          run("2026-12-01", {
+            "anthropic:search": "02",
+            "openai:search": "-1",
+          }),
+        ],
+        latest: {
+          date: "2026-12-02",
+          answers: [
+            answer(
+              "b",
+              "anthropic:search",
+              "Intro\n- **GitDiagram** ([site](https://gitdiagram.com)): a diagram.",
+            ),
+            answer("a", "anthropic:search", "Nothing here."),
+          ] as never,
+        },
+        agents: null,
+      },
+      null,
+    );
+    const [first, second] = view.daily!.questions;
+    expect(first!.id).toBe("b");
+    expect(first!.text).toBe("Question b?");
+    expect(first!.hits).toBe(3);
+    const claude = first!.variants[2]!;
+    expect(claude.label).toBe("Claude · search");
+    expect(claude.days).toBe("21");
+    expect(claude.named).toBe(2);
+    expect(claude.latest).toEqual({
+      place: 2,
+      quote: "GitDiagram (site): a diagram.",
+    });
+    expect(first!.variants[0]!.days).toBe("10");
+    expect(second!.variants[2]!.latest).toEqual({ place: null, quote: null });
+    expect(second!.variants[0]!.latest).toBeNull();
+  });
+
+  it("cuts a long line at a word", () => {
+    const quote = quoteOf(`GitDiagram ${"word ".repeat(100)}`)!;
+    expect(quote.length).toBeLessThanOrEqual(281);
+    expect(quote.endsWith("word…")).toBe(true);
   });
 });
 

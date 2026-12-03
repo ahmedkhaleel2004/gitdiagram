@@ -35,6 +35,8 @@ export interface SearchView {
       trend: Array<number | null>;
     }>;
     competitors: Array<[string, number]>;
+    /** Each daily question, the ones naming GitDiagram most first. */
+    questions: Question[];
   } | null;
   weekly: {
     week: string;
@@ -68,6 +70,25 @@ export interface SearchView {
     ai: Array<[string, number]>;
     search: Array<[string, number]>;
   } | null;
+}
+
+export interface Question {
+  id: string;
+  text: string;
+  /** Days in `days` that any assistant named GitDiagram on, summed. */
+  hits: number;
+  /** In AI_VARIANTS order. */
+  variants: Array<{
+    label: string;
+    /**
+     * The last 7 runs, oldest first, one character each: "2" linked, "1"
+     * named, "0" not named, "-" no answer.
+     */
+    days: string;
+    named: number;
+    /** The newest run's answer: its place among the tools and the line naming GitDiagram. */
+    latest: { place: number | null; quote: string | null } | null;
+  }>;
 }
 
 const average = (values: Array<number | null>) => {
@@ -104,6 +125,7 @@ export function searchView(
           };
         }),
         competitors: latest.competitors.slice(0, 6),
+        questions: questionsView(summaries.slice(0, 7), visibility?.latest),
       }
     : null;
 
@@ -202,4 +224,64 @@ function groupGaps(
   return [...groups.values()].sort(
     (a, b) => b.questions.length - a.questions.length,
   );
+}
+
+const GITDIAGRAM = /\bgit[ -]?diagram(?:\.com)?\b/i;
+const MAX_QUOTE = 280;
+
+/** The first line of an answer naming GitDiagram, as plain text. */
+export function quoteOf(text: string): string | null {
+  const line = text.split("\n").find((l) => GITDIAGRAM.test(l));
+  if (!line) return null;
+  const plain = line
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*`_]{1,3}/g, "")
+    .replace(/^\s*(?:#+|[-+>]|\d+[.)])\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (plain.length <= MAX_QUOTE) return plain;
+  const cut = plain.slice(0, MAX_QUOTE);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), MAX_QUOTE - 40))}…`;
+}
+
+function questionsView(
+  /** Newest first. */
+  runs: VisibilityReport["summaries"],
+  detail: VisibilityReport["latest"] | undefined,
+): Question[] {
+  const newest = runs[0];
+  if (!newest) return [];
+  const answers = detail && detail.date === newest.date ? detail.answers : [];
+  const oldestFirst = [...runs].reverse();
+  const questions = newest.prompts.map((id) => {
+    const variants = AI_VARIANTS.map((variant) => {
+      const days = oldestFirst
+        .map((run) => {
+          const index = run.prompts.indexOf(id);
+          return index >= 0 ? (run.marks[variant]?.[index] ?? "-") : "-";
+        })
+        .join("");
+      const answer = answers.find(
+        (a) => a.promptId === id && a.variant === variant && !a.error,
+      );
+      return {
+        label: AI_VARIANT_LABELS[variant],
+        days,
+        named: [...days].filter((mark) => mark === "1" || mark === "2").length,
+        latest: answer
+          ? {
+              place: answer.position,
+              quote: answer.mentioned ? quoteOf(answer.text) : null,
+            }
+          : null,
+      };
+    });
+    return {
+      id,
+      text: answers.find((a) => a.promptId === id)?.prompt ?? id,
+      hits: variants.reduce((sum, v) => sum + v.named, 0),
+      variants,
+    };
+  });
+  return questions.sort((a, b) => b.hits - a.hits);
 }

@@ -1492,6 +1492,143 @@
         padding: 3px 0 3px 14px;
       }
 
+      /* Which questions the daily run names GitDiagram on */
+      .qs {
+        list-style: none;
+      }
+      .qs .row,
+      .qs .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) repeat(4, 92px);
+        column-gap: 12px;
+        align-items: center;
+      }
+      .qs .cols {
+        font-size: 12px;
+        color: var(--mute);
+        line-height: 1.3;
+        padding-bottom: 8px;
+      }
+      .qs .cols span:first-child {
+        color: var(--faint);
+      }
+      .qs > li {
+        border-top: 1px solid var(--line);
+      }
+      .qs > li.cols {
+        border-top: 0;
+      }
+      .qs summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 10px 0;
+      }
+      .qs summary::-webkit-details-marker {
+        display: none;
+      }
+      .qs .q {
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      .qs .q::after {
+        content: "\00a0▸";
+        color: var(--faint);
+        font-size: 12px;
+      }
+      .qs details[open] .q::after {
+        content: "\00a0▾";
+      }
+      .qs .cell {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        color: var(--faint);
+      }
+      .qs .cell b {
+        font-weight: 600;
+        color: var(--fg);
+      }
+      .qs .cell .lab {
+        display: none;
+      }
+      .dots {
+        display: flex;
+        gap: 3px;
+        flex: none;
+      }
+      .dots i {
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        background: var(--bar0);
+      }
+      .dots i.n {
+        background: var(--accent);
+      }
+      .dots i.l {
+        background: var(--green);
+      }
+      .dots i.x {
+        background: none;
+        box-shadow: inset 0 0 0 1px var(--raise);
+      }
+      .qs .said {
+        padding: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .qs .said p {
+        font-size: 13px;
+        color: var(--mute);
+        overflow-wrap: anywhere;
+      }
+      .qs .said p b {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+      .qs .said .none {
+        color: var(--faint);
+      }
+      .qkey {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        font-size: 12.5px;
+        color: var(--faint);
+        margin: 0 0 12px;
+      }
+      .qkey span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      @media (max-width: 560px) {
+        .qs .cols {
+          display: none;
+        }
+        .qs .row {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          row-gap: 8px;
+          column-gap: 8px;
+        }
+        .qs .q {
+          grid-column: 1 / -1;
+        }
+        .qs .cell {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 3px;
+        }
+        .qs .cell .lab {
+          display: block;
+          font-size: 11px;
+          line-height: 1.25;
+        }
+      }
+
       #toast {
         position: fixed;
         left: 50%;
@@ -3130,6 +3267,13 @@
         </div>
         <div class="card">
           <div class="head">
+            <h2>Which questions they name it on</h2>
+            <span class="meta" id="qs-meta"></span>
+          </div>
+          <div id="qs"><p class="empty">Loading…</p></div>
+        </div>
+        <div class="card">
+          <div class="head">
             <h2 id="weekly-title">Weekly panel · 100 questions</h2>
             <span class="meta" id="weekly-meta"></span>
           </div>
@@ -4304,6 +4448,53 @@
           })
           .join("");
       }
+      const openQs = new Set();
+      const QCOLS = [
+        ["ChatGPT", "with web"],
+        ["ChatGPT", "no web"],
+        ["Claude", "with web"],
+        ["Claude", "no web"],
+      ];
+      function drawQuestions(d) {
+        const qs = d?.questions ?? [];
+        const runs = qs[0]?.variants[0]?.days.length ?? 0;
+        put(
+          "qs-meta",
+          qs.length ? `last ${runs} ${runs === 1 ? "day" : "days"}` : "",
+        );
+        if (!qs.length) {
+          put("qs", `<p class="empty">No daily runs yet.</p>`);
+          return;
+        }
+        const dots = (days) =>
+          `<span class="dots">${[...days].map((m) => `<i class="${m === "2" ? "l" : m === "1" ? "n" : m === "0" ? "" : "x"}"></i>`).join("")}</span>`;
+        const cell = (v, i) =>
+          `<span class="cell"><span class="lab">${QCOLS[i][0]}<br>${QCOLS[i][1]}</span>${dots(v.days)}<span>${v.named ? `<b>${v.named}</b>` : "0"}/${v.days.length}</span></span>`;
+        const said = (q) => {
+          const quotes = q.variants
+            .map((v, i) => ({ v, i }))
+            .filter(({ v }) => v.latest?.quote);
+          const missed = q.variants
+            .map((v, i) => ({ v, i }))
+            .filter(({ v }) => v.latest && !v.latest.quote)
+            .map(({ i }) => `${QCOLS[i][0]} ${QCOLS[i][1]}`);
+          return `<div class="said">${quotes.map(({ v, i }) => `<p><b>${QCOLS[i][0]} ${QCOLS[i][1]}${v.latest.place ? ` · #${v.latest.place} of the tools it named` : ""}</b>${esc(v.latest.quote)}</p>`).join("")}${quotes.length ? "" : `<p class="none">Nobody named it on ${esc(isoDay(d.date))}.</p>`}${quotes.length && missed.length ? `<p class="none">Left out by ${esc(missed.join(", "))} on ${esc(isoDay(d.date))}.</p>` : ""}</div>`;
+        };
+        put(
+          "qs",
+          `<p class="qkey"><span><span class="dots"><i class="n"></i></span>named</span><span><span class="dots"><i class="l"></i></span>named with a link</span><span><span class="dots"><i></i></span>not named</span><span>oldest to newest · tap a question for what they said on ${esc(isoDay(d.date))}</span></p><ul class="qs"><li class="cols" aria-hidden="true"><span>Question</span>${QCOLS.map(([a, b]) => `<span>${a}<br>${b}</span>`).join("")}</li>${qs.map((q) => `<li><details data-q="${esc(q.id)}"${openQs.has(q.id) ? " open" : ""}><summary class="row"><span class="q">${esc(q.text)}</span>${q.variants.map(cell).join("")}</summary>${said(q)}</details></li>`).join("")}</ul>`,
+        );
+      }
+      $("#qs").addEventListener(
+        "toggle",
+        (e) => {
+          const id = e.target.dataset?.q;
+          if (!id) return;
+          if (e.target.open) openQs.add(id);
+          else openQs.delete(id);
+        },
+        true,
+      );
       function drawSearch() {
         const s = search;
         if (!s) return;
@@ -4338,6 +4529,7 @@
             ? `<p class="why" style="margin:0 0 10px">7-day mention rate · change from the previous 7 days · 12 questions a day.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
             : `<p class="empty">No daily runs yet.</p>`,
         );
+        drawQuestions(d);
         const w = s.weekly;
         put(
           "weekly-meta",
