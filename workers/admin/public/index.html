@@ -3038,7 +3038,7 @@
       }
       /* People: who signed in with GitHub or installed the app (src/people.ts). */
       #people-card {
-        margin-top: 12px;
+        margin-top: 0;
       }
       #p-sort .sm {
         display: none;
@@ -3223,10 +3223,11 @@
           padding: 16px 14px 12px;
         }
         #tabs {
-          grid-template-columns: repeat(5, minmax(0, 1fr));
+          grid-template-columns: repeat(6, minmax(0, 1fr));
         }
         #tabs button {
-          font-size: 13.5px;
+          font-size: 12.5px;
+          padding: 0;
         }
         #u-range {
           order: 3;
@@ -3312,6 +3313,9 @@
           <button role="tab" data-tab="live" aria-selected="true">Live</button>
           <button role="tab" data-tab="usage" aria-selected="false">
             Usage
+          </button>
+          <button role="tab" data-tab="people" aria-selected="false">
+            People
           </button>
           <button role="tab" data-tab="money" aria-selected="false">
             Money
@@ -3472,6 +3476,9 @@
             </p>
           </div>
         </div>
+      </section>
+
+      <section id="tab-people" hidden>
         <div class="card" id="people-card">
           <div class="head">
             <h2>People</h2>
@@ -3728,7 +3735,7 @@
       }
 
       // ---- tabs ------------------------------------------------------------------
-      const TABS = ["live", "usage", "money", "controls", "search"];
+      const TABS = ["live", "usage", "people", "money", "controls", "search"];
       function show(name) {
         tab = name;
         for (const b of document.querySelectorAll("#tabs button"))
@@ -3736,6 +3743,7 @@
         for (const t of TABS) $("#tab-" + t).hidden = t !== name;
         if (name === "search") loadSearch(false);
         if (name === "usage") showUsage();
+        if (name === "people") loadPeople();
         if (location.hash !== "#" + name)
           history.replaceState(null, "", "#" + name);
         try {
@@ -6661,7 +6669,6 @@
       function showUsage() {
         loadUsage();
         loadTops(false);
-        loadPeople();
         if (U.d) drawUsage({ instant: true });
       }
       // Live: the stream says when there is something new; ask every 30 s too.
@@ -7101,7 +7108,7 @@
       });
       $("#p-more").addEventListener("click", () => loadPeople(true));
       setInterval(() => {
-        if (tab === "usage" && !document.hidden && Date.now() - P.at > 60e3)
+        if (tab === "people" && !document.hidden && Date.now() - P.at > 60e3)
           loadPeople();
       }, 30e3);
 
