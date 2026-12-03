@@ -28,7 +28,7 @@
   // As for the site's Worker: every request logged while the credits last.
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1,
+    "head_sampling_rate": 0.05,
   },
   // As for the site's Worker: failures are also logged by workers/errors.
   "tail_consumers": [{ "service": "gitdiagram-errors" }],

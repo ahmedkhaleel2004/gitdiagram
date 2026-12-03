@@ -21,9 +21,11 @@
   // Every request is logged while the startup credits last (to 2027-10-07).
   // At ~16M requests a month that costs more than the Worker itself: back to
   // 0.02 (as it was) before they run out.
+  // Logs keep 5% of requests: that stays under the 50 GB a month Workers
+  // Observability includes, so logging costs nothing extra.
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1,
+    "head_sampling_rate": 0.05,
   },
   // Failures are also logged by a Tail Worker, which sees every request
   // whatever the sampling above (workers/errors; deploy it before the site).
