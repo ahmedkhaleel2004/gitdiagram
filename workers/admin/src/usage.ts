@@ -9,7 +9,8 @@
 //   Redis: videos made (the video index, each video's creation time) and MCP
 //     tool calls (one counter a UTC day; this server notes the hour each new
 //     call arrives in from the first time it runs).
-//   Stripe: money in (every paid charge, less refunds: videos and sponsors).
+//   Stripe: money in (every paid charge, less refunds: videos and sponsors),
+//     plus sponsor money paid outside Stripe (off-stripe.ts, kept by hand).
 //   GitHub: stars on the repository, each with the time it was given.
 //
 // Hours are UTC hours (seconds since 1970); days, weeks (from Monday) and
@@ -21,6 +22,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { S3Client } from "bun";
+
+import { OFF_STRIPE } from "./off-stripe";
 
 export const TZ = "America/Toronto";
 const HOUR = 3_600;
@@ -291,6 +294,7 @@ export class Usage {
       this.s = empty();
     }
     this.presets = this.s.presets ??= {};
+    this.addOffStripe();
     this.s.acted ??= {};
     this.s.partials ??= {};
     // Lists kept from before a restart answer at once; they refresh as usual.
@@ -908,6 +912,16 @@ return out`,
   }
 
   // ---- Stripe and GitHub ---------------------------------------------------------
+
+  /** Sponsor money paid outside Stripe, at noon Toronto on the day it landed. */
+  private addOffStripe() {
+    for (const p of OFF_STRIPE)
+      this.s.charges[`off:${p.id}`] = [
+        torontoMidnight(p.date) + 12 * HOUR,
+        Math.round(p.usd * 100),
+        1,
+      ];
+  }
 
   private async readStripe() {
     const key = this.secrets.STRIPE_SECRET_KEY;

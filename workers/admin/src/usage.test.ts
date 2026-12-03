@@ -81,3 +81,16 @@ describe("rangeWindow", () => {
     expect(rangeWindow("decade", now)).toBeNull();
   });
 });
+
+describe("off-Stripe payments", () => {
+  it("each has a unique id, a real date and a positive amount", async () => {
+    const { OFF_STRIPE } = await import("./off-stripe");
+    const ids = new Set(OFF_STRIPE.map((p) => p.id));
+    expect(ids.size).toBe(OFF_STRIPE.length);
+    for (const p of OFF_STRIPE) {
+      expect(p.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(Number.isNaN(Date.parse(p.date))).toBe(false);
+      expect(p.usd).toBeGreaterThan(0);
+    }
+  });
+});
