@@ -577,13 +577,32 @@ const NOT_A_COMPANY = new Set([
   "solo",
   "indie",
   "learner",
+  "undefined",
+  "software engineer",
+  "software developer",
+  "developer",
+  "engineer",
+  "full stack developer",
+  "web developer",
+  "university",
+  "college",
+  "school",
 ]);
+
+/** The company a profile's company line names: a web address by its domain. */
+function companyName(raw: string): string {
+  const first = raw.trim();
+  const url = /^https?:\/\/(?:www\.)?([^/\s]+)/i.exec(first);
+  if (url) return url[1]!;
+  return first
+    .split(/[|,;]| @| \/ /)[0]!
+    .replace(/^@/, "")
+    .trim();
+}
 
 /** A company's name as a key: no @, no Inc./LLC/Ltd., lower case. */
 function companyKey(raw: string): string {
-  return raw
-    .split(/[|,/;]| @/)[0]!
-    .replace(/^@/, "")
+  return companyName(raw)
     .replace(
       /\b(inc|llc|ltd|limited|gmbh|corp|corporation|co|s\.?a|pvt|plc)\.?$/i,
       "",
@@ -606,10 +625,7 @@ function companies(stars: Person[]): CompanyRow[] {
       names: new Map<string, number>(),
       people: [] as Person[],
     };
-    const shown = p.company
-      .split(/[|,/;]| @/)[0]!
-      .replace(/^@/, "")
-      .trim();
+    const shown = companyName(p.company);
     g.names.set(shown, (g.names.get(shown) ?? 0) + 1);
     g.people.push(p);
     groups.set(key, g);
