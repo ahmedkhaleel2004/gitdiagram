@@ -4903,7 +4903,13 @@
           unit: "GitHub sign-ins",
         },
         { k: "adclicks", t: "clicks", b: "Ad clicks", unit: "sponsor clicks" },
-        { k: "revenue", t: "", b: "Money in", unit: "earned", money: true },
+        {
+          k: "revenue",
+          t: "",
+          b: "Money in (USD)",
+          unit: "earned",
+          money: true,
+        },
       ];
       const UR = [
         {
@@ -5110,10 +5116,11 @@
         if (v === null || v === undefined) return "–";
         if (m.money) {
           const d = v / 100;
+          // All of it is US dollars (every Stripe charge and Temporal's transfer).
           if (short && d >= 10000)
-            return "$" + (d / 1000).toFixed(d >= 100000 ? 0 : 1) + "k";
+            return "US$" + (d / 1000).toFixed(d >= 100000 ? 0 : 1) + "k";
           return (
-            "$" +
+            "US$" +
             d.toLocaleString("en-US", {
               minimumFractionDigits: d % 1 ? 2 : 0,
               maximumFractionDigits: 2,
@@ -5406,7 +5413,7 @@
           step !== undefined &&
           (m.money ? step / 100 : step) < Math.abs(n) * 0.02
         )
-          return (m.money ? "$" : "") + num(Math.round(n));
+          return (m.money ? "US$" : "") + num(Math.round(n));
         const k = n / 1e3;
         const t =
           n >= 1e6
@@ -5416,7 +5423,7 @@
               : m.money && n % 1
                 ? n.toFixed(2)
                 : String(+n.toFixed(n % 1 ? 1 : 0));
-        return (m.money ? "$" : "") + t;
+        return (m.money ? "US$" : "") + t;
       }
       function barPath(x, w, y, h, r) {
         if (h <= 0) return "";
@@ -6176,7 +6183,7 @@
             const sp = totals("sponsorRevenue", r.k).cur || 0;
             const k = (v) =>
               v >= 100000
-                ? "$" + +(v / 100000).toFixed(1) + "k"
+                ? "US$" + +(v / 100000).toFixed(1) + "k"
                 : fmtV(m, v, true);
             sub =
               sp === t.cur
