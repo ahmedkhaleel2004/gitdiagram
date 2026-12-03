@@ -150,16 +150,16 @@ describe("robots.txt", () => {
 
   it("never reads the whole browse index", async () => {
     // It renders on the placed server, which the whole index can kill.
-    // 45 repositories and the 23 fixed pages make three pages of thirty.
+    // 45 repositories and the 24 fixed pages make three pages of thirty.
     store.browse = Array.from({ length: 45 }, (_, index) => entry(index));
     expect((await robots()).sitemap).toHaveLength(4);
     expect(store.wholeIndexReads).toBe(0);
   });
 
   it("does not list an empty shard when videos are off", async () => {
-    // Twenty-two fixed pages and eight repositories fill exactly one page of thirty.
+    // Twenty-three fixed pages and seven repositories fill exactly one page of thirty.
     store.videosOn = false;
-    store.browse = Array.from({ length: 8 }, (_, index) => entry(index));
+    store.browse = Array.from({ length: 7 }, (_, index) => entry(index));
     expect(await generateSitemaps()).toHaveLength(1);
     store.videosOn = true;
     expect(await generateSitemaps()).toHaveLength(2);

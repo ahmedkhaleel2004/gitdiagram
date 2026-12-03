@@ -164,6 +164,12 @@ function getStaticRoutes(latestBrowseUpdate: Date): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.6,
     },
+    {
+      url: `${SITE_URL}/about`,
+      lastModified: new Date("2026-12-03"),
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
   ];
 }
 
