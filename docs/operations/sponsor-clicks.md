@@ -1,5 +1,18 @@
 # Sponsor campaign reporting and scheduling
 
+## Mermaid Chart (button test)
+
+Not a sponsor slot: a paid test toward Mermaid Chart buying GitDiagram (Andrew
+Firestone, thread "selling gitdiagram"). An "Edit in Mermaid" button on every
+diagram page and new-diagram result screen (`edit-in-mermaid.tsx`,
+`src/features/diagram/mermaid-chart.ts`) opens the diagram in
+`https://mermaid.ai/play` with `utm_source=gitdiagram`,
+`utm_medium=edit_in_mermaid`, `utm_campaign=gitdiagram_edit_button`. Live
+December 3, 2026 to February 1, 2027 (60 days), US$1,000, invoice
+GD-2026-MERMAID-1 by ACH. Andy agreed to give an offer (or a no) within two
+weeks after it ends. Keep the button live and the tags unchanged for the whole
+60 days. Clicks: PostHog event `edit_in_mermaid_clicked`.
+
 ## Temporal
 
 Two bookings from Temporal Technologies, Inc. (Teresa Czornyj, with Mike
