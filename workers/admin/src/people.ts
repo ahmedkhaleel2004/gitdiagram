@@ -67,6 +67,7 @@ export interface CompanyRow {
 /** One page of a list, sorted and searched on the server. */
 export interface PeoplePage {
   signedInAt?: number;
+  starsAt?: number;
   rows: Person[] | CompanyRow[];
   total: number;
   signedIn: number;
@@ -116,6 +117,7 @@ export class People {
     /** login -> when they starred the repo (seconds), from the Usage tab's record. */
     private readonly stargazers: () => Record<string, number> = () => ({}),
     private readonly onChange: () => void = () => {},
+    private readonly starsReadAt: () => number = () => 0,
   ) {
     this.cacheFile = join(stateDir, "people-profiles.json");
     this.accountsFile = join(stateDir, "people-installs.json");
@@ -324,6 +326,7 @@ export class People {
 
     this.directory = buildDirectory(people, stars, companies(stars), {
       signedInAt: this.signedInAt,
+      starsAt: this.starsReadAt(),
       installed,
       signedIn: people.filter((p) => p.signedIn).length,
       starred: stars.length,

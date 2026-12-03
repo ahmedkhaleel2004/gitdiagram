@@ -411,7 +411,7 @@ const usage = new Usage(
     topsRev++;
     broadcast("tops", { v: topsRev, lists: usage.allTops() });
   },
-  (stars) => peopleWorker.postMessage(stars),
+  (stars) => peopleWorker.postMessage({ stars, starsAt: Date.now() }),
 );
 usage.start();
 
@@ -425,6 +425,7 @@ const peopleWorker = new Worker(
       secretsFile: SECRETS_FILE,
       stateDir: STATE_DIR,
       stars: usage.stargazers(),
+      starsAt: usage.starsReadAt(),
     },
   },
 );

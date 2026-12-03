@@ -1429,6 +1429,10 @@ return out`,
     return this.s.stars;
   }
 
+  starsReadAt(): number {
+    return this.readAt.stars || this.s.starsFull;
+  }
+
   /** The page's answer, ready to send. */
   view() {
     if (!this.payload) this.rebuild();

@@ -3772,11 +3772,7 @@
         drawn[id] = html;
         const root = document.getElementById(id);
         root.innerHTML = html;
-        if (id === "p-list") {
-          avatarObserver.disconnect();
-          for (const photo of root.querySelectorAll("img[data-photo]"))
-            avatarObserver.observe(photo);
-        }
+        if (id === "p-list") observePhotos();
       }
 
       // ---- tabs ------------------------------------------------------------------
@@ -5251,8 +5247,9 @@
         });
       }
       function resume() {
-        schedulePrep();
         if (parked()) return;
+        schedulePrep();
+        observePhotos();
         drawStatus();
         if (tab === "live" && live?.view.jobs.length) drawJobs();
         if (!es) {
@@ -5278,6 +5275,7 @@
       });
       document.addEventListener("visibilitychange", () => {
         if (parked()) {
+          avatarObserver.disconnect();
           cancelAnimationFrame(paintFrame);
           paintFrame = 0;
           disconnect();
@@ -7488,7 +7486,16 @@
         day: "numeric",
         year: "numeric",
       });
+      function observePhotos() {
+        avatarObserver.disconnect();
+        if (parked()) return;
+        for (const photo of document.querySelectorAll(
+          "#p-list img[data-photo]:not([src])",
+        ))
+          avatarObserver.observe(photo);
+      }
       const avatarObserver = new IntersectionObserver((entries) => {
+        if (parked()) return;
         for (const { target, isIntersecting } of entries) {
           if (!isIntersecting) continue;
           target.src = target.dataset.photo;
@@ -7714,10 +7721,7 @@
         if (tab === "search") return searchAt;
         if (tab === "usage")
           return U.d?.readAt?.[metricSource[metric().k] || "posthog"] || 0;
-        if (P.view === "stars") {
-          hydrateUsage();
-          return U.d?.readAt?.stars || 0;
-        }
+        if (P.view === "stars") return P.d?.starsAt || 0;
         return P.d?.signedInAt || 0;
       };
       addEventListener("vps:refresh", async ({ detail: { signal } }) => {
@@ -7799,7 +7803,7 @@
         "live";
       show(TABS.includes(start) ? start : "live");
       connect();
-      requestAnimationFrame(() => setTimeout(schedulePrep, 0));
+      if (!parked()) requestAnimationFrame(() => setTimeout(schedulePrep, 0));
     </script>
   </body>
 </html>
