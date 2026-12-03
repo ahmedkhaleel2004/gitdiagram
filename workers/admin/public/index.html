@@ -3432,6 +3432,9 @@
               <button type="button" data-s="work" aria-pressed="false">
                 Say where they work
               </button>
+              <button type="button" data-s="orgs" aria-pressed="false">
+                Companies
+              </button>
             </div>
           </div>
           <p class="p-meta" id="p-meta">Loading…</p>
@@ -6935,6 +6938,9 @@
             (a, b) => (b.last || 0) - (a.last || 0) || b.id - a.id,
           );
         if (P.sort === "work") list = list.filter((p) => p.company);
+        // Organizations that installed the app (a company's private repos), biggest first.
+        if (P.sort === "orgs")
+          list = list.filter((p) => p.type === "Organization");
         const rows = list.slice(0, P.shown).map((p) => {
           const site = p.blog
             ? /^https?:/i.test(p.blog)
