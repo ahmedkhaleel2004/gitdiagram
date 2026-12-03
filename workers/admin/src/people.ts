@@ -273,7 +273,11 @@ export class People {
    * request, the oldest or missing first, refreshed weekly.
    */
   private fill(): Promise<void> {
-    this.filling ??= (async () => {
+    if (this.filling) return this.filling;
+    // Cleared on the next tick, never synchronously: with nothing to look up
+    // the body finishes at once, before this assignment would land.
+    this.filling = (async () => {
+      await Promise.resolve();
       try {
         const due = this.accounts.filter(
           (a) =>
@@ -294,10 +298,10 @@ export class People {
             error: String(error),
           }),
         );
-      } finally {
-        this.filling = null;
       }
-    })();
+    })().finally(() => {
+      this.filling = null;
+    });
     return this.filling;
   }
 
