@@ -2390,19 +2390,6 @@
           0 1px 0 rgba(255, 255, 255, 0.04) inset,
           0 12px 32px rgba(0, 0, 0, 0.45),
           0 2px 6px rgba(0, 0, 0, 0.3);
-        transform-origin: top left;
-        opacity: 0;
-        transform: scale(0.97) translateY(-4px);
-        transition:
-          opacity 120ms ease,
-          transform 120ms var(--ease);
-      }
-      #u-menu[data-open] {
-        opacity: 1;
-        transform: none;
-        transition:
-          opacity 160ms ease,
-          transform 180ms var(--ease);
       }
       #u-menu button {
         display: grid;
@@ -2450,13 +2437,6 @@
       #u-menu button:hover b,
       #u-menu button:focus-visible b {
         color: var(--mute);
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #u-menu,
-        #u-menu[data-open] {
-          transform: none;
-          transition: opacity 120ms ease;
-        }
       }
       #u-name em {
         font-style: normal;
@@ -2656,15 +2636,9 @@
         font-size: 12.5px;
         line-height: 1.35;
         opacity: 0;
-        transition: opacity 120ms ease;
       }
       #u-tip.on {
         opacity: 1;
-      }
-      #u-tip.glide {
-        transition:
-          opacity 120ms ease,
-          transform 140ms var(--ease);
       }
       #u-tip .h {
         color: var(--mute);
@@ -3078,6 +3052,8 @@
         list-style: none;
       }
       .p-list li {
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto 32px;
         display: grid;
         grid-template-columns: 32px minmax(0, 1fr) auto;
         gap: 12px;
@@ -3265,7 +3241,6 @@
         #u-svg .grid,
         #u-svg .bars,
         #u-tip,
-        #u-tip.glide,
         .u-tile,
         .u-tog i,
         .u-tog i::after,
@@ -3781,7 +3756,13 @@
       function put(id, html) {
         if (drawn[id] === html) return;
         drawn[id] = html;
-        document.getElementById(id).innerHTML = html;
+        const root = document.getElementById(id);
+        root.innerHTML = html;
+        if (id === "p-list") {
+          avatarObserver.disconnect();
+          for (const photo of root.querySelectorAll("img[data-photo]"))
+            avatarObserver.observe(photo);
+        }
       }
 
       // ---- tabs ------------------------------------------------------------------
@@ -3809,8 +3790,9 @@
       onPress($("#tabs"), (e) => {
         const b = e.target.closest("button");
         if (b) {
+          const scrolled = scrollY !== 0;
           show(b.dataset.tab);
-          scrollTo({ top: 0 });
+          if (scrolled) scrollTo({ top: 0 });
         }
       });
       addEventListener("hashchange", () => {
@@ -5437,7 +5419,6 @@
           );
         } catch {}
       };
-      const RM = matchMedia("(prefers-reduced-motion: reduce)");
       const TZ = "America/Toronto";
       const tf = (o) =>
         new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: TZ }, o));
@@ -5861,6 +5842,7 @@
           r = range(),
           z = size();
         U.rendered = U.d;
+        U.viewport = innerWidth;
         const list = uBars(m.k, r.k, z);
         if (cumulative() && list.length) {
           // End on the lifetime total, so every range and bar size agrees on it.
@@ -6190,9 +6172,6 @@
           y = 0;
         }
         x = Math.max(U.gl - 2, Math.min(U.full - tw, x));
-        const was = tip.classList.contains("on");
-        tip.classList.toggle("glide", was && !RM.matches && !U.keyed);
-        U.keyed = false;
         tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
         tip.classList.add("on");
       }
@@ -6215,7 +6194,6 @@
           th = tip.offsetHeight;
         const cx = U.gl + ((a + b + 1) / 2) * bw;
         const x = Math.max(0, Math.min(U.full - tw, cx - tw / 2));
-        tip.classList.remove("glide");
         tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(-6, top - 4))}px)`;
         tip.classList.add("on");
       }
@@ -6850,7 +6828,7 @@
       }
       function showUsage() {
         hydrateUsage();
-        if (U.d && (U.rendered !== U.d || plot.clientWidth !== U.full))
+        if (U.d && (U.rendered !== U.d || U.viewport !== innerWidth))
           drawUsage();
         if (!U.d || latestRevs.u > revs.u || Date.now() - U.asked >= 30e3)
           loadUsage();
@@ -6931,7 +6909,6 @@
         menu.hidden = false;
         U.menu = true;
         btn.setAttribute("aria-expanded", "true");
-        menu.setAttribute("data-open", "");
         (
           menu.querySelector('[aria-selected="true"]') || menu.firstElementChild
         ).focus({ preventScroll: true });
@@ -6940,7 +6917,6 @@
         const menu = $("#u-menu");
         if (!U.menu) return;
         U.menu = false;
-        menu.removeAttribute("data-open");
         $("#u-pick-btn")?.setAttribute("aria-expanded", "false");
         menu.hidden = true;
         if (refocus) $("#u-pick-btn")?.focus();
@@ -6996,7 +6972,7 @@
         const top = $("#use").getBoundingClientRect().top;
         if (top < 0)
           $("#use").scrollIntoView({
-            behavior: RM.matches ? "auto" : "smooth",
+            behavior: "instant",
             block: "start",
           });
       });
@@ -7105,8 +7081,6 @@
       });
       plot.addEventListener("keydown", (e) => {
         if (!U.list) return;
-        $("#u-tip").classList.remove("glide");
-        U.keyed = true;
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
           const i =
@@ -7263,12 +7237,16 @@
         };
       }
       const directories = new Map();
+      let directoryWorkerUrl;
       function prepareDirectory() {
         if (tab !== "people" || document.hidden || !window.Worker) return;
         const view = P.view;
         let entry = directories.get(view);
         if (!entry) {
-          const worker = new Worker(BASE + "/people-search.js");
+          directoryWorkerUrl ??= URL.createObjectURL(
+            new Blob(["__PEOPLE_WORKER_CODE__"], { type: "text/javascript" }),
+          );
+          const worker = new Worker(directoryWorkerUrl);
           entry = { worker, rev: 0, loading: false };
           directories.set(view, entry);
           worker.onmessage = ({ data }) => {
@@ -7295,7 +7273,10 @@
         entry.worker.postMessage({
           type: "load",
           view,
-          url: BASE + "/api/people/directory?view=" + view,
+          url: new URL(
+            BASE + "/api/people/directory?view=" + view,
+            location.href,
+          ).href,
         });
       }
       function localPage(entry, query, signal) {
@@ -7438,6 +7419,18 @@
         day: "numeric",
         year: "numeric",
       });
+      const avatarObserver = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue;
+          target.src = target.dataset.photo;
+          avatarObserver.unobserve(target);
+        }
+      });
+      function photoSrc(url, size) {
+        const thumbnail = INIT?.faces?.[url];
+        if (thumbnail) return `src="${esc(thumbnail)}"`;
+        return `data-photo="${esc(url + (url.includes("?") ? "&" : "?") + "s=" + size)}"`;
+      }
       function drawPeople() {
         const d = P.d;
         if (!d) return;
@@ -7472,9 +7465,7 @@
           const rows = P.rows.map((c) => {
             const faces = (c.top || [])
               .map((t) =>
-                t.avatar
-                  ? `<img src="${esc(t.avatar + (t.avatar.includes("?") ? "&" : "?") + "s=48")}" alt="" loading="lazy">`
-                  : "",
+                t.avatar ? `<img ${photoSrc(t.avatar, 48)} alt="">` : "",
               )
               .join("");
             const who = (c.top || [])
@@ -7531,11 +7522,9 @@
             stars && P.sort === "new" && p.starredAt
               ? `<b>${esc(F_STAR.format(new Date(p.starredAt)))}</b>starred`
               : `<b>${compact(p.followers)}</b>${org ? "members" : "followers"}`;
-          const img = p.avatar
-            ? esc(p.avatar + (p.avatar.includes("?") ? "&" : "?") + "s=64")
-            : "";
+          const img = p.avatar ? photoSrc(p.avatar, 64) : null;
           return (
-            `<li>${img ? `<img src="${img}" alt="" loading="lazy" class="${org ? "org" : ""}">` : `<i class="noimg"></i>`}` +
+            `<li>${img ? `<img ${img} alt="" class="${org ? "org" : ""}">` : `<i class="noimg"></i>`}` +
             `<div class="p-who"><div class="n"><span>${esc(p.name || p.login)}</span><a href="https://github.com/${esc(p.login)}" target="_blank" rel="noreferrer">@${esc(p.login)}</a>${tag}</div>` +
             `<div class="w">${where || `<span class="z">${esc(p.bio || (p.avatar ? "no profile details" : "looking up…"))}</span>`}${links ? (where ? " · " : " ") + links : ""}</div></div>` +
             `<div class="p-side">${side}</div></li>`

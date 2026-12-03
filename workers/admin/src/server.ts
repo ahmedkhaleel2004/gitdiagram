@@ -17,6 +17,7 @@ import { packPayload, type EncodedPayload } from "./payload";
 import type { PanelView } from "../../../src/features/admin/ai-panel";
 import type { AdminState } from "../../../src/features/admin/types";
 import type { VisibilityReport } from "../../../src/features/admin/visibility";
+import { Avatars } from "./avatars";
 import { movesCounters } from "./events";
 import { LiveLink } from "./live";
 import { Money, type MoneyView } from "./money";
@@ -108,10 +109,12 @@ const PUBLIC = join(import.meta.dir, "../public");
 const INIT_MARKER = "<!-- dashboard-snapshots -->";
 
 async function template() {
-  const source = readFileSync(join(PUBLIC, "index.html"), "utf8").replaceAll(
-    "%BASE%",
-    BASE,
-  );
+  const workerCode = readFileSync(join(PUBLIC, "people-search.js"), "utf8");
+  const source = readFileSync(join(PUBLIC, "index.html"), "utf8")
+    .replaceAll("%BASE%", BASE)
+    .replace('"__PEOPLE_WORKER_CODE__"', () =>
+      JSON.stringify(workerCode).replace(/</g, "\\u003c"),
+    );
   if (DEV) return source;
   const css = source.match(/<style>([\s\S]*?)<\/style>/);
   const js = source.match(/<script>([\s\S]*?)<\/script>/);
@@ -410,6 +413,7 @@ const usage = new Usage(
 usage.start();
 
 // Who signed in and who installed the GitHub app (the People tab).
+const avatars = new Avatars(STATE_DIR);
 let people: Directory;
 const peopleWorker = new Worker(
   new URL("./people-worker.ts", import.meta.url),
@@ -425,6 +429,9 @@ const firstPeople = new Promise<void>((resolve, reject) => {
   peopleWorker.once("error", reject);
   peopleWorker.on("message", (directory: Directory) => {
     people = directory;
+    void avatars.refresh(
+      JSON.parse(directory.lists["people|followers"]!.first.json).rows,
+    );
     peopleRev++;
     broadcast("people", { v: peopleRev });
     resolve();
@@ -449,7 +456,7 @@ function usageResponse(request: Request): Response {
 // ---- HTML with embedded snapshots (cached per combined revision) -----------
 
 function bootstrapKey(): string {
-  return `${stateRev}:${liveRev}:${moneyRev}:${usage.currentVersion()}:${topsRev}:${searchRev}:${peopleRev}`;
+  return `${stateRev}:${liveRev}:${moneyRev}:${usage.currentVersion()}:${topsRev}:${searchRev}:${peopleRev}:${avatars.version}`;
 }
 
 function buildBootstrapTags(): string {
@@ -472,6 +479,7 @@ function buildBootstrapTags(): string {
       live: liveMessage(),
       money: moneyMessage(),
       searchAt: search?.at ?? 0,
+      faces: avatars.faces,
     }),
   );
   const usageJson = safeInlineJson(usage.view().json);
