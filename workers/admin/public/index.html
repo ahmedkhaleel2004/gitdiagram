@@ -3040,6 +3040,36 @@
       #people-card {
         margin-top: 12px;
       }
+      #p-sort .sm {
+        display: none;
+      }
+      @media (max-width: 560px) {
+        /* Four even buttons across the card, short words, nothing off screen. */
+        #p-sort {
+          width: 100%;
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+        #p-sort button {
+          padding: 6px 0;
+          min-height: 32px;
+        }
+        #p-sort .lg {
+          display: none;
+        }
+        #p-sort .sm {
+          display: inline;
+        }
+        .p-list li {
+          grid-template-columns: 28px minmax(0, 1fr) auto;
+          gap: 10px;
+        }
+        .p-list img,
+        .p-list .noimg {
+          width: 28px;
+          height: 28px;
+        }
+      }
       .p-meta {
         font-size: 13px;
         color: var(--faint);
@@ -3424,16 +3454,19 @@
             <h2>People</h2>
             <div class="seg" id="p-sort" role="group" aria-label="Sort">
               <button type="button" data-s="followers" aria-pressed="true">
-                Most followed
+                <span class="lg">Most followed</span
+                ><span class="sm">Followed</span>
               </button>
               <button type="button" data-s="new" aria-pressed="false">
-                Newest
+                <span class="lg">Newest</span><span class="sm">Newest</span>
               </button>
               <button type="button" data-s="work" aria-pressed="false">
-                Say where they work
+                <span class="lg">Say where they work</span
+                ><span class="sm">Work</span>
               </button>
               <button type="button" data-s="orgs" aria-pressed="false">
-                Companies
+                <span class="lg">Companies</span
+                ><span class="sm">Companies</span>
               </button>
             </div>
           </div>
