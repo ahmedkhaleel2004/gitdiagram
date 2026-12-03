@@ -3194,6 +3194,36 @@
         font-weight: 650;
         font-variant-numeric: tabular-nums;
       }
+      .p-list li.co {
+        cursor: pointer;
+        border-radius: 10px;
+        transition: background-color 150ms ease;
+      }
+      @media (hover: hover) {
+        .p-list li.co:hover {
+          background: var(--soft);
+        }
+      }
+      .p-list li.co:focus-visible {
+        outline: 1px solid var(--ring);
+      }
+      .p-list li.co {
+        grid-template-columns: 50px minmax(0, 1fr) auto;
+      }
+      .p-list .faces {
+        display: flex;
+        width: 50px;
+      }
+      .p-list .faces img {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--card);
+        margin-left: -8px;
+      }
+      .p-list .faces img:first-child {
+        margin-left: 0;
+      }
       .p-tag {
         display: inline-block;
         font-size: 11px;
@@ -3499,10 +3529,6 @@
               </button>
               <button type="button" data-s="new" aria-pressed="false">
                 <span class="lg">Newest</span><span class="sm">Newest</span>
-              </button>
-              <button type="button" data-s="work" aria-pressed="false">
-                <span class="lg">Say where they work</span
-                ><span class="sm">Work</span>
               </button>
               <button type="button" data-s="orgs" aria-pressed="false">
                 <span class="lg">Companies</span
@@ -7014,7 +7040,7 @@
           x.setAttribute("aria-pressed", String(x.dataset.v === P.view));
         for (const x of $("#p-sort").children)
           x.setAttribute("aria-pressed", String(x.dataset.s === P.sort));
-        $('#p-sort [data-s="orgs"]').hidden = stars;
+        const byCompany = stars && P.sort === "orgs";
         $('#p-sort [data-s="new"] .lg').textContent = stars
           ? "Newest stars"
           : "Newest";
@@ -7034,6 +7060,34 @@
         $("#p-meta").innerHTML = stars
           ? `<b>${num(d.starred)}</b> starred the repo · <b>${num(d.withEmail)}</b> show an email${pending}`
           : `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(d.withEmail)}</b> show an email${pending}${err}`;
+        if (byCompany) {
+          $("#p-meta").innerHTML =
+            `<b>${num(d.total)}</b> companies named by people who starred the repo · press one to see its people`;
+          const rows = P.rows.map((c) => {
+            const faces = c.top
+              .map((t) =>
+                t.avatar
+                  ? `<img src="${esc(t.avatar + (t.avatar.includes("?") ? "&" : "?") + "s=48")}" alt="" loading="lazy">`
+                  : "",
+              )
+              .join("");
+            const who = c.top.map((t) => esc(t.name || t.login)).join(", ");
+            return (
+              `<li class="co" data-co="${esc(c.company)}" tabindex="0"><span class="faces">${faces}</span>` +
+              `<div class="p-who"><div class="n"><span>${esc(c.company)}</span></div><div class="w">${who}${c.count > c.top.length ? " and more" : ""}</div></div>` +
+              `<div class="p-side"><b>${num(c.count)}</b>${c.count === 1 ? "person" : "people"}</div></li>`
+            );
+          });
+          put(
+            "p-list",
+            rows.join("") ||
+              `<li><span class="z">No company matches.</span></li>`,
+          );
+          $("#p-more").hidden = P.rows.length >= d.total;
+          $("#p-more").textContent =
+            `Show more (${num(d.total - P.rows.length)} left)`;
+          return;
+        }
         const rows = P.rows.map((p) => {
           const site = p.blog
             ? /^https?:/i.test(p.blog)
@@ -7107,6 +7161,24 @@
         findTimer = setTimeout(() => loadPeople(), 180);
       });
       $("#p-more").addEventListener("click", () => loadPeople(true));
+      // A company in the starred view: show its people.
+      const openCompany = (li) => {
+        P.sort = "followers";
+        P.q = li.dataset.co;
+        $("#p-find").value = P.q;
+        loadPeople();
+      };
+      $("#p-list").addEventListener("click", (e) => {
+        const li = e.target.closest("li.co");
+        if (li) openCompany(li);
+      });
+      $("#p-list").addEventListener("keydown", (e) => {
+        const li = e.target.closest("li.co");
+        if (li && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          openCompany(li);
+        }
+      });
       setInterval(() => {
         if (tab === "people" && !document.hidden && Date.now() - P.at > 60e3)
           loadPeople();

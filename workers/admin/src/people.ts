@@ -65,9 +65,17 @@ type Profile = Omit<
   "signedIn" | "installed" | "first" | "last" | "n" | "starredAt"
 >;
 
+/** Stargazers grouped by the company on their profile. */
+export interface CompanyRow {
+  company: string;
+  count: number;
+  /** The best-known few, by followers. */
+  top: Array<{ login: string; name: string | null; avatar: string | null }>;
+}
+
 /** One page of a list, sorted and searched on the server. */
 export interface PeoplePage {
-  rows: Person[];
+  rows: Person[] | CompanyRow[];
   total: number;
   signedIn: number;
   installed: number;
@@ -142,8 +150,30 @@ export class People {
           (x) => x && x.toLowerCase().includes(q),
         ),
       );
-    if (params.sort === "work") list = list.filter((p) => p.company);
-    else if (params.sort === "orgs")
+    // Starred, by company: GitHub companies can't star, so group stargazers
+    // by the company their profile names, most stargazers first.
+    if (params.view === "stars" && params.sort === "orgs") {
+      const groups = companies(v.stars);
+      const found = q
+        ? groups.filter((g) => g.company.toLowerCase().includes(q))
+        : groups;
+      const offset = Math.max(0, params.offset | 0);
+      return {
+        rows: found.slice(
+          offset,
+          offset + Math.min(200, Math.max(1, params.limit | 0)),
+        ),
+        total: found.length,
+        signedIn: v.signedIn,
+        installed: v.installed,
+        starred: v.stars.length,
+        withEmail: v.stars.filter((p) => p.email).length,
+        pending: v.pending,
+        loadingList: v.loadingList,
+        installsError: v.installsError,
+      };
+    }
+    if (params.sort === "orgs")
       list = list.filter((p) => p.type === "Organization");
     if (params.sort === "new")
       list = [...list].sort((a, b) =>
@@ -513,4 +543,86 @@ export class People {
       );
     }
   }
+}
+
+/** Words on a profile's company line that name no company. */
+const NOT_A_COMPANY = new Set([
+  "",
+  "none",
+  "n/a",
+  "na",
+  "-",
+  "--",
+  ".",
+  "freelancer",
+  "freelance",
+  "student",
+  "students",
+  "self",
+  "self-employed",
+  "self employed",
+  "home",
+  "personal",
+  "independent",
+  "open to work",
+  "other",
+  "null",
+  "nil",
+  "no",
+  "nothing",
+  "unemployed",
+  "private",
+  "me",
+  "myself",
+  "solo",
+  "indie",
+  "learner",
+]);
+
+/** A company's name as a key: no @, no Inc./LLC/Ltd., lower case. */
+function companyKey(raw: string): string {
+  return raw
+    .split(/[|,/;]| @/)[0]!
+    .replace(/^@/, "")
+    .replace(
+      /\b(inc|llc|ltd|limited|gmbh|corp|corporation|co|s\.?a|pvt|plc)\.?$/i,
+      "",
+    )
+    .replace(/[.\s]+$/, "")
+    .trim()
+    .toLowerCase();
+}
+
+function companies(stars: Person[]): CompanyRow[] {
+  const groups = new Map<
+    string,
+    { names: Map<string, number>; people: Person[] }
+  >();
+  for (const p of stars) {
+    if (!p.company) continue;
+    const key = companyKey(p.company);
+    if (NOT_A_COMPANY.has(key) || key.length < 2) continue;
+    const g = groups.get(key) ?? {
+      names: new Map<string, number>(),
+      people: [] as Person[],
+    };
+    const shown = p.company
+      .split(/[|,/;]| @/)[0]!
+      .replace(/^@/, "")
+      .trim();
+    g.names.set(shown, (g.names.get(shown) ?? 0) + 1);
+    g.people.push(p);
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .map((g) => ({
+      // The spelling most of them use.
+      company: [...g.names.entries()].sort((a, b) => b[1] - a[1])[0]![0],
+      count: g.people.length,
+      top: g.people
+        .sort((a, b) => b.followers - a.followers)
+        .slice(0, 3)
+        .map((p) => ({ login: p.login, name: p.name, avatar: p.avatar })),
+    }))
+    .sort((a, b) => b.count - a.count);
 }
