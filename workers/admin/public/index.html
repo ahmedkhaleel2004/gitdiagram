@@ -5907,7 +5907,10 @@
         const rate =
           made + (broke || 0) ? (made / (made + (broke || 0))) * 100 : null;
         const med = U.d.medians?.[r];
+        const priv = totals("private", r).cur;
         const parts = [];
+        if (made && priv !== null)
+          parts.push(Math.round((priv / made) * 100) + "% private");
         if (rate !== null)
           parts.push(
             (rate >= 99.5 && rate < 100 ? rate.toFixed(1) : Math.round(rate)) +
@@ -6177,6 +6180,7 @@
                 : ", " + sinceOf(m.k).slice(0, 4));
           else if (m.k === "stars" && r.k !== "all")
             sub = num(sum(U.d.days.m.stars)) + " in all";
+          else if (m.k === "signins") sub = "to diagram private repos";
           else if (m.k === "visitors" && U.d.here !== null)
             sub = num(U.d.here) + " on the site now";
           else if (m.k === "revenue" && t.cur) {

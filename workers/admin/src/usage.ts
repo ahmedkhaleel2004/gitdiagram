@@ -48,6 +48,7 @@ const EVENTS: Record<string, Metric> = {
   sponsor_click: "adclicks",
   video_finished: "finished",
   diagram_broke: "failed",
+  diagram_private: "private",
 };
 /** Events read, and each row's name: a video played to the end is its own. */
 const EVENT_LIST = [...Object.keys(EVENTS), "video_progress", "diagram_failed"]
@@ -58,10 +59,12 @@ const EVENT_LIST = [...Object.keys(EVENTS), "video_progress", "diagram_failed"]
  * a cancel, an empty repo or one the visitor can't open, or a rate limit.
  */
 const NOT_OURS = `'REPOSITORY_NOT_FOUND', 'GENERATION_CANCELLED', 'REPOSITORY_EMPTY', 'GITHUB_TOKEN_INVALID', 'GITHUB_ACCESS_DENIED', 'RATE_LIMITED'`;
-const EV = `multiIf(
+const NAME = `multiIf(
   event = 'video_progress', if(toFloat(ifNull(properties.percent, 0)) >= 100, 'video_finished', ''),
   event = 'diagram_failed', if(ifNull(properties.error_code, '') in (${NOT_OURS}), '', 'diagram_broke'),
   event)`;
+/** Each row's name; a diagram of a private repo also counts once more as "diagram_private". */
+const EV = `arrayJoin(if(event = 'diagram_generated' and ifNull(toString(properties.is_private), '') in ('true', '1'), ['diagram_generated', 'diagram_private'], [${NAME}]))`;
 
 export const METRICS = [
   "visitors",
@@ -72,6 +75,7 @@ export const METRICS = [
   "watched",
   "finished",
   "failed",
+  "private",
   "mcp",
   "shares",
   "stars",
@@ -158,7 +162,7 @@ const utcDate = (sec: number) =>
 // ---- what is kept --------------------------------------------------------------
 
 interface Stored {
-  v: 4;
+  v: 5;
   /** Hours PostHog has been read up to (exclusive), in seconds. */
   backfilled: number;
   /** metric -> hour -> count, for the PostHog counts. */
@@ -199,7 +203,7 @@ interface Stored {
 }
 
 const empty = (): Stored => ({
-  v: 4,
+  v: 5,
   backfilled: FIRST_SEC,
   hours: {},
   uniq: { h: {}, d: {}, w: {}, m: {} },
@@ -284,9 +288,9 @@ export class Usage {
     try {
       const read = JSON.parse(readFileSync(this.file, "utf8")) as Stored;
       // Older files lack a count added since: read PostHog's history again.
-      if ((read.v as number) === 2 || (read.v as number) === 3)
-        Object.assign(read, { v: 4, backfilled: FIRST_SEC });
-      this.s = read.v === 4 ? read : empty();
+      if ([2, 3, 4].includes(read.v as number))
+        Object.assign(read, { v: 5, backfilled: FIRST_SEC });
+      this.s = read.v === 5 ? read : empty();
       this.s.mcpDays ??= {};
       this.s.mcpApps ??= {};
       this.s.mcpTools ??= {};
@@ -1144,7 +1148,8 @@ return out`,
       videos: this.videos[0] ? torontoDate(this.videos[0]) : FIRST_DAY,
       watched: firstKey(this.s.hours.watched) ?? FIRST_DAY,
       finished: firstKey(this.s.hours.finished) ?? FIRST_DAY,
-      failed: firstKey(this.s.hours.diagrams) ?? FIRST_DAY,
+      failed: this.trackedSince(),
+      private: this.trackedSince(),
       mcp: mcpFirst ?? torontoDate(Math.floor(Date.now() / 1000)),
       shares: firstKey(this.s.hours.shares) ?? FIRST_DAY,
       stars: (() => {
