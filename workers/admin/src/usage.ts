@@ -1376,6 +1376,11 @@ return out`,
     return out;
   }
 
+  /** Everyone who starred the repository: login -> when (seconds). */
+  stargazers(): Record<string, number> {
+    return this.s.stars;
+  }
+
   /** The page's answer, ready to send. */
   view() {
     if (!this.payload) this.rebuild();

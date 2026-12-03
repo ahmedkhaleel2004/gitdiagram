@@ -219,8 +219,8 @@ const people = new People(
     typeof People
   >[0],
   STATE_DIR,
+  () => usage.stargazers(),
 );
-void people.read().catch(() => undefined);
 
 const money = new Money(
   JSON.parse(readFileSync(SECRETS_FILE, "utf8")) as ConstructorParameters<
@@ -258,6 +258,7 @@ const usage = new Usage(
   (version) => broadcast("usage", { v: version }),
 );
 usage.start();
+void people.read().catch(() => undefined);
 
 function usageResponse(request: Request): Response {
   usage.watched();
@@ -474,7 +475,16 @@ Bun.serve({
       return usageResponse(request);
     if (path === `${BASE}/api/people` && request.method === "GET") {
       try {
-        return json(await people.read());
+        const q = url.searchParams;
+        return json(
+          await people.page({
+            view: q.get("view") ?? "people",
+            sort: q.get("sort") ?? "followers",
+            q: q.get("q") ?? "",
+            offset: Number(q.get("offset") ?? 0),
+            limit: Number(q.get("limit") ?? 60),
+          }),
+        );
       } catch (error) {
         return json(
           {

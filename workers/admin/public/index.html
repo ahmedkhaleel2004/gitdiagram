@@ -3048,7 +3048,8 @@
         #p-sort {
           width: 100%;
           display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-auto-flow: column;
+          grid-auto-columns: minmax(0, 1fr);
         }
         #p-sort button {
           padding: 6px 0;
@@ -3082,6 +3083,15 @@
           width: 28px;
           height: 28px;
         }
+      }
+      .p-sorts {
+        margin: -2px 0 10px;
+      }
+      #p-list {
+        transition: opacity 150ms ease;
+      }
+      #p-list.loading {
+        opacity: 0.5;
       }
       .p-meta {
         font-size: 13px;
@@ -3465,6 +3475,16 @@
         <div class="card" id="people-card">
           <div class="head">
             <h2>People</h2>
+            <div class="seg" id="p-view" role="group" aria-label="Which people">
+              <button type="button" data-v="people" aria-pressed="true">
+                Signed in
+              </button>
+              <button type="button" data-v="stars" aria-pressed="false">
+                Starred
+              </button>
+            </div>
+          </div>
+          <div class="p-sorts">
             <div class="seg" id="p-sort" role="group" aria-label="Sort">
               <button type="button" data-s="followers" aria-pressed="true">
                 <span class="lg">Most followed</span
@@ -6930,64 +6950,84 @@
       }).observe(plot);
 
       // ---- people ----
-      // Who signed in with GitHub (their public profile, kept by the site since
-      // Dec 3, 2026) and every account that installed the GitHub app.
-      const P = { d: null, at: 0, sort: "followers", q: "", shown: 30 };
-      async function loadPeople() {
-        if (Date.now() - P.at < 60e3 && P.d) return drawPeople();
+      // Two lists, sorted and searched on the server, 60 at a time: everyone
+      // who signed in with GitHub or installed the app, and everyone who
+      // starred the repository.
+      const P = {
+        view: "people",
+        sort: "followers",
+        q: "",
+        rows: [],
+        d: null,
+        at: 0,
+        seq: 0,
+      };
+      async function loadPeople(more) {
+        if (!more && Date.now() - P.at < 60e3 && P.d && P.key === peopleKey())
+          return;
+        const seq = ++P.seq;
+        const offset = more ? P.rows.length : 0;
         P.at = Date.now();
+        P.key = peopleKey();
+        $("#p-list").classList.toggle("loading", !more);
         try {
-          const res = await fetch(BASE + "/api/people", { cache: "no-store" });
+          const url = `${BASE}/api/people?view=${P.view}&sort=${P.sort}&q=${encodeURIComponent(P.q)}&offset=${offset}&limit=60`;
+          const res = await fetch(url, { cache: "no-store" });
           const body = await res.json();
           if (!res.ok) throw new Error(body.error);
+          if (seq !== P.seq) return; // a newer search went out
           P.d = body;
-        } catch (error) {
+          P.rows = more ? P.rows.concat(body.rows) : body.rows;
+        } catch {
           P.at = 0;
           if (!P.d) $("#p-meta").textContent = "Couldn't read people just now.";
           return;
+        } finally {
+          if (seq === P.seq) $("#p-list").classList.remove("loading");
         }
         drawPeople();
       }
+      const peopleKey = () => [P.view, P.sort, P.q].join("|");
       const compact = (n) =>
         n >= 1e4
           ? Math.round(n / 1e3) + "k"
           : n >= 1e3
             ? +(n / 1e3).toFixed(1) + "k"
             : String(n);
+      const F_STAR = new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
       function drawPeople() {
         const d = P.d;
         if (!d) return;
-        if (d.loadingList && !d.people.length) {
+        const stars = P.view === "stars";
+        for (const x of $("#p-view").children)
+          x.setAttribute("aria-pressed", String(x.dataset.v === P.view));
+        for (const x of $("#p-sort").children)
+          x.setAttribute("aria-pressed", String(x.dataset.s === P.sort));
+        $('#p-sort [data-s="orgs"]').hidden = stars;
+        $('#p-sort [data-s="new"] .lg').textContent = stars
+          ? "Newest stars"
+          : "Newest";
+        if (!stars && d.loadingList && !d.total) {
           $("#p-meta").textContent =
             "Reading GitHub's list of everyone who installed the app (a few minutes)…";
+          put("p-list", "");
           return;
         }
         const pending = d.pending
           ? ` · looking up ${num(d.pending)} more profiles`
           : "";
-        const err = d.installsError
-          ? ` · couldn't read the installs: ${esc(d.installsError)}`
-          : "";
-        const withEmail = d.people.filter((p) => p.email).length;
-        $("#p-meta").innerHTML =
-          `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(withEmail)}</b> show an email${pending}${err}`;
-        const q = P.q.trim().toLowerCase();
-        let list = d.people;
-        if (q)
-          list = list.filter((p) =>
-            [p.login, p.name, p.company, p.location, p.email, p.bio].some(
-              (v) => v && v.toLowerCase().includes(q),
-            ),
-          );
-        if (P.sort === "new")
-          list = [...list].sort(
-            (a, b) => (b.last || 0) - (a.last || 0) || b.id - a.id,
-          );
-        if (P.sort === "work") list = list.filter((p) => p.company);
-        // Organizations that installed the app (a company's private repos), biggest first.
-        if (P.sort === "orgs")
-          list = list.filter((p) => p.type === "Organization");
-        const rows = list.slice(0, P.shown).map((p) => {
+        const err =
+          !stars && d.installsError
+            ? ` · couldn't read the installs: ${esc(d.installsError)}`
+            : "";
+        $("#p-meta").innerHTML = stars
+          ? `<b>${num(d.starred)}</b> starred the repo · <b>${num(d.withEmail)}</b> show an email${pending}`
+          : `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(d.withEmail)}</b> show an email${pending}${err}`;
+        const rows = P.rows.map((p) => {
           const site = p.blog
             ? /^https?:/i.test(p.blog)
               ? p.blog
@@ -7013,44 +7053,56 @@
           const org = p.type === "Organization";
           const tag = org
             ? `<span class="p-tag">company</span>`
-            : p.signedIn
-              ? `<span class="p-tag">signed in</span>`
-              : "";
+            : stars && (p.installed || p.signedIn)
+              ? `<span class="p-tag">uses it</span>`
+              : !stars && p.starredAt
+                ? `<span class="p-tag">starred</span>`
+                : "";
+          const side =
+            stars && P.sort === "new" && p.starredAt
+              ? `<b>${esc(F_STAR.format(new Date(p.starredAt)))}</b>starred`
+              : `<b>${compact(p.followers)}</b>${org ? "members" : "followers"}`;
+          const img = p.avatar
+            ? esc(p.avatar + (p.avatar.includes("?") ? "&" : "?") + "s=64")
+            : "";
           return (
-            `<li>${p.avatar ? `<img src="${esc(p.avatar + (p.avatar.includes("?") ? "&" : "?") + "s=64")}" alt="" loading="lazy" class="${org ? "org" : ""}">` : `<i class="noimg"></i>`}` +
+            `<li>${img ? `<img src="${img}" alt="" loading="lazy" class="${org ? "org" : ""}">` : `<i class="noimg"></i>`}` +
             `<div class="p-who"><div class="n"><span>${esc(p.name || p.login)}</span><a href="https://github.com/${esc(p.login)}" target="_blank" rel="noreferrer">@${esc(p.login)}</a>${tag}</div>` +
-            `<div class="w">${where || `<span class="z">${esc(p.bio || "no profile details")}</span>`}${links ? (where ? " · " : " ") + links : ""}</div></div>` +
-            `<div class="p-side"><b>${compact(p.followers)}</b>${org ? "members" : "followers"}</div></li>`
+            `<div class="w">${where || `<span class="z">${esc(p.bio || (p.avatar ? "no profile details" : "looking up…"))}</span>`}${links ? (where ? " · " : " ") + links : ""}</div></div>` +
+            `<div class="p-side">${side}</div></li>`
           );
         });
         put(
           "p-list",
           rows.join("") || `<li><span class="z">Nobody matches.</span></li>`,
         );
-        $("#p-more").hidden = list.length <= P.shown;
+        $("#p-more").hidden = P.rows.length >= d.total;
         $("#p-more").textContent =
-          `Show more (${num(list.length - P.shown)} left)`;
+          `Show more (${num(d.total - P.rows.length)} left)`;
       }
+      $("#p-view").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-v]");
+        if (!b || b.dataset.v === P.view) return;
+        P.view = b.dataset.v;
+        if (P.view === "stars" && P.sort === "orgs") P.sort = "followers";
+        loadPeople();
+      });
       $("#p-sort").addEventListener("click", (e) => {
         const b = e.target.closest("button[data-s]");
-        if (!b) return;
+        if (!b || b.dataset.s === P.sort) return;
         P.sort = b.dataset.s;
-        P.shown = 30;
-        for (const x of $("#p-sort").children)
-          x.setAttribute("aria-pressed", String(x === b));
-        drawPeople();
+        loadPeople();
       });
+      let findTimer = 0;
       $("#p-find").addEventListener("input", (e) => {
         P.q = e.target.value;
-        P.shown = 30;
-        drawPeople();
+        clearTimeout(findTimer);
+        findTimer = setTimeout(() => loadPeople(), 180);
       });
-      $("#p-more").addEventListener("click", () => {
-        P.shown += 60;
-        drawPeople();
-      });
+      $("#p-more").addEventListener("click", () => loadPeople(true));
       setInterval(() => {
-        if (tab === "usage" && !document.hidden) loadPeople();
+        if (tab === "usage" && !document.hidden && Date.now() - P.at > 60e3)
+          loadPeople();
       }, 30e3);
 
       const start =

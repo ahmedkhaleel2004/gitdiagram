@@ -35,11 +35,16 @@ export interface Person {
   first: number | null;
   last: number | null;
   n: number;
+  /** When they starred the GitDiagram repo (ms), if they did. */
+  starredAt: number | null;
 }
 
 export interface PeopleView {
   at: number;
+  /** Signed in or installed the app. */
   people: Person[];
+  /** Starred the repository, newest first. */
+  stars: Person[];
   signedIn: number;
   installed: number;
   /** Why the installs could not be read, if they couldn't. */
@@ -55,7 +60,30 @@ type Secrets = {
   UPSTASH_REDIS_REST_TOKEN: string;
 };
 
-type Profile = Omit<Person, "signedIn" | "installed" | "first" | "last" | "n">;
+type Profile = Omit<
+  Person,
+  "signedIn" | "installed" | "first" | "last" | "n" | "starredAt"
+>;
+
+/** One page of a list, sorted and searched on the server. */
+export interface PeoplePage {
+  rows: Person[];
+  total: number;
+  signedIn: number;
+  installed: number;
+  starred: number;
+  withEmail: number;
+  pending: number;
+  loadingList: boolean;
+  installsError: string | null;
+}
+
+/** An account to look up: installs by id, stargazers by "@login". */
+interface Lookup {
+  key: string;
+  login: string;
+  type: string;
+}
 
 export class People {
   private profiles: Record<string, Profile & { at: number }> = {};
@@ -79,6 +107,8 @@ export class People {
   constructor(
     private readonly secrets: Secrets,
     stateDir: string,
+    /** login -> when they starred the repo (seconds), from the Usage tab's record. */
+    private readonly stargazers: () => Record<string, number> = () => ({}),
   ) {
     this.cacheFile = join(stateDir, "people-profiles.json");
     this.accountsFile = join(stateDir, "people-installs.json");
@@ -93,6 +123,50 @@ export class People {
     } catch {
       this.accounts = [];
     }
+  }
+
+  /** One page of a list: "people" (signed in or installed) or "stars". */
+  async page(params: {
+    view: string;
+    sort: string;
+    q: string;
+    offset: number;
+    limit: number;
+  }): Promise<PeoplePage> {
+    const v = await this.read();
+    let list = params.view === "stars" ? v.stars : v.people;
+    const q = params.q.trim().toLowerCase();
+    if (q)
+      list = list.filter((p) =>
+        [p.login, p.name, p.company, p.location, p.email, p.bio].some(
+          (x) => x && x.toLowerCase().includes(q),
+        ),
+      );
+    if (params.sort === "work") list = list.filter((p) => p.company);
+    else if (params.sort === "orgs")
+      list = list.filter((p) => p.type === "Organization");
+    if (params.sort === "new")
+      list = [...list].sort((a, b) =>
+        params.view === "stars"
+          ? (b.starredAt ?? 0) - (a.starredAt ?? 0)
+          : (b.last ?? 0) - (a.last ?? 0) || b.id - a.id,
+      );
+    else if (params.view === "stars")
+      list = [...list].sort((a, b) => b.followers - a.followers);
+    const offset = Math.max(0, params.offset | 0);
+    const limit = Math.min(200, Math.max(1, params.limit | 0));
+    const all = params.view === "stars" ? v.stars : v.people;
+    return {
+      rows: list.slice(offset, offset + limit),
+      total: list.length,
+      signedIn: v.signedIn,
+      installed: v.installed,
+      starred: v.stars.length,
+      withEmail: all.filter((p) => p.email).length,
+      pending: v.pending,
+      loadingList: v.loadingList,
+      installsError: v.installsError,
+    };
   }
 
   async read(): Promise<PeopleView> {
@@ -128,6 +202,7 @@ export class People {
           first: p.first ?? null,
           last: p.last ?? null,
           n: p.n ?? 1,
+          starredAt: null,
         });
       } catch {
         // A malformed row: skipped.
@@ -191,16 +266,59 @@ export class People {
           first: null,
           last: null,
           n: 0,
+          starredAt: null,
         });
       }
       void this.fill();
     } catch (error) {
       installsError = error instanceof Error ? error.message : String(error);
     }
+    const starred = this.stargazers();
+    const starredAt = new Map(
+      Object.entries(starred).map(([login, t]) => [
+        login.toLowerCase(),
+        t * 1000,
+      ]),
+    );
     const people = [...byId.values()].sort((a, b) => b.followers - a.followers);
+    const byLogin = new Map<string, Person>();
+    for (const person of people) {
+      person.starredAt = starredAt.get(person.login.toLowerCase()) ?? null;
+      byLogin.set(person.login.toLowerCase(), person);
+    }
+    const stars: Person[] = Object.entries(starred)
+      .map(([login, t]): Person => {
+        const known = byLogin.get(login.toLowerCase());
+        if (known) return { ...known, starredAt: t * 1000 };
+        const cached = this.profiles[`@${login.toLowerCase()}`];
+        return {
+          ...(cached ?? {
+            id: 0,
+            login,
+            name: null,
+            company: null,
+            location: null,
+            blog: null,
+            email: null,
+            twitter: null,
+            bio: null,
+            followers: 0,
+            avatar: null,
+            type: "User",
+          }),
+          signedIn: false,
+          installed: false,
+          first: null,
+          last: null,
+          n: 0,
+          starredAt: t * 1000,
+        };
+      })
+      .sort((a, b) => (b.starredAt ?? 0) - (a.starredAt ?? 0));
     this.view = {
       at: Date.now(),
       people,
+      stars,
       signedIn: people.filter((p) => p.signedIn).length,
       installed,
       installsError,
@@ -292,10 +410,20 @@ export class People {
     this.filling = (async () => {
       await Promise.resolve();
       try {
-        const due = this.accounts.filter(
-          (a) =>
-            !this.profiles[a.id] || Date.now() - this.profiles[a.id]!.at > WEEK,
-        );
+        const stale = (key: string) =>
+          !this.profiles[key] || Date.now() - this.profiles[key]!.at > WEEK;
+        const due: Lookup[] = [
+          ...this.accounts.map((a) => ({
+            key: String(a.id),
+            login: a.login,
+            type: a.type,
+          })),
+          ...Object.keys(this.stargazers()).map((login) => ({
+            key: `@${login.toLowerCase()}`,
+            login,
+            type: "User",
+          })),
+        ].filter((a) => stale(a.key));
         this.pending = due.length;
         for (let i = 0; i < due.length; i += 50) {
           await this.lookUp(due.slice(i, i + 50));
@@ -318,15 +446,13 @@ export class People {
     return this.filling;
   }
 
-  private async lookUp(
-    batch: Array<{ id: number; login: string; type: string }>,
-  ) {
+  private async lookUp(batch: Lookup[]) {
     if (!this.ghToken) {
       const out = Bun.spawnSync(["gh", "auth", "token"]);
       this.ghToken = out.stdout.toString().trim() || null;
     }
     if (!this.ghToken) throw new Error("No GitHub token.");
-    const fields = `login name location email websiteUrl avatarUrl`;
+    const fields = `login databaseId name location email websiteUrl avatarUrl`;
     const query = `query {${batch
       .map(
         (a, i) =>
@@ -357,8 +483,9 @@ export class People {
         typeof (v as { totalCount?: unknown }).totalCount === "number"
           ? (v as { totalCount: number }).totalCount
           : 0;
-      this.profiles[a.id] = {
-        id: a.id,
+      this.profiles[a.key] = {
+        id:
+          typeof u?.databaseId === "number" ? u.databaseId : Number(a.key) || 0,
         login: a.login,
         name: text(u?.name),
         company: text(u?.company),
