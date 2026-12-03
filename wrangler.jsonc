@@ -57,9 +57,10 @@
     // with RENDER_SLEEP_AFTER "12m" keeps the pool and the generation
     // instance awake for good (the five-minute cron touches each), so no
     // render waits 4 to 5 s for a start: about $230 a month of memory against
-    // $12. It ran for an hour on 2026-10-07 and was switched off again until
-    // an invoice shows the startup credits pay for Containers, which
-    // Cloudflare's list of covered products does not name.
+    // $12. Cloudflare support confirmed in writing (2026-10-15) that the
+    // startup credits cover Containers. It stays off by choice: measured on
+    // 2026-12-01, it saves 4 to 5 s on renders that take 44 to 75 s, which
+    // is not worth $230 a month. Anything left on past 2027-10-07 bills the card.
     "RENDER_POOL_SIZE": "5",
     // Five more, started only while all of the pool's are busy (several
     // renders at once); a lone render never wakes them.
