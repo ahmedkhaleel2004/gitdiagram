@@ -406,7 +406,7 @@ const usage = new Usage(
   (version) => broadcast("usage", { v: version }),
   () => {
     topsRev++;
-    broadcast("tops", { v: topsRev });
+    broadcast("tops", { v: topsRev, lists: usage.allTops() });
   },
   (stars) => peopleWorker.postMessage(stars),
 );
@@ -616,7 +616,7 @@ function stream(request: Request, url: URL): Response {
       if (behind("t", topsRev))
         controller.enqueue(
           encoder.encode(
-            `event: tops\ndata: ${JSON.stringify({ v: topsRev })}\n\n`,
+            `event: tops\ndata: ${JSON.stringify({ v: topsRev, lists: usage.allTops() })}\n\n`,
           ),
         );
       if (behind("q", searchRev))

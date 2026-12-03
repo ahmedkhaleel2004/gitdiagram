@@ -3345,7 +3345,7 @@
                 </div>
               </div>
               <ul class="bars" id="whereList"></ul>
-              <button class="more" id="whereMore" hidden>Show all</button>
+              <button class="more" id="whereMore" hidden>Show fewer</button>
             </div>
           </div>
         </div>
@@ -3868,7 +3868,7 @@
         const v = live.view,
           cut = !streamOk || live.status !== "live",
           now = cut ? liveAt : Date.now();
-        $("#running").hidden = !v.jobs.length;
+        $("#running").toggleAttribute("hidden", !v.jobs.length);
         put(
           "running-n",
           !v.jobs.length
@@ -3904,7 +3904,9 @@
         if (!live) return;
         const v = live.view,
           now = Date.now();
-        $("#people b").textContent = num(v.people);
+        const count = $("#people b");
+        const total = num(v.people);
+        if (count.textContent !== total) count.textContent = total;
         put(
           "peak",
           v.peak
@@ -3917,6 +3919,11 @@
         );
         drawChart(live.history, v.people, now);
         drawJobs();
+        drawWhere();
+        drawFeed();
+      }
+      function drawWhere() {
+        const v = live.view;
         const lists = {
           pages: () =>
             bars(
@@ -3946,10 +3953,10 @@
               : v.from;
         $("#whereList").classList.toggle("flat", isFlat(rows));
         put("whereList", lists[where]());
-        const rest = rows.slice(WHERE_ROWS - 1).reduce((n, r) => n + r[1], 0);
-        $("#whereMore").hidden = !whereAll || rows.length <= WHERE_ROWS;
-        $("#whereMore").textContent = "Show fewer";
-        drawFeed();
+        $("#whereMore").toggleAttribute(
+          "hidden",
+          !whereAll || rows.length <= WHERE_ROWS,
+        );
       }
 
       /** Bars say nothing when every count is about the same small number. */
@@ -4114,8 +4121,8 @@
             })
             .join(""),
         );
-        $("#feed-empty").hidden = shown.length > 0;
-        $("#more").hidden = rows.length <= feedLimit;
+        $("#feed-empty").toggleAttribute("hidden", shown.length > 0);
+        $("#more").toggleAttribute("hidden", rows.length <= feedLimit);
       }
       onPress($("#filter"), (e) => {
         const b = e.target.closest("button");
@@ -4133,7 +4140,7 @@
         whereAll = false;
         for (const x of document.querySelectorAll("#where button"))
           x.setAttribute("aria-pressed", String(x === b));
-        drawLive();
+        if (live) drawWhere();
       });
       onPress($("#more"), () => {
         feedLimit += 30;
@@ -5166,9 +5173,13 @@
           if (!document.hidden && v > revs.u) loadUsage();
         });
         src.addEventListener("tops", (e) => {
-          const { v } = JSON.parse(e.data);
+          const { v, lists } = JSON.parse(e.data);
           if (v > latestRevs.t) latestRevs.t = v;
-          if (!document.hidden && v > revs.t) loadAllTops();
+          if (v <= revs.t) return;
+          if (lists) {
+            hydrateUsage();
+            acceptTops(v, lists);
+          } else if (!document.hidden) loadAllTops();
         });
         src.addEventListener("search", (e) => {
           const { v } = JSON.parse(e.data);
@@ -5202,6 +5213,7 @@
         }
         if (tab === "usage") {
           if (latestRevs.u > revs.u || Date.now() - U.asked > 25e3) loadUsage();
+          if (U.renderedTop !== U.top[topKey()]) drawTops();
           if (U.topSpan) loadTops(false);
           else if (latestRevs.t > revs.t) loadAllTops();
         } else if (tab === "search") {
@@ -6597,6 +6609,7 @@
       })();
       function drawTops() {
         const t = U.top[topKey()];
+        U.renderedTop = t;
         $(".u-tops").classList.toggle("loading", !t && !!U.shownTop);
 
         if (t) U.shownTop = true;
@@ -6723,6 +6736,16 @@
       /** Which lists show: the range's, or those of the bars picked on the graph. */
       const topKey = () =>
         U.topSpan ? U.topSpan.from + "-" + U.topSpan.to : U.r;
+      function acceptTops(revision, lists) {
+        if (revision < revs.t) return;
+        const now = Date.now();
+        for (const [key, value] of Object.entries(lists)) {
+          U.top[key] = value;
+          U.topAt[key] = now;
+        }
+        revs.t = revision;
+        if (tab === "usage" && !document.hidden && !U.topSpan) drawTops();
+      }
       let allTopsLoading = null;
       async function loadAllTops() {
         hydrateUsage();
@@ -6733,14 +6756,10 @@
               cache: "no-store",
             });
             if (!res.ok) return;
-            const map = await res.json();
-            const now = Date.now();
-            for (const [k, v] of Object.entries(map)) {
-              U.top[k] = v;
-              U.topAt[k] = now;
-            }
-            revs.t = Number(res.headers.get("X-Revision")) || revs.t;
-            if (tab === "usage" && !U.topSpan) drawTops();
+            acceptTops(
+              Number(res.headers.get("X-Revision")) || revs.t,
+              await res.json(),
+            );
           } catch {
             // Keep warm data on screen.
           } finally {
@@ -6830,6 +6849,7 @@
         hydrateUsage();
         if (U.d && (U.rendered !== U.d || U.viewport !== innerWidth))
           drawUsage();
+        if (U.renderedTop !== U.top[topKey()]) drawTops();
         if (!U.d || latestRevs.u > revs.u || Date.now() - U.asked >= 30e3)
           loadUsage();
         if (
@@ -7238,9 +7258,7 @@
       }
       const directories = new Map();
       let directoryWorkerUrl;
-      function prepareDirectory() {
-        if (tab !== "people" || document.hidden || !window.Worker) return;
-        const view = P.view;
+      function directoryWorker(view) {
         let entry = directories.get(view);
         if (!entry) {
           directoryWorkerUrl ??= URL.createObjectURL(
@@ -7268,6 +7286,12 @@
             entry.reject?.(new Error("The directory could not be searched."));
           };
         }
+        return entry;
+      }
+      function prepareDirectory() {
+        if (tab !== "people" || document.hidden || !window.Worker) return;
+        const view = P.view;
+        const entry = directoryWorker(view);
         if ((entry.rev && entry.rev >= latestRevs.p) || entry.loading) return;
         entry.loading = true;
         entry.worker.postMessage({
@@ -7604,6 +7628,7 @@
             }
           },
           () => {
+            if (window.Worker) directoryWorker(P.view);
             if (tab === "people") return;
             hydratePeople();
             const hit = P.cache[peopleKey()];
