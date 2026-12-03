@@ -20,6 +20,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { S3Client } from "bun";
+
 export const TZ = "America/Toronto";
 const HOUR = 3_600;
 const DAY = 86_400;
@@ -90,6 +92,10 @@ const MOMENTS = new Set<Metric>([
 ]);
 
 type Secrets = {
+  R2_ACCOUNT_ID?: string;
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
+  R2_PUBLIC_BUCKET?: string;
   POSTHOG_PERSONAL_API_KEY?: string;
   UPSTASH_REDIS_REST_URL: string;
   UPSTASH_REDIS_REST_TOKEN: string;
@@ -161,6 +167,8 @@ interface Stored {
     w: Record<string, number>;
     m: Record<string, number>;
   };
+  /** Public diagrams by the Toronto day each was last made, from the browse index. */
+  saved?: { days: Record<string, number>; total: number; at: number };
   /** People who made a diagram / played a video, per range. */
   acted?: Record<string, [number, number]>;
   /** People in a range's first partial week or month: { from: date, n }. */
@@ -343,6 +351,9 @@ export class Usage {
       if (due("long", 10 * 60_000)) {
         jobs.push(this.guard("posthog", () => this.readLongPresets()));
         jobs.push(this.guard("stars", () => this.readStars()));
+      }
+      if (due("saved", 6 * 60 * 60_000)) {
+        jobs.push(this.guard("saved diagrams", () => this.readSaved()));
       }
       if (!jobs.length) return;
       await Promise.all(jobs);
@@ -789,6 +800,13 @@ export class Usage {
         if (t >= a && t < b && (metric === "revenue" || sponsor)) n += cents;
       return n;
     }
+    let early = 0;
+    if (metric === "diagrams" && this.s.saved) {
+      const tracked = this.trackedSince();
+      const last = torontoDate(b - 1);
+      for (let d = torontoDate(a); d <= last && d < tracked; d = addDays(d, 1))
+        early += this.s.saved.days[d] ?? 0;
+    }
     const hours = this.s.hours[metric] ?? {};
     const hourNow = now - (now % HOUR);
     let n = 0;
@@ -800,7 +818,7 @@ export class Usage {
         hi = h === hourNow ? h + HOUR : Math.min(b, h + HOUR);
       n += (v * (hi - lo)) / HOUR;
     }
-    return Math.round(n);
+    return Math.round(n) + early;
   }
 
   // ---- Redis -------------------------------------------------------------------
@@ -961,6 +979,64 @@ return out`,
   }
 
   /** Every star with its time: all of them once a day, the newest every 10 minutes. */
+  /**
+   * Diagrams before PostHog counted them (Sep 29, 2026): every public diagram
+   * in the browse index, on the Toronto day it was last made. A repo made
+   * again counts once, on its latest day, so these days run a little low.
+   */
+  private async readSaved() {
+    const {
+      R2_ACCOUNT_ID,
+      R2_ACCESS_KEY_ID,
+      R2_SECRET_ACCESS_KEY,
+      R2_PUBLIC_BUCKET,
+    } = this.secrets;
+    if (
+      !R2_ACCOUNT_ID ||
+      !R2_ACCESS_KEY_ID ||
+      !R2_SECRET_ACCESS_KEY ||
+      !R2_PUBLIC_BUCKET
+    )
+      throw new Error("No R2 keys.");
+    const r2 = new S3Client({
+      accessKeyId: R2_ACCESS_KEY_ID,
+      secretAccessKey: R2_SECRET_ACCESS_KEY,
+      bucket: R2_PUBLIC_BUCKET,
+      endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    });
+    const read = async (key: string): Promise<unknown> => {
+      const bytes = new Uint8Array(await r2.file(key).arrayBuffer());
+      let text: string;
+      try {
+        text = new TextDecoder().decode(Bun.gunzipSync(bytes));
+      } catch {
+        text = new TextDecoder().decode(bytes); // served already unzipped
+      }
+      return JSON.parse(text);
+    };
+    const manifest = (await read(
+      "public/v3/_meta/browse-index-manifest.json.gz",
+    )) as {
+      snapshotKey?: string;
+    };
+    if (!manifest.snapshotKey)
+      throw new Error("The browse index has no snapshot.");
+    const snapshot = (await read(manifest.snapshotKey)) as
+      | Array<{ lastSuccessfulAt?: string }>
+      | { entries?: Array<{ lastSuccessfulAt?: string }> };
+    const entries = Array.isArray(snapshot)
+      ? snapshot
+      : (snapshot.entries ?? []);
+    const days: Record<string, number> = {};
+    for (const e of entries) {
+      const at = Date.parse(e.lastSuccessfulAt ?? "");
+      if (!(at > 0)) continue;
+      const d = torontoDate(Math.floor(at / 1000));
+      days[d] = (days[d] ?? 0) + 1;
+    }
+    this.s.saved = { days, total: entries.length, at: Date.now() };
+  }
+
   private async readStars() {
     const repo = await this.github<{ stargazers_count?: number }>(
       "/repos/ahmedkhaleel2004/gitdiagram",
@@ -1023,6 +1099,14 @@ return out`,
     return out;
   }
 
+  /** The first day PostHog counted diagrams made. */
+  private trackedSince(): string {
+    let first = Infinity;
+    for (const k of Object.keys(this.s.hours.diagrams ?? {}))
+      first = Math.min(first, Number(k));
+    return first === Infinity ? FIRST_DAY : torontoDate(first);
+  }
+
   /** When each number's record begins (a Toronto date). */
   private since(): Record<Metric, string> {
     const firstKey = (map: Record<string, number> | undefined) => {
@@ -1036,7 +1120,12 @@ return out`,
       // PostHog went in on Dec 23, 2024: its first page view starts the record.
       visitors: firstKey(this.s.hours.pageviews) ?? FIRST_DAY,
       pageviews: firstKey(this.s.hours.pageviews) ?? FIRST_DAY,
-      diagrams: firstKey(this.s.hours.diagrams) ?? FIRST_DAY,
+      // Saved diagrams carry the record back before PostHog counted them.
+      diagrams: (() => {
+        const tracked = this.trackedSince();
+        const first = Object.keys(this.s.saved?.days ?? {}).sort()[0];
+        return first && first < tracked ? first : tracked;
+      })(),
       views: firstKey(this.s.hours.views) ?? FIRST_DAY,
       videos: this.videos[0] ? torontoDate(this.videos[0]) : FIRST_DAY,
       watched: firstKey(this.s.hours.watched) ?? FIRST_DAY,
@@ -1117,6 +1206,12 @@ return out`,
       // Before a count's record began it is "not recorded"; before the first
       // star, charge or video there simply were none (zero).
       const unknownBefore = FROM_POSTHOG.has(metric) || metric === "mcp";
+      if (metric === "diagrams" && this.s.saved) {
+        const tracked = this.trackedSince();
+        dates.forEach((d, i) => {
+          if (d < tracked) list[i] = this.s.saved!.days[d] ?? 0;
+        });
+      }
       days[metric] = list.map((n, i) =>
         unknownBefore && dates[i]! < since[metric] ? null : n,
       );
@@ -1181,6 +1276,9 @@ return out`,
       mcpSince: this.s.mcp.since || null,
       gaps: this.gaps,
       readAt: this.readAt,
+      /** Diagrams before this day come from the saved ones (one per repo); the total saved. */
+      savedUntil: this.s.saved ? this.trackedSince() : null,
+      savedTotal: this.s.saved?.total ?? null,
       acted: this.s.acted,
       partials: this.s.partials,
       /** Median time to make a diagram (ms), for the short ranges. */

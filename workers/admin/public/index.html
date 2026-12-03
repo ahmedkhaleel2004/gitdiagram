@@ -2374,6 +2374,106 @@
         cursor: pointer;
         appearance: none;
       }
+      button.u-pick {
+        border: 0;
+        color: inherit;
+        font: inherit;
+      }
+      /* A mouse gets the menu below; touch gets the phone's own picker. */
+      .u-pick-native {
+        display: none;
+      }
+      @media (pointer: coarse) {
+        .u-pick-btn {
+          display: none;
+        }
+        .u-pick-native {
+          display: inline-flex;
+        }
+      }
+      #use {
+        position: relative;
+      }
+      #u-menu {
+        position: absolute;
+        z-index: 6;
+        min-width: 268px;
+        padding: 5px;
+        border-radius: 14px;
+        background: #1f1f23;
+        border: 1px solid #303035;
+        box-shadow:
+          0 1px 0 rgba(255, 255, 255, 0.04) inset,
+          0 12px 32px rgba(0, 0, 0, 0.45),
+          0 2px 6px rgba(0, 0, 0, 0.3);
+        transform-origin: top left;
+        opacity: 0;
+        transform: scale(0.97) translateY(-4px);
+        transition:
+          opacity 120ms ease,
+          transform 120ms var(--ease);
+      }
+      #u-menu[data-open] {
+        opacity: 1;
+        transform: none;
+        transition:
+          opacity 160ms ease,
+          transform 180ms var(--ease);
+      }
+      #u-menu button {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto 16px;
+        align-items: center;
+        gap: 14px;
+        width: 100%;
+        border: 0;
+        background: none;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 550;
+        text-align: left;
+        padding: 7px 10px 7px 11px;
+        border-radius: 9px;
+        cursor: pointer;
+        outline: none;
+      }
+      #u-menu button b {
+        font-weight: 600;
+        color: var(--faint);
+        font-variant-numeric: tabular-nums;
+      }
+      #u-menu button svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: #c9d8ff;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        opacity: 0;
+      }
+      #u-menu button[aria-selected="true"] {
+        color: #c9d8ff;
+      }
+      #u-menu button[aria-selected="true"] svg {
+        opacity: 1;
+      }
+      #u-menu button:focus-visible,
+      #u-menu button:hover {
+        background: var(--raise);
+      }
+      #u-menu button:hover b,
+      #u-menu button:focus-visible b {
+        color: var(--mute);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #u-menu,
+        #u-menu[data-open] {
+          transform: none;
+          transition: opacity 120ms ease;
+        }
+      }
       #u-name em {
         font-style: normal;
         font-size: 12.5px;
@@ -3120,6 +3220,12 @@
 
       <section id="tab-usage" hidden>
         <div class="card" id="use">
+          <div
+            id="u-menu"
+            role="listbox"
+            aria-label="What the graph shows"
+            hidden
+          ></div>
           <div class="u-row">
             <div id="u-name"></div>
             <div class="seg" id="u-range" role="group" aria-label="Range"></div>
@@ -3140,6 +3246,9 @@
             <div id="u-size"></div>
             <button type="button" class="u-tog" id="u-cum" aria-pressed="false">
               <i></i>Running total
+            </button>
+            <button type="button" class="u-tog" id="u-cmp" aria-pressed="true">
+              <i></i><span id="u-cmp-label">Compare</span>
             </button>
             <div id="u-key"></div>
             <span id="u-hint"></span>
@@ -4902,12 +5011,13 @@
         if (UR.some((x) => x.k === saved.r)) U.r = saved.r;
         if (saved.z && typeof saved.z === "object") U.z = saved.z;
         U.cum = saved.cum === true;
+        U.cmp = saved.cmp !== false;
       } catch {}
       const saveUsage = () => {
         try {
           localStorage.setItem(
             "gd-usage",
-            JSON.stringify({ m: U.m, r: U.r, z: U.z, cum: U.cum }),
+            JSON.stringify({ m: U.m, r: U.r, z: U.z, cum: U.cum, cmp: U.cmp }),
           );
         } catch {}
       };
@@ -5125,7 +5235,7 @@
           let v;
           if (k === "visitors")
             v =
-              d < first
+              d < first && cut && cut.from === first
                 ? cut.n
                 : (z === "week" ? D.weeks : D.months).visitors[d];
           else {
@@ -5346,7 +5456,9 @@
         const g = geometry();
         const plotH = g.H - g.top - g.bottom;
         const ghosts =
-          list.some((b) => b.pv > 0) && !(r.k === "d30" && z === "hour");
+          U.cmp &&
+          list.some((b) => b.pv > 0) &&
+          !(r.k === "d30" && z === "hour");
         const ahead = list.some((b) => b.fut);
         const top1 = Math.max(0, ...list.map((b) => b.v || 0));
         const marks = ghosts && z !== "min" && list.length <= 60;
@@ -5584,7 +5696,7 @@
         put(
           "u-key",
           (ghosts && z !== "min" && n <= 60 && bw >= 4
-            ? `<span><i class="g"></i>${esc(GHOST[r.k])}</span>`
+            ? `<span><i class="g"></i>the line: ${esc(GHOST[r.k])}</span>`
             : "") +
             (counting ? `<span><i class="p"></i>still counting</span>` : "") +
             (hatched
@@ -5648,6 +5760,13 @@
         const z = size();
         let note = "";
         if (bar.fut) note = "Still to come";
+        else if (
+          m.k === "diagrams" &&
+          U.d.savedUntil &&
+          (bar.date || tDate(bar.a)) < U.d.savedUntil
+        )
+          note =
+            "From saved diagrams: each public repo once, on the day it was last made";
         else if (bar.v === null)
           note =
             m.k === "mcp"
@@ -5772,6 +5891,9 @@
       }
       /** How diagram making went: share that worked (missing repos and cancels left out) and the median time. */
       function diagramHealth(r, long) {
+        // Failures are only counted since PostHog began: no rate over the older, saved diagrams.
+        if (U.d.savedUntil && rangeFrom(r) < midnight(U.d.savedUntil))
+          return "";
         const made = totals("diagrams", r).cur,
           broke = totals("failed", r).cur;
         if (!made && !broke) return "";
@@ -5805,7 +5927,8 @@
         put(
           "u-name",
           `${bad ? `<i class="off" title="${esc(D.ready ? "Some numbers couldn't be read just now" : "Still loading the history")}"></i>` : ""}` +
-            `<label class="u-pick"><span>${esc(m.b)}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg>` +
+            `<button type="button" class="u-pick u-pick-btn" id="u-pick-btn" aria-haspopup="listbox" aria-expanded="${!!U.menu}"><span>${esc(m.b)}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>` +
+            `<label class="u-pick u-pick-native"><span>${esc(m.b)}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg>` +
             `<select id="u-pick" aria-label="What the graph shows">${UM.map((x) => `<option value="${x.k}"${x.k === m.k ? " selected" : ""}>${esc(x.b)}</option>`).join("")}</select></label>` +
             `${D.here !== null && D.here !== undefined && m.k === "visitors" ? ` <em>${num(D.here)} on the site now</em>` : ""}`,
         );
@@ -5892,6 +6015,12 @@
             r.k === "all" &&
             sinceOf(m.k) > "2025-06-01" &&
             !["revenue", "videos", "stars", "mcp"].includes(m.k);
+          const saved =
+            m.k === "diagrams" &&
+            D.savedUntil &&
+            rangeFrom(r.k) < midnight(D.savedUntil)
+              ? ` <span class="faint">(before ${esc(G.mdy.format(dObj(D.savedUntil)))}: public diagrams on the day each was last made, so a little low)</span>`
+              : "";
           const span =
             r.k === "all"
               ? "since " +
@@ -5931,7 +6060,7 @@
             gap && posthog && sinceOf(m.k) <= gap[0]
               ? ` <span class="faint">(analytics were off ${esc(G.mdy.format(dObj(gap[0])))} – ${esc(G.mdy.format(dObj(gap[1])))})</span>`
               : "";
-          sub.innerHTML = `${esc(m.unit)} ${esc(span)}${utc}${extra}${uChange(t.cur, t.prev, m)}${pace}${gapNote}`;
+          sub.innerHTML = `${esc(m.unit)} ${esc(span)}${utc}${extra}${saved}${uChange(t.cur, t.prev, m)}${pace}${gapNote}`;
         }
       }
       function drawUsageControls() {
@@ -5961,6 +6090,12 @@
         const cumBtn = $("#u-cum");
         cumBtn.hidden = !!metric().uniq;
         cumBtn.setAttribute("aria-pressed", String(!!U.cum));
+        // The period-before marks: one switch, remembered.
+        const cmpBtn = $("#u-cmp");
+        cmpBtn.hidden = cumulative() || !GHOST[U.r] || U.r === "h1";
+        cmpBtn.setAttribute("aria-pressed", String(!!U.cmp));
+        $("#u-cmp-label").textContent =
+          "Compare with " + (GHOST[U.r] || "before");
         const SRC = {
           videos: "videos",
           revenue: "stripe",
@@ -6346,11 +6481,82 @@
         U.topKind = b.dataset.k;
         drawTops();
       });
+      $("#u-cmp").addEventListener("click", () => {
+        U.cmp = !U.cmp;
+        saveUsage();
+        drawUsage();
+      });
       $("#u-cum").addEventListener("click", () => {
         U.cum = !U.cum;
         U.sel = null;
         saveUsage();
         drawUsage();
+      });
+      // ---- the metric menu ----
+      function openMenu() {
+        const menu = $("#u-menu");
+        const r = range();
+        menu.innerHTML = UM.map((x) => {
+          const v = totals(x.k, r.k).cur;
+          return `<button type="button" role="option" data-m="${x.k}" aria-selected="${x.k === U.m}"><span>${esc(x.b)}</span><b>${esc(fmtV(x, v, true))}</b><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.2 3.2L15 7"/></svg></button>`;
+        }).join("");
+        const btn = $("#u-pick-btn");
+        const box = $("#use").getBoundingClientRect(),
+          at = btn.getBoundingClientRect();
+        menu.style.left = at.left - box.left + "px";
+        menu.style.top = at.bottom - box.top + 6 + "px";
+        menu.hidden = false;
+        U.menu = true;
+        btn.setAttribute("aria-expanded", "true");
+        requestAnimationFrame(() => menu.setAttribute("data-open", ""));
+        (
+          menu.querySelector('[aria-selected="true"]') || menu.firstElementChild
+        ).focus({ preventScroll: true });
+      }
+      function closeMenu(refocus) {
+        const menu = $("#u-menu");
+        if (!U.menu) return;
+        U.menu = false;
+        menu.removeAttribute("data-open");
+        $("#u-pick-btn")?.setAttribute("aria-expanded", "false");
+        setTimeout(() => {
+          if (!U.menu) menu.hidden = true;
+        }, 120);
+        if (refocus) $("#u-pick-btn")?.focus();
+      }
+      $("#u-name").addEventListener("click", (e) => {
+        if (!e.target.closest("#u-pick-btn")) return;
+        U.menu ? closeMenu() : openMenu();
+      });
+      $("#u-menu").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-m]");
+        if (!b) return;
+        closeMenu(true);
+        if (b.dataset.m === U.m) return;
+        U.m = b.dataset.m;
+        U.sel = null;
+        saveUsage();
+        drawUsage();
+      });
+      $("#u-menu").addEventListener("keydown", (e) => {
+        const items = [...$("#u-menu").children];
+        const i = items.indexOf(document.activeElement);
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          items[
+            (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length
+          ].focus();
+        } else if (e.key === "Home" || e.key === "End") {
+          e.preventDefault();
+          items[e.key === "Home" ? 0 : items.length - 1].focus();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          closeMenu(true);
+        } else if (e.key === "Tab") closeMenu(false);
+      });
+      document.addEventListener("pointerdown", (e) => {
+        if (U.menu && !e.target.closest("#u-menu, #u-pick-btn"))
+          closeMenu(false);
       });
       $("#u-name").addEventListener("change", (e) => {
         if (e.target.id !== "u-pick" || e.target.value === U.m) return;
