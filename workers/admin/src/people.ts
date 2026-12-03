@@ -60,6 +60,7 @@ type Profile = Omit<Person, "signedIn" | "installed" | "first" | "last" | "n">;
 export class People {
   private profiles: Record<string, Profile & { at: number }> = {};
   private readonly cacheFile: string;
+  private readonly accountsFile: string;
   private view: PeopleView | null = null;
   private reading: Promise<PeopleView> | null = null;
   private ghToken: string | null = null;
@@ -80,10 +81,17 @@ export class People {
     stateDir: string,
   ) {
     this.cacheFile = join(stateDir, "people-profiles.json");
+    this.accountsFile = join(stateDir, "people-installs.json");
     try {
       this.profiles = JSON.parse(readFileSync(this.cacheFile, "utf8"));
     } catch {
       this.profiles = {};
+    }
+    // The last install list, so a restart shows it at once (then reads it again).
+    try {
+      this.accounts = JSON.parse(readFileSync(this.accountsFile, "utf8"));
+    } catch {
+      this.accounts = [];
     }
   }
 
@@ -135,6 +143,11 @@ export class People {
         this.listing = this.installations()
           .then((list) => {
             this.accounts = list;
+            try {
+              writeFileSync(this.accountsFile, JSON.stringify(list));
+            } catch {
+              // Only a head start for the next restart.
+            }
             this.accountsAt = Date.now();
             this.listError = null;
             this.view = null;
