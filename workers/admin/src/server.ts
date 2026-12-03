@@ -18,6 +18,7 @@ import { LiveLink } from "./live";
 import { Money, type MoneyView } from "./money";
 import { searchView, type SearchView } from "./search";
 import { Site, SiteError } from "./site";
+import { Usage } from "./usage";
 import { liveView, stateView } from "./view";
 
 const PORT = Number(process.env.PORT ?? 8797);
@@ -233,6 +234,37 @@ async function refreshMoney() {
 void refreshMoney();
 setInterval(() => void refreshMoney(), MONEY_MS).unref();
 
+// ---- usage over time ---------------------------------------------------------
+
+const usage = new Usage(
+  JSON.parse(readFileSync(SECRETS_FILE, "utf8")) as ConstructorParameters<
+    typeof Usage
+  >[0],
+  STATE_DIR,
+  () =>
+    live.status === "live"
+      ? liveView(live.site, "cities", Date.now()).people
+      : null,
+  (version) => broadcast("usage", { v: version }),
+);
+usage.start();
+
+function usageResponse(request: Request): Response {
+  usage.watched();
+  const { json: body, gz, etag } = usage.view();
+  if (request.headers.get("if-none-match") === etag)
+    return new Response(null, { status: 304, headers: { ETag: etag } });
+  const zipped = /\bgzip\b/.test(request.headers.get("accept-encoding") ?? "");
+  return new Response(zipped ? gz : body, {
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-cache",
+      ETag: etag,
+      ...(zipped ? { "Content-Encoding": "gzip" } : {}),
+    },
+  });
+}
+
 // ---- the event stream --------------------------------------------------------
 
 const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
@@ -423,6 +455,30 @@ Bun.serve({
               error instanceof Error
                 ? error.message
                 : "Could not read the reports.",
+          },
+          502,
+        );
+      }
+    }
+    if (path === `${BASE}/api/usage` && request.method === "GET")
+      return usageResponse(request);
+    if (path === `${BASE}/api/usage/top` && request.method === "GET") {
+      try {
+        const from = Number(url.searchParams.get("from"));
+        const to = Number(url.searchParams.get("to"));
+        return json(
+          await usage.top(
+            url.searchParams.get("r") ?? "today",
+            from && to ? { from, to } : undefined,
+          ),
+        );
+      } catch (error) {
+        return json(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : "Could not read the lists.",
           },
           502,
         );

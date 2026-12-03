@@ -2156,6 +2156,733 @@
           font-size: 26px;
         }
       }
+
+      /* Usage: every core number over time (src/usage.ts, /api/usage). One
+         graph in the Auction Lens control room's manner, the numbers under it
+         as tiles that pick what the graph shows, then where people came from. */
+      #use {
+        padding: 18px 20px 14px;
+        scroll-margin-top: 12px;
+      }
+      .u-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 16px;
+        flex-wrap: wrap;
+      }
+      #u-name {
+        font-size: 15px;
+        font-weight: 650;
+        letter-spacing: -0.005em;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 30px;
+      }
+      #u-name i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 0 3px rgba(95, 211, 154, 0.14);
+        flex: none;
+      }
+      #u-name i.off {
+        background: var(--amber);
+        box-shadow: 0 0 0 3px rgba(240, 181, 82, 0.14);
+      }
+      /* The metric picker: plainly a control, a pill like the range buttons. */
+      .u-pick {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        margin: -5px 0;
+        padding: 5px 9px 5px 12px;
+        border-radius: 999px;
+        background: var(--soft);
+        box-shadow: inset 0 0 0 1px var(--line);
+        cursor: pointer;
+        transition:
+          background-color 150ms ease,
+          transform 160ms var(--ease);
+      }
+      @media (hover: hover) {
+        .u-pick:hover {
+          background: var(--raise);
+        }
+      }
+      .u-pick:focus-within {
+        box-shadow: inset 0 0 0 1px var(--ring);
+      }
+      .u-pick:active {
+        transform: scale(0.97);
+      }
+      .u-pick svg {
+        width: 15px;
+        height: 15px;
+        fill: none;
+        stroke: var(--mute);
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .u-pick select {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        opacity: 0;
+        font-size: 16px;
+        cursor: pointer;
+        appearance: none;
+      }
+      #u-name em {
+        font-style: normal;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--faint);
+      }
+      .seg button:active {
+        transform: scale(0.97);
+      }
+      .seg button {
+        white-space: nowrap;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          color 150ms ease,
+          background-color 150ms ease,
+          box-shadow 150ms ease,
+          transform 160ms var(--ease);
+      }
+      @media (hover: hover) {
+        .seg button:not([aria-pressed="true"]):hover {
+          color: var(--fg);
+        }
+      }
+      .u-head {
+        margin: 12px 0 4px;
+        min-height: 70px;
+      }
+      #u-num {
+        display: block;
+        font-size: 44px;
+        font-weight: 680;
+        letter-spacing: -0.03em;
+        line-height: 1.04;
+        font-variant-numeric: tabular-nums;
+      }
+      #u-sub {
+        font-size: 14px;
+        color: var(--mute);
+        margin-top: 5px;
+        line-height: 1.45;
+      }
+      #u-sub b {
+        color: var(--fg);
+        font-weight: 650;
+      }
+      #u-sub .up,
+      #u-sub .down,
+      #u-sub .flat {
+        font-weight: 650;
+      }
+      #u-sub .flat {
+        color: var(--mute);
+      }
+      #u-sub .faint {
+        color: var(--faint);
+      }
+      #u-sub button {
+        border: 0;
+        background: var(--tint);
+        color: #c9d8ff;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 650;
+        padding: 2px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+        margin-left: 6px;
+        vertical-align: 1px;
+        transition: transform 160ms var(--ease);
+      }
+      #u-sub button:active {
+        transform: scale(0.97);
+      }
+      #u-plot {
+        position: relative;
+        height: 250px;
+        margin: 14px 0 0;
+        touch-action: pan-y;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        cursor: crosshair;
+        outline: none;
+      }
+      #u-plot:focus-visible {
+        box-shadow: 0 0 0 1px var(--ring);
+        border-radius: 8px;
+      }
+      #u-svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      #u-svg .grid line {
+        stroke: var(--line);
+        stroke-width: 1;
+        shape-rendering: crispEdges;
+      }
+      #u-svg .grid line.base {
+        stroke: #3a3a3e;
+      }
+      #u-svg .grid line.tk {
+        stroke: var(--line);
+        opacity: 0.7;
+      }
+      #u-svg text {
+        fill: var(--faint);
+        font-size: 11px;
+        font-weight: 500;
+        font-family: var(--sans);
+        paint-order: stroke;
+        stroke: var(--card);
+        stroke-width: 3px;
+        stroke-linejoin: round;
+      }
+      #u-svg .xl text {
+        fill: var(--mute);
+      }
+      #u-svg .grid,
+      #u-svg .yl {
+        animation: u-in 200ms ease-out both;
+      }
+      #u-svg .grid.still,
+      #u-svg .yl.still {
+        animation: none;
+      }
+      @keyframes u-in {
+        from {
+          opacity: 0;
+        }
+      }
+      #u-svg .bars path {
+        fill: var(--accent);
+      }
+      /* Still counting: striped, never mistaken for a dimmed bar. */
+      #u-svg .bars path.p {
+        fill: url(#u-live);
+      }
+      #u-svg .ghost path {
+        fill: rgba(143, 176, 255, 0.07);
+      }
+      /* One colour for the "before" marks, over a bar or over the background. */
+      #u-svg .caps path {
+        fill: #b9c9f2;
+        opacity: 0.8;
+      }
+      #u-svg.dim .caps {
+        opacity: 0.38;
+      }
+      #u-svg .area .f {
+        fill: url(#u-fade);
+      }
+      #u-svg .area .l {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 2;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      #u-svg .lit .dot {
+        fill: var(--blue);
+        stroke: var(--card);
+        stroke-width: 2;
+      }
+      #u-svg .nubs path {
+        fill: var(--bar0);
+      }
+      #u-svg .bars {
+        transition: opacity 150ms ease;
+      }
+      #u-svg.dim .bars {
+        opacity: 0.38;
+      }
+      #u-svg .lit path {
+        fill: var(--blue);
+      }
+      #u-svg .hair {
+        stroke: var(--mute);
+        stroke-width: 1;
+        stroke-dasharray: 2 3;
+        opacity: 0.5;
+        shape-rendering: crispEdges;
+      }
+      #u-svg .sel {
+        fill: var(--accent);
+        opacity: 0.1;
+      }
+      #u-svg .selx {
+        stroke: var(--accent);
+        stroke-width: 1.5;
+        opacity: 0.85;
+        shape-rendering: crispEdges;
+      }
+      #u-svg .none {
+        fill: url(#u-hatch);
+      }
+      #u-tip {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 3;
+        pointer-events: none;
+        min-width: 124px;
+        max-width: 240px;
+        background: #222225;
+        border: 1px solid #333337;
+        border-radius: 10px;
+        box-shadow:
+          0 2px 6px rgba(0, 0, 0, 0.25),
+          0 12px 30px rgba(0, 0, 0, 0.35);
+        padding: 8px 11px 9px;
+        font-size: 12.5px;
+        line-height: 1.35;
+        opacity: 0;
+        transition: opacity 120ms ease;
+      }
+      #u-tip.on {
+        opacity: 1;
+      }
+      #u-tip.glide {
+        transition:
+          opacity 120ms ease,
+          transform 140ms var(--ease);
+      }
+      #u-tip .h {
+        color: var(--mute);
+        font-weight: 600;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      #u-tip .v {
+        font-size: 19px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+        margin-top: 1px;
+        white-space: nowrap;
+      }
+      #u-tip .v small {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--mute);
+        letter-spacing: 0;
+      }
+      #u-tip .n {
+        color: var(--faint);
+        font-size: 11.5px;
+        margin-top: 2px;
+      }
+      .u-foot {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        margin-top: 12px;
+        min-height: 31px;
+      }
+      #u-range .sm {
+        display: none;
+      }
+      #u-plot {
+        contain: layout;
+      }
+      #u-key {
+        display: flex;
+        gap: 4px 14px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--faint);
+      }
+      #u-key span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      #u-key i {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+      }
+      /* The period before is a thin line on the graph, so its key is one too. */
+      #u-key i.g {
+        height: 2px;
+        border-radius: 1px;
+        background: #b9c9f2;
+      }
+      #u-key i.p {
+        background: repeating-linear-gradient(
+          45deg,
+          #6f9bff 0 1.5px,
+          rgba(111, 155, 255, 0.55) 1.5px 3.5px
+        );
+      }
+      #u-key i.h {
+        background: repeating-linear-gradient(
+          45deg,
+          #34343a 0 2px,
+          transparent 2px 4px
+        );
+        box-shadow: inset 0 0 0 1px #2c2c30;
+      }
+      #u-tip .g {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--mute);
+        font-size: 12px;
+        margin-top: 4px;
+        padding-top: 5px;
+        border-top: 1px solid #333337;
+      }
+      #u-tip .g i {
+        width: 10px;
+        height: 2px;
+        border-radius: 1px;
+        background: #b9c9f2;
+      }
+      #u-tip .g b {
+        color: var(--fg);
+        font-weight: 650;
+      }
+      #u-hint {
+        font-size: 12px;
+        color: var(--faint);
+        margin-left: auto;
+      }
+
+      .u-tiles {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .u-tile {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        text-align: left;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 13px 14px 12px;
+        min-width: 0;
+        cursor: pointer;
+        transition:
+          border-color 150ms ease,
+          background-color 150ms ease,
+          transform 160ms var(--ease);
+      }
+      .u-tile:active {
+        transform: scale(0.98);
+      }
+      @media (hover: hover) {
+        .u-tile:hover {
+          border-color: #333337;
+          background: #1b1b1e;
+        }
+      }
+      .u-tile[aria-pressed="true"] {
+        border-color: rgba(111, 155, 255, 0.55);
+        background: linear-gradient(
+          180deg,
+          rgba(111, 155, 255, 0.07),
+          rgba(111, 155, 255, 0.02)
+        );
+        box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.18);
+      }
+      .u-tile .l {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--mute);
+        white-space: nowrap;
+      }
+      .u-tile .l span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .u-tile[aria-pressed="true"] .l > span {
+        color: #c9d8ff;
+      }
+      .u-tile .d {
+        flex: none;
+        font-size: 11.5px;
+        font-weight: 650;
+      }
+      .u-tile b {
+        display: block;
+        font-size: 24px;
+        font-weight: 660;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+        margin-top: 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
+      }
+      .u-tile p {
+        font-size: 11.5px;
+        color: var(--faint);
+        margin-top: 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-height: 16px;
+      }
+      .u-tile svg {
+        display: block;
+        width: 100%;
+        height: 26px;
+        margin-top: 8px;
+      }
+      .u-tile svg path {
+        fill: var(--accent);
+        opacity: 0.55;
+      }
+      .u-tile svg path.z {
+        fill: var(--bar0);
+        opacity: 1;
+      }
+      .u-tile[aria-pressed="true"] svg path:not(.z) {
+        opacity: 0.9;
+      }
+
+      .u-tog {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 31px;
+        border: 0;
+        background: none;
+        color: var(--mute);
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 0 2px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .u-tog i {
+        position: relative;
+        width: 26px;
+        height: 15px;
+        border-radius: 999px;
+        background: var(--soft);
+        box-shadow: inset 0 0 0 1px var(--line);
+        transition: background-color 160ms ease;
+      }
+      .u-tog i::after {
+        content: "";
+        position: absolute;
+        left: 2px;
+        top: 2px;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: var(--mute);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+        transition: transform 180ms var(--ease);
+      }
+      .u-tog[aria-pressed="true"] {
+        color: var(--fg);
+      }
+      .u-tog[aria-pressed="true"] i {
+        background: var(--accent);
+      }
+      .u-tog[aria-pressed="true"] i::after {
+        background: #fff;
+        transform: translateX(11px);
+      }
+      .u-pickbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        margin: 0 0 12px;
+        padding: 10px 12px 10px 16px;
+        border-radius: 12px;
+        background: var(--tint);
+        box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.35);
+        font-size: 13.5px;
+        color: #c9d8ff;
+      }
+      .u-pickbar b {
+        font-weight: 650;
+        color: var(--fg);
+      }
+      .u-pickbar button {
+        border: 0;
+        background: rgba(111, 155, 255, 0.18);
+        color: #dbe5ff;
+        font-size: 12.5px;
+        font-weight: 650;
+        padding: 6px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+          transform 160ms var(--ease),
+          background-color 150ms ease;
+      }
+      .u-pickbar button:active {
+        transform: scale(0.97);
+      }
+      .u-tops {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        align-items: stretch;
+      }
+      .u-tops .card {
+        margin: 0;
+      }
+      .u-tops .bars li {
+        font-size: 13.5px;
+      }
+      .u-tops .head {
+        min-height: 32px;
+      }
+      .u-tops > .card {
+        transition: opacity 150ms ease;
+      }
+      .u-tops.loading > .card {
+        opacity: 0.45;
+      }
+      #u-svg .area .lone {
+        fill: var(--accent);
+      }
+      /* Loading and error rows: plain text, nothing to press. */
+      .u-tops .bars li.other,
+      .u-tops .bars li.other .k {
+        color: var(--faint);
+        cursor: default;
+        white-space: normal;
+      }
+      .u-tops .bars .k.group {
+        color: var(--mute);
+        font-style: italic;
+      }
+      #u-hint .how {
+        white-space: nowrap;
+      }
+      .u-tops .bars .k .flag {
+        margin-right: 7px;
+      }
+      .u-tools {
+        font-size: 12.5px;
+        color: var(--faint);
+        margin-top: 14px;
+        line-height: 1.5;
+      }
+      .u-tools:empty {
+        display: none;
+      }
+      .u-tools b {
+        color: var(--mute);
+        font-weight: 650;
+      }
+      .u-note {
+        font-size: 12px;
+        color: var(--faint);
+        margin: 14px 2px 0;
+        line-height: 1.5;
+      }
+      @media (max-width: 860px) {
+        .u-tiles {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .u-tops {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 560px) {
+        #use {
+          padding: 16px 14px 12px;
+        }
+        #tabs {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+        #tabs button {
+          font-size: 13.5px;
+        }
+        #u-range {
+          order: 3;
+          width: 100%;
+          display: flex;
+          justify-content: space-between;
+        }
+        #u-range button {
+          padding: 7px 10px;
+        }
+        #u-range .lg {
+          display: none;
+        }
+        #u-size .seg button,
+        #t-kind button {
+          min-height: 32px;
+        }
+        #u-range .sm {
+          display: inline;
+        }
+
+        #u-num {
+          font-size: 38px;
+        }
+        #u-sub {
+          font-size: 13.5px;
+        }
+        #u-plot {
+          height: 200px;
+        }
+        #u-hint {
+          margin-left: 0;
+          width: 100%;
+        }
+        #u-hint .tz {
+          display: none;
+        }
+        .u-tiles {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .u-tile {
+          padding: 12px 12px 11px;
+        }
+        .u-tile b {
+          font-size: 22px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #u-svg .grid,
+        #u-svg .bars,
+        #u-tip,
+        #u-tip.glide,
+        .u-tile,
+        .u-tog i,
+        .u-tog i::after,
+        .seg button {
+          animation: none;
+          transition: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -2178,6 +2905,9 @@
         <div id="status"><i></i><span>Connecting</span></div>
         <nav id="tabs" role="tablist" aria-label="Sections">
           <button role="tab" data-tab="live" aria-selected="true">Live</button>
+          <button role="tab" data-tab="usage" aria-selected="false">
+            Usage
+          </button>
           <button role="tab" data-tab="money" aria-selected="false">
             Money
           </button>
@@ -2247,6 +2977,85 @@
               <ul class="bars" id="whereList"></ul>
               <button class="more" id="whereMore" hidden>Show all</button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-usage" hidden>
+        <div class="card" id="use">
+          <div class="u-row">
+            <div id="u-name"></div>
+            <div class="seg" id="u-range" role="group" aria-label="Range"></div>
+          </div>
+          <div class="u-head">
+            <b id="u-num">–</b>
+            <p id="u-sub">Loading…</p>
+          </div>
+          <div
+            id="u-plot"
+            tabindex="0"
+            aria-label="Usage graph. Left and right arrows move between bars."
+          >
+            <svg id="u-svg" aria-hidden="true"></svg>
+            <div id="u-tip"></div>
+          </div>
+          <div class="u-foot">
+            <div id="u-size"></div>
+            <button type="button" class="u-tog" id="u-cum" aria-pressed="false">
+              <i></i>Running total
+            </button>
+            <div id="u-key"></div>
+            <span id="u-hint"></span>
+          </div>
+        </div>
+        <div class="u-tiles" id="u-tiles"></div>
+        <div class="u-pickbar" id="t-pick" hidden>
+          <span
+            >Lists below: <b id="t-pick-label"></b>, the bars you picked</span
+          >
+          <button type="button" id="t-pick-clear">Show the whole range</button>
+        </div>
+        <div class="u-tops">
+          <div class="card">
+            <div class="head">
+              <h2>Countries</h2>
+              <span class="meta" id="t-dev"></span>
+            </div>
+            <ul class="bars" id="t-countries"></ul>
+          </div>
+          <div class="card">
+            <div class="head">
+              <h2>Top repos</h2>
+              <div class="seg" id="t-kind" role="group" aria-label="Show">
+                <button type="button" data-k="repos" aria-pressed="true">
+                  Diagrams
+                </button>
+                <button type="button" data-k="videos" aria-pressed="false">
+                  Videos
+                </button>
+              </div>
+            </div>
+            <ul class="bars" id="t-repos"></ul>
+            <p class="u-tools" id="t-reponote"></p>
+          </div>
+          <div class="card">
+            <div class="head">
+              <h2>Came from</h2>
+              <span class="meta" id="t-span"></span>
+            </div>
+            <ul class="bars" id="t-sources"></ul>
+          </div>
+          <div class="card">
+            <div class="head">
+              <h2>AI agent sessions</h2>
+              <span class="meta" id="t-tools"></span>
+            </div>
+            <ul class="bars" id="t-agents"></ul>
+            <p class="u-tools" id="t-toolsplit"></p>
+            <p class="u-tools">
+              Apps open a session when they start, often without calling a tool,
+              so sessions run far ahead of calls.
+            </p>
           </div>
         </div>
       </section>
@@ -2457,13 +3266,14 @@
       }
 
       // ---- tabs ------------------------------------------------------------------
-      const TABS = ["live", "money", "controls", "search"];
+      const TABS = ["live", "usage", "money", "controls", "search"];
       function show(name) {
         tab = name;
         for (const b of document.querySelectorAll("#tabs button"))
           b.setAttribute("aria-selected", String(b.dataset.tab === name));
         for (const t of TABS) $("#tab-" + t).hidden = t !== name;
         if (name === "search") loadSearch(false);
+        if (name === "usage") showUsage();
         if (location.hash !== "#" + name)
           history.replaceState(null, "", "#" + name);
         try {
@@ -3732,6 +4542,11 @@
           drawMoney();
           drawControls();
         });
+        es.addEventListener("usage", (e) => {
+          const { v } = JSON.parse(e.data);
+          if (tab === "usage" && !document.hidden && (!U.d || v > U.d.v))
+            loadUsage();
+        });
         es.addEventListener("money", (e) => {
           money = JSON.parse(e.data);
           drawToday();
@@ -3742,6 +4557,1778 @@
       setInterval(() => {
         if (live?.view.jobs.length && !document.hidden) drawJobs();
       }, 1000);
+
+      // ---- usage -------------------------------------------------------------------
+      // Every core number over time (src/usage.ts). The server sends the whole
+      // record once (about 16 kB) and a "usage" ping on the stream whenever it
+      // read something new; the page builds every range and bar size itself, so
+      // a switch is instant. Hours are UTC hours, days Toronto's.
+      // The product first (diagrams, videos), then who came, then the rest.
+      const UM = [
+        {
+          k: "diagrams",
+          t: "diagrams",
+          b: "Diagrams made",
+          unit: "diagrams made",
+        },
+        { k: "videos", t: "videos", b: "Videos made", unit: "videos made" },
+        {
+          k: "visitors",
+          t: "people",
+          b: "Visitors",
+          unit: "people visited",
+          uniq: true,
+        },
+        { k: "mcp", t: "calls", b: "MCP calls", unit: "agent tool calls" },
+        { k: "views", t: "opens", b: "Diagram views", unit: "diagrams opened" },
+        {
+          k: "watched",
+          t: "plays",
+          b: "Videos watched",
+          unit: "videos played",
+        },
+        { k: "pageviews", t: "views", b: "Page views", unit: "page views" },
+        {
+          k: "shares",
+          t: "shares",
+          b: "Shares",
+          unit: "diagrams and videos shared",
+        },
+        { k: "stars", t: "stars", b: "GitHub stars", unit: "new GitHub stars" },
+        {
+          k: "signins",
+          t: "sign-ins",
+          b: "GitHub sign-ins",
+          unit: "GitHub sign-ins",
+        },
+        { k: "adclicks", t: "clicks", b: "Ad clicks", unit: "sponsor clicks" },
+        { k: "revenue", t: "", b: "Money in", unit: "earned", money: true },
+      ];
+      const UR = [
+        {
+          k: "h1",
+          sm: "1h",
+          b: "Hour",
+          sizes: ["min"],
+          prev: "the hour before",
+        },
+        {
+          k: "today",
+          sm: "Today",
+          b: "Today",
+          sizes: ["hour"],
+          prev: "yesterday by now",
+        },
+        {
+          k: "h24",
+          sm: "24h",
+          b: "24 hours",
+          sizes: ["hour"],
+          prev: "the 24 hours before",
+        },
+        {
+          k: "d7",
+          sm: "7d",
+          b: "7 days",
+          sizes: ["hour", "day"],
+          def: "day",
+          days: 7,
+          prev: "the 7 days before",
+        },
+        {
+          k: "d30",
+          sm: "30d",
+          b: "30 days",
+          sizes: ["hour", "day", "week"],
+          def: "day",
+          days: 30,
+          prev: "the 30 days before",
+        },
+        {
+          k: "y1",
+          sm: "Year",
+          b: "Year",
+          sizes: ["day", "week", "month"],
+          def: "week",
+          days: 365,
+          prev: "the year before",
+        },
+        {
+          k: "all",
+          sm: "All",
+          b: "All time",
+          sizes: ["day", "week", "month"],
+          def: "month",
+        },
+      ];
+      /** What the faint bars behind show: the same stretch, one period back. */
+      const GHOST = {
+        h1: "the hour before",
+        today: "yesterday",
+        h24: "the day before",
+        d7: "the week before",
+        d30: "30 days before",
+      };
+      const USZ = {
+        min: "Minutes",
+        hour: "Hourly",
+        day: "Daily",
+        week: "Weekly",
+        month: "Monthly",
+      };
+      const SPAN = {
+        h1: "in the last hour",
+        today: "today, since midnight",
+        h24: "in the last 24 hours",
+        d7: "in the last 7 days",
+        d30: "in the last 30 days",
+        y1: "in the last year",
+        all: "since December 2024",
+      };
+      const U = {
+        d: null,
+        m: "diagrams",
+        r: "h24",
+        z: {},
+        top: {},
+        topAt: {},
+        shown: null,
+        anim: null,
+        hover: -1,
+        sel: null,
+        drag: null,
+        num: null,
+        numAnim: null,
+        W: 0,
+        H: 0,
+        asked: 0,
+        gridKey: "",
+      };
+      try {
+        const saved = JSON.parse(localStorage.getItem("gd-usage") || "{}");
+        if (UM.some((x) => x.k === saved.m)) U.m = saved.m;
+        if (UR.some((x) => x.k === saved.r)) U.r = saved.r;
+        if (saved.z && typeof saved.z === "object") U.z = saved.z;
+        U.cum = saved.cum === true;
+      } catch {}
+      const saveUsage = () => {
+        try {
+          localStorage.setItem(
+            "gd-usage",
+            JSON.stringify({ m: U.m, r: U.r, z: U.z, cum: U.cum }),
+          );
+        } catch {}
+      };
+      const RM = matchMedia("(prefers-reduced-motion: reduce)");
+      const TZ = "America/Toronto";
+      const tf = (o) =>
+        new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: TZ }, o));
+      const F = {
+        date: new Intl.DateTimeFormat("en-CA", {
+          timeZone: TZ,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }),
+        hour: tf({ hour: "numeric" }),
+        hm: tf({ hour: "numeric", minute: "2-digit" }),
+        h23: tf({ hour: "numeric", hourCycle: "h23" }),
+        wdh: tf({ weekday: "short", hour: "numeric" }),
+        mdh: tf({ month: "short", day: "numeric", hour: "numeric" }),
+      };
+      const FU = (o) =>
+        new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: "UTC" }, o));
+      const G = {
+        wd: FU({ weekday: "short" }),
+        wmd: FU({ weekday: "short", month: "short", day: "numeric" }),
+        md: FU({ month: "short", day: "numeric" }),
+        mdy: FU({ month: "short", day: "numeric", year: "numeric" }),
+        mon: FU({ month: "short" }),
+        mony: FU({ month: "short", year: "numeric" }),
+        monthy: FU({ month: "long", year: "numeric" }),
+      };
+      const lower = (s) => s.replace(/\s?AM/, " am").replace(/\s?PM/, " pm");
+      const tDate = (sec) => F.date.format(new Date(sec * 1000));
+      const dObj = (date) => new Date(date + "T12:00:00Z");
+      const addD = (date, n) =>
+        new Date(Date.parse(date + "T12:00:00Z") + n * 864e5)
+          .toISOString()
+          .slice(0, 10);
+      const dayDiff = (a, b) =>
+        Math.round(
+          (Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5,
+        );
+      const weekOf = (date) => addD(date, -((dObj(date).getUTCDay() + 6) % 7));
+      const monthOf = (date) => date.slice(0, 8) + "01";
+      const nextMonth = (date) => {
+        const d = dObj(date);
+        d.setUTCDate(1);
+        d.setUTCMonth(d.getUTCMonth() + 1);
+        return d.toISOString().slice(0, 10);
+      };
+      /** When a Toronto date began, in seconds. */
+      function midnight(date) {
+        const [y, m, d] = date.split("-").map(Number);
+        for (const off of [5, 4, 6, 3]) {
+          const s = Date.UTC(y, m - 1, d, off) / 1000;
+          if (
+            tDate(s) === date &&
+            Number(F.h23.format(new Date(s * 1000))) % 24 === 0
+          )
+            return s;
+        }
+        return Date.UTC(y, m - 1, d, 5) / 1000;
+      }
+      const metric = () => UM.find((x) => x.k === U.m);
+      const range = () => UR.find((x) => x.k === U.r);
+      /** The bar size for a metric on the current range: the one picked, or a sensible default. */
+      const size = (k = U.m) => {
+        const r = range();
+        let z = r.sizes.includes(U.z[r.k]) ? U.z[r.k] : r.def || r.sizes[0];
+        if (!U.d) return z;
+        // All time for a number only months old: weeks, not a few huge months.
+        if (
+          r.k === "all" &&
+          !U.z.all &&
+          dayDiff(sinceOf(k), tDate(nowSec())) < 240
+        )
+          z = "week";
+        // MCP isn't counted by the hour yet: its days instead, where the range has them.
+        if (
+          k === "mcp" &&
+          z === "hour" &&
+          U.z[r.k] !== "hour" &&
+          r.sizes.includes("day") &&
+          (!U.d.mcpHourSince || U.d.mcpHourSince > rangeFrom(r.k))
+        )
+          z = "day";
+        return z;
+      };
+      const fmtV = (m, v, short) => {
+        if (v === null || v === undefined) return "–";
+        if (m.money) {
+          const d = v / 100;
+          if (short && d >= 10000)
+            return "$" + (d / 1000).toFixed(d >= 100000 ? 0 : 1) + "k";
+          return (
+            "$" +
+            d.toLocaleString("en-US", {
+              minimumFractionDigits: d % 1 ? 2 : 0,
+              maximumFractionDigits: 2,
+            })
+          );
+        }
+        if (short && v >= 1e6)
+          return (
+            (v / 1e6).toFixed(v >= 1e7 ? 1 : 2).replace(/\.?0+$/, "") + "M"
+          );
+        if (short && v >= 1e5) return Math.round(v / 1e3) + "k";
+        return num(Math.round(v));
+      };
+
+      // ---- the numbers ----
+      const S = () => U.d;
+      const nowSec = () => Math.floor(Date.now() / 1000);
+      function hourVal(k, h) {
+        const i = (h - S().hours.start) / 3600;
+        const a = S().hours.m[k];
+        return i < 0 || i >= a.length ? undefined : a[i];
+      }
+      function dayVal(k, date) {
+        const i = dayDiff(S().days.start, date);
+        const a = S().days.m[k];
+        return i < 0 || i >= a.length ? undefined : a[i];
+      }
+      const sum = (list) => {
+        let s = 0,
+          any = false;
+        for (const v of list)
+          if (v !== null && v !== undefined) {
+            s += v;
+            any = true;
+          }
+        return any ? s : null;
+      };
+      /** The bars of a range at a bar size: [{a, b (seconds), v, cur, fut, lab}]. */
+      function uBars(k, r, z) {
+        const D = S();
+        const now = nowSec();
+        const today = tDate(now);
+        const out = [];
+        if (z === "min") {
+          const a = D.minutes.m[k];
+          for (let i = Math.max(0, a.length - 60); i < a.length; i++) {
+            const s = D.minutes.start + i * 60;
+            out.push({
+              a: s,
+              b: s + 60,
+              v: a[i],
+              cur: i === a.length - 1,
+              pv: i >= 60 ? a[i - 60] : undefined,
+            });
+          }
+          return out;
+        }
+        if (z === "hour") {
+          const hourNow = now - (now % 3600);
+          let from, to;
+          if (r === "today") {
+            from = midnight(today);
+            to = midnight(addD(today, 1));
+          } else if (r === "h24") {
+            from = hourNow - 23 * 3600;
+            to = hourNow + 3600;
+          } else {
+            from = midnight(addD(today, -(range().days - 1)));
+            to = hourNow + 3600;
+          }
+          const shift = r === "d7" ? 7 * 86400 : r === "d30" ? 0 : 86400;
+          for (let h = from; h < to; h += 3600) {
+            const fut = h > hourNow;
+            out.push({
+              a: h,
+              b: h + 3600,
+              v: fut ? undefined : hourVal(k, h),
+              cur: h === hourNow,
+              fut,
+              pv: shift ? hourVal(k, h - shift) : undefined,
+            });
+          }
+          return out;
+        }
+        // Days, weeks and months: Toronto's calendar.
+        const R = UR.find((x) => x.k === r);
+        // A range starts no earlier than the number's first recorded day.
+        const start0 = r === "all" ? sinceOf(k) : addD(today, -(R.days - 1));
+        const first = sinceOf(k) > start0 ? sinceOf(k) : start0;
+        if (z === "day") {
+          for (let d = first; d <= today; d = addD(d, 1))
+            out.push({
+              a: midnight(d),
+              b: midnight(addD(d, 1)),
+              v: dayVal(k, d),
+              cur: d === today,
+              date: d,
+              pv:
+                R.days === 7 || R.days === 30
+                  ? dayVal(k, addD(d, -R.days))
+                  : undefined,
+            });
+          return out;
+        }
+        const step = z === "week" ? (d) => addD(d, 7) : nextMonth;
+        const start = z === "week" ? weekOf(first) : monthOf(first);
+        for (let d = start; d <= today; d = step(d)) {
+          const end = step(d);
+          // People can't be added up across days: a week or month cut by the
+          // range's start uses the server's own count of just those days.
+          const cut = D.partials?.[r];
+          if (
+            k === "visitors" &&
+            d < first &&
+            r !== "all" &&
+            !(cut && cut.from === first && step(d) > first)
+          )
+            continue;
+          let v;
+          if (k === "visitors")
+            v =
+              d < first
+                ? cut.n
+                : (z === "week" ? D.weeks : D.months).visitors[d];
+          else {
+            const list = [];
+            for (
+              let x = d < first ? first : d;
+              x < end && x <= today;
+              x = addD(x, 1)
+            )
+              list.push(dayVal(k, x));
+            v = sum(list);
+          }
+          out.push({
+            a: midnight(d),
+            b: midnight(end),
+            v: v ?? null,
+            cur: end > today,
+            date: d,
+            part: d < first,
+            first: d < first ? first : d,
+            last: addD(end, -1),
+          });
+        }
+        return out;
+      }
+      const cumulative = () => U.cum && !metric().uniq;
+      /** A range's total and the same stretch of the period before (the server adds them up exactly). */
+      function totals(k, r) {
+        const p = S().sums?.[r]?.[k];
+        return p ? { cur: p[0], prev: p[1] } : { cur: null, prev: null };
+      }
+      /** When a range begins (seconds), as the server counts it. */
+      function rangeFrom(r) {
+        const now = nowSec(),
+          today = tDate(now);
+        if (r === "h1") return now - (now % 60) - 59 * 60;
+        if (r === "h24") return now - (now % 3600) - 23 * 3600;
+        if (r === "all") return midnight(S().days.start);
+        return midnight(
+          addD(today, -((UR.find((x) => x.k === r).days || 1) - 1)),
+        );
+      }
+      /** Where a metric's record begins. */
+      const sinceOf = (k) =>
+        S().since?.[k] > S().days.start ? S().since[k] : S().days.start;
+
+      // ---- drawing ----
+      const NS = "http://www.w3.org/2000/svg";
+      function niceMax(v, whole) {
+        if (!(v > 0)) return 4;
+        if (whole && v <= 4) return v <= 2 ? 2 : 4;
+        const p = Math.pow(10, Math.floor(Math.log10(v)));
+        // Counts get a top whose half is a whole number too (no "7.5 people").
+        for (const f of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10])
+          if (f * p >= v && (!whole || Number.isInteger((f * p) / 2)))
+            return f * p;
+        return 10 * p;
+      }
+      function barLabel(bar, z) {
+        if (z === "min") return lower(F.hm.format(new Date(bar.a * 1000)));
+        if (z === "hour") {
+          const t = new Date(bar.a * 1000);
+          const h = lower(F.hour.format(t));
+          if (U.r === "today" || U.r === "h24") {
+            const end = lower(F.hour.format(new Date(bar.b * 1000)));
+            return (
+              (U.r === "h24"
+                ? lower(F.wdh.format(t)).replace(/\s\d.*/, "") + " "
+                : "") +
+              h +
+              " – " +
+              end
+            );
+          }
+          return G.wmd.format(dObj(tDate(bar.a))) + ", " + h;
+        }
+        if (z === "day")
+          return (
+            G.wmd.format(dObj(bar.date)) +
+            (U.r === "y1" || U.r === "all"
+              ? ", " + dObj(bar.date).getUTCFullYear()
+              : "")
+          );
+        if (z === "week")
+          return bar.part
+            ? G.md.format(dObj(bar.first)) +
+                " – " +
+                G.mdy.format(dObj(bar.last))
+            : "Week of " + G.mdy.format(dObj(bar.date));
+        return G.monthy.format(dObj(bar.date));
+      }
+      /** Where the x labels go: [index, text]. */
+      function ticks(list, z, W) {
+        const out = [];
+        const minGap = W < 500 ? 62 : 74;
+        const bw = W / list.length;
+        let last = -1e9,
+          lastX = -1e9,
+          prevKey = null,
+          lastYear = null;
+        list.forEach((bar, i) => {
+          let key, text;
+          const t = new Date(bar.a * 1000);
+          if (z === "min") {
+            const mm = Number(F.hm.format(t).split(":")[1].slice(0, 2));
+            key = Math.floor(bar.a / 600);
+            if (mm % 10) return;
+            text = lower(F.hm.format(t));
+          } else if (z === "hour" && (U.r === "today" || U.r === "h24")) {
+            const h = Number(F.h23.format(t)) % 24;
+            if (h % 3) return;
+            key = bar.a;
+            text = lower(F.hour.format(t));
+          } else if (
+            z === "hour" ||
+            (z === "day" && (U.r === "d7" || U.r === "d30")) ||
+            (z === "week" && list.length <= 16)
+          ) {
+            const date = (bar.part && bar.first) || bar.date || tDate(bar.a);
+            key = date;
+            if (z === "hour" && Number(F.h23.format(t)) % 24 !== 0) return;
+            text =
+              U.r === "d7" && z !== "week"
+                ? G.wd.format(dObj(date)) + " " + dObj(date).getUTCDate()
+                : G.md.format(dObj(date));
+          } else {
+            const date = bar.date;
+            key = date.slice(0, 7);
+            if (z !== "month" && key === prevKey) return;
+            const d = dObj(monthOf(date));
+            if (
+              z === "month" &&
+              U.r === "all" &&
+              list.length > 18 &&
+              d.getUTCMonth() % 3
+            )
+              return;
+            // A month that starts as the last few days at the left edge gives its place to the next.
+            if (i === 0 && z !== "month" && Number(date.slice(8, 10)) >= 20)
+              return;
+            const spansYears =
+              list[0].date.slice(0, 4) !==
+              list[list.length - 1].date.slice(0, 4);
+            text =
+              spansYears && d.getUTCFullYear() !== lastYear
+                ? G.mony.format(d)
+                : G.mon.format(d);
+          }
+          if (key === prevKey) return;
+          prevKey = key;
+          const x = (i + (z === "hour" || z === "min" ? 0 : 0.5)) * bw;
+          // Keep labels apart by their real extent, whichever way each is anchored.
+          const half = text.length * 3.3;
+          const lo = x < 24 ? x : x > W - 24 ? x - 2 * half : x - half;
+          if (lo - last < 14 || x - lastX < minGap * 0.7) return;
+          last = lo + 2 * half;
+          lastX = x;
+          if (bar.date) lastYear = dObj(bar.date).getUTCFullYear();
+          out.push([i, text, x]);
+        });
+        return out;
+      }
+      /** Axis numbers, short: 1.2k, 15k, $2.5k. */
+      function axisLab(m, v, step) {
+        const n = m.money ? v / 100 : v;
+        // A narrow band of big numbers (a running total over an hour): whole numbers.
+        if (
+          step !== undefined &&
+          (m.money ? step / 100 : step) < Math.abs(n) * 0.02
+        )
+          return (m.money ? "$" : "") + num(Math.round(n));
+        const k = n / 1e3;
+        const t =
+          n >= 1e6
+            ? +(n / 1e6).toFixed(1) + "M"
+            : n >= 1e3
+              ? (k >= 100 ? Math.round(k) : +k.toFixed(2)) + "k"
+              : m.money && n % 1
+                ? n.toFixed(2)
+                : String(+n.toFixed(n % 1 ? 1 : 0));
+        return (m.money ? "$" : "") + t;
+      }
+      function barPath(x, w, y, h, r) {
+        if (h <= 0) return "";
+        r = Math.min(r, w / 2, h);
+        return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+      }
+      function geometry() {
+        const plot = $("#u-plot");
+        // The y labels get their own gutter at the left, so no bar sits under them.
+        U.gl = small() ? 34 : 40;
+        U.full = plot.clientWidth;
+        U.W = U.full - U.gl;
+        U.H = plot.clientHeight;
+        return { W: U.W, H: U.H, top: 10, bottom: 22 };
+      }
+      function drawUsage(opts = {}) {
+        if (!U.d || tab !== "usage") return;
+        // Hidden or not laid out yet: nothing sensible to draw.
+        if ($("#u-plot").clientWidth < 60) return;
+        const m = metric(),
+          r = range(),
+          z = size();
+        const list = uBars(m.k, r.k, z);
+        if (cumulative() && list.length) {
+          // End on the lifetime total, so every range and bar size agrees on it.
+          const shown = sum(list.filter((b) => !b.fut).map((b) => b.v)) || 0;
+          let run = (sum(S().days.m[m.k]) || 0) - shown;
+          for (const b of list) {
+            b.inc = b.v;
+            b.pv = undefined;
+            if (b.fut) continue;
+            run += b.v || 0;
+            if (b.v !== null) b.v = run;
+          }
+        }
+        U.list = list;
+        const g = geometry();
+        const plotH = g.H - g.top - g.bottom;
+        const ghosts =
+          list.some((b) => b.pv > 0) && !(r.k === "d30" && z === "hour");
+        const ahead = list.some((b) => b.fut);
+        const top1 = Math.max(0, ...list.map((b) => b.v || 0));
+        const marks = ghosts && z !== "min" && list.length <= 60;
+        const topG =
+          marks || ahead ? Math.max(0, ...list.map((b) => b.pv || 0)) : 0;
+        const top0 = ahead
+          ? Math.max(top1, topG)
+          : Math.max(top1, Math.min(topG, top1 * 1.15));
+        // Nothing yet: a plain scale (a dollar, or 4), never cents.
+        let max = top0 ? niceMax(top0, !m.money) : m.money ? 100 : 4;
+        // A running total is a line whose floor sits under its lowest point, so growth shows.
+        const cum = cumulative();
+        let lo = 0;
+        if (cum && top0) {
+          const vals = list
+            .filter((b) => !b.fut && b.v !== null)
+            .map((b) => b.v);
+          const minV = Math.min(...vals);
+          const span = top0 - minV || top0 * 0.1;
+          const unit = Math.pow(10, Math.floor(Math.log10(span)));
+          lo = Math.max(0, Math.floor((minV - span * 0.15) / unit) * unit);
+          max = lo + niceMax(top0 - lo, !m.money);
+        }
+        // Long axis numbers (a running total in full) get a wider gutter.
+        const labs = [max, (lo + max) / 2, lo].map((v) =>
+          v ? axisLab(m, v, (max - lo) / 2) : "0",
+        );
+        const need = Math.ceil(
+          Math.max(...labs.map((t) => t.length)) * 6.6 + 12,
+        );
+        if (need > U.gl) {
+          U.gl = need;
+          U.W = U.full - U.gl;
+          g.W = U.W;
+        }
+        const n = list.length;
+        const bw = g.W / n;
+        const gap = bw > 6 ? Math.min(bw * 0.24, 8) : bw > 2.5 ? 1 : 0;
+        // Few bars: no wider than 60 px, centred in their slot.
+        const w0 = Math.max(0.6, Math.min(bw - gap, 60));
+        const xOf = (i) => i * bw + (bw - w0) / 2;
+        const hOf = (v) =>
+          v ? Math.max(0, ((v - lo) / (max - lo)) * plotH) : 0;
+        const target = list.map((b) => hOf(b.v));
+        const gTarget = list.map((b) => (ghosts && b.pv ? hOf(b.pv) : 0));
+        // From what is on screen now, sampled at the same place across the width.
+        let from = target.slice(),
+          gFrom = gTarget.slice();
+        const resample = (old, like) =>
+          like.map(
+            (_, i) =>
+              old[
+                Math.min(
+                  old.length - 1,
+                  Math.floor(((i + 0.5) / n) * old.length),
+                )
+              ] || 0,
+          );
+        if (U.shown && !RM.matches && !opts.instant) {
+          from = resample(U.shown, target);
+          gFrom = U.shownG ? resample(U.shownG, gTarget) : gTarget.map(() => 0);
+        }
+        const svg = $("#u-svg");
+        // Redrawn when the scale, the size or the time the bars cover changes.
+        const gridKey = [
+          m.k,
+          r.k,
+          z,
+          max,
+          lo,
+          g.W,
+          g.H,
+          list[0]?.a,
+          list.length,
+        ].join("|");
+        if (gridKey !== U.gridKey) {
+          U.gridKey = gridKey;
+          const tks = ticks(list, z, g.W);
+          const y = (v) => g.top + plotH - ((v - lo) / (max - lo)) * plotH;
+          const lab = (v) => axisLab(m, v, (max - lo) / 2);
+          let s = `<defs><pattern id="u-live" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#6f9bff" fill-opacity=".55"/><rect width="2" height="5" fill="#6f9bff"/></pattern><pattern id="u-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="transparent"/><line x1="0" y1="0" x2="0" y2="6" stroke="#2a2a2e" stroke-width="2"/></pattern></defs>`;
+          const still = opts.still || U.drawnOnce;
+          U.drawnOnce = true;
+          s += `<g transform="translate(${U.gl},0)"><g class="grid${still ? " still" : ""}">`;
+          const mid = (lo + max) / 2;
+          s += `<defs><linearGradient id="u-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f9bff" stop-opacity=".28"/><stop offset="1" stop-color="#6f9bff" stop-opacity=".02"/></linearGradient></defs>`;
+          s += `<line x1="0" x2="${g.W}" y1="${y(max)}" y2="${y(max)}"/><line x1="0" x2="${g.W}" y1="${y(mid)}" y2="${y(mid)}"/>`;
+          s += `<line class="base" x1="0" x2="${g.W}" y1="${g.top + plotH + 0.5}" y2="${g.top + plotH + 0.5}"/>`;
+          s += `</g><g class="xl">`;
+          for (const [i, text, x] of tks) {
+            const anchor = x < 24 ? "start" : x > g.W - 24 ? "end" : "middle";
+            s += `<text x="${x}" y="${g.H - 4}" text-anchor="${anchor}">${esc(text)}</text>`;
+          }
+          s += `</g><g class="none"></g><g class="ghost"></g><g class="nubs"></g><g class="bars"></g><g class="area"></g><g class="caps"></g><g class="lit"></g><g class="ov"></g></g>`;
+          s += `<g class="yl${still ? " still" : ""}"><text x="${U.gl - 8}" y="${y(max) + 4}" text-anchor="end">${lab(max)}</text><text x="${U.gl - 8}" y="${y(mid) + 4}" text-anchor="end">${lab(mid)}</text><text x="${U.gl - 8}" y="${g.top + plotH + 4}" text-anchor="end">${lo ? lab(lo) : "0"}</text></g>`;
+          svg.innerHTML = s;
+        }
+        const paint = (hs, gs) => {
+          let bp = "",
+            pp = "",
+            np = "",
+            nn = "",
+            gp = "",
+            cp = "";
+          const base = g.top + plotH;
+          if (cum) {
+            // One line through the bar centres, broken where nothing was recorded.
+            let line = "",
+              fill = "",
+              run = [];
+            const flush = () => {
+              if (run.length) {
+                line += "M" + run.map(([x, y]) => `${x},${y}`).join("L");
+                fill +=
+                  `M${run[0][0]},${base}L` +
+                  run.map(([x, y]) => `${x},${y}`).join("L") +
+                  `L${run[run.length - 1][0]},${base}Z`;
+              }
+              run = [];
+            };
+            for (let i = 0; i < n; i++) {
+              const b = list[i];
+              if (b.fut || b.v === null) {
+                if (b.v === null && !b.fut)
+                  nn += `M${xOf(i)},${g.top}h${w0}V${base}h${-w0}Z`;
+                flush();
+                continue;
+              }
+              run.push([
+                +(i * bw + bw / 2).toFixed(1),
+                +(base - hs[i]).toFixed(1),
+              ]);
+            }
+            flush();
+            const pts = list.filter((b) => !b.fut && b.v !== null).length;
+            const lone =
+              pts === 1
+                ? (() => {
+                    const i = list.findIndex((b) => !b.fut && b.v !== null);
+                    return `<circle class="lone" cx="${i * bw + bw / 2}" cy="${base - hs[i]}" r="3.5"/>`;
+                  })()
+                : "";
+            svg.querySelector(".area").innerHTML =
+              `<path class="f" d="${fill}"/><path class="l" d="${line}"/>${lone}`;
+            for (const k of [".bars", ".nubs", ".ghost", ".caps"])
+              svg.querySelector(k).innerHTML = "";
+            svg.querySelector(".none").innerHTML = nn
+              ? `<path d="${nn}"/>`
+              : "";
+            return;
+          }
+          svg.querySelector(".area").innerHTML = "";
+          for (let i = 0; i < n; i++) {
+            const b = list[i];
+            const x = xOf(i),
+              w = w0;
+            // The period before: a thin mark at its height (and, on Today, the
+            // faint shape of the day still to come). Marks above the scale are left out.
+            if (
+              z !== "min" &&
+              n <= 60 &&
+              bw >= 4 &&
+              !(b.cur && !b.fut) &&
+              gs[i] >= 1.5
+            ) {
+              if (gs[i] > plotH + 0.5) {
+                const cx = x + w / 2;
+                cp += `M${cx - 4},${g.top + 5}L${cx},${g.top}L${cx + 4},${g.top + 5}Z`;
+              } else
+                cp += `M${x},${g.top + plotH - gs[i]}h${w}v${bw > 4 ? 2 : 1.5}h${-w}Z`;
+            }
+            if (b.fut) continue;
+            if (b.v === null) {
+              nn += `M${x},${g.top}h${w}V${base}h${-w}Z`;
+              continue;
+            }
+            const h = hs[i];
+            if (h < 1.5) {
+              np += `M${x},${base - 2}h${w}v2h${-w}Z`;
+              continue;
+            }
+            const p = barPath(x, w, base - h, h, bw > 10 ? 3 : 1.5);
+            if (b.cur && (z !== "min" || n < 2)) pp += p;
+            else bp += p;
+          }
+          svg.querySelector(".bars").innerHTML =
+            `<path d="${bp}"/><path class="p" d="${pp}"/>`;
+          svg.querySelector(".nubs").innerHTML = `<path d="${np}"/>`;
+          svg.querySelector(".ghost").innerHTML = gp ? `<path d="${gp}"/>` : "";
+          svg.querySelector(".caps").innerHTML = cp ? `<path d="${cp}"/>` : "";
+          svg.querySelector(".none").innerHTML = nn ? `<path d="${nn}"/>` : "";
+        };
+        if (U.anim) cancelAnimationFrame(U.anim);
+        const same =
+          from.every((v, i) => Math.abs(v - target[i]) < 0.5) &&
+          gFrom.every((v, i) => Math.abs(v - gTarget[i]) < 0.5);
+        if (same || RM.matches || opts.instant) {
+          U.shown = target;
+          U.shownG = gTarget;
+          paint(target, gTarget);
+        } else {
+          const t0 = performance.now(),
+            dur = 240;
+          const ease = (t) => 1 - Math.pow(1 - t, 3);
+          const step = (t) => {
+            const k = Math.min(1, (t - t0) / dur),
+              e = ease(k);
+            const hs = target.map((v, i) => from[i] + (v - from[i]) * e);
+            const gs = gTarget.map((v, i) => gFrom[i] + (v - gFrom[i]) * e);
+            U.shown = hs;
+            U.shownG = gs;
+            paint(hs, gs);
+            if (k < 1) U.anim = requestAnimationFrame(step);
+            else U.anim = null;
+          };
+          U.anim = requestAnimationFrame(step);
+        }
+        U.geo = {
+          bw,
+          gap,
+          plotH,
+          top: g.top,
+          max,
+          lo,
+          n,
+          ghosts,
+          w0,
+          xOf,
+          cum,
+        };
+        U.target = target;
+        const hatched = list.some((b) => b.v === null);
+        const counting =
+          list.some((b) => b.cur && !b.fut && b.v) && z !== "min" && !cum;
+        put(
+          "u-key",
+          (ghosts && z !== "min" && n <= 60 && bw >= 4
+            ? `<span><i class="g"></i>${esc(GHOST[r.k])}</span>`
+            : "") +
+            (counting ? `<span><i class="p"></i>still counting</span>` : "") +
+            (hatched
+              ? `<span><i class="h"></i>${m.k === "mcp" ? "counted by the day only" : "not recorded"}</span>`
+              : ""),
+        );
+        drawOverlay();
+        drawHead();
+        drawTiles();
+        drawUsageControls();
+        if (!U.topKind) drawTops();
+      }
+      function drawOverlay() {
+        const svg = $("#u-svg");
+        const ov = svg.querySelector(".ov"),
+          lit = svg.querySelector(".lit");
+        if (!ov || !U.geo) return;
+        const { bw, plotH, top, w0, xOf } = U.geo;
+        let s = "",
+          l = "";
+        if (U.sel) {
+          const [a, b] = [
+            Math.min(U.sel[0], U.sel[1]),
+            Math.max(U.sel[0], U.sel[1]),
+          ];
+          const x0 = a * bw,
+            x1 = (b + 1) * bw;
+          s += `<rect class="sel" x="${x0}" y="${top}" width="${Math.max(0, x1 - x0)}" height="${plotH}"/>`;
+          s += `<line class="selx" x1="${x0}" x2="${x0}" y1="${top}" y2="${top + plotH}"/><line class="selx" x1="${x1}" x2="${x1}" y1="${top}" y2="${top + plotH}"/>`;
+        }
+        const i = U.hover;
+        const bar = U.list && U.list[i];
+        if (bar && (!bar.fut || U.geo.ghosts)) {
+          const cx = i * bw + bw / 2;
+          s += `<line class="hair" x1="${Math.round(cx) + 0.5}" x2="${Math.round(cx) + 0.5}" y1="${top}" y2="${top + plotH}"/>`;
+          // The lit bar is drawn at its final height (a morph lasts only 240 ms).
+          const h = U.target?.[i] || 0;
+          if (U.geo.cum && !bar.fut && bar.v !== null)
+            l = `<circle class="dot" cx="${cx}" cy="${top + plotH - h}" r="4"/>`;
+          else if (h >= 1.5 && !bar.fut && !U.geo.cum)
+            l = `<path d="${barPath(xOf(i), w0, top + plotH - h, h, bw > 10 ? 3 : 1.5)}"/>`;
+        }
+        ov.innerHTML = s;
+        lit.innerHTML = l;
+        svg.classList.toggle("dim", !!bar && !bar.fut && !U.drag);
+        drawTip();
+      }
+      function drawTip() {
+        const tip = $("#u-tip");
+        const bar = U.list && U.list[U.hover];
+        if (U.sel && U.drag) return selTip(tip);
+        if (
+          !bar ||
+          (bar.fut && !(U.geo.ghosts && bar.pv !== undefined)) ||
+          U.drag
+        ) {
+          tip.classList.remove("on");
+          return;
+        }
+        const m = metric();
+        const z = size();
+        let note = "";
+        if (bar.fut) note = "Still to come";
+        else if (bar.v === null)
+          note =
+            m.k === "mcp"
+              ? "Counted by the day before this"
+              : "Not recorded then";
+        else if (bar.cur) note = "So far";
+        else if (bar.part) note = "Only the days in this range";
+        if (m.k === "mcp" && (z === "day" || z === "week" || z === "month"))
+          note = (note ? note + " · " : "") + "UTC days";
+        tip.innerHTML =
+          `<div class="h">${esc(barLabel(bar, z))}</div>` +
+          (bar.fut
+            ? ""
+            : `<div class="v">${bar.v === null ? "–" : fmtV(m, bar.v)} <small>${esc(cumulative() ? "in all" : m.t)}</small></div>`) +
+          (cumulative() && bar.inc
+            ? `<div class="n">+${esc(fmtV(m, bar.inc))} in this ${z === "min" ? "minute" : z}</div>`
+            : "") +
+          (note ? `<div class="n">${esc(note)}</div>` : "") +
+          (U.geo.ghosts && bar.pv !== undefined && bar.pv !== null
+            ? `<div class="g"><i></i>${esc(GHOST[U.r][0].toUpperCase() + GHOST[U.r].slice(1))}: <b>${esc(fmtV(m, bar.pv))}</b></div>`
+            : "");
+        const { bw, top, plotH, max, lo } = U.geo;
+        const tw = tip.offsetWidth,
+          th = tip.offsetHeight;
+        const cx = U.gl + U.hover * bw + bw / 2;
+        const hi = Math.max(bar.v || 0, U.geo.ghosts ? bar.pv || 0 : 0);
+        const barTop =
+          top + plotH - (Math.max(0, hi - lo) / (max - lo)) * plotH;
+        let x = cx - tw / 2,
+          y = barTop - th - 10;
+        if (y < -6) {
+          // No room above: beside the bar, on whichever side fits.
+          y = Math.max(0, Math.min(top + plotH - th, barTop));
+          x =
+            cx + bw / 2 + 10 + tw <= U.full
+              ? cx + bw / 2 + 10
+              : cx - bw / 2 - 10 - tw;
+        }
+        if (U.touch) {
+          // On a phone: in the top corner across from the finger, inside the graph.
+          x = cx < U.full / 2 ? U.full - tw : U.gl;
+          y = 0;
+        }
+        x = Math.max(U.gl - 2, Math.min(U.full - tw, x));
+        const was = tip.classList.contains("on");
+        tip.classList.toggle("glide", was && !RM.matches && !U.keyed);
+        U.keyed = false;
+        tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        tip.classList.add("on");
+      }
+      /** While dragging: the span's sum (or average) floats over it. */
+      function selTip(tip) {
+        const m = metric(),
+          z = size();
+        const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];
+        const part = U.list.slice(a, b + 1);
+        const vals = part
+          .map((x) => (cumulative() ? x.inc : x.v))
+          .filter((v) => v !== null && v !== undefined);
+        const tot = sum(vals);
+        const v = m.uniq ? (vals.length ? tot / vals.length : null) : tot;
+        tip.innerHTML =
+          `<div class="h">${part.length} ${z === "min" ? "minutes" : z + "s"}</div>` +
+          `<div class="v">${esc(fmtV(m, v === null ? null : Math.round(v)))} <small>${esc(m.uniq ? "on average" : "in all")}</small></div>`;
+        const { bw, top } = U.geo;
+        const tw = tip.offsetWidth,
+          th = tip.offsetHeight;
+        const cx = U.gl + ((a + b + 1) / 2) * bw;
+        const x = Math.max(0, Math.min(U.full - tw, cx - tw / 2));
+        tip.classList.remove("glide");
+        tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(-6, top - 4))}px)`;
+        tip.classList.add("on");
+      }
+      function setNum(v, m) {
+        const el = $("#u-num");
+        if (U.numAnim) cancelAnimationFrame(U.numAnim);
+        const from = U.numK === m.k ? U.num : null;
+        U.num = v;
+        U.numK = m.k;
+        if (
+          v === null ||
+          from === null ||
+          from === v ||
+          RM.matches ||
+          !Number.isFinite(from)
+        ) {
+          el.textContent = fmtV(m, v);
+          return;
+        }
+        const t0 = performance.now(),
+          dur = 260;
+        const step = (t) => {
+          const k = Math.min(1, (t - t0) / dur),
+            e = 1 - Math.pow(1 - k, 3);
+          const x = from + (v - from) * e;
+          el.textContent = fmtV(m, m.money ? Math.round(x) : Math.round(x));
+          if (k < 1) U.numAnim = requestAnimationFrame(step);
+          else el.textContent = fmtV(m, v);
+        };
+        U.numAnim = requestAnimationFrame(step);
+      }
+      function uChange(cur, prev, m) {
+        if (cur === null || prev === null || prev === undefined) return "";
+
+        if (!prev)
+          return cur
+            ? ` · <span class="up">new</span> vs ${esc(range().prev)}`
+            : "";
+        const p = (cur - prev) / prev;
+        const r = Math.round(p * 100);
+        // Money moves in lumps (a sponsor pays a month at once): its change stays grey.
+        const cls =
+          m.money || Math.abs(r) < 3
+            ? "flat"
+            : r > 0
+              ? "up"
+              : r < 0
+                ? "down"
+                : "flat";
+        const arrow = r > 0 ? "↑" : r < 0 ? "↓" : "";
+        return ` · <span class="${cls}">${arrow}${Math.abs(r)}%</span> vs ${esc(range().prev)} <span class="faint">(${esc(fmtV(m, prev))}${m.money ? "; sponsors pay a month at once" : ""})</span>`;
+      }
+      /** How diagram making went: share that worked (missing repos and cancels left out) and the median time. */
+      function diagramHealth(r, long) {
+        const made = totals("diagrams", r).cur,
+          broke = totals("failed", r).cur;
+        if (!made && !broke) return "";
+        const rate =
+          made + (broke || 0) ? (made / (made + (broke || 0))) * 100 : null;
+        const med = U.d.medians?.[r];
+        const parts = [];
+        if (rate !== null)
+          parts.push(
+            (rate >= 99.5 && rate < 100 ? rate.toFixed(1) : Math.round(rate)) +
+              "% worked",
+          );
+        if (med)
+          parts.push(
+            (med / 1000).toFixed(med < 10000 ? 1 : 0) +
+              "s median" +
+              (long ? " to make one" : ""),
+          );
+        return parts.join(" · ");
+      }
+      function drawHead() {
+        const m = metric(),
+          r = range(),
+          z = size();
+        const D = U.d;
+        if (!U.sel && U.topSpan) {
+          U.topSpan = null;
+          drawTops();
+        }
+        const bad = !D.ready || Object.keys(D.errors || {}).length;
+        put(
+          "u-name",
+          `${bad ? `<i class="off" title="${esc(D.ready ? "Some numbers couldn't be read just now" : "Still loading the history")}"></i>` : ""}` +
+            `<label class="u-pick"><span>${esc(m.b)}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg>` +
+            `<select id="u-pick" aria-label="What the graph shows">${UM.map((x) => `<option value="${x.k}"${x.k === m.k ? " selected" : ""}>${esc(x.b)}</option>`).join("")}</select></label>` +
+            `${D.here !== null && D.here !== undefined && m.k === "visitors" ? ` <em>${num(D.here)} on the site now</em>` : ""}`,
+        );
+        const sub = $("#u-sub");
+        if (U.sel) {
+          const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];
+          const part = U.list.slice(a, b + 1);
+          const vals = part.map((x) => (cumulative() ? x.inc : x.v));
+          const from = barLabel(part[0], z),
+            to = barLabel(part[part.length - 1], z);
+          const span =
+            part.length === 1
+              ? from
+              : `${from.split(" – ")[0]} to ${to.split(" – ").pop()}`;
+          if (m.uniq) {
+            const got = vals.filter((v) => v !== null && v !== undefined);
+            const avg = got.length ? sum(got) / got.length : null;
+            setNum(avg === null ? null : Math.round(avg), m);
+            const per = {
+              min: "a minute",
+              hour: "an hour",
+              day: "a day",
+              week: "a week",
+              month: "a month",
+            }[z];
+            const people =
+              U.topSpan && !U.drag ? U.top[topKey()]?.people : null;
+            // Once counted, the different people lead; the average per bar follows.
+            if (people) {
+              setNum(people, m);
+              sub.innerHTML = `different people, ${esc(span)} <span class="faint">(${part.length} ${z === "min" ? "minutes" : z + "s"}; ${num(Math.round(avg))} ${per} on average)</span><button type="button" id="u-clear">Clear</button>`;
+            } else
+              sub.innerHTML = `people ${per} on average, ${esc(span)} <span class="faint">(${part.length} ${z === "min" ? "minutes" : z + "s"})</span><button type="button" id="u-clear">Clear</button>`;
+          } else {
+            setNum(sum(vals), m);
+            sub.innerHTML = `${esc(m.unit)}, ${esc(span)} <span class="faint">(${part.length} bars)</span><button type="button" id="u-clear">Clear</button>`;
+          }
+          return;
+        }
+        const t = totals(m.k, r.k);
+        if (cumulative()) {
+          const last = [...U.list]
+            .reverse()
+            .find((b) => !b.fut && b.v !== null);
+          setNum(last ? last.v : null, m);
+          const span =
+            r.k === "all"
+              ? "since " + G.mdy.format(dObj(sinceOf(m.k)))
+              : SPAN[r.k];
+          sub.innerHTML = `${esc(m.unit.replace(/^new /, ""))} since ${esc(G.mdy.format(dObj(sinceOf(m.k))))}${t.cur !== null && r.k !== "all" ? ` · <span class="${t.cur > 0 ? "up" : "flat"}">+${esc(fmtV(m, t.cur))}</span> ${esc(span)}` : ""}`;
+          return;
+        }
+        setNum(t.cur, m);
+        let extra = "";
+        if (m.k === "revenue" && t.cur) {
+          const sp = totals("sponsorRevenue", r.k).cur || 0;
+          extra = ` <span class="faint">(${esc(fmtV(m, sp))} sponsors, ${esc(fmtV(m, t.cur - sp))} videos)</span>`;
+        }
+        if (m.k === "visitors" && t.cur && D.acted?.[r.k]) {
+          const [dp, vp] = D.acted[r.k];
+          const share = (x) =>
+            (x / t.cur >= 0.095
+              ? Math.round((x / t.cur) * 100)
+              : ((x / t.cur) * 100).toFixed(1)) + "%";
+          extra = ` <span class="faint">(${share(dp)} made a diagram, ${share(vp)} played a video)</span>`;
+        }
+        if (m.k === "diagrams" && t.cur) {
+          const h = diagramHealth(r.k, true);
+          if (h) extra = ` <span class="faint">(${esc(h)})</span>`;
+        }
+        if (m.k === "watched" && t.cur) {
+          const f = totals("finished", r.k).cur || 0;
+          extra = ` <span class="faint">(${Math.round((f / t.cur) * 100)}% watched to the end)</span>`;
+        }
+        if (m.k === "adclicks" && t.cur) {
+          const v = totals("adviews", r.k).cur;
+          if (v)
+            extra = ` <span class="faint">(${(Math.round((t.cur / v) * 1000) / 10).toFixed(1)}% of ${esc(fmtV(m, v))} ad views)</span>`;
+        }
+        if (t.cur === null && m.k === "mcp")
+          sub.innerHTML = `${esc(m.unit)} are counted by the day before ${esc(lower(F.hm.format(new Date((D.mcpHourSince || 0) * 1000))))}: pick Today or longer.`;
+        else {
+          const late =
+            r.k === "all" &&
+            sinceOf(m.k) > "2025-06-01" &&
+            !["revenue", "videos", "stars", "mcp"].includes(m.k);
+          const span =
+            r.k === "all"
+              ? "since " +
+                G.mdy.format(dObj(sinceOf(m.k))) +
+                (late ? ", when the site began recording them" : "")
+              : SPAN[r.k];
+          const from = rangeFrom(r.k);
+          const noted =
+            m.k === "mcp" && D.mcpSince && D.mcpSince > from && r.k === "h1";
+          const utc = noted
+            ? ` <span class="faint">(counted from ${esc(lower(F.hm.format(new Date(D.mcpSince * 1000))))}, when minute counting began)</span>`
+            : m.k === "mcp" &&
+                r.k !== "h1" &&
+                (!D.mcpHourSince || D.mcpHourSince > from)
+              ? (() => {
+                  let u0 = new Date(from * 1000).toISOString().slice(0, 10);
+                  const u1 = new Date().toISOString().slice(0, 10);
+                  if (sinceOf("mcp") > u0) u0 = sinceOf("mcp");
+                  const f = u0.slice(0, 4) !== u1.slice(0, 4) ? G.mdy : G.md;
+                  return ` <span class="faint">(counted by UTC day: ${esc(u0 === u1 ? f.format(dObj(u0)) : f.format(dObj(u0)) + " – " + f.format(dObj(u1)))})</span>`;
+                })()
+              : "";
+          let pace = "";
+          if (r.k === "today" && t.cur && t.prev && !m.money) {
+            const y = dayVal(m.k, addD(tDate(nowSec()), -1));
+            if (y && nowSec() - midnight(tDate(nowSec())) > 2 * 3600)
+              pace = ` · on pace for <b>~${esc(fmtV(m, (t.cur * y) / t.prev, true))}</b>`;
+          }
+          const from0 = rangeFrom(r.k),
+            fromDate = tDate(from0),
+            today0 = tDate(nowSec());
+          const gap = (D.gaps || [])
+            .filter(([g0, g1]) => g0 <= today0 && g1 >= fromDate)
+            .sort((x, y) => dayDiff(y[0], y[1]) - dayDiff(x[0], x[1]))[0];
+          const posthog = !["videos", "mcp", "stars", "revenue"].includes(m.k);
+          const gapNote =
+            gap && posthog && sinceOf(m.k) <= gap[0]
+              ? ` <span class="faint">(analytics were off ${esc(G.mdy.format(dObj(gap[0])))} – ${esc(G.mdy.format(dObj(gap[1])))})</span>`
+              : "";
+          sub.innerHTML = `${esc(m.unit)} ${esc(span)}${utc}${extra}${uChange(t.cur, t.prev, m)}${pace}${gapNote}`;
+        }
+      }
+      function drawUsageControls() {
+        const r = range(),
+          z = size();
+        // Built once; afterwards only which one is pressed changes, so transitions and focus survive.
+        if (!$("#u-range").children.length)
+          $("#u-range").innerHTML = UR.map(
+            (x) =>
+              `<button type="button" data-r="${x.k}" aria-label="${esc(x.b)}"><span class="lg">${esc(x.b)}</span><span class="sm" aria-hidden="true">${esc(x.sm)}</span></button>`,
+          ).join("");
+        for (const b of $("#u-range").children)
+          b.setAttribute("aria-pressed", String(b.dataset.r === r.k));
+        const focused = document.activeElement?.closest?.("#u-size")
+          ? document.activeElement.dataset.z
+          : null;
+        put(
+          "u-size",
+          r.sizes.length > 1
+            ? `<div class="seg" role="group" aria-label="Bar size">${r.sizes.map((s) => `<button type="button" data-z="${s}">${USZ[s]}</button>`).join("")}</div>`
+            : "",
+        );
+        for (const b of $("#u-size").querySelectorAll("button"))
+          b.setAttribute("aria-pressed", String(b.dataset.z === z));
+        if (focused)
+          document.querySelector(`#u-size [data-z="${focused}"]`)?.focus();
+        const cumBtn = $("#u-cum");
+        cumBtn.hidden = !!metric().uniq;
+        cumBtn.setAttribute("aria-pressed", String(!!U.cum));
+        const SRC = {
+          videos: "videos",
+          revenue: "stripe",
+          stars: "stars",
+          mcp: "mcp",
+        };
+        const at = U.d.readAt?.[SRC[metric().k] || "posthog"] || U.d.now;
+        const err = Object.keys(U.d.errors || {});
+        const touch = matchMedia("(hover: none)").matches;
+        const how = touch ? "hold & drag" : "drag across bars";
+        $("#u-hint").innerHTML =
+          (err.length
+            ? `<span class="warn">Couldn't read ${esc(err.join(", "))} just now</span> · `
+            : "") +
+          "Read " +
+          esc(lower(F.hm.format(new Date(at)))) +
+          `<span class="tz"> Toronto time</span>` +
+          `<span class="how"> · ${how} ${metric().uniq ? "for the average" : "to add them up"}</span>`;
+      }
+      function uSpark(k) {
+        let list = uBars(k, U.r, size(k));
+        // Nothing recorded at this size (MCP before its hours): the last week by day.
+        if (list.filter((b) => b.v === null).length > list.length / 2)
+          list = uBars(k, "d7", "day");
+        const W = 100,
+          H = 26;
+        const n = list.length;
+        const max = Math.max(0, ...list.map((b) => b.v || 0));
+        const bw = W / n,
+          gap = bw > 3 ? bw * 0.25 : 0;
+        let p = "",
+          zp = "";
+        list.forEach((b, i) => {
+          if (b.fut || b.v === null || b.v === undefined) return;
+          const x = i * bw + gap / 2,
+            w = Math.max(0.35, bw - gap);
+          const h = max ? (b.v / max) * (H - 1) : 0;
+          if (h < 1) zp += `M${x},${H - 1}h${w}v1h${-w}Z`;
+          else p += `M${x},${H - h}h${w}V${H}h${-w}Z`;
+        });
+        return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="z" d="${zp}"/><path d="${p}"/></svg>`;
+      }
+      function drawTiles() {
+        const r = range();
+        const html = UM.map((m) => {
+          const t = totals(m.k, r.k);
+          let d = "";
+          // No chip for money (it comes in lumps), no change, or counts too small to mean much.
+          if (
+            t.cur !== null &&
+            t.prev &&
+            !m.money &&
+            Math.max(t.cur, t.prev) >= 10
+          ) {
+            const p = Math.round(((t.cur - t.prev) / t.prev) * 100);
+            d =
+              p === 0
+                ? `<span class="d z">same</span>`
+                : `<span class="d ${Math.abs(p) < 3 ? "z" : p > 0 ? "up" : "down"}">${p > 0 ? "↑" : "↓"}${Math.abs(p)}%</span>`;
+          }
+          let sub = "";
+          if (
+            r.k === "all" &&
+            sinceOf(m.k) > "2025-06-01" &&
+            !["revenue", "stars"].includes(m.k)
+          )
+            sub =
+              "since " +
+              G.md.format(dObj(sinceOf(m.k))) +
+              (sinceOf(m.k).slice(0, 4) === tDate(nowSec()).slice(0, 4)
+                ? ""
+                : ", " + sinceOf(m.k).slice(0, 4));
+          else if (m.k === "stars" && r.k !== "all")
+            sub = num(sum(U.d.days.m.stars)) + " in all";
+          else if (m.k === "visitors" && U.d.here !== null)
+            sub = num(U.d.here) + " on the site now";
+          else if (m.k === "revenue" && t.cur) {
+            const sp = totals("sponsorRevenue", r.k).cur || 0;
+            const k = (v) =>
+              v >= 100000
+                ? "$" + +(v / 100000).toFixed(1) + "k"
+                : fmtV(m, v, true);
+            sub =
+              sp === t.cur
+                ? "all from sponsors"
+                : sp
+                  ? k(sp) + " sponsors · " + k(t.cur - sp) + " videos"
+                  : "all from videos";
+          } else if (m.k === "adclicks") {
+            const v = totals("adviews", r.k).cur;
+            sub = v
+              ? (Math.round(((t.cur || 0) / v) * 1000) / 10).toFixed(1) +
+                "% of " +
+                fmtV(m, v, true) +
+                " ad views"
+              : "";
+          } else if (
+            m.k === "mcp" &&
+            (!U.d.mcpHourSince || U.d.mcpHourSince > rangeFrom(r.k)) &&
+            r.k !== "h1"
+          )
+            sub = "counted by UTC day";
+          else if (m.k === "watched") {
+            const f = totals("finished", r.k).cur;
+            sub = t.cur
+              ? Math.round(((f || 0) / t.cur) * 100) + "% watched to the end"
+              : "";
+          }
+          if (m.k === "diagrams") sub = diagramHealth(r.k) || "";
+          if (!sub) {
+            const a = U.d.days.m[m.k];
+            let bi = -1;
+            for (let i = 0; i < a.length; i++)
+              if (a[i] !== null && (bi < 0 || a[i] > a[bi])) bi = i;
+            if (bi >= 0 && a[bi]) {
+              const d = dObj(addD(U.d.days.start, bi));
+              const v = a[bi];
+              const short = m.money
+                ? fmtV(m, v, true)
+                : v >= 1e4
+                  ? +(v / 1e3).toFixed(1) + "k"
+                  : fmtV(m, v);
+              sub =
+                "best day " +
+                short +
+                " · " +
+                G.md.format(d) +
+                (d.getUTCFullYear() === new Date().getFullYear()
+                  ? ""
+                  : " '" + String(d.getUTCFullYear()).slice(2));
+            }
+          }
+          return `<span class="l"><span>${esc(m.b)}</span>${d}</span><b>${esc(fmtV(m, t.cur))}</b><p>${esc(sub)}</p>${uSpark(m.k)}`;
+        });
+        // The tiles are built once and filled in place: the pressed one's border eases, focus stays.
+        const box = $("#u-tiles");
+        if (box.children.length !== UM.length)
+          box.innerHTML = UM.map(
+            (m) =>
+              `<button type="button" class="u-tile" data-m="${m.k}"></button>`,
+          ).join("");
+        [...box.children].forEach((el, i) => {
+          if (el._h !== html[i]) {
+            el._h = html[i];
+            el.innerHTML = html[i];
+          }
+          el.setAttribute("aria-pressed", String(UM[i].k === U.m));
+        });
+      }
+      const flag = (cc) =>
+        /^[A-Z]{2}$/.test(cc)
+          ? String.fromCodePoint(
+              ...[...cc].map((c) => 127397 + c.charCodeAt(0)),
+            )
+          : "";
+      const regionName = (() => {
+        try {
+          const dn = new Intl.DisplayNames(["en"], { type: "region" });
+          return (cc) => dn.of(cc) || cc;
+        } catch {
+          return (cc) => cc;
+        }
+      })();
+      function drawTops() {
+        const t = U.top[topKey()];
+        $(".u-tops").classList.toggle("loading", !t && !!U.shownTop);
+        if (!t && U.shownTop) return;
+        if (t) U.shownTop = true;
+        const old =
+          t?.at && (t.stale?.length || Date.now() - t.at > 3 * 60e3)
+            ? " · as of " + lower(F.hm.format(new Date(t.at)))
+            : "";
+        put(
+          "t-span",
+          (U.topSpan
+            ? "visitors in the bars you picked"
+            : "visitors " + SPAN[U.r]) +
+            (t?.sampled ? " · about" : "") +
+            old,
+        );
+        const pick = $("#t-pick");
+        pick.hidden = !U.topSpan;
+        if (U.topSpan) put("t-pick-label", esc(U.topSpan.label));
+        const list = (id, rows, fmt) => {
+          if (!t)
+            return put(
+              id,
+              `<li class="other"><span class="k">Loading…</span></li>`,
+            );
+          if (!rows)
+            return put(
+              id,
+              `<li class="other"><span class="k">Couldn't read this just now. Trying again by itself.</span></li>`,
+            );
+          if (!rows.length)
+            return put(
+              id,
+              `<li class="other"><span class="k">None yet</span></li>`,
+            );
+          const max = Math.max(...rows.map((x) => x[1]));
+          put(
+            id,
+            rows
+              .map(
+                ([k, n]) =>
+                  `<li style="--w:${Math.max(0.012, (n / max) * (small() ? 0.7 : 0.86)).toFixed(3)}">${fmt(k)}<span class="n">${num(n)}</span></li>`,
+              )
+              .join(""),
+          );
+        };
+        if (t && t.error) {
+          for (const id of ["t-countries", "t-repos", "t-sources", "t-agents"])
+            put(
+              id,
+              `<li class="other"><span class="k">${esc(t.error)}</span></li>`,
+            );
+          return;
+        }
+        list(
+          "t-countries",
+          t?.countries,
+          (cc) =>
+            `<span class="k"><span class="flag">${flag(cc)}</span>${esc(regionName(cc))}</span>`,
+        );
+        const vids = U.topKind
+          ? U.topKind === "videos"
+          : ["videos", "watched"].includes(U.m);
+        for (const b of $("#t-kind").children)
+          b.setAttribute(
+            "aria-pressed",
+            String((b.dataset.k === "videos") === vids),
+          );
+        list("t-repos", vids ? t?.videos : t?.repos, (r) =>
+          r === "Reels feed"
+            ? `<span class="k">Reels feed</span>`
+            : `<span class="k mono"><a href="https://gitdiagram.com/${esc(r)}${vids ? "/video" : ""}" target="_blank" rel="noreferrer">${esc(r)}</a></span>`,
+        );
+        put(
+          "t-reponote",
+          (vids ? "Videos played, by page" : "Diagrams made and opened") +
+            (t?.sampled ? " · about, from 1 in 10 people" : ""),
+        );
+        const APPS = {
+          "com.google.android.googlequicksearchbox": "Google app",
+          "com.google.android.gm": "Gmail app",
+          "com.linkedin.android": "LinkedIn app",
+          "com.reddit.frontpage": "Reddit app",
+          "org.telegram.messenger": "Telegram",
+          "com.twitter.android": "X app",
+          "com.slack": "Slack app",
+        };
+        list(
+          "t-sources",
+          t?.sources,
+          (s) => `<span class="k">${esc(APPS[s] || s)}</span>`,
+        );
+        list("t-agents", t?.agents, (a) =>
+          a.includes(" ")
+            ? `<span class="k group">${esc(a)}</span>`
+            : `<span class="k mono">${esc(a)}</span>`,
+        );
+        const tools = t?.tools || [];
+        const calls = tools.reduce((a, x) => a + x[1], 0);
+        const span = t?.agentDays;
+        put("t-tools", span || "");
+        put(
+          "t-toolsplit",
+          tools.length
+            ? "Tool calls, whole UTC days: " +
+                tools
+                  .map(
+                    ([k, n]) => `<b>${num(n)}</b> ${esc(k.replace(/_/g, " "))}`,
+                  )
+                  .join(" · ")
+            : "",
+        );
+        const dev = t?.devices || [];
+        const all = dev.reduce((a, x) => a + x[1], 0);
+        const phone = dev
+          .filter((x) => x[0] !== "Desktop")
+          .reduce((a, x) => a + x[1], 0);
+        put(
+          "t-dev",
+          (all
+            ? "visitors · " + Math.round((phone / all) * 100) + "% on phones"
+            : "") + (t?.sampled ? " · from 1 in 10 people" : ""),
+        );
+      }
+      /** Which lists show: the range's, or those of the bars picked on the graph. */
+      const topKey = () =>
+        U.topSpan ? U.topSpan.from + "-" + U.topSpan.to : U.r;
+      async function loadTops(force) {
+        const r = topKey();
+        const span = U.topSpan;
+        if (!force && U.topAt[r] && Date.now() - U.topAt[r] < 60e3)
+          return drawTops();
+        U.topAt[r] = Date.now();
+        drawTops();
+        try {
+          const res = await fetch(
+            BASE +
+              "/api/usage/top?r=" +
+              U.r +
+              (span ? `&from=${span.from}&to=${span.to}` : ""),
+            { cache: "no-store" },
+          );
+          const body = await res.json();
+          U.top[r] = res.ok
+            ? body
+            : { error: body.error || "Couldn't read the lists." };
+        } catch {
+          U.top[r] = { error: "Couldn't read the lists." };
+          U.topAt[r] = 0;
+        }
+        if (topKey() === r) {
+          drawTops();
+          if (U.sel) drawHead();
+        }
+      }
+      let usageLoading = null;
+      async function loadUsage() {
+        if (usageLoading) return usageLoading;
+        usageLoading = (async () => {
+          try {
+            const res = await fetch(BASE + "/api/usage", { cache: "no-cache" });
+            if (!res.ok) throw new Error();
+            const data = await res.json();
+            const first = !U.d;
+            U.d = data;
+            U.asked = Date.now();
+            drawUsage({ still: !first });
+          } catch (error) {
+            console.error(error);
+            if (!U.d)
+              $("#u-sub").textContent =
+                "Couldn't load the numbers. Trying again by itself.";
+          } finally {
+            usageLoading = null;
+          }
+        })();
+        return usageLoading;
+      }
+      function showUsage() {
+        loadUsage();
+        loadTops(false);
+        if (U.d) drawUsage({ instant: true });
+      }
+      // Live: the stream says when there is something new; ask every 30 s too.
+      setInterval(() => {
+        if (tab === "usage" && !document.hidden && Date.now() - U.asked > 25e3)
+          loadUsage();
+        if (tab === "usage" && !document.hidden) loadTops(false);
+      }, 5e3);
+
+      // ---- input ----
+      $("#u-range").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-r]");
+        if (!b || b.dataset.r === U.r) return;
+        U.r = b.dataset.r;
+        U.sel = null;
+        U.hover = -1;
+        saveUsage();
+        drawUsage();
+        loadTops(false);
+      });
+      $("#u-size").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-z]");
+        if (!b) return;
+        U.z[U.r] = b.dataset.z;
+        U.sel = null;
+        U.hover = -1;
+        saveUsage();
+        drawUsage();
+      });
+      $("#t-pick-clear").addEventListener("click", () => {
+        U.sel = null;
+        drawOverlay();
+        drawHead();
+      });
+      $("#t-kind").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-k]");
+        if (!b) return;
+        U.topKind = b.dataset.k;
+        drawTops();
+      });
+      $("#u-cum").addEventListener("click", () => {
+        U.cum = !U.cum;
+        U.sel = null;
+        saveUsage();
+        drawUsage();
+      });
+      $("#u-name").addEventListener("change", (e) => {
+        if (e.target.id !== "u-pick" || e.target.value === U.m) return;
+        U.m = e.target.value;
+        U.sel = null;
+        saveUsage();
+        drawUsage();
+      });
+      $("#u-tiles").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-m]");
+        if (!b || b.dataset.m === U.m) return;
+        U.m = b.dataset.m;
+        U.sel = null;
+        saveUsage();
+        drawUsage();
+        const top = $("#use").getBoundingClientRect().top;
+        if (top < 0)
+          $("#use").scrollIntoView({
+            behavior: RM.matches ? "auto" : "smooth",
+            block: "start",
+          });
+      });
+      $("#u-sub").addEventListener("click", (e) => {
+        if (e.target.id !== "u-clear") return;
+        U.sel = null;
+        drawOverlay();
+        drawHead();
+      });
+      const plot = $("#u-plot");
+      const barAt = (e) => {
+        const rect = plot.getBoundingClientRect();
+        const i = Math.floor(
+          ((e.clientX - rect.left - U.gl) / (rect.width - U.gl)) *
+            (U.list?.length || 0),
+        );
+        return Math.max(0, Math.min((U.list?.length || 1) - 1, i));
+      };
+      const lastReal = () => {
+        let i = (U.list?.length || 0) - 1;
+        while (i > 0 && U.list[i].fut) i--;
+        return i;
+      };
+      plot.addEventListener("pointerdown", (e) => {
+        if (!U.list || e.button > 0) return;
+        const i = Math.min(barAt(e), lastReal());
+        U.drag = {
+          start: i,
+          x: e.clientX,
+          moved: false,
+          touch: e.pointerType !== "mouse",
+          t: Date.now(),
+        };
+        U.touch = e.pointerType !== "mouse";
+        U.hover = i;
+        if (e.pointerType === "mouse") plot.setPointerCapture(e.pointerId);
+        drawOverlay();
+      });
+      plot.addEventListener("pointermove", (e) => {
+        if (!U.list) return;
+        const i =
+          U.drag || !U.geo?.ghosts ? Math.min(barAt(e), lastReal()) : barAt(e);
+        if (U.drag) {
+          // A finger: hold a moment before dragging selects; a quick swipe scrolls.
+          if (!U.drag.moved && Math.abs(e.clientX - U.drag.x) > 6) {
+            if (U.drag.touch && Date.now() - U.drag.t < 180) {
+              U.drag = null;
+              return;
+            }
+            U.drag.moved = true;
+          }
+          if (U.drag.moved) {
+            U.sel = [U.drag.start, i];
+            U.hover = -1;
+            drawOverlay();
+            drawHead();
+            return;
+          }
+        }
+        if (i !== U.hover) {
+          U.hover = i;
+          drawOverlay();
+        }
+      });
+      const endDrag = () => {
+        if (!U.drag) return;
+        const d = U.drag;
+        U.drag = null;
+        // A click picks one bar (again to let go); a tap on a phone just shows its value.
+        if (!d.moved) {
+          const same = U.sel && U.sel[0] === d.start && U.sel[1] === d.start;
+          U.sel = d.touch || same ? null : [d.start, d.start];
+        }
+        drawOverlay();
+        drawHead();
+        // The lists below follow the span: what drove that spike.
+        if (U.sel) {
+          const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];
+          const z = size();
+          // Exactly the picked time, inside the range (a first week may begin before it).
+          const from = Math.max(U.list[a].a, rangeFrom(U.r)),
+            to = Math.min(U.list[b].b, nowSec() + 60);
+          const l0 = barLabel(U.list[a], z),
+            l1 = barLabel(U.list[b], z);
+          U.topSpan = {
+            from,
+            to,
+            label:
+              a === b
+                ? l0
+                : l0.split(" – ")[0] + " to " + l1.split(" – ").pop(),
+          };
+          loadTops(false);
+        }
+      };
+      plot.addEventListener("pointerup", endDrag);
+      plot.addEventListener("pointercancel", () => {
+        U.drag = null;
+        drawOverlay();
+      });
+      plot.addEventListener("pointerleave", (e) => {
+        if (e.pointerType === "mouse" && !U.drag) {
+          U.hover = -1;
+          drawOverlay();
+        }
+      });
+      plot.addEventListener("keydown", (e) => {
+        if (!U.list) return;
+        $("#u-tip").classList.remove("glide");
+        U.keyed = true;
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          const i =
+            U.hover < 0
+              ? lastReal()
+              : U.hover + (e.key === "ArrowLeft" ? -1 : 1);
+          U.hover = Math.max(0, Math.min(lastReal(), i));
+          drawOverlay();
+        } else if (e.key === "Home" || e.key === "End") {
+          e.preventDefault();
+          U.hover = e.key === "Home" ? 0 : lastReal();
+          drawOverlay();
+        } else if (e.key === "Escape") {
+          U.sel = null;
+          U.hover = -1;
+          drawOverlay();
+          drawHead();
+        }
+      });
+      document.addEventListener("pointerdown", (e) => {
+        if (
+          e.pointerType !== "mouse" &&
+          U.hover >= 0 &&
+          !plot.contains(e.target)
+        ) {
+          U.hover = -1;
+          drawOverlay();
+        }
+      });
+      plot.addEventListener("blur", () => {
+        U.hover = -1;
+        drawOverlay();
+      });
+      new ResizeObserver(() => {
+        if (tab === "usage" && U.d && plot.clientWidth !== U.full) {
+          U.hover = -1;
+          $("#u-tip").classList.remove("on");
+          $("#u-tip").style.transform = "";
+          drawUsage({ instant: true, still: true });
+        }
+      }).observe(plot);
 
       const start =
         location.hash.slice(1) ||
