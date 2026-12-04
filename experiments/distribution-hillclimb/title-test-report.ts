@@ -1,0 +1,168 @@
+// Scores the running search-title split test (TITLE_TEST in
+// src/features/seo/repository-page.ts) from Search Console.
+//
+//   bun experiments/distribution-hillclimb/title-test-report.ts [--test id --start YYYY-MM-DD] [--lag 3]
+//
+// Needs `gsc` (ahmed-vps). For every repository page with at least 50
+// impressions both before and after the switch, it takes the change in that
+// page's click-through rate (log, clicks smoothed by 0.5), weights it by the
+// square root of its impressions (capped so one viral page can't decide it),
+// and compares arm 1 (variant) with arm 0 (control). The same estimate over
+// 400 random reshuffles of the pages gives the range chance alone produces.
+
+import { spawnSync } from "node:child_process";
+import {
+  TITLE_TEST,
+  titleTestArm,
+} from "../../src/features/seo/repository-page";
+
+const arg = (name: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const testId = arg("test") ?? TITLE_TEST?.id;
+const startedOn = arg("start") ?? TITLE_TEST?.startedOn;
+if (!testId || !startedOn)
+  throw new Error("no running title test: pass --test and --start");
+const lagDays = Number(arg("lag") ?? 3); // Google re-crawls before it shows a new title
+
+const day = (iso: string, offset: number) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+};
+const today = new Date().toISOString().slice(0, 10);
+const postStart = day(startedOn, lagDays);
+const postEnd = day(today, -2); // Search Console lags about two days
+const postDays = (Date.parse(postEnd) - Date.parse(postStart)) / 86_400_000 + 1;
+if (postDays < 3)
+  throw new Error(`too early: post period ${postStart}..${postEnd}`);
+const preEnd = day(startedOn, -1);
+const preStart = day(preEnd, -Math.max(postDays, 7) + 1);
+
+type Row = { keys: string[]; clicks: number; impressions: number };
+const NOT_REPOS = new Set([
+  "guides",
+  "compare",
+  "architecture",
+  "browse",
+  "api",
+  "blog",
+]);
+
+function pages(start: string, end: string) {
+  const body = JSON.stringify({
+    startDate: start,
+    endDate: end,
+    dimensions: ["page"],
+    rowLimit: 25000,
+  });
+  const run = spawnSync("gsc", ["query", body], {
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
+  if (run.status !== 0)
+    throw new Error(`gsc failed (${run.status ?? run.error}): ${run.stderr}`);
+  const rows = (JSON.parse(run.stdout).rows ?? []) as Row[];
+  const out = new Map<
+    string,
+    { clicks: number; impressions: number; owner: string; repo: string }
+  >();
+  for (const row of rows) {
+    const match = /^https:\/\/gitdiagram\.com\/([^/]+)\/([^/?#.]+)$/.exec(
+      row.keys[0]!,
+    );
+    if (!match || NOT_REPOS.has(match[1]!)) continue;
+    const owner = decodeURIComponent(match[1]!);
+    const repo = decodeURIComponent(match[2]!);
+    out.set(`${owner}/${repo}`.toLowerCase(), { ...row, owner, repo });
+  }
+  return out;
+}
+
+const pre = pages(preStart, preEnd);
+const post = pages(postStart, postEnd);
+
+const MIN_IMPRESSIONS = 50;
+const WEIGHT_CAP = Math.sqrt(2000);
+const matched = [...post.keys()]
+  .filter((key) => pre.has(key))
+  .map((key) => {
+    const a = pre.get(key)!;
+    const b = post.get(key)!;
+    return { key, owner: b.owner, repo: b.repo, a, b };
+  })
+  .filter(
+    ({ a, b }) =>
+      a.impressions >= MIN_IMPRESSIONS && b.impressions >= MIN_IMPRESSIONS,
+  );
+
+function estimate(arm: (owner: string, repo: string) => 0 | 1) {
+  const sum = [
+    { d: 0, w: 0, n: 0 },
+    { d: 0, w: 0, n: 0 },
+  ];
+  for (const { owner, repo, a, b } of matched) {
+    const change =
+      Math.log((b.clicks + 0.5) / b.impressions) -
+      Math.log((a.clicks + 0.5) / a.impressions);
+    const weight = Math.min(
+      Math.sqrt(Math.min(a.impressions, b.impressions)),
+      WEIGHT_CAP,
+    );
+    const s = sum[arm(owner, repo)]!;
+    s.d += change * weight;
+    s.w += weight;
+    s.n += 1;
+  }
+  return {
+    lift: Math.exp(sum[1]!.d / sum[1]!.w - sum[0]!.d / sum[0]!.w),
+    pages: [sum[0]!.n, sum[1]!.n],
+  };
+}
+
+const real = estimate((owner, repo) => titleTestArm(owner, repo, testId));
+const chance = Array.from(
+  { length: 400 },
+  (_, i) =>
+    estimate((owner, repo) => titleTestArm(owner, repo, `aa-${i}`)).lift,
+).sort((x, y) => x - y);
+
+const totals = (data: typeof pre) => {
+  const t = [
+    { clicks: 0, impressions: 0 },
+    { clicks: 0, impressions: 0 },
+  ];
+  for (const { owner, repo, clicks, impressions } of data.values()) {
+    const s = t[titleTestArm(owner, repo, testId)]!;
+    s.clicks += clicks;
+    s.impressions += impressions;
+  }
+  return t.map(
+    (s) =>
+      `${s.clicks} clicks / ${s.impressions} impressions (${((100 * s.clicks) / s.impressions).toFixed(2)}%)`,
+  );
+};
+
+const pct = (x: number) => `${x >= 1 ? "+" : ""}${((x - 1) * 100).toFixed(1)}%`;
+console.log(`test ${testId}, started ${startedOn}`);
+console.log(
+  `before ${preStart}..${preEnd}: control ${totals(pre)[0]}, variant ${totals(pre)[1]}`,
+);
+console.log(
+  `after  ${postStart}..${postEnd}: control ${totals(post)[0]}, variant ${totals(post)[1]}`,
+);
+console.log(
+  `pages compared: control ${real.pages[0]}, variant ${real.pages[1]}`,
+);
+console.log(`variant vs control, click-through change: ${pct(real.lift)}`);
+console.log(
+  `chance alone (95% of reshuffles): ${pct(chance[10]!)} to ${pct(chance[389]!)}`,
+);
+const verdict =
+  real.lift > chance[389]!
+    ? "variant wins"
+    : real.lift < chance[10]!
+      ? "control wins"
+      : "no clear difference yet";
+console.log(`verdict: ${verdict}`);

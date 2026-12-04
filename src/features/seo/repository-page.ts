@@ -17,11 +17,59 @@ export const repositoryMarkdownPath = (owner: string, repo: string) =>
   `${repoPath(owner, repo)}.md`;
 
 /**
+ * A search-title split test. Each repository page lands in arm 0 (today's
+ * title) or arm 1 (the variant) by a hash of its lowercase path, salted with
+ * the test id so every round reshuffles. Search Console then compares the two
+ * halves (experiments/distribution-hillclimb). `null` turns the test off.
+ */
+export const TITLE_TEST: { id: string; startedOn: string } | null = {
+  id: "t1-what-is",
+  startedOn: "2026-12-04",
+};
+
+/** FNV-1a of `${test id}:${owner}/${repo}` (lowercase), mod 2. */
+export function titleTestArm(owner: string, repo: string, testId: string) {
+  let hash = 0x811c9dc5;
+  for (const char of `${testId}:${owner}/${repo}`.toLowerCase()) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return (hash % 2) as 0 | 1;
+}
+
+/**
+ * Most searches that reach a repository page are the bare project name
+ * ("obamify", "wix3"), from people who want to know what it is. The variant
+ * answers that first: "What is obamify? How spu7nix/obamify works (diagram)".
+ */
+export function whatIsTitle(owner: string, repo: string): string {
+  const name = `${owner}/${repo}`;
+  const candidates = [
+    `What is ${repo}? How ${name} works (diagram)`,
+    `What is ${repo}? How it works, in one diagram`,
+    `What is ${repo}? How it works (diagram)`,
+    `${repo}: how it works (diagram)`,
+  ];
+  return (
+    candidates.find((title) => title.length <= MAX_TITLE_LENGTH) ??
+    `${name}: how it works`
+  );
+}
+
+/**
  * "deno architecture diagram: how denoland/deno is structured": the plain
  * repository name first, because that is how people ask ("deno architecture",
- * "how is deno structured"), shortened to fit about 60 characters.
+ * "how is deno structured"), shortened to fit about 60 characters. Half the
+ * pages get the running title test's variant instead.
  */
 export function repositoryPageTitle(owner: string, repo: string): string {
+  if (TITLE_TEST && titleTestArm(owner, repo, TITLE_TEST.id) === 1) {
+    return whatIsTitle(owner, repo);
+  }
+  return architectureTitle(owner, repo);
+}
+
+export function architectureTitle(owner: string, repo: string): string {
   const name = `${owner}/${repo}`;
   const candidates = [
     `${repo} architecture diagram: how ${name} is structured`,
