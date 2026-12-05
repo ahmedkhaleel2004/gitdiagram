@@ -49,6 +49,7 @@ import {
   answerFromEntry,
   plainPageKey,
 } from "../src/lib/colo-cache";
+import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
 import { entersProxy, proxyDecision } from "../src/lib/proxy-rules";
 import {
   SPONSOR_ANSWER_HEADERS,
@@ -103,8 +104,10 @@ function visitorResponse(response: Response, url: URL): Response {
     siteHeaders as Record<string, string>,
   ))
     if (!headers.has(name)) headers.set(name, value);
+  // Kept out of search: any hostname but the site's, and repository pages
+  // their owners opted out of (src/lib/noindex-repos.ts).
   if (
-    url.hostname !== SITE_HOSTNAME &&
+    (url.hostname !== SITE_HOSTNAME || isNoindexRepositoryPath(url.pathname)) &&
     !/\bnoindex\b/i.test(headers.get("x-robots-tag") ?? "")
   )
     headers.append("x-robots-tag", "noindex");

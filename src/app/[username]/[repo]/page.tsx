@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import { isPlaceholderRepo } from "~/lib/placeholder-repo";
+import { isNoindexRepository } from "~/lib/noindex-repos";
 import { JsonLd } from "~/components/json-ld";
 import { RepositoryReadout } from "~/components/generation/repository-readout";
 import { diagramReadout } from "~/features/diagram/readout";
@@ -59,7 +60,10 @@ export async function generateMetadata({
     },
     // Nothing to read until a diagram is stored (a failed read says nothing,
     // so it never takes a page out of the index).
-    ...(!state && !failed ? { robots: { index: false, follow: true } } : {}),
+    // An opted-out repository (src/lib/noindex-repos.ts) stays out as well.
+    ...((!state && !failed) || isNoindexRepository(username, repo)
+      ? { robots: { index: false, follow: true } }
+      : {}),
     openGraph: {
       title,
       description,

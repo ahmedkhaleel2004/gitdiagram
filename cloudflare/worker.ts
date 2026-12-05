@@ -49,6 +49,7 @@ import {
   markTiming,
   takeWantedEntry,
 } from "../src/lib/colo-cache";
+import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
 import { entersProxy, proxyDecision } from "../src/lib/proxy-rules";
 
 import {
@@ -322,8 +323,9 @@ function visitorResponse(
     if (replaceSiteHeaders || !headers.has(name)) headers.set(name, value);
   // Only the real site belongs in search results, not its copy on
   // workers.dev (Vercel does the same on its own hostnames).
+  // Nor a repository page its owner opted out of (src/lib/noindex-repos.ts).
   if (
-    url.hostname !== SITE_HOSTNAME &&
+    (url.hostname !== SITE_HOSTNAME || isNoindexRepositoryPath(url.pathname)) &&
     !/\bnoindex\b/i.test(headers.get("x-robots-tag") ?? "")
   )
     headers.append("x-robots-tag", "noindex");

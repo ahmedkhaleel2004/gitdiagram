@@ -177,6 +177,14 @@ describe("repository page", () => {
     expect(failed.robots).toBeUndefined();
   });
 
+  it("keeps a page its owner opted out of out of the index", async () => {
+    getStoredDiagramState.mockResolvedValue(storedState);
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ username: "romhackman", repo: "minimsys" }),
+    });
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+  });
+
   it("redirects mixed-case pages before reading a diagram", async () => {
     await expect(
       Repo({ params: Promise.resolve({ username: "Acme", repo: "Demo" }) }),

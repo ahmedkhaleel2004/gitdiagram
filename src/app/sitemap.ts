@@ -24,6 +24,7 @@ import {
 } from "~/features/situations/content";
 import { HUBS_PATH, hubPath } from "~/features/architecture-hubs/hubs";
 import { readArchitectureHubs } from "~/server/storage/architecture-hubs-read";
+import { isNoindexRepository } from "~/lib/noindex-repos";
 import { SITE_URL } from "~/lib/site";
 import {
   getSitemapCount,
@@ -41,12 +42,15 @@ const getVideoRoutes = unstable_cache(
   async (): Promise<MetadataRoute.Sitemap> => {
     if (!isVideoExplainerEnabled()) return [];
     const videos = await listVideoCards();
-    return videos.slice(0, MAX_VIDEO_ROUTES).map((video) => ({
-      url: `${SITE_URL}/${video.owner.toLowerCase()}/${video.repo.toLowerCase()}/video`,
-      lastModified: video.createdAt,
-      changeFrequency: "monthly" as const,
-      priority: 0.6,
-    }));
+    return videos
+      .filter((video) => !isNoindexRepository(video.owner, video.repo))
+      .slice(0, MAX_VIDEO_ROUTES)
+      .map((video) => ({
+        url: `${SITE_URL}/${video.owner.toLowerCase()}/${video.repo.toLowerCase()}/video`,
+        lastModified: video.createdAt,
+        changeFrequency: "monthly" as const,
+        priority: 0.6,
+      }));
   },
   ["sitemap-video-routes"],
   { revalidate: 3600 },
@@ -204,13 +208,16 @@ export default async function sitemap(props: {
   // The order of every listed page across all shards: the fixed routes, the
   // most-starred repositories, the video watch pages, then every other
   // repository in the index's order. Each shard is one slice of it.
+  // Owners' opt-outs (src/lib/noindex-repos.ts) are noindex, so never listed.
+  const listed = (entry: BrowseIndexEntry) =>
+    !isNoindexRepository(entry.username, entry.repo);
   const popular = mostStarredEntries(browseEntries, POPULAR_SITEMAP_COUNT);
   const popularKeys = new Set(
     popular.map((entry) => `${entry.username}/${entry.repo}`),
   );
   const head: MetadataRoute.Sitemap = [
     ...getStaticRoutes(latestBrowseUpdate),
-    ...popular.map((entry) => repoRoute(entry, 0.7)),
+    ...popular.filter(listed).map((entry) => repoRoute(entry, 0.7)),
     ...(await getVideoRoutes().catch(() => [])),
     ...(await getHubRoutes()),
   ];
@@ -222,6 +229,7 @@ export default async function sitemap(props: {
     let position = head.length;
     for (const entry of browseEntries) {
       if (popularKeys.has(`${entry.username}/${entry.repo}`)) continue;
+      if (!listed(entry)) continue;
       if (position >= end) break;
       if (position >= start) routes.push(repoRoute(entry, 0.5));
       position += 1;

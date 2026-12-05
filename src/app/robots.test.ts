@@ -243,4 +243,29 @@ describe("sitemap order", () => {
     ]);
     expect(urls).toHaveLength(new Set(urls).size);
   });
+
+  it("leaves out repositories whose owners opted out of search", async () => {
+    store.videos = [{ owner: "RomHackMan", repo: "minimsys" }];
+    const optedOut = {
+      username: "romhackman",
+      repo: "minimsys",
+      lastSuccessfulAt: "2026-11-01T00:00:00.000Z",
+      stargazerCount: 90_000,
+    };
+    store.browse = [
+      optedOut,
+      ...Array.from({ length: 41 }, (_, index) => ({
+        ...entry(index),
+        stargazerCount: 5,
+      })),
+    ];
+    const pages = [
+      ...(await sitemap({ id: Promise.resolve("0") })),
+      ...(await sitemap({ id: Promise.resolve("1") })),
+      ...(await sitemap({ id: Promise.resolve("2") })),
+    ];
+    const urls = pages.map((route) => route.url);
+    expect(urls.filter((url) => url.includes("minimsys"))).toEqual([]);
+    expect(urls.filter((url) => url.includes("/acme/repo-"))).toHaveLength(41);
+  });
 });

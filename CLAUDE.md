@@ -104,6 +104,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - `/mcp` is public, read-only and never starts a generation. **the tool descriptions are what make agents pick gitdiagram: edit them with care.** keep `server.json`'s version equal to `MCP_SERVER_VERSION`.
 - the markdown twin is chosen by `.md` or `Accept: text/markdown`, never by user agent.
 - a repo page whose read succeeded with no diagram is `noindex`. a failed read never is.
+- an owner who wants their repo page out of google: one line in `src/lib/noindex-repos.ts` (noindex, header and sitemap). robots.txt stays open.
 
 ## known weak spot
 the audience and country rules trust headers the worker writes. on any host that doesn't rewrite them a caller can forge them: pause videos from the dashboard before sending real traffic to such a host.
