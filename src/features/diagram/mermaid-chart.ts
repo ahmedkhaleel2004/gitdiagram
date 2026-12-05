@@ -1,8 +1,10 @@
 import { withGitDiagramCredit } from "./export";
 
-// Mermaid Chart's playground opens a diagram from its URL hash. The hash is the
-// live editor's "pako" state: the editor state as JSON, zlib-deflated, then
-// base64url without padding (mermaid-js/mermaid-live-editor, src/lib/util/serde.ts).
+// Mermaid Chart's playground opens a diagram from its URL hash. The link is
+// built as Mermaid's own "playground" link: `/play?${params}#${serialized}`
+// (mermaid-js/mermaid-live-editor@93ac6a0, src/lib/util/state.svelte.ts), where
+// `serialized` is the live editor's "pako" state: the editor state as JSON,
+// zlib-deflated, then base64url without padding (src/lib/util/serde.ts).
 // The UTM tags are how Mermaid Chart counts the signups this button sends them.
 const PLAYGROUND = "https://mermaid.ai/play";
 const UTM = {
