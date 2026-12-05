@@ -5,12 +5,12 @@ import { EditInMermaid } from "./edit-in-mermaid";
 afterEach(cleanup);
 
 describe("EditInMermaid", () => {
-  it("links the diagram to Mermaid's editor in a new tab", async () => {
+  it("links the diagram to Mermaid Chart's save page in a new tab", async () => {
     render(<EditInMermaid repository="owner/repo" diagram="flowchart TD" />);
     const link = screen.getByText("Edit in Mermaid").closest("a")!;
     await waitFor(() =>
       expect(link.getAttribute("href")).toMatch(
-        /^https:\/\/mermaid\.ai\/play\?utm_source=gitdiagram&.*#pako:/,
+        /^https:\/\/mermaid\.ai\/app\/plugin\/save\?state=pako:[A-Za-z0-9_-]+&utm_source=gitdiagram&/,
       ),
     );
     expect(link).toHaveAttribute("target", "_blank");

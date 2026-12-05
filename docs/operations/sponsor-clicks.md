@@ -5,11 +5,14 @@
 Not a sponsor slot: a paid test toward Mermaid Chart buying GitDiagram (Andrew
 Firestone, thread "selling gitdiagram"). An "Edit in Mermaid" button on every
 diagram page and new-diagram result screen (`edit-in-mermaid.tsx`,
-`src/features/diagram/mermaid-chart.ts`) opens the diagram in
-`https://mermaid.ai/play` with `utm_source=gitdiagram`,
-`utm_medium=edit_in_mermaid`, `utm_campaign=gitdiagram_edit_button`, built as
-Andy asked on December 3: `/play?${params}#${serialized}`, the live editor's
-own playground link (`pako:` state in the hash). Live
+`src/features/diagram/mermaid-chart.ts`) sends the diagram to Mermaid Chart's
+save link, `https://mermaid.ai/app/plugin/save?state=pako:...&${params}` (the
+live editor's own "save" link; Andy picked it over the playground link), with
+`utm_source=gitdiagram`, `utm_medium=edit_in_mermaid`,
+`utm_campaign=gitdiagram_edit_button`. Visitors sign in or sign up and the
+diagram lands in their account. The state rides in the query, and mermaid.ai
+refuses a request line over about 8 KB; real diagrams make links of about 2 KB.
+Live
 December 3, 2026 to February 1, 2027 (60 days), US$1,000, invoice
 GD-2026-MERMAID-1 by ACH. Andy agreed to give an offer (or a no) within two
 weeks after it ends. Keep the button live and the tags unchanged for the whole

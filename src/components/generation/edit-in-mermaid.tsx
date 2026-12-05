@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { SquarePen } from "lucide-react";
-import { mermaidPlaygroundUrl } from "~/features/diagram/mermaid-chart";
+import { mermaidSaveUrl } from "~/features/diagram/mermaid-chart";
 import { captureAnalyticsEvent } from "~/lib/analytics-client";
 import styles from "./workspace.module.css";
 
-/** Opens the diagram in Mermaid's editor (the Mermaid Chart button test). */
+/** Saves the diagram into Mermaid Chart (the Mermaid Chart button test). */
 export function EditInMermaid({
   repository,
   diagram,
@@ -23,7 +23,7 @@ export function EditInMermaid({
   );
   useEffect(() => {
     let current = true;
-    mermaidPlaygroundUrl(diagram, repository).then(
+    mermaidSaveUrl(diagram, repository).then(
       (href) => {
         if (current) setLink({ diagram, href });
       },
