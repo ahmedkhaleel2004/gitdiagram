@@ -7,7 +7,9 @@ Firestone, thread "selling gitdiagram"). An "Edit in Mermaid" button on every
 diagram page and new-diagram result screen (`edit-in-mermaid.tsx`,
 `src/features/diagram/mermaid-chart.ts`) opens the diagram in
 `https://mermaid.ai/play` with `utm_source=gitdiagram`,
-`utm_medium=edit_in_mermaid`, `utm_campaign=gitdiagram_edit_button`. Live
+`utm_medium=edit_in_mermaid`, `utm_campaign=gitdiagram_edit_button`, built as
+Andy asked on December 3: `/play?${params}#${serialized}`, the live editor's
+own playground link (`pako:` state in the hash). Live
 December 3, 2026 to February 1, 2027 (60 days), US$1,000, invoice
 GD-2026-MERMAID-1 by ACH. Andy agreed to give an offer (or a no) within two
 weeks after it ends. Keep the button live and the tags unchanged for the whole
@@ -22,10 +24,13 @@ transfer). `temporal-2026-12` is the other shared website spot beside Sentry,
 `2026-12-19T05:00:00Z` to `2027-01-18T05:00:00Z` ($999), rotating 50/50 with
 it. `temporal-2027-01` is the exclusive campaign right after (website and
 GitHub README, no Markdown line), to `2027-02-17T05:00:00Z` ($3,499). Clicks go
-to `https://temporal.io/` with the site's default UTM tags
-(`utm_campaign=temporal_30_days` and `temporal_exclusive_30_days`) until
-Temporal sends its own link and button text. The line, button and horizontal
-wordmark are the ones previewed to them on October 19. Paid in full: BILL
+to `https://temporal.io/` with the UTM tags Teresa sent on December 4, 2026,
+the same on every placement: `utm_source=gitdiagram`,
+`utm_medium=sponsorship`, `utm_content=ai-homepage`, and
+`utm_campaign=gitdiagram-shared-12-2026` for the shared spot or
+`gitdiagram-exclusive-1-2027` for the exclusive one. The line, button and
+horizontal wordmark are the ones previewed to them on October 19; each phase
+has its own creative, so the exclusive line can change on its own. Paid in full: BILL
 sent the US$4,498 by ACH on November 5, 2026 and it landed on November 9, 2026;
 the Stripe invoice is marked paid out of band.
 

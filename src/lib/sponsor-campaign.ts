@@ -94,8 +94,10 @@ export const temporalSharedCampaign = {
   id: "temporal-2026-12",
   sponsor: "Temporal",
   package: "shared",
-  destination: "https://temporal.io/",
-  utmCampaign: "temporal_30_days",
+  // Temporal's own UTM tags (Teresa, 2026-12-04), kept as sent.
+  destination:
+    "https://temporal.io/?utm_source=gitdiagram&utm_medium=sponsorship&utm_campaign=gitdiagram-shared-12-2026&utm_content=ai-homepage",
+  utmCampaign: "gitdiagram-shared-12-2026",
   startsAt: sentryCampaign.startsAt,
   endsAt: sentryCampaign.endsAt,
 } as const satisfies SponsorCampaign;
@@ -104,8 +106,10 @@ export const temporalExclusiveCampaign = {
   id: "temporal-2027-01",
   sponsor: "Temporal",
   package: "exclusive",
-  destination: "https://temporal.io/",
-  utmCampaign: "temporal_exclusive_30_days",
+  // Temporal's own UTM tags (Teresa, 2026-12-04), kept as sent.
+  destination:
+    "https://temporal.io/?utm_source=gitdiagram&utm_medium=sponsorship&utm_campaign=gitdiagram-exclusive-1-2027&utm_content=ai-homepage",
+  utmCampaign: "gitdiagram-exclusive-1-2027",
   startsAt: sentryCampaign.endsAt,
   endsAt: "2027-02-17T05:00:00.000Z",
 } as const satisfies SponsorCampaign;

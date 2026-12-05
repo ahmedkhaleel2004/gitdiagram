@@ -21,7 +21,10 @@ import {
   sentCampaign,
   sponsorClickHref,
   sponsorPlacements,
+  temporalExclusiveCampaign,
+  temporalSharedCampaign,
 } from "~/lib/sponsor-campaign";
+import { sponsorDestination } from "~/server/sponsor-clicks";
 
 const operatorToken = "operator-token-for-sponsor-tests-000000";
 async function adminCookie() {
@@ -368,4 +371,22 @@ describe("sponsor click redirects", () => {
     expect(upstashEval).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+});
+
+describe("Temporal's destination", () => {
+  it.each(sponsorPlacements)(
+    "sends %s clicks with exactly the UTM tags Temporal asked for",
+    (placement) => {
+      expect(
+        sponsorDestination(placement, temporalSharedCampaign).toString(),
+      ).toBe(
+        "https://temporal.io/?utm_source=gitdiagram&utm_medium=sponsorship&utm_campaign=gitdiagram-shared-12-2026&utm_content=ai-homepage",
+      );
+      expect(
+        sponsorDestination(placement, temporalExclusiveCampaign).toString(),
+      ).toBe(
+        "https://temporal.io/?utm_source=gitdiagram&utm_medium=sponsorship&utm_campaign=gitdiagram-exclusive-1-2027&utm_content=ai-homepage",
+      );
+    },
+  );
 });
