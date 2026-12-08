@@ -26,17 +26,24 @@
     0 1px 0 var(--e6-lip);
 }
 
-.thumb img {
+.thumbPicture {
+  position: relative;
+  display: block;
+  aspect-ratio: var(--wide-ratio);
+}
+
+.thumbPicture img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
   border-radius: 9px;
   box-shadow: 0 0 0 1px var(--e6-edge);
 }
 
 /* Until the picture arrives the pocket stays empty: no outline floating
    over nothing. */
-.thumb img,
+.thumbPicture img,
 .thumbHighlight {
   opacity: 0;
   transition: opacity 200ms ease;
@@ -49,12 +56,37 @@
 
 .thumbHighlight {
   position: absolute;
-  inset: 5px;
-  width: calc(100% - 10px);
-  height: calc(100% - 10px);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   stroke: var(--e6-inlay);
   stroke-width: 1.5px;
+}
+
+/* One theme's pictures at a time; the other never loads (lazy). */
+:global(html:not(.dark)) .themeDark,
+:global(.dark) .themeLight {
+  display: none !important;
+}
+
+/* The whole page on wider screens, the phone crop on phones. */
+.narrow {
+  display: none !important;
+}
+
+@media (max-width: 760px) {
+  .wide {
+    display: none !important;
+  }
+
+  .narrow {
+    display: revert !important;
+  }
+
+  .thumbPicture {
+    aspect-ratio: var(--narrow-ratio);
+  }
 }
 
 .triggerLabel {
@@ -190,11 +222,14 @@
   height: auto;
   border-radius: 14px;
 }
+.imageStage > div {
+  position: relative;
+}
 .highlight {
   position: absolute;
-  inset: 6px;
-  width: calc(100% - 12px);
-  height: calc(100% - 12px);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   stroke: #c084fc;
   stroke-width: 2.5px;

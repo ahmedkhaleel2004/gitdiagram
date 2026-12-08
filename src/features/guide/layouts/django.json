@@ -1,0 +1,636 @@
+{
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 1760.4,
+    "h": 1450.9
+  },
+  "groups": [
+    {
+      "id": "group_runtime",
+      "label": "Runtime Support",
+      "x": 476.7,
+      "y": 1143.7,
+      "w": 781.7,
+      "h": 303.2
+    },
+    {
+      "id": "group_services",
+      "label": "Built-in Services",
+      "x": 12,
+      "y": 12,
+      "w": 1158.5,
+      "h": 115
+    },
+    {
+      "id": "group_orm",
+      "label": "Data Access",
+      "x": 399.4,
+      "y": 257.7,
+      "w": 616.5,
+      "h": 775
+    },
+    {
+      "id": "group_domain",
+      "label": "Application Building Blocks",
+      "x": 1298.4,
+      "y": 1143.7,
+      "w": 458,
+      "h": 132.6
+    },
+    {
+      "id": "group_web",
+      "label": "Web Requests",
+      "x": 1055.9,
+      "y": 504,
+      "w": 688,
+      "h": 436.6
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_handler",
+      "title": "Request Handlers",
+      "detail": null,
+      "file": "handlers/",
+      "href": "https://github.com/django/django/tree/main/django/core/handlers",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1305.8,
+      "y": 548,
+      "w": 188.1,
+      "h": 47
+    },
+    {
+      "id": "node_middleware",
+      "title": "Middleware",
+      "detail": null,
+      "file": "middleware/",
+      "href": "https://github.com/django/django/tree/main/django/middleware",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1079.9,
+      "y": 700,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_routing",
+      "title": "URL Resolver",
+      "detail": null,
+      "file": "resolvers.py",
+      "href": "https://github.com/django/django/blob/main/django/urls/resolvers.py",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1309.9,
+      "y": 700,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_views",
+      "title": "Views",
+      "detail": null,
+      "file": "views/",
+      "href": "https://github.com/django/django/tree/main/django/views",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1361.4,
+      "y": 869.6,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_http",
+      "title": "HTTP Requests",
+      "detail": null,
+      "file": "http/",
+      "href": "https://github.com/django/django/tree/main/django/http",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1539.9,
+      "y": 700,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_forms",
+      "title": "Forms",
+      "detail": null,
+      "file": "fields.py",
+      "href": "https://github.com/django/django/blob/main/django/forms/fields.py",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 1322.4,
+      "y": 1187.7,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_templates",
+      "title": "Templates",
+      "detail": null,
+      "file": "engine.py",
+      "href": "https://github.com/django/django/blob/main/django/template/engine.py",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 1552.4,
+      "y": 1187.7,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_models",
+      "title": "Models",
+      "detail": null,
+      "file": "base.py",
+      "href": "https://github.com/django/django/blob/main/django/db/models/base.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 624,
+      "y": 301.7,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_managers",
+      "title": "Model Managers",
+      "detail": null,
+      "file": "manager.py",
+      "href": "https://github.com/django/django/blob/main/django/db/models/manager.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 624,
+      "y": 435.3,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_queryset",
+      "title": "QuerySets",
+      "detail": null,
+      "file": "query.py",
+      "href": "https://github.com/django/django/blob/main/django/db/models/query.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 675,
+      "y": 604.9,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_querybuild",
+      "title": "Query Construction",
+      "detail": null,
+      "file": "query.py",
+      "href": "https://github.com/django/django/blob/main/django/db/models/sql/query.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 540.8,
+      "y": 774.5,
+      "w": 197.8,
+      "h": 64.6
+    },
+    {
+      "id": "node_expressions",
+      "title": "Query Expressions",
+      "detail": null,
+      "file": "expressions.py",
+      "href": "https://github.com/django/django/blob/main/django/db/models/expressions.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 423.4,
+      "y": 944.1,
+      "w": 195.2,
+      "h": 64.6
+    },
+    {
+      "id": "node_lookups",
+      "title": "Query Lookups",
+      "detail": null,
+      "file": "lookups.py",
+      "href": "https://github.com/django/django/blob/main/django/db/models/lookups.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 668.5,
+      "y": 944.1,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_database",
+      "title": "Database Backends",
+      "detail": null,
+      "file": "backends/",
+      "href": "https://github.com/django/django/tree/main/django/db/backends",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 788.7,
+      "y": 774.5,
+      "w": 203.2,
+      "h": 47
+    },
+    {
+      "id": "node_admin",
+      "title": "Admin Interface",
+      "detail": null,
+      "file": "admin/",
+      "href": "https://github.com/django/django/tree/main/django/contrib/admin",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 726,
+      "y": 56,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_auth",
+      "title": "Authentication",
+      "detail": null,
+      "file": "auth/",
+      "href": "https://github.com/django/django/tree/main/django/contrib/auth",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 266,
+      "y": 56,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_cache",
+      "title": "Caching",
+      "detail": null,
+      "file": "cache/",
+      "href": "https://github.com/django/django/tree/main/django/core/cache",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 36,
+      "y": 56,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_files",
+      "title": "File Handling",
+      "detail": null,
+      "file": "files/",
+      "href": "https://github.com/django/django/tree/main/django/core/files",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 496,
+      "y": 56,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_tasks",
+      "title": "Background Tasks",
+      "detail": null,
+      "file": "tasks/",
+      "href": "https://github.com/django/django/tree/main/django/tasks",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 956,
+      "y": 56,
+      "w": 190.5,
+      "h": 47
+    },
+    {
+      "id": "node_settings",
+      "title": "Configuration",
+      "detail": null,
+      "file": "__init__.py",
+      "href": "https://github.com/django/django/blob/main/django/conf/__init__.py",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 773.4,
+      "y": 1187.7,
+      "w": 180,
+      "h": 65.6
+    },
+    {
+      "id": "node_apps",
+      "title": "App Registry",
+      "detail": null,
+      "file": "registry.py",
+      "href": "https://github.com/django/django/blob/main/django/apps/registry.py",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 1054.4,
+      "y": 1358.3,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_checks",
+      "title": "System Checks",
+      "detail": null,
+      "file": "__init__.py",
+      "href": "https://github.com/django/django/blob/main/django/core/checks/__init__.py",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 1054.4,
+      "y": 1187.7,
+      "w": 180,
+      "h": 65.6
+    },
+    {
+      "id": "node_utilities",
+      "title": "Core Utilities",
+      "detail": null,
+      "file": "utils/",
+      "href": "https://github.com/django/django/tree/main/django/utils",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 824.4,
+      "y": 1358.3,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_exceptions",
+      "title": "Framework Exceptions",
+      "detail": null,
+      "file": "exceptions.py",
+      "href": "https://github.com/django/django/blob/main/django/core/exceptions.py",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 500.7,
+      "y": 1188.2,
+      "w": 222.7,
+      "h": 64.6
+    },
+    {
+      "id": "node_client",
+      "title": "HTTP Client",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneBlue",
+      "shape": "circle",
+      "x": 1347.9,
+      "y": 32.7,
+      "w": 104,
+      "h": 104
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_client_node_handler_0",
+      "from": "node_client",
+      "to": "node_handler",
+      "d": "M1399.9,136.7L1399.9,544",
+      "dashed": true
+    },
+    {
+      "id": "L_node_handler_node_middleware_0",
+      "from": "node_handler",
+      "to": "node_middleware",
+      "d": "M1358.3,595L1358.3,625L1169.9,625L1169.9,696",
+      "dashed": true
+    },
+    {
+      "id": "L_node_handler_node_routing_0",
+      "from": "node_handler",
+      "to": "node_routing",
+      "d": "M1399.9,595L1399.9,696",
+      "dashed": true
+    },
+    {
+      "id": "L_node_routing_node_views_0",
+      "from": "node_routing",
+      "to": "node_views",
+      "d": "M1426.3,764.6L1426.3,794.6L1451.4,794.6L1451.4,865.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_handler_node_http_0",
+      "from": "node_handler",
+      "to": "node_http",
+      "d": "M1441.5,595L1441.5,625L1629.9,625L1629.9,696",
+      "dashed": true
+    },
+    {
+      "id": "L_node_views_node_forms_0",
+      "from": "node_views",
+      "to": "node_forms",
+      "d": "M1425,916.6L1425,1052.7L1412.4,1052.7L1412.4,1183.7",
+      "dashed": true
+    },
+    {
+      "id": "L_node_views_node_templates_0",
+      "from": "node_views",
+      "to": "node_templates",
+      "d": "M1477.8,916.6L1477.8,1052.7L1642.4,1052.7L1642.4,1183.7",
+      "dashed": true
+    },
+    {
+      "id": "L_node_models_node_managers_0",
+      "from": "node_models",
+      "to": "node_managers",
+      "d": "M714,366.3L714,431.3",
+      "dashed": true
+    },
+    {
+      "id": "L_node_managers_node_queryset_0",
+      "from": "node_managers",
+      "to": "node_queryset",
+      "d": "M714,499.9L714,574.9L738.6,574.9L738.6,600.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_queryset_node_querybuild_0",
+      "from": "node_queryset",
+      "to": "node_querybuild",
+      "d": "M738.6,669.5L738.6,699.5L639.7,699.5L639.7,770.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_querybuild_node_expressions_0",
+      "from": "node_querybuild",
+      "to": "node_expressions",
+      "d": "M610.4,839.1L610.4,869.1L520.9,869.1L520.9,940.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_querybuild_node_lookups_0",
+      "from": "node_querybuild",
+      "to": "node_lookups",
+      "d": "M669.1,839.1L669.1,869.1L758.5,869.1L758.5,940.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_queryset_node_database_0",
+      "from": "node_queryset",
+      "to": "node_database",
+      "d": "M791.4,669.5L791.4,699.5L890.3,699.5L890.3,770.5",
+      "dashed": true
+    },
+    {
+      "id": "L_node_admin_node_queryset_0",
+      "from": "node_admin",
+      "to": "node_queryset",
+      "d": "M816,103L816,574.9L791.4,574.9L791.4,600.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_settings_node_utilities_0",
+      "from": "node_settings",
+      "to": "node_utilities",
+      "d": "M863.4,1253.3L863.4,1328.3L888,1328.3L888,1354.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_routing_node_utilities_0",
+      "from": "node_routing",
+      "to": "node_utilities",
+      "d": "M1373.5,764.6L1373.5,794.6L1348.4,794.6L1348.4,1052.7L965.4,1052.7L965.4,1328.3L940.8,1328.3L940.8,1354.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_checks_node_apps_0",
+      "from": "node_checks",
+      "to": "node_apps",
+      "d": "M1144.4,1253.3L1144.4,1354.3",
+      "dashed": true
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_client_node_handler_0",
+      "text": "sends request",
+      "x": 1346.9,
+      "y": 186.7,
+      "w": 105.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_handler_node_middleware_0",
+      "text": "runs middleware",
+      "x": 1108.9,
+      "y": 655,
+      "w": 121.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_handler_node_routing_0",
+      "text": "resolves URL",
+      "x": 1349.4,
+      "y": 655,
+      "w": 100.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_routing_node_views_0",
+      "text": "dispatches view",
+      "x": 1392.4,
+      "y": 824.6,
+      "w": 117.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_handler_node_http_0",
+      "text": "uses request",
+      "x": 1581.4,
+      "y": 655,
+      "w": 96.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_views_node_forms_0",
+      "text": "processes input",
+      "x": 1353.9,
+      "y": 1072.7,
+      "w": 116.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_views_node_templates_0",
+      "text": "renders response",
+      "x": 1577.9,
+      "y": 1072.7,
+      "w": 128.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_models_node_managers_0",
+      "text": "exposes managers",
+      "x": 644,
+      "y": 390.3,
+      "w": 139.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_managers_node_queryset_0",
+      "text": "creates QuerySet",
+      "x": 649,
+      "y": 523.9,
+      "w": 129.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_queryset_node_querybuild_0",
+      "text": "builds queries",
+      "x": 588.2,
+      "y": 729.5,
+      "w": 102.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_querybuild_node_expressions_0",
+      "text": "resolves expressions",
+      "x": 443.9,
+      "y": 899.1,
+      "w": 153.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_querybuild_node_lookups_0",
+      "text": "constructs lookups",
+      "x": 690,
+      "y": 899.1,
+      "w": 136.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_queryset_node_database_0",
+      "text": "executes queries",
+      "x": 827.8,
+      "y": 729.5,
+      "w": 125,
+      "h": 21
+    },
+    {
+      "id": "L_node_admin_node_queryset_0",
+      "text": "uses ORM",
+      "x": 776,
+      "y": 186.7,
+      "w": 79.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_settings_node_utilities_0",
+      "text": "uses lazy helpers",
+      "x": 799.4,
+      "y": 1277.3,
+      "w": 127.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_routing_node_utilities_0",
+      "text": "uses URL helpers",
+      "x": 899.9,
+      "y": 1072.7,
+      "w": 130.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_checks_node_apps_0",
+      "text": "checks app config",
+      "x": 1077.9,
+      "y": 1277.3,
+      "w": 132.1,
+      "h": 21
+    }
+  ]
+}

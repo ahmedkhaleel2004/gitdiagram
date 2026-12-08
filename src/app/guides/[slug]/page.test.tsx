@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { guidePlainText } from "~/features/guide/content";
 import { SITUATION_PAGES } from "~/features/situations/content";
 import SituationPageView, {
@@ -8,6 +8,15 @@ import SituationPageView, {
 } from "./page";
 
 afterEach(cleanup);
+
+// jsdom has no font loading: the stored diagram waits for its fonts, so give
+// it some (the drawing itself is covered in carved-diagram.test.tsx).
+beforeAll(() => {
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: { load: () => Promise.resolve([]), ready: Promise.resolve() },
+  });
+});
 
 function jsonLd(container: HTMLElement) {
   const script = container.querySelector('script[type="application/ld+json"]');
@@ -51,18 +60,15 @@ describe("/guides/[slug]", () => {
         page.steps.length,
       );
 
-      const example = screen.getByRole("region", {
-        name: page.example.heading,
-      });
-      const picture = within(example).getByRole("img");
-      expect(picture).toHaveAttribute(
-        "src",
-        `/${page.example.repo}/diagram.png`,
-      );
-      expect(picture.closest("a")).toHaveAttribute(
-        "href",
-        `/${page.example.repo}`,
-      );
+      // The stored diagram, drawn in the page, with a real key to the live one.
+      const shownIn = page.example.diagramAtStep
+        ? steps
+        : screen.getByRole("region", { name: page.example.heading });
+      expect(
+        within(shownIn).getByRole("link", {
+          name: "Open the interactive diagram",
+        }),
+      ).toHaveAttribute("href", `/${page.example.repo}`);
 
       const graph = jsonLd(container)["@graph"];
       const types = graph.map((node) => node["@type"]);

@@ -1,0 +1,474 @@
+{
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 1127.3,
+    "h": 1612.5
+  },
+  "groups": [
+    {
+      "id": "group_rendering",
+      "label": "View rendering",
+      "x": 619.8,
+      "y": 1211.5,
+      "w": 228,
+      "h": 132.6
+    },
+    {
+      "id": "group_http",
+      "label": "HTTP helpers",
+      "x": 12,
+      "y": 1158.3,
+      "w": 467,
+      "h": 302.2
+    },
+    {
+      "id": "group_application",
+      "label": "Application runtime",
+      "x": 433,
+      "y": 660.7,
+      "w": 525.7,
+      "h": 356.6
+    },
+    {
+      "id": "group_entry",
+      "label": "Public entry",
+      "x": 272.5,
+      "y": 213.5,
+      "w": 228,
+      "h": 266.2
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_entrypoint",
+      "title": "Package entry",
+      "detail": null,
+      "file": "index.js",
+      "href": "https://github.com/expressjs/express/blob/master/index.js",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 296.5,
+      "y": 257.5,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_factory",
+      "title": "App factory",
+      "detail": null,
+      "file": "express.js",
+      "href": "https://github.com/expressjs/express/blob/master/lib/express.js",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 296.5,
+      "y": 391.1,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_app",
+      "title": "Application",
+      "detail": null,
+      "file": "application.js",
+      "href": "https://github.com/expressjs/express/blob/master/lib/application.js",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 687,
+      "y": 704.7,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_router",
+      "title": "Router",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 754.7,
+      "y": 946.3,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_middleware",
+      "title": "Middleware APIs",
+      "detail": null,
+      "file": "express.js",
+      "href": "https://github.com/expressjs/express/blob/master/lib/express.js",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 457,
+      "y": 704.7,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_request",
+      "title": "Request helpers",
+      "detail": null,
+      "file": "request.js",
+      "href": "https://github.com/expressjs/express/blob/master/lib/request.js",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 36,
+      "y": 1202.3,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_response",
+      "title": "Response helpers",
+      "detail": null,
+      "file": "response.js",
+      "href": "https://github.com/expressjs/express/blob/master/lib/response.js",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 266,
+      "y": 1202.3,
+      "w": 189,
+      "h": 64.6
+    },
+    {
+      "id": "node_utils",
+      "title": "HTTP utilities",
+      "detail": null,
+      "file": "utils.js",
+      "href": "https://github.com/expressjs/express/blob/master/lib/utils.js",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 153.2,
+      "y": 1371.9,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_view",
+      "title": "View lookup",
+      "detail": null,
+      "file": "view.js",
+      "href": "https://github.com/expressjs/express/blob/master/lib/view.js",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 643.8,
+      "y": 1255.5,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_client",
+      "title": "HTTP client",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneBlue",
+      "shape": "circle",
+      "x": 897.3,
+      "y": 12,
+      "w": 100.5,
+      "h": 100.5
+    },
+    {
+      "id": "node_template",
+      "title": "Template engine",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 643.8,
+      "y": 1561.5,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_nodehttp",
+      "title": "Node HTTP server",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 775.5,
+      "y": 363,
+      "w": 193.8,
+      "h": 47
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_client_node_nodehttp_0",
+      "from": "node_client",
+      "to": "node_nodehttp",
+      "d": "M934.1,110.7L934.1,132.5L872.3,132.5L872.3,359",
+      "dashed": true
+    },
+    {
+      "id": "L_node_nodehttp_node_app_0",
+      "from": "node_nodehttp",
+      "to": "node_app",
+      "d": "M843.4,410L843.4,509.7L806.5,509.7L806.5,590.7L761.2,590.7L761.2,700.7",
+      "dashed": true
+    },
+    {
+      "id": "L_node_entrypoint_node_factory_0",
+      "from": "node_entrypoint",
+      "to": "node_factory",
+      "d": "M386.5,322.1L386.5,387.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_factory_node_app_0",
+      "from": "node_factory",
+      "to": "node_app",
+      "d": "M439.3,455.7L439.3,509.7L684.3,509.7L684.3,590.7L729.5,590.7L729.5,700.7",
+      "dashed": false
+    },
+    {
+      "id": "L_node_factory_node_request_0",
+      "from": "node_factory",
+      "to": "node_request",
+      "d": "M333.7,455.7L333.7,509.7L142,509.7L142,1128.3L126,1128.3L126,1198.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_factory_node_response_0",
+      "from": "node_factory",
+      "to": "node_response",
+      "d": "M360.1,455.7L360.1,529.7L307.6,529.7L307.6,1128.3L332.6,1128.3L332.6,1198.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_router_0",
+      "from": "node_app",
+      "to": "node_router",
+      "d": "M803.4,769.3L803.4,835.3L771.3,835.3L771.3,916.3L818.3,916.3L818.3,942.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_router_2",
+      "from": "node_app",
+      "to": "node_router",
+      "d": "M829.8,769.3L829.8,799.3L918.1,799.3L918.1,916.3L871.1,916.3L871.1,942.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_client_node_app_0",
+      "from": "node_client",
+      "to": "node_app",
+      "d": "M961,110.7L961,132.5L1066.7,132.5L1066.7,630.7L824.6,630.7L824.6,700.7",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_response_0",
+      "from": "node_app",
+      "to": "node_response",
+      "d": "M724.2,769.3L724.2,799.3L641.4,799.3L641.4,1047.3L545.2,1047.3L545.2,1128.3L388.4,1128.3L388.4,1198.3",
+      "dashed": true
+    },
+    {
+      "id": "L_node_factory_node_middleware_0",
+      "from": "node_factory",
+      "to": "node_middleware",
+      "d": "M386.5,455.7L386.5,509.7L389.6,509.7L389.6,590.7L520.6,590.7L520.6,700.7",
+      "dashed": false
+    },
+    {
+      "id": "L_node_factory_node_middleware_2",
+      "from": "node_factory",
+      "to": "node_middleware",
+      "d": "M412.9,455.7L412.9,529.7L539.5,529.7L539.5,590.7L573.4,590.7L573.4,700.7",
+      "dashed": false
+    },
+    {
+      "id": "L_node_request_node_utils_0",
+      "from": "node_request",
+      "to": "node_utils",
+      "d": "M126,1266.9L126,1341.9L216.8,1341.9L216.8,1367.9",
+      "dashed": true
+    },
+    {
+      "id": "L_node_response_node_utils_0",
+      "from": "node_response",
+      "to": "node_utils",
+      "d": "M360.5,1266.9L360.5,1341.9L269.6,1341.9L269.6,1367.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_view_0",
+      "from": "node_app",
+      "to": "node_view",
+      "d": "M750.6,769.3L750.6,811.3L665.1,811.3L665.1,1067.3L707.4,1067.3L707.4,1251.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_view_2",
+      "from": "node_app",
+      "to": "node_view",
+      "d": "M777,769.3L777,823.3L688.8,823.3L688.8,1047.3L821.8,1047.3L821.8,1128.3L760.2,1128.3L760.2,1251.5",
+      "dashed": true
+    },
+    {
+      "id": "L_node_view_node_template_0",
+      "from": "node_view",
+      "to": "node_template",
+      "d": "M733.8,1320.1L733.8,1557.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_nodehttp_0",
+      "from": "node_app",
+      "to": "node_nodehttp",
+      "d": "M792.9,704.7L792.9,610.7L938.2,610.7L938.2,509.7L901.3,509.7L901.3,414",
+      "dashed": false
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_client_node_nodehttp_0",
+      "text": "sends request",
+      "x": 819.3,
+      "y": 152.5,
+      "w": 105.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_nodehttp_node_app_0",
+      "text": "invokes handler",
+      "x": 748,
+      "y": 549.7,
+      "w": 116.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_entrypoint_node_factory_0",
+      "text": "exports",
+      "x": 358,
+      "y": 346.1,
+      "w": 56.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_factory_node_app_0",
+      "text": "creates app",
+      "x": 640.3,
+      "y": 549.7,
+      "w": 87.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_factory_node_request_0",
+      "text": "sets prototype",
+      "x": 89.5,
+      "y": 828.5,
+      "w": 104.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_factory_node_response_0",
+      "text": "sets prototype",
+      "x": 255.1,
+      "y": 828.5,
+      "w": 104.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_router_0",
+      "text": "dispatches request",
+      "x": 701.8,
+      "y": 865.3,
+      "w": 138.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_router_2",
+      "text": "registers routes",
+      "x": 860.6,
+      "y": 865.3,
+      "w": 114.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_client_node_app_0",
+      "text": "defines handler",
+      "x": 1009.2,
+      "y": 341.1,
+      "w": 114.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_response_0",
+      "text": "writes response",
+      "x": 486.2,
+      "y": 1087.3,
+      "w": 117.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_factory_node_middleware_0",
+      "text": "exposes parsers",
+      "x": 328.6,
+      "y": 549.7,
+      "w": 121.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_factory_node_middleware_2",
+      "text": "exposes static files",
+      "x": 470,
+      "y": 549.7,
+      "w": 138.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_request_node_utils_0",
+      "text": "uses parsing helpers",
+      "x": 50,
+      "y": 1290.9,
+      "w": 151.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_response_node_utils_0",
+      "text": "uses HTTP helpers",
+      "x": 290,
+      "y": 1290.9,
+      "w": 140.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_view_0",
+      "text": "creates view",
+      "x": 660.4,
+      "y": 1087.3,
+      "w": 93.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_view_2",
+      "text": "renders view",
+      "x": 773.8,
+      "y": 1087.3,
+      "w": 95.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_view_node_template_0",
+      "text": "delegates rendering",
+      "x": 660.8,
+      "y": 1500.5,
+      "w": 145.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_nodehttp_0",
+      "text": "creates server",
+      "x": 884.7,
+      "y": 549.7,
+      "w": 106,
+      "h": 21
+    }
+  ]
+}

@@ -1,0 +1,556 @@
+{
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 2432.7,
+    "h": 791.1
+  },
+  "groups": [
+    {
+      "id": "group_platform",
+      "label": "Platform services",
+      "x": 29.2,
+      "y": 470,
+      "w": 198.2,
+      "h": 317.1
+    },
+    {
+      "id": "group_interfaces",
+      "label": "User and agent access",
+      "x": 1966.3,
+      "y": 470,
+      "w": 462.3,
+      "h": 115
+    },
+    {
+      "id": "group_products",
+      "label": "Product capabilities",
+      "x": 502.3,
+      "y": 470,
+      "w": 1424,
+      "h": 284.6
+    },
+    {
+      "id": "group_query",
+      "label": "Data and queries",
+      "x": 12,
+      "y": 19.4,
+      "w": 487.4,
+      "h": 249.6
+    },
+    {
+      "id": "group_capture",
+      "label": "Collection",
+      "x": 636.6,
+      "y": 12,
+      "w": 470.5,
+      "h": 267
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_analytics_ingest",
+      "title": "Analytics ingestion",
+      "detail": null,
+      "file": "joined-ingestion-pipeline.ts",
+      "href": "https://github.com/posthog/posthog/blob/master/nodejs/src/ingestion/pipelines/analytics/joined-ingestion-pipeline.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 890.6,
+      "y": 56,
+      "w": 192.5,
+      "h": 47
+    },
+    {
+      "id": "node_replay_ingest",
+      "title": "Replay ingestion",
+      "detail": null,
+      "file": "session-replay-pipeline.ts",
+      "href": "https://github.com/posthog/posthog/blob/master/nodejs/src/ingestion/pipelines/sessionreplay/session-replay-pipeline.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 660.6,
+      "y": 56,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_ingest_common",
+      "title": "Ingestion framework",
+      "detail": null,
+      "file": "common-ingestion-pipeline.ts",
+      "href": "https://github.com/posthog/posthog/blob/master/nodejs/src/ingestion/common/common-ingestion-pipeline.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 766.2,
+      "y": 208,
+      "w": 205.1,
+      "h": 47
+    },
+    {
+      "id": "node_hogql",
+      "title": "HogQL query engine",
+      "detail": null,
+      "file": "hogql/",
+      "href": "https://github.com/posthog/posthog/tree/master/posthog/hogql",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 268.3,
+      "y": 63.4,
+      "w": 207.2,
+      "h": 47
+    },
+    {
+      "id": "node_query_runner",
+      "title": "Query execution",
+      "detail": null,
+      "file": "query_runner.py",
+      "href": "https://github.com/posthog/posthog/blob/master/posthog/hogql_queries/query_runner.py",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 36,
+      "y": 179.4,
+      "w": 184.5,
+      "h": 65.6
+    },
+    {
+      "id": "node_logs_query",
+      "title": "Logs queries",
+      "detail": null,
+      "file": "services_query_runner.py",
+      "href": "https://github.com/posthog/posthog/blob/master/products/logs/backend/services_query_runner.py",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 38.3,
+      "y": 63.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_warehouse_engines",
+      "title": "Warehouse engines",
+      "detail": null,
+      "file": "direct_query_engines.py",
+      "href": "https://github.com/posthog/posthog/blob/master/products/data_warehouse/backend/direct_query_engines.py",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 270.5,
+      "y": 198,
+      "w": 201.7,
+      "h": 47
+    },
+    {
+      "id": "node_analytics",
+      "title": "Product analytics",
+      "detail": null,
+      "file": "products/",
+      "href": "https://github.com/posthog/posthog/tree/master/products",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 526.3,
+      "y": 514,
+      "w": 181.8,
+      "h": 47
+    },
+    {
+      "id": "node_session_replay",
+      "title": "Session replay",
+      "detail": null,
+      "file": "playback-controller.ts",
+      "href": "https://github.com/posthog/posthog/blob/master/common/replay-headless/src/playback-controller.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 758.2,
+      "y": 514,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_observability",
+      "title": "Logs and tracing",
+      "detail": null,
+      "file": "logs_query_runner.py",
+      "href": "https://github.com/posthog/posthog/blob/master/products/logs/backend/logs_query_runner.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 988.2,
+      "y": 514,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_warehouse",
+      "title": "Data warehouse",
+      "detail": null,
+      "file": "backend/",
+      "href": "https://github.com/posthog/posthog/tree/master/products/data_warehouse/backend",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1406.2,
+      "y": 683.6,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_flags_experiments",
+      "title": "Flags and experiments",
+      "detail": null,
+      "file": "products/",
+      "href": "https://github.com/posthog/posthog/tree/master/products",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1193.2,
+      "y": 514,
+      "w": 221.9,
+      "h": 47
+    },
+    {
+      "id": "node_surveys_support",
+      "title": "Surveys and support",
+      "detail": null,
+      "file": "products/",
+      "href": "https://github.com/posthog/posthog/tree/master/products",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1465,
+      "y": 514,
+      "w": 207.3,
+      "h": 47
+    },
+    {
+      "id": "node_ai_agent",
+      "title": "PostHog AI",
+      "detail": null,
+      "file": "runner.py",
+      "href": "https://github.com/posthog/posthog/blob/master/ee/hogai/chat_agent/runner.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1722.3,
+      "y": 514,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_web_app",
+      "title": "Web and desktop",
+      "detail": null,
+      "file": "frontend/",
+      "href": "https://github.com/posthog/posthog/tree/master/frontend",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1990.3,
+      "y": 514,
+      "w": 184.3,
+      "h": 47
+    },
+    {
+      "id": "node_mcp",
+      "title": "MCP access",
+      "detail": null,
+      "file": "hogai/",
+      "href": "https://github.com/posthog/posthog/tree/master/ee/hogai",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 2224.7,
+      "y": 514,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_query_cache",
+      "title": "Query cache",
+      "detail": null,
+      "file": "storage.py",
+      "href": "https://github.com/posthog/posthog/blob/master/posthog/query_cache/storage.py",
+      "tone": "toneIndigo",
+      "shape": "database",
+      "x": 60.8,
+      "y": 514,
+      "w": 135,
+      "h": 88.5
+    },
+    {
+      "id": "node_object_storage",
+      "title": "Object storage",
+      "detail": null,
+      "file": "object_storage.py",
+      "href": "https://github.com/posthog/posthog/blob/master/posthog/storage/object_storage.py",
+      "tone": "toneIndigo",
+      "shape": "database",
+      "x": 53.2,
+      "y": 671.5,
+      "w": 150.2,
+      "h": 91.5
+    },
+    {
+      "id": "node_user",
+      "title": "Product teams",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "circle",
+      "x": 1246.2,
+      "y": 149.5,
+      "w": 119.5,
+      "h": 119.5
+    },
+    {
+      "id": "node_external_services",
+      "title": "External services",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 280.5,
+      "y": 470,
+      "w": 181.8,
+      "h": 47
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_user_node_analytics_0",
+      "from": "node_user",
+      "to": "node_analytics",
+      "d": "M1266.1,253.8L1266.1,299L722.1,299L722.1,440L617.2,440L617.2,510",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_session_replay_0",
+      "from": "node_user",
+      "to": "node_session_replay",
+      "d": "M1276.1,261L1276.1,319L895.4,319L895.4,440L848.2,440L848.2,510",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_observability_0",
+      "from": "node_user",
+      "to": "node_observability",
+      "d": "M1286,265.6L1286,339L1073.9,339L1073.9,440L1078.2,440L1078.2,510",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_warehouse_0",
+      "from": "node_user",
+      "to": "node_warehouse",
+      "d": "M1296,268.2L1296,359L1184.4,359L1184.4,440L1180.2,440L1180.2,653.6L1469.8,653.6L1469.8,679.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_flags_experiments_0",
+      "from": "node_user",
+      "to": "node_flags_experiments",
+      "d": "M1306,269L1306,379L1425,379L1425,440L1304.1,440L1304.1,510",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_surveys_support_0",
+      "from": "node_user",
+      "to": "node_surveys_support",
+      "d": "M1315.9,268.2L1315.9,359L1616.6,359L1616.6,440L1568.7,440L1568.7,510",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_ai_agent_0",
+      "from": "node_user",
+      "to": "node_ai_agent",
+      "d": "M1325.9,265.6L1325.9,339L1812.3,339L1812.3,510",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_web_app_0",
+      "from": "node_user",
+      "to": "node_web_app",
+      "d": "M1335.8,261L1335.8,319L2148.9,319L2148.9,440L2082.5,440L2082.5,510",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_mcp_0",
+      "from": "node_user",
+      "to": "node_mcp",
+      "d": "M1345.8,253.8L1345.8,299L2314.7,299L2314.7,510",
+      "dashed": false
+    },
+    {
+      "id": "L_node_analytics_ingest_node_ingest_common_0",
+      "from": "node_analytics_ingest",
+      "to": "node_ingest_common",
+      "d": "M986.9,103L986.9,178L899.3,178L899.3,204",
+      "dashed": false
+    },
+    {
+      "id": "L_node_replay_ingest_node_ingest_common_0",
+      "from": "node_replay_ingest",
+      "to": "node_ingest_common",
+      "d": "M750.6,103L750.6,178L838.2,178L838.2,204",
+      "dashed": false
+    },
+    {
+      "id": "L_node_logs_query_node_query_runner_0",
+      "from": "node_logs_query",
+      "to": "node_query_runner",
+      "d": "M128.3,110.4L128.3,175.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_query_runner_node_query_cache_0",
+      "from": "node_query_runner",
+      "to": "node_query_cache",
+      "d": "M128.3,245L128.3,510",
+      "dashed": true
+    },
+    {
+      "id": "L_node_query_cache_node_object_storage_0",
+      "from": "node_query_cache",
+      "to": "node_object_storage",
+      "d": "M128.3,602.5L128.3,667.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_warehouse_engines_node_external_services_0",
+      "from": "node_warehouse_engines",
+      "to": "node_external_services",
+      "d": "M371.4,245L371.4,466",
+      "dashed": true
+    },
+    {
+      "id": "L_node_ai_agent_node_warehouse_0",
+      "from": "node_ai_agent",
+      "to": "node_warehouse",
+      "d": "M1812.3,578.6L1812.3,653.6L1522.6,653.6L1522.6,679.6",
+      "dashed": true
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_user_node_analytics_0",
+      "text": "analyzes",
+      "x": 688.1,
+      "y": 399,
+      "w": 67.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_session_replay_0",
+      "text": "reviews sessions",
+      "x": 832.9,
+      "y": 399,
+      "w": 124.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_observability_0",
+      "text": "investigates",
+      "x": 1029.4,
+      "y": 399,
+      "w": 88.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_warehouse_0",
+      "text": "queries data",
+      "x": 1137.9,
+      "y": 399,
+      "w": 92.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_flags_experiments_0",
+      "text": "ships changes",
+      "x": 1371.5,
+      "y": 399,
+      "w": 106.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_surveys_support_0",
+      "text": "talks to users",
+      "x": 1567.1,
+      "y": 399,
+      "w": 98.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_ai_agent_0",
+      "text": "asks questions",
+      "x": 1757.3,
+      "y": 399,
+      "w": 109.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_web_app_0",
+      "text": "uses",
+      "x": 2129.9,
+      "y": 399,
+      "w": 37.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_mcp_0",
+      "text": "connects agents",
+      "x": 2254.2,
+      "y": 399,
+      "w": 120.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_analytics_ingest_node_ingest_common_0",
+      "text": "uses framework",
+      "x": 927.9,
+      "y": 127,
+      "w": 117.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_replay_ingest_node_ingest_common_0",
+      "text": "uses framework",
+      "x": 691.6,
+      "y": 127,
+      "w": 117.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_logs_query_node_query_runner_0",
+      "text": "uses queries",
+      "x": 80.8,
+      "y": 134.4,
+      "w": 94.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_query_runner_node_query_cache_0",
+      "text": "uses cache",
+      "x": 85.3,
+      "y": 399,
+      "w": 85,
+      "h": 21
+    },
+    {
+      "id": "L_node_query_cache_node_object_storage_0",
+      "text": "stores large results",
+      "x": 58.3,
+      "y": 626.5,
+      "w": 139.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_warehouse_engines_node_external_services_0",
+      "text": "queries sources",
+      "x": 312.9,
+      "y": 399,
+      "w": 117,
+      "h": 21
+    },
+    {
+      "id": "L_node_ai_agent_node_warehouse_0",
+      "text": "queries context",
+      "x": 1755.3,
+      "y": 602.6,
+      "w": 113.1,
+      "h": 21
+    }
+  ]
+}

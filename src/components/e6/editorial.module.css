@@ -36,6 +36,8 @@
   line-height: 1.68;
   letter-spacing: -0.003em;
   color: var(--e6-ink-2);
+  /* A long address breaks rather than pushing the page sideways. */
+  overflow-wrap: break-word;
 }
 
 /* Zero-specificity resets, so the classes below can set their own. */
@@ -222,6 +224,130 @@
   }
 }
 
+/* On a phone the list folds into one "Jump to a section" row. */
+.contentsFolded {
+  display: none;
+}
+
+.contentsFolded > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: -6px 0;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 560;
+  color: var(--e6-ink);
+  list-style: none;
+  cursor: pointer;
+}
+
+.contentsFolded > summary::-webkit-details-marker {
+  display: none;
+}
+
+.contentsFolded > summary svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--e6-muted);
+  transition: transform 200ms var(--ease-out);
+}
+
+.contentsFolded[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.contentsFolded > summary:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 4px;
+}
+
+.contentsFolded[open] > ol {
+  margin-top: 10px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(var(--e6-shade), 0.1);
+}
+
+@media (max-width: 760px) {
+  .contentsWide {
+    display: none;
+  }
+
+  .contentsFolded {
+    display: block;
+  }
+}
+
+/* The repository field inside an article, at the column's width. */
+.tryField {
+  margin-top: 22px;
+}
+
+/* The page's last word: a line and a purple key into the product. */
+.closing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-top: 56px;
+  padding: 22px 22px 22px 26px;
+  border-radius: 20px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
+    inset 1px 6px 12px -6px
+      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+    0 1px 0 var(--e6-lip);
+}
+
+.prose .closing > p {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 560;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--e6-ink);
+}
+
+.closing > p > span {
+  display: block;
+  margin-top: 2px;
+  font-size: 14.5px;
+  font-weight: 400;
+  color: var(--e6-muted);
+}
+
+.closingKey {
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 15.5px;
+}
+
+.closingKey svg {
+  width: 17px;
+  height: 17px;
+}
+
+@media (max-width: 760px) {
+  .closing {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 44px -6px 0;
+    padding: 18px 16px 16px;
+    border-radius: 18px;
+  }
+
+  .closingKey {
+    justify-content: center;
+    min-height: 50px;
+  }
+}
+
 /* An engraved rule above each section: a dark line with a lit edge under
    it, cut into the slab. */
 .section {
@@ -356,6 +482,23 @@
 .steps > li > strong {
   display: block;
   margin-bottom: 2px;
+}
+
+/* A figure inside a step spans the column, not just the step's text. */
+.steps > li > figure {
+  margin-left: -48px;
+}
+
+@media (min-width: 1100px) {
+  .steps > li > figure {
+    margin-left: -138px;
+  }
+}
+
+@media (max-width: 760px) {
+  .steps > li > figure {
+    margin-left: -54px;
+  }
 }
 
 /* Definition lists (named entries). */
@@ -509,7 +652,7 @@
   line-height: 1.5;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--e6-muted);
+  color: var(--e6-ink-2);
   text-shadow: 0 1px 0 var(--e6-lip);
 }
 
@@ -599,10 +742,11 @@
     display: block;
     margin-bottom: 2px;
     font-family: var(--e6-mono);
-    font-size: 10px;
+    font-size: 10.5px;
+    font-weight: 500;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--e6-muted);
+    color: var(--e6-ink-2);
   }
 
   .stack td:empty {
@@ -637,11 +781,11 @@
   gap: 9px;
   margin: 0;
   font-family: var(--e6-mono);
-  font-size: 10.5px;
-  font-weight: 400;
+  font-size: 11px;
+  font-weight: 500;
   line-height: 1.4;
   letter-spacing: 0.06em;
-  color: var(--e6-muted);
+  color: var(--e6-ink-2);
 }
 
 .chooseSide > .list {
@@ -1285,6 +1429,130 @@
 @media (hover: hover) and (pointer: fine) {
   .cardNote a:hover {
     color: var(--e6-accent);
+  }
+}
+
+/* Featured diagrams: three raised cards, each a picture of the diagram
+   milled in, the repository under it, and the way to more like it. */
+.featured {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.featuredCard {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 10px 14px;
+}
+
+.featuredLink {
+  display: grid;
+  gap: 12px;
+  border-radius: 12px;
+  color: var(--e6-ink);
+}
+
+.featuredPicture {
+  display: block;
+  overflow: hidden;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+    0 1px 0 var(--e6-lip);
+}
+
+.featuredPicture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  transition: transform 200ms var(--ease-out);
+}
+
+.featuredName {
+  padding: 0 6px;
+  font-size: 17px;
+  font-weight: 640;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  font-variation-settings: "wdth" 104;
+  transition: color 150ms ease;
+}
+
+.featuredName > span {
+  font-weight: 450;
+  color: var(--e6-muted);
+}
+
+.prose .featuredMeta {
+  margin: 4px 0 0;
+  padding: 0 6px;
+  font-size: 13.5px;
+  color: var(--e6-muted);
+}
+
+.featuredMeta a {
+  color: var(--e6-ink-2);
+  border-bottom: 1px solid rgba(var(--e6-shade), 0.2);
+  transition: color 150ms ease;
+}
+
+.featuredLink:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .featuredLink:hover .featuredName {
+    color: var(--e6-accent);
+  }
+
+  .featuredLink:hover img {
+    transform: scale(1.015);
+  }
+
+  .featuredMeta a:hover {
+    color: var(--e6-accent);
+  }
+}
+
+@media (max-width: 760px) {
+  .featured {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-left: -6px;
+    margin-right: -6px;
+  }
+
+  .featuredMeta a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: 0;
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--e6-shade), 0.3);
+    text-underline-offset: 3px;
+  }
+
+  .prose .featuredMeta {
+    margin-top: -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .featuredPicture img {
+    transition: none;
+  }
+
+  .featuredLink:hover img {
+    transform: none;
   }
 }
 

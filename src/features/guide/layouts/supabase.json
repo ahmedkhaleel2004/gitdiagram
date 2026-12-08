@@ -1,0 +1,552 @@
+{
+  "viewBox": {
+    "x": 7.5,
+    "y": 4,
+    "w": 1698.6,
+    "h": 1535.1
+  },
+  "groups": [
+    {
+      "id": "group_learning",
+      "label": "Developer Resources",
+      "x": 1010.1,
+      "y": 233.5,
+      "w": 688,
+      "h": 115
+    },
+    {
+      "id": "group_platform",
+      "label": "Platform Services",
+      "x": 102.7,
+      "y": 1228.1,
+      "w": 827,
+      "h": 303
+    },
+    {
+      "id": "group_data",
+      "label": "Database and APIs",
+      "x": 264.5,
+      "y": 651.1,
+      "w": 530.3,
+      "h": 455.9
+    },
+    {
+      "id": "group_studio",
+      "label": "Dashboard",
+      "x": 15.5,
+      "y": 233.5,
+      "w": 954.6,
+      "h": 296.6
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_studio_app",
+      "title": "Supabase Studio",
+      "detail": null,
+      "file": "studio/",
+      "href": "https://github.com/supabase/supabase/tree/master/apps/studio",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 269.5,
+      "y": 286.3,
+      "w": 182,
+      "h": 47
+    },
+    {
+      "id": "node_studio_data",
+      "title": "Studio data layer",
+      "detail": null,
+      "file": "data/",
+      "href": "https://github.com/supabase/supabase/tree/master/apps/studio/data",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 390.1,
+      "y": 459.1,
+      "w": 180.8,
+      "h": 47
+    },
+    {
+      "id": "node_query_performance",
+      "title": "Query performance",
+      "detail": null,
+      "file": "useQueryPerformanceQuery.ts",
+      "href": "https://github.com/supabase/supabase/blob/master/apps/studio/components/interfaces/QueryPerformance/useQueryPerformanceQuery.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 501.5,
+      "y": 295.1,
+      "w": 197.9,
+      "h": 47
+    },
+    {
+      "id": "node_logs_reports",
+      "title": "Logs and reports",
+      "detail": null,
+      "file": "useLogsQuery.tsx",
+      "href": "https://github.com/supabase/supabase/blob/master/apps/studio/hooks/analytics/useLogsQuery.tsx",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 749.4,
+      "y": 277.5,
+      "w": 196.7,
+      "h": 64.6
+    },
+    {
+      "id": "node_storage_explorer",
+      "title": "Storage explorer",
+      "detail": null,
+      "file": "StorageExplorer/",
+      "href": "https://github.com/supabase/supabase/tree/master/apps/studio/components/interfaces/Storage/StorageExplorer",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 39.5,
+      "y": 295.1,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_postgres",
+      "title": "Postgres",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneAmber",
+      "shape": "database",
+      "x": 331.7,
+      "y": 847.1,
+      "w": 135,
+      "h": 70.9
+    },
+    {
+      "id": "node_postgrest",
+      "title": "PostgREST",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 360.7,
+      "y": 1035.6,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_pg_graphql",
+      "title": "pg_graphql",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 590.7,
+      "y": 1035.1,
+      "w": 180,
+      "h": 48
+    },
+    {
+      "id": "node_postgres_meta",
+      "title": "postgres-meta",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 288.5,
+      "y": 695.1,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_gotrue",
+      "title": "GoTrue auth",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 495.7,
+      "y": 1460.1,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_realtime",
+      "title": "Realtime",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 126.7,
+      "y": 1272.1,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_storage",
+      "title": "Storage API",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 265.7,
+      "y": 1460.1,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_functions",
+      "title": "Functions",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 725.7,
+      "y": 1460.1,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_envoy",
+      "title": "Envoy proxy",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 495.7,
+      "y": 1272.1,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_design_system",
+      "title": "Design system",
+      "detail": null,
+      "file": "design-system/",
+      "href": "https://github.com/supabase/supabase/tree/master/apps/design-system",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1264.1,
+      "y": 277.5,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_learn",
+      "title": "Learning site",
+      "detail": null,
+      "file": "learn/",
+      "href": "https://github.com/supabase/supabase/tree/master/apps/learn",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1034.1,
+      "y": 277.5,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_knowledge_base",
+      "title": "Knowledge base",
+      "detail": null,
+      "file": "kb/",
+      "href": "https://github.com/supabase/supabase/tree/master/apps/kb",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1494.1,
+      "y": 277.5,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_developer",
+      "title": "Developer",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "circle",
+      "x": 1193.8,
+      "y": 12,
+      "w": 90.5,
+      "h": 90.5
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_developer_node_studio_app_0",
+      "from": "node_developer",
+      "to": "node_studio_app",
+      "d": "M1217.9,97.3L1217.9,122.5L360.5,122.5L360.5,282.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_studio_app_node_studio_data_0",
+      "from": "node_studio_app",
+      "to": "node_studio_data",
+      "d": "M360.5,333.3L360.5,417.1L464.6,417.1L464.6,455.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_query_performance_node_studio_data_0",
+      "from": "node_query_performance",
+      "to": "node_studio_data",
+      "d": "M600.4,342.1L600.4,417.1L496.4,417.1L496.4,455.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_logs_reports_node_studio_data_0",
+      "from": "node_logs_reports",
+      "to": "node_studio_data",
+      "d": "M847.8,342.1L847.8,429.1L528.2,429.1L528.2,455.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_storage_explorer_node_studio_data_0",
+      "from": "node_storage_explorer",
+      "to": "node_studio_data",
+      "d": "M129.5,342.1L129.5,429.1L432.7,429.1L432.7,455.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_studio_data_node_postgres_0",
+      "from": "node_studio_data",
+      "to": "node_postgres",
+      "d": "M480.5,506.1L480.5,817.1L418.1,817.1L418.1,843.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_postgres_node_postgrest_0",
+      "from": "node_postgres",
+      "to": "node_postgrest",
+      "d": "M410.6,917.9L410.6,960.1L450.7,960.1L450.7,1031.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_postgres_node_pg_graphql_0",
+      "from": "node_postgres",
+      "to": "node_pg_graphql",
+      "d": "M433.3,917.1L433.3,948.1L680.7,948.1L680.7,1031.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_postgres_meta_node_postgres_0",
+      "from": "node_postgres_meta",
+      "to": "node_postgres",
+      "d": "M378.5,742.1L378.5,817.1L380.3,817.1L380.3,843.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_postgres_node_realtime_0",
+      "from": "node_postgres",
+      "to": "node_realtime",
+      "d": "M365.2,917.1L365.2,948.1L325.9,948.1L325.9,1137.1L149.6,1137.1L149.6,1198.1L216.7,1198.1L216.7,1268.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_storage_node_postgres_0",
+      "from": "node_storage",
+      "to": "node_postgres",
+      "d": "M329.3,1460.1L329.3,1198.1L347.7,1198.1L347.7,960.1L387.9,960.1L387.9,922.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_developer_node_learn_0",
+      "from": "node_developer",
+      "to": "node_learn",
+      "d": "M1232,102L1232,142.5L1124.1,142.5L1124.1,273.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_developer_node_design_system_0",
+      "from": "node_developer",
+      "to": "node_design_system",
+      "d": "M1246.1,102L1246.1,142.5L1354.1,142.5L1354.1,273.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_developer_node_knowledge_base_0",
+      "from": "node_developer",
+      "to": "node_knowledge_base",
+      "d": "M1260.2,97.3L1260.2,122.5L1559.1,122.5L1559.1,203.5L1584.1,203.5L1584.1,273.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_envoy_node_postgrest_0",
+      "from": "node_envoy",
+      "to": "node_postgrest",
+      "d": "M585.7,1272.1L585.7,1198.1L566.7,1198.1L566.7,1137.1L450.7,1137.1L450.7,1086.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_envoy_node_gotrue_0",
+      "from": "node_envoy",
+      "to": "node_gotrue",
+      "d": "M585.7,1319.1L585.7,1456.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_envoy_node_storage_0",
+      "from": "node_envoy",
+      "to": "node_storage",
+      "d": "M546.1,1319.1L546.1,1349.1L392.7,1349.1L392.7,1430.1L382.1,1430.1L382.1,1456.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_envoy_node_functions_0",
+      "from": "node_envoy",
+      "to": "node_functions",
+      "d": "M625.3,1319.1L625.3,1349.1L815.7,1349.1L815.7,1456.1",
+      "dashed": false
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_developer_node_studio_app_0",
+      "text": "uses dashboard",
+      "x": 301.5,
+      "y": 162.5,
+      "w": 117.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_studio_app_node_studio_data_0",
+      "text": "requests project data",
+      "x": 283.5,
+      "y": 366.1,
+      "w": 153.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_query_performance_node_studio_data_0",
+      "text": "executes SQL through",
+      "x": 518.9,
+      "y": 366.1,
+      "w": 162.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_logs_reports_node_studio_data_0",
+      "text": "fetches log data through",
+      "x": 759.8,
+      "y": 366.1,
+      "w": 175.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_storage_explorer_node_studio_data_0",
+      "text": "manages storage through",
+      "x": 36,
+      "y": 366.1,
+      "w": 186.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_studio_data_node_postgres_0",
+      "text": "queries project database",
+      "x": 390.5,
+      "y": 580.1,
+      "w": 179.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_postgres_node_postgrest_0",
+      "text": "serves REST API",
+      "x": 386.7,
+      "y": 990.1,
+      "w": 127.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_postgres_node_pg_graphql_0",
+      "text": "exposes GraphQL",
+      "x": 613.7,
+      "y": 990.1,
+      "w": 134,
+      "h": 21
+    },
+    {
+      "id": "L_node_postgres_meta_node_postgres_0",
+      "text": "manages database",
+      "x": 308,
+      "y": 766.1,
+      "w": 140.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_postgres_node_realtime_0",
+      "text": "streams database changes",
+      "x": 51.1,
+      "y": 1157.1,
+      "w": 196.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_storage_node_postgres_0",
+      "text": "checks permissions in",
+      "x": 249.1,
+      "y": 1187.6,
+      "w": 160.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_developer_node_learn_0",
+      "text": "studies platform",
+      "x": 1065.6,
+      "y": 162.5,
+      "w": 117,
+      "h": 21
+    },
+    {
+      "id": "L_node_developer_node_design_system_0",
+      "text": "explores components",
+      "x": 1275.6,
+      "y": 162.5,
+      "w": 156.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_developer_node_knowledge_base_0",
+      "text": "reads knowledge base",
+      "x": 1476.6,
+      "y": 162.5,
+      "w": 164.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_envoy_node_postgrest_0",
+      "text": "proxies requests",
+      "x": 505.7,
+      "y": 1157.1,
+      "w": 121.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_envoy_node_gotrue_0",
+      "text": "proxies requests",
+      "x": 524.7,
+      "y": 1379.1,
+      "w": 121.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_envoy_node_storage_0",
+      "text": "proxies requests",
+      "x": 331.7,
+      "y": 1379.1,
+      "w": 121.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_envoy_node_functions_0",
+      "text": "proxies requests",
+      "x": 754.7,
+      "y": 1379.1,
+      "w": 121.4,
+      "h": 21
+    }
+  ]
+}

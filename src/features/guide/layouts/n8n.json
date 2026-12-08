@@ -1,0 +1,677 @@
+{
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 1617.5,
+    "h": 1599.4
+  },
+  "groups": [
+    {
+      "id": "group_governance",
+      "label": "Enterprise management",
+      "x": 625.2,
+      "y": 275.2,
+      "w": 988.3,
+      "h": 472.6
+    },
+    {
+      "id": "group_capabilities",
+      "label": "Automation capabilities",
+      "x": 12,
+      "y": 1480.4,
+      "w": 1172.2,
+      "h": 115
+    },
+    {
+      "id": "group_execution",
+      "label": "Workflow and agents",
+      "x": 242,
+      "y": 858.8,
+      "w": 1150.4,
+      "h": 460.6
+    },
+    {
+      "id": "group_design",
+      "label": "Workflow design",
+      "x": 300.8,
+      "y": 364.2,
+      "w": 284.4,
+      "h": 284.6
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_editor",
+      "title": "Visual editor",
+      "detail": null,
+      "file": "editor-ui/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/frontend/editor-ui",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 381.2,
+      "y": 408.2,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_nodecatalog",
+      "title": "Node discovery",
+      "detail": null,
+      "file": "search-engine.ts",
+      "href": "https://github.com/n8n-io/n8n/blob/master/packages/@n8n/ai-utilities/src/node-catalog/search-engine.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 324.8,
+      "y": 560.2,
+      "w": 187.2,
+      "h": 64.6
+    },
+    {
+      "id": "node_workflow",
+      "title": "Workflow runtime",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 432.3,
+      "y": 902.8,
+      "w": 183.4,
+      "h": 47
+    },
+    {
+      "id": "node_agentruntime",
+      "title": "Agent loop",
+      "detail": null,
+      "file": "agent-runtime.ts",
+      "href": "https://github.com/n8n-io/n8n/blob/master/packages/@n8n/agents/src/runtime/loop/agent-runtime.ts",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 723.8,
+      "y": 1054.8,
+      "w": 184.5,
+      "h": 64.6
+    },
+    {
+      "id": "node_model",
+      "title": "Model providers",
+      "detail": null,
+      "file": "model/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/runtime/model",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 266,
+      "y": 1248.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_tooling",
+      "title": "Agent tools",
+      "detail": null,
+      "file": "tools/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/runtime/tools",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 1188.4,
+      "y": 1248.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_memory",
+      "title": "Agent memory",
+      "detail": null,
+      "file": "memory/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/runtime/memory",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 496,
+      "y": 1248.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_guardrails",
+      "title": "Guardrails",
+      "detail": null,
+      "file": "guardrails/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/runtime/guardrails",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 726,
+      "y": 1248.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_streaming",
+      "title": "Streaming output",
+      "detail": null,
+      "file": "streaming/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/runtime/streaming",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 956,
+      "y": 1248.4,
+      "w": 182.4,
+      "h": 47
+    },
+    {
+      "id": "node_workspace",
+      "title": "Sandbox workspace",
+      "detail": null,
+      "file": "workspace/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/workspace",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 726,
+      "y": 1524.4,
+      "w": 204.2,
+      "h": 47
+    },
+    {
+      "id": "node_integrations",
+      "title": "Integrations",
+      "detail": null,
+      "file": "nodes-base/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/nodes-base",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 36,
+      "y": 1524.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_vectorstores",
+      "title": "Vector stores",
+      "detail": null,
+      "file": "vector-stores/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/vector-stores",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 496,
+      "y": 1524.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_evaluations",
+      "title": "Agent evaluation",
+      "detail": null,
+      "file": "evals/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/evals",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 980.2,
+      "y": 1524.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_telemetry",
+      "title": "Observability",
+      "detail": null,
+      "file": "telemetry/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/@n8n/agents/src/runtime/telemetry",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 266,
+      "y": 1524.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_review",
+      "title": "Workflow reviews",
+      "detail": null,
+      "file": "workflow-reviews.ee/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/cli/src/modules/workflow-reviews.ee",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1405.3,
+      "y": 319.2,
+      "w": 184.2,
+      "h": 47
+    },
+    {
+      "id": "node_breaking",
+      "title": "Breaking changes",
+      "detail": null,
+      "file": "breaking-changes/",
+      "href": "https://github.com/n8n-io/n8n/tree/master/packages/cli/src/modules/breaking-changes",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1167.2,
+      "y": 319.2,
+      "w": 188.1,
+      "h": 47
+    },
+    {
+      "id": "node_appcontroller",
+      "title": "App API",
+      "detail": null,
+      "file": "apps.controller.ts",
+      "href": "https://github.com/n8n-io/n8n/blob/master/packages/modules/apps/backend/src/apps.controller.ts",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 927.4,
+      "y": 319.2,
+      "w": 189.8,
+      "h": 64.6
+    },
+    {
+      "id": "node_appservice",
+      "title": "App management",
+      "detail": null,
+      "file": "apps.service.ts",
+      "href": "https://github.com/n8n-io/n8n/blob/master/packages/modules/apps/backend/src/apps.service.ts",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 928.9,
+      "y": 452.8,
+      "w": 186.9,
+      "h": 64.6
+    },
+    {
+      "id": "node_apprepo",
+      "title": "App persistence",
+      "detail": null,
+      "file": "app.repository.ts",
+      "href": "https://github.com/n8n-io/n8n/blob/master/packages/modules/apps/backend/src/app.repository.ts",
+      "tone": "toneRose",
+      "shape": "database",
+      "x": 906.9,
+      "y": 634.4,
+      "w": 141,
+      "h": 89.4
+    },
+    {
+      "id": "node_appversions",
+      "title": "App versions",
+      "detail": null,
+      "file": "app-version.repository.ts",
+      "href": "https://github.com/n8n-io/n8n/blob/master/packages/modules/apps/backend/src/versions/app-version.repository.ts",
+      "tone": "toneRose",
+      "shape": "database",
+      "x": 1097.9,
+      "y": 634.4,
+      "w": 135,
+      "h": 70.9
+    },
+    {
+      "id": "node_appworkspace",
+      "title": "App build workspace",
+      "detail": null,
+      "file": "app-workspace.service.ts",
+      "href": "https://github.com/n8n-io/n8n/blob/master/packages/modules/apps/backend/src/build/app-workspace.service.ts",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 649.2,
+      "y": 634.4,
+      "w": 207.7,
+      "h": 47
+    },
+    {
+      "id": "node_apphost",
+      "title": "App serving",
+      "detail": null,
+      "file": "app-host.service.ts",
+      "href": "https://github.com/n8n-io/n8n/blob/master/packages/modules/apps/backend/src/serving/app-host.service.ts",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1282.9,
+      "y": 634.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_user",
+      "title": "Workflow author",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "circle",
+      "x": 1075.7,
+      "y": 12,
+      "w": 132.2,
+      "h": 132.2
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_user_node_editor_0",
+      "from": "node_user",
+      "to": "node_editor",
+      "d": "M1108.1,135L1108.1,164.2L471.2,164.2L471.2,404.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_editor_node_workflow_0",
+      "from": "node_editor",
+      "to": "node_workflow",
+      "d": "M497.6,455.2L497.6,485.2L524,485.2L524,898.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_editor_node_nodecatalog_0",
+      "from": "node_editor",
+      "to": "node_nodecatalog",
+      "d": "M444.8,455.2L444.8,485.2L418.4,485.2L418.4,556.2",
+      "dashed": true
+    },
+    {
+      "id": "L_node_workflow_node_integrations_0",
+      "from": "node_workflow",
+      "to": "node_integrations",
+      "d": "M497,949.8L497,979.8L232,979.8L232,1349.4L126,1349.4L126,1520.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_workflow_node_agentruntime_0",
+      "from": "node_workflow",
+      "to": "node_agentruntime",
+      "d": "M551,949.8L551,979.8L816,979.8L816,1050.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_agentruntime_node_model_0",
+      "from": "node_agentruntime",
+      "to": "node_model",
+      "d": "M775.3,1119.4L775.3,1161.4L356,1161.4L356,1244.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_agentruntime_node_tooling_0",
+      "from": "node_agentruntime",
+      "to": "node_tooling",
+      "d": "M856.7,1119.4L856.7,1161.4L1278.4,1161.4L1278.4,1244.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_agentruntime_node_memory_0",
+      "from": "node_agentruntime",
+      "to": "node_memory",
+      "d": "M795.6,1119.4L795.6,1173.4L586,1173.4L586,1244.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_agentruntime_node_guardrails_0",
+      "from": "node_agentruntime",
+      "to": "node_guardrails",
+      "d": "M816,1119.4L816,1244.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_agentruntime_node_streaming_0",
+      "from": "node_agentruntime",
+      "to": "node_streaming",
+      "d": "M836.4,1119.4L836.4,1173.4L1047.2,1173.4L1047.2,1244.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_tooling_node_workspace_0",
+      "from": "node_tooling",
+      "to": "node_workspace",
+      "d": "M1278.4,1295.4L1278.4,1349.4L1032.9,1349.4L1032.9,1430.4L828.1,1430.4L828.1,1520.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_memory_node_vectorstores_0",
+      "from": "node_memory",
+      "to": "node_vectorstores",
+      "d": "M586,1295.4L586,1520.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_agentruntime_node_evaluations_0",
+      "from": "node_agentruntime",
+      "to": "node_evaluations",
+      "d": "M877.1,1119.4L877.1,1149.4L1380.4,1149.4L1380.4,1369.4L1225.3,1369.4L1225.3,1450.4L1070.2,1450.4L1070.2,1520.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_agentruntime_node_telemetry_0",
+      "from": "node_agentruntime",
+      "to": "node_telemetry",
+      "d": "M754.9,1119.4L754.9,1149.4L253,1149.4L253,1349.4L356,1349.4L356,1520.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_user_node_review_0",
+      "from": "node_user",
+      "to": "node_review",
+      "d": "M1175.5,135L1175.5,164.2L1455.4,164.2L1455.4,245.2L1497.4,245.2L1497.4,315.2",
+      "dashed": true
+    },
+    {
+      "id": "L_node_user_node_breaking_0",
+      "from": "node_user",
+      "to": "node_breaking",
+      "d": "M1153,143.3L1153,184.2L1261.3,184.2L1261.3,315.2",
+      "dashed": true
+    },
+    {
+      "id": "L_node_user_node_appcontroller_0",
+      "from": "node_user",
+      "to": "node_appcontroller",
+      "d": "M1130.6,143.3L1130.6,184.2L1022.3,184.2L1022.3,315.2",
+      "dashed": true
+    },
+    {
+      "id": "L_node_appcontroller_node_appservice_0",
+      "from": "node_appcontroller",
+      "to": "node_appservice",
+      "d": "M1022.3,383.8L1022.3,448.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_appservice_node_apprepo_0",
+      "from": "node_appservice",
+      "to": "node_apprepo",
+      "d": "M1005.8,517.4L1005.8,559.4L977.4,559.4L977.4,630.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_appservice_node_appversions_0",
+      "from": "node_appservice",
+      "to": "node_appversions",
+      "d": "M1038.8,517.4L1038.8,559.4L1165.4,559.4L1165.4,630.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_appservice_node_appworkspace_0",
+      "from": "node_appservice",
+      "to": "node_appworkspace",
+      "d": "M972.7,517.4L972.7,547.4L753.1,547.4L753.1,630.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_appservice_node_apphost_0",
+      "from": "node_appservice",
+      "to": "node_apphost",
+      "d": "M1071.9,517.4L1071.9,547.4L1372.9,547.4L1372.9,630.4",
+      "dashed": false
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_user_node_editor_0",
+      "text": "designs workflows",
+      "x": 404.2,
+      "y": 204.2,
+      "w": 133.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_editor_node_workflow_0",
+      "text": "deploys workflows",
+      "x": 457,
+      "y": 787.8,
+      "w": 133.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_editor_node_nodecatalog_0",
+      "text": "discovers nodes",
+      "x": 358.4,
+      "y": 515.2,
+      "w": 119.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_workflow_node_integrations_0",
+      "text": "runs integrations",
+      "x": 64.5,
+      "y": 1389.4,
+      "w": 122.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_workflow_node_agentruntime_0",
+      "text": "runs agents",
+      "x": 772,
+      "y": 1009.8,
+      "w": 87.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_agentruntime_node_model_0",
+      "text": "requests completion",
+      "x": 282,
+      "y": 1203.4,
+      "w": 147.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_agentruntime_node_tooling_0",
+      "text": "dispatches tools",
+      "x": 1218.9,
+      "y": 1203.4,
+      "w": 118.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_agentruntime_node_memory_0",
+      "text": "uses memory",
+      "x": 535.5,
+      "y": 1203.4,
+      "w": 100,
+      "h": 21
+    },
+    {
+      "id": "L_node_agentruntime_node_guardrails_0",
+      "text": "applies checks",
+      "x": 761.5,
+      "y": 1203.4,
+      "w": 109,
+      "h": 21
+    },
+    {
+      "id": "L_node_agentruntime_node_streaming_0",
+      "text": "streams output",
+      "x": 991.7,
+      "y": 1203.4,
+      "w": 110.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_tooling_node_workspace_0",
+      "text": "uses sandbox",
+      "x": 981.4,
+      "y": 1389.4,
+      "w": 102.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_memory_node_vectorstores_0",
+      "text": "uses retrieval",
+      "x": 536,
+      "y": 1389.4,
+      "w": 99.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_agentruntime_node_evaluations_0",
+      "text": "supports evaluation",
+      "x": 1153.8,
+      "y": 1389.4,
+      "w": 142.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_agentruntime_node_telemetry_0",
+      "text": "reports telemetry",
+      "x": 293.5,
+      "y": 1389.4,
+      "w": 124,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_review_0",
+      "text": "reviews workflows",
+      "x": 1388.9,
+      "y": 204.2,
+      "w": 132.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_breaking_0",
+      "text": "checks migrations",
+      "x": 1194.8,
+      "y": 204.2,
+      "w": 132,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_appcontroller_0",
+      "text": "manages apps",
+      "x": 967.8,
+      "y": 204.2,
+      "w": 109,
+      "h": 21
+    },
+    {
+      "id": "L_node_appcontroller_node_appservice_0",
+      "text": "delegates requests",
+      "x": 952.3,
+      "y": 407.8,
+      "w": 139.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_appservice_node_apprepo_0",
+      "text": "reads and writes",
+      "x": 916.4,
+      "y": 589.4,
+      "w": 121.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_appservice_node_appversions_0",
+      "text": "checks build state",
+      "x": 1099.4,
+      "y": 589.4,
+      "w": 131.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_appservice_node_appworkspace_0",
+      "text": "manages workspace",
+      "x": 677.6,
+      "y": 589.4,
+      "w": 150.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_appservice_node_apphost_0",
+      "text": "resolves app URLs",
+      "x": 1302.9,
+      "y": 589.4,
+      "w": 139.2,
+      "h": 21
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+/* A stored diagram in an article: the carved drawing in a milled pocket,
+   a line about it and a purple key to the live diagram beside it. */
+
+.figure {
+  margin-top: 24px;
+  margin-bottom: 0;
+}
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  padding: 10px;
+  border-radius: 20px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    inset 1px 6px 12px -6px
+      rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+    0 1px 0 var(--e6-lip);
+}
+
+/* Before the fonts are in: the drawing's own shape, empty. */
+.frame:not([style*="height"]) {
+  aspect-ratio: var(--ratio);
+  max-height: 860px;
+}
+
+.frame[data-scrolls] {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.frame[data-scrolls]:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+.plane {
+  position: relative;
+  margin: 0 auto;
+}
+
+.hint {
+  margin: 10px 2px 0;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  color: var(--e6-muted);
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--e6-muted);
+}
+
+.key {
+  flex-shrink: 0;
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+.key svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 760px) {
+  .figure {
+    margin-right: -6px;
+    margin-left: -6px;
+  }
+
+  .frame {
+    border-radius: 18px;
+  }
+
+  .caption {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .key {
+    justify-content: center;
+    min-height: 50px;
+  }
+}

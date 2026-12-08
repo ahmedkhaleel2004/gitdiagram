@@ -53,7 +53,7 @@ export function guideSections({ videos }: { videos: boolean }): GuideSection[] {
       id: "private-repositories",
       heading: "Private repositories",
       paragraphs: [
-        "Choose Private Repos in the header and paste a fine-grained GitHub personal access token that can read the repositories you want. The token stays in a secure cookie in your browser and is sent only with your own requests; it is never saved on GitDiagram's servers. Diagrams of private repositories are stored separately, where only that token can reach them. The [privacy policy](/privacy) has the details.",
+        "Choose Private repos in the header, then Continue with GitHub: it gives GitDiagram read-only access to only the repositories you pick, and you can remove it anytime in your GitHub settings. Or paste a fine-grained GitHub personal access token that can read the repositories you want instead. Either one stays in a secure cookie in your browser and is sent only with your own requests; it is never saved on GitDiagram's servers. Diagrams of private repositories are stored separately, where only your GitHub access can reach them. The [privacy policy](/privacy) has the details.",
         "Making diagrams is free within a daily limit. If it runs out, you can add your own OpenAI API key under API Key.",
       ],
     },

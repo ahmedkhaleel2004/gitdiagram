@@ -1,0 +1,475 @@
+{
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 2740.8,
+    "h": 862.8
+  },
+  "groups": [
+    {
+      "id": "group_devtools",
+      "label": "React DevTools",
+      "x": 12,
+      "y": 103.3,
+      "w": 755.8,
+      "h": 132.6
+    },
+    {
+      "id": "group_compiler",
+      "label": "React Compiler",
+      "x": 807.8,
+      "y": 12,
+      "w": 1266.5,
+      "h": 315.2
+    },
+    {
+      "id": "group_server",
+      "label": "Server Rendering and Flight",
+      "x": 2048.8,
+      "y": 458.2,
+      "w": 688,
+      "h": 248.6
+    },
+    {
+      "id": "group_ui",
+      "label": "React UI Runtime",
+      "x": 1475.6,
+      "y": 458.2,
+      "w": 533.2,
+      "h": 400.6
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_react",
+      "title": "React APIs",
+      "detail": null,
+      "file": "ReactClient.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/react/src/ReactClient.js",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1753.8,
+      "y": 502.2,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_reconciler",
+      "title": "Reconciler",
+      "detail": null,
+      "file": "src/",
+      "href": "https://github.com/facebook/react/tree/main/packages/react-reconciler/src",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1753.8,
+      "y": 635.8,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_dom",
+      "title": "DOM Renderer",
+      "detail": null,
+      "file": "ReactDOMClientFB.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/react-dom/src/client/ReactDOMClientFB.js",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1804.8,
+      "y": 787.8,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_syncstore",
+      "title": "External Store Hook",
+      "detail": null,
+      "file": "useSyncExternalStoreShimClient.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/use-sync-external-store/src/useSyncExternalStoreShimClient.js",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1499.6,
+      "y": 511,
+      "w": 204.2,
+      "h": 47
+    },
+    {
+      "id": "node_domserver",
+      "title": "Server Renderer",
+      "detail": null,
+      "file": "server.bun.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/react-dom/server.bun.js",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 2072.8,
+      "y": 502.2,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_flightserver",
+      "title": "Flight Servers",
+      "detail": null,
+      "file": "server/",
+      "href": "https://github.com/facebook/react/tree/main/packages/react-server-dom-webpack/src/server",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 2302.8,
+      "y": 502.2,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_flightclient",
+      "title": "Flight Client",
+      "detail": null,
+      "file": "ReactFlightClient.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/react-client/src/ReactFlightClient.js",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 2532.8,
+      "y": 519.8,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_flightreply",
+      "title": "Flight Replies",
+      "detail": null,
+      "file": "ReactFlightReplyClient.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/react-client/src/ReactFlightReplyClient.js",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 2532.8,
+      "y": 635.8,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_compilerplugin",
+      "title": "Babel Compiler Plugin",
+      "detail": null,
+      "file": "Pipeline.ts",
+      "href": "https://github.com/facebook/react/blob/main/compiler/packages/babel-plugin-react-compiler/src/Entrypoint/Pipeline.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1238.6,
+      "y": 56,
+      "w": 218.3,
+      "h": 64.6
+    },
+    {
+      "id": "node_environment",
+      "title": "Compiler Environment",
+      "detail": null,
+      "file": "Environment.ts",
+      "href": "https://github.com/facebook/react/blob/main/compiler/packages/babel-plugin-react-compiler/src/HIR/Environment.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1113.2,
+      "y": 237.6,
+      "w": 218.8,
+      "h": 64.6
+    },
+    {
+      "id": "node_hir",
+      "title": "HIR Construction",
+      "detail": null,
+      "file": "BuildHIR.ts",
+      "href": "https://github.com/facebook/react/blob/main/compiler/packages/babel-plugin-react-compiler/src/HIR/BuildHIR.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1382,
+      "y": 237.6,
+      "w": 181.8,
+      "h": 64.6
+    },
+    {
+      "id": "node_analysis",
+      "title": "Inference and Validation",
+      "detail": null,
+      "file": "Inference/",
+      "href": "https://github.com/facebook/react/tree/main/compiler/packages/babel-plugin-react-compiler/src/Inference",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 831.8,
+      "y": 237.6,
+      "w": 231.4,
+      "h": 47
+    },
+    {
+      "id": "node_reactive",
+      "title": "Reactive Scopes",
+      "detail": null,
+      "file": "ReactiveScopes/",
+      "href": "https://github.com/facebook/react/tree/main/compiler/packages/babel-plugin-react-compiler/src/ReactiveScopes",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1613.8,
+      "y": 237.6,
+      "w": 180.1,
+      "h": 47
+    },
+    {
+      "id": "node_rustpipeline",
+      "title": "Rust Compiler Pipeline",
+      "detail": null,
+      "file": "pipeline.rs",
+      "href": "https://github.com/facebook/react/blob/main/compiler/crates/react_compiler/src/entrypoint/pipeline.rs",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1827.4,
+      "y": 56,
+      "w": 222.9,
+      "h": 64.6
+    },
+    {
+      "id": "node_compilerresult",
+      "title": "Compiler Results",
+      "detail": null,
+      "file": "compile_result.rs",
+      "href": "https://github.com/facebook/react/blob/main/compiler/crates/react_compiler/src/entrypoint/compile_result.rs",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1843.9,
+      "y": 237.6,
+      "w": 189.8,
+      "h": 65.6
+    },
+    {
+      "id": "node_devtools",
+      "title": "DevTools",
+      "detail": null,
+      "file": "app.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/react-devtools/app.js",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 293.7,
+      "y": 147.3,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_devtoolsbackground",
+      "title": "Extension Background",
+      "detail": null,
+      "file": "tabsManager.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/react-devtools-extensions/src/background/tabsManager.js",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 523.7,
+      "y": 147.3,
+      "w": 220.1,
+      "h": 64.6
+    },
+    {
+      "id": "node_devtoolsbackend",
+      "title": "Extension Backend",
+      "detail": null,
+      "file": "backendManager.js",
+      "href": "https://github.com/facebook/react/blob/main/packages/react-devtools-extensions/src/contentScripts/backendManager.js",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 36,
+      "y": 147.3,
+      "w": 207.7,
+      "h": 64.6
+    },
+    {
+      "id": "node_app",
+      "title": "Application",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "circle",
+      "x": 2114.2,
+      "y": 232.1,
+      "w": 95.1,
+      "h": 95.1
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_app_node_react_0",
+      "from": "node_app",
+      "to": "node_react",
+      "d": "M2139.2,321.5L2139.2,347.2L1847,347.2L1847,428.2L1843.8,428.2L1843.8,498.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_dom_0",
+      "from": "node_app",
+      "to": "node_dom",
+      "d": "M2154.3,326.6L2154.3,367.2L1945.8,367.2L1945.8,757.8L1921.2,757.8L1921.2,783.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_react_node_reconciler_0",
+      "from": "node_react",
+      "to": "node_reconciler",
+      "d": "M1843.8,566.8L1843.8,631.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_reconciler_node_dom_0",
+      "from": "node_reconciler",
+      "to": "node_dom",
+      "d": "M1843.8,682.8L1843.8,757.8L1868.4,757.8L1868.4,783.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_app_node_domserver_0",
+      "from": "node_app",
+      "to": "node_domserver",
+      "d": "M2169.3,326.6L2169.3,367.2L2190.8,367.2L2190.8,428.2L2162.8,428.2L2162.8,498.2",
+      "dashed": true
+    },
+    {
+      "id": "L_node_app_node_flightserver_0",
+      "from": "node_app",
+      "to": "node_flightserver",
+      "d": "M2184.3,321.5L2184.3,347.2L2392.8,347.2L2392.8,498.2",
+      "dashed": true
+    },
+    {
+      "id": "L_node_flightclient_node_flightreply_0",
+      "from": "node_flightclient",
+      "to": "node_flightreply",
+      "d": "M2622.8,566.8L2622.8,631.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_compilerplugin_node_environment_0",
+      "from": "node_compilerplugin",
+      "to": "node_environment",
+      "d": "M1328.1,120.6L1328.1,162.6L1222.6,162.6L1222.6,233.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_compilerplugin_node_hir_0",
+      "from": "node_compilerplugin",
+      "to": "node_hir",
+      "d": "M1367.4,120.6L1367.4,162.6L1472.9,162.6L1472.9,233.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_compilerplugin_node_analysis_0",
+      "from": "node_compilerplugin",
+      "to": "node_analysis",
+      "d": "M1288.7,120.6L1288.7,150.6L947.5,150.6L947.5,233.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_compilerplugin_node_reactive_0",
+      "from": "node_compilerplugin",
+      "to": "node_reactive",
+      "d": "M1406.8,120.6L1406.8,150.6L1703.9,150.6L1703.9,233.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_rustpipeline_node_compilerresult_0",
+      "from": "node_rustpipeline",
+      "to": "node_compilerresult",
+      "d": "M1938.8,120.6L1938.8,233.6",
+      "dashed": false
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_app_node_react_0",
+      "text": "uses APIs",
+      "x": 1809,
+      "y": 387.2,
+      "w": 75.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_dom_0",
+      "text": "mounts UI",
+      "x": 1907.3,
+      "y": 387.2,
+      "w": 76.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_react_node_reconciler_0",
+      "text": "coordinates updates",
+      "x": 1769.3,
+      "y": 590.8,
+      "w": 148.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_reconciler_node_dom_0",
+      "text": "renders to DOM",
+      "x": 1784.8,
+      "y": 706.8,
+      "w": 117.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_domserver_0",
+      "text": "renders on server",
+      "x": 2125.3,
+      "y": 387.2,
+      "w": 130.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_app_node_flightserver_0",
+      "text": "uses server components",
+      "x": 2303.3,
+      "y": 387.2,
+      "w": 178.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_flightclient_node_flightreply_0",
+      "text": "uses reply client",
+      "x": 2562.8,
+      "y": 590.8,
+      "w": 119.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_compilerplugin_node_environment_0",
+      "text": "creates environment",
+      "x": 1147.6,
+      "y": 192.6,
+      "w": 149.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_compilerplugin_node_hir_0",
+      "text": "lowers function",
+      "x": 1417.4,
+      "y": 192.6,
+      "w": 110.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_compilerplugin_node_analysis_0",
+      "text": "runs inference",
+      "x": 894.5,
+      "y": 192.6,
+      "w": 105.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_compilerplugin_node_reactive_0",
+      "text": "builds scopes",
+      "x": 1653.4,
+      "y": 192.6,
+      "w": 101,
+      "h": 21
+    },
+    {
+      "id": "L_node_rustpipeline_node_compilerresult_0",
+      "text": "produces results",
+      "x": 1877.8,
+      "y": 192.6,
+      "w": 121.4,
+      "h": 21
+    }
+  ]
+}

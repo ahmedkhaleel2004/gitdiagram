@@ -8,7 +8,7 @@
 }
 
 .slab {
-  padding: 84px 64px 88px;
+  padding: 64px 64px 88px;
   --e6-glow-x: 50%;
 }
 
@@ -36,12 +36,12 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 24px;
+  margin: 0 0 20px;
 }
 
 .hero h1 {
   margin: 0;
-  font-size: 80px;
+  font-size: 76px;
   line-height: 0.98;
 }
 
@@ -51,7 +51,7 @@
 
 .introduction {
   max-width: 580px;
-  margin: 28px auto 0;
+  margin: 22px auto 0;
   font-size: 18px;
   line-height: 1.6;
   letter-spacing: -0.004em;
@@ -64,15 +64,26 @@
   color: var(--e6-ink);
 }
 
-/* The offer in one line: a lit LED in a pill milled into the slab. */
-.offerSummary {
+/* The offer and the next opening, side by side: two pills milled into the
+   slab. The price links down to the two packages. */
+.offerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.offerSummary,
+.availability {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 4px 10px;
-  margin: 30px 0 0;
-  padding: 9px 18px 9px 14px;
+  margin: 0;
+  padding: 9px 18px;
   border-radius: 999px;
   font-size: 14.5px;
   font-weight: 500;
@@ -85,8 +96,22 @@
     0 1px 0 var(--e6-lip);
 }
 
-.offerSummary > span {
+.offerSummary > span,
+.availability > span {
   white-space: nowrap;
+}
+
+.priceLink {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(var(--e6-shade), 0.3);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+:global(.dark) .priceLink {
+  border-bottom-color: rgba(255, 255, 255, 0.25);
 }
 
 .offerSummary strong {
@@ -105,11 +130,11 @@
 }
 
 .availability {
-  margin: 14px 0 0;
-  font-family: var(--e6-mono);
-  font-size: 11.5px;
-  letter-spacing: -0.005em;
-  color: var(--e6-muted);
+  padding-left: 14px;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--e6-ink);
 }
 
 .heroActions {
@@ -118,7 +143,7 @@
   align-items: center;
   justify-content: center;
   gap: 14px 22px;
-  margin-top: 30px;
+  margin-top: 26px;
 }
 
 .heroActions > .contactActions {
@@ -145,8 +170,25 @@
   height: 17px;
 }
 
-.contactCopy {
-  min-width: 156px;
+/* The address on its key, set in mono; "Copied" takes its place without
+   changing the key's width. */
+.contactCopyText {
+  display: inline-grid;
+}
+
+.contactCopyText > span {
+  grid-area: 1 / 1;
+  text-align: center;
+  font-family: var(--e6-mono);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.contactCopyText > span[data-on] {
+  opacity: 1;
 }
 
 .textLink {
@@ -169,7 +211,7 @@
 
 /* Past advertisers: logos set into one milled strip. */
 .advertisers {
-  margin-top: 72px;
+  margin-top: 52px;
 }
 
 .advertisers > p {
@@ -236,6 +278,7 @@
 /* ───── sections ───── */
 
 .audience,
+.placementsSection,
 .detailSection,
 .offer {
   margin-top: 72px;
@@ -244,7 +287,7 @@
   box-shadow: inset 0 1px 0 var(--e6-lip);
 }
 
-:global(.dark) :is(.audience, .detailSection, .offer) {
+:global(.dark) :is(.audience, .placementsSection, .detailSection, .offer) {
   border-top-color: rgba(0, 0, 0, 0.5);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
@@ -370,6 +413,21 @@
 }
 
 /* ───── placements, who it's for ───── */
+
+/* Placements: a full-width head (title and a line of context), then the
+   four cards two by two across the whole column. */
+.sectionHead {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: end;
+  gap: 48px;
+  margin-bottom: 30px;
+}
+
+.sectionHead > .sectionIntro {
+  max-width: 620px;
+  margin: 0;
+}
 
 .detailSection {
   display: grid;
@@ -652,7 +710,17 @@
   margin: 0;
 }
 
+/* The phone's bar: hidden off the bottom edge until the keys scroll away. */
+.stickyBar {
+  display: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .priceLink:hover {
+    color: var(--e6-accent);
+    border-bottom-color: currentColor;
+  }
+
   .textLink:hover {
     color: var(--e6-ink);
   }
@@ -677,9 +745,14 @@
     font-size: 64px;
   }
 
-  .detailSection {
+  .detailSection,
+  .sectionHead {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
+  }
+
+  .sectionHead {
+    gap: 14px;
   }
 
   .metricValue {
@@ -732,12 +805,23 @@
     font-size: 16.5px;
   }
 
-  .offerSummary {
-    justify-content: flex-start;
+  .offerRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
     margin-top: 22px;
-    padding: 9px 16px 9px 13px;
+  }
+
+  .offerSummary,
+  .availability {
+    justify-content: flex-start;
+    padding: 9px 16px;
     border-radius: 16px;
     font-size: 14px;
+  }
+
+  .availability {
+    padding-left: 13px;
   }
 
   .offerSummaryDetails::before {
@@ -755,7 +839,7 @@
 
   .contactActions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
     gap: 10px;
   }
@@ -798,6 +882,7 @@
   }
 
   .audience,
+  .placementsSection,
   .detailSection,
   .offer {
     margin-top: 44px;
@@ -857,16 +942,96 @@
     font-size: 15.5px;
   }
 
-  /* Too long for one line here: a small tag, not a stretched pill. */
+  /* One line on a phone too: smaller type and logo, never wrapping. */
   .bookingNote {
-    gap: 8px 10px;
-    padding: 9px 14px 10px 12px;
-    border-radius: 14px;
-    font-size: 11px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    max-width: 100%;
+    padding: 8px 14px 8px 12px;
+    font-size: 10.5px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
   }
 
   .bookingNote img {
-    width: 88px;
+    flex-shrink: 0;
+    width: 74px;
+  }
+
+  .stickyBar {
+    position: fixed;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 10px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 8px 8px 18px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 2.5px 0 0
+        color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+      0 2.5px 0 1px var(--e6-edge),
+      0 18px 36px -12px rgba(var(--e6-shade), calc(0.35 * var(--e6-shade-a)));
+    opacity: 0;
+    transform: translateY(calc(100% + 24px));
+    visibility: hidden;
+    transition:
+      transform 260ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 200ms ease,
+      visibility 0s linear 260ms;
+  }
+
+  .stickyBar[data-shown] {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition:
+      transform 300ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 200ms ease;
+  }
+
+  .stickyBar > p {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    font-size: 14px;
+    color: var(--e6-ink-2);
+  }
+
+  .stickyBar strong {
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--e6-ink);
+  }
+
+  .stickyBar > p > span {
+    font-family: var(--e6-mono);
+    font-size: 11px;
+    color: var(--e6-muted);
+  }
+
+  .stickyKey {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+  }
+
+  .stickyKey svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Room under the booking keys so the page's end never hides behind it. */
+  .page {
+    padding-bottom: 24px;
   }
 
   .planList > div {
@@ -898,6 +1063,14 @@
   .textLink svg,
   .advertisers img {
     transition: none;
+  }
+
+  .stickyBar,
+  .stickyBar[data-shown] {
+    transform: none;
+    transition:
+      opacity 150ms ease,
+      visibility 0s linear 150ms;
   }
 
   .textLink:hover svg,

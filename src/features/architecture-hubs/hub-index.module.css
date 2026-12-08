@@ -1,0 +1,121 @@
+/* The hubs as an index: a milled field to narrow it, then names in
+   columns, each a quiet row engraved under the one above. */
+
+.index {
+  margin-top: 20px;
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-bottom: 14px;
+}
+
+.well {
+  flex: 0 1 360px;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 14px;
+}
+
+.well > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--e6-muted);
+}
+
+.input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.status {
+  margin: 0;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  color: var(--e6-muted);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  border-bottom: 1px solid rgba(var(--e6-shade), 0.1);
+  box-shadow: 0 1px 0 var(--e6-lip-soft);
+}
+
+:global(.dark) .list > li {
+  border-bottom-color: rgba(0, 0, 0, 0.45);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.entry {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 11px 2px 10px;
+  border-radius: 6px;
+  color: var(--e6-ink);
+  transition: color 150ms ease;
+}
+
+.name {
+  min-width: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  font-variation-settings: "wdth" 104;
+}
+
+.count {
+  flex-shrink: 0;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--e6-muted);
+}
+
+.entry:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .entry:hover {
+    color: var(--e6-accent);
+  }
+}
+
+@media (max-width: 960px) {
+  .list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 20px;
+  }
+
+  .well {
+    flex-basis: 100%;
+    height: 48px;
+  }
+
+  .input {
+    font-size: 16px;
+  }
+}

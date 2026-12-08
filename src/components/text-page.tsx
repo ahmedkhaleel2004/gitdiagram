@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -77,38 +78,66 @@ export function linkified(text: string): ReactNode[] {
   return parts;
 }
 
+/** The sections, as links: numbered, two columns on wider screens. */
+function ContentsList({ sections }: { sections: TextPageSection[] }) {
+  return (
+    <ol>
+      {sections.map((section) => (
+        <li key={section.heading}>
+          <a href={`#${sectionId(section.heading)}`}>{section.heading}</a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /**
  * A plain page of headed paragraphs: about, support, the privacy policy and
  * the terms. `contents` adds a list of links to its sections under the
- * title, for the long ones.
+ * title, for the long ones (folded into "Jump to a section" on a phone);
+ * `closing` is what the page ends on, such as a way into the product.
  */
 export function TextPage({
+  kicker,
   title,
   updated,
   sections,
   contents = false,
+  closing,
 }: {
+  kicker?: string;
   title: string;
   updated: string;
   sections: TextPageSection[];
   contents?: boolean;
+  closing?: ReactNode;
 }) {
   return (
     <Editorial>
-      <EditorialHead title={title} meta={`Last updated ${updated}`}>
+      <EditorialHead
+        kicker={kicker}
+        title={title}
+        meta={`Last updated ${updated}`}
+      >
         {contents && (
-          <nav aria-label="On this page" className={editorial.contents}>
-            <p className="e6-kicker">On this page</p>
-            <ol>
-              {sections.map((section) => (
-                <li key={section.heading}>
-                  <a href={`#${sectionId(section.heading)}`}>
-                    {section.heading}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <>
+            <nav
+              aria-label="On this page"
+              className={`${editorial.contents} ${editorial.contentsWide}`}
+            >
+              <p className="e6-kicker">On this page</p>
+              <ContentsList sections={sections} />
+            </nav>
+            <details
+              className={`${editorial.contents} ${editorial.contentsFolded}`}
+            >
+              <summary>
+                Jump to a section
+                <ChevronDown aria-hidden="true" />
+              </summary>
+              <ContentsList sections={sections} />
+            </details>
+          </>
         )}
       </EditorialHead>
       {sections.map((section) => (
@@ -130,6 +159,7 @@ export function TextPage({
           )}
         </EditorialSection>
       ))}
+      {closing}
     </Editorial>
   );
 }

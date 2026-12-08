@@ -55,6 +55,17 @@ export function comparePageMarkdown(page: ComparePage, level = 1): string {
     ...page.chooseGitDiagram.map((line) => `- ${markdownText(line)}`),
     "",
   ];
+  lines.push(
+    `${h(2)} At a glance`,
+    "",
+    `| | GitDiagram | ${page.tool} |`,
+    "| --- | --- | --- |",
+    ...page.facts.map(
+      (fact) =>
+        `| ${fact.label} | ${cell(fact.gitdiagram)} | ${cell(fact.other)} |`,
+    ),
+    "",
+  );
   for (const section of page.sections) {
     lines.push(`${h(2)} ${section.heading}`, "");
     for (const paragraph of section.paragraphs)
@@ -69,19 +80,7 @@ export function comparePageMarkdown(page: ComparePage, level = 1): string {
         "",
       );
   }
-  lines.push(
-    `${h(2)} At a glance`,
-    "",
-    `| | GitDiagram | ${page.tool} |`,
-    "| --- | --- | --- |",
-    ...page.facts.map(
-      (fact) =>
-        `| ${fact.label} | ${cell(fact.gitdiagram)} | ${cell(fact.other)} |`,
-    ),
-    "",
-    `${h(2)} Questions`,
-    "",
-  );
+  lines.push(`${h(2)} Questions`, "");
   for (const { question, answer } of page.questions)
     lines.push(`${h(3)} ${question}`, "", markdownText(answer), "");
   lines.push(`${h(2)} Sources (checked ${COMPARE_CHECKED})`, "");

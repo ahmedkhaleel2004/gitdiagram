@@ -18,10 +18,13 @@ import {
   MoreGuides,
   Questions,
   Sources,
+  TryRepository,
   checkedDate,
 } from "~/features/compare/compare-ui";
 import { compareJsonLd } from "~/features/compare/json-ld";
+import { ArticleDiagram } from "~/features/guide/article-diagram";
 import { articleMetadata } from "~/features/guide/article-metadata";
+import { articleLayout } from "~/features/guide/layouts";
 import { richText } from "~/features/guide/rich-text";
 
 // GitDiagram next to one other tool. Standalone pages, reached from search,
@@ -35,6 +38,12 @@ export function generateStaticParams() {
 }
 
 type Props = { params: Promise<{ tool: string }> };
+
+function storedLayout(repo: string) {
+  const layout = articleLayout(repo);
+  if (!layout) throw new Error(`No stored layout for ${repo}.`);
+  return layout;
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = comparePage((await params).tool);
@@ -60,8 +69,8 @@ export default async function ComparePageView({ params }: Props) {
           description: page.description,
           sections: [
             "Which to choose",
-            ...page.sections.map((section) => section.heading),
             "At a glance",
+            ...page.sections.map((section) => section.heading),
           ],
           questions: page.questions,
           about: ["GitDiagram", page.tool],
@@ -115,19 +124,6 @@ export default async function ComparePageView({ params }: Props) {
           </div>
         </ArticleSection>
 
-        {page.sections.map((section) => (
-          <ArticleSection
-            key={section.id}
-            id={section.id}
-            heading={section.heading}
-          >
-            {section.paragraphs.map((paragraph) => (
-              <p key={paragraph}>{richText(paragraph)}</p>
-            ))}
-            {section.code && <CodeBlock {...section.code} />}
-          </ArticleSection>
-        ))}
-
         <ArticleSection id="at-a-glance" heading="At a glance">
           <ArticleTable stack>
             <thead>
@@ -155,8 +151,31 @@ export default async function ComparePageView({ params }: Props) {
           </ArticleTable>
         </ArticleSection>
 
+        {page.sections.map((section) => (
+          <ArticleSection
+            key={section.id}
+            id={section.id}
+            heading={section.heading}
+          >
+            {section.paragraphs.map((paragraph) => (
+              <p key={paragraph}>{richText(paragraph)}</p>
+            ))}
+            {section.code && <CodeBlock {...section.code} />}
+            {section.diagram && (
+              <ArticleDiagram
+                layout={storedLayout(section.diagram)}
+                repo={section.diagram}
+                caption={richText(
+                  `GitDiagram's stored diagram of [${section.diagram}](/${section.diagram}). Press a part to open its file on GitHub.`,
+                )}
+              />
+            )}
+          </ArticleSection>
+        ))}
+
         <Questions questions={page.questions} />
         <Sources sources={page.sources} />
+        <TryRepository />
         <MoreComparisons current={page.slug} />
         <MoreGuides />
       </article>

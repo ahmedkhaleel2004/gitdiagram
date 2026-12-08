@@ -22,6 +22,9 @@ interface CompareSection {
   paragraphs: string[];
   /** A verbatim block (command output, code), shown as preformatted text. */
   code?: { caption: string; text: string };
+  /** A stored diagram (owner/repo) the section describes, drawn after its
+   *  text (layouts in src/features/guide/layouts.ts). */
+  diagram?: string;
 }
 
 interface CompareFact {
@@ -103,9 +106,10 @@ export const COMPARE_PAGES: ComparePage[] = [
       {
         id: "same-repository",
         heading: "The same repository in both",
+        diagram: "expressjs/express",
         paragraphs: [
           "For Express ([expressjs/express](https://github.com/expressjs/express)), [DeepWiki's wiki](https://deepwiki.com/expressjs/express) has 33 pages in 9 sections, about 40,000 words, with 151 Mermaid diagrams (flowcharts, sequence diagrams and class diagrams). We counted them on 2026-11-09 through DeepWiki's own MCP server (`read_wiki_structure` and `read_wiki_contents`). Its FastAPI wiki has 56 pages.",
-          '[GitDiagram\'s Express diagram](/expressjs/express) is one picture: 16 components in 5 groups (Application Entry, Routing Pipeline, HTTP Semantics, Rendering Delivery, Framework Internals) with 21 labeled connections, such as Express Application to Router Integration, "dispatches request". A one-paragraph overview sits below it, and the page lists every component and connection as text.',
+          '[GitDiagram\'s Express diagram](/expressjs/express) is one picture: 12 components, 9 of them in 4 groups (Public entry, Application runtime, HTTP helpers, View rendering), with 18 labeled connections, such as Application to Router, "dispatches request". A one-paragraph overview sits below it, and the page lists every component and connection as text.',
           'So DeepWiki answers "how does each part work?", and GitDiagram answers "what are the parts and how do they connect?".',
         ],
       },
@@ -352,29 +356,22 @@ export const COMPARE_PAGES: ComparePage[] = [
         id: "same-repository",
         heading: "The same repository: GitDiagram's Mermaid output",
         paragraphs: [
-          "GitDiagram's diagrams are Mermaid flowcharts. Here is the start of the code behind [the Express diagram](/expressjs/express), exactly as Export, Copy Mermaid gives it. The full diagram has 16 components and 21 connections in 80 lines; paste it into a code block marked `mermaid` in any GitHub Markdown file and GitHub draws it.",
+          "GitDiagram's diagrams are Mermaid flowcharts. Here is the start of the code behind [the Express diagram](/expressjs/express), exactly as Export, Copy Mermaid gives it. The full diagram has 12 components and 18 connections in under 70 lines; paste it into a code block marked `mermaid` in any GitHub Markdown file and GitHub draws it.",
         ],
         code: {
           caption: "Mermaid exported from gitdiagram.com/expressjs/express",
           text: `flowchart TD
 
-subgraph group_entry["Application Entry"]
-  node_app["Express Application<br/>[application.js]"]
-  node_factory["Application Factory<br/>[express.js]"]
+subgraph group_entry["Public entry"]
+  node_entrypoint["Package entry<br/>[index.js]"]
+  node_factory["App factory<br/>[express.js]"]
 end
 
-subgraph group_routing["Routing Pipeline"]
-  node_router["Router Integration<br/>[express.js]"]
-  node_route_handlers["Application Handlers"]
-end
-
-node_client(("HTTP Client"))
-node_node_http["Node HTTP Server"]
-
-node_client -->|"sends request"| node_node_http
-node_node_http -->|"dispatches request"| node_app
-node_factory -->|"creates application"| node_app
-node_app -->|"dispatches request"| node_router`,
+subgraph group_application["Application runtime"]
+  node_app["Application<br/>[application.js]"]
+  node_router["Router"]
+  node_middleware["Middleware APIs<br/>[express.js]"]
+end`,
         },
       },
       {
@@ -514,8 +511,9 @@ end
       {
         id: "same-repository-gitdiagram",
         heading: "What GitDiagram shows for it",
+        diagram: "expressjs/express",
         paragraphs: [
-          "[GitDiagram's Express diagram](/expressjs/express) has 16 components in 5 groups with 21 labeled connections. Besides Express's own files it shows what they work with: the HTTP client, Node's HTTP server, the separate router package, template engines, the filesystem and the final error handler, with connections such as \"dispatches request\" and \"augments response\". It is an interpretation, not a parse: dependency-cruiser's six arrows are exact, GitDiagram's picture is the one a person would draw on a whiteboard.",
+          "[GitDiagram's Express diagram](/expressjs/express) has 12 components, 9 of them in 4 groups, with 18 labeled connections. Besides Express's own files it shows what they work with: the HTTP client, Node's HTTP server, the router and template engines, with connections such as \"dispatches request\" and \"writes response\". It is an interpretation, not a parse: dependency-cruiser's six arrows are exact, GitDiagram's picture is the one a person would draw on a whiteboard.",
         ],
       },
       {
@@ -649,8 +647,9 @@ end
       {
         id: "same-repository-gitdiagram",
         heading: "What GitDiagram shows for it",
+        diagram: "expressjs/express",
         paragraphs: [
-          "[GitDiagram's Express diagram](/expressjs/express) has 16 components in 5 groups with 21 labeled connections, including the parts Express works with that Madge leaves out: Node's HTTP server, the router package, template engines, the filesystem and the final error handler. Madge's graph is exact; GitDiagram's is an AI interpretation of what matters.",
+          "[GitDiagram's Express diagram](/expressjs/express) has 12 components, 9 of them in 4 groups, with 18 labeled connections, including the parts Express works with that Madge leaves out: the HTTP client, Node's HTTP server, the router and template engines. Madge's graph is exact; GitDiagram's is an AI interpretation of what matters.",
         ],
       },
       {
@@ -746,7 +745,7 @@ end
         id: "same-repository",
         heading: "The same repository",
         paragraphs: [
-          "Structurizr has no automatic output to compare: a person writes the model. GitDiagram's diagram is a useful place to start one. Its [Express diagram](/expressjs/express) names 16 components; turned into Structurizr DSL by hand, the core of it might begin like this (our sketch, not Structurizr output):",
+          "Structurizr has no automatic output to compare: a person writes the model. GitDiagram's diagram is a useful place to start one. Its [Express diagram](/expressjs/express) names 12 components; turned into Structurizr DSL by hand, the core of it might begin like this (our sketch, not Structurizr output):",
         ],
         code: {
           caption: "workspace.dsl, written by hand",
@@ -755,14 +754,16 @@ end
         client = person "HTTP client"
         service = softwareSystem "Web service" {
             webapp = container "Express app" "" "Node.js" {
-                app = component "Express Application" "lib/application.js"
-                request = component "Request API" "lib/request.js"
-                response = component "Response API" "lib/response.js"
+                factory = component "App factory" "lib/express.js"
+                app = component "Application" "lib/application.js"
+                request = component "Request helpers" "lib/request.js"
+                response = component "Response helpers" "lib/response.js"
             }
         }
         client -> app "Sends requests"
-        app -> request "Augments request"
-        app -> response "Augments response"
+        factory -> app "Creates app"
+        factory -> request "Sets prototype"
+        factory -> response "Sets prototype"
     }
     views {
         component webapp {

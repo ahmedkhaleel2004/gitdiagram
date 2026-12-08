@@ -17,14 +17,15 @@ import {
 } from "~/features/compare/compare-ui";
 import { ROUNDUP_PATH } from "~/features/compare/content";
 import { compareJsonLd } from "~/features/compare/json-ld";
+import { ArticleDiagram } from "~/features/guide/article-diagram";
 import { articleMetadata } from "~/features/guide/article-metadata";
+import { articleLayout } from "~/features/guide/layouts";
 import { guidePlainText } from "~/features/guide/content";
 import { richText } from "~/features/guide/rich-text";
 import {
   GUIDES_HUB_PATH,
   SITUATIONS_CHECKED,
   SITUATION_PAGES,
-  diagramPicturePath,
   situationPage,
   situationPath,
   type SituationPage,
@@ -77,6 +78,17 @@ export default async function SituationPageView({ params }: Props) {
   if (!page) notFound();
   const path = situationPath(page.slug);
   const { example } = page;
+  const layout = articleLayout(example.repo);
+  if (!layout) throw new Error(`No stored layout for ${example.repo}.`);
+  const diagram = (
+    <ArticleDiagram
+      layout={layout}
+      repo={example.repo}
+      caption={richText(
+        `The stored diagram of [${example.repo}](/${example.repo}). Press a part to open its file on GitHub.`,
+      )}
+    />
+  );
   return (
     <Editorial>
       <JsonLd
@@ -120,30 +132,14 @@ export default async function SituationPageView({ params }: Props) {
             {page.steps.map((step, index) => (
               <li key={step.name} id={`step-${index + 1}`}>
                 <strong>{step.name}.</strong> {richText(step.text)}
+                {example.diagramAtStep === index + 1 && diagram}
               </li>
             ))}
           </ol>
         </ArticleSection>
 
         <ArticleSection id="example" heading={example.heading}>
-          <figure className={`${editorial.figure} ${editorial.breakout}`}>
-            <Link href={`/${example.repo}`} className={editorial.picture}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a stored diagram's picture, already sized */}
-              <img
-                src={diagramPicturePath(example.repo)}
-                alt={`Architecture diagram of ${example.repo}: its main parts, grouped`}
-                width={1200}
-                height={630}
-                loading="lazy"
-                decoding="async"
-              />
-            </Link>
-            <figcaption>
-              {richText(
-                `The stored diagram of [${example.repo}](/${example.repo}). Open it for the interactive version, with every part linked to its code.`,
-              )}
-            </figcaption>
-          </figure>
+          {!example.diagramAtStep && diagram}
           {example.paragraphs.map((paragraph) => (
             <p key={paragraph}>{richText(paragraph)}</p>
           ))}

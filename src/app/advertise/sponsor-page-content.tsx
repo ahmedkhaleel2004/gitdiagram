@@ -3,6 +3,7 @@ import Image from "next/image";
 import type { CSSProperties } from "react";
 import { SponsorEmailActions } from "./sponsor-email-actions";
 import { SponsorPlacementPreview } from "./sponsor-placement-preview";
+import { SponsorStickyBar } from "./sponsor-sticky-bar";
 import {
   advertisers,
   SPONSOR_EMAIL,
@@ -14,6 +15,8 @@ import {
   type SponsorMetric,
 } from "./sponsor-content";
 import styles from "./sponsor-page.module.css";
+
+const STICKY_WATCH = ["sponsor-hero-actions", "sponsor-offer-actions"];
 
 function AudienceMetrics({
   title,
@@ -65,17 +68,24 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
             Reach developers as they explore GitHub repositories, with
             placements that link directly to your website.
           </p>
-          <p className={styles.offerSummary}>
-            <span className="e6-led" data-on="true" aria-hidden="true" />
-            <span>
-              From <strong>{SPONSOR_PRICE} USD</strong> · 30 days
-            </span>
-            <span className={styles.offerSummaryDetails}>
-              Shared or exclusive placements
-            </span>
-          </p>
-          <p className={styles.availability}>{content.availability}</p>
-          <div className={styles.heroActions}>
+          <div className={styles.offerRow}>
+            <p className={styles.offerSummary}>
+              <span>
+                <a href="#sponsor-offer" className={styles.priceLink}>
+                  From <strong>{SPONSOR_PRICE} USD</strong>
+                </a>{" "}
+                · 30 days
+              </span>
+              <span className={styles.offerSummaryDetails}>
+                Shared or exclusive placements
+              </span>
+            </p>
+            <p className={styles.availability}>
+              <span className="e6-led" data-on="true" aria-hidden="true" />
+              <span>{content.availability}</span>
+            </p>
+          </div>
+          <div id="sponsor-hero-actions" className={styles.heroActions}>
             <SponsorEmailActions
               email={SPONSOR_EMAIL_ADDRESS}
               mailto={SPONSOR_EMAIL}
@@ -181,42 +191,43 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
         </section>
 
         <section
-          className={styles.detailSection}
+          className={styles.placementsSection}
           id="sponsor-placements"
           aria-labelledby="placements-title"
         >
-          <h2 id="placements-title">Placements</h2>
-          <div>
-            <div className={styles.placements}>
-              {content.surfaces.map((surface) => (
-                <article key={surface.name} className="e6-card">
-                  <div className={styles.placementHeading}>
-                    <h3>{surface.name}</h3>
-                    {surface.metric && (
-                      <p>
-                        <span
-                          className="e6-led"
-                          data-on="true"
-                          aria-hidden="true"
-                        />
-                        <span>{surface.metric.value}</span>{" "}
-                        {surface.metric.label}
-                      </p>
-                    )}
-                  </div>
-                  <p>{surface.description}</p>
-                  <SponsorPlacementPreview
-                    name={surface.name}
-                    preview={surface.preview}
-                  />
-                </article>
-              ))}
-            </div>
-            {content.audience && (
-              <p className={styles.note}>
-                Pageviews are from the same 30-day window.
-              </p>
-            )}
+          <div className={styles.sectionHead}>
+            <h2 id="placements-title">Placements</h2>
+            <p className={styles.sectionIntro}>
+              Where your product appears. The homepage, repo diagram and browse
+              spots come with both packages; the GitHub README comes with the
+              exclusive one.
+              {content.audience &&
+                " Pageviews are from the same 30-day window."}
+            </p>
+          </div>
+          <div className={styles.placements}>
+            {content.surfaces.map((surface) => (
+              <article key={surface.name} className="e6-card">
+                <div className={styles.placementHeading}>
+                  <h3>{surface.name}</h3>
+                  {surface.metric && (
+                    <p>
+                      <span
+                        className="e6-led"
+                        data-on="true"
+                        aria-hidden="true"
+                      />
+                      <span>{surface.metric.value}</span> {surface.metric.label}
+                    </p>
+                  )}
+                </div>
+                <p>{surface.description}</p>
+                <SponsorPlacementPreview
+                  name={surface.name}
+                  preview={surface.preview}
+                />
+              </article>
+            ))}
           </div>
         </section>
 
@@ -313,7 +324,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
             <li>No automatic renewal.</li>
             <li>Future bookings are priced separately.</li>
           </ul>
-          <div className={styles.offerActions}>
+          <div id="sponsor-offer-actions" className={styles.offerActions}>
             <SponsorEmailActions
               email={SPONSOR_EMAIL_ADDRESS}
               mailto={SPONSOR_EMAIL}
@@ -324,6 +335,11 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
           </div>
         </section>
       </div>
+      <SponsorStickyBar
+        price={SPONSOR_PRICE}
+        mailto={SPONSOR_EMAIL}
+        watch={STICKY_WATCH}
+      />
     </main>
   );
 }

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
+import { EditorialClosing } from "~/components/e6/editorial";
 import { TextPage, type TextPageSection } from "~/components/text-page";
 
 export const metadata: Metadata = {
-  title: "About",
+  title: "About | GitDiagram",
   description:
     "What GitDiagram is, who builds it, where it stands and how it is paid for.",
   alternates: { canonical: "/about" },
@@ -40,6 +41,19 @@ const sections: TextPageSection[] = [
 
 export default function AboutPage() {
   return (
-    <TextPage title="About" updated="December 3, 2026" sections={sections} />
+    <TextPage
+      kicker="Company"
+      title="About"
+      updated="December 3, 2026"
+      sections={sections}
+      closing={
+        <EditorialClosing
+          line="See what GitDiagram makes."
+          detail="Any public GitHub repository, free."
+          href="/"
+          label="Open a diagram"
+        />
+      }
+    />
   );
 }

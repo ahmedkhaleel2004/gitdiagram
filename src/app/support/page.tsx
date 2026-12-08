@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { TextPage, type TextPageSection } from "~/components/text-page";
 
 export const metadata: Metadata = {
-  title: "Support",
+  title: "Support | GitDiagram",
   description:
     "Get help with GitDiagram, its MCP server and the GitDiagram plugin for ChatGPT and Codex.",
   alternates: { canonical: "/support" },
@@ -13,7 +13,7 @@ const sections: TextPageSection[] = [
   {
     heading: "Contact",
     body: [
-      "Email ahmed@gitdiagram.com with the repository and what went wrong; you'll get an answer from the person who builds GitDiagram. Bugs and feature requests are also welcome as issues at github.com/ahmedkhaleel2004/gitdiagram.",
+      "Email ahmed@gitdiagram.com with the repository and what went wrong; you'll get an answer from the person who builds GitDiagram. Bugs and feature requests are also welcome as a new issue at github.com/ahmedkhaleel2004/gitdiagram/issues/new.",
     ],
   },
   {
@@ -49,6 +49,7 @@ const sections: TextPageSection[] = [
 export default function SupportPage() {
   return (
     <TextPage
+      kicker="Help"
       title="Support"
       updated="September 29, 2026"
       sections={sections}

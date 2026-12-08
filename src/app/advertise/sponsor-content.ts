@@ -54,14 +54,21 @@ export type SponsorSurface = {
   name: string;
   metric: { value: string; label: string } | null;
   description: string;
-  preview: {
-    src: string;
-    width: number;
-    height: number;
-    highlight: { x: number; y: number; width: number; height: number };
+  preview: PlacementPicture & {
+    /** The same view in dark mode. */
+    darkSrc: string;
+    /** A phone-width crop around the slot, readable on a phone. */
+    phone: PlacementPicture & { darkSrc: string };
     alt: string;
     caption: string;
   };
+};
+type PlacementPicture = {
+  src: string;
+  width: number;
+  height: number;
+  /** The slot, in the picture's own pixels. */
+  highlight: { x: number; y: number; width: number; height: number };
 };
 
 const numberFormatter = new Intl.NumberFormat("en-US");
@@ -221,9 +228,17 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site.",
       preview: {
         src: "/sponsor-previews/diagram.png",
+        darkSrc: "/sponsor-previews/diagram-dark.png",
         width: 2880,
         height: 1800,
-        highlight: { x: 100, y: 1284, width: 2680, height: 98 },
+        highlight: { x: 100, y: 1282, width: 2680, height: 98 },
+        phone: {
+          src: "/sponsor-previews/diagram-phone.png",
+          darkSrc: "/sponsor-previews/diagram-phone-dark.png",
+          width: 804,
+          height: 640,
+          highlight: { x: 40, y: 282, width: 724, height: 142 },
+        },
         alt: "The FastAPI architecture diagram with the full-width ad space directly beneath it.",
         caption: "A full-width placement beneath the generated diagram.",
       },
@@ -235,9 +250,17 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         "Your product appears below the repository lookup controls, where developers start turning codebases into diagrams.",
       preview: {
         src: "/sponsor-previews/home.png",
+        darkSrc: "/sponsor-previews/home-dark.png",
         width: 2880,
         height: 1800,
-        highlight: { x: 164, y: 1582, width: 1176, height: 98 },
+        highlight: { x: 164, y: 1430, width: 1176, height: 98 },
+        phone: {
+          src: "/sponsor-previews/home-phone.png",
+          darkSrc: "/sponsor-previews/home-phone-dark.png",
+          width: 804,
+          height: 640,
+          highlight: { x: 48, y: 281, width: 708, height: 142 },
+        },
         alt: "GitDiagram’s homepage with the ad space below the repository input and example repositories.",
         caption: "Inside the repository lookup panel, below the examples.",
       },
@@ -249,9 +272,17 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         "A dedicated ad row among the public repository listings, with your logo, description, and link.",
       preview: {
         src: "/sponsor-previews/browse.png",
+        darkSrc: "/sponsor-previews/browse-dark.png",
         width: 2880,
         height: 1800,
-        highlight: { x: 264, y: 1182, width: 2352, height: 162 },
+        highlight: { x: 264, y: 1174, width: 2352, height: 162 },
+        phone: {
+          src: "/sponsor-previews/browse-phone.png",
+          darkSrc: "/sponsor-previews/browse-phone-dark.png",
+          width: 804,
+          height: 640,
+          highlight: { x: 56, y: 234, width: 692, height: 236 },
+        },
         alt: "GitDiagram’s browse catalog with a dedicated ad row between the first two repository listings.",
         caption: "A dedicated row immediately after the first repository.",
       },
@@ -263,9 +294,17 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         "Included in the exclusive package: an ad near the top of GitDiagram’s GitHub README, linking directly to your product.",
       preview: {
         src: "/sponsor-previews/readme.png",
-        width: 1756,
-        height: 1120,
-        highlight: { x: 40, y: 333, width: 1676, height: 149 },
+        darkSrc: "/sponsor-previews/readme-dark.png",
+        width: 1818,
+        height: 1136,
+        highlight: { x: 36, y: 338, width: 1746, height: 170 },
+        phone: {
+          src: "/sponsor-previews/readme-phone.png",
+          darkSrc: "/sponsor-previews/readme-phone-dark.png",
+          width: 736,
+          height: 586,
+          highlight: { x: 20, y: 184, width: 696, height: 218 },
+        },
         alt: "GitDiagram’s README on GitHub with the ad between the introduction and Features section.",
         caption: "Below the introduction, before the Features section.",
       },

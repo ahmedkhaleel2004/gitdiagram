@@ -5,6 +5,7 @@ import {
   editorial,
 } from "~/components/e6/editorial";
 import { CopyCode } from "~/components/e6/copy-code";
+import MainCard from "~/components/main-card";
 import { HUBS_PATH } from "~/features/architecture-hubs/hubs";
 import { richText } from "~/features/guide/rich-text";
 import { SITUATION_PAGES, situationPath } from "~/features/situations/content";
@@ -104,7 +105,7 @@ export function Sources({
         Checked on <time dateTime={checked}>{checkedDate(checked)}</time>.
         Products change: if something here is out of date,{" "}
         {richText(
-          "[open an issue](https://github.com/ahmedkhaleel2004/gitdiagram/issues).",
+          "[open an issue](https://github.com/ahmedkhaleel2004/gitdiagram/issues/new).",
         )}
       </p>
       <ul className={editorial.list}>
@@ -114,6 +115,17 @@ export function Sources({
           </li>
         ))}
       </ul>
+    </ArticleSection>
+  );
+}
+
+/** The repository field, to try GitDiagram right from the article. */
+export function TryRepository() {
+  return (
+    <ArticleSection id="try-it" heading="Try it on a repository">
+      <div className={editorial.tryField}>
+        <MainCard sponsor={false} />
+      </div>
     </ArticleSection>
   );
 }

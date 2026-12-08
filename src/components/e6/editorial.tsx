@@ -116,3 +116,32 @@ export function RelatedLinks({
     </nav>
   );
 }
+
+/**
+ * The page's closing line with one purple key into the product, such as
+ * "Open a diagram". `href` is a page on the site.
+ */
+export function EditorialClosing({
+  line,
+  detail,
+  href,
+  label,
+}: {
+  line: ReactNode;
+  detail?: ReactNode;
+  href: string;
+  label: string;
+}) {
+  return (
+    <aside className={styles.closing}>
+      <p>
+        {line}
+        {detail && <span>{detail}</span>}
+      </p>
+      <Link href={href} className={`e6-key ${styles.closingKey}`}>
+        {label}
+        <ArrowRight aria-hidden="true" />
+      </Link>
+    </aside>
+  );
+}

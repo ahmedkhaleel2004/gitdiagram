@@ -1,12 +1,99 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type CSSProperties } from "react";
+import { useCallback, useState, type CSSProperties } from "react";
 import { preload } from "react-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUpRight, Expand, X } from "lucide-react";
 import type { SponsorSurface } from "./sponsor-content";
 import styles from "./sponsor-placement-preview.module.css";
+
+type Preview = SponsorSurface["preview"];
+type Theme = "light" | "dark";
+
+/** The phone crop takes over at the page's phone layout. */
+const PHONE_MEDIA = "(max-width: 760px)";
+
+const themeClass = (theme: Theme) =>
+  theme === "light" ? styles.themeLight : styles.themeDark;
+
+function Highlight({
+  picture,
+  className,
+}: {
+  picture: { width: number; height: number; highlight: Preview["highlight"] };
+  className?: string;
+}) {
+  return (
+    <svg
+      className={className}
+      viewBox={`0 0 ${picture.width} ${picture.height}`}
+      aria-hidden="true"
+    >
+      <rect
+        {...picture.highlight}
+        rx="10"
+        fill="none"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+/**
+ * The card's picture of a placement in one theme: the whole page on wider
+ * screens, a phone-width crop around the slot on phones (readable there),
+ * with the slot outlined in purple. Lazy, so only the theme on show loads.
+ */
+function PlacementThumb({
+  preview,
+  theme,
+  onReady,
+}: {
+  preview: Preview;
+  theme: Theme;
+  onReady: () => void;
+}) {
+  const dark = theme === "dark";
+  // An image the browser finished before hydration never fires onLoad.
+  const ref = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (image?.complete && image.naturalWidth > 0) onReady();
+    },
+    [onReady],
+  );
+  return (
+    <span className={`${styles.thumbPicture} ${themeClass(theme)}`}>
+      <picture>
+        <source
+          media={PHONE_MEDIA}
+          srcSet={dark ? preview.phone.darkSrc : preview.phone.src}
+          width={preview.phone.width}
+          height={preview.phone.height}
+        />
+        <img
+          ref={ref}
+          src={dark ? preview.darkSrc : preview.src}
+          alt=""
+          width={preview.width}
+          height={preview.height}
+          loading="lazy"
+          decoding="async"
+          onLoad={onReady}
+          onError={onReady}
+        />
+      </picture>
+      <Highlight
+        picture={preview}
+        className={`${styles.thumbHighlight} ${styles.wide}`}
+      />
+      <Highlight
+        picture={preview.phone}
+        className={`${styles.thumbHighlight} ${styles.narrow}`}
+      />
+    </span>
+  );
+}
 
 export function SponsorPlacementPreview({
   name,
@@ -15,9 +102,11 @@ export function SponsorPlacementPreview({
   const [instant, setInstant] = useState(false);
   const [imageReady, setImageReady] = useState(false);
   const [thumbReady, setThumbReady] = useState(false);
+  const markThumbReady = useCallback(() => setThumbReady(true), []);
 
   function preloadImage() {
-    preload(preview.src, { as: "image" });
+    const dark = document.documentElement.classList.contains("dark");
+    preload(dark ? preview.darkSrc : preview.src, { as: "image" });
   }
 
   return (
@@ -31,37 +120,31 @@ export function SponsorPlacementPreview({
           onPointerEnter={preloadImage}
           onFocus={preloadImage}
         >
-          <span className={styles.thumb} data-ready={thumbReady || undefined}>
-            <Image
-              src={preview.src}
-              alt=""
-              width={preview.width}
-              height={preview.height}
-              sizes="(max-width: 760px) 90vw, 360px"
-              // Eager but last in line: the page reads complete as it
-              // scrolls, and the full-size view opens from the cache.
-              loading="eager"
-              fetchPriority="low"
-              onLoad={() => setThumbReady(true)}
-              onError={() => setThumbReady(true)}
-              unoptimized
+          <span
+            className={styles.thumb}
+            data-ready={thumbReady || undefined}
+            style={
+              {
+                "--wide-ratio": `${preview.width} / ${preview.height}`,
+                "--narrow-ratio": `${preview.phone.width} / ${preview.phone.height}`,
+              } as CSSProperties
+            }
+          >
+            <PlacementThumb
+              preview={preview}
+              theme="light"
+              onReady={markThumbReady}
             />
-            <svg
-              className={styles.thumbHighlight}
-              viewBox={`0 0 ${preview.width} ${preview.height}`}
-              aria-hidden="true"
-            >
-              <rect
-                {...preview.highlight}
-                rx="10"
-                fill="none"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
+            <PlacementThumb
+              preview={preview}
+              theme="dark"
+              onReady={markThumbReady}
+            />
           </span>
           <span className={styles.triggerLabel}>
             <Expand aria-hidden="true" />
-            View placement
+            <span className={styles.wide}>View placement</span>
+            <span className={styles.narrow}>View the whole page</span>
           </span>
         </button>
       </Dialog.Trigger>
@@ -84,15 +167,18 @@ export function SponsorPlacementPreview({
           <div className={styles.heading}>
             <Dialog.Title className={styles.title}>{name}</Dialog.Title>
             <div className={styles.headingActions}>
-              <a
-                className={styles.fullSize}
-                href={preview.src}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open full size
-                <ArrowUpRight aria-hidden="true" />
-              </a>
+              {(["light", "dark"] as const).map((theme) => (
+                <a
+                  key={theme}
+                  className={`${styles.fullSize} ${themeClass(theme)}`}
+                  href={theme === "dark" ? preview.darkSrc : preview.src}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open full size
+                  <ArrowUpRight aria-hidden="true" />
+                </a>
+              ))}
               <Dialog.Close
                 className={styles.close}
                 aria-label="Close preview"
@@ -114,29 +200,22 @@ export function SponsorPlacementPreview({
             className={styles.imageStage}
             data-ready={imageReady || undefined}
           >
-            <Image
-              src={preview.src}
-              alt={preview.alt}
-              width={preview.width}
-              height={preview.height}
-              className={styles.image}
-              loading="eager"
-              onLoad={() => setImageReady(true)}
-              onError={() => setImageReady(true)}
-              unoptimized
-            />
-            <svg
-              className={styles.highlight}
-              viewBox={`0 0 ${preview.width} ${preview.height}`}
-              aria-hidden="true"
-            >
-              <rect
-                {...preview.highlight}
-                rx="10"
-                fill="none"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
+            {(["light", "dark"] as const).map((theme) => (
+              <div key={theme} className={themeClass(theme)}>
+                <Image
+                  src={theme === "dark" ? preview.darkSrc : preview.src}
+                  alt={preview.alt}
+                  width={preview.width}
+                  height={preview.height}
+                  className={styles.image}
+                  loading="lazy"
+                  onLoad={() => setImageReady(true)}
+                  onError={() => setImageReady(true)}
+                  unoptimized
+                />
+                <Highlight picture={preview} className={styles.highlight} />
+              </div>
+            ))}
           </div>
         </Dialog.Content>
       </Dialog.Portal>
