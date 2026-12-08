@@ -2,11 +2,25 @@ import { ImageResponse } from "next/og";
 
 import type { DiagramGraph, DiagramGraphNode } from "~/features/diagram/graph";
 import { toneClassForNode } from "~/server/generate/graph";
-import { getGeistFonts } from "~/server/og/cards";
+import {
+  E6,
+  Kicker,
+  MONO,
+  PurpleKey,
+  Slab,
+  Wordmark,
+  getPictureFonts,
+  pocketStyle,
+  tileStyle,
+  truncate,
+} from "~/server/og/e6";
 
-// A README picture of a repository's diagram: its groups and parts in the
-// diagram's own colours, drawn without a browser (Satori), so it stays cheap
-// to serve and is redrawn whenever the diagram is.
+export { truncate } from "~/server/og/e6";
+
+// A README picture of a repository's diagram, in the site's look: its groups
+// milled into the slab as pockets and its parts raised in them as keys, in
+// the diagram's own tones. Drawn without a browser (Satori), so it stays
+// cheap to serve and is redrawn whenever the diagram is.
 
 const DIAGRAM_PICTURE_SIZE = { width: 1200, height: 630 } as const;
 
@@ -20,37 +34,35 @@ const PICTURE_CACHE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 } as const;
 
+// The carved diagram's tones (the --e6-t-* tokens): the two lights of a key.
 const TONES = {
-  toneNeutral: { fill: "#f8fafc", stroke: "#334155", text: "#0f172a" },
-  toneBlue: { fill: "#dbeafe", stroke: "#2563eb", text: "#172554" },
-  toneAmber: { fill: "#fef3c7", stroke: "#d97706", text: "#78350f" },
-  toneMint: { fill: "#dcfce7", stroke: "#16a34a", text: "#14532d" },
-  toneRose: { fill: "#ffe4e6", stroke: "#e11d48", text: "#881337" },
-  toneIndigo: { fill: "#e0e7ff", stroke: "#4f46e5", text: "#312e81" },
-  toneTeal: { fill: "#ccfbf1", stroke: "#0f766e", text: "#134e4a" },
+  toneNeutral: { top: E6.tileTop, bottom: E6.tileBot },
+  toneBlue: { top: "#fbfaff", bottom: "#f0ecf8" },
+  toneAmber: { top: "#f8f0ff", bottom: "#ecdcfd" },
+  toneMint: { top: "#f6f8fb", bottom: "#e9edf4" },
+  toneRose: { top: "#fdf2f6", bottom: "#f5e2ea" },
+  toneIndigo: { top: "#f7f1ff", bottom: "#ebe0fb" },
+  toneTeal: { top: "#f5fafb", bottom: "#e7f0f3" },
 } as const;
 
 type Tone = (typeof TONES)[keyof typeof TONES];
 
-const ink = "#17111f";
-const brand = "hsl(271 81% 55%)";
-const PADDING_X = 48;
-const CONTENT_WIDTH = DIAGRAM_PICTURE_SIZE.width - PADDING_X * 2;
-const BODY_HEIGHT = 404;
+// The slab's inner width: the picture less the table's margin and the
+// slab's own padding.
+const PADDING_X = 40;
+const CONTENT_WIDTH = DIAGRAM_PICTURE_SIZE.width - 44 - PADDING_X * 2;
+const BODY_HEIGHT = 356;
 const GAP = 14;
-const GROUP_PADDING = 12;
-const GROUP_LABEL_HEIGHT = 30;
-const LINE_HEIGHT = 30;
-const LINE_GAP = 6;
-const FONT_SIZE = 16;
-// Geist at 16px averages a little under 9px a character.
-const CHARACTER_WIDTH = FONT_SIZE * 0.56;
-
-export function truncate(text: string, maxLength: number): string {
-  const value = text.replace(/\s+/gu, " ").trim();
-  if (value.length <= maxLength) return value;
-  return `${value.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
-}
+const GROUP_PADDING = 14;
+const GROUP_LABEL_HEIGHT = 26;
+const LINE_HEIGHT = 40;
+const LINE_GAP = 9;
+const FONT_SIZE = 19;
+// Archivo SemiBold at 19px averages about 9px a character; a cut that still
+// runs over ends in Satori's own ellipsis.
+const CHARACTER_WIDTH = FONT_SIZE * 0.47;
+// A lone block's parts sit in columns about this wide.
+const LONE_COLUMN = 250;
 
 function toneFor(node: DiagramGraphNode, groupOrder: Map<string, number>) {
   const name = toneClassForNode(node, groupOrder) as keyof typeof TONES;
@@ -59,7 +71,6 @@ function toneFor(node: DiagramGraphNode, groupOrder: Map<string, number>) {
 
 interface PictureBlock {
   label: string | null;
-  tone: Tone | null;
   nodes: Array<{ label: string; tone: Tone }>;
 }
 
@@ -76,11 +87,7 @@ export function pictureBlocks(graph: DiagramGraph): PictureBlock[] {
   for (const group of graph.groups) {
     const nodes = graph.nodes.filter((node) => node.groupId === group.id);
     if (!nodes.length) continue;
-    blocks.push({
-      label: group.label,
-      tone: toned(nodes[0]!).tone,
-      nodes: nodes.map(toned),
-    });
+    blocks.push({ label: group.label, nodes: nodes.map(toned) });
   }
   const loose = graph.nodes.filter(
     (node) => !node.groupId || !groupOrder.has(node.groupId),
@@ -88,13 +95,12 @@ export function pictureBlocks(graph: DiagramGraph): PictureBlock[] {
   if (loose.length)
     blocks.push({
       label: blocks.length ? "Other parts" : null,
-      tone: null,
       nodes: loose.map(toned),
     });
   return blocks;
 }
 
-const BLOCK_CHROME = GROUP_PADDING * 2 + 4 + GROUP_LABEL_HEIGHT;
+const BLOCK_CHROME = GROUP_PADDING * 2 + GROUP_LABEL_HEIGHT;
 const MIN_LINES = 2;
 
 function blockHeight(lines: number) {
@@ -122,12 +128,11 @@ export function pictureColumns(blocks: PictureBlock[]) {
   const lone = blocks.length === 1 && !blocks[0]!.label ? blocks[0]! : null;
   if (lone) {
     // No groups: one block, its parts spread over several columns.
-    const inner = CONTENT_WIDTH - GROUP_PADDING * 2 - 4;
+    const inner = CONTENT_WIDTH - GROUP_PADDING * 2;
     const rows = Math.floor(
-      (BODY_HEIGHT - GROUP_PADDING * 2 - 4 + LINE_GAP) /
-        (LINE_HEIGHT + LINE_GAP),
+      (BODY_HEIGHT - GROUP_PADDING * 2 + LINE_GAP) / (LINE_HEIGHT + LINE_GAP),
     );
-    const capacity = rows * Math.max(1, Math.floor(inner / 240));
+    const capacity = rows * Math.max(1, Math.floor(inner / LONE_COLUMN));
     const total = lone.nodes.length;
     return {
       width: CONTENT_WIDTH,
@@ -147,10 +152,14 @@ export function pictureColumns(blocks: PictureBlock[]) {
   }
   const placed = columns.map((column) => {
     const lines = column.map((block) => block.nodes.length);
-    while (columnHeight(lines) > BODY_HEIGHT) {
-      const longest = lines.indexOf(Math.max(...lines));
-      if (lines[longest]! <= MIN_LINES) break;
-      lines[longest]! -= 1;
+    // Two lines a group where possible; a crowded column keeps one, which
+    // then only counts the group's parts.
+    for (const floor of [MIN_LINES, 1]) {
+      while (columnHeight(lines) > BODY_HEIGHT) {
+        const longest = lines.indexOf(Math.max(...lines));
+        if (lines[longest]! <= floor) break;
+        lines[longest]! -= 1;
+      }
     }
     return column.map((block, index): PlacedBlock => {
       const available = lines[index]!;
@@ -183,36 +192,37 @@ function NodeLine({
         alignItems: "center",
         width,
         height: LINE_HEIGHT,
-        padding: "0 10px",
-        borderRadius: 6,
-        border: `1.5px solid ${tone.stroke}`,
-        background: tone.fill,
-        color: tone.text,
+        padding: "0 12px",
+        borderRadius: 10,
+        ...tileStyle(tone.top, tone.bottom),
+        color: E6.ink,
         fontSize: FONT_SIZE,
-        fontWeight: 500,
+        fontWeight: 600,
+        letterSpacing: "-0.01em",
         whiteSpace: "nowrap",
         overflow: "hidden",
+        textOverflow: "ellipsis",
       }}
     >
-      {truncate(label, Math.floor((width - 22) / CHARACTER_WIDTH))}
+      {truncate(label, Math.floor((width - 24) / CHARACTER_WIDTH))}
     </div>
   );
 }
 
-function MoreLine({ count }: { count: number }) {
+function MoreLine({ count, only }: { count: number; only: boolean }) {
   return (
     <div
       style={{
         display: "flex",
         alignItems: "center",
         height: LINE_HEIGHT,
-        padding: "0 10px",
-        color: "rgba(23, 17, 31, 0.62)",
-        fontSize: FONT_SIZE - 1,
-        fontWeight: 500,
+        padding: "0 12px",
+        fontFamily: MONO,
+        fontSize: 14,
+        color: E6.muted,
       }}
     >
-      {`+${count} more`}
+      {only ? `${count} parts` : `+${count} more`}
     </div>
   );
 }
@@ -220,15 +230,15 @@ function MoreLine({ count }: { count: number }) {
 function Block({
   placed: { block, shown },
   width,
-  grow,
 }: {
   placed: PlacedBlock;
   width: number;
-  grow: boolean;
 }) {
-  const inner = width - GROUP_PADDING * 2 - 4;
+  const inner = width - GROUP_PADDING * 2;
   // Without groups, one block holds every part in several columns.
-  const lineColumns = block.label ? 1 : Math.max(1, Math.floor(inner / 240));
+  const lineColumns = block.label
+    ? 1
+    : Math.max(1, Math.floor(inner / LONE_COLUMN));
   const lineWidth = Math.floor(
     (inner - (lineColumns - 1) * LINE_GAP) / lineColumns,
   );
@@ -241,42 +251,30 @@ function Block({
         display: "flex",
         flexDirection: "column",
         width,
-        flexGrow: grow ? 1 : 0,
         flexShrink: 0,
         padding: GROUP_PADDING,
-        borderRadius: 10,
-        border: `2px solid ${ink}`,
-        background: "#ffffff",
-        boxShadow: `3px 3px 0 ${ink}`,
-        overflow: "hidden",
+        paddingTop: block.label ? 12 : GROUP_PADDING,
+        borderRadius: 18,
+        ...pocketStyle,
       }}
     >
       {block.label && (
         <div
           style={{
             display: "flex",
-            alignItems: "center",
-            height: GROUP_LABEL_HEIGHT,
-            paddingBottom: 6,
-            fontSize: 17,
-            fontWeight: 700,
-            color: ink,
+            height: GROUP_LABEL_HEIGHT - 2,
+            paddingLeft: 2,
+            fontFamily: MONO,
+            fontSize: 12.5,
+            letterSpacing: "0.07em",
+            textTransform: "uppercase",
+            color: E6.muted,
             whiteSpace: "nowrap",
             overflow: "hidden",
+            textOverflow: "ellipsis",
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              width: 10,
-              height: 10,
-              marginRight: 8,
-              borderRadius: 999,
-              background: block.tone?.stroke ?? ink,
-              flexShrink: 0,
-            }}
-          />
-          {truncate(block.label, Math.floor((inner - 18) / (17 * 0.58)))}
+          {truncate(block.label, Math.floor((inner - 4) / 9.9))}
         </div>
       )}
       <div
@@ -284,6 +282,7 @@ function Block({
           display: "flex",
           flexWrap: "wrap",
           gap: LINE_GAP,
+          marginTop: block.label ? 2 : 0,
         }}
       >
         {nodes.map((node, index) => (
@@ -294,16 +293,17 @@ function Block({
             width={lineWidth}
           />
         ))}
-        {hidden > 0 && <MoreLine count={hidden} />}
+        {hidden > 0 && <MoreLine count={hidden} only={nodes.length === 0} />}
       </div>
     </div>
   );
 }
 
-function titleSize(text: string) {
-  if (text.length > 56) return 26;
-  if (text.length > 40) return 32;
-  return 40;
+function titleSizes(owner: string, repo: string) {
+  const length = owner.length + repo.length + 3;
+  if (length > 56) return 26;
+  if (length > 40) return 32;
+  return 38;
 }
 
 function DiagramPicture({
@@ -316,55 +316,46 @@ function DiagramPicture({
   graph: DiagramGraph;
 }) {
   const layout = pictureColumns(pictureBlocks(graph));
-  const title = truncate(`${username}/${repo}`, 72);
+  const owner = truncate(username, 34);
+  const name = truncate(repo, 46);
+  const size = titleSizes(owner, name);
   const parts = graph.nodes.length;
   const links = graph.edges.length;
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        width: "100%",
-        height: "100%",
-        padding: `34px ${PADDING_X}px 30px`,
-        background: "hsl(269 100% 95%)",
-        color: ink,
-        fontFamily: "Geist, sans-serif",
-      }}
-    >
+    <Slab padding={`28px ${PADDING_X}px 26px`}>
       <div
         style={{
           display: "flex",
-          alignItems: "center",
+          alignItems: "flex-start",
           justifyContent: "space-between",
-          height: 56,
+          height: 74,
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            fontSize: titleSize(title),
-            fontWeight: 700,
-            letterSpacing: "-0.04em",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            maxWidth: 860,
-          }}
-        >
-          {title}
+        <div style={{ display: "flex", flexDirection: "column", width: 860 }}>
+          <Kicker size={13}>Architecture diagram</Kicker>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              marginTop: 10,
+              fontSize: size,
+              lineHeight: 1.1,
+              letterSpacing: "-0.03em",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+            }}
+          >
+            <span style={{ fontWeight: 400, color: E6.ink2 }}>{owner}</span>
+            <span
+              style={{ fontWeight: 400, color: E6.faint, margin: "0 0.22em" }}
+            >
+              /
+            </span>
+            <span style={{ fontWeight: 700, color: E6.ink }}>{name}</span>
+          </div>
         </div>
-        <div
-          style={{
-            display: "flex",
-            fontSize: 32,
-            fontWeight: 700,
-            letterSpacing: "-0.06em",
-          }}
-        >
-          <span style={{ display: "flex", color: "#111111" }}>Git</span>
-          <span style={{ display: "flex", color: brand }}>Diagram</span>
-        </div>
+        <Wordmark size={24} />
       </div>
       <div
         style={{
@@ -372,8 +363,7 @@ function DiagramPicture({
           gap: GAP,
           width: CONTENT_WIDTH,
           height: BODY_HEIGHT,
-          marginTop: 22,
-          overflow: "hidden",
+          marginTop: 18,
         }}
       >
         {layout.columns.map((column, columnIndex) => (
@@ -392,7 +382,6 @@ function DiagramPicture({
                 key={`${index}:${placed.block.label ?? ""}`}
                 placed={placed}
                 width={layout.width}
-                grow={index === column.length - 1}
               />
             ))}
           </div>
@@ -409,30 +398,16 @@ function DiagramPicture({
         <div
           style={{
             display: "flex",
-            fontSize: 20,
-            fontWeight: 500,
-            color: "rgba(23, 17, 31, 0.72)",
+            fontFamily: MONO,
+            fontSize: 15,
+            color: E6.muted,
           }}
         >
-          {`Architecture diagram · ${parts} ${parts === 1 ? "part" : "parts"} · ${links} ${links === 1 ? "connection" : "connections"}`}
+          {`${parts} ${parts === 1 ? "part" : "parts"} · ${links} ${links === 1 ? "connection" : "connections"} · gitdiagram.com`}
         </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            padding: "8px 16px",
-            borderRadius: 8,
-            border: `2px solid ${ink}`,
-            background: "#bd85fb",
-            boxShadow: `2px 2px 0 ${ink}`,
-            fontSize: 19,
-            fontWeight: 700,
-          }}
-        >
-          Explore it interactively →
-        </div>
+        <PurpleKey size={18}>Explore it interactively →</PurpleKey>
       </div>
-    </div>
+    </Slab>
   );
 }
 
@@ -441,7 +416,7 @@ export async function createDiagramPicture(data: {
   repo: string;
   graph: DiagramGraph;
 }) {
-  const fonts = await getGeistFonts();
+  const fonts = await getPictureFonts();
   return new ImageResponse(<DiagramPicture {...data} />, {
     ...DIAGRAM_PICTURE_SIZE,
     fonts,

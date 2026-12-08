@@ -9,7 +9,7 @@ import {
   truncate,
 } from "./diagram-picture";
 
-const BODY_HEIGHT = 404;
+const BODY_HEIGHT = 356;
 
 function node(id: string, groupId: string | null, label = `Part ${id}`) {
   return {
@@ -44,7 +44,7 @@ function columnHeight(column: ReturnType<typeof pictureColumns>["columns"][0]) {
   return (
     column.reduce((total, { block, shown }) => {
       const lines = shown + (shown < block.nodes.length ? 1 : 0);
-      return total + 58 + lines * 36 - 6;
+      return total + 54 + lines * 49 - 9;
     }, 0) +
     (column.length - 1) * 14
   );
@@ -65,7 +65,8 @@ describe("README diagram picture", () => {
     expect(blocks).toHaveLength(1);
     expect(blocks[0]!.label).toBeNull();
     const layout = pictureColumns(blocks);
-    expect(layout.columns).toEqual([[{ block: blocks[0], shown: 34 }]]);
+    // As many parts as the picture holds; the last line counts the rest.
+    expect(layout.columns).toEqual([[{ block: blocks[0], shown: 23 }]]);
   });
 
   it.each([
