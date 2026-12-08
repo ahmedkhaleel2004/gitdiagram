@@ -16,7 +16,14 @@ let cachedInstallationToken: {
   token: string;
   expiresAtMs: number;
 } | null = null;
-let nextPatPoolIndex = 0;
+let nextServerCredentialIndex = 0;
+// Server credentials GitHub has throttled, until the moment GitHub gave for
+// the limit to reset. Per isolate: another isolate learns it from its own
+// first refused call, then retries on a different credential.
+const exhaustedUntil = new Map<string, number>();
+const APP_CREDENTIAL = "app";
+const DEFAULT_THROTTLE_MS = 60_000;
+const MAX_THROTTLE_MS = 60 * 60_000;
 
 function readTrimmedEnv(name: string): string | undefined {
   const value = process.env[name]?.trim();
@@ -77,15 +84,90 @@ export function readGitHubPatPool() {
   return Array.from(new Set(tokenPool));
 }
 
-function takeNextGitHubPat(): string | null {
-  const tokenPool = readGitHubPatPool();
-  if (!tokenPool.length) {
-    return null;
-  }
+/**
+ * The server's own credentials, in order: the GitHub App installation, then
+ * each personal access token. Every one has its own hourly limit, so reads
+ * are spread over all of them and skip the ones GitHub has throttled.
+ */
+function serverCredentials(allowGitHubAppAuth: boolean): string[] {
+  const pool = readGitHubPatPool();
+  return allowGitHubAppAuth && hasGitHubAppAuth()
+    ? [APP_CREDENTIAL, ...pool]
+    : pool;
+}
 
-  const token = tokenPool[nextPatPoolIndex % tokenPool.length] ?? null;
-  nextPatPoolIndex = (nextPatPoolIndex + 1) % tokenPool.length;
-  return token;
+function takeNextServerCredential(allowGitHubAppAuth: boolean): string | null {
+  const credentials = serverCredentials(allowGitHubAppAuth);
+  if (!credentials.length) return null;
+  const now = Date.now();
+  for (let step = 0; step < credentials.length; step++) {
+    const credential =
+      credentials[(nextServerCredentialIndex + step) % credentials.length]!;
+    const until = exhaustedUntil.get(credential);
+    if (until !== undefined && until > now) continue;
+    exhaustedUntil.delete(credential);
+    nextServerCredentialIndex =
+      (nextServerCredentialIndex + step + 1) % credentials.length;
+    return credential;
+  }
+  // Every credential is throttled: use the one that frees up first, so the
+  // request fails (or succeeds) exactly as it would have with one credential.
+  return credentials.reduce((best, credential) =>
+    (exhaustedUntil.get(credential) ?? 0) < (exhaustedUntil.get(best) ?? 0)
+      ? credential
+      : best,
+  );
+}
+
+function credentialForAuthorization(authorization: string | null) {
+  const token = authorization?.replace(/^Bearer\s+/iu, "");
+  if (!token) return null;
+  if (cachedInstallationToken?.token === token) return APP_CREDENTIAL;
+  return readGitHubPatPool().includes(token) ? token : null;
+}
+
+/**
+ * Record GitHub's rate-limit answer for a request made with a server
+ * credential. A spent or refused credential is skipped until GitHub's reset
+ * time. Visitor tokens are not tracked.
+ */
+export function noteGitHubRateLimit(
+  requestHeaders: HeadersInit,
+  response: Response,
+) {
+  const credential = credentialForAuthorization(
+    new Headers(requestHeaders).get("Authorization"),
+  );
+  if (!credential) return;
+  const remaining = response.headers.get("x-ratelimit-remaining");
+  const retryAfter = response.headers.get("retry-after");
+  const refused =
+    (response.status === 403 || response.status === 429) &&
+    (remaining === "0" || retryAfter !== null);
+  if (remaining !== "0" && !refused) return;
+  const now = Date.now();
+  const resetSeconds = Number(response.headers.get("x-ratelimit-reset"));
+  const retryAfterSeconds = Number(retryAfter);
+  let until = now + DEFAULT_THROTTLE_MS;
+  if (retryAfter !== null && Number.isFinite(retryAfterSeconds)) {
+    until = now + retryAfterSeconds * 1000;
+  } else if (Number.isFinite(resetSeconds) && resetSeconds > 0) {
+    until = resetSeconds * 1000;
+  }
+  exhaustedUntil.set(
+    credential,
+    Math.min(Math.max(until, now + 1000), now + MAX_THROTTLE_MS),
+  );
+}
+
+/** Whether a server credential GitHub has not throttled is left to try. */
+export function hasUnthrottledGitHubCredential(
+  allowGitHubAppAuth = true,
+): boolean {
+  const now = Date.now();
+  return serverCredentials(allowGitHubAppAuth).some(
+    (credential) => (exhaustedUntil.get(credential) ?? 0) <= now,
+  );
 }
 
 async function requestGitHubAppInstallationToken() {
@@ -172,11 +254,14 @@ export async function getGitHubApiHeaders(options?: {
 }) {
   const githubPat = options?.githubPat?.trim();
   const allowGitHubAppAuth = options?.allowGitHubAppAuth ?? true;
+  const credential = githubPat
+    ? null
+    : takeNextServerCredential(allowGitHubAppAuth);
   const token =
     githubPat ||
-    (allowGitHubAppAuth && hasGitHubAppAuth()
+    (credential === APP_CREDENTIAL
       ? await getGitHubAppInstallationToken()
-      : takeNextGitHubPat());
+      : credential);
 
   if (!token) {
     return {

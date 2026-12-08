@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { excerptSource } from "./source-excerpt";
 import { getGitHubApiHeaders } from "../github-auth";
-import type { GithubData, SourceBlob } from "./github";
+import { matchesGitBlob, type GithubData, type SourceBlob } from "./github";
 import {
   MAX_REFERENCE_FILES,
   MAX_SOURCE_CHARACTERS,
@@ -144,15 +143,6 @@ async function readBoundedBytes(
   return Buffer.concat(chunks);
 }
 
-function matchesBlob(bytes: Buffer, sha: string): boolean {
-  return (
-    createHash(sha.length === 64 ? "sha256" : "sha1")
-      .update(`blob ${bytes.length}\0`)
-      .update(bytes)
-      .digest("hex") === sha
-  );
-}
-
 async function readBlob(params: {
   username: string;
   repo: string;
@@ -190,7 +180,7 @@ async function readBlob(params: {
   const sourceBytes = Buffer.from(data.content, "base64");
   if (sourceBytes.length > MAX_SOURCE_FILE_BYTES || sourceBytes.includes(0))
     return null;
-  if (!matchesBlob(sourceBytes, params.blob.sha)) return null;
+  if (!matchesGitBlob(sourceBytes, params.blob.sha)) return null;
   const text = new TextDecoder("utf-8", { fatal: true }).decode(sourceBytes);
   return { path: params.path, text, truncated: false };
 }
@@ -214,7 +204,7 @@ async function readPublicSource(params: {
   });
   const bytes = await readBoundedBytes(response, MAX_SOURCE_FILE_BYTES);
   if (!bytes || bytes.includes(0)) return null;
-  if (!matchesBlob(bytes, params.blob.sha)) return "changed";
+  if (!matchesGitBlob(bytes, params.blob.sha)) return "changed";
   return {
     path: params.path,
     text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),

@@ -1,12 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getGitHubApiHeaders } = vi.hoisted(() => ({
-  getGitHubApiHeaders: vi.fn(),
-}));
+const { getGitHubApiHeaders, hasUnthrottledGitHubCredential } = vi.hoisted(
+  () => ({
+    getGitHubApiHeaders: vi.fn(),
+    hasUnthrottledGitHubCredential: vi.fn(),
+  }),
+);
 
 vi.mock("~/server/github-auth", () => ({
   getGitHubApiHeaders,
+  hasUnthrottledGitHubCredential,
+  noteGitHubRateLimit: () => undefined,
 }));
+
+import { createHash } from "node:crypto";
 
 import {
   GITHUB_REQUEST_TIMEOUT_MS,
@@ -60,6 +67,8 @@ describe("getGithubData repository input bounds", () => {
     getGitHubApiHeaders.mockResolvedValue({
       Accept: "application/vnd.github+json",
     });
+    hasUnthrottledGitHubCredential.mockReset();
+    hasUnthrottledGitHubCredential.mockReturnValue(false);
   });
 
   it("keeps GitHub's partial listing of a truncated recursive tree", async () => {
@@ -685,5 +694,159 @@ describe("getGithubData repository input bounds", () => {
       getGithubData("acme", "demo", "caller", controller.signal),
     ).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe("README from GitHub's file host", () => {
+    const readmeText = "# From the file host";
+    const blobSha = (text: string) =>
+      createHash("sha1")
+        .update(`blob ${Buffer.byteLength(text)}\0`)
+        .update(text)
+        .digest("hex");
+    const treeWithReadme = (text: string, path = "README.md") => ({
+      truncated: false,
+      tree: [
+        { path: "src/main.ts", type: "blob" },
+        {
+          path,
+          type: "blob",
+          mode: "100644",
+          sha: blobSha(text),
+          size: Buffer.byteLength(text),
+        },
+      ],
+    });
+
+    it("reads a public README there instead of the API, checked against the tree", async () => {
+      const api = createGitHubFetch(treeWithReadme(readmeText));
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (
+          url === "https://raw.githubusercontent.com/acme/demo/main/README.md"
+        )
+          return new Response(readmeText);
+        return api(input);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(getGithubData("acme", "demo")).resolves.toMatchObject({
+        readme: readmeText,
+      });
+      const urls = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(urls.some((url) => url.endsWith("/readme"))).toBe(false);
+      expect(urls.filter((url) => url.includes("api.github.com"))).toHaveLength(
+        2,
+      );
+    });
+
+    it("prefers .github/ over the root, like GitHub", async () => {
+      const tree = treeWithReadme(readmeText, ".github/README.md");
+      tree.tree.push(treeWithReadme("# root").tree[1]!);
+      const api = createGitHubFetch(tree);
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith("/main/.github/README.md"))
+          return new Response(readmeText);
+        return api(input);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(getGithubData("acme", "demo")).resolves.toMatchObject({
+        readme: readmeText,
+      });
+    });
+
+    it("asks the API when the file host serves a different version", async () => {
+      const api = createGitHubFetch(treeWithReadme(readmeText));
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.startsWith("https://raw.githubusercontent.com/"))
+          return new Response("# Changed since the listing");
+        return api(input);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(getGithubData("acme", "demo")).resolves.toMatchObject({
+        readme: "# Demo",
+      });
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).endsWith("/readme")),
+      ).toBe(true);
+    });
+
+    it("never reads a private README from the file host", async () => {
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith("/repos/acme/demo"))
+          return jsonResponse({ default_branch: "main", private: true });
+        if (url.includes("/git/trees/main?recursive=1"))
+          return jsonResponse(treeWithReadme(readmeText));
+        if (url.endsWith("/repos/acme/demo/readme"))
+          return jsonResponse({
+            content: Buffer.from("# Private").toString("base64"),
+            encoding: "base64",
+          });
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(
+        getGithubData("acme", "demo", "caller-token"),
+      ).resolves.toMatchObject({ readme: "# Private" });
+    });
+  });
+
+  describe("a throttled server credential", () => {
+    const throttled = () =>
+      jsonResponse({ message: "API rate limit exceeded" }, 403);
+    const withRateLimitHeaders = (response: Response) => {
+      response.headers.set("x-ratelimit-remaining", "0");
+      return response;
+    };
+
+    it("retries once on another credential", async () => {
+      hasUnthrottledGitHubCredential.mockReturnValue(true);
+      const api = createGitHubFetch({
+        tree: [{ path: "src/main.ts", type: "blob" }],
+      });
+      let refused = false;
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        if (!refused) {
+          refused = true;
+          return withRateLimitHeaders(throttled());
+        }
+        return api(input);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(getGithubData("acme", "demo")).resolves.toMatchObject({
+        fileTree: "src/main.ts",
+      });
+      expect(getGitHubApiHeaders).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports the limit when no other credential is free", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => withRateLimitHeaders(throttled())),
+      );
+      await expect(getGithubData("acme", "demo")).rejects.toMatchObject({
+        rateLimited: true,
+      });
+      expect(getGitHubApiHeaders).toHaveBeenCalledTimes(1);
+    });
+
+    it("never swaps out a visitor's own token", async () => {
+      hasUnthrottledGitHubCredential.mockReturnValue(true);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => withRateLimitHeaders(throttled())),
+      );
+      await expect(
+        getGithubData("acme", "demo", "caller-token"),
+      ).rejects.toMatchObject({ rateLimited: true });
+      // The visitor's read, then the public read the stale-token rescue makes.
+      expect(getGitHubApiHeaders).toHaveBeenCalledTimes(2);
+    });
   });
 });
