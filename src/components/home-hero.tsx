@@ -393,7 +393,9 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
                     {
                       left: captionPocket.slot.right,
                       top:
-                        captionPocket.labelBox.y + captionPocket.labelBox.h / 2,
+                        captionPocket.labelBox.y +
+                        captionPocket.labelBox.h / 2 +
+                        1,
                       maxWidth:
                         captionPocket.slot.right - captionPocket.slot.left,
                     },
