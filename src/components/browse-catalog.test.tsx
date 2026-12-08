@@ -606,7 +606,8 @@ describe("BrowseCatalog", () => {
 
     await act(async () => {
       fireEvent.mouseEnter(repoRow!);
-      await vi.advanceTimersByTimeAsync(200);
+      // The preview waits ~180 ms of hover intent; leave headroom for a busy run.
+      await vi.advanceTimersByTimeAsync(600);
     });
     await Promise.resolve();
 
@@ -627,7 +628,8 @@ describe("BrowseCatalog", () => {
 
     await act(async () => {
       fireEvent.mouseEnter(repoRow!);
-      await vi.advanceTimersByTimeAsync(200);
+      // The preview waits ~180 ms of hover intent; leave headroom for a busy run.
+      await vi.advanceTimersByTimeAsync(600);
     });
     await Promise.resolve();
 

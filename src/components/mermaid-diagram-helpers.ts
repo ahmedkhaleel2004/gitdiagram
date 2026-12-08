@@ -304,7 +304,7 @@ export function nextZoomStop(
 }
 
 /** Opened in the page, the diagram is never drawn smaller than this. */
-export const DESK_OPENING_FLOOR = 0.58;
+const DESK_OPENING_FLOOR = 0.58;
 // A tall, narrow diagram opened from the top shows more of its flow a
 // little under its own size.
 const DESK_OPENING_CAP = 0.8;

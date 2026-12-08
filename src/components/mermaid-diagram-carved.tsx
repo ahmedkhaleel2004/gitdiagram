@@ -17,7 +17,7 @@ import { carveForViewer } from "~/components/mermaid-diagram-layout";
 /** Room around the drawing, so rims and shadows are never cut. */
 export const CANVAS_PAD = 18;
 /** A key's name, in CSS pixels (carved-diagram.module.css). */
-export const TITLE_SIZE = 12.5;
+const TITLE_SIZE = 12.5;
 /**
  * Spacing scales to carve at, widest first. Text keeps its size, so a
  * smaller scale packs the same keys closer; below the last one keys crowd.

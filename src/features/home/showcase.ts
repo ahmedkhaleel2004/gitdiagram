@@ -109,7 +109,7 @@ const LONG_CLIMB = 160;
 
 /** Leaves out the channels that climb a long way back up the flow, before
  *  anything is named (they would only crowd the names that stay). */
-export function dropClimbs(geometry: CarvedGeometry): CarvedGeometry {
+function dropClimbs(geometry: CarvedGeometry): CarvedGeometry {
   const tiles = new Map(geometry.tiles.map((tile) => [tile.id, tile]));
   const middle = (id: string) => {
     const tile = tiles.get(id);
@@ -130,7 +130,7 @@ export function dropClimbs(geometry: CarvedGeometry): CarvedGeometry {
 
 /** The layout with its rows `factor` times as far apart (keys and names
  *  keep their size; channels stretch with the rows). */
-export function stretchRows(
+function stretchRows(
   layout: CarvedLayout,
   factor: number,
 ): CarvedLayout {
@@ -166,7 +166,7 @@ export function stretchRows(
  * longest run. A name with no clear spot is left out (and so, later, is
  * its channel).
  */
-export function placeNames(
+function placeNames(
   geometry: CarvedGeometry,
   layout: CarvedLayout,
   measure: Measure,
@@ -549,7 +549,7 @@ const STAGGER = 2 * LABEL_H + 8;
  * the middle of the run moves down (groups the line crosses grow). Null
  * when the run is long enough already, or a key stands across the line.
  */
-export function openGap(
+function openGap(
   geometry: CarvedGeometry,
   groove: CarvedGroove,
 ): CarvedGeometry | null {
