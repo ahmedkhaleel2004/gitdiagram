@@ -81,7 +81,7 @@ export function RepositoryToolbar({
   const videoKey = video && (
     <button
       type="button"
-      className={`${styles.actionButton} ${styles.videoToggle}`}
+      className={styles.actionButton}
       aria-expanded={video.open}
       aria-controls={video.id}
       onClick={video.toggle}
