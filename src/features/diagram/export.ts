@@ -192,7 +192,7 @@ export async function exportDiagramPng(
 }
 
 /** A Mermaid SVG as a drawing for exportDiagramPng. */
-export function svgDrawing(svgElement: SVGSVGElement): PngDrawing {
+function svgDrawing(svgElement: SVGSVGElement): PngDrawing {
   const bbox = svgElement.getBBox();
   const viewBox = svgElement.viewBox.baseVal;
   const width = viewBox?.width > 0 ? viewBox.width : bbox.width;
