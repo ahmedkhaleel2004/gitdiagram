@@ -321,6 +321,10 @@
     cursor: not-allowed;
     filter: saturate(0.4) opacity(0.6);
   }
+  /* On the dark slab a faded light key still reads as live: dim it down. */
+  .dark .e6-key:disabled {
+    filter: saturate(0.1) brightness(0.5);
+  }
   /* The small keycap inside a key (↵). */
   .e6-key kbd {
     display: grid;
