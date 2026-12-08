@@ -67,52 +67,138 @@
   transition: transform 400ms var(--ease-out);
 }
 
-.fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: 18px;
-  font-size: 22px;
-  font-weight: 640;
-  letter-spacing: -0.02em;
-  text-align: center;
-  text-wrap: balance;
-  color: var(--e6-ink);
+/* Until it is measured, the still waits unseen on the film's paper. */
+.poster[data-state="loading"] img {
+  opacity: 0;
 }
 
-/* Play and length in one small pill in the corner, clear of the frame's
-   own words. */
-.play {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
+.poster[data-state="shown"] img {
+  animation: still-in 220ms ease both;
+}
+
+@keyframes still-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A still that is missing or blank: the repository's own title card, set
+   on the film's dotted paper. */
+.titlePoster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 9px 0 8px;
-  border-radius: 8px;
-  background: rgba(22, 16, 30, 0.84);
+  height: 100%;
+  padding: 0 9% 4px;
+  background-color: #f2e8ff;
+  background-image:
+    radial-gradient(
+      closest-side at 82% 18%,
+      rgba(189, 133, 251, 0.34),
+      rgba(189, 133, 251, 0)
+    ),
+    radial-gradient(circle, rgba(23, 17, 31, 0.13) 1px, transparent 1.4px);
+  background-size:
+    100% 100%,
+    14px 14px;
+  color: #16101e;
+}
+
+.titleOwner {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6d607e;
+}
+
+.titleRepo {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: var(--e6-font);
+  font-size: clamp(24px, 2.4vw, 32px);
+  font-weight: 680;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  font-variation-settings: "wdth" 108;
+  overflow-wrap: anywhere;
+}
+
+.titleLanguage {
+  margin-top: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 2px 6px rgba(12, 6, 20, 0.22);
-  color: #f6f0fd;
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px rgba(91, 33, 182, 0.42),
+    0 1.5px 0 0 #a670ec,
+    0 1.5px 0 1px rgba(91, 33, 182, 0.42);
   font-family: var(--e6-mono);
   font-size: 11px;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  transition:
-    background-color 180ms ease,
-    color 180ms ease;
+  font-weight: 600;
+  color: #12081d;
 }
 
-.play svg {
-  width: 11px;
-  height: 11px;
-  color: var(--e6-key-top);
+/* The play key appears over the poster under the pointer only, so the
+   frame's own words are never covered. */
+.hoverPlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  padding-left: 3px;
+  border-radius: 50%;
+  color: #12081d;
+  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px rgba(91, 33, 182, 0.42),
+    0 3px 0 0 #a670ec,
+    0 3px 0 1px rgba(91, 33, 182, 0.42),
+    0 12px 22px -8px rgba(70, 22, 140, 0.5);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.92);
+  transition:
+    opacity 160ms ease,
+    transform 200ms var(--ease-out);
+  pointer-events: none;
+}
+
+.hoverPlay svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hoverPlay {
+    display: flex;
+  }
+
+  .card:hover .hoverPlay,
+  .card:focus-visible .hoverPlay {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.facts .length svg {
+  width: 9px;
+  height: 9px;
+  color: var(--e6-accent);
 }
 
 .body {
@@ -207,15 +293,6 @@
   .card:hover .poster img {
     transform: scale(1.02);
   }
-
-  .card:hover .play {
-    background: var(--e6-key);
-    color: var(--e6-key-ink);
-  }
-
-  .card:hover .play svg {
-    color: currentColor;
-  }
 }
 
 .card:active {
@@ -246,33 +323,26 @@
     inset 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
-:global(.dark) .play {
-  background: rgba(12, 8, 18, 0.8);
-  color: #e9dcfb;
+/* The title card dims with the stills. */
+:global(.dark) .titlePoster {
+  filter: brightness(0.84) saturate(0.92);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :global(.dark) .card:hover .poster img {
+  :global(.dark) .card:hover .poster img,
+  :global(.dark) .card:hover .titlePoster {
     filter: none;
-  }
-
-  :global(.dark) .card:hover .play {
-    background: rgba(12, 8, 18, 0.88);
-    color: #f6f0fd;
-  }
-
-  :global(.dark) .card:hover .play svg {
-    color: var(--e6-key);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .item {
+  .item,
+  .poster[data-state="shown"] img {
     animation: none;
   }
 
   .card,
-  .play,
+  .hoverPlay,
   .poster img,
   :global(.dark) .poster img {
     transition: none;

@@ -240,6 +240,26 @@
   pointer-events: none;
   animation: pop-in 160ms var(--ease-out) both;
 }
+/* Full window on a phone on its side, Safari's bars still up: how to fold
+   them away. */
+.barsHint {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  width: max-content;
+  margin-inline: auto;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(11, 8, 16, 0.82);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: #f1ecf8;
+  font-size: 13px;
+  font-weight: 550;
+  pointer-events: none;
+  animation: pop-in 160ms var(--ease-out) both;
+}
 .surface:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: -4px;
@@ -271,6 +291,14 @@
 }
 .bigPlay[data-ended] {
   padding-left: 0;
+}
+.bigPlayTime {
+  display: none;
+  font-family: var(--e6-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 @media (hover: hover) and (pointer: fine) {
   .surface:hover .bigPlay {
@@ -510,17 +538,31 @@
   justify-content: center;
   gap: 8px;
 }
-.shareRow > .key {
+.shareRow .key {
   min-height: 38px;
   padding: 0 13px;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 550;
 }
-.shareRow > .key svg {
+.shareRow .key svg {
   width: 14px;
   height: 14px;
   color: var(--e6-muted);
+}
+/* Wide screens: every format in the one row. Phones: the two most wanted,
+   the rest behind "More formats". */
+.shareMore {
+  display: contents;
+}
+.moreKey {
+  display: none !important;
+}
+.moreKey[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.moreKey svg {
+  transition: transform 200ms var(--ease-out);
 }
 .shareNote {
   margin-top: 10px;
@@ -552,13 +594,39 @@
       0 0 0 6px rgba(var(--e6-shade), calc(0.07 * var(--e6-shade-a))),
       0 1px 0 6px var(--e6-lip);
   }
-  .bigPlay {
-    width: 60px;
-    height: 60px;
+  /* The play key steps into the frame's top corner as a small pill with
+     the film's length, off the picture's middle and the captions below
+     (the frame's own badge is in the other top corner). */
+  .shell:not([data-expanded]):not(:fullscreen) .bigPlay {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    gap: 6px;
+    width: auto;
+    height: 34px;
+    padding: 0 12px 0 10px;
+    border-radius: 999px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      0 0 0 1px rgba(91, 33, 182, 0.42),
+      0 2px 0 0 #a670ec,
+      0 2px 0 1px rgba(91, 33, 182, 0.42),
+      0 6px 12px -4px rgba(70, 22, 140, 0.45);
   }
-  .bigPlay svg {
-    width: 26px;
-    height: 26px;
+  .shell:not([data-expanded]):not(:fullscreen) .bigPlay svg {
+    width: 14px;
+    height: 14px;
+  }
+  .shell:not([data-expanded]):not(:fullscreen) .bigPlayTime {
+    display: inline;
+  }
+  .shell:not([data-expanded]):not(:fullscreen) .surface:active .bigPlay {
+    transform: translateY(1.5px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      0 0 0 1px rgba(91, 33, 182, 0.42),
+      0 0.5px 0 0 #a670ec,
+      0 0.5px 0 1px rgba(91, 33, 182, 0.42);
   }
   .controls {
     gap: 6px;
@@ -571,13 +639,28 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .shareRow > .key {
+  .shareRow .key {
     min-width: 0;
-    min-height: 42px;
+    min-height: 44px;
     padding: 0 10px;
-    font-size: 13px;
+    font-size: 13.5px;
   }
-  .shareRow > :last-child:nth-child(odd) {
+  .moreKey {
+    display: inline-flex !important;
+    grid-column: 1 / -1;
+    gap: 6px;
+  }
+  .shareMore {
+    display: none;
+  }
+  .shareMore[data-open] {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    animation: formats-in 180ms var(--ease-out);
+  }
+  .shareMore > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
   .speedButton {
@@ -640,12 +723,19 @@
   }
 }
 
+@keyframes formats-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 /* ───── the shareable watch page ───── */
 .watch {
   padding: 4px 24px 40px;
 }
 .watchSlab {
-  padding: 44px 56px 52px;
+  padding: 34px 56px 48px;
 }
 .watchInner {
   max-width: 960px;
@@ -662,7 +752,7 @@
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  margin: -6px 0 14px -2px;
+  margin: -6px 0 8px -2px;
   padding: 0 2px;
   border-radius: 8px;
   font-size: 13.5px;
@@ -692,7 +782,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px 32px;
-  margin-bottom: 30px;
+  margin-bottom: 24px;
 }
 .watchCopy {
   min-width: 0;
@@ -732,15 +822,32 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+/* GitHub beside the primary key is a small square key, so the title and
+   both keys keep to one row down to small laptops. */
 .githubKey {
-  padding: 0 15px;
+  width: 46px;
+  padding: 0;
+}
+.githubWord {
+  display: none;
 }
 .watchLinksPhone {
   display: none;
 }
 .watch .panel {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   margin: 0 auto;
+}
+/* On its own page the ways to keep the film come straight under its bar
+   (in view on a laptop); the facts about how it was made close the page. */
+.watch .share {
+  margin-top: 22px;
+}
+.watch .meta {
+  order: 1;
+  margin-top: 22px;
 }
 /* On its own page a state lines up with the title above it. */
 .watch .feedback {
@@ -786,10 +893,6 @@
   }
   .githubKey {
     width: 52px;
-    padding: 0;
-  }
-  .githubWord {
-    display: none;
   }
 }
 
@@ -1112,7 +1215,8 @@
   .shimmer,
   .holdBadge,
   .skeleton::after,
-  .caret {
+  .caret,
+  .shareMore[data-open] {
     animation: none;
   }
   .shimmer {

@@ -22,15 +22,61 @@ function formatDuration(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function Poster({ card }: { card: VideoCard }) {
-  const [failed, setFailed] = useState(false);
-  const src = videoFileUrl(card, "still");
+/** Share of a still's pixels that stand out from its paper (ink, keys). */
+const BLANK_INK_SHARE = 0.006;
+const SAMPLE = { width: 96, height: 54 };
+
+/**
+ * Whether a still is all background: a film whose first frame had not drawn
+ * yet. Measured on a small copy: the share of pixels far from the paper's
+ * own shade. A still that cannot be read is taken as it is.
+ */
+function looksBlank(image: HTMLImageElement): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = SAMPLE.width;
+    canvas.height = SAMPLE.height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return false;
+    context.drawImage(image, 0, 0, SAMPLE.width, SAMPLE.height);
+    const { data } = context.getImageData(0, 0, SAMPLE.width, SAMPLE.height);
+    const shades: number[] = [];
+    for (let index = 0; index < data.length; index += 4)
+      shades.push(
+        0.299 * data[index]! +
+          0.587 * data[index + 1]! +
+          0.114 * data[index + 2]!,
+      );
+    const paper = [...shades].sort((a, b) => a - b)[shades.length >> 1]!;
+    const ink = shades.filter((shade) => Math.abs(shade - paper) > 40).length;
+    return ink / shades.length < BLANK_INK_SHARE;
+  } catch {
+    return false;
+  }
+}
+
+/** The repository's own title card, for a still that is missing or blank. */
+function TitlePoster({ card }: { card: VideoCard }) {
   return (
-    <div className={styles.poster}>
-      {failed ? (
-        <div className={styles.fallback} aria-hidden="true">
-          {card.title}
-        </div>
+    <div className={styles.titlePoster} aria-hidden="true">
+      <span className={styles.titleOwner}>{card.owner}/</span>
+      <span className={styles.titleRepo}>{card.repo}</span>
+      {card.language && (
+        <span className={styles.titleLanguage}>{card.language}</span>
+      )}
+    </div>
+  );
+}
+
+function Poster({ card }: { card: VideoCard }) {
+  const [state, setState] = useState<"loading" | "shown" | "title">("loading");
+  const src = videoFileUrl(card, "still");
+  const settle = (image: HTMLImageElement) =>
+    setState(image.naturalWidth === 0 || looksBlank(image) ? "title" : "shown");
+  return (
+    <div className={styles.poster} data-state={state}>
+      {state === "title" ? (
+        <TitlePoster card={card} />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element -- posters are stored renders, already sized
         <img
@@ -38,18 +84,17 @@ function Poster({ card }: { card: VideoCard }) {
           alt=""
           loading="lazy"
           decoding="async"
-          // An image that failed before hydration never fires onError.
+          // An image that settled before hydration never fires its events.
           ref={(image) => {
-            if (image?.complete && image.naturalWidth === 0) setFailed(true);
+            if (image?.complete && state === "loading") settle(image);
           }}
-          onError={() => setFailed(true)}
+          onLoad={(event) => settle(event.currentTarget)}
+          onError={() => setState("title")}
         />
       )}
-      {/* In the corner, clear of the frame's own words. */}
-      <span className={styles.play}>
-        <Play aria-hidden="true" fill="currentColor" />
-        <span className="sr-only">Play, </span>
-        {formatDuration(card.durationSeconds)}
+      {/* Under the pointer: a play key over the poster. */}
+      <span className={styles.hoverPlay} aria-hidden="true">
+        <Play fill="currentColor" />
       </span>
     </div>
   );
@@ -85,6 +130,12 @@ export function VideoGrid({ cards }: { cards: VideoCard[] }) {
                 <p className={styles.opening}>{teaserText(card.opening)}</p>
               )}
               <div className={styles.facts}>
+                {/* The length here, not over the poster's own words. */}
+                <span className={styles.length}>
+                  <Play aria-hidden="true" fill="currentColor" />
+                  <span className="sr-only">Play, </span>
+                  {formatDuration(card.durationSeconds)}
+                </span>
                 {card.stars > 0 && (
                   <span>
                     <Star size={12} aria-hidden="true" />

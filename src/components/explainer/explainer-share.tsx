@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Check,
+  ChevronDown,
   Download,
   Image as ImageIcon,
   Link2,
@@ -75,6 +76,9 @@ export function ExplainerShare({
   const [copied, setCopied] = useState<Copied>(null);
   const canFeedback = useCanSendFeedback();
   const [feedback, setFeedback] = useState(false);
+  // Phones show the two keys most people want; the rest fold behind one.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreId = useId();
   const render = useRef<AbortController | null>(null);
   const copyTimer = useRef<number | undefined>(undefined);
   // Copied links point at the live site, even from a preview or localhost.
@@ -161,16 +165,6 @@ export function ExplainerShare({
           <Download size={15} aria-hidden="true" />
           {label("landscape", "Download MP4")}
         </button>
-        <button
-          type="button"
-          className={`e6-key-quiet ${styles.key}`}
-          onClick={() => void download("vertical")}
-          disabled={job !== null || stale}
-          title="9:16 for Shorts, Reels and TikTok"
-        >
-          <Smartphone size={15} aria-hidden="true" />
-          {label("vertical", "Vertical MP4")}
-        </button>
         {canShare ? (
           <button
             type="button"
@@ -208,41 +202,67 @@ export function ExplainerShare({
         )}
         <button
           type="button"
-          className={`e6-key-quiet ${styles.key}`}
-          onClick={() => void copy(badge, "badge")}
-          title="Markdown for a README badge that opens this video"
+          className={`e6-key-quiet ${styles.key} ${styles.moreKey}`}
+          onClick={() => setMoreOpen((open) => !open)}
+          aria-expanded={moreOpen}
+          aria-controls={moreId}
         >
-          {copied === "badge" ? (
-            <Check size={15} aria-hidden="true" />
-          ) : (
-            <Code2 size={15} aria-hidden="true" />
-          )}
-          {copied === "badge" ? "Badge copied" : "README badge"}
+          More formats
+          <ChevronDown size={15} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          className={`e6-key-quiet ${styles.key}`}
-          onClick={() => void copy(picture, "picture")}
-          title="Markdown for a README picture that opens this video"
+        <div
+          id={moreId}
+          className={styles.shareMore}
+          data-open={moreOpen || undefined}
         >
-          {copied === "picture" ? (
-            <Check size={15} aria-hidden="true" />
-          ) : (
-            <ImageIcon size={15} aria-hidden="true" />
-          )}
-          {copied === "picture" ? "Picture copied" : "README picture"}
-        </button>
-        {canFeedback && (
           <button
             type="button"
-            className={`e6-key-quiet ${styles.key} ${feedbackStyles.button}`}
-            onClick={() => setFeedback((value) => !value)}
-            aria-expanded={feedback}
+            className={`e6-key-quiet ${styles.key}`}
+            onClick={() => void download("vertical")}
+            disabled={job !== null || stale}
+            title="9:16 for Shorts, Reels and TikTok"
           >
-            <MessageSquareHeart size={15} aria-hidden="true" />
-            Send feedback
+            <Smartphone size={15} aria-hidden="true" />
+            {label("vertical", "Vertical MP4")}
           </button>
-        )}
+          <button
+            type="button"
+            className={`e6-key-quiet ${styles.key}`}
+            onClick={() => void copy(badge, "badge")}
+            title="Markdown for a README badge that opens this video"
+          >
+            {copied === "badge" ? (
+              <Check size={15} aria-hidden="true" />
+            ) : (
+              <Code2 size={15} aria-hidden="true" />
+            )}
+            {copied === "badge" ? "Badge copied" : "README badge"}
+          </button>
+          <button
+            type="button"
+            className={`e6-key-quiet ${styles.key}`}
+            onClick={() => void copy(picture, "picture")}
+            title="Markdown for a README picture that opens this video"
+          >
+            {copied === "picture" ? (
+              <Check size={15} aria-hidden="true" />
+            ) : (
+              <ImageIcon size={15} aria-hidden="true" />
+            )}
+            {copied === "picture" ? "Picture copied" : "README picture"}
+          </button>
+          {canFeedback && (
+            <button
+              type="button"
+              className={`e6-key-quiet ${styles.key} ${feedbackStyles.button}`}
+              onClick={() => setFeedback((value) => !value)}
+              aria-expanded={feedback}
+            >
+              <MessageSquareHeart size={15} aria-hidden="true" />
+              Send feedback
+            </button>
+          )}
+        </div>
       </div>
       {feedback && (
         <VideoFeedbackForm

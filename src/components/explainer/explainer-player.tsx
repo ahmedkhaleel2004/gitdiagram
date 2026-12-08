@@ -124,6 +124,9 @@ export function ExplainerPlayer({
   // iPhone Safari cannot put an element in fullscreen; fill the window instead.
   const [expanded, setExpanded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  // On its side with Safari's bars still showing: a hint that a swipe
+  // folds them away.
+  const [barsShowing, setBarsShowing] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(muted);
@@ -191,21 +194,48 @@ export function ExplainerPlayer({
     );
   }, [totalTime]);
 
-  // Full window: the page behind must not scroll or take focus, and Escape
-  // leaves.
+  // Full window: the page behind takes no focus, and Escape leaves. Held
+  // upright (the film turned sideways) the page must not scroll. On its side
+  // it may: a swipe over the film then scrolls the hidden page, which is
+  // what makes iPhone Safari fold its bars away, so the film fills the
+  // whole screen; the page goes back to where it was on the way out.
   useEffect(() => {
     if (!expanded) return;
     const element = shell.current;
     const root = document.documentElement;
     const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
+    const scrolledTo = window.scrollY;
+    const upright = window.matchMedia?.("(orientation: portrait)");
+    const lock = () => {
+      root.style.overflow = !upright || upright.matches ? "hidden" : overflow;
+    };
+    lock();
+    upright?.addEventListener?.("change", lock);
+    // A touch screen on its side, shorter than the screen itself: the
+    // browser's bars are taking part of it.
+    const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const measureBars = () =>
+      setBarsShowing(
+        touch &&
+          !upright?.matches &&
+          window.innerHeight <
+            Math.min(window.screen.width, window.screen.height) - 40,
+      );
+    measureBars();
+    const hintTimer = window.setTimeout(() => setBarsShowing(false), 5000);
+    window.addEventListener("resize", measureBars);
     const restoreInert = element ? inertAround(element) : () => undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setExpanded(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      window.clearTimeout(hintTimer);
+      window.removeEventListener("resize", measureBars);
+      setBarsShowing(false);
+      upright?.removeEventListener?.("change", lock);
       root.style.overflow = overflow;
+      if (window.scrollY !== scrolledTo) window.scrollTo(0, scrolledTo);
       restoreInert();
       window.removeEventListener("keydown", onKey);
       // Safari tints its status bar and toolbar from the full-window player
@@ -575,6 +605,11 @@ export function ExplainerPlayer({
                   ) : (
                     <Play size={34} fill="currentColor" />
                   )}
+                  {/* Phones: a small key in the corner, with the length,
+                      so the frame's own picture stays in view. */}
+                  <span className={styles.bigPlayTime} aria-hidden="true">
+                    {ended ? "Replay" : totalTime}
+                  </span>
                 </span>
               ) : (
                 <span className={styles.skeletonLabel}>
@@ -583,6 +618,11 @@ export function ExplainerPlayer({
                 </span>
               ))}
           </button>
+        )}
+        {expanded && barsShowing && (
+          <span className={styles.barsHint} aria-hidden="true">
+            Swipe up to fill the screen
+          </span>
         )}
         {holding && playing && (
           <span className={styles.holdBadge} aria-hidden="true">
