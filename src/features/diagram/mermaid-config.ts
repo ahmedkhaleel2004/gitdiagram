@@ -7,9 +7,18 @@ import type { MermaidConfig } from "mermaid";
 export function buildMermaidConfig({
   isDark,
   backgroundColor,
+  mergeEdges = false,
 }: {
   isDark: boolean;
   backgroundColor?: string;
+  /**
+   * Lets the connections leaving (or reaching) one part share a trunk. It
+   * untangles a part with many connections, which ELK otherwise draws as a
+   * bundle of long parallel lines, but it also joins unrelated connections
+   * into one bus elsewhere: the site's viewer asks for it only for diagrams
+   * that bundle (src/components/mermaid-diagram.tsx).
+   */
+  mergeEdges?: boolean;
 }) {
   return {
     startOnLoad: false,
@@ -21,6 +30,12 @@ export function buildMermaidConfig({
     // foreignObject HTML, which is both harder to secure and less portable.
     htmlLabels: false,
     layout: "elk",
+    elk: {
+      mergeEdges,
+      // A flow that loops back on itself still reads from its entry, at the
+      // top, instead of whichever part ELK's cycle breaking promoted.
+      keepEntryNodeOnTop: true,
+    },
     // Mermaid 12 defaults to the "neo" look and a 120px wrap, which splits
     // file paths mid-name; keep the classic look and the old 200px wrap.
     look: "classic" as const,

@@ -404,7 +404,10 @@ describe("MermaidChart", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
     const close = screen.getByRole("button", { name: "Close" });
     await waitFor(() => expect(close).toHaveFocus());
-    expect(document.documentElement.style.overflow).toBe("hidden");
+    // The page holds still under it: the body is pinned (the root's
+    // overflow is left alone, which iOS Safari's bars depend on).
+    expect(document.body.style.position).toBe("fixed");
+    expect(document.documentElement.style.overflow).toBe("");
     fireEvent.click(close);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onCollapse).toHaveBeenCalledTimes(2);
@@ -456,9 +459,10 @@ describe("MermaidChart", () => {
       />,
     );
 
-    // Full screen opens whole: 952 of 2000 wide.
+    // Fitted whole (952 of 2000 wide) its text would be under 8px: full
+    // screen opens readable, a little under its own size.
     await waitFor(() => {
-      expect(screen.getByText("48%")).toBeInTheDocument();
+      expect(screen.getByText("88%")).toBeInTheDocument();
     });
 
     const mermaid = container.querySelector(".mermaid");
@@ -472,7 +476,7 @@ describe("MermaidChart", () => {
     fireEvent.click(zoomInButton);
 
     await waitFor(() => {
-      expect(screen.getByText("67%")).toBeInTheDocument();
+      expect(screen.getByText("125%")).toBeInTheDocument();
     });
 
     const initialTransform = (mermaid as HTMLDivElement).style.transform;

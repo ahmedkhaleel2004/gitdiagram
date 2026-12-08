@@ -17,6 +17,7 @@ import { cn } from "~/lib/utils";
 import { carvedDrawing } from "./carved-png";
 import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
+import { CONNECTIONS_ID } from "./repository-readout";
 import { DiagramMetadata } from "./diagram-metadata";
 import { GenerationFeedback } from "./generation-feedback";
 import { RepositorySource } from "./repository-source";
@@ -102,6 +103,37 @@ export function RepositoryWorkspace({
   const focusResult = useRef(false);
   const historyId = useId();
   const historyVisible = toolbarVisible && showHistory;
+  const storedOverviewBelow = overviewBelow && state.startedAt === undefined;
+  // The stored diagram's connections are listed under the workspace: Info
+  // points there (opening that list) instead of repeating it.
+  const seeConnections = useCallback(() => {
+    setShowHistory(false);
+    const list = document.getElementById(CONNECTIONS_ID);
+    if (!(list instanceof HTMLDetailsElement)) return;
+    list.open = true;
+    list.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+      block: "start",
+    });
+    list.querySelector("summary")?.focus({ preventScroll: true });
+  }, []);
+  const infoPanel = presented ? (
+    <>
+      <GenerationActivity
+        state={presented.state}
+        repository={repository}
+        overview={!storedOverviewBelow}
+        onSeeConnections={storedOverviewBelow ? seeConnections : undefined}
+      />
+      <DiagramMetadata
+        lastGenerated={presented.lastGenerated}
+        cost={presented.state.costSummary}
+      />
+      {historyVisible && info}
+    </>
+  ) : null;
   // The PNG export draws what is on screen: the visible layer's carving.
   const getDiagram = useCallback(
     () =>
@@ -168,6 +200,8 @@ export function RepositoryWorkspace({
               historyId={historyId}
               historyVisible={historyVisible}
               toggleHistory={() => setShowHistory((value) => !value)}
+              closeHistory={() => setShowHistory(false)}
+              infoPanel={infoPanel}
               narrow={narrow}
               onRegenerate={regenerateDiagram}
               regenerateDisabled={regenerateDisabled}
@@ -231,34 +265,6 @@ export function RepositoryWorkspace({
                 />
               </div>
             )}
-          </div>
-        </div>
-        <div
-          id={historyId}
-          role="region"
-          aria-label="Info"
-          className={styles.fold}
-          data-open={historyVisible}
-          aria-hidden={!historyVisible}
-          inert={!historyVisible}
-        >
-          <div className={styles.foldClip}>
-            <div className={styles.resultActivity}>
-              {presented && (
-                <>
-                  <GenerationActivity
-                    state={presented.state}
-                    repository={repository}
-                    overview={!(overviewBelow && state.startedAt === undefined)}
-                  />
-                  <DiagramMetadata
-                    lastGenerated={presented.lastGenerated}
-                    cost={presented.state.costSummary}
-                  />
-                </>
-              )}
-              {historyVisible && info}
-            </div>
           </div>
         </div>
         <span className="sr-only" role="status">

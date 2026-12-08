@@ -318,7 +318,13 @@ export function CarvedDiagram({
             height: pocket.h,
           }}
         >
-          <span className={styles.groupName}>{pocket.label}</span>
+          {/* Where its labelBox says (a viewer may move it off a channel). */}
+          <span
+            className={styles.groupName}
+            style={{ left: pocket.labelBox.x - pocket.x + 6 }}
+          >
+            {pocket.label}
+          </span>
         </div>
       ))}
 

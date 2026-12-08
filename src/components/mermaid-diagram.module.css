@@ -1,9 +1,10 @@
 /* ───── the viewer in the page (a mouse or trackpad) ─────
-   As tall as the diagram fitted to its width, so it opens whole, as the
-   page showed it before; a very tall one stops a little past the window
-   (a plain wheel scrolls the page, so the frame never traps it). */
+   As tall as the diagram at its opening size, and never taller than the
+   window under the page's header and the diagram's keys (196px, as in
+   FRAME_CHROME), so Fit shows it whole on the first screen. A plain wheel
+   scrolls the page, so the frame never traps it. */
 .frame {
-  height: min(var(--frame-h, 70vh), max(30rem, 125svh));
+  height: min(var(--frame-h, 70vh), max(26rem, calc(100svh - 196px)));
 }
 
 /* ───── full screen: the diagram on a sheet of its own ───── */
@@ -194,62 +195,37 @@
 }
 
 .explore {
-  display: flex;
-  align-items: center;
+  /* The page's purple key (.e6-key): exploring is what a phone does here. */
+  justify-content: flex-start;
   gap: 9px;
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   margin-top: 14px;
   padding: 0 16px;
-  border: 0;
-  border-radius: 13px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
   white-space: nowrap;
-  color: var(--e6-ink);
-  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
-  --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
-  box-shadow:
-    inset 0 1px 0 var(--e6-lip),
-    0 0 0 1px var(--e6-edge),
-    0 2px 0 0 var(--e6-side),
-    0 2px 0 1px var(--e6-edge),
-    0 3px 2px rgba(var(--e6-shade), 0.12),
-    0 8px 14px -6px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a)));
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    transform 140ms var(--ease-out),
-    box-shadow 140ms var(--ease-out);
+  touch-action: manipulation;
+  user-select: none;
 }
 
 .explore svg {
   flex-shrink: 0;
-  color: var(--e6-accent);
 }
 
 .explore small {
   margin-left: auto;
   overflow: hidden;
   font-size: 12.5px;
-  font-weight: 450;
+  font-weight: 500;
+  font-variation-settings: "wdth" 100;
   text-overflow: ellipsis;
-  color: var(--e6-muted);
+  color: color-mix(in srgb, var(--e6-key-ink) 68%, transparent);
 }
 
 .explore:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
-}
-
-.explore:active {
-  transform: translateY(1.5px);
-  box-shadow:
-    inset 0 1px 0 var(--e6-lip-soft),
-    0 0 0 1px var(--e6-edge),
-    0 0.5px 0 0 var(--e6-side),
-    0 0.5px 0 1px var(--e6-edge),
-    0 1px 1px rgba(var(--e6-shade), 0.12);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -259,12 +235,7 @@
     animation: none;
   }
 
-  .explore,
   .wheelHint {
     transition: none;
-  }
-
-  .explore:active {
-    transform: none;
   }
 }

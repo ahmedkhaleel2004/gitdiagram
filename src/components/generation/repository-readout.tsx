@@ -42,6 +42,9 @@ function formatDate(value: string | null): string | null {
  * Hidden while the stored diagram is still being drawn and after a new run on
  * the page (readout.module.css), so the first screen is unchanged.
  */
+/** The list of connections, which the workspace's Info opens. */
+export const CONNECTIONS_ID = "diagram-connections";
+
 export function RepositoryReadout({
   owner,
   repo,
@@ -174,7 +177,7 @@ export function RepositoryReadout({
         </details>
       )}
       {readout.connections.length > 0 && (
-        <details className={styles.details}>
+        <details id={CONNECTIONS_ID} className={styles.details}>
           <summary>
             Connections{" "}
             <span className={styles.count}>{readout.connections.length}</span>

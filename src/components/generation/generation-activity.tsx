@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  ArrowDown,
   Check,
   ChevronDown,
   FileCode2,
@@ -20,6 +21,7 @@ export function GenerationActivity({
   repository,
   overview = true,
   live = false,
+  onSeeConnections,
 }: {
   state: DiagramStreamState;
   /** "owner/repo", to link each connection's evidence on GitHub. */
@@ -28,6 +30,8 @@ export function GenerationActivity({
   overview?: boolean;
   /** A run on the page: its overview opens as it is written. */
   live?: boolean;
+  /** The connections are listed on the page: this opens that list. */
+  onSeeConnections?: () => void;
 }) {
   const step = generationStep(state.status);
   const streaming = [
@@ -72,9 +76,24 @@ export function GenerationActivity({
           />
         </div>
       )}
-      {repository && state.status === "complete" && state.graph && (
-        <DiagramConnections graph={state.graph} repository={repository} />
-      )}
+      {repository &&
+        state.status === "complete" &&
+        state.graph &&
+        (onSeeConnections ? (
+          <button
+            type="button"
+            className={styles.seeConnections}
+            onClick={onSeeConnections}
+          >
+            <GitBranch size={14} aria-hidden="true" />
+            <span>
+              All {state.graph.edges.length} connections, listed below
+            </span>
+            <ArrowDown size={14} aria-hidden="true" />
+          </button>
+        ) : (
+          <DiagramConnections graph={state.graph} repository={repository} />
+        ))}
     </>
   );
 }

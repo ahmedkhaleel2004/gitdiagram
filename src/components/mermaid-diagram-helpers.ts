@@ -252,8 +252,9 @@ const ZOOM_STOPS = [
 ] as const;
 // Text smaller than this on screen cannot be read without zooming.
 const MIN_READABLE_TEXT_PX = 12;
-// Fitted whole, names down to this size still read well enough to open so.
-const MIN_FIT_TEXT_PX = 8.5;
+// Fitted whole, names down to this size (and connection labels, three
+// quarters of it) still read well enough to open so.
+const MIN_FIT_TEXT_PX = 10.5;
 const DEFAULT_FONT_SIZE = 16;
 
 /** How far the chat-app viewer may zoom out and in, from its whole fit. */
@@ -315,13 +316,17 @@ export function getReadableScale(fitScale: number, fontSize: number) {
 
 /**
  * The scale the site's viewer opens at: the whole diagram (never past its
- * own size) when its text reads that way, otherwise its own size, or just
- * big enough to read; pan for the rest.
+ * own size) when its text reads that way, otherwise `ownSize` of its own
+ * size (all of it by default), or just big enough to read; pan for the rest.
  */
-export function getViewerOpeningScale(fitScale: number, fontSize: number) {
+export function getViewerOpeningScale(
+  fitScale: number,
+  fontSize: number,
+  ownSize = 1,
+) {
   if (fitScale * fontSize >= MIN_FIT_TEXT_PX) return Math.min(fitScale, 1);
   return Math.min(
-    Math.max(1, MIN_READABLE_TEXT_PX / fontSize),
+    Math.max(ownSize, (MIN_READABLE_TEXT_PX * ownSize) / fontSize),
     getViewerZoomLimits(fitScale).max,
   );
 }

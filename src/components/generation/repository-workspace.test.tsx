@@ -162,13 +162,8 @@ describe("repository generation workspace", () => {
     expect(
       await screen.findByRole("link", { name: "Edit in Mermaid" }),
     ).toHaveAccessibleDescription(/may ask you to sign in/);
-    // Regenerate says why it is unavailable instead of hiding the reason.
-    expect(
-      screen.queryByRole("button", { name: /Regenerate/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Example diagrams stay as they are."),
-    ).toBeVisible();
+    // Example diagrams offer no Regenerate, on a phone as on a desktop.
+    expect(screen.queryByText(/Regenerate/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Info/ }));
     expect(more).toHaveAttribute("aria-expanded", "false");
   });

@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   ArrowUpRight,
   ChevronDown,
@@ -16,14 +25,14 @@ import { EditInMermaid } from "./edit-in-mermaid";
 import { NewBadge } from "~/components/new-badge";
 import styles from "./workspace.module.css";
 
-const REGENERATE_LOCKED = "Example diagrams stay as they are.";
-
 export function RepositoryToolbar({
   repository,
   diagram,
   historyId,
   historyVisible,
   toggleHistory,
+  closeHistory,
+  infoPanel,
   onRegenerate,
   regenerateDisabled,
   regenerateRef,
@@ -38,6 +47,9 @@ export function RepositoryToolbar({
   historyId: string;
   historyVisible: boolean;
   toggleHistory: () => void;
+  closeHistory: () => void;
+  /** What Info shows, in a panel under the keys. */
+  infoPanel: ReactNode;
   onRegenerate: () => void;
   regenerateDisabled: boolean;
   regenerateRef: RefObject<HTMLButtonElement | null>;
@@ -49,8 +61,12 @@ export function RepositoryToolbar({
   narrow?: boolean;
 }) {
   const [owner, name] = repository.split("/");
+  const infoKeyRef = useRef<HTMLButtonElement>(null);
+  // On a phone with a video, Info is a row in More: focus goes back there.
+  const infoOpener = narrow && video ? regenerateRef : infoKeyRef;
   const infoKey = (
     <button
+      ref={infoKeyRef}
       type="button"
       className={styles.actionButton}
       disabled={pending}
@@ -95,14 +111,18 @@ export function RepositoryToolbar({
         {video && (
           <button
             type="button"
-            className={`${styles.actionButton} ${styles.primary} ${styles.videoToggle}`}
+            // On a phone, Explore (under the diagram) is the purple key and
+            // the header already says Videos are new: Video stays quiet.
+            className={`${styles.actionButton} ${narrow ? "" : styles.primary} ${styles.videoToggle}`}
             aria-expanded={video.open}
             aria-controls={video.id}
             onClick={video.toggle}
           >
             <Clapperboard size={15} aria-hidden="true" />
             {video.open ? "Hide video" : "Video"}
-            {!video.open && <NewBadge className={styles.videoBadge} />}
+            {!video.open && !narrow && (
+              <NewBadge className={styles.videoBadge} />
+            )}
           </button>
         )}
         {narrow ? (
@@ -157,7 +177,93 @@ export function RepositoryToolbar({
             )}
           </>
         )}
+        <InfoPanel
+          id={historyId}
+          open={historyVisible}
+          opener={infoOpener}
+          toggle={infoKeyRef}
+          onClose={closeHistory}
+        >
+          {infoPanel}
+        </InfoPanel>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Info: a panel under the keys, over the diagram. Escape, a press outside
+ * it, or opening Export or More closes it (they close the same way).
+ */
+function InfoPanel({
+  id,
+  open,
+  opener,
+  toggle,
+  onClose,
+  children,
+}: {
+  id: string;
+  open: boolean;
+  /** Where focus goes back to after Escape. */
+  opener: RefObject<HTMLButtonElement | null>;
+  /** The Info key, which toggles it itself. */
+  toggle: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  // Under its key, as far right as the keys reach, growing from the key.
+  useLayoutEffect(() => {
+    const element = panel.current;
+    const key = toggle.current;
+    if (!open || !element || !key) return;
+    const room = key.parentElement?.clientWidth ?? 0;
+    const left = Math.max(
+      0,
+      Math.min(key.offsetLeft, room - element.offsetWidth),
+    );
+    element.style.setProperty("--info-left", `${left}px`);
+    element.style.setProperty(
+      "--info-origin",
+      `${key.offsetLeft - left + key.offsetWidth / 2}px`,
+    );
+  }, [open, toggle]);
+  const close = useEffectEvent((focusOpener: boolean) => {
+    onClose();
+    if (focusOpener) opener.current?.focus();
+  });
+  useEffect(() => {
+    if (!open) return;
+    function outside(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (panel.current?.contains(target)) return;
+      if (toggle.current?.contains(target)) return;
+      close(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") close(true);
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open, toggle]);
+  return (
+    <div
+      ref={panel}
+      id={id}
+      role="region"
+      aria-label="Info"
+      className={styles.infoPanel}
+      data-open={open}
+      aria-hidden={!open}
+      inert={!open}
+    >
+      {children}
     </div>
   );
 }
@@ -189,7 +295,6 @@ function MoreMenu({
   const open = opened && !disabled;
   const container = useRef<HTMLDivElement>(null);
   const id = useId();
-  const lockedId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -275,19 +380,9 @@ function MoreMenu({
             disabled={disabled}
             variant="row"
           />
-          {regenerateDisabled ? (
-            <p
-              className={styles.menuRow}
-              data-locked=""
-              aria-describedby={lockedId}
-            >
-              <RotateCcw size={16} aria-hidden="true" />
-              <span className={styles.menuRowText}>
-                <span>Regenerate</span>
-                <small id={lockedId}>{REGENERATE_LOCKED}</small>
-              </span>
-            </p>
-          ) : (
+          {/* Example diagrams can't be regenerated: no key for it, as on
+              a desktop. */}
+          {!regenerateDisabled && (
             <button
               type="button"
               className={styles.menuRow}

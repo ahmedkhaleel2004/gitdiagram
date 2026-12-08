@@ -23,12 +23,18 @@ import {
   type ViewState,
 } from "~/components/mermaid-diagram-helpers";
 
+import {
+  CANVAS_PAD,
+  carvedGeometryOf,
+} from "~/components/mermaid-diagram-carved";
+import { openingWindow } from "~/components/mermaid-diagram-layout";
 import { useDiagramPointerGestures } from "~/hooks/use-diagram-pointer-gestures";
 import { useDiagramWheelGestures } from "~/hooks/use-diagram-wheel-gestures";
 
 const ZOOM_LABEL_UPDATE_INTERVAL_MS = 100;
-// A diagram opened readable starts below the zoom toolbar (12px + 40px tall).
-const READABLE_TOP_INSET = 64;
+// A diagram opened readable starts this far below the keys over its top
+// (the zoom toolbar in the page: 12px + 40px tall).
+const READABLE_TOP_GAP = 24;
 
 interface UseMermaidViewportOptions {
   fitPadding: number;
@@ -38,6 +44,12 @@ interface UseMermaidViewportOptions {
   zoomingEnabled: boolean;
   /** Open at Fit (the whole diagram), not at a readable size. */
   openWhole?: boolean;
+  /**
+   * Opened readable (too big to read whole), the share of its own size it
+   * opens at: 1 in the page; a little less full screen on a phone, so more
+   * of the flow shows around its entry.
+   */
+  openingSize?: number;
   /** In the page: a plain wheel scrolls it, fingers scroll it. */
   inPage?: boolean;
   /** Hears a plain wheel the viewer let through to the page. */
@@ -234,6 +246,7 @@ export function useMermaidViewport({
   renderVersion,
   zoomingEnabled,
   openWhole = false,
+  openingSize = 1,
   inPage = false,
   onPlainWheel,
   toolbarInset = NO_INSET,
@@ -427,8 +440,26 @@ export function useMermaidViewport({
         ? fitScale
         : whole || openWhole
           ? Math.min(fitScale, 1)
-          : getViewerOpeningScale(fitScale, getContentFontSize(content));
+          : getViewerOpeningScale(
+              fitScale,
+              getContentFontSize(content),
+              openingSize,
+            );
       // Whole in view: centred in the room the keys leave.
+      const top = inset.top + READABLE_TOP_GAP;
+      const geometry = content.carved
+        ? carvedGeometryOf(content.element)
+        : null;
+      // Readable instead: a window on the entry holding as many keys as
+      // it can (a drawing of its own, Mermaid's: the topmost node).
+      const opening = geometry
+        ? openingWindow(
+            geometry,
+            CANVAS_PAD,
+            bounds.width / scale,
+            (bounds.height - top - inset.bottom) / scale,
+          )
+        : null;
       const position =
         scale * height <= bounds.height - inset.top - inset.bottom &&
         scale * width <= bounds.width
@@ -444,10 +475,11 @@ export function useMermaidViewport({
               contentHeight: height,
               contentWidth: width,
               nextScale: scale,
-              nextX:
-                bounds.width / 2 -
-                (getContentTopX(content) ?? width / 2) * scale,
-              nextY: READABLE_TOP_INSET,
+              nextX: opening
+                ? -opening.x * scale
+                : bounds.width / 2 -
+                  (getContentTopX(content) ?? width / 2) * scale,
+              nextY: opening ? top - opening.y * scale : top,
             });
 
       userInteractedRef.current = false;
@@ -466,6 +498,7 @@ export function useMermaidViewport({
       insetBottom,
       insetTop,
       openWhole,
+      openingSize,
       zoomingEnabled,
     ],
   );

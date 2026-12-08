@@ -19,7 +19,6 @@ import mermaid from "mermaid";
 import { useTheme } from "next-themes";
 
 import { useTextMeasure } from "~/components/e6/carved-diagram";
-import { carveLayout } from "~/components/e6/carved-geometry";
 import { Expand, X } from "lucide-react";
 import {
   CarvedCanvas,
@@ -44,6 +43,12 @@ import {
   sanitizeMermaidSourceForRender,
 } from "~/features/diagram/mermaid-security";
 import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
+import { useScrollLock } from "~/components/ui/scroll-lock";
+import {
+  BUNDLED_LAYOUT,
+  bundledLength,
+  carveForViewer,
+} from "~/components/mermaid-diagram-layout";
 import { cn } from "~/lib/utils";
 
 import styles from "./mermaid-diagram.module.css";
@@ -78,15 +83,14 @@ interface MermaidChartProps {
 }
 
 const INTERACTIVE_FIT_PADDING = 24;
-// The in-page viewer is as tall as the diagram at its reading size, within
-// these bounds (the upper one also stays inside the window: see CSS).
+// The in-page viewer is as tall as the diagram at its reading size, and
+// never taller than the window below the page's header and the diagram's
+// keys, so Fit shows all of it on the first screen. Keep in step with
+// .frame (mermaid-diagram.module.css).
 const MIN_FRAME_HEIGHT = 360;
 const MAX_FRAME_HEIGHT = 1100;
-// Keep in step with .frame (mermaid-diagram.module.css).
-const MIN_ROOM_HEIGHT = 480;
-const ROOM_PER_WINDOW = 1.25;
-// Opened at its own size, the frame leaves this much of the window free.
-const IN_VIEW_CLEARANCE = 140;
+const MIN_ROOM_HEIGHT = 416;
+const FRAME_CHROME = 196;
 // The viewer's keys take this much room at its top (in the page) or its
 // bottom (full screen), past the fit padding: a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
@@ -247,7 +251,9 @@ const MermaidChart = ({
     onRenderComplete,
     renderVersion,
     zoomingEnabled: viewing,
-    openWhole: expanded,
+    // Full screen opens readable on the entry, a little under its own
+    // size; Fit shows the whole map.
+    openingSize: expanded ? 0.88 : 1,
     inPage,
     onPlainWheel: showWheelHint,
     toolbarInset: expanded ? BOTTOM_KEYS : TOP_KEYS,
@@ -276,7 +282,7 @@ const MermaidChart = ({
             current ??
             Math.min(
               MAX_FRAME_HEIGHT,
-              Math.max(MIN_ROOM_HEIGHT, window.innerHeight * ROOM_PER_WINDOW),
+              Math.max(MIN_ROOM_HEIGHT, window.innerHeight - FRAME_CHROME),
             ),
         );
       return;
@@ -306,26 +312,30 @@ const MermaidChart = ({
   const geometry = useMemo(
     () =>
       layout && measure && carveScale !== null
-        ? carveLayout(layout, { scale: carveScale, measure })
+        ? carveForViewer(layout, carveScale, measure)
         : null,
     [layout, measure, carveScale],
   );
-  // The in-page viewer's height: the whole diagram at its width, when it
-  // opens whole; otherwise it opens at its own size, in a frame that stays
-  // inside the window.
+  // The in-page viewer's height: the whole diagram, when it opens whole (it
+  // fits the room readably); otherwise the room, where it opens readable on
+  // its entry and Fit shows all of it.
   const frameHeight = useMemo(() => {
-    if (!geometry || !(width > 0)) return null;
+    if (!geometry || !(width > 0) || roomHeight === null) return null;
     const size = canvasSize(geometry);
     const pads = fitPadding * 2 + TOP_KEYS.top;
-    const reading = Math.min(1, (width - fitPadding * 2) / size.width);
-    const whole = getViewerOpeningScale(reading, TITLE_SIZE) <= reading;
+    const fit = Math.min(
+      1,
+      (width - fitPadding * 2) / size.width,
+      (roomHeight - pads) / size.height,
+    );
+    const whole = getViewerOpeningScale(fit, TITLE_SIZE) <= fit;
     const height = whole
-      ? size.height * reading + pads
-      : Math.min(size.height + pads, window.innerHeight - IN_VIEW_CLEARANCE);
+      ? size.height * fit + pads
+      : Math.min(roomHeight, size.height + pads);
     return Math.round(
       Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, height)),
     );
-  }, [fitPadding, geometry, width]);
+  }, [fitPadding, geometry, roomHeight, width]);
   // On a touch screen the drawing opens the full-screen viewer; it stays
   // mounted there (passive), so fingers that opened it keep their events.
   const explorable =
@@ -470,11 +480,12 @@ const MermaidChart = ({
   const focusOpener = useCallback(() => {
     (exploreRef.current ?? expandRef.current)?.focus({ preventScroll: true });
   }, []);
+  // The page holds still under the sheet. Pinning the body (not hiding
+  // the root's overflow, which iOS Safari remembers: its bars stayed solid
+  // after the sheet closed) and putting everything back on close.
+  useScrollLock(expanded);
   useEffect(() => {
     if (!expanded) return;
-    const root = document.documentElement;
-    const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
     closeRef.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -482,14 +493,26 @@ const MermaidChart = ({
         collapse();
       }
     };
+    // Focus never wanders to the page behind (a click there, a screen
+    // reader's own navigation): it comes back to Close.
+    const onFocusIn = (event: FocusEvent) => {
+      const sheet = containerRef.current;
+      if (
+        sheet &&
+        event.target instanceof Node &&
+        !sheet.contains(event.target)
+      )
+        closeRef.current?.focus({ preventScroll: true });
+    };
     document.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocusIn);
     return () => {
-      root.style.overflow = overflow;
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocusIn);
       // Back to the key that opened it.
       requestAnimationFrame(focusOpener);
     };
-  }, [expanded, focusOpener]);
+  }, [containerRef, expanded, focusOpener]);
   // Tab stays inside the full-screen viewer.
   const trapFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!expanded || event.key !== "Tab") return;
@@ -542,17 +565,34 @@ const MermaidChart = ({
         if (carved) {
           // Lay the sanitized SVG out where nobody sees it, read the carved
           // layout off it, and draw that instead.
-          const stage = document.createElement("div");
-          renderTarget.append(stage);
-          stage.innerHTML = DOMPurify.sanitize(
-            svg,
-            MERMAID_SVG_SANITIZE_OPTIONS,
-          );
-          enforceSafeMermaidLinks(stage);
-          const svgElement = stage.querySelector("svg");
-          if (!(svgElement instanceof SVGSVGElement))
-            throw new Error("Mermaid returned no SVG.");
-          const nextLayout = readCarvedLayout(svgElement, safeChart);
+          const layoutOf = (markup: string) => {
+            const stage = document.createElement("div");
+            renderTarget.append(stage);
+            stage.innerHTML = DOMPurify.sanitize(
+              markup,
+              MERMAID_SVG_SANITIZE_OPTIONS,
+            );
+            enforceSafeMermaidLinks(stage);
+            const svgElement = stage.querySelector("svg");
+            if (!(svgElement instanceof SVGSVGElement))
+              throw new Error("Mermaid returned no SVG.");
+            const read = readCarvedLayout(svgElement, safeChart);
+            stage.remove();
+            return read;
+          };
+          let nextLayout = layoutOf(svg);
+          // A part with many connections draws as a bundle of long parallel
+          // lines: lay it out again with them sharing trunks.
+          if (bundledLength(nextLayout) > BUNDLED_LAYOUT) {
+            mermaid.initialize(
+              buildMermaidConfig({ isDark, backgroundColor, mergeEdges: true }),
+            );
+            const merged = await withDomNodesSerializingSafely(() =>
+              mermaid.render(`${renderId}-merged`, safeChart, renderTarget),
+            );
+            if (cancelled) return;
+            nextLayout = layoutOf(merged.svg);
+          }
           setLayout(nextLayout);
           return;
         }
@@ -765,13 +805,13 @@ const MermaidChart = ({
         <button
           ref={exploreRef}
           type="button"
-          className={styles.explore}
+          className={`e6-key ${styles.explore}`}
           data-explore-key=""
           aria-label="Explore the diagram full screen"
           onClick={onExpand}
         >
-          <Expand size={15} strokeWidth={2.2} aria-hidden="true" />
-          <span>Explore</span>
+          <Expand size={16} strokeWidth={2.3} aria-hidden="true" />
+          <span>Explore diagram</span>
           <small>Pinch, pan, open files</small>
         </button>
       )}
