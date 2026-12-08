@@ -158,6 +158,26 @@ function fit(context: CanvasRenderingContext2D, text: string, width: number) {
   return `${text.slice(0, low).trimEnd()}…`;
 }
 
+/**
+ * A file name on two lines of `width`: as much as fits on the first, broken
+ * after a "-", "_", "." or "/" where one is close, the rest cut to fit.
+ */
+function splitFile(
+  context: CanvasRenderingContext2D,
+  text: string,
+  width: number,
+): string[] {
+  let end = text.length;
+  while (end > 1 && context.measureText(text.slice(0, end)).width > width)
+    end--;
+  if (end >= text.length) return [text];
+  const soft = Math.max(
+    ...["-", "_", ".", "/"].map((mark) => text.lastIndexOf(mark, end - 1)),
+  );
+  if (soft >= end * 0.6) end = soft + 1;
+  return [text.slice(0, end), fit(context, text.slice(end), width)];
+}
+
 /** Wraps `text` onto at most `max` lines of `width`, the last one cut. */
 function wrap(
   context: CanvasRenderingContext2D,
@@ -293,10 +313,12 @@ function paint(
     context.textBaseline = "middle";
     context.textAlign = "left";
     const name = pocket.label.toUpperCase();
+    // Where its labelBox says (the viewer may have moved it off a channel).
+    const nameX = pocket.labelBox.x + 6;
     context.fillStyle = palette.lip;
-    context.fillText(name, pocket.x + 16, pocket.y + 12 + 7 + 1);
+    context.fillText(name, nameX, pocket.y + 12 + 7 + 1);
     context.fillStyle = palette.muted;
-    context.fillText(name, pocket.x + 16, pocket.y + 12 + 7);
+    context.fillText(name, nameX, pocket.y + 12 + 7);
   }
 
   // ───── channels, cut short where a label or group name is stamped ─────
@@ -400,7 +422,9 @@ function paint(
 
     // Its name and file, centred as a column with a 4px gap.
     const padding = tile.round ? 8 : 12;
-    const room = tile.w - padding * 2;
+    // A circle's one long word ("Application") runs into its padding on
+    // the page rather than being cut; so here.
+    const room = tile.round ? tile.w - 4 : tile.w - padding * 2;
     context.font = `600 12.5px ${palette.fonts.title}`;
     setSpacing(context, "-0.125px");
     const titleLines =
@@ -408,23 +432,35 @@ function paint(
         ? wrap(context, tile.title, room, tile.round ? 4 : 3)
         : [fit(context, tile.title, room)];
     const titleHeight = titleLines.length * 14.4;
-    const fileHeight = tile.file ? 13 : 0;
+    context.font = `400 9.5px ${palette.fonts.file}`;
+    setSpacing(context, "-0.095px");
+    const fileLines = !tile.file
+      ? []
+      : tile.fileWrap
+        ? splitFile(context, tile.file, room)
+        : [fit(context, tile.file, room)];
+    const fileHeight = fileLines.length * 13;
     const total = titleHeight + (tile.file ? 4 + fileHeight : 0);
     let y = tile.y + (tile.h - total) / 2;
     const x = tile.round ? tile.x + tile.w / 2 : tile.x + padding;
     context.textAlign = tile.round ? "center" : "left";
     context.textBaseline = "middle";
+    context.font = `600 12.5px ${palette.fonts.title}`;
+    setSpacing(context, "-0.125px");
     context.fillStyle = palette.ink;
     for (const line of titleLines) {
       context.fillText(line, x, y + 7.2);
       y += 14.4;
     }
-    if (tile.file) {
+    if (fileLines.length) {
       y += 4;
       context.font = `400 9.5px ${palette.fonts.file}`;
       setSpacing(context, "-0.095px");
       context.fillStyle = palette.muted;
-      context.fillText(fit(context, tile.file, room), x, y + 6.5);
+      for (const line of fileLines) {
+        context.fillText(line, x, y + 6.5);
+        y += 13;
+      }
     }
   }
 }
