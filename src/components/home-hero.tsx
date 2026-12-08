@@ -56,6 +56,8 @@ const PHONE_FRAME_SIDE = 14;
 const PHONE_FRAME_TOP = 44;
 const PHONE_FRAME_FOOT = 28;
 const PHONE_WINDOW = 340;
+const TABLET_WINDOW = 620;
+const TABLET_FOOT = 30;
 /** Hovering across the pills swaps the diagram only where the pointer rests. */
 const PREVIEW_DELAY_MS = 90;
 
@@ -87,7 +89,9 @@ function measureArea(
     };
   }
   if (stacked) {
-    return { left: 16, right: width - 16, top: 50, bottom: height - 22 };
+    // Tablets: as tall as the diagram needs, up to a point (the relief
+    // then fits to what shows).
+    return { left: 16, right: width - 16, top: 50, bottom: 50 + TABLET_WINDOW };
   }
   const copyRight = copy.offsetLeft + copy.offsetWidth;
   // The caption rides in a group's header row, so the strip runs nearly
@@ -175,6 +179,18 @@ function carveBest(
     });
     const score = frame.score - best.cost;
     if (score >= best.score) best = { ...best, geometry, frame, score };
+  }
+  // A tablet's relief fits to what shows: set it at the top.
+  if (best && measured.stacked && !measured.phone) {
+    const box = shownBox(best.geometry, best.frame.hidden);
+    if (box)
+      best = {
+        ...best,
+        frame: {
+          ...best.frame,
+          ty: Math.round(measured.area.top - box.y),
+        },
+      };
   }
   // A phone's chain of keys reads best as one straight, centred column.
   if (best && measured.phone) {
@@ -382,13 +398,18 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // A phone's few keys are framed as a set: they don't pan.
   const pannable = measured ? !measured.phone : false;
   // On a phone the sample is as tall as what it shows.
-  const phoneBox =
-    measured?.phone && geometry && frame
+  const stackedBox =
+    measured?.stacked && geometry && frame
       ? shownBox(geometry, frame.hidden)
       : null;
-  const reliefStyle = phoneBox
+  const reliefStyle = stackedBox
     ? ({
-        "--relief-h": `${Math.ceil(phoneBox.h + PHONE_FRAME_TOP + PHONE_FRAME_FOOT)}px`,
+        "--relief-h": `${Math.ceil(
+          stackedBox.h +
+            (measured!.phone
+              ? PHONE_FRAME_TOP + PHONE_FRAME_FOOT
+              : measured!.area.top + TABLET_FOOT),
+        )}px`,
       } as CSSProperties)
     : undefined;
 

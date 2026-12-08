@@ -356,8 +356,8 @@
   .relief {
     position: relative;
     inset: auto;
-    flex: 1;
-    min-height: 460px;
+    flex: none;
+    height: var(--relief-h, 460px);
     margin-top: 28px;
     border-top: 1px solid rgba(var(--e6-shade), 0.08);
     box-shadow: inset 0 1px 0 var(--e6-lip-soft);
