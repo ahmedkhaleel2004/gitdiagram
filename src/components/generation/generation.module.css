@@ -1,33 +1,42 @@
+/* The live overview and the connections list: rows under an engraved
+   hairline, opening in place. */
 .notes {
   position: relative;
   border-top: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
 }
 .notesToggle {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 12px 0;
-  font-size: 12px;
-  font-weight: 450;
-  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 560;
+  color: var(--e6-ink-2);
   cursor: pointer;
   text-align: left;
   transition: color 150ms ease-out;
 }
 .notesToggle > svg:first-child {
-  width: 13px;
+  width: 14px;
+  color: var(--e6-muted);
 }
 .notesState {
   margin-left: auto;
-  font-size: 10px;
+  font-family: var(--e6-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--e6-muted);
 }
 .notes[data-streaming="true"] .notesState {
-  color: var(--accent);
+  color: var(--e6-accent);
 }
 .chevron {
-  transition: transform 160ms ease-out;
+  color: var(--e6-muted);
+  transition: transform 200ms var(--ease-out);
 }
 .notesToggle[aria-expanded="false"] .chevron {
   transform: rotate(-90deg);
@@ -38,21 +47,25 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
-  padding: 1px 10px 20px 0;
+  padding: 2px 12px 20px 0;
   overflow-wrap: anywhere;
 }
 .prose {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.8;
+  color: var(--e6-ink-2);
+  font-size: 13.5px;
+  line-height: 1.7;
 }
 .prose p + p {
   margin-top: 8px;
 }
 .prose .noteHeading {
-  color: var(--ink);
-  font-weight: 550;
-  margin: 16px 0 6px;
+  margin: 18px 0 6px;
+  font-family: var(--e6-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
 }
 .prose .noteHeading:first-child {
   margin-top: 0;
@@ -62,21 +75,26 @@
   font-weight: 550;
 }
 .prose code {
-  font-size: 0.9em;
-  background: var(--wash);
-  padding: 1px 4px;
-  border-radius: 3px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--e6-mono);
+  font-size: 0.82em;
+  color: var(--e6-ink);
+  background: var(--e6-well);
+  box-shadow: inset 0 0 0 1px rgba(var(--e6-shade), 0.06);
 }
 .notesEmpty {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: 13px;
+  color: var(--e6-muted);
 }
 .cursor {
   display: inline-block;
-  width: 4px;
-  height: 12px;
+  width: 5px;
+  height: 13px;
   margin-top: 7px;
-  background: var(--accent);
+  border-radius: 1.5px;
+  background: var(--e6-led-on);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--e6-led-on) 60%, transparent);
   animation: signal 1.5s ease-in-out infinite;
 }
 .followButton {
@@ -87,23 +105,33 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
-  min-height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  color: var(--ink);
-  background: var(--paper);
-  box-shadow: 0 2px 6px #0001;
-  font-size: 11px;
+  padding: 0 12px;
+  min-height: 34px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--e6-ink);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2px 0 1px var(--e6-edge),
+    0 8px 14px -6px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a)));
+  font-size: 12px;
+  font-weight: 560;
 }
 .notesToggle:focus-visible,
-.notesBody:focus-visible {
-  outline: 2px solid var(--accent);
+.notesBody:focus-visible,
+.followButton:focus-visible {
+  outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
 }
 @media (hover: hover) and (pointer: fine) {
   .notesToggle:hover {
-    color: var(--ink);
+    color: var(--e6-ink);
+  }
+  .notesToggle:hover .chevron {
+    color: var(--e6-ink);
   }
 }
 @media (max-width: 600px) {

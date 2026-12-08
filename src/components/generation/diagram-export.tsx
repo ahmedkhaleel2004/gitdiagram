@@ -10,8 +10,9 @@ import {
   ImageDown,
 } from "lucide-react";
 import {
-  exportMermaidSvgAsPng,
+  exportDiagramPng,
   withGitDiagramCredit,
+  type PngDrawing,
 } from "~/features/diagram/export";
 import { readmeMarkdown, type ReadmeEmbed } from "~/features/diagram/readme";
 import { captureAnalyticsEvent } from "~/lib/analytics-client";
@@ -19,17 +20,21 @@ import { TooltipProvider } from "~/components/ui/tooltip";
 import { ExportAction } from "./export-action";
 import styles from "./workspace.module.css";
 
+/** What Download PNG draws: the diagram as shown, on its own background. */
+export type ExportableDiagram = PngDrawing & { background: string };
+
 export function DiagramExport({
   repository,
   diagram,
-  getSvg,
+  getDiagram,
   disabled = false,
   readme,
 }: {
   /** owner/repo: both exports link back to its page. */
   repository: string;
   diagram: string;
-  getSvg: () => SVGSVGElement | null;
+  /** The diagram on screen, ready to draw (null while none is). */
+  getDiagram: () => ExportableDiagram | null;
   disabled?: boolean;
   /** Offered only for a stored public diagram. */
   readme?: { owner: string; repo: string };
@@ -112,13 +117,9 @@ export function DiagramExport({
               errorMessage="Download failed. Try again."
               icon={ImageDown}
               onAction={async () => {
-                const svg = getSvg();
-                if (!svg) throw new Error("Diagram not ready");
-                await exportMermaidSvgAsPng(
-                  svg,
-                  getComputedStyle(document.body).backgroundColor,
-                  repository,
-                );
+                const drawing = getDiagram();
+                if (!drawing) throw new Error("Diagram not ready");
+                await exportDiagramPng(drawing, drawing.background, repository);
                 shared("png");
               }}
             />

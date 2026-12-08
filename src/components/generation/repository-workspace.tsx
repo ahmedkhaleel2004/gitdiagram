@@ -9,9 +9,12 @@ import {
   type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
+import { ChevronDown } from "lucide-react";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { GenerationAuditPanel } from "~/components/generation-audit-panel";
 import { SponsorSlot } from "~/components/sponsor-slot";
+import { cn } from "~/lib/utils";
+import { carvedDrawing } from "./carved-png";
 import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
 import { DiagramMetadata } from "./diagram-metadata";
@@ -76,6 +79,7 @@ export function RepositoryWorkspace({
   const videoId = useId();
   const videoVisible = Boolean(video) && toolbarVisible && showVideo;
   const workspace = useRef<HTMLElement>(null);
+  const slab = useRef<HTMLDivElement>(null);
   const work = useRef<HTMLDivElement>(null);
   const regenerate = useRef<HTMLButtonElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
@@ -83,11 +87,14 @@ export function RepositoryWorkspace({
   const focusResult = useRef(false);
   const historyId = useId();
   const historyVisible = toolbarVisible && showHistory;
-  const getSvg = useCallback(
+  // The PNG export draws what is on screen: the visible layer's carving.
+  const getDiagram = useCallback(
     () =>
-      workspace.current?.querySelector<SVGSVGElement>(
-        '[data-diagram-visible="true"] .mermaid svg',
-      ) ?? null,
+      carvedDrawing(
+        workspace.current?.querySelector(
+          '[data-diagram-visible="true"] [data-diagram-canvas]',
+        ) ?? null,
+      ),
     [],
   );
   useEffect(() => {
@@ -129,149 +136,165 @@ export function RepositoryWorkspace({
       data-live-run={state.startedAt !== undefined}
     >
       <div
-        className={`${styles.fold} ${styles.toolbarFold}`}
-        data-open={toolbarVisible}
-        aria-hidden={!toolbarVisible}
-        inert={!toolbarVisible}
+        ref={slab}
+        className={cn("e6-slab", styles.slab)}
+        data-has-diagram={Boolean(presented)}
       >
-        <div className={styles.foldClip}>
-          <RepositoryToolbar
-            repository={repository}
-            diagram={result.diagram}
-            historyId={historyId}
-            historyVisible={historyVisible}
-            toggleHistory={() => setShowHistory((value) => !value)}
-            zooming={zooming}
-            toggleZoom={() => setZooming((value) => !value)}
-            onRegenerate={regenerateDiagram}
-            regenerateDisabled={regenerateDisabled}
-            regenerateRef={regenerate}
-            getSvg={getSvg}
-            pending={!presented}
-            readme={readme}
-            video={
-              video
-                ? {
-                    id: videoId,
-                    open: videoVisible,
-                    toggle: () => setShowVideo((value) => !value),
-                  }
-                : undefined
-            }
-          />
-        </div>
-      </div>
-      {video && (
         <div
-          id={videoId}
-          role="region"
-          aria-label="Explainer video"
-          className={styles.fold}
-          data-open={videoVisible}
-          aria-hidden={!videoVisible}
-          inert={!videoVisible}
+          className={`${styles.fold} ${styles.toolbarFold}`}
+          data-open={toolbarVisible}
+          aria-hidden={!toolbarVisible}
+          inert={!toolbarVisible}
         >
-          {/* Mounted only while open, so closing it stops playback and frees
-              audio. A video being made keeps going (features/explainer/runs.ts). */}
-          <div className={styles.foldClip}>{videoVisible && video}</div>
-        </div>
-      )}
-      <div
-        ref={work}
-        className={styles.fold}
-        data-open={workVisible}
-        aria-hidden={!workVisible}
-        inert={!workVisible}
-      >
-        <div className={styles.foldClip}>
-          {hasGeneration && (
-            <div className={styles.work}>
-              {(!toolbarVisible || ready) && (
-                <RepositorySource
-                  repository={repository}
-                  active={active}
-                  stopRef={stop}
-                  onCancel={cancelGeneration}
-                  onRetry={regenerateDiagram}
-                />
-              )}
-              <GenerationFeedback
-                key={state.startedAt ?? "stored"}
-                state={state}
-                active={active}
-                renderFailed={renderFailed}
-                hasPrevious={Boolean(presented && !ready)}
-                recovery={recovery}
-              />
-            </div>
-          )}
-        </div>
-      </div>
-      <div
-        id={historyId}
-        role="region"
-        aria-label="Info"
-        className={styles.fold}
-        data-open={historyVisible}
-        aria-hidden={!historyVisible}
-        inert={!historyVisible}
-      >
-        <div className={styles.foldClip}>
-          <div className={styles.resultActivity}>
-            {presented && (
-              <>
-                <GenerationActivity
-                  state={presented.state}
-                  repository={repository}
-                />
-                <DiagramMetadata
-                  lastGenerated={presented.lastGenerated}
-                  cost={presented.state.costSummary}
-                />
-              </>
-            )}
-            {historyVisible && info}
+          <div className={styles.foldClip}>
+            <RepositoryToolbar
+              repository={repository}
+              diagram={result.diagram}
+              historyId={historyId}
+              historyVisible={historyVisible}
+              toggleHistory={() => setShowHistory((value) => !value)}
+              zooming={zooming}
+              toggleZoom={() => setZooming((value) => !value)}
+              onRegenerate={regenerateDiagram}
+              regenerateDisabled={regenerateDisabled}
+              regenerateRef={regenerate}
+              getDiagram={getDiagram}
+              pending={!presented}
+              readme={readme}
+              video={
+                video
+                  ? {
+                      id: videoId,
+                      open: videoVisible,
+                      toggle: () => setShowVideo((value) => !value),
+                    }
+                  : undefined
+              }
+            />
           </div>
         </div>
-      </div>
-      <span className="sr-only" role="status">
-        {announcement}
-      </span>
-      <div
-        className={styles.diagram}
-        data-zooming={zooming}
-        data-opening={opening}
-        aria-busy={(active || opening) && !presented}
-      >
-        {layers.map((layer) => {
-          const visible = presented?.key === layer.key;
-          const candidate = candidateKey === layer.key;
-          return (
-            <div
-              key={layer.key}
-              className={styles.graphLayer}
-              data-diagram-visible={visible}
-              aria-hidden={!visible}
-              inert={!visible}
-            >
-              <MermaidChart
-                chart={layer.diagram}
-                zoomingEnabled={zooming}
-                containerClassName={styles.chart}
-                onRenderComplete={candidate ? complete : undefined}
-                onRenderError={candidate ? fail : undefined}
-              />
+        {video && (
+          <div
+            id={videoId}
+            role="region"
+            aria-label="Explainer video"
+            className={styles.fold}
+            data-open={videoVisible}
+            aria-hidden={!videoVisible}
+            inert={!videoVisible}
+          >
+            {/* Mounted only while open, so closing it stops playback and frees
+              audio. A video being made keeps going (features/explainer/runs.ts). */}
+            <div className={styles.foldClip}>{videoVisible && video}</div>
+          </div>
+        )}
+        <div
+          ref={work}
+          className={styles.fold}
+          data-open={workVisible}
+          aria-hidden={!workVisible}
+          inert={!workVisible}
+        >
+          <div className={styles.foldClip}>
+            {hasGeneration && (
+              <div className={styles.work}>
+                {(!toolbarVisible || ready) && (
+                  <RepositorySource
+                    repository={repository}
+                    active={active}
+                    stopRef={stop}
+                    onCancel={cancelGeneration}
+                    onRetry={regenerateDiagram}
+                  />
+                )}
+                <GenerationFeedback
+                  key={state.startedAt ?? "stored"}
+                  state={state}
+                  active={active}
+                  renderFailed={renderFailed}
+                  hasPrevious={Boolean(presented && !ready)}
+                  recovery={recovery}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+        <div
+          id={historyId}
+          role="region"
+          aria-label="Info"
+          className={styles.fold}
+          data-open={historyVisible}
+          aria-hidden={!historyVisible}
+          inert={!historyVisible}
+        >
+          <div className={styles.foldClip}>
+            <div className={styles.resultActivity}>
+              {presented && (
+                <>
+                  <GenerationActivity
+                    state={presented.state}
+                    repository={repository}
+                  />
+                  <DiagramMetadata
+                    lastGenerated={presented.lastGenerated}
+                    cost={presented.state.costSummary}
+                  />
+                </>
+              )}
+              {historyVisible && info}
             </div>
-          );
-        })}
+          </div>
+        </div>
+        <span className="sr-only" role="status">
+          {announcement}
+        </span>
+        <div
+          className={styles.diagram}
+          data-zooming={zooming}
+          data-opening={opening}
+          aria-busy={(active || opening) && !presented}
+        >
+          {layers.map((layer) => {
+            const visible = presented?.key === layer.key;
+            const candidate = candidateKey === layer.key;
+            return (
+              <div
+                key={layer.key}
+                className={styles.graphLayer}
+                data-diagram-visible={visible}
+                aria-hidden={!visible}
+                inert={!visible}
+              >
+                <MermaidChart
+                  chart={layer.diagram}
+                  zoomingEnabled={zooming}
+                  containerClassName={styles.chart}
+                  lampRef={slab}
+                  onRequestZoom={() => setZooming(true)}
+                  onRenderComplete={candidate ? complete : undefined}
+                  onRenderError={candidate ? fail : undefined}
+                />
+              </div>
+            );
+          })}
+        </div>
+        {failed && state.latestSessionAudit && (
+          <details className={styles.diagnostics}>
+            <summary>
+              Technical details <ChevronDown size={13} aria-hidden="true" />
+            </summary>
+            <GenerationAuditPanel audit={state.latestSessionAudit} />
+          </details>
+        )}
+        {ready && (
+          <SponsorSlot
+            surface="diagram"
+            variant="line"
+            className={styles.sponsor}
+          />
+        )}
       </div>
-      {failed && state.latestSessionAudit && (
-        <details className={styles.diagnostics}>
-          <summary>Technical details</summary>
-          <GenerationAuditPanel audit={state.latestSessionAudit} />
-        </details>
-      )}
-      {ready && <SponsorSlot surface="diagram" className="mt-10 mb-6" />}
     </section>
   );
 }

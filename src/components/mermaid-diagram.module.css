@@ -1,0 +1,89 @@
+/* "Zoom in to read": offered when the page shows a diagram too small to
+   read. With a mouse it is a key at the top right, where the zoom keys
+   then appear; on a touch screen the
+   whole diagram is the key, so a tap never opens a file you cannot see. */
+.readHint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.readHintKey {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  color: var(--e6-ink);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 var(--e6-side),
+    0 2px 0 1px var(--e6-edge),
+    0 3px 2px rgba(var(--e6-shade), 0.12),
+    0 10px 18px -6px rgba(var(--e6-shade), calc(0.24 * var(--e6-shade-a)));
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+
+.readHintKey svg {
+  flex-shrink: 0;
+  color: var(--e6-accent);
+}
+
+.readHint:focus-visible {
+  outline: none;
+}
+
+.readHint:focus-visible .readHintKey {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+.readHint:active .readHintKey {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip-soft),
+    0 0 0 1px var(--e6-edge),
+    0 0.5px 0 0 var(--e6-side),
+    0 0.5px 0 1px var(--e6-edge),
+    0 1px 1px rgba(var(--e6-shade), 0.12);
+}
+
+@media (pointer: coarse) {
+  .readHint {
+    inset: 0;
+    cursor: pointer;
+  }
+
+  .readHintKey {
+    height: 46px;
+    padding: 0 20px;
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .readHintKey {
+    transition: none;
+  }
+
+  .readHint:active .readHintKey {
+    transform: none;
+  }
+}

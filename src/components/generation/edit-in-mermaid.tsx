@@ -40,7 +40,7 @@ export function EditInMermaid({
   const ready = Boolean(href) && !disabled;
   return (
     <a
-      className={styles.actionButton}
+      className={`${styles.actionButton} ${styles.editInMermaid}`}
       href={ready ? href : undefined}
       target="_blank"
       rel="noopener"

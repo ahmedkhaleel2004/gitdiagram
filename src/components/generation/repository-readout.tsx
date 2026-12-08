@@ -74,14 +74,15 @@ export function RepositoryReadout({
                 <span className={styles.entrySeparator}> &nbsp;·&nbsp; </span>
               )}
               <a
+                className={styles.entry}
                 href={entry.href}
                 title={entry.path}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <code>{entryNames[index]}</code>
-              </a>{" "}
-              <span className={styles.entryLabel}>{entry.label}</span>
+                <code>{entryNames[index]}</code>{" "}
+                <span className={styles.entryLabel}>{entry.label}</span>
+              </a>
             </Fragment>
           ))}
         </p>
@@ -91,7 +92,7 @@ export function RepositoryReadout({
           <summary>
             Components{" "}
             <span className={styles.count}>{readout.componentCount}</span>
-            <ChevronDown size={12} aria-hidden="true" />
+            <ChevronDown size={14} aria-hidden="true" />
           </summary>
           <div className={styles.detailBody}>
             {readout.groups.map((group) => (
@@ -132,7 +133,7 @@ export function RepositoryReadout({
           <summary>
             Connections{" "}
             <span className={styles.count}>{readout.connections.length}</span>
-            <ChevronDown size={12} aria-hidden="true" />
+            <ChevronDown size={14} aria-hidden="true" />
           </summary>
           <div className={styles.detailBody}>
             <ul>

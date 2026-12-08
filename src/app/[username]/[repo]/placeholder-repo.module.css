@@ -1,0 +1,123 @@
+/* /user/repo: one slab, the explanation over the home page's field. */
+.page {
+  padding: 4px 24px 48px;
+}
+
+.slab {
+  max-width: 880px;
+  margin: 24px auto 0;
+  padding: 56px 64px 48px;
+}
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.title {
+  max-width: 14ch;
+  margin: 18px 0 0;
+  font-size: 56px;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 560px;
+  margin-top: 22px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--e6-ink-2);
+}
+
+.lede p + p {
+  margin-top: 10px;
+}
+
+.typed {
+  font-weight: 600;
+  color: var(--e6-ink);
+}
+
+.example {
+  overflow-wrap: anywhere;
+}
+
+.url,
+.link {
+  font-family: var(--e6-mono);
+  font-size: 0.82em;
+  letter-spacing: -0.01em;
+}
+
+.url {
+  color: var(--e6-ink);
+}
+
+.link {
+  color: var(--e6-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--e6-shade), 0.3);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition:
+    color 150ms ease,
+    text-decoration-color 150ms ease;
+}
+
+:global(.dark) .link {
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--e6-accent);
+    text-decoration-color: currentColor;
+  }
+}
+
+.form {
+  margin-top: 40px;
+  padding-top: 32px;
+  border-top: 1px solid rgba(var(--e6-shade), 0.09);
+  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
+}
+
+:global(.dark) .form {
+  border-top-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 2px 12px 32px;
+  }
+
+  .slab {
+    margin-top: 8px;
+    padding: 32px 20px 28px;
+    border-radius: 24px;
+  }
+
+  .title {
+    max-width: none;
+    font-size: clamp(34px, 10vw, 42px);
+  }
+
+  .lede {
+    font-size: 16px;
+  }
+
+  .form {
+    margin-top: 28px;
+    padding-top: 24px;
+  }
+}

@@ -64,6 +64,88 @@ function applyViewState(
   diagramElement.style.transformOrigin = "0 0";
 }
 
+interface DiagramContent {
+  element: HTMLElement | SVGSVGElement;
+  /** Drawn by the carved renderer (a sized canvas), or Mermaid's own SVG. */
+  carved: boolean;
+  width: number;
+  height: number;
+}
+
+/**
+ * What the viewer pans and zooms: the carved canvas
+ * (mermaid-diagram-carved.tsx), which states its own size, or an SVG.
+ */
+function getDiagramContent(
+  diagramElement: HTMLDivElement | null,
+): DiagramContent | null {
+  const canvas = diagramElement?.querySelector<HTMLElement>(
+    "[data-diagram-canvas]",
+  );
+  if (canvas) {
+    const width = Number(canvas.dataset.width);
+    const height = Number(canvas.dataset.height);
+    if (!(width > 0 && height > 0)) return null;
+    return { element: canvas, carved: true, width, height };
+  }
+  const svgElement = diagramElement?.querySelector("svg");
+  if (!(svgElement instanceof SVGSVGElement)) return null;
+  return {
+    element: svgElement,
+    carved: false,
+    ...getSvgDimensions(svgElement),
+  };
+}
+
+/** The typical text size in the content's own units. */
+function getContentFontSize(content: DiagramContent) {
+  if (content.carved) {
+    const size = Number(
+      (content.element as HTMLElement).dataset.fontSize ?? Number.NaN,
+    );
+    if (size > 0) return size;
+  }
+  return getDiagramFontSize(content.element as SVGSVGElement);
+}
+
+/** Where the flow starts, horizontally, in the content's own units. */
+function getContentTopX(content: DiagramContent) {
+  if (content.carved) {
+    const x = Number((content.element as HTMLElement).dataset.topX);
+    return Number.isFinite(x) ? x : null;
+  }
+  return getTopNodeCenterX(content.element as SVGSVGElement, content.width);
+}
+
+/** Sizes content for reading in the page (no viewer): `scale` of its own size. */
+function sizeForReading(
+  diagramElement: HTMLDivElement,
+  content: DiagramContent,
+  scale: number | null,
+) {
+  if (!content.carved) {
+    const svg = content.element as SVGSVGElement;
+    const factor = scale ?? 1;
+    svg.style.width = `${content.width * factor}px`;
+    svg.style.height = `${content.height * factor}px`;
+    return;
+  }
+  // The canvas keeps its own size (its keys and text are laid out for it);
+  // reading scales it as a picture, and the wrapper takes the scaled room.
+  const canvas = content.element as HTMLElement;
+  if (scale === null) {
+    canvas.style.removeProperty("transform");
+    canvas.style.removeProperty("transform-origin");
+    diagramElement.style.removeProperty("width");
+    diagramElement.style.removeProperty("height");
+    return;
+  }
+  canvas.style.transform = scale === 1 ? "" : `scale(${scale})`;
+  canvas.style.transformOrigin = "0 0";
+  diagramElement.style.width = `${content.width * scale}px`;
+  diagramElement.style.height = `${content.height * scale}px`;
+}
+
 function getViewportBounds(element: HTMLDivElement) {
   const rect = element.getBoundingClientRect();
   return {
@@ -261,17 +343,17 @@ export function useMermaidViewport({
   const fitDiagram = useCallback(
     (animate = false, whole = false) => {
       const containerElement = interactionLayerRef.current;
-      const svgElement = diagramRef.current?.querySelector("svg");
+      const content = getDiagramContent(diagramRef.current);
       if (!(containerElement instanceof HTMLDivElement)) return;
-      if (!(svgElement instanceof SVGSVGElement)) return;
+      if (!content) return;
 
       const bounds = getViewportBounds(containerElement);
-      const { height, width } = getSvgDimensions(svgElement);
+      const { height, width } = content;
       if (bounds.width <= 0 || bounds.height <= 0) return;
       const fitScale = getFitScale(bounds, { width, height }, fitPadding);
       const scale =
         zoomingEnabled && !whole
-          ? getReadableScale(fitScale, getDiagramFontSize(svgElement))
+          ? getReadableScale(fitScale, getContentFontSize(content))
           : fitScale;
       const position =
         scale === fitScale
@@ -287,7 +369,7 @@ export function useMermaidViewport({
               nextScale: scale,
               nextX:
                 bounds.width / 2 -
-                (getTopNodeCenterX(svgElement, width) ?? width / 2) * scale,
+                (getContentTopX(content) ?? width / 2) * scale,
               nextY: READABLE_TOP_INSET,
             });
 
@@ -305,18 +387,21 @@ export function useMermaidViewport({
 
   const scaleDiagramForReading = useCallback(() => {
     const containerElement = interactionLayerRef.current;
-    const svgElement = diagramRef.current?.querySelector("svg");
+    const diagramElement = diagramRef.current;
+    const content = getDiagramContent(diagramElement);
     if (!(containerElement instanceof HTMLDivElement)) return;
-    if (!(svgElement instanceof SVGSVGElement)) return;
+    if (!diagramElement || !content) return;
 
-    const { height, width } = getSvgDimensions(svgElement);
-    const scale = getDefaultDiagramScale({
-      containerWidth: getViewportBounds(containerElement).width,
-      contentWidth: width,
-    });
-
-    svgElement.style.width = `${width * scale}px`;
-    svgElement.style.height = `${height * scale}px`;
+    const containerWidth = getViewportBounds(containerElement).width;
+    // The carved canvas is laid out for its own size: shrink it to fit,
+    // never blow its text up past the size it was set in.
+    const scale = content.carved
+      ? Math.min(1, containerWidth / content.width) || 1
+      : getDefaultDiagramScale({
+          containerWidth,
+          contentWidth: content.width,
+        });
+    sizeForReading(diagramElement, content, scale);
   }, []);
 
   const zoomAroundPoint = useCallback(
@@ -576,19 +661,18 @@ export function useMermaidViewport({
     if (renderVersion === 0) return;
 
     const containerElement = interactionLayerRef.current;
-    const svgElement = diagramRef.current?.querySelector("svg");
+    const diagramElement = diagramRef.current;
+    const content = getDiagramContent(diagramElement);
     if (!(containerElement instanceof HTMLDivElement)) return;
-    if (!(svgElement instanceof SVGSVGElement)) return;
+    if (!diagramElement || !content) return;
 
     disconnectResizeObserver();
     resetInteractionState();
     userInteractedRef.current = false;
     commitViewState(null);
 
-    svgElement.style.maxWidth = "none";
-    const { height, width } = getSvgDimensions(svgElement);
-    svgElement.style.width = `${width}px`;
-    svgElement.style.height = `${height}px`;
+    if (!content.carved) content.element.style.maxWidth = "none";
+    sizeForReading(diagramElement, content, content.carved ? null : 1);
 
     if (zoomingEnabled || fitToContainer) {
       fitDiagram();

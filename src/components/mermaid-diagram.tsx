@@ -1,16 +1,34 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import DOMPurify from "dompurify";
 import mermaid from "mermaid";
 import { useTheme } from "next-themes";
 
+import { useTextMeasure } from "~/components/e6/carved-diagram";
+import { carveLayout } from "~/components/e6/carved-geometry";
+import { ZoomIn } from "lucide-react";
+import {
+  CarvedCanvas,
+  canvasSize,
+  pickCarveScale,
+} from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
 import {
   createHiddenRenderTarget,
   withDomNodesSerializingSafely,
   ZOOM_STEP,
 } from "~/components/mermaid-diagram-helpers";
+import type { CarvedLayout } from "~/features/diagram/carved-layout";
+import { extractLayout } from "~/features/diagram/extract-layout";
 import {
   buildMermaidConfig,
   MERMAID_SVG_SANITIZE_OPTIONS,
@@ -22,6 +40,8 @@ import {
 import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
 import { cn } from "~/lib/utils";
 
+import styles from "./mermaid-diagram.module.css";
+
 interface MermaidChartProps {
   chart: string;
   zoomingEnabled?: boolean;
@@ -31,7 +51,22 @@ interface MermaidChartProps {
   diagramClassName?: string;
   backgroundColor?: string;
   fitToContainer?: boolean;
+  /**
+   * "carved" (the default): E6's raised keys and engraved channels, redrawn
+   * from Mermaid's layout. "mermaid": Mermaid's own SVG.
+   */
+  look?: "carved" | "mermaid";
+  /** Where the carved keys take their light from (the page's slab). */
+  lampRef?: RefObject<HTMLElement | null>;
+  /**
+   * Opens the zoom viewer. Given, a diagram shown too small to read offers
+   * it (on a phone, a tap anywhere on the diagram does).
+   */
+  onRequestZoom?: () => void;
 }
+
+// Below this the keys' text (12.5px) is too small to read in the page.
+const READABLE_PAGE_SCALE = 0.62;
 
 const INTERACTIVE_FIT_PADDING = 24;
 const PREVIEW_FIT_PADDING = 16;
@@ -40,6 +75,36 @@ const INTERACTIVE_VIEWER_PROPS = {
   role: "region",
   tabIndex: 0,
 };
+// Only https://github.com links survive enforceSafeMermaidLinks; the carved
+// keys are checked again before they become links.
+const isGitHubLink = (href: string | null) => {
+  if (!href) return false;
+  try {
+    const url = new URL(href);
+    return url.protocol === "https:" && url.hostname === "github.com";
+  } catch {
+    return false;
+  }
+};
+
+/** Reads the carved layout off a sanitized, laid-out Mermaid SVG. */
+function readCarvedLayout(svg: SVGSVGElement, source: string): CarvedLayout {
+  let layout: CarvedLayout;
+  try {
+    layout = extractLayout(svg, { source });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Couldn't read the diagram's layout: ${reason}`);
+  }
+  if (!layout.nodes.length)
+    throw new Error("Couldn't read the diagram's layout: it has no parts.");
+  return {
+    ...layout,
+    nodes: layout.nodes.map((node) =>
+      isGitHubLink(node.href) ? node : { ...node, href: null },
+    ),
+  };
+}
 
 const MermaidChart = ({
   chart,
@@ -50,12 +115,20 @@ const MermaidChart = ({
   diagramClassName,
   backgroundColor,
   fitToContainer = false,
+  look = "carved",
+  lampRef,
+  onRequestZoom,
 }: MermaidChartProps) => {
+  const carved = look === "carved";
   const reportedRenderErrorRef = useRef<string | null>(null);
   const [renderMessage, setRenderMessage] = useState<string | null>(null);
   const [renderVersion, setRenderVersion] = useState(0);
+  const [layout, setLayout] = useState<CarvedLayout | null>(null);
+  const [width, setWidth] = useState(0);
   const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
+  // The carved diagram takes its colours from the page, so a theme change
+  // never needs a new Mermaid render.
+  const isDark = !carved && resolvedTheme === "dark";
   const fitPadding = zoomingEnabled
     ? INTERACTIVE_FIT_PADDING
     : fitToContainer
@@ -91,6 +164,66 @@ const MermaidChart = ({
     onRenderError?.(message);
   });
 
+  // The width the carving is chosen for. Held while the viewer is open, so
+  // zooming and panning never re-carve under the reader.
+  useLayoutEffect(() => {
+    const layer = interactionLayerRef.current;
+    if (!carved || !layer) return;
+    const update = () => {
+      const next = Math.round(layer.clientWidth);
+      if (next > 0) setWidth(next);
+    };
+    if (zoomingEnabled) {
+      setWidth((current) => current || Math.round(layer.clientWidth));
+      return;
+    }
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(layer);
+    return () => observer.disconnect();
+  }, [carved, interactionLayerRef, zoomingEnabled]);
+
+  const measure = useTextMeasure();
+  const carveScale = useMemo(
+    () =>
+      layout && measure && width > 0
+        ? pickCarveScale(layout, measure, width)
+        : null,
+    [layout, measure, width],
+  );
+  const geometry = useMemo(
+    () =>
+      layout && measure && carveScale !== null
+        ? carveLayout(layout, { scale: carveScale, measure })
+        : null,
+    [layout, measure, carveScale],
+  );
+  const readingScale = geometry
+    ? Math.min(1, width / canvasSize(geometry).width)
+    : 1;
+  const offerZoom =
+    Boolean(onRequestZoom) &&
+    carved &&
+    !zoomingEnabled &&
+    !fitToContainer &&
+    isPanZoomReady &&
+    readingScale < READABLE_PAGE_SCALE;
+
+  // Keys rise once per diagram: for its first carving, not again when a
+  // resize re-carves it.
+  const [firstCarving, setFirstCarving] = useState<{
+    layout: CarvedLayout;
+    geometry: NonNullable<typeof geometry>;
+  } | null>(null);
+  if (geometry && layout && firstCarving?.layout !== layout)
+    setFirstCarving({ layout, geometry });
+  const rise =
+    firstCarving?.layout !== layout || firstCarving.geometry === geometry;
+  useLayoutEffect(() => {
+    if (geometry) setRenderVersion((currentVersion) => currentVersion + 1);
+  }, [geometry]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -119,6 +252,24 @@ const MermaidChart = ({
           mermaid.render(renderId, safeChart, renderTarget),
         );
         if (cancelled) return;
+
+        if (carved) {
+          // Lay the sanitized SVG out where nobody sees it, read the carved
+          // layout off it, and draw that instead.
+          const stage = document.createElement("div");
+          renderTarget.append(stage);
+          stage.innerHTML = DOMPurify.sanitize(
+            svg,
+            MERMAID_SVG_SANITIZE_OPTIONS,
+          );
+          enforceSafeMermaidLinks(stage);
+          const svgElement = stage.querySelector("svg");
+          if (!(svgElement instanceof SVGSVGElement))
+            throw new Error("Mermaid returned no SVG.");
+          const nextLayout = readCarvedLayout(svgElement, safeChart);
+          setLayout(nextLayout);
+          return;
+        }
 
         mermaidElement.textContent = "";
         mermaidElement.innerHTML = DOMPurify.sanitize(
@@ -154,6 +305,7 @@ const MermaidChart = ({
     };
   }, [
     backgroundColor,
+    carved,
     chart,
     containerRef,
     diagramRef,
@@ -170,11 +322,16 @@ const MermaidChart = ({
         zoomingEnabled && "h-[70vh] max-h-[52rem] min-h-[22rem]",
         containerClassName,
       )}
+      data-look={look}
+      data-zooming={zoomingEnabled}
     >
       {renderMessage && (
-        <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+        <p
+          className="mb-3 rounded-xl px-3.5 py-2.5 font-mono text-[12px] leading-5 text-[var(--e6-danger)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--e6-danger)_30%,transparent)]"
+          data-render-error=""
+        >
           {renderMessage}
-        </div>
+        </p>
       )}
       <div
         ref={interactionLayerRef}
@@ -187,8 +344,12 @@ const MermaidChart = ({
             : "touch-pan-x touch-pan-y touch-pinch-zoom",
           (zoomingEnabled || fitToContainer) && "overflow-hidden",
           zoomingEnabled &&
-            "cursor-grab rounded-xl border border-black/12 bg-white/30 select-none data-[dragging=true]:cursor-grabbing dark:border-white/12 dark:bg-white/[0.03] [&_*]:select-none",
+            "cursor-grab select-none data-[dragging=true]:cursor-grabbing [&_*]:select-none",
+          zoomingEnabled &&
+            !carved &&
+            "rounded-xl border border-black/12 bg-white/30 dark:border-white/12 dark:bg-white/[0.03]",
         )}
+        data-diagram-viewer=""
         onClickCapture={handleClickCapture}
         onDragStart={handleDragStart}
         onLostPointerCapture={handleLostPointerCapture}
@@ -209,13 +370,32 @@ const MermaidChart = ({
         <div
           ref={diagramRef}
           className={cn(
-            "mermaid text-foreground [&_svg]:mx-auto [&_svg]:block [&_svg]:max-w-full [&_svg]:overflow-visible",
+            "mermaid text-foreground",
             !isPanZoomReady && "invisible",
-            zoomingEnabled && "[&_svg]:h-auto [&_svg]:w-auto",
-            !zoomingEnabled && "[&_svg]:h-auto",
+            carved
+              ? !zoomingEnabled && !fitToContainer && "mx-auto"
+              : "[&_svg]:mx-auto [&_svg]:block [&_svg]:max-w-full [&_svg]:overflow-visible",
+            !carved && zoomingEnabled && "[&_svg]:h-auto [&_svg]:w-auto",
+            !carved && !zoomingEnabled && "[&_svg]:h-auto",
             diagramClassName,
           )}
-        />
+        >
+          {carved && geometry && (
+            <CarvedCanvas geometry={geometry} rise={rise} lamp={lampRef} />
+          )}
+        </div>
+        {offerZoom && (
+          <button
+            type="button"
+            className={styles.readHint}
+            onClick={onRequestZoom}
+          >
+            <span className={styles.readHintKey}>
+              <ZoomIn size={15} aria-hidden="true" />
+              Zoom in to read
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

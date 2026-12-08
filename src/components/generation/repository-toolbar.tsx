@@ -1,8 +1,14 @@
 "use client";
 
 import type { RefObject } from "react";
-import { ChevronDown, Clapperboard, RotateCcw, Scan } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronDown,
+  Clapperboard,
+  RotateCcw,
+} from "lucide-react";
 import { GitHubIcon } from "~/components/icons/github-icon";
+import type { ExportableDiagram } from "./diagram-export";
 import { DiagramExport } from "./diagram-export";
 import { EditInMermaid } from "./edit-in-mermaid";
 import { NewBadge } from "~/components/new-badge";
@@ -19,7 +25,7 @@ export function RepositoryToolbar({
   onRegenerate,
   regenerateDisabled,
   regenerateRef,
-  getSvg,
+  getDiagram,
   pending,
   video,
   readme,
@@ -34,24 +40,37 @@ export function RepositoryToolbar({
   onRegenerate: () => void;
   regenerateDisabled: boolean;
   regenerateRef: RefObject<HTMLButtonElement | null>;
-  getSvg: () => SVGSVGElement | null;
+  getDiagram: () => ExportableDiagram | null;
   pending: boolean;
   video?: { id: string; open: boolean; toggle: () => void };
   readme?: { owner: string; repo: string };
 }) {
+  const [owner, name] = repository.split("/");
   return (
-    <div className={styles.resultToolbar}>
-      <h1 className={styles.repositoryTitle}>
-        <a
-          className={styles.actionButton}
-          href={`https://github.com/${repository}`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <GitHubIcon width={15} height={15} aria-hidden="true" />
-          <span>{repository}</span>
-        </a>
-      </h1>
+    <div className={styles.resultToolbar} data-video={Boolean(video)}>
+      <div className={styles.identity}>
+        <p className={styles.kicker}>
+          <GitHubIcon width={12} height={12} aria-hidden="true" />
+          Architecture diagram
+        </p>
+        <h1 className={styles.repositoryTitle}>
+          <a
+            href={`https://github.com/${repository}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span className={styles.owner}>{owner}</span>
+            <span className={styles.slash}>/</span>
+            <span className={styles.name}>{name}</span>
+            <ArrowUpRight
+              className={styles.titleArrow}
+              size={18}
+              strokeWidth={2.2}
+              aria-hidden="true"
+            />
+          </a>
+        </h1>
+      </div>
       <div className={styles.actions}>
         {video && (
           <button
@@ -61,9 +80,9 @@ export function RepositoryToolbar({
             aria-controls={video.id}
             onClick={video.toggle}
           >
-            <Clapperboard size={14} aria-hidden="true" />
+            <Clapperboard size={15} aria-hidden="true" />
             Video
-            <NewBadge className="new-badge-light" />
+            <NewBadge className={styles.videoBadge} />
           </button>
         )}
         <button
@@ -74,32 +93,26 @@ export function RepositoryToolbar({
           aria-controls={historyId}
           onClick={toggleHistory}
         >
-          Info <ChevronDown size={12} aria-hidden="true" />
+          Info <ChevronDown size={13} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className={styles.actionButton}
+          className={`${styles.actionButton} ${styles.zoomToggle}`}
           disabled={pending}
           aria-pressed={zooming}
+          aria-label={zooming ? "Exit zoom" : "Enable zoom"}
           onClick={toggleZoom}
         >
-          <Scan size={14} aria-hidden="true" />
-          {zooming ? "Exit zoom" : "Enable zoom"}
+          <span className="e6-led" aria-hidden="true" />
+          Zoom
         </button>
-        {/* On phones the actions sit in two columns; Export lands in the right
-            one after the Video button, so its menu opens toward the left. */}
-        <div
-          className={styles.exportSlot}
-          data-column={video ? "right" : "left"}
-        >
-          <DiagramExport
-            repository={repository}
-            diagram={diagram}
-            getSvg={getSvg}
-            disabled={pending}
-            readme={readme}
-          />
-        </div>
+        <DiagramExport
+          repository={repository}
+          diagram={diagram}
+          getDiagram={getDiagram}
+          disabled={pending}
+          readme={readme}
+        />
         <EditInMermaid
           repository={repository}
           diagram={diagram}
@@ -108,7 +121,7 @@ export function RepositoryToolbar({
         <button
           ref={regenerateRef}
           type="button"
-          className={`${styles.actionButton} ${styles.primary}`}
+          className={`${styles.actionButton} ${styles.regenerate}`}
           disabled={regenerateDisabled || pending}
           title={
             regenerateDisabled
@@ -117,7 +130,7 @@ export function RepositoryToolbar({
           }
           onClick={onRegenerate}
         >
-          <RotateCcw size={13} aria-hidden="true" /> Regenerate
+          <RotateCcw size={14} aria-hidden="true" /> Regenerate
         </button>
       </div>
     </div>

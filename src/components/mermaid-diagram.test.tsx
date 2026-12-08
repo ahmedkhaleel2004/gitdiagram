@@ -26,15 +26,49 @@ import {
   normalizeWheelDelta,
 } from "~/components/mermaid-diagram-helpers";
 
-const { initializeMock, renderMock, resizeObserverObserveMock } = vi.hoisted(
-  () => ({
-    initializeMock: vi.fn(),
-    renderMock: vi.fn().mockResolvedValue({
-      svg: "<svg viewBox='0 0 100 100'><rect width='100' height='100' /></svg>",
-    }),
-    resizeObserverObserveMock: vi.fn(),
+const {
+  extractLayoutMock,
+  initializeMock,
+  renderMock,
+  resizeObserverObserveMock,
+} = vi.hoisted(() => ({
+  extractLayoutMock: vi.fn(),
+  initializeMock: vi.fn(),
+  renderMock: vi.fn().mockResolvedValue({
+    svg: "<svg viewBox='0 0 100 100'><rect width='100' height='100' /></svg>",
   }),
-);
+  resizeObserverObserveMock: vi.fn(),
+}));
+
+const measureText = vi.hoisted(() => (text: string) => text.length * 6);
+
+// jsdom has no fonts or layout: text is 6px a character, and the carved
+// renderer is a list of its keys (src/components/e6 tests the real one).
+vi.mock("~/components/e6/carved-diagram", () => ({
+  useTextMeasure: () => measureText,
+  CarvedDiagram: ({
+    geometry,
+  }: {
+    geometry: {
+      tiles: Array<{ id: string; title: string; href: string | null }>;
+    };
+  }) => (
+    <div data-testid="carved">
+      {geometry.tiles.map((tile) =>
+        tile.href ? (
+          <a key={tile.id} href={tile.href}>
+            {tile.title}
+          </a>
+        ) : (
+          <span key={tile.id}>{tile.title}</span>
+        ),
+      )}
+    </div>
+  ),
+}));
+vi.mock("~/features/diagram/extract-layout", () => ({
+  extractLayout: extractLayoutMock,
+}));
 
 vi.mock("mermaid", () => ({
   default: {
@@ -60,6 +94,13 @@ describe("MermaidChart", () => {
     }
 
     vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return 1000;
+      },
+    });
 
     Object.defineProperty(HTMLDivElement.prototype, "getBoundingClientRect", {
       configurable: true,
@@ -87,6 +128,8 @@ describe("MermaidChart", () => {
   });
 
   beforeEach(() => {
+    extractLayoutMock.mockReset();
+    extractLayoutMock.mockImplementation(() => carvedLayout());
     initializeMock.mockClear();
     renderMock.mockClear();
     resizeObserverObserveMock.mockClear();
@@ -94,7 +137,11 @@ describe("MermaidChart", () => {
 
   it("renders chart container", () => {
     const { container } = render(
-      <MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled={false} />,
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled={false}
+      />,
     );
 
     expect(container.querySelector(".mermaid")).toBeInTheDocument();
@@ -104,7 +151,13 @@ describe("MermaidChart", () => {
   });
 
   it("uses pure SVG labels so sanitization does not strip node text", async () => {
-    render(<MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled={false} />);
+    render(
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled={false}
+      />,
+    );
 
     await waitFor(() => {
       expect(initializeMock).toHaveBeenCalledWith(
@@ -114,7 +167,13 @@ describe("MermaidChart", () => {
   });
 
   it("only gives clickable diagram nodes hover feedback", async () => {
-    render(<MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled={false} />);
+    render(
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled={false}
+      />,
+    );
 
     await waitFor(() => {
       expect(initializeMock).toHaveBeenCalled();
@@ -135,7 +194,11 @@ describe("MermaidChart", () => {
 
   it("allows two-axis panning and native pinch zoom in read-only mode", () => {
     const { container } = render(
-      <MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled={false} />,
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled={false}
+      />,
     );
 
     const interactionLayer = container.querySelector(".touch-pan-y");
@@ -149,6 +212,7 @@ describe("MermaidChart", () => {
   it("can fit non-zoom diagrams into a fixed preview container", async () => {
     const { container } = render(
       <MermaidChart
+        look="mermaid"
         chart="flowchart TD\nA-->B"
         zoomingEnabled={false}
         fitToContainer
@@ -169,6 +233,7 @@ describe("MermaidChart", () => {
   it("keeps preview diagrams hidden until the initial fit has been applied", async () => {
     const { container } = render(
       <MermaidChart
+        look="mermaid"
         chart="flowchart TD\nA-->B"
         zoomingEnabled={false}
         fitToContainer
@@ -187,7 +252,11 @@ describe("MermaidChart", () => {
 
   it("renders into a hidden staging element before updating the visible container", async () => {
     const { container } = render(
-      <MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled={false} />,
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled={false}
+      />,
     );
 
     await waitFor(() => {
@@ -216,7 +285,13 @@ describe("MermaidChart", () => {
       };
     });
 
-    render(<MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled={false} />);
+    render(
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled={false}
+      />,
+    );
 
     await waitFor(() => {
       expect(renderMock).toHaveBeenCalled();
@@ -237,7 +312,13 @@ describe("MermaidChart", () => {
       throw new Error("ELK failed");
     });
 
-    render(<MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled={false} />);
+    render(
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled={false}
+      />,
+    );
 
     expect(
       await screen.findByText("Mermaid render failed: ELK failed"),
@@ -249,7 +330,11 @@ describe("MermaidChart", () => {
 
   it("shows custom controls when interactive mode is enabled", async () => {
     const { container } = render(
-      <MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled />,
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled
+      />,
     );
 
     await waitFor(() => {
@@ -273,6 +358,7 @@ describe("MermaidChart", () => {
     const onRenderComplete = vi.fn();
     const { rerender } = render(
       <MermaidChart
+        look="mermaid"
         chart="flowchart TD\nA-->B"
         zoomingEnabled={false}
         onRenderComplete={onRenderComplete}
@@ -286,6 +372,7 @@ describe("MermaidChart", () => {
 
     rerender(
       <MermaidChart
+        look="mermaid"
         chart="flowchart TD\nA-->B"
         zoomingEnabled
         onRenderComplete={onRenderComplete}
@@ -301,7 +388,11 @@ describe("MermaidChart", () => {
 
   it("pans the diagram after zooming in", async () => {
     const { container } = render(
-      <MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled />,
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled
+      />,
     );
 
     await waitFor(() => {
@@ -418,7 +509,13 @@ describe("MermaidChart", () => {
   });
 
   it("zooms the diagram with the toolbar controls", async () => {
-    render(<MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled />);
+    render(
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled
+      />,
+    );
 
     await waitFor(() => {
       expect(screen.getByText("100%")).toBeInTheDocument();
@@ -443,7 +540,11 @@ describe("MermaidChart", () => {
       svg: "<svg viewBox='0 0 4000 1000'><rect width='4000' height='1000' /></svg>",
     });
     const { container } = render(
-      <MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled />,
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled
+      />,
     );
     const fitScale = (1000 - 48) / 4000;
     const readable = Math.round((0.75 / fitScale) * 100);
@@ -463,7 +564,11 @@ describe("MermaidChart", () => {
 
   it("resets back to fit when the fit button is pressed", async () => {
     const { container } = render(
-      <MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled />,
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled
+      />,
     );
 
     await waitFor(() => {
@@ -500,4 +605,210 @@ describe("MermaidChart", () => {
       "translate3d(0px, 0px, 0)",
     );
   });
+
+  describe("carved", () => {
+    it("draws the diagram carved from Mermaid's layout, with GitHub links only", async () => {
+      extractLayoutMock.mockImplementation(() =>
+        carvedLayout([
+          {
+            id: "api",
+            title: "API",
+            href: "https://github.com/acme/demo/blob/main/api.ts",
+          },
+          { id: "db", title: "Database", href: "javascript:alert(1)" },
+          { id: "web", title: "Web", href: "https://evil.example/x" },
+        ]),
+      );
+      const onRenderComplete = vi.fn();
+      const { container } = render(
+        <MermaidChart
+          chart="flowchart TD\nA-->B"
+          zoomingEnabled={false}
+          onRenderComplete={onRenderComplete}
+        />,
+      );
+
+      await waitFor(() => expect(onRenderComplete).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId("carved")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "API" })).toHaveAttribute(
+        "href",
+        "https://github.com/acme/demo/blob/main/api.ts",
+      );
+      expect(screen.queryByRole("link", { name: "Database" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Web" })).toBeNull();
+      // Read from the sanitized SVG, laid out in the hidden target: never
+      // put in the page.
+      expect(container.querySelector(".mermaid svg")).toBeNull();
+      const [svg, options] = extractLayoutMock.mock.calls[0]!;
+      expect(svg).toBeInstanceOf(SVGSVGElement);
+      expect(options).toEqual({ source: String.raw`flowchart TD\nA-->B` });
+      // The carved look takes its colours from the page: Mermaid is always
+      // laid out in its light theme.
+      expect(initializeMock).toHaveBeenCalledWith(
+        expect.objectContaining({ htmlLabels: false }),
+      );
+    });
+
+    it("reports a layout it cannot read as a render error, with the reason", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      extractLayoutMock.mockImplementation(() => {
+        throw new Error("The diagram is not laid out yet.");
+      });
+      const onRenderError = vi.fn();
+      const onRenderComplete = vi.fn();
+      render(
+        <MermaidChart
+          chart="flowchart TD\nA-->B"
+          onRenderError={onRenderError}
+          onRenderComplete={onRenderComplete}
+        />,
+      );
+
+      const message =
+        "Couldn't read the diagram's layout: The diagram is not laid out yet.";
+      expect(
+        await screen.findByText(`Mermaid render failed: ${message}`),
+      ).toBeInTheDocument();
+      expect(onRenderError).toHaveBeenCalledWith(message);
+      expect(onRenderComplete).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
+    it("never shows an empty carving as a diagram", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      extractLayoutMock.mockImplementation(() => carvedLayout([]));
+      const onRenderError = vi.fn();
+      render(
+        <MermaidChart chart="flowchart TD" onRenderError={onRenderError} />,
+      );
+      await waitFor(() =>
+        expect(onRenderError).toHaveBeenCalledWith(
+          "Couldn't read the diagram's layout: it has no parts.",
+        ),
+      );
+      expect(screen.queryByTestId("carved")).toBeNull();
+    });
+
+    it("pans and zooms the carved canvas, opening readable on its first key", async () => {
+      extractLayoutMock.mockImplementation(() =>
+        carvedLayout(
+          Array.from({ length: 8 }, (_, index) => ({
+            id: `n${index}`,
+            title: `Part ${index}`,
+            href: null,
+          })),
+        ),
+      );
+      const { container } = render(
+        <MermaidChart chart="flowchart TD\nA-->B" zoomingEnabled />,
+      );
+      const zoomIn = screen.getByLabelText("Zoom in");
+      await waitFor(() => expect(zoomIn).toBeEnabled());
+      const mermaid = container.querySelector(".mermaid") as HTMLDivElement;
+      const canvas = container.querySelector(
+        "[data-diagram-canvas]",
+      ) as HTMLElement;
+      expect(Number(canvas.dataset.width)).toBeGreaterThan(0);
+      // Its 12.5px names fitted whole would be under 12px: it opens at
+      // 12px (12 / 12.5), from the top.
+      expect(mermaid.style.transform).toContain("scale(0.96)");
+      expect(mermaid.style.transform).toContain(", 64px, 0px)");
+
+      fireEvent.click(screen.getByRole("button", { name: /fit/i }));
+      await waitFor(() => expect(screen.getByText("100%")).toBeInTheDocument());
+      fireEvent.click(zoomIn);
+      await waitFor(() => expect(screen.getByText("150%")).toBeInTheDocument());
+    });
+
+    it("offers the zoom viewer when the page shows the diagram too small to read", async () => {
+      extractLayoutMock.mockImplementation(() =>
+        carvedLayout(
+          Array.from({ length: 12 }, (_, index) => ({
+            id: `n${index}`,
+            title: `Part ${index}`,
+            href: null,
+            x: index * 400,
+          })),
+        ),
+      );
+      const onRequestZoom = vi.fn();
+      const { container } = render(
+        <MermaidChart
+          chart="flowchart LR"
+          zoomingEnabled={false}
+          onRequestZoom={onRequestZoom}
+        />,
+      );
+      const offer = await screen.findByRole("button", {
+        name: "Zoom in to read",
+      });
+      // The page shows the canvas scaled down to its width.
+      const canvas = container.querySelector(
+        "[data-diagram-canvas]",
+      ) as HTMLElement;
+      expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/);
+      fireEvent.click(offer);
+      expect(onRequestZoom).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets a small diagram be read in the page as it is", async () => {
+      const onRenderComplete = vi.fn();
+      render(
+        <MermaidChart
+          chart="flowchart TD\nA-->B"
+          zoomingEnabled={false}
+          onRenderComplete={onRenderComplete}
+          onRequestZoom={vi.fn()}
+        />,
+      );
+      await waitFor(() => expect(onRenderComplete).toHaveBeenCalled());
+      expect(
+        screen.queryByRole("button", { name: "Zoom in to read" }),
+      ).toBeNull();
+    });
+  });
 });
+
+/** A layout as extractLayout() reads it: parts in a column, each linked. */
+function carvedLayout(
+  nodes: Array<{
+    id: string;
+    title: string;
+    href: string | null;
+    x?: number;
+  }> = [
+    {
+      id: "api",
+      title: "API",
+      href: "https://github.com/acme/demo/blob/main/api.ts",
+    },
+    {
+      id: "db",
+      title: "Database",
+      href: "https://github.com/acme/demo/blob/main/db.ts",
+    },
+  ],
+) {
+  return {
+    viewBox: { x: 0, y: 0, w: 1000, h: 1000 },
+    groups: [],
+    nodes: nodes.map((node, index) => ({
+      id: node.id,
+      title: node.title,
+      detail: null,
+      file: null,
+      href: node.href,
+      tone: "toneNeutral" as const,
+      shape: "rect" as const,
+      x: node.x ?? 100,
+      y: node.x === undefined ? 100 + index * 300 : 100,
+      w: 120,
+      h: 50,
+    })),
+    edges: [],
+    labels: [],
+  };
+}

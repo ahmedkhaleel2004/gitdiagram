@@ -8,7 +8,7 @@ const { exportPng, capture } = vi.hoisted(() => ({
 vi.mock("~/lib/analytics-client", () => ({ captureAnalyticsEvent: capture }));
 vi.mock("~/features/diagram/export", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  exportMermaidSvgAsPng: exportPng,
+  exportDiagramPng: exportPng,
 }));
 afterEach(() => {
   cleanup();
@@ -35,7 +35,7 @@ describe("diagram export", () => {
       <DiagramExport
         repository="acme/demo"
         diagram={"flowchart TD\nA-->B"}
-        getSvg={() => null}
+        getDiagram={() => null}
       />,
     );
     open();
@@ -60,7 +60,7 @@ describe("diagram export", () => {
       <DiagramExport
         repository="acme/demo"
         diagram="A-->B"
-        getSvg={() => null}
+        getDiagram={() => null}
       />,
     );
     open();
@@ -71,20 +71,25 @@ describe("diagram export", () => {
     expect(screen.queryByText("Mermaid copied")).not.toBeInTheDocument();
   });
   it("exports the supplied visible diagram and reports failures", async () => {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const drawing = {
+      width: 100,
+      height: 50,
+      background: "rgb(243, 233, 254)",
+      draw: vi.fn(),
+    };
     exportPng.mockRejectedValue(new Error("encode failed"));
     render(
       <DiagramExport
         repository="acme/demo"
         diagram="A-->B"
-        getSvg={() => svg}
+        getDiagram={() => drawing}
       />,
     );
     open();
     fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
     expect(exportPng).toHaveBeenCalledWith(
-      svg,
-      expect.any(String),
+      drawing,
+      "rgb(243, 233, 254)",
       "acme/demo",
     );
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -97,7 +102,7 @@ describe("diagram export", () => {
       <DiagramExport
         repository="acme/demo"
         diagram="A-->B"
-        getSvg={() => null}
+        getDiagram={() => null}
       />,
     );
     open();
@@ -132,7 +137,7 @@ describe("diagram export", () => {
         <DiagramExport
           repository="acme/demo"
           diagram="A-->B"
-          getSvg={() => null}
+          getDiagram={() => null}
           readme={{ owner: "acme", repo: "demo" }}
         />,
       );
@@ -159,7 +164,7 @@ describe("diagram export", () => {
       <DiagramExport
         repository="acme/demo"
         diagram="A-->B"
-        getSvg={() => null}
+        getDiagram={() => null}
       />,
     );
     open();

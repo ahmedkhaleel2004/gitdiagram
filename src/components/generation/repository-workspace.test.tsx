@@ -378,17 +378,17 @@ describe("repository generation workspace", () => {
     fireEvent.click(toggle);
     expect(screen.queryByText("explainer panel")).not.toBeInTheDocument();
   });
-  it("marks which phone column Export sits in, for its menu's direction", () => {
-    const column = () =>
+  it("tells the phone layout whether a Video key leads the toolbar", () => {
+    const toolbar = () =>
       screen
         .getByRole("button", { name: "Export" })
-        .closest("[data-column]")
-        ?.getAttribute("data-column");
+        .closest("[data-video]")
+        ?.getAttribute("data-video");
     const { rerender } = render(
       <RepositoryWorkspace {...props} state={cached} />,
     );
     finish("old");
-    expect(column()).toBe("left");
+    expect(toolbar()).toBe("false");
     rerender(
       <RepositoryWorkspace
         {...props}
@@ -396,7 +396,7 @@ describe("repository generation workspace", () => {
         video={<p>explainer panel</p>}
       />,
     );
-    expect(column()).toBe("right");
+    expect(toolbar()).toBe("true");
   });
   it("retains example regeneration protection", () => {
     render(
