@@ -48,11 +48,17 @@ describe("useStarReminder", () => {
     expect(toast).toHaveBeenCalledOnce();
   });
 
-  it("waits until the full-screen diagram is closed", async () => {
-    const viewer = document.createElement("div");
-    viewer.setAttribute("data-expanded", "true");
-    viewer.setAttribute("aria-modal", "true");
-    document.body.appendChild(viewer);
+  it("waits while the diagram is where the toast would land", async () => {
+    const canvas = document.createElement("div");
+    canvas.setAttribute("data-diagram-viewer", "");
+    let box = { left: 0, right: 1024, top: 100, bottom: 768 };
+    canvas.getBoundingClientRect = () =>
+      ({
+        ...box,
+        width: box.right - box.left,
+        height: box.bottom - box.top,
+      }) as DOMRect;
+    document.body.appendChild(canvas);
     renderHook(() => useStarReminder());
     act(() => {
       window.dispatchEvent(
@@ -63,13 +69,14 @@ describe("useStarReminder", () => {
       vi.advanceTimersByTime(5_000);
     });
     expect(toast).not.toHaveBeenCalled();
-    viewer.remove();
-    // The observer reports on the next microtask.
-    await act(async () => {
-      await Promise.resolve();
+    // Scrolled up out of the corner: it asks now.
+    box = { left: 0, right: 1024, top: -600, bottom: 300 };
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(2_000);
     });
-    act(() => vi.advanceTimersByTime(2_000));
     expect(toast).toHaveBeenCalledOnce();
+    canvas.remove();
   });
 
   it("asks after a file is opened from the diagram", () => {
@@ -86,12 +93,10 @@ describe("useStarReminder", () => {
     link.remove();
   });
 
-  it("asks after a minute of reading", () => {
+  it("never asks for time spent exploring", () => {
     renderHook(() => useStarReminder());
-    act(() => vi.advanceTimersByTime(59_000));
+    act(() => vi.advanceTimersByTime(180_000));
     expect(toast).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(3_000));
-    expect(toast).toHaveBeenCalledOnce();
   });
 
   it("stays quiet for someone it already asked", () => {

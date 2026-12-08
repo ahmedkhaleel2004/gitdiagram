@@ -41,7 +41,7 @@ describe("MainCard", () => {
     expect(push).toHaveBeenCalledWith("/facebook/react");
     expect(
       screen.queryByText(
-        "Please enter a valid GitHub repository URL or owner/repo",
+        "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.",
       ),
     ).not.toBeInTheDocument();
   });
@@ -57,7 +57,7 @@ describe("MainCard", () => {
 
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription(
-      "Please enter a valid GitHub repository URL or owner/repo",
+      "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.",
     );
   });
 
@@ -73,7 +73,7 @@ describe("MainCard", () => {
     expect(push).toHaveBeenCalledWith("/fastapi/fastapi");
     expect(
       screen.queryByText(
-        "Please enter a valid GitHub repository URL or owner/repo",
+        "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.",
       ),
     ).not.toBeInTheDocument();
   });

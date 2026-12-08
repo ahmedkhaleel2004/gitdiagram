@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Mono } from "~/components/address-card";
+import { useHydrated } from "~/hooks/use-hydrated";
 
 /** First path segments that are GitDiagram's own pages, never an owner. */
 const SITE_SECTIONS = new Set([
@@ -86,14 +87,22 @@ export function likelyRepository(pathname: string): string | null {
   return `${owner}/${repo.replace(/\.git$/, "")}`;
 }
 
-/** What the 404 says: the address that missed, and the diagram it meant. */
+/**
+ * What the 404 says: the address that missed, and the diagram it meant.
+ * The 404 is drawn once ahead of time for every address, so the server's
+ * copy can't know which one missed: it names the address only once the
+ * page runs in the browser (naming it in the server's copy would differ
+ * from the browser's and break hydration).
+ */
 export function NotFoundPath() {
+  const hydrated = useHydrated();
   const pathname = usePathname() ?? "";
-  const meant = likelyRepository(pathname);
+  const path = hydrated ? decodeSafely(pathname) || "/" : null;
+  const meant = path === null ? null : likelyRepository(pathname);
   return (
     <>
       <p>
-        Nothing lives at <Mono>{decodeSafely(pathname) || "/"}</Mono>.
+        Nothing lives at {path === null ? "this address" : <Mono>{path}</Mono>}.
       </p>
       {meant ? (
         <p>

@@ -40,7 +40,32 @@ function Rocker() {
       >
         <path d="M13.5 9.6A5.6 5.6 0 016.4 2.5a5.6 5.6 0 107.1 7.1z" />
       </svg>
-      <span className="e6-switch-knob" />
+      {/* The knob wears the theme on show: a sun in light, a moon in dark. */}
+      <span className="e6-switch-knob">
+        <svg
+          className="e6-knob-sun"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="8" cy="8" r="2.6" />
+          <path d="M8 2.2v1.1M8 12.7v1.1M2.2 8h1.1M12.7 8h1.1M3.9 3.9l.8.8M11.3 11.3l.8.8M3.9 12.1l.8-.8M11.3 4.7l.8-.8" />
+        </svg>
+        <svg
+          className="e6-knob-moon"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12.8 9.5A5 5 0 016.5 3.2a5 5 0 106.3 6.3z" />
+        </svg>
+      </span>
     </>
   );
 }
@@ -86,6 +111,12 @@ export function ThemeToggle({
       className={cn("e6-switch", className)}
     >
       <Rocker />
+      {/* A pointer's tooltip: what pressing it does (the .dark class
+          picks the line, so it is right before the page hydrates). */}
+      <span className="e6-switch-tip" aria-hidden="true">
+        <span className="e6-switch-tip-light">Switch to dark mode</span>
+        <span className="e6-switch-tip-dark">Switch to light mode</span>
+      </span>
     </button>
   );
 }

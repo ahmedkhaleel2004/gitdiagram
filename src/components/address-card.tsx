@@ -27,7 +27,9 @@ export function AddressCard({
   hint?: boolean;
 }) {
   return (
-    <main className="grid grid-cols-[minmax(0,1fr)] justify-items-center px-3 pt-0.5 pb-6 md:min-h-[calc(100dvh-180px)] md:place-items-center md:px-6 md:pt-1 md:pb-10">
+    // Desktop: centred in the room between the header (72px) and the
+    // footer (73px), with an even margin above and below.
+    <main className="grid grid-cols-[minmax(0,1fr)] justify-items-center px-3 pt-0.5 pb-6 md:min-h-[calc(100dvh-145px)] md:place-items-center md:px-6 md:py-8">
       <section className="e6-slab w-full max-w-[640px] min-w-0 rounded-[24px] px-5 pt-8 pb-7 md:rounded-[28px] md:px-12 md:pt-12 md:pb-10">
         <p className="e6-kicker inline-flex items-center gap-2.5">
           <span className="e6-led" data-on="true" aria-hidden="true" />

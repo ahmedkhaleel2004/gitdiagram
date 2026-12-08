@@ -5,6 +5,7 @@ import {
   roundedPath,
   type CarvedGeometry,
   type CarvedGroove,
+  type CarvedTile,
   type Measure,
   type Rect,
 } from "~/components/e6/carved-geometry";
@@ -531,7 +532,123 @@ export function carveShowcase(
       measure,
     );
   }
-  return untangle(named);
+  return levelKeys(untangle(named));
+}
+
+/** Keys whose tops are this close, side by side, stand on one row. */
+const ROW_SLACK = 14;
+/** A channel's run into or out of a moved key keeps at least this long. */
+const MIN_RUN = 14;
+
+/** The start (or end) of a channel's path, and the corner next to it. */
+function pathEnd(d: string, at: "start" | "end") {
+  const points = pathCorners(d);
+  if (points.length < 2) return null;
+  return at === "start"
+    ? { point: points[0]!, next: points[1]! }
+    : { point: points[points.length - 1]!, next: points[points.length - 2]! };
+}
+
+/** The path with its start (or end) moved to `y`. */
+function movePathEnd(d: string, at: "start" | "end", y: number): string {
+  const f = (n: number) => n.toFixed(1);
+  if (at === "start")
+    return d.replace(
+      /^M(-?[\d.]+),(-?[\d.]+)/,
+      (_, x: string) => `M${x},${f(y)}`,
+    );
+  return d.replace(
+    /L(-?[\d.]+),(-?[\d.]+)$/,
+    (_, x: string) => `L${x},${f(y)}`,
+  );
+}
+
+/**
+ * Keys on one row share one top edge. The carving grows each key around
+ * its middle, so a key the diagram drew a little shorter (or one whose
+ * name folds) stands a few pixels off its row. Once the channels and
+ * their names are placed, each row's odd keys move to the top most of the
+ * row already has (the higher one when it's even), their channels' ends
+ * following. A key only moves where it stays clear of every name, key and
+ * group edge, and its channels meet it straight from above or below:
+ * otherwise it keeps its place.
+ */
+export function levelKeys(geometry: CarvedGeometry): CarvedGeometry {
+  const keys = geometry.tiles.filter((tile) => !tile.round);
+  const rows: CarvedTile[][] = [];
+  for (const tile of [...keys].sort((p, q) => p.y - q.y)) {
+    const row = rows.find((each) =>
+      each.some(
+        (other) =>
+          Math.abs(other.y - tile.y) <= ROW_SLACK &&
+          (other.x + other.w <= tile.x || tile.x + tile.w <= other.x),
+      ),
+    );
+    if (row) row.push(tile);
+    else rows.push([tile]);
+  }
+  const moved = new Map<string, number>();
+  let grooves = geometry.grooves;
+  for (const row of rows) {
+    if (row.length < 2) continue;
+    const counts = new Map<number, number>();
+    for (const tile of row) {
+      const top = Math.round(tile.y * 2) / 2;
+      counts.set(top, (counts.get(top) ?? 0) + 1);
+    }
+    const [top] = [...counts].sort((p, q) => q[1] - p[1] || p[0] - q[0])[0]!;
+    for (const tile of row) {
+      const dy = top - tile.y;
+      if (dy === 0) continue;
+      const box = { ...tile, y: top };
+      const others = geometry.tiles.filter((other) => other.id !== tile.id);
+      if (others.some((other) => near(box, other, 8))) continue;
+      if (geometry.labels.some((label) => near(box, label, CLEARANCE)))
+        continue;
+      const pocket = geometry.pockets.find((each) =>
+        each.members.includes(tile.id),
+      );
+      if (
+        pocket &&
+        (box.y < pocket.labelBox.y + pocket.labelBox.h + 4 ||
+          box.y + box.h > pocket.y + pocket.h - 6)
+      )
+        continue;
+      // Every channel meeting it, re-cut to its new edge, or none moves.
+      const next = new Map<string, CarvedGroove>();
+      const ok = grooves.every((groove) => {
+        const ends: ("start" | "end")[] = [];
+        if (groove.from === tile.id) ends.push("start");
+        if (groove.to === tile.id) ends.push("end");
+        let d = groove.d;
+        let tip = groove.tip;
+        for (const at of ends) {
+          const end = pathEnd(d, at);
+          if (!end || Math.abs(end.point[0] - end.next[0]) >= 0.5) return false;
+          const fromTop = end.next[1] < end.point[1];
+          const y = fromTop
+            ? box.y - (at === "end" ? TIP_GAP : 0)
+            : box.y + box.h + (at === "end" ? TIP_GAP : 0);
+          if (Math.abs(y - end.next[1]) < MIN_RUN) return false;
+          d = movePathEnd(d, at, y);
+          if (at === "end") tip = { ...tip, y };
+        }
+        if (ends.length) next.set(groove.id, { ...groove, d, tip });
+        return true;
+      });
+      if (!ok) continue;
+      grooves = grooves.map((groove) => next.get(groove.id) ?? groove);
+      moved.set(tile.id, top);
+    }
+  }
+  if (!moved.size) return geometry;
+  return {
+    ...geometry,
+    tiles: geometry.tiles.map((tile) =>
+      moved.has(tile.id) ? { ...tile, y: moved.get(tile.id)! } : tile,
+    ),
+    grooves,
+  };
 }
 
 /** How many gaps a carving may open for names, at most. */

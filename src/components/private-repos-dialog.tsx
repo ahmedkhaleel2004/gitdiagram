@@ -62,12 +62,7 @@ function GitHubConnect({
         Continue with GitHub
       </a>
       <p className={styles.note}>
-        Read-only, for just the repositories you pick. We keep your public
-        GitHub profile and may email you about GitDiagram (
-        <Link href="/privacy#continue-with-github" className={styles.noteLink}>
-          privacy
-        </Link>
-        ).
+        Read-only, for just the repositories you pick.
       </p>
       {connectError && (
         <p role="alert" className={styles.alert}>
@@ -181,8 +176,15 @@ export function PrivateReposDialog({
       }}
       dataUsage={
         <>
-          {GITHUB_CONNECT_ENABLED &&
-            "Continue with GitHub gives GitDiagram read-only access to only the repositories you pick, and you can remove it anytime in your GitHub settings. "}
+          {GITHUB_CONNECT_ENABLED && (
+            <>
+              Continue with GitHub gives GitDiagram read-only access to only the
+              repositories you pick, and you can remove it anytime in your
+              GitHub settings. We keep your public GitHub profile and may email
+              you about GitDiagram; you can ask us to delete it anytime (
+              <Link href="/privacy#continue-with-github">privacy</Link>).{" "}
+            </>
+          )}
           Your {GITHUB_CONNECT_ENABLED ? "sign-in or token" : "token"} is kept
           in a protected browser cookie for 30 days. Repository content is sent
           to the AI provider to generate your diagram. Private diagrams are

@@ -210,17 +210,33 @@ export function CredentialDialog({
         </DialogHeader>
         {primary?.({ status, disconnectGitHub, isPending, pendingAction })}
         {!showForm && (
-          <div className={styles.stack}>
-            <button
-              type="button"
-              onClick={() => setShowAlternative(true)}
-              className={styles.textButton}
-            >
-              {alternativeLabel}
-            </button>
-            {dataUsageDetails}
-            {errorAlert}
-          </div>
+          <>
+            <div className={styles.stack}>
+              {dataUsageDetails}
+              {errorAlert}
+            </div>
+            {/* The same foot as the form's: the other way in where the
+                form keeps "Clear", Cancel where the form keeps it. */}
+            <div className={styles.footer}>
+              <button
+                type="button"
+                onClick={() => setShowAlternative(true)}
+                className={styles.textButton}
+              >
+                {alternativeLabel}
+              </button>
+              <div className={`${styles.footerKeys} ${styles.footerOne}`}>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={isPending}
+                  className={`e6-key-quiet ${styles.quiet}`}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </>
         )}
         {primary && showForm && (
           <p className={`e6-kicker ${styles.or}`}>Or use a {labels.noun}</p>

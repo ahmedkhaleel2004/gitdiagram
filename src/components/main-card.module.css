@@ -65,6 +65,7 @@
 
 .error {
   color: var(--e6-danger);
+  text-wrap: pretty;
 }
 
 .row {
@@ -312,5 +313,37 @@
 
   .hint code {
     font-size: 11px;
+  }
+}
+
+/* The ↵ keycap shows only while the field (or its key) has focus, when
+   Enter is what submits; otherwise the key's name sits centred. The key
+   keeps its width, so nothing beside it moves. */
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  .keyLabel {
+    transition: transform 200ms var(--ease-out);
+  }
+
+  .key kbd {
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 200ms var(--ease-out);
+  }
+
+  /* Half the cap and its gap, less the key's own lopsided padding. */
+  .well:not(:focus-within) .keyLabel {
+    transform: translateX(14px);
+  }
+
+  .well:not(:focus-within) .key kbd {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keyLabel,
+  .key kbd {
+    transition: opacity 160ms ease;
   }
 }

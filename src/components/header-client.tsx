@@ -249,17 +249,33 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             >
               Home
             </Link>
+            <Link
+              href="/browse"
+              prefetch={false}
+              onClick={closeMenu}
+              aria-current={isCurrent("/browse") ? "page" : undefined}
+            >
+              Browse
+            </Link>
             {VIDEOS_ENABLED && (
-              <Link
-                href="/videos"
-                onClick={closeMenu}
-                aria-current={
-                  isCurrent("/videos", ["/reels"]) ? "page" : undefined
-                }
-              >
-                Videos
-                <NewBadge />
-              </Link>
+              <>
+                <Link
+                  href="/videos"
+                  onClick={closeMenu}
+                  aria-current={isCurrent("/videos") ? "page" : undefined}
+                >
+                  Videos
+                  <NewBadge />
+                </Link>
+                <Link
+                  href="/reels"
+                  prefetch={false}
+                  onClick={closeMenu}
+                  aria-current={isCurrent("/reels") ? "page" : undefined}
+                >
+                  Reels
+                </Link>
+              </>
             )}
             <button
               type="button"

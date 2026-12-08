@@ -20,6 +20,9 @@ const PLACEHOLDERS = [
   { query: "(max-width: 430px)", text: "owner/repo or URL" },
 ];
 const WIDE_PLACEHOLDER = "GitHub URL or owner/repo";
+/** What the field takes, with an example. */
+const INVALID_REPOSITORY =
+  "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.";
 const canMatch = () => typeof window.matchMedia === "function";
 const subscribeWidth = (onChange: () => void) => {
   if (!canMatch()) return () => undefined;
@@ -92,7 +95,7 @@ export default function MainCard({
 
     const parsed = parseGitHubRepoUrl(repoUrl);
     if (!parsed) {
-      setError("Please enter a valid GitHub repository URL or owner/repo");
+      setError(INVALID_REPOSITORY);
       return;
     }
 
@@ -134,7 +137,11 @@ export default function MainCard({
             className={cn("e6-input", styles.input)}
             placeholder={placeholder}
             value={repoUrl}
-            onChange={(e) => setRepoUrl(e.target.value)}
+            onChange={(e) => {
+              setRepoUrl(e.target.value);
+              // A complaint about what was there goes once it changes.
+              if (error) setError("");
+            }}
             aria-describedby={error ? "repository-input-error" : undefined}
             aria-invalid={Boolean(error)}
             autoComplete="off"
@@ -145,7 +152,8 @@ export default function MainCard({
             required
           />
           <button type="submit" className={cn("e6-key", styles.key)}>
-            Diagram
+            <span className={styles.keyLabel}>Diagram</span>
+            {/* Shown while the field has focus: Enter submits it. */}
             <kbd aria-hidden="true">↵</kbd>
           </button>
         </div>

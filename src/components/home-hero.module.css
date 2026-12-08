@@ -393,10 +393,12 @@
     padding: 30px 20px 0;
   }
 
-  /* A slim line to the videos above the title. */
+  /* A slim line to the videos above the title, as on desktop: its tap
+     area runs taller than the line it draws. */
   .plate {
     gap: 8px;
-    margin: -12px 0 16px;
+    min-height: 40px;
+    margin: -16px 0 6px;
     font-size: 13px;
   }
 
@@ -448,17 +450,6 @@
     font-size: 9.5px;
   }
 
-  /* The videos line comes after the sample on phones, so the first
-     screen reaches the diagram. */
-  .copy > .plate {
-    display: none;
-  }
-
-  .slab > .plateAfter {
-    display: inline-flex;
-    margin: 4px 20px 22px;
-  }
-
   .sponsor {
     padding: 0 20px 20px;
   }
@@ -468,9 +459,8 @@
   display: none;
 }
 
-/* Only phones show the sample's frame and the videos line after it. */
-.sample,
-.plateAfter {
+/* Only phones show the sample's frame. */
+.sample {
   display: none;
 }
 

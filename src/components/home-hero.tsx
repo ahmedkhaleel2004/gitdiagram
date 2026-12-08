@@ -235,11 +235,11 @@ function carvingFor(
   return CARVINGS.get(key) ?? null;
 }
 
-/** The line to the explainer videos: a lit play mark and a few words.
- *  Phones show it after the sample instead of above the title. */
-function VideosPlate({ className }: { className?: string }) {
+/** The line to the explainer videos, above the title on every screen: a
+ *  lit play mark and a few words. */
+function VideosPlate() {
   return (
-    <Link href="/videos" className={cn(styles.plate, className)}>
+    <Link href="/videos" className={styles.plate}>
       <svg className={styles.platePlay} viewBox="0 0 16 16" aria-hidden="true">
         <path d="M5.5 3.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L6.4 3.3a.6.6 0 0 0-.9.5Z" />
       </svg>
@@ -583,8 +583,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
           </>
         )}
       </div>
-
-      {videosEnabled && <VideosPlate className={styles.plateAfter} />}
 
       <div ref={sponsorRef} className={styles.sponsor}>
         <SponsorSlot surface="home" variant="line" />

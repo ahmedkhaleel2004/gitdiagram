@@ -8,7 +8,7 @@ import type {
 import { pathCorners } from "~/features/diagram/carved-layout";
 
 import { HOME_LAYOUTS } from "./layouts";
-import { carveShowcase, treeFans, untangle } from "./showcase";
+import { carveShowcase, levelKeys, treeFans, untangle } from "./showcase";
 
 const measure = (text: string, kind: string) =>
   text.length * (kind === "title" ? 6.9 : kind === "group" ? 6.6 : 5.75);
@@ -108,6 +108,38 @@ describe("treeFans", () => {
     // Each ends straight down into its own key.
     expect(left!.at(-1)).toEqual([50, 197]);
     expect(right!.at(-1)).toEqual([450, 197]);
+  });
+});
+
+describe("levelKeys", () => {
+  it("sets a row's odd key on the row's top edge, its channels following", () => {
+    const geometry: CarvedGeometry = {
+      ...base,
+      tiles: [
+        tile("top", 200, 0),
+        tile("a", 0, 200),
+        tile("b", 200, 200),
+        { ...tile("odd", 400, 195) },
+      ],
+      grooves: [
+        groove("in", "top", "odd", "M250,40L250,120L450,120L450,192"),
+        groove("out", "odd", "a", "M440,235L440,300"),
+      ],
+    };
+    const level = levelKeys(geometry);
+    expect(level.tiles.map((t) => t.y)).toEqual([0, 200, 200, 200]);
+    expect(pathCorners(level.grooves[0]!.d).at(-1)).toEqual([450, 197]);
+    expect(level.grooves[0]!.tip.y).toBe(197);
+    expect(pathCorners(level.grooves[1]!.d)[0]).toEqual([440, 240]);
+  });
+
+  it("leaves a key where a name would be in its way", () => {
+    const geometry: CarvedGeometry = {
+      ...base,
+      tiles: [tile("a", 0, 200), tile("b", 200, 200), tile("odd", 400, 190)],
+      labels: [{ id: "n", text: "n", x: 400, y: 232, w: 60, h: 17 }],
+    };
+    expect(levelKeys(geometry).tiles.map((t) => t.y)).toEqual([200, 200, 190]);
   });
 });
 
