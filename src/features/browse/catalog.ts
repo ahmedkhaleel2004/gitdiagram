@@ -119,7 +119,7 @@ function compareNullableStars(
 }
 
 /** Whether a sort is one the catalog knows (so a visitor picked it). */
-export function isBrowseSort(sort: unknown): sort is BrowseSort {
+function isBrowseSort(sort: unknown): sort is BrowseSort {
   return BROWSE_SORTS.includes(sort as BrowseSort);
 }
 
