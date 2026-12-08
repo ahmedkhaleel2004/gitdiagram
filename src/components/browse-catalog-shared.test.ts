@@ -83,19 +83,36 @@ describe("browse hover preview placement", () => {
   };
 
   it("sits beside the row's name, centred on the row", () => {
-    expect(getHoverPreviewAnchor(base)).toEqual({ left: 540, top: 425 });
+    expect(getHoverPreviewAnchor(base)).toEqual({
+      left: 540,
+      top: 420,
+      placement: "beside",
+    });
   });
 
   it("never rises over the search and filters", () => {
     expect(
       getHoverPreviewAnchor({ ...base, rowTop: 420, rowBottom: 480 }),
-    ).toEqual({ left: 540, top: 412 });
+    ).toEqual({ left: 540, top: 412, placement: "beside" });
   });
 
   it("keeps a long name's preview inside the tray", () => {
     expect(getHoverPreviewAnchor({ ...base, nameRight: 1300 })?.left).toBe(
-      1380 - 420 - 8,
+      1380 - 460 - 8,
     );
+  });
+
+  it("moves clear of the row when beside the name would cover its stars", () => {
+    const tight = { ...base, factsLeft: 1000, guardBottom: 0 };
+    expect(
+      getHoverPreviewAnchor({ ...tight, rowTop: 100, rowBottom: 160 }),
+    ).toEqual({ left: 540, top: 168, placement: "below" });
+    // Near the bottom of the window: above the row instead.
+    expect(getHoverPreviewAnchor(tight)).toEqual({
+      left: 540,
+      top: 560 - 8 - 340,
+      placement: "above",
+    });
   });
 
   it("shows none when there is no room below the controls", () => {

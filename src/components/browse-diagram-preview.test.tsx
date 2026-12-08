@@ -14,7 +14,7 @@ describe("BrowseDiagramPreview", () => {
     );
 
     expect(
-      screen.getByTestId("mermaid-preview").querySelector(".h-\\[268px\\]"),
+      screen.getByTestId("mermaid-preview").querySelector(".h-\\[290px\\]"),
     ).toBeInTheDocument();
   });
 });

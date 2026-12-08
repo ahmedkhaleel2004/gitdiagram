@@ -11,10 +11,11 @@ import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import styles from "./browse-catalog.module.css";
 
 /** The preview's diagram area, the same in every state so the card never jumps. */
-const PREVIEW_BODY_CLASS = "h-[268px]";
-const PREVIEW_BODY = { width: 404, height: 268, padding: 14 };
+const PREVIEW_BODY_CLASS = "h-[290px]";
+/** The card's diagram area: its width less the tray's 8px sides. */
+const PREVIEW_BODY = { width: 444, height: 290, padding: 16 };
 /** Below this the keys turn to specks: show part of the diagram instead. */
-const MIN_PREVIEW_SCALE = 0.3;
+const MIN_PREVIEW_SCALE = 0.16;
 
 /** Layouts already carved this visit, by diagram source (most recent last). */
 const MAX_CACHED_LAYOUTS = 40;
@@ -120,32 +121,35 @@ function CarvedPreview({
   );
 
   if (!geometry) return <PreviewSkeleton />;
-  const width = geometry.bounds.x1 + 16;
-  const height = geometry.bounds.y1 + 16;
+  // The drawn parts' own box (the plane around them has a margin).
+  const { x0, y0, x1, y1 } = geometry.bounds;
+  const width = Math.max(1, x1 - x0);
+  const height = Math.max(1, y1 - y0);
   const room = {
     width: PREVIEW_BODY.width - PREVIEW_BODY.padding * 2,
     height: PREVIEW_BODY.height - PREVIEW_BODY.padding * 2,
   };
-  // The whole diagram when it can be shown legibly; a very large one is
-  // shown from its top (where it starts), centred, cut off at the edges.
+  // The whole diagram, centred, when it can be shown legibly; a very large
+  // one is shown from its top (where it starts), cut off at the edges.
   const fit = Math.min(1, room.width / width, room.height / height);
   const scale = Math.max(fit, MIN_PREVIEW_SCALE);
   const tall = height * scale > room.height;
   const cropped = scale > fit;
+  const left = (PREVIEW_BODY.width - width * scale) / 2 - x0 * scale;
+  const top = tall
+    ? PREVIEW_BODY.padding - y0 * scale
+    : (PREVIEW_BODY.height - height * scale) / 2 - y0 * scale;
   return (
     <div className={styles.previewCarved} data-cropped={cropped || undefined}>
       <CarvedDiagram
         geometry={geometry}
         rise={false}
-        style={
-          tall
-            ? {
-                top: PREVIEW_BODY.padding,
-                transform: `translateX(-50%) scale(${scale})`,
-                transformOrigin: "top center",
-              }
-            : { transform: `translate(-50%, -50%) scale(${scale})` }
-        }
+        style={{
+          top: 0,
+          left: 0,
+          transform: `translate(${left}px, ${top}px) scale(${scale})`,
+          transformOrigin: "0 0",
+        }}
         className={styles.previewPlane}
       />
     </div>

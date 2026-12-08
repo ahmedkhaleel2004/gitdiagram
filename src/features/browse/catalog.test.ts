@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  defaultBrowseSort,
   getBrowsePageFromPreparedIndex,
+  rankByName,
   getBrowsePageFromRecentIndex,
   prepareBrowseIndex,
   type BrowseIndexEntry,
@@ -103,5 +105,38 @@ describe("recent browse shard", () => {
         { sort: "stars_desc" },
       ),
     ).toBeNull();
+  });
+});
+
+describe("search order", () => {
+  it("lists the newest diagrams plainly and the most-starred for a search", () => {
+    expect(defaultBrowseSort("")).toBe("recent_desc");
+    expect(defaultBrowseSort("  ")).toBe("recent_desc");
+    expect(defaultBrowseSort("react")).toBe("stars_desc");
+  });
+
+  it("puts exact and then leading name matches first, keeping star order", () => {
+    const byStars = [
+      { username: "facebook", repo: "react-native" },
+      { username: "react", repo: "react" },
+      { username: "preactjs", repo: "preact" },
+      { username: "facebook", repo: "react" },
+      { username: "reactjs", repo: "docs" },
+    ];
+    expect(
+      rankByName(byStars, "React", (entry) => entry).map(
+        (entry) => `${entry.username}/${entry.repo}`,
+      ),
+    ).toEqual([
+      "react/react",
+      "facebook/react",
+      "facebook/react-native",
+      "reactjs/docs",
+      "preactjs/preact",
+    ]);
+    expect(rankByName(byStars, "facebook/react", (entry) => entry)[0]).toEqual({
+      username: "facebook",
+      repo: "react",
+    });
   });
 });

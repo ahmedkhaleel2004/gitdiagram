@@ -8,6 +8,8 @@ import { BrowseTabs } from "~/components/browse-tabs";
 import { Skeleton } from "~/components/ui/skeleton";
 import styles from "~/components/browse-catalog.module.css";
 import {
+  defaultBrowseSort,
+  isBrowseSort,
   normalizeBrowseQuery,
   type BrowseQuery,
 } from "~/features/browse/catalog";
@@ -92,9 +94,12 @@ async function BrowseCatalogWithInitialData({
 }: {
   initialQuery: BrowseQuery;
 }) {
-  const initialResult = await getCachedBrowsePage(initialQuery).catch(
-    () => null,
-  );
+  // A search nobody sorted lists the most-starred matches first.
+  const initialResult = await getCachedBrowsePage(
+    isBrowseSort(initialQuery.sort)
+      ? initialQuery
+      : { ...initialQuery, sort: defaultBrowseSort(initialQuery.q) },
+  ).catch(() => null);
 
   return (
     <BrowseCatalog

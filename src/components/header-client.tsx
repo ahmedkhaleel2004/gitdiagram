@@ -95,7 +95,9 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
   const closeMenu = () => setIsMenuOpen(false);
   // The section a page belongs to: /videos/... is Videos, /reels too on
   // wide screens (they have no link of their own there).
+  // A repository's watch page (/owner/repo/video) is Videos too.
   const isCurrent = (href: string, also: string[] = []) =>
+    (href === "/videos" && /^\/[^/]+\/[^/]+\/video\/?$/.test(pathname)) ||
     [href, ...also].some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );

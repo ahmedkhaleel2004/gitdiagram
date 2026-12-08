@@ -94,6 +94,49 @@ function compareNullableStars(
   return direction === "asc" ? left - right : right - left;
 }
 
+/** Whether a sort is one the catalog knows (so a visitor picked it). */
+export function isBrowseSort(sort: unknown): sort is BrowseSort {
+  return BROWSE_SORTS.includes(sort as BrowseSort);
+}
+
+/**
+ * The order a listing takes when nobody picked one: the newest diagrams for
+ * the plain list (how search engines find new ones), the most-starred
+ * matches for a search (people look for the well-known project first).
+ */
+export function defaultBrowseSort(q: string | null | undefined): BrowseSort {
+  return (q ?? "").trim() ? "stars_desc" : "recent_desc";
+}
+
+/**
+ * A page of search results with the closest names first: the repository or
+ * owner/repo the visitor typed exactly, then names that start with it, then
+ * the rest. Each group keeps the order it came in (most stars first).
+ */
+export function rankByName<T>(
+  items: T[],
+  q: string,
+  nameOf: (item: T) => { username: string; repo: string },
+): T[] {
+  const wanted = q
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+|\/+$/g, "");
+  if (!wanted) return items;
+  const tier = (entry: T) => {
+    const name = nameOf(entry);
+    const repo = name.repo.trim().toLowerCase();
+    const key = toRepoKey(name);
+    if (key === wanted || repo === wanted) return 0;
+    if (key.startsWith(wanted) || repo.startsWith(wanted)) return 1;
+    return 2;
+  };
+  return items
+    .map((entry, index) => ({ entry, index, tier: tier(entry) }))
+    .sort((left, right) => left.tier - right.tier || left.index - right.index)
+    .map(({ entry }) => entry);
+}
+
 function parseBrowseSort(sort: string | null | undefined): BrowseSort {
   return BROWSE_SORTS.includes(sort as BrowseSort)
     ? (sort as BrowseSort)

@@ -2,10 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import {
-  normalizeBrowseQuery,
-  parseBrowseQueryFromSearchParams,
-} from "~/features/browse/catalog";
+import { defaultBrowseSort, rankByName } from "~/features/browse/catalog";
 import type {
   BrowsePageResult,
   BrowseQuery,
@@ -19,6 +16,9 @@ import { BrowseCatalogControls } from "~/components/browse-catalog-controls";
 import { BrowseCatalogLoadingState } from "~/components/browse-catalog-loading-state";
 import { BrowseCatalogResults } from "~/components/browse-catalog-results";
 import {
+  browseStateFromQuery,
+  browseStateFromSearchParams,
+  buildBrowseStateHref,
   isHistoryTraversalNavigation,
   persistBrowseState,
   readPersistedBrowseState,
@@ -48,7 +48,7 @@ export function BrowseCatalog({
   initialPreviewDiagrams,
   initialQuery,
 }: BrowseCatalogProps) {
-  const normalizedInitialQuery = normalizeBrowseQuery(initialQuery);
+  const normalizedInitialQuery = browseStateFromQuery(initialQuery);
   const [loadState, setLoadState] = useState<BrowseLoadState>({
     error: null,
     isLoaded: Boolean(initialResult),
@@ -65,11 +65,11 @@ export function BrowseCatalog({
     result,
     showSlowIndicator: showSlowResultsIndicator,
   } = loadState;
-  const { q: searchInput, sort, minStars, page } = query;
+  const { q: searchInput, sort, sortChosen, minStars, page } = query;
   const activeRequestId = useRef(0);
   const settledSearchRef = useRef(normalizedInitialQuery.q);
   const loadedQueryKeyRef = useRef<string | null>(
-    initialResult ? getBrowsePageUrl(initialQuery) : null,
+    initialResult ? getBrowsePageUrl(normalizedInitialQuery) : null,
   );
   const {
     closeHoverPreview,
@@ -109,7 +109,7 @@ export function BrowseCatalog({
   }, [isLoaded, result]);
 
   useEffect(() => {
-    const urlState = parseBrowseQueryFromSearchParams(
+    const urlState = browseStateFromSearchParams(
       new URLSearchParams(window.location.search),
     );
 
@@ -247,7 +247,7 @@ export function BrowseCatalog({
 
   useEffect(() => {
     const handlePopState = () => {
-      const nextState = parseBrowseQueryFromSearchParams(
+      const nextState = browseStateFromSearchParams(
         new URLSearchParams(window.location.search),
       );
 
@@ -261,13 +261,16 @@ export function BrowseCatalog({
   }, []);
 
   const updateQuery = (
-    patch: Partial<ReturnType<typeof normalizeBrowseQuery>>,
+    patch: Partial<typeof query>,
     historyMode: "push" | "replace",
   ) => {
     const nextQuery = {
       ...query,
       ...patch,
     };
+    // Unpicked, the order follows the search: newest for the plain list,
+    // best matches for a search.
+    if (!nextQuery.sortChosen) nextQuery.sort = defaultBrowseSort(nextQuery.q);
     setQuery(nextQuery);
     syncBrowseUrl(
       {
@@ -282,8 +285,14 @@ export function BrowseCatalog({
     updateQuery({ page: 1, q: value }, "replace");
   };
 
-  const handleSortChange = (value: BrowseSort) => {
-    updateQuery({ page: 1, sort: value }, "replace");
+  /** A picked order, or null for the default (best matches for a search). */
+  const handleSortChange = (value: BrowseSort | null) => {
+    updateQuery(
+      value === null
+        ? { page: 1, sortChosen: false }
+        : { page: 1, sort: value, sortChosen: true },
+      "replace",
+    );
   };
 
   const handleMinStarsChange = (value: number) => {
@@ -303,6 +312,7 @@ export function BrowseCatalog({
       onSortChange={handleSortChange}
       searchInput={searchInput}
       sort={sort}
+      sortChosen={sortChosen}
     />
   );
 
@@ -352,11 +362,17 @@ export function BrowseCatalog({
         onSortChange={handleSortChange}
         searchInput={searchInput}
         sort={sort}
+        sortChosen={sortChosen}
       />
     );
   }
 
   const updating = showSlowResultsIndicator && !isLoaded;
+  // A search in its default order: the closest names lead the page.
+  const shownResult =
+    !sortChosen && result.q && result.sort === "stars_desc"
+      ? { ...result, items: rankByName(result.items, result.q, (item) => item) }
+      : result;
 
   return (
     <div onFocus={closeHoverPreview}>
@@ -400,8 +416,17 @@ export function BrowseCatalog({
           hoverPreview={hoverPreview}
           hoverPreviewDiagram={hoverPreviewDiagram}
           hoverPreviewStatus={hoverPreviewStatus}
+          hrefForPage={(nextPage) =>
+            buildBrowseStateHref({
+              ...query,
+              q: result.q,
+              sort: result.sort,
+              minStars: result.minStars,
+              page: nextPage,
+            })
+          }
           resultsStartRef={resultsStartRef}
-          result={result}
+          result={shownResult}
           updating={updating}
         />
       )}

@@ -372,6 +372,11 @@
   color: var(--e6-ink);
 }
 
+/* Wide screens: owner/name on one line. */
+.ownerLine {
+  display: contents;
+}
+
 .owner {
   flex: 0 1 auto;
   min-width: 2.5ch;
@@ -655,6 +660,18 @@
     0 28px 48px -16px rgba(var(--e6-shade), calc(0.32 * var(--e6-shade-a)));
   animation: preview-in 170ms var(--ease-out) both;
   transform-origin: left center;
+  --preview-from: translateX(-6px);
+}
+
+/* Clear of the row, it grows from the edge nearest the row. */
+.previewAnchor[data-placement="below"] .preview {
+  transform-origin: left top;
+  --preview-from: translateY(-6px);
+}
+
+.previewAnchor[data-placement="above"] .preview {
+  transform-origin: left bottom;
+  --preview-from: translateY(6px);
 }
 
 /* It grows out of the row it belongs to. Moving on to the next row swaps
@@ -662,7 +679,7 @@
 @keyframes preview-in {
   from {
     opacity: 0;
-    transform: translateX(-6px) scale(0.97);
+    transform: var(--preview-from) scale(0.97);
   }
 }
 
@@ -690,7 +707,7 @@
 
 .previewBody {
   position: relative;
-  height: 268px;
+  height: 290px;
   margin: 0 8px 8px;
   overflow: hidden;
   border-radius: 12px;
@@ -802,6 +819,42 @@
     padding: 0;
   }
 
+  /* The owner on its own quiet line, the repository's name under it in
+     full (up to two lines). */
+  .name {
+    display: block;
+    white-space: normal;
+  }
+
+  /* Its own line box would open a gap between the two lines. */
+  .name wbr {
+    display: none;
+  }
+
+  .ownerLine {
+    display: flex;
+    min-width: 0;
+    margin-bottom: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .owner {
+    min-width: 0;
+  }
+
+  .repo {
+    display: -webkit-box;
+    max-width: none;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.3;
+  }
+
   .starsCell {
     grid-area: stars;
   }
@@ -882,19 +935,15 @@
     padding: 0 8px;
   }
 
-  .controls {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    gap: 14px 10px;
-  }
-
-  .controls > :first-child {
-    grid-column: 1 / -1;
-  }
-
   /* 16px keeps iPhone Safari from zooming into the field. */
   .searchInput,
   .select select {
     font-size: 16px;
+  }
+
+  /* The hint fits beside the Filter key (the field's own text stays 16px). */
+  .searchInput::placeholder {
+    font-size: 14px;
   }
 
   .search,
@@ -932,7 +981,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .preview {
+  .preview,
+  .filterFields[data-open] {
     animation: none;
   }
 
@@ -1025,17 +1075,43 @@
   -webkit-mask-composite: source-in;
 }
 
-/* /videos on phones: one key in place of the search and filters. */
+/* The sort and star filter: in the row on wide screens; on phones they
+   fold behind one Filter key beside the search. */
+.filterFields {
+  display: contents;
+}
+
 .filterKey {
   display: none;
 }
 
 @media (max-width: 760px) {
+  .controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+
+  .controls > :first-child {
+    grid-column: auto;
+  }
+
+  /* The field says what it is; the label stays for screen readers. */
+  .searchField .fieldLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .filterKey {
-    display: flex;
-    width: 100%;
-    min-height: 46px;
-    gap: 9px;
+    display: inline-flex;
+    align-self: stretch;
+    height: 50px;
+    padding: 0 16px 0 14px;
+    gap: 8px;
+    border-radius: 13px;
     font-size: 14.5px;
   }
 
@@ -1045,16 +1121,28 @@
     color: var(--e6-muted);
   }
 
-  .filters:not([data-open]) {
+  .filterKey[aria-expanded="true"] svg {
+    color: var(--e6-accent);
+  }
+
+  .filterFields {
     display: none;
   }
 
-  .filters[data-open] {
-    margin-top: 16px;
+  .filterFields[data-open] {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 6px;
+    animation: filters-in 180ms var(--ease-out);
   }
+}
 
-  .filterKey + .filters:not([data-open]) + * {
-    margin-top: 20px;
+@keyframes filters-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
   }
 }
 

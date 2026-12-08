@@ -36,12 +36,16 @@ function anchorBesideRow(row: HTMLElement) {
   const nameRect = row
     .querySelector("[data-repo-name]")
     ?.getBoundingClientRect();
+  const factsRect = row
+    .querySelector("[data-row-facts]")
+    ?.getBoundingClientRect();
   const trayRect = row.closest("[data-browse-tray]")?.getBoundingClientRect();
   const guardRect = document
     .querySelector("[data-browse-controls]")
     ?.getBoundingClientRect();
 
   return getHoverPreviewAnchor({
+    factsLeft: factsRect?.left,
     guardBottom: guardRect?.bottom ?? 0,
     nameRight: nameRect?.right ?? rowRect.left,
     rowBottom: rowRect.bottom,

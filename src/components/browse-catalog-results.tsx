@@ -34,6 +34,8 @@ interface BrowseCatalogResultsProps {
   hoverPreview: HoverPreviewState | null;
   hoverPreviewDiagram: string | null;
   hoverPreviewStatus: HoverPreviewStatus;
+  /** Where Previous and Next point (the address keeps the visitor's order). */
+  hrefForPage?: (page: number) => string;
   result: BrowsePageResult;
   /** The count line, where focus lands after Previous or Next. */
   resultsStartRef?: RefObject<HTMLParagraphElement | null>;
@@ -86,6 +88,7 @@ export function BrowseCatalogResults({
   hoverPreview,
   hoverPreviewDiagram,
   hoverPreviewStatus,
+  hrefForPage,
   result,
   resultsStartRef,
   updating = false,
@@ -147,14 +150,17 @@ export function BrowseCatalogResults({
                       className={styles.nameLink}
                     >
                       <span className={styles.name} data-repo-name>
-                        <span className={styles.owner}>{item.username}</span>
-                        <span className={styles.slash}>/</span>
+                        {/* Phones put the owner on its own quiet line. */}
+                        <span className={styles.ownerLine}>
+                          <span className={styles.owner}>{item.username}</span>
+                          <span className={styles.slash}>/</span>
+                        </span>
                         <wbr />
                         <span className={styles.repo}>{item.repo}</span>
                       </span>
                     </Link>
                   </td>
-                  <td className={styles.starsCell}>
+                  <td className={styles.starsCell} data-row-facts>
                     <span className={styles.stars}>
                       <Star aria-hidden="true" className={styles.starIcon} />
                       <span className="sr-only">Stars: </span>
@@ -192,7 +198,9 @@ export function BrowseCatalogResults({
       </div>
 
       <BrowseCatalogPagination
-        hrefForPage={(page) => buildBrowseHref({ ...result, page })}
+        hrefForPage={
+          hrefForPage ?? ((page) => buildBrowseHref({ ...result, page }))
+        }
         onPageChange={handlePageChange}
         page={result.page}
         totalPages={result.totalPages}
@@ -204,6 +212,7 @@ export function BrowseCatalogResults({
               key={hoverPreview.key}
               className={`pointer-events-none fixed z-40 hidden lg:block ${styles.previewAnchor}`}
               data-instant={hoverPreview.instant || undefined}
+              data-placement={hoverPreview.placement}
               style={{
                 left: hoverPreview.left,
                 top: hoverPreview.top,

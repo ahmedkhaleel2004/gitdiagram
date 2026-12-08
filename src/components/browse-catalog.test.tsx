@@ -210,6 +210,56 @@ describe("BrowseCatalog", () => {
     expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
   });
 
+  it("lists a search's best matches first until a sort is picked", async () => {
+    const requests: URL[] = [];
+    mockFetch((url) => {
+      requests.push(url);
+      const q = url.searchParams.get("q") ?? "";
+      const sort = (url.searchParams.get("sort") ?? "recent_desc") as
+        "recent_desc" | "stars_desc";
+      return createBrowseResult(
+        q
+          ? [
+              createEntry("react-native", { username: "facebook" }),
+              createEntry("react", { username: "facebook" }),
+            ]
+          : [createEntry("next.js")],
+        { q, sort },
+      );
+    });
+
+    render(<BrowseCatalog initialQuery={{}} />);
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Newest")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "react" },
+    });
+    expect(
+      await screen.findByText(repoName("facebook/react")),
+    ).toBeInTheDocument();
+    expect(requests.at(-1)?.searchParams.get("sort")).toBe("stars_desc");
+    // The address stays the plain search, so it opens the same way.
+    expect(window.location.search).toBe("?q=react");
+    expect(screen.getByDisplayValue("Best match")).toBeInTheDocument();
+    // The exact name leads, ahead of more-starred near matches.
+    const names = screen
+      .getAllByText(
+        (_, element) => element?.hasAttribute("data-repo-name") ?? false,
+      )
+      .map((element) => element.textContent);
+    expect(names).toEqual(["facebook/react", "facebook/react-native"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
+      target: { value: "recent_desc" },
+    });
+    await waitFor(() =>
+      expect(window.location.search).toBe("?q=react&sort=recent_desc"),
+    );
+  });
+
   it("renders server-provided results without a hydration fetch", async () => {
     const initialResult = createBrowseResult([createEntry("next.js")]);
     mockFetch(() => initialResult);
