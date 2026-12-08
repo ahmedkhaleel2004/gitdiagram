@@ -5,6 +5,7 @@ import { useCallback, useState, type CSSProperties } from "react";
 import { preload } from "react-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUpRight, Expand, X } from "lucide-react";
+import { useScrimKey } from "~/components/e6/scrim";
 import type { SponsorSurface } from "./sponsor-content";
 import styles from "./sponsor-placement-preview.module.css";
 
@@ -103,6 +104,7 @@ export function SponsorPlacementPreview({
   const [imageReady, setImageReady] = useState(false);
   const [thumbReady, setThumbReady] = useState(false);
   const markThumbReady = useCallback(() => setThumbReady(true), []);
+  const scrimKey = useScrimKey();
 
   function preloadImage() {
     const dark = document.documentElement.classList.contains("dark");
@@ -150,7 +152,8 @@ export function SponsorPlacementPreview({
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay
-          className={styles.overlay}
+          key={scrimKey}
+          className={`e6-scrim ${styles.overlay}`}
           data-e6-scrim="lightbox"
           data-instant={instant || undefined}
         />

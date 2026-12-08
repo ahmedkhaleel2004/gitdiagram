@@ -24,9 +24,13 @@ export const advertisers = [
     scheduledSponsorCampaigns.flatMap(({ id, sponsor, destination }) => {
       const { logo, advertiserRow } = sponsorCreatives[id];
       if (advertiserRow === false) return [];
+      // One ink for the whole wall: a logo whose light version is in
+      // colour shows its own white monochrome mark, drawn dark on a light
+      // page (inverted) and as it is on a dark one.
+      const mono = !advertiserRow && Boolean(logo.colorDarkSrc && logo.darkSrc);
       const row = advertiserRow ?? {
-        src: logo.src,
-        darkSrc: logo.colorDarkSrc ?? logo.darkSrc,
+        src: mono ? logo.darkSrc! : logo.src,
+        darkSrc: mono ? undefined : logo.darkSrc,
         scale: 1,
       };
       // Same area for every logo, so wide wordmarks don't dominate.
@@ -41,6 +45,7 @@ export const advertisers = [
             href: destination,
             src: row.src,
             darkSrc: row.darkSrc,
+            mono,
             width,
             height: Math.round((width * logo.height) / logo.width),
           },

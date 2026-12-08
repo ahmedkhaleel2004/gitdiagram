@@ -21,20 +21,14 @@ const sections: TextPageSection[] = [
   {
     heading: "Where it stands",
     body: [
-      "GitDiagram launched in December 2024 and is live at gitdiagram.com. More than 100,000 people use it each month, and its source code is public on GitHub (github.com/ahmedkhaleel2004/gitdiagram), where it has more than 19,000 stars.",
-      "Making a diagram is free. The site is paid for by sponsors, who book the ad slots described at gitdiagram.com/advertise, and by paid explainer videos.",
-    ],
-  },
-  {
-    heading: "Team",
-    body: [
-      "GitDiagram is built and run by its founder, Ahmed Khaleel, a software engineer who interned at Microsoft and ElevenLabs. It is based in Ancaster, Ontario, Canada.",
+      "GitDiagram launched in December 2024. More than 100,000 people use it each month, and [its source code is public on GitHub](https://github.com/ahmedkhaleel2004/gitdiagram), where it has more than 19,000 stars.",
+      "Making a diagram is free. The site is paid for by sponsors, who book [the ad slots on the advertising page](/advertise), and by paid explainer videos.",
     ],
   },
   {
     heading: "Contact",
     body: [
-      "Email ahmed@gitdiagram.com. Sponsorship: gitdiagram.com/advertise. Help with the product: gitdiagram.com/support.",
+      "Email ahmed@gitdiagram.com. To sponsor GitDiagram, see [Advertise](/advertise); for help with the product, [Support](/support).",
     ],
   },
 ];
@@ -44,14 +38,14 @@ export default function AboutPage() {
     <TextPage
       kicker="Company"
       title="About"
-      updated="December 3, 2026"
+      lede="GitDiagram is made by Ahmed Khaleel, a software engineer in Ancaster, Ontario, Canada, who interned at Microsoft and ElevenLabs. He builds and runs it himself."
       sections={sections}
       closing={
         <EditorialClosing
           line="See what GitDiagram makes."
           detail="Any public GitHub repository, free."
           href="/"
-          label="Open a diagram"
+          label="Diagram a repository"
         />
       }
     />

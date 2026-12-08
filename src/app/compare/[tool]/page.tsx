@@ -60,6 +60,28 @@ export default async function ComparePageView({ params }: Props) {
   const page = comparePage((await params).tool);
   if (!page) notFound();
   const path = comparePath(page.slug);
+  // The two choices, then the same repository in both, then the details.
+  const example = page.sections.find(
+    (section) => section.id === "same-repository",
+  );
+  const rest = page.sections.filter((section) => section !== example);
+  const renderSection = (section: (typeof page.sections)[number]) => (
+    <ArticleSection key={section.id} id={section.id} heading={section.heading}>
+      {section.paragraphs.map((paragraph) => (
+        <p key={paragraph}>{richText(paragraph)}</p>
+      ))}
+      {section.code && <CodeBlock {...section.code} />}
+      {section.diagram && (
+        <ArticleDiagram
+          layout={storedLayout(section.diagram)}
+          repo={section.diagram}
+          caption={richText(
+            `GitDiagram's stored diagram of [${section.diagram}](/${section.diagram}).`,
+          )}
+        />
+      )}
+    </ArticleSection>
+  );
   return (
     <Editorial>
       <JsonLd
@@ -69,8 +91,9 @@ export default async function ComparePageView({ params }: Props) {
           description: page.description,
           sections: [
             "Which to choose",
+            ...(example ? [example.heading] : []),
             "At a glance",
-            ...page.sections.map((section) => section.heading),
+            ...rest.map((section) => section.heading),
           ],
           questions: page.questions,
           about: ["GitDiagram", page.tool],
@@ -96,7 +119,7 @@ export default async function ComparePageView({ params }: Props) {
         />
 
         <ArticleSection id="which-to-choose" heading="Which to choose">
-          <div className={`${editorial.choose} ${editorial.breakout}`}>
+          <div className={editorial.choose}>
             {[
               { tool: page.tool, reasons: page.chooseOther, ours: false },
               {
@@ -124,8 +147,10 @@ export default async function ComparePageView({ params }: Props) {
           </div>
         </ArticleSection>
 
+        {example && renderSection(example)}
+
         <ArticleSection id="at-a-glance" heading="At a glance">
-          <ArticleTable stack>
+          <ArticleTable stack wide={false}>
             <thead>
               <tr>
                 <th scope="col" className="w-1/5">
@@ -151,27 +176,7 @@ export default async function ComparePageView({ params }: Props) {
           </ArticleTable>
         </ArticleSection>
 
-        {page.sections.map((section) => (
-          <ArticleSection
-            key={section.id}
-            id={section.id}
-            heading={section.heading}
-          >
-            {section.paragraphs.map((paragraph) => (
-              <p key={paragraph}>{richText(paragraph)}</p>
-            ))}
-            {section.code && <CodeBlock {...section.code} />}
-            {section.diagram && (
-              <ArticleDiagram
-                layout={storedLayout(section.diagram)}
-                repo={section.diagram}
-                caption={richText(
-                  `GitDiagram's stored diagram of [${section.diagram}](/${section.diagram}). Press a part to open its file on GitHub.`,
-                )}
-              />
-            )}
-          </ArticleSection>
-        ))}
+        {rest.map(renderSection)}
 
         <Questions questions={page.questions} />
         <Sources sources={page.sources} />

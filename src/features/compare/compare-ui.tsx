@@ -20,16 +20,19 @@ import {
 // Pieces the comparison pages share, in the reading pages' typography
 // (components/e6/editorial).
 
-/** A table milled into the slab; `stack` turns rows into blocks on a phone. */
+/** A table milled into the slab; `stack` turns rows into blocks on a phone.
+ *  `wide` lets it step out past the text column on a wide screen. */
 export function ArticleTable({
   children,
   stack = false,
+  wide = true,
 }: {
   children: ReactNode;
   stack?: boolean;
+  wide?: boolean;
 }) {
   return (
-    <div className={`${editorial.tableWrap} ${editorial.breakout}`}>
+    <div className={`${editorial.tableWrap} ${wide ? editorial.breakout : ""}`}>
       <table className={`${editorial.table} ${stack ? editorial.stack : ""}`}>
         {children}
       </table>

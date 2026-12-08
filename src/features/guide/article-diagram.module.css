@@ -20,28 +20,38 @@
     0 1px 0 var(--e6-lip);
 }
 
-/* Before the fonts are in: the drawing's own shape, empty. */
+/* Before the fonts are in: about the drawing's shape, empty. */
 .frame:not([style*="height"]) {
   aspect-ratio: var(--ratio);
-  max-height: 860px;
+  min-height: 280px;
+  max-height: 640px;
 }
 
-.frame[data-scrolls] {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
+/* The drawing, clipped to the pocket (less its padding). */
+.window {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  /* The two fades (across, down) cut together. */
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .frame[data-scrolls] {
-    cursor: grab;
-  }
-
-  .frame[data-scrolls]:active {
-    cursor: grabbing;
-  }
+.plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
 }
 
+.extent {
+  margin: 10px 2px 0;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  color: var(--e6-muted);
+}
+
+/* "Tap" with a finger, "Click" with a mouse; the key's icon too. */
 .mouse {
   display: none;
 }
@@ -54,23 +64,6 @@
   .mouse {
     display: inline;
   }
-}
-
-.frame[data-scrolls]:focus-visible {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: 3px;
-}
-
-.plane {
-  position: relative;
-  margin: 0 auto;
-}
-
-.hint {
-  margin: 10px 2px 0;
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  color: var(--e6-muted);
 }
 
 .caption {
@@ -96,6 +89,12 @@
   height: 16px;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .key > svg.mouse {
+    display: block;
+  }
+}
+
 @media (max-width: 760px) {
   .figure {
     margin-right: -6px;
@@ -104,6 +103,10 @@
 
   .frame {
     border-radius: 18px;
+  }
+
+  .frame:not([style*="height"]) {
+    max-height: 440px;
   }
 
   .caption {

@@ -65,7 +65,7 @@ const GD = {
   readsCode:
     "Yes. An AI model reads the file tree, the README and up to 12 source files; every linked path is checked against the real repository.",
   private:
-    "Yes, with a fine-grained GitHub token that stays in your browser and is never saved on GitDiagram's servers.",
+    "Yes. Continue with GitHub for read-only access to only the repositories you pick, or use a fine-grained GitHub token instead. Neither is saved on GitDiagram's servers.",
   price:
     "Free. Making new diagrams is free within a shared daily limit; after that you can add your own OpenAI API key.",
   openSource:

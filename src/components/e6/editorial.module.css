@@ -143,6 +143,11 @@
   color: var(--e6-ink);
 }
 
+/* Running text under the opening figure, before the first section. */
+.prose .lead {
+  margin-top: 30px;
+}
+
 /* A long page's sections, listed under the title in a milled pocket. */
 .contents {
   margin: 30px 0 0;
@@ -550,36 +555,38 @@
   overflow-wrap: normal;
 }
 
-/* A code sample: a caption engraved above a milled well. */
+/* A code sample: a caption engraved above a milled well, the Copy key in
+   the well's top-right corner. */
 .codeBlock {
   margin: 22px 0 0;
 }
 
-.codeHead {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+.codeBlock > figcaption {
+  margin: 0 0 8px 2px;
 }
 
-.codeHead figcaption {
-  padding-bottom: 4px;
+.codeWell {
+  position: relative;
 }
 
 /* A small quiet key; its hit area reaches past its edges to 44px. */
 .copyKey {
-  position: relative;
-  flex-shrink: 0;
-  min-height: 32px;
-  padding: 0 12px 0 10px;
-  font-size: 13px;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-height: 30px;
+  padding: 0 11px 0 9px;
+  font-size: 12.5px;
 }
 
 .copyKey::after {
   content: "";
   position: absolute;
-  inset: -6px -4px;
+  inset: -7px -4px;
+}
+
+.word {
+  white-space: nowrap;
 }
 
 .copyKey svg {
@@ -594,7 +601,9 @@
 
 .codeBlock pre {
   margin: 0;
-  padding: 16px 18px;
+  /* Room on the right for the Copy key, so no line runs under it. */
+  padding: 14px 96px 14px 18px;
+  min-height: 48px;
   overflow-x: auto;
   border-radius: 14px;
   font-family: var(--e6-mono);
@@ -1146,6 +1155,28 @@
     padding: 0;
   }
 
+  /* On a phone the Copy key is its icon alone (its name stays for screen
+     readers), so the command keeps the width. */
+  .copyKey {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .copyLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .codeBlock pre {
+    padding-right: 54px;
+  }
+
   .tableWrap {
     margin-left: -6px;
     margin-right: -6px;
@@ -1462,30 +1493,6 @@
   color: var(--e6-ink);
 }
 
-.featuredPicture {
-  display: block;
-  overflow: hidden;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
-}
-
-.featuredPicture img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 8px;
-  transition: transform 200ms var(--ease-out);
-}
-
-:global(.dark) .featuredPicture img {
-  filter: brightness(0.86);
-}
-
 .featuredName {
   padding: 0 6px;
   font-size: 17px;
@@ -1524,10 +1531,6 @@
     color: var(--e6-accent);
   }
 
-  .featuredLink:hover img {
-    transform: scale(1.015);
-  }
-
   .featuredMeta a:hover {
     color: var(--e6-accent);
   }
@@ -1553,16 +1556,6 @@
 
   .prose .featuredMeta {
     margin-top: -4px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .featuredPicture img {
-    transition: none;
-  }
-
-  .featuredLink:hover img {
-    transform: none;
   }
 }
 

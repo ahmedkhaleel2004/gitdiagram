@@ -101,32 +101,34 @@
   white-space: nowrap;
 }
 
-.priceLink {
-  color: inherit;
-  text-decoration: none;
-  border-bottom: 1px solid rgba(var(--e6-shade), 0.3);
-  transition:
-    color 150ms ease,
-    border-color 150ms ease;
-}
-
-:global(.dark) .priceLink {
-  border-bottom-color: rgba(255, 255, 255, 0.25);
-}
-
 .offerSummary strong {
   font-weight: 650;
   color: var(--e6-ink);
 }
 
-.offerSummaryDetails {
-  color: var(--e6-muted);
+/* "Compare packages": down to the two plans, after an engraved divider. */
+.compareLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(var(--e6-shade), 0.14);
+  box-shadow: inset 1px 0 0 var(--e6-lip-soft);
+  font-weight: 550;
+  color: var(--e6-accent);
+  white-space: nowrap;
+  transition: color 150ms ease;
 }
 
-.offerSummaryDetails::before {
-  content: "·";
-  margin-right: 10px;
-  color: var(--e6-faint);
+:global(.dark) .compareLink {
+  border-left-color: rgba(0, 0, 0, 0.5);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+.compareLink svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 200ms var(--ease-out);
 }
 
 .availability {
@@ -269,6 +271,15 @@
 
 :global(.dark) .advertiserLogoLight {
   display: none;
+}
+
+/* A white monochrome mark, drawn in the page's ink on a light page. */
+.advertiserLogoMono {
+  filter: invert(1);
+}
+
+:global(.dark) .advertiserLogoMono {
+  filter: none;
 }
 
 :global(.dark) .advertiserLogoDark {
@@ -680,7 +691,7 @@
   font-family: var(--e6-mono);
   font-size: 11.5px;
   line-height: 1.6;
-  color: var(--e6-muted);
+  color: var(--e6-ink-2);
 }
 
 .terms > li {
@@ -694,20 +705,27 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--e6-faint);
+  background: var(--e6-muted);
 }
 
+/* The keys under the plans, on the plans' own two columns: the keys under
+   the first, what happens next under the second. */
 .offerActions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: 14px 24px;
-  margin-top: 30px;
+  gap: 14px 18px;
+  margin-top: 26px;
 }
 
-.offerActions > .note {
-  max-width: 280px;
+.nextStep {
+  max-width: 360px;
   margin: 0;
+  padding-left: 26px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--e6-ink-2);
+  text-wrap: pretty;
 }
 
 /* The phone's bar: hidden off the bottom edge until the keys scroll away. */
@@ -716,9 +734,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .priceLink:hover {
-    color: var(--e6-accent);
-    border-bottom-color: currentColor;
+  .compareLink:hover {
+    color: var(--e6-ink);
+  }
+
+  .compareLink:hover svg {
+    transform: translateY(2px);
   }
 
   .textLink:hover {
@@ -771,7 +792,8 @@
     row-gap: 0;
   }
 
-  .advertisers li + li {
+  .advertisers li + li,
+  :global(.dark) .advertisers li + li {
     border-left: 0;
     box-shadow: none;
   }
@@ -814,9 +836,10 @@
 
   .offerSummary,
   .availability {
+    flex-wrap: nowrap;
     justify-content: flex-start;
+    max-width: 100%;
     padding: 9px 16px;
-    border-radius: 16px;
     font-size: 14px;
   }
 
@@ -824,8 +847,12 @@
     padding-left: 13px;
   }
 
-  .offerSummaryDetails::before {
-    content: none;
+  .offerCurrency {
+    display: none;
+  }
+
+  .compareLink {
+    padding-left: 10px;
   }
 
   .heroActions {
@@ -863,22 +890,27 @@
     margin-top: 44px;
   }
 
+  /* Three to a row, a shorter row centred under them. */
   .advertisers > ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 8px 4px;
     border-radius: 18px;
   }
 
-  .advertisers li:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+  .advertisers li {
+    flex: 0 0 33.333%;
+    min-width: 0;
   }
 
   .advertisers a {
-    height: 76px;
-    padding: 0 12px;
+    height: 64px;
+    padding: 0 8px;
   }
 
   .advertisers img {
-    width: calc(var(--w) * 0.76);
+    width: calc(var(--w) * 0.66);
   }
 
   .audience,
@@ -968,8 +1000,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 8px 8px 8px 18px;
-    border-radius: 18px;
+    /* The key sits as far in from the bar's edge as the price does. */
+    padding: 10px 10px 10px 16px;
+    border-radius: 20px;
     background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
     box-shadow:
       inset 0 1px 0 var(--e6-lip),
@@ -1048,14 +1081,14 @@
   }
 
   .offerActions {
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-    margin-top: 26px;
+    margin-top: 24px;
   }
 
-  .offerActions > .note {
+  .nextStep {
     max-width: none;
+    padding-left: 2px;
   }
 }
 
@@ -1074,6 +1107,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .textLink svg,
+  .compareLink svg,
   .advertisers img {
     transition: none;
   }

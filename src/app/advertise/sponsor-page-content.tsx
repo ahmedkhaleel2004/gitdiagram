@@ -51,8 +51,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
             Advertise on GitDiagram
           </p>
           <h1 className="e6-display">
-            Bring developers
-            <br />
+            Bring developers <br />
             <span>to your product.</span>
           </h1>
           <p className={styles.introduction}>
@@ -71,14 +70,13 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
           <div className={styles.offerRow}>
             <p className={styles.offerSummary}>
               <span>
-                <a href="#sponsor-offer" className={styles.priceLink}>
-                  From <strong>{SPONSOR_PRICE} USD</strong>
-                </a>{" "}
-                · 30 days
+                From <strong>{SPONSOR_PRICE}</strong>
+                <span className={styles.offerCurrency}> USD</span> · 30 days
               </span>
-              <span className={styles.offerSummaryDetails}>
-                Shared or exclusive placements
-              </span>
+              <a href="#sponsor-offer" className={styles.compareLink}>
+                Compare packages
+                <ArrowDown aria-hidden="true" />
+              </a>
             </p>
             <p className={styles.availability}>
               <span className="e6-led" data-on="true" aria-hidden="true" />
@@ -101,7 +99,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
             </p>
             <ul aria-labelledby="advertisers-label">
               {advertisers.map(
-                ({ name, href, src, darkSrc, width, height }) => {
+                ({ name, href, src, darkSrc, mono, width, height }) => {
                   const size = {
                     width,
                     height,
@@ -120,7 +118,11 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                           alt=""
                           {...size}
                           className={
-                            darkSrc ? styles.advertiserLogoLight : undefined
+                            mono
+                              ? styles.advertiserLogoMono
+                              : darkSrc
+                                ? styles.advertiserLogoLight
+                                : undefined
                           }
                           loading="eager"
                           unoptimized
@@ -329,8 +331,9 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
               email={SPONSOR_EMAIL_ADDRESS}
               mailto={SPONSOR_EMAIL}
             />
-            <p className={styles.note}>
-              Email Ahmed to agree on dates and creative before payment.
+            <p className={styles.nextStep}>
+              Email to book a date. You agree on the dates and the creative
+              before paying.
             </p>
           </div>
         </section>

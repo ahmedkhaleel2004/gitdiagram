@@ -10,8 +10,16 @@ import {
   editorial,
 } from "~/components/e6/editorial";
 
-/** A paragraph, or a command shown as a code sample with a Copy key. */
-type TextPageBlock = string | { caption: string; code: string };
+/**
+ * A paragraph, a command shown as a code sample with a Copy key, or a
+ * question with its answer. Paragraphs and answers may name a link as
+ * [its label](/path); emails and gitdiagram.com or github.com addresses
+ * written out are linked as they are.
+ */
+type TextPageBlock =
+  | string
+  | { caption: string; code: string }
+  | { question: string; answer: string };
 
 export interface TextPageSection {
   heading: string;
@@ -64,14 +72,53 @@ function linkFor(text: string, key: number): ReactNode {
   );
 }
 
-/** A paragraph with its emails and addresses made into links. */
+/** A [label](href) link: site paths in the app, the rest as they are. */
+function labelledLink(label: string, href: string, key: number): ReactNode {
+  if (href.startsWith("/"))
+    return (
+      <Link key={key} href={href} className="e6-link">
+        {label}
+      </Link>
+    );
+  return (
+    <a
+      key={key}
+      href={href}
+      className="e6-link"
+      {...(href.startsWith("mailto:")
+        ? {}
+        : { target: "_blank", rel: "noopener noreferrer" })}
+    >
+      {label}
+    </a>
+  );
+}
+
+const LABELLED = /\[([^\]]+)\]\(([^)\s]+)\)/gu;
+
+/** A paragraph with its [labelled](/links), emails and addresses made into
+ *  links. */
 export function linkified(text: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(LABELLED)) {
+    const index = match.index;
+    if (index > last) parts.push(...addresses(text.slice(last, index), last));
+    parts.push(labelledLink(match[1]!, match[2]!, index));
+    last = index + match[0].length;
+  }
+  if (last < text.length) parts.push(...addresses(text.slice(last), last));
+  return parts;
+}
+
+/** Emails and addresses written out, made into links (keys offset by `at`). */
+function addresses(text: string, at: number): ReactNode[] {
   const parts: ReactNode[] = [];
   let last = 0;
   for (const match of text.matchAll(LINKABLE)) {
     const index = match.index;
     if (index > last) parts.push(text.slice(last, index));
-    parts.push(linkFor(match[0], index));
+    parts.push(linkFor(match[0], at + index));
     last = index + match[0].length;
   }
   if (last < text.length) parts.push(text.slice(last));
@@ -93,13 +140,15 @@ function ContentsList({ sections }: { sections: TextPageSection[] }) {
 
 /**
  * A plain page of headed paragraphs: about, support, the privacy policy and
- * the terms. `contents` adds a list of links to its sections under the
- * title, for the long ones (folded into "Jump to a section" on a phone);
- * `closing` is what the page ends on, such as a way into the product.
+ * the terms. `lede` opens it under the title; `updated` dates it (policies);
+ * `contents` adds a list of links to its sections under the title, for the
+ * long ones (folded into "Jump to a section" on a phone); `closing` is what
+ * the page ends on, such as a way into the product.
  */
 export function TextPage({
   kicker,
   title,
+  lede,
   updated,
   sections,
   contents = false,
@@ -107,7 +156,8 @@ export function TextPage({
 }: {
   kicker?: string;
   title: string;
-  updated: string;
+  lede?: string;
+  updated?: string;
   sections: TextPageSection[];
   contents?: boolean;
   closing?: ReactNode;
@@ -117,7 +167,8 @@ export function TextPage({
       <EditorialHead
         kicker={kicker}
         title={title}
-        meta={`Last updated ${updated}`}
+        meta={updated ? `Last updated ${updated}` : undefined}
+        lede={lede ? linkified(lede) : undefined}
       >
         {contents && (
           <>
@@ -149,6 +200,11 @@ export function TextPage({
           {section.body.map((block) =>
             typeof block === "string" ? (
               <p key={block}>{linkified(block)}</p>
+            ) : "question" in block ? (
+              <div key={block.question} className={editorial.qa}>
+                <h3>{block.question}</h3>
+                <p>{linkified(block.answer)}</p>
+              </div>
             ) : (
               <CopyCode
                 key={block.code}

@@ -5,9 +5,22 @@ import { useEffect, useRef, useState } from "react";
 
 import styles from "./editorial.module.css";
 
+/** A one-line command's words, each kept whole when the line wraps (a
+ *  "--flag" never splits at its hyphens); the spaces between stay text, so
+ *  a selection copies the command as it is. */
+function words(text: string) {
+  return text.split(" ").flatMap((word, index) => [
+    ...(index ? [" "] : []),
+    <span key={index} className={styles.word}>
+      {word}
+    </span>,
+  ]);
+}
+
 /**
  * A code sample milled into the slab, with its caption engraved above it and
- * a Copy key beside the caption. Copies exactly the text shown.
+ * a Copy key set in the well's top-right corner. Copies exactly the text
+ * shown.
  */
 export function CopyCode({ caption, text }: { caption: string; text: string }) {
   const [copied, setCopied] = useState<boolean | "failed">(false);
@@ -27,8 +40,13 @@ export function CopyCode({ caption, text }: { caption: string; text: string }) {
 
   return (
     <figure className={styles.codeBlock}>
-      <div className={styles.codeHead}>
-        <figcaption className="e6-kicker">{caption}</figcaption>
+      <figcaption className="e6-kicker">{caption}</figcaption>
+      <div className={styles.codeWell}>
+        {/* One-line commands wrap at their spaces on a narrow screen;
+            longer code keeps its lines and scrolls. */}
+        <pre data-wrap={!text.includes("\n") || undefined}>
+          <code>{text.includes("\n") ? text : words(text)}</code>
+        </pre>
         <button
           type="button"
           className={`e6-key-quiet ${styles.copyKey}`}
@@ -40,7 +58,7 @@ export function CopyCode({ caption, text }: { caption: string; text: string }) {
           ) : (
             <Copy aria-hidden="true" />
           )}
-          <span aria-live="polite">
+          <span aria-live="polite" className={styles.copyLabel}>
             {copied === true
               ? "Copied"
               : copied === "failed"
@@ -49,11 +67,6 @@ export function CopyCode({ caption, text }: { caption: string; text: string }) {
           </span>
         </button>
       </div>
-      {/* One-line commands wrap at their spaces on a narrow screen;
-          longer code keeps its lines and scrolls. */}
-      <pre data-wrap={!text.includes("\n") || undefined}>
-        <code>{text}</code>
-      </pre>
     </figure>
   );
 }

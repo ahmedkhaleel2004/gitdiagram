@@ -50,7 +50,7 @@ const sections: TextPageSection[] = [
   {
     heading: "Contact",
     body: [
-      "Questions about these terms: ahmed@gitdiagram.com. See also the privacy policy at gitdiagram.com/privacy.",
+      "Questions about these terms: ahmed@gitdiagram.com. See also [the privacy policy](/privacy).",
     ],
   },
 ];

@@ -66,7 +66,7 @@ describe("/guides/[slug]", () => {
         : screen.getByRole("region", { name: page.example.heading });
       expect(
         within(shownIn).getByRole("link", {
-          name: "Open the interactive diagram",
+          name: "Explore the diagram",
         }),
       ).toHaveAttribute("href", `/${page.example.repo}`);
 

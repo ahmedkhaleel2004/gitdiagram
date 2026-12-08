@@ -10,12 +10,15 @@ import { ARTICLE_LAYOUTS } from "~/features/guide/layouts";
 import { JsonLd } from "~/components/json-ld";
 import { articleMetadata } from "~/features/guide/article-metadata";
 import { richText } from "~/features/guide/rich-text";
+import { UrlSwap } from "~/features/guide/url-swap";
 import {
   GUIDE_DESCRIPTION,
+  GUIDE_EXAMPLE,
   GUIDE_INTRODUCTION,
   GUIDE_PATH,
   GUIDE_QUESTIONS,
   GUIDE_TITLE,
+  GUIDE_TOOLS,
   GUIDE_UPDATED,
   guidePlainText,
   guideSections,
@@ -109,13 +112,16 @@ export default function VisualizeCodebasePage() {
           }
           lede={richText(GUIDE_INTRODUCTION)}
         />
+        <UrlSwap {...GUIDE_EXAMPLE} />
         <ArticleDiagram
-          layout={ARTICLE_LAYOUTS["fastapi/fastapi"]!}
-          repo="fastapi/fastapi"
+          layout={ARTICLE_LAYOUTS[GUIDE_EXAMPLE.repo]!}
+          repo={GUIDE_EXAMPLE.repo}
+          quietKey
           caption={richText(
-            "[FastAPI's](/fastapi/fastapi) stored diagram: its main parts in groups, with labeled connections. Press a part to open its file on GitHub.",
+            "[FastAPI's](/fastapi/fastapi) stored diagram: its main parts in groups, with labeled connections.",
           )}
         />
+        <p className={editorial.lead}>{richText(GUIDE_TOOLS)}</p>
         {sections.map((section) => (
           <EditorialSection
             key={section.id}

@@ -426,12 +426,12 @@ export const SITUATION_PAGES: SituationPage[] = [
     description:
       "Give read-only access to just the repositories you choose, with GitHub sign-in or a fine-grained token, and get a private interactive diagram. What is sent where, and how to revoke it.",
     answer:
-      "To diagram a private GitHub repository, give the tool read-only access to that repository and nothing else. On GitDiagram, choose Private Repos in the header, then Continue with GitHub and pick only the repositories it may read, or paste a fine-grained personal access token limited to that repository with Contents set to Read-only. The diagram is stored privately and can be read only with the same access. If the code must not be sent to any outside service, use a tool that runs on your own machine instead.",
+      "To diagram a private GitHub repository, give the tool read-only access to that repository and nothing else. On GitDiagram, choose Private repos in the header, then Continue with GitHub and pick only the repositories it may read, or paste a fine-grained personal access token limited to that repository with Contents set to Read-only. The diagram is stored privately and can be read only with the same access. If the code must not be sent to any outside service, use a tool that runs on your own machine instead.",
     stepsHeading: "Step by step",
     steps: [
       {
         name: "Open GitHub access",
-        text: "Choose Private Repos in GitDiagram's header. It offers two ways in: signing in with GitHub, or a token.",
+        text: "Choose Private repos in GitDiagram's header. It offers two ways in: signing in with GitHub, or a token.",
       },
       {
         name: "Grant read access to only what you need",
@@ -790,7 +790,7 @@ export const SITUATION_PAGES: SituationPage[] = [
       repo: "openai/codex",
       heading: "Example: what an agent gets for openai/codex",
       diagramCaption:
-        "The stored diagram of [openai/codex](/openai/codex) today. It was made again on 2026-12-06, after the call above, and now has 17 parts. Press a part to open its file on GitHub.",
+        "The stored diagram of [openai/codex](/openai/codex) today. It was made again on 2026-12-06, after the call above, and now has 17 parts.",
       paragraphs: [
         "Calling `get_repository_diagram` for [openai/codex](/openai/codex) (on 2026-11-09) returned the stored diagram from 2026-11-06: 16 parts in 4 groups (CLI and sessions, Agent runtime, Tools and extensions, User interfaces) and 15 connections, each part with its path. An excerpt of the Mermaid it returned is below. Several arrows are dashed. In GitDiagram's diagrams a dashed arrow means optional or inferred: strongly implied but not shown in the files that were read. An agent should treat those as hints to check, not facts.",
       ],

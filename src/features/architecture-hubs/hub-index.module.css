@@ -98,6 +98,60 @@
   }
 }
 
+/* The smaller hubs: one run of names, each with its count, wrapping. */
+.rest {
+  margin-top: 26px;
+}
+
+/* The reading pages set h3s large: this one stays a kicker. */
+.rest > h3 {
+  margin: 0 0 8px;
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  font-variation-settings: normal;
+  color: var(--e6-muted);
+}
+
+.rest > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rest li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.rest a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  border-radius: 4px;
+  font-size: 14.5px;
+  font-weight: 550;
+  color: var(--e6-ink-2);
+  transition: color 150ms ease;
+}
+
+.rest a:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rest a:hover {
+    color: var(--e6-accent);
+  }
+}
+
 @media (max-width: 960px) {
   .list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -105,9 +159,32 @@
 }
 
 @media (max-width: 760px) {
+  /* Two columns, each name whole on its line and its count under it. */
   .list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 20px;
+  }
+
+  .entry {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    min-height: 58px;
+    padding: 9px 2px 9px;
+  }
+
+  .name {
+    overflow-wrap: normal;
+    word-break: keep-all;
+  }
+
+  .rest > ul {
+    gap: 0 18px;
+  }
+
+  .rest a {
+    min-height: 44px;
   }
 
   .well {

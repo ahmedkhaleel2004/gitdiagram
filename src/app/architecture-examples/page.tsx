@@ -27,9 +27,10 @@ import {
   hubPath,
   type HubSummary,
 } from "~/features/architecture-hubs/hubs";
+import { DiagramThumb } from "~/features/architecture-hubs/diagram-thumb";
 import { articleMetadata } from "~/features/guide/article-metadata";
+import { articleLayout } from "~/features/guide/layouts";
 import { richText } from "~/features/guide/rich-text";
-import { diagramPicturePath } from "~/features/situations/content";
 import { readArchitectureHubs } from "~/server/storage/architecture-hubs-read";
 
 // Every architecture hub. Read from storage on each request (the build has no
@@ -63,16 +64,26 @@ function indexEntries(hubs: HubSummary[]): HubIndexEntry[] {
   });
 }
 
-/** Popular languages first, in that order; the rest by size. */
-function byPopularity(left: HubSummary, right: HubSummary): number {
+/** Most repositories first; hubs cut at the same cap keep the order people
+ *  look for them in (Python before Kotlin), then their names. */
+function bySize(left: HubSummary, right: HubSummary): number {
   const rank = (hub: HubSummary) => {
     const at = POPULAR_LANGUAGES.indexOf(hub.name);
     return at === -1 ? POPULAR_LANGUAGES.length : at;
   };
-  return rank(left) - rank(right) || right.total - left.total;
+  return (
+    right.total - left.total ||
+    rank(left) - rank(right) ||
+    left.name.localeCompare(right.name)
+  );
 }
 
-/** Three real diagrams to open straight away, each with its language. */
+/** Languages shown first, as the index's columns; the rest follow, smaller,
+ *  in alphabetical order. */
+const LEADING_LANGUAGES = 24;
+
+/** Three real diagrams to open straight away, each with its language,
+ *  pictured by the carved renderer from its stored layout. */
 function Featured({ hubs }: { hubs: HubSummary[] }) {
   return (
     <ul className={editorial.featured}>
@@ -82,6 +93,8 @@ function Featured({ hubs }: { hubs: HubSummary[] }) {
             candidate.kind === "language" && candidate.name === language,
         );
         const [owner, name] = repo.split("/");
+        const layout = articleLayout(repo);
+        if (!layout) throw new Error(`No stored layout for ${repo}.`);
         return (
           <li key={repo} className={`e6-card ${editorial.featuredCard}`}>
             <Link
@@ -89,17 +102,7 @@ function Featured({ hubs }: { hubs: HubSummary[] }) {
               prefetch={false}
               className={editorial.featuredLink}
             >
-              <span className={editorial.featuredPicture}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- a stored diagram's picture, already sized */}
-                <img
-                  src={diagramPicturePath(repo)}
-                  alt=""
-                  width={1200}
-                  height={630}
-                  loading="lazy"
-                  decoding="async"
-                />
-              </span>
+              <DiagramThumb layout={layout} />
               <span className={editorial.featuredName}>
                 <span>{owner}/</span>
                 {name}
@@ -162,13 +165,15 @@ export default async function ArchitectureExamplesPage() {
       </EditorialSection>
       <EditorialSection id="by-language" heading="By language">
         <HubIndex
-          entries={indexEntries([...languages].sort(byPopularity))}
+          entries={indexEntries([...languages].sort(bySize))}
+          leading={LEADING_LANGUAGES}
+          restLabel="More languages"
           filter="Find a language"
         />
       </EditorialSection>
       {kinds.length > 0 && (
         <EditorialSection id="by-kind" heading="By kind of project">
-          <HubIndex entries={indexEntries(kinds)} />
+          <HubIndex entries={indexEntries([...kinds].sort(bySize))} />
         </EditorialSection>
       )}
       <p className={`${editorial.small} ${editorial.method}`}>
