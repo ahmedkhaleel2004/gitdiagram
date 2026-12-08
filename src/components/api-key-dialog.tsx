@@ -23,13 +23,10 @@ export function ApiKeyDialog(props: ApiKeyDialogProps) {
       {...props}
       credential="openai_api_key"
       title="OpenAI API key"
-      description="Use your own key to generate diagrams with your OpenAI account."
+      description="You don't need one: GitDiagram is free within a shared daily limit. Add your own key to keep going when that runs out, billed to your OpenAI account."
       setup={{
         instructions: (
-          <>
-            Create a secret key in your OpenAI project. Generations with this
-            key are billed to your OpenAI account.
-          </>
+          <>Create a secret key in your OpenAI project, then paste it above.</>
         ),
         url: API_KEYS_URL,
         linkLabel: "Create key on OpenAI",

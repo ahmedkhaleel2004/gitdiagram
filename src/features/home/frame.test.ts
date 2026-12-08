@@ -7,7 +7,13 @@ import type {
   CarvedTile,
 } from "~/components/e6/carved-geometry";
 
-import { frameDiagram, frameFew, hiddenAt } from "./frame";
+import {
+  frameDiagram,
+  frameFew,
+  headerRowSlot,
+  hiddenAt,
+  widenCutKeys,
+} from "./frame";
 
 const tile = (
   id: string,
@@ -162,5 +168,78 @@ describe("frameFew", () => {
     // Centred across.
     expect(200 + frame.tx - phone.left).toBe(phone.right - (300 + frame.tx));
     for (const g of wide.grooves) expect(frame.hidden.has(g.id)).toBe(false);
+  });
+});
+
+describe("stray channels", () => {
+  it("leaves out an unnamed channel climbing back up the flow", () => {
+    const top = tile("top", 420, 100);
+    const bottom = tile("bottom", 540, 300);
+    const up: CarvedGroove = {
+      id: "L_bottom_top_0",
+      from: "bottom",
+      to: "top",
+      d: "M590,300L590,250L470,250L470,143",
+      dashed: false,
+      tip: { x: 470, y: 143, angle: -90 },
+    };
+    const down = groove(top, bottom);
+    const g: CarvedGeometry = {
+      ...geometry,
+      tiles: [top, bottom],
+      pockets: [],
+      grooves: [up, down],
+      bounds: { x0: 400, y0: 100, x1: 660, y1: 340 },
+    };
+    const hidden = hiddenAt(g, { tx: 300, ty: 0 }, area);
+    expect(hidden.has(up.id)).toBe(true);
+    expect(hidden.has(down.id)).toBe(false);
+  });
+});
+
+describe("headerRowSlot", () => {
+  it("finds the clear run of a group's header row, right of its name", () => {
+    const group = pocket("group_b", 400, 70, 260, ["b1"]);
+    const across: CarvedGroove = {
+      id: "L_x",
+      from: "entry",
+      to: "b1",
+      d: "M600,40L600,110",
+      dashed: false,
+      tip: { x: 600, y: 110, angle: 90 },
+    };
+    const g: CarvedGeometry = { ...geometry, grooves: [across] };
+    const slot = headerRowSlot(g, new Set(), group, 50);
+    // From after the name (x 450 + 16) to the channel at 600, less a gap.
+    expect(slot).toEqual({ left: 466, right: 590 });
+    expect(headerRowSlot(g, new Set(), group, 150)).toBeNull();
+    expect(headerRowSlot(g, new Set(["L_x"]), group, 150)).toEqual({
+      left: 466,
+      right: 644,
+    });
+  });
+});
+
+describe("widenCutKeys", () => {
+  it("widens a key cut short into free room beside it", () => {
+    const measure = (text: string) => text.length * 7;
+    const cut = tile("cut", 300, 100, 1, {
+      file: "a-very-long-file-name.ts",
+      w: 100,
+    });
+    const neighbour = tile("left", 180, 100);
+    const g: CarvedGeometry = {
+      ...geometry,
+      tiles: [neighbour, cut],
+      pockets: [pocket("group", 160, 70, 260, ["left", "cut"])],
+    };
+    const wider = widenCutKeys(g, measure);
+    const after = wider.tiles.find((t) => t.id === "cut")!;
+    expect(after.x).toBe(300);
+    expect(after.w).toBeGreaterThanOrEqual(24 * 7 + 26);
+    const group = wider.pockets[0]!;
+    expect(group.x + group.w).toBeGreaterThanOrEqual(after.x + after.w + 14);
+    // The original is left as it was.
+    expect(g.tiles[1]!.w).toBe(100);
   });
 });

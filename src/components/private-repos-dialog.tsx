@@ -161,13 +161,13 @@ export function PrivateReposDialog({
       setup={{
         instructions: (
           <>
-            Choose the repository owner and select{" "}
+            On GitHub, choose the repository owner and select{" "}
             {repository ? (
               <strong className="break-all">{repository}</strong>
             ) : (
               "your repository"
             )}
-            . <strong>Contents: Read-only</strong> is already selected.
+            ; <strong>Contents: Read-only</strong> is already set.
           </>
         ),
         url: tokenUrl.toString(),

@@ -86,6 +86,12 @@ describe("MainCard", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("waits for a second recent diagram before showing the row", () => {
+    recordRecentDiagram({ owner: "acme", repo: "only" });
+    render(<MainCard />);
+    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
+  });
+
   it("offers recent public diagrams, newest first, and can forget them", () => {
     recordRecentDiagram({ owner: "acme", repo: "older" });
     recordRecentDiagram({ owner: "facebook", repo: "react" });

@@ -93,8 +93,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
   useScrollLock(isMenuOpen);
 
   const closeMenu = () => setIsMenuOpen(false);
-  // The section a page belongs to: /videos/... is Videos, /reels too on
-  // wide screens (they have no link of their own there).
+  // The section a page belongs to: /videos/... is Videos, and so is /reels
+  // (reached from the Videos and Browse tabs, on every screen).
   // A repository's watch page (/owner/repo/video) is Videos too.
   const isCurrent = (href: string, also: string[] = []) =>
     (href === "/videos" && /^\/[^/]+\/[^/]+\/video\/?$/.test(pathname)) ||
@@ -147,7 +147,7 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             openFrom(event.currentTarget, () => setIsApiKeyDialogOpen(true))
           }
         >
-          API key
+          OpenAI key
         </button>
       </nav>
 
@@ -232,20 +232,12 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
               <Link
                 href="/videos"
                 onClick={closeMenu}
-                aria-current={isCurrent("/videos") ? "page" : undefined}
+                aria-current={
+                  isCurrent("/videos", ["/reels"]) ? "page" : undefined
+                }
               >
                 Videos
                 <NewBadge />
-              </Link>
-            )}
-            {VIDEOS_ENABLED && (
-              <Link
-                href="/reels"
-                prefetch={false}
-                onClick={closeMenu}
-                aria-current={isCurrent("/reels") ? "page" : undefined}
-              >
-                Reels
               </Link>
             )}
             <button
@@ -272,10 +264,10 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
                 closeMenu();
               }}
             >
-              API key
+              OpenAI key
             </button>
-            {/* The header's rocker hides on the smallest phones; there it
-                lives here instead, so it shows once either way. */}
+            {/* Phones keep the header to the name, the stars and ☰: the
+                light switch lives here instead, so it shows once. */}
             <ThemeToggle variant="row" className={styles.menuTheme} />
           </nav>
           <nav className={styles.menuQuiet} aria-label="About GitDiagram">
@@ -283,6 +275,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
               ["/about", "About"],
               ["/support", "Support"],
               ["/privacy", "Privacy"],
+              ["/terms", "Terms"],
+              ["/advertise", "Advertise"],
             ].map(([href, label]) => (
               <Link
                 key={href}

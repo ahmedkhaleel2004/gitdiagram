@@ -2,28 +2,37 @@
    Phones get a sheet that rises from the bottom edge; wider screens a
    centred slab. Same Radix structure either way. */
 
+/* Safari on iPhone tints its status bar and toolbar from a fixed layer
+   at those edges: it reads the layer's background-color on the first
+   frame and keeps it, and it skips a layer whose opacity is near 0 then or
+   that blurs what is behind it (a light band above the dim). So the dim
+   is in the colour itself, the scrim fades with filter: opacity() instead
+   of opacity, and only a mouse-and-trackpad screen gets the soft blur. */
 .overlay {
   position: fixed;
-  /* Past every edge, so the scrim also runs under the status bar, the
-     browser's toolbars and the landscape notch instead of stopping short of
-     them in a light band. */
+  /* Past every edge too, for browsers that do let it run there. */
   inset: -160px -100px;
   z-index: 50;
-  background: rgba(30, 12, 56, 0.44);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background-color: rgb(30 12 56 / 0.44);
 }
 
 :global(.dark) .overlay {
-  background: rgba(4, 2, 8, 0.74);
+  background-color: rgb(4 2 8 / 0.74);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .overlay {
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
 }
 
 .overlay[data-state="open"] {
-  animation: overlay-in 200ms var(--ease-out) both;
+  animation: scrim-in 200ms var(--ease-out) both;
 }
 
 .overlay[data-state="closed"] {
-  animation: overlay-out 160ms var(--ease-out) both;
+  animation: scrim-out 160ms var(--ease-out) both;
 }
 
 .content {
@@ -95,6 +104,11 @@
   height: 0;
   visibility: hidden;
   pointer-events: none;
+}
+
+/* Drawn only under the phone sheet (see dialog.tsx). */
+.foot {
+  display: none;
 }
 
 /* A small flat ✕: it closes, it doesn't compete with the keys. */
@@ -186,6 +200,18 @@
     padding: 30px 20px calc(22px + env(safe-area-inset-bottom));
   }
 
+  .foot {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    display: block;
+    height: 16px;
+    background-color: var(--e6-slab-lo);
+    pointer-events: none;
+  }
+
   .content[data-state="open"] {
     animation: sheet-in 380ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1))
       both;
@@ -254,6 +280,18 @@
 
   .title {
     font-size: 23px;
+  }
+}
+
+@keyframes scrim-in {
+  from {
+    filter: opacity(0);
+  }
+}
+
+@keyframes scrim-out {
+  to {
+    filter: opacity(0);
   }
 }
 

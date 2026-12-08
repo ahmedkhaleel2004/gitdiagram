@@ -137,8 +137,8 @@ function useSheetDrag(
   const settle = (element: HTMLElement, scrim: HTMLElement | null) => {
     setStyle(element, "transition", `transform 320ms ${DRAWER_EASE}`);
     setStyle(element, "transform", "");
-    setStyle(scrim, "transition", `opacity 320ms ${DRAWER_EASE}`);
-    setStyle(scrim, "opacity", "");
+    setStyle(scrim, "transition", `filter 320ms ${DRAWER_EASE}`);
+    setStyle(scrim, "filter", "");
     window.setTimeout(() => {
       setStyle(element, "transition", "");
       setStyle(scrim, "transition", "");
@@ -171,10 +171,13 @@ function useSheetDrag(
     const offset = pulled >= 0 ? pulled : -Math.min(18, Math.sqrt(-pulled) * 2);
     state.offset = offset;
     setStyle(element, "transform", `translateY(${offset}px)`);
+    // The scrim thins with filter: opacity() (see dialog.module.css).
     setStyle(
       overlay.current,
-      "opacity",
-      offset > 0 ? String(Math.max(0, 1 - offset / state.height)) : "",
+      "filter",
+      offset > 0
+        ? `opacity(${Math.max(0, 1 - offset / state.height).toFixed(3)})`
+        : "",
     );
   };
 
@@ -245,6 +248,10 @@ const DialogContent = React.forwardRef<
       <DialogPortal>
         <DialogOverlay ref={overlayRef} />
         <span ref={probeRef} className={styles.probe} aria-hidden="true" />
+        {/* The phone sheet's colour on the bottom edge from the first frame,
+            while the sheet itself is still rising: Safari on iPhone reads
+            that edge once for the bar under its toolbar. */}
+        <span className={styles.foot} aria-hidden="true" />
         <DialogPrimitive.Content
           ref={setContentRef}
           className={cn(styles.content, className)}

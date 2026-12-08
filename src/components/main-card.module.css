@@ -78,6 +78,19 @@
   margin: 0 6px 0 2px;
 }
 
+/* A row's chips: part of the row on wide screens; on phones a line of
+   their own under the label, where they shrink (never wrap) to fit. */
+.chips {
+  display: contents;
+}
+
+/* Short laptop screens set the form a little tighter. */
+@media (min-width: 1081px) and (max-height: 860px) {
+  .row {
+    margin-top: 22px;
+  }
+}
+
 /* One chip for the examples and the recent diagrams: a quiet key with the
    name and a faint arrow (pressing opens the diagram). An example's LED is
    lit while its diagram is the one on show; pointing at a pill shows it. */
@@ -116,6 +129,11 @@
   white-space: nowrap;
 }
 
+.chipOwner {
+  color: var(--e6-muted);
+  font-weight: 450;
+}
+
 .chipArrow {
   flex-shrink: 0;
   width: 11px;
@@ -128,15 +146,21 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .chip:hover .chipArrow {
+  .chip:hover .chipOwner {
+    color: var(--e6-muted);
+    font-weight: 450;
+  }
+
+  .chipArrow {
     color: var(--e6-accent);
     transform: translateX(2px);
   }
 }
 
-/* A finger can't point without pressing: there is no preview to light. */
+/* A finger can't point without pressing, so only the example whose
+   diagram is on show carries its lit LED; the others open on a tap. */
 @media (hover: none) {
-  .led {
+  .chip:not([data-active="true"]) .led {
     display: none;
   }
 }
@@ -147,7 +171,7 @@
 }
 
 .recentChip {
-  max-width: 10rem;
+  max-width: 13rem;
 }
 
 .clear {
@@ -205,8 +229,7 @@
     font-size: 15px;
   }
 
-  .key kbd,
-  .row:not(.recent) .rowLabel {
+  .key kbd {
     display: none;
   }
 
@@ -219,9 +242,25 @@
     font-size: 11.5px;
   }
 
+  /* Each row's label sits on its own line above its chips, TRY and
+     RECENT alike, so the chips get the full width. */
   .row {
+    flex-wrap: wrap;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 16px;
+  }
+
+  .rowLabel {
+    flex: 0 0 100%;
+    margin: 0 0 -1px 2px;
+    font-size: 9.5px;
+  }
+
+  .chips {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 8px;
+    min-width: 0;
   }
 
   .row:not(.recent) .chip {
@@ -232,26 +271,31 @@
   }
 
   .recent {
-    margin-top: 12px;
+    margin-top: 14px;
+  }
+
+  /* The two recent chips share the line; the ✕ moves up beside its
+     label, out of their way. */
+  .recentChip {
+    flex: 1 1 0;
+    height: 44px;
+    max-width: none;
   }
 
   .recent .rowLabel {
-    margin: 0 2px;
-    font-size: 9.5px;
+    flex: 1 1 auto;
+    width: auto;
   }
 
-  .recentChip {
-    height: 44px;
-    max-width: 8.5rem;
-  }
-
-  .clear {
+  .recent .clear {
+    order: 1;
     width: 44px;
-    height: 44px;
+    height: 40px;
+    margin: -13px -10px -13px 0;
   }
 
-  .wideOnly {
-    display: none;
+  .recent .chips {
+    order: 2;
   }
 }
 

@@ -203,14 +203,10 @@
      tint, so those bands match the dimmed page instead of staying light.
      Each colour is the scrim laid over --e6-table. */
   html:has([data-e6-scrim="menu"][data-state="open"]) {
-    background-color: color-mix(
-      in srgb,
-      var(--e6-table),
-      rgb(var(--e6-shade)) 16%
-    );
+    background-color: color-mix(in srgb, var(--e6-table), rgb(30 12 56) 30%);
   }
   html.dark:has([data-e6-scrim="menu"][data-state="open"]) {
-    background-color: color-mix(in srgb, var(--e6-table), #000 45%);
+    background-color: color-mix(in srgb, var(--e6-table), #000 55%);
   }
   html:has([data-e6-scrim="dialog"][data-state="open"]) {
     background-color: color-mix(in srgb, var(--e6-table), rgb(30 12 56) 44%);
@@ -754,13 +750,16 @@
     transition-delay: 0s;
   }
 
+  /* Fades with filter: opacity(), never opacity: Safari on iPhone reads
+     the scrim's colour for its status bar and toolbar on the first frame,
+     and skips a layer whose opacity is near 0 then. */
   .mobile-menu-overlay {
-    opacity: 0;
-    transition: opacity 140ms var(--ease-out);
+    filter: opacity(0);
+    transition: filter 140ms var(--ease-out);
   }
 
   .mobile-menu-layer[data-state="open"] .mobile-menu-overlay {
-    opacity: 1;
+    filter: opacity(1);
     transition-duration: 180ms;
   }
 

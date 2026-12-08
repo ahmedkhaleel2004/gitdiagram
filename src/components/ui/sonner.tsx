@@ -1,22 +1,43 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Toaster as Sonner } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
+/** Where the header turns into the phone bar (header.module.css). */
+const PHONE = "(max-width: 760px)";
+const subscribePhone = (onChange: () => void) => {
+  if (typeof window.matchMedia !== "function") return () => undefined;
+  const query = window.matchMedia(PHONE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+const isPhone = () =>
+  typeof window.matchMedia === "function" && window.matchMedia(PHONE).matches;
+
+// Above the bottom edge (and the iPhone's home bar) on a phone.
+const PHONE_BOTTOM = "calc(12px + env(safe-area-inset-bottom, 0px))";
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
+  const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
 
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
-      // In the header bar, beside the GitHub stars (over the whole bar on a
-      // phone): never over the diagram, its keys or a video's controls.
-      position="top-right"
-      offset={{ top: 9, right: 232 }}
-      mobileOffset={{ top: 2, left: 8, right: 8 }}
+      // Wide screens: in the header bar, beside the GitHub stars, never
+      // over the diagram, its keys or a video's controls. Phones: a small
+      // tile just above the bottom edge, never over the header.
+      position={phone ? "bottom-center" : "top-right"}
+      offset={
+        phone
+          ? { bottom: PHONE_BOTTOM, left: 12, right: 12 }
+          : { top: 9, right: 232 }
+      }
+      mobileOffset={{ bottom: PHONE_BOTTOM, left: 12, right: 12 }}
       style={{ "--width": "330px" } as React.CSSProperties}
       toastOptions={{
         // E6: a raised tile with a purple key for its action.

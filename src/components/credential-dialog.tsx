@@ -81,6 +81,7 @@ export function CredentialDialog({
 }: CredentialDialogProps) {
   const inputId = useId();
   const hintId = useId();
+  const saveHintId = useId();
   const labels = CREDENTIAL_LABELS[credential];
   const [showAlternative, setShowAlternative] = useState(false);
   const {
@@ -159,6 +160,16 @@ export function CredentialDialog({
           if (target) {
             event.preventDefault();
             target.focus();
+            return;
+          }
+          // On a touch screen the field comes first but doesn't take focus
+          // by itself: that would throw the keyboard up over the sheet
+          // before anyone has a key to paste.
+          if (window.matchMedia?.("(pointer: coarse)").matches) {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement | null)?.focus({
+              preventScroll: true,
+            });
           }
         }}
       >
@@ -185,22 +196,47 @@ export function CredentialDialog({
         )}
         {showForm && (
           <form onSubmit={handleSubmit} className={styles.form}>
-            <div className={styles.step}>
-              <h3 className={styles.stepHead}>
-                <span className={styles.stepNumber} aria-hidden="true">
-                  1
-                </span>
-                <span>
-                  <span className="sr-only">1. </span>Create a {labels.noun}
-                </span>
-              </h3>
-              <p className={styles.text}>{setup.instructions}</p>
+            {/* The field first: what to do, and where it is kept. */}
+            <div className={styles.field}>
+              <label htmlFor={inputId} className={styles.fieldLabel}>
+                Paste your {labels.noun}
+              </label>
+              <Input
+                id={inputId}
+                type="password"
+                aria-label={labels.inputLabel}
+                aria-describedby={hintId}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder={
+                  isConfigured
+                    ? `Paste a replacement ${labels.noun}`
+                    : labels.placeholder
+                }
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                disabled={isPending}
+                className="ph-no-capture"
+                required
+              />
+              <p id={hintId} className={styles.note}>
+                {isConfigured
+                  ? labels.saved
+                  : "Saved in this browser for 30 days. Clear it anytime."}
+              </p>
+            </div>
+            {/* Then, quieter, how to get one. */}
+            <div className={styles.help}>
+              <p className={styles.helpText}>
+                <strong>Need a {labels.noun}?</strong> {setup.instructions}
+              </p>
               <div className={styles.pair}>
                 <a
                   href={setup.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`e6-key-quiet ${styles.quiet}`}
+                  className={`e6-key-quiet ${styles.quiet} ${styles.small}`}
                 >
                   {setup.linkLabel}
                   <ExternalLink aria-hidden="true" />
@@ -208,44 +244,8 @@ export function CredentialDialog({
                 <CopySetupPrompt prompt={setup.aiPrompt} />
               </div>
               <p className={`${styles.note} ${styles.helper}`}>
-                Paste it into any AI chat for step-by-step help.
+                The prompt walks any AI chat through it, step by step.
               </p>
-            </div>
-            <div className={styles.step}>
-              <label htmlFor={inputId} className={styles.stepHead}>
-                <span className={styles.stepNumber} aria-hidden="true">
-                  2
-                </span>
-                <span>
-                  <span className="sr-only">2. </span>Paste your {labels.noun}
-                </span>
-              </label>
-              <div className={styles.field}>
-                <Input
-                  id={inputId}
-                  type="password"
-                  aria-label={labels.inputLabel}
-                  aria-describedby={hintId}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder={
-                    isConfigured
-                      ? `Paste a replacement ${labels.noun}`
-                      : labels.placeholder
-                  }
-                  value={value}
-                  onChange={(event) => setValue(event.target.value)}
-                  disabled={isPending}
-                  className="ph-no-capture"
-                  required
-                />
-                <p id={hintId} className={styles.note}>
-                  {isConfigured
-                    ? labels.saved
-                    : "Saved in this browser for 30 days. Clear it anytime."}
-                </p>
-              </div>
             </div>
             {dataUsageDetails}
             {errorAlert}
@@ -262,6 +262,11 @@ export function CredentialDialog({
                     : `Clear ${labels.noun}`}
                 </button>
               )}
+              {!isConfigured && !value.trim() && !isPending && (
+                <p id={saveHintId} className={styles.saveHint}>
+                  Paste a {labels.noun} to save
+                </p>
+              )}
               <div className={styles.footerKeys}>
                 <button
                   type="button"
@@ -274,6 +279,11 @@ export function CredentialDialog({
                 <button
                   type="submit"
                   disabled={!value.trim() || isPending}
+                  aria-describedby={
+                    !isConfigured && !value.trim() && !isPending
+                      ? saveHintId
+                      : undefined
+                  }
                   className={`e6-key ${styles.key}`}
                 >
                   {pendingAction === "save"
@@ -308,7 +318,7 @@ function CopySetupPrompt({ prompt }: { prompt: string }) {
       <button
         type="button"
         onClick={() => void copyPrompt()}
-        className={`e6-key-quiet ${styles.quiet}`}
+        className={`e6-key-quiet ${styles.quiet} ${styles.small}`}
       >
         {status === "copied" ? (
           <Check aria-hidden="true" />

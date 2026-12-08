@@ -1,5 +1,6 @@
 import type { PostHog } from "posthog-js";
 
+import { ANALYTICS_EVENT } from "~/lib/analytics-event";
 import { dropNoiseExceptions } from "~/lib/exception-noise";
 
 const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
@@ -116,6 +117,11 @@ export function captureAnalyticsEvent(
   eventName: string,
   properties?: Record<string, boolean | number | string | null>,
 ) {
+  // Announced on the page too, with or without PostHog.
+  if (typeof window !== "undefined")
+    window.dispatchEvent(
+      new CustomEvent(ANALYTICS_EVENT, { detail: { name: eventName } }),
+    );
   const posthog = getPostHog();
   if (!posthog) return;
 

@@ -80,7 +80,8 @@ export default function MainCard({
   const placeholder = useSyncExternalStore(
     subscribeWidth,
     placeholderNow,
-    () => WIDE_PLACEHOLDER,
+    // Before the page knows its width: the shortest, which fits any field.
+    () => PLACEHOLDERS[0]!.text,
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -110,7 +111,11 @@ export default function MainCard({
   };
 
   return (
-    <div className={styles.card}>
+    <div
+      className={styles.card}
+      // Pages that set the form tight (the home slab) make room for it.
+      data-recent={recent.length > 1 || undefined}
+    >
       <form onSubmit={handleSubmit}>
         <label
           htmlFor="repository-input"
@@ -170,63 +175,67 @@ export default function MainCard({
         <span className={cn("e6-kicker", styles.rowLabel)} aria-hidden="true">
           Try
         </span>
-        {HOME_EXAMPLES.map(({ name, path }) => (
-          <a
-            key={path}
-            href={path}
-            className={cn("e6-key-quiet", styles.chip)}
-            data-active={activeExample === path || undefined}
-            onClick={(e) => openInApp(path, e)}
-            onPointerEnter={(e) => {
-              if (e.pointerType !== "touch") onExamplePreview?.(path);
-            }}
-            onFocus={(e) => {
-              if (e.currentTarget.matches(":focus-visible"))
-                onExamplePreview?.(path);
-            }}
-          >
-            {/* Lit while its diagram is the one on show (pointing at a
+        <div className={styles.chips}>
+          {HOME_EXAMPLES.map(({ name, path }) => (
+            <a
+              key={path}
+              href={path}
+              className={cn("e6-key-quiet", styles.chip)}
+              data-active={activeExample === path || undefined}
+              onClick={(e) => openInApp(path, e)}
+              onPointerEnter={(e) => {
+                if (e.pointerType !== "touch") onExamplePreview?.(path);
+              }}
+              onFocus={(e) => {
+                if (e.currentTarget.matches(":focus-visible"))
+                  onExamplePreview?.(path);
+              }}
+            >
+              {/* Lit while its diagram is the one on show (pointing at a
                 pill shows it; pressing opens it). */}
-            {onExamplePreview && (
-              <span className={cn("e6-led", styles.led)} aria-hidden="true" />
-            )}
-            <span className={styles.chipName}>{name}</span>
-            <ChipArrow />
-          </a>
-        ))}
+              {onExamplePreview && (
+                <span className={cn("e6-led", styles.led)} aria-hidden="true" />
+              )}
+              <span className={styles.chipName}>{name}</span>
+              <ChipArrow />
+            </a>
+          ))}
+        </div>
       </div>
 
-      {recent.length > 0 && (
+      {/* One entry is usually the page just left: the row earns its place
+          from two. */}
+      {recent.length > 1 && (
         <div className={cn(styles.row, styles.recent)}>
           <span className={cn("e6-kicker", styles.rowLabel)}>Recent</span>
-          {recent.slice(0, 4).map((entry, index) => {
-            const name = `${entry.owner}/${entry.repo}`;
-            return (
-              <a
-                key={name}
-                href={`/${entry.owner}/${entry.repo}`}
-                title={name}
-                aria-label={name}
-                // One line: two on phones, four on wider screens, long names cut short.
-                className={cn(
-                  "e6-key-quiet",
-                  styles.chip,
-                  styles.recentChip,
-                  index >= 2 && styles.wideOnly,
-                )}
-                onClick={(e) => {
-                  captureAnalyticsEvent("recent_diagram_clicked", {
-                    repository: name,
-                    position: index,
-                  });
-                  openInApp(`/${entry.owner}/${entry.repo}`, e);
-                }}
-              >
-                <span className={styles.chipName}>{entry.repo}</span>
-                <ChipArrow />
-              </a>
-            );
-          })}
+          <div className={styles.chips}>
+            {recent.slice(0, 2).map((entry, index) => {
+              const name = `${entry.owner}/${entry.repo}`;
+              return (
+                <a
+                  key={name}
+                  href={`/${entry.owner}/${entry.repo}`}
+                  title={name}
+                  aria-label={name}
+                  // The last two, whole, on one line.
+                  className={cn("e6-key-quiet", styles.chip, styles.recentChip)}
+                  onClick={(e) => {
+                    captureAnalyticsEvent("recent_diagram_clicked", {
+                      repository: name,
+                      position: index,
+                    });
+                    openInApp(`/${entry.owner}/${entry.repo}`, e);
+                  }}
+                >
+                  <span className={styles.chipName}>
+                    <span className={styles.chipOwner}>{entry.owner}/</span>
+                    {entry.repo}
+                  </span>
+                  <ChipArrow />
+                </a>
+              );
+            })}
+          </div>
           <button
             type="button"
             title="Clear recent diagrams"

@@ -22,7 +22,9 @@ import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
   frameDiagram,
   frameFew,
+  captionGroup,
   hiddenAt,
+  widenCutKeys,
   type FrameArea,
 } from "~/features/home/frame";
 import { HOME_LAYOUTS } from "~/features/home/layouts";
@@ -64,10 +66,12 @@ function measureArea(
     return { left: 16, right: width - 16, top: 50, bottom: height - 22 };
   }
   const copyRight = copy.offsetLeft + copy.offsetWidth;
+  // The caption rides in a group's header row, so the strip runs nearly
+  // to the slab's top; the slab's rounded corners keep a margin.
   return {
     left: copyRight + 40,
     right: width - 32,
-    top: 72,
+    top: 40,
     bottom: height - 40,
   };
 }
@@ -131,7 +135,10 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     const scales = measured.phone ? PHONE_SCALES : DESK_SCALES;
     let best = null;
     for (const scale of scales) {
-      const geometry = carveLayout(HOME_LAYOUTS[example], { scale, measure });
+      const geometry = widenCutKeys(
+        carveLayout(HOME_LAYOUTS[example], { scale, measure }),
+        measure,
+      );
       const focusGroup = HOME_EXAMPLES.find(
         ({ path }) => path === example,
       )?.focus;
@@ -177,6 +184,34 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     () => new Set(hiddenKey.split("\n").filter(Boolean)),
     [hiddenKey],
   );
+  // Wide screens put the caption in the header row of a group on show (the
+  // example's own group, else the widest), beside the group's name; with
+  // no group on show, or once panned out of view, it sits above the strip.
+  // It takes the widest clear run of that row (no channel crossing it).
+  const captionPocket =
+    carved && measured && !measured.stacked
+      ? captionGroup(
+          carved.geometry,
+          carved.frame.hidden,
+          HOME_EXAMPLES.find(({ path }) => path === example)?.focus,
+        )
+      : null;
+  const captionKey = captionPocket
+    ? `${captionPocket.id}:${Math.round(captionPocket.slot.right - captionPocket.slot.left)}`
+    : "";
+  const inPocket = captionPocket && !hidden.has(captionPocket.id);
+  // A narrow group keeps the repository's name and drops the hint.
+  const captionRef = useRef<HTMLParagraphElement>(null);
+  const [captionShort, setCaptionShort] = useState("");
+  useLayoutEffect(() => {
+    const caption = captionRef.current;
+    if (!caption || !captionKey) return;
+    // The hint gives way first (it would cut itself short with an "…").
+    const hint = caption.lastElementChild as HTMLElement | null;
+    if (hint && hint.scrollWidth > hint.clientWidth + 0.5)
+      setCaptionShort(captionKey);
+  }, [captionKey]);
+
   // A phone's few keys are framed as a set: they don't pan.
   const pannable = measured ? !measured.phone : false;
 
@@ -246,6 +281,27 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   useEffect(() => () => window.clearTimeout(previewTimer.current), []);
 
   const repoName = example?.slice(1) ?? "";
+  const caption = (style: CSSProperties | undefined, docked = false) => (
+    <p
+      ref={docked ? captionRef : undefined}
+      className={styles.caption}
+      data-docked={docked || undefined}
+      data-short={(docked && captionShort === captionKey) || undefined}
+      style={style}
+    >
+      <span className="e6-led" data-on="true" aria-hidden="true" />
+      <Link href={example ?? "/"} className={styles.captionRepo}>
+        {repoName}
+      </Link>
+      <span className={styles.captionHint}>
+        <span aria-hidden="true">· </span>
+        <span className={styles.pointerWord}>
+          press a part to open its file
+        </span>
+        <span className={styles.touchWord}>tap a part to open it</span>
+      </span>
+    </p>
+  );
   // The window the diagram shows through: exactly the usable strip, plus
   // room for the keys' shadows.
   const windowStyle = measured
@@ -266,7 +322,18 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
       <div ref={copyRef} className={styles.copy}>
         {videosEnabled && (
           <Link href="/videos" className={styles.plate}>
-            <NewBadge />
+            {/* One NEW on screen: wider screens already show it beside
+                Videos in the header, so here it is a small play mark. */}
+            <span className={styles.plateBadge}>
+              <NewBadge />
+            </span>
+            <svg
+              className={styles.platePlay}
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <path d="M5.5 3.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L6.4 3.3a.6.6 0 0 0-.9.5Z" />
+            </svg>
             <span className={styles.plateWide}>
               Watch any repo explained in a minute
             </span>
@@ -305,26 +372,12 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
         <div className={styles.lightpool} aria-hidden="true" />
         {geometry && frame && (
           <>
-            <p
-              className={styles.caption}
-              style={
+            {!inPocket &&
+              caption(
                 measured && !measured.stacked
-                  ? { left: measured.area.left }
-                  : undefined
-              }
-            >
-              <span className="e6-led" data-on="true" aria-hidden="true" />
-              <Link href={example ?? "/"} className={styles.captionRepo}>
-                {repoName}
-              </Link>
-              <span className={styles.captionHint}>
-                <span aria-hidden="true">· </span>
-                <span className={styles.pointerWord}>
-                  press a part to open its file
-                </span>
-                <span className={styles.touchWord}>tap a part to open it</span>
-              </span>
-            </p>
+                  ? { left: measured.area.left, top: 20 }
+                  : undefined,
+              )}
             <div className={styles.window} style={windowStyle}>
               <div
                 className={styles.planeHost}
@@ -335,6 +388,17 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
                   hidden={hidden}
                   lamp={slabRef}
                 />
+                {inPocket &&
+                  caption(
+                    {
+                      left: captionPocket.slot.right,
+                      top:
+                        captionPocket.labelBox.y + captionPocket.labelBox.h / 2,
+                      maxWidth:
+                        captionPocket.slot.right - captionPocket.slot.left,
+                    },
+                    true,
+                  )}
               </div>
             </div>
           </>

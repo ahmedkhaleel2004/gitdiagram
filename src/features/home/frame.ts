@@ -34,6 +34,11 @@ export interface ScoredFrame extends Frame {
 }
 
 const CUT_KEY_COST = 15;
+/** A key whose file name had to be cut short ("input-element…"): the home
+ *  page is a showcase, so a crop avoids it unless nothing else fits. */
+const CUT_SHORT_COST = 24;
+/** A channel name lying across a group's rim: worse than losing a key. */
+const RIM_LABEL_COST = 25;
 /** What showing the chosen group is worth: more than any shrink costs. */
 const FOCUS_BONUS = 150;
 /** A phone shows a handful of keys, big enough to read. */
@@ -55,6 +60,21 @@ function cutShort(tile: CarvedTile, measure: Measure | undefined) {
 }
 /** And no taller a window than this, so the page stays short. */
 const PHONE_WINDOW = 340;
+
+/** Whether a box straddles one of a group's edges (partly in, partly out). */
+function onRim(box: Rect, group: Rect) {
+  const overlapsGroup =
+    box.x < group.x + group.w &&
+    box.x + box.w > group.x &&
+    box.y < group.y + group.h &&
+    box.y + box.h > group.y;
+  const within =
+    box.x >= group.x &&
+    box.x + box.w <= group.x + group.w &&
+    box.y >= group.y &&
+    box.y + box.h <= group.y + group.h;
+  return overlapsGroup && !within;
+}
 
 const insideX = (item: Rect, tx: number, area: FrameArea) =>
   item.x + tx >= area.left - 0.5 && item.x + item.w + tx <= area.right + 0.5;
@@ -92,6 +112,39 @@ function grooveBoxes(geometry: CarvedGeometry) {
     boxes.set(geometry, map);
   }
   return map;
+}
+
+/** A channel with no words on it that climbs back up against the flow
+ *  (a feedback loop drawn as a long rising line), or that runs a very
+ *  long way: on a crop it reads as a stray line, since no name says what
+ *  it is, so the home page leaves it out. Unnamed steps down the flow stay. */
+const STRAY_CLIMB = 160;
+const STRAY_RUN = 600;
+const strays = new WeakMap<CarvedGeometry, Set<string>>();
+function strayGrooves(geometry: CarvedGeometry) {
+  let set = strays.get(geometry);
+  if (!set) {
+    const named = new Set(geometry.labels.map((label) => label.id));
+    const routes = grooveBoxes(geometry);
+    const tiles = new Map(geometry.tiles.map((tile) => [tile.id, tile]));
+    const middle = (id: string) => {
+      const tile = tiles.get(id);
+      return tile ? tile.y + tile.h / 2 : 0;
+    };
+    set = new Set(
+      geometry.grooves
+        .filter((groove) => {
+          if (named.has(groove.id)) return false;
+          const box = routes.get(groove.id)!;
+          const run = box.w + box.h;
+          const climbs = middle(groove.to) < middle(groove.from) - 20;
+          return run > STRAY_RUN || (climbs && run > STRAY_CLIMB);
+        })
+        .map((groove) => groove.id),
+    );
+    strays.set(geometry, set);
+  }
+  return set;
 }
 
 /** Every id the renderer draws. */
@@ -138,8 +191,10 @@ export function hiddenAt(
     if (!inside(item, offset, area) || inGoneGroup(item)) hidden.add(item.id);
   }
   const routes = grooveBoxes(geometry);
+  const stray = strayGrooves(geometry);
   for (const groove of geometry.grooves) {
     if (
+      stray.has(groove.id) ||
       hidden.has(groove.from) ||
       hidden.has(groove.to) ||
       !inside(routes.get(groove.id)!, offset, area)
@@ -179,10 +234,17 @@ function scoreOf(
       10 +
       (tile.file ? 2 : 0) -
       (tile.wrap ? 2 : 0) -
-      (cutShort(tile, measure) ? 8 : 0);
+      (cutShort(tile, measure) ? CUT_SHORT_COST : 0);
     if (tile.depth === 0) entry = true;
   }
   if (entry) score += 10;
+  // A channel's name stamped across a group's rim reads as a collision.
+  const shownPockets = geometry.pockets.filter((p) => !hidden.has(p.id));
+  for (const label of geometry.labels) {
+    if (hidden.has(label.id)) continue;
+    if (shownPockets.some((pocket) => onRim(label, pocket)))
+      score -= RIM_LABEL_COST;
+  }
   if (focusGroup && geometry.pockets.some((p) => p.id === focusGroup))
     if (!hidden.has(focusGroup)) score += FOCUS_BONUS;
   return score;
@@ -315,6 +377,7 @@ export function frameFew(
     bottom: Math.min(area.bottom, area.top + PHONE_WINDOW),
   };
   const routes = grooveBoxes(geometry);
+  const stray = strayGrooves(geometry);
   const focus = geometry.pockets.find((p) => p.id === options.focusGroup);
   const xs = new Set<number>();
   const ys = new Set<number>();
@@ -341,6 +404,7 @@ export function frameFew(
         return up === id ? id : root(up);
       };
       for (const groove of geometry.grooves) {
+        if (stray.has(groove.id)) continue;
         if (!ids.has(groove.from) || !ids.has(groove.to)) continue;
         const label = labelOf.get(groove.id);
         if (!inside(routes.get(groove.id)!, offset, window)) continue;
@@ -384,6 +448,7 @@ export function frameFew(
   const { offset, keys } = best;
   const shown = new Set(keys);
   for (const groove of geometry.grooves) {
+    if (stray.has(groove.id)) continue;
     if (!keys.has(groove.from) || !keys.has(groove.to)) continue;
     const label = labelOf.get(groove.id);
     if (!inside(routes.get(groove.id)!, offset, window)) continue;
@@ -399,10 +464,167 @@ export function frameFew(
   }
   const hidden = new Set(allIds(geometry).filter((id) => !shown.has(id)));
   const box = shownBox(geometry, hidden)!;
+  // Sideways, the middle of the box is pulled halfway to the keys' own
+  // middle: a chain down one side with a branch off the other reads as
+  // centred only once its weight is.
+  const tiles = geometry.tiles.filter((tile) => keys.has(tile.id));
+  const weight =
+    tiles.reduce((sum, tile) => sum + tile.x + tile.w / 2, 0) / tiles.length;
+  const middle = (box.x + box.w / 2 + weight) / 2;
+  const slack = Math.max(0, (area.right - area.left - box.w) / 2);
+  const shift = Math.max(-slack, Math.min(slack, box.x + box.w / 2 - middle));
   return {
-    tx: Math.round((area.left + area.right) / 2 - (box.x + box.w / 2)),
+    tx: Math.round((area.left + area.right) / 2 - (box.x + box.w / 2) + shift),
     ty: Math.round((area.top + area.bottom) / 2 - (box.y + box.h / 2)),
     score: best.score,
     hidden,
   };
+}
+
+/**
+ * The group whose header row carries the repository's caption on a wide
+ * screen: the example's own group if it shows, else the widest showing,
+ * with the clear run of its header row the caption takes. Null when no
+ * showing group has room (the caption then sits above the strip).
+ */
+export function captionGroup(
+  geometry: CarvedGeometry,
+  hidden: ReadonlySet<string>,
+  focusGroup: string | undefined,
+  minWidth = 190,
+) {
+  const shown = geometry.pockets.filter((pocket) => !hidden.has(pocket.id));
+  const order = [
+    ...shown.filter((pocket) => pocket.id === focusGroup),
+    ...shown
+      .filter((pocket) => pocket.id !== focusGroup)
+      .sort((a, b) => b.w - a.w),
+  ];
+  for (const pocket of order) {
+    const slot = headerRowSlot(geometry, hidden, pocket, minWidth);
+    if (slot) return { ...pocket, slot };
+  }
+  return null;
+}
+
+/**
+ * The widest clear run of a group's header row, right of its name: where
+ * the repository's caption can sit without a channel, key or label
+ * crossing it. In the plane's pixels; null when the row has no room.
+ */
+export function headerRowSlot(
+  geometry: CarvedGeometry,
+  hidden: ReadonlySet<string>,
+  pocket: CarvedGeometry["pockets"][number],
+  minWidth = 120,
+): { left: number; right: number } | null {
+  const top = pocket.labelBox.y - 2;
+  const bottom = pocket.labelBox.y + pocket.labelBox.h + 2;
+  const blocked: [number, number][] = [];
+  const block = (rect: Rect) => {
+    if (rect.y < bottom && rect.y + rect.h > top)
+      blocked.push([rect.x - 10, rect.x + rect.w + 10]);
+  };
+  for (const tile of geometry.tiles) if (!hidden.has(tile.id)) block(tile);
+  for (const label of geometry.labels) if (!hidden.has(label.id)) block(label);
+  for (const groove of geometry.grooves) {
+    if (hidden.has(groove.id)) continue;
+    const numbers = groove.d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    for (let i = 0; i + 3 < numbers.length; i += 2) {
+      const [x0, y0, x1, y1] = numbers.slice(i, i + 4) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      block({
+        x: Math.min(x0, x1),
+        y: Math.min(y0, y1),
+        w: Math.abs(x1 - x0),
+        h: Math.abs(y1 - y0),
+      });
+    }
+  }
+  let start = pocket.labelBox.x + pocket.labelBox.w + 16;
+  const end = pocket.x + pocket.w - 16;
+  let best: { left: number; right: number } | null = null;
+  const consider = (left: number, right: number) => {
+    if (
+      right - left >= minWidth &&
+      (!best || right - left > best.right - best.left)
+    )
+      best = { left, right };
+  };
+  for (const [a, b] of blocked.sort((p, q) => p[0] - q[0])) {
+    if (b <= start) continue;
+    if (a >= end) break;
+    consider(start, Math.min(a, end));
+    start = Math.max(start, b);
+  }
+  consider(start, end);
+  return best;
+}
+
+/**
+ * Keys whose file name was cut short to keep clear of a neighbour level
+ * with them, widened into free room on their other side when there is
+ * some (their group grows with them), so the showcase reads whole. Returns
+ * a new geometry; keys with no room either side stay as they were.
+ */
+export function widenCutKeys(
+  geometry: CarvedGeometry,
+  measure: Measure,
+): CarvedGeometry {
+  const tiles = geometry.tiles.map((tile) => ({ ...tile }));
+  const pockets = geometry.pockets.map((pocket) => ({ ...pocket }));
+  let changed = false;
+  for (const tile of tiles) {
+    if (tile.round || !tile.file || !cutShort(tile, measure)) continue;
+    const need =
+      measure(tile.file, "file") + (tile.wrap ? FILE_ROOM : FILE_ROOM + 12);
+    const extra = Math.ceil(need - tile.w);
+    if (extra <= 0) continue;
+    const level = tiles.filter(
+      (other) =>
+        other !== tile &&
+        other.y < tile.y + tile.h + 8 &&
+        tile.y < other.y + other.h + 8,
+    );
+    const right = Math.min(
+      Infinity,
+      ...level
+        .filter((other) => other.x >= tile.x + tile.w)
+        .map((other) => other.x - (tile.x + tile.w)),
+    );
+    const left = Math.min(
+      Infinity,
+      ...level
+        .filter((other) => other.x + other.w <= tile.x)
+        .map((other) => tile.x - (other.x + other.w)),
+    );
+    // Into the room on the right first, then on the left, keeping a gap.
+    const toRight = Math.max(0, Math.min(extra, right - 16));
+    const toLeft = extra - toRight;
+    if (toLeft > Math.max(0, left - 16)) continue;
+    tile.x -= toLeft;
+    tile.w += extra;
+    changed = true;
+    for (const pocket of pockets) {
+      if (!pocket.members.includes(tile.id)) continue;
+      const x1 = Math.max(pocket.x + pocket.w, tile.x + tile.w + 14);
+      const x0 = Math.min(pocket.x, tile.x - 14);
+      if (x0 < pocket.x) pocket.labelBox = { ...pocket.labelBox, x: x0 + 10 };
+      pocket.x = x0;
+      pocket.w = x1 - x0;
+    }
+  }
+  if (!changed) return geometry;
+  const boxes: Rect[] = [...tiles, ...pockets, ...geometry.labels];
+  const bounds = {
+    x0: Math.min(geometry.bounds.x0, ...boxes.map((box) => box.x)),
+    y0: geometry.bounds.y0,
+    x1: Math.max(geometry.bounds.x1, ...boxes.map((box) => box.x + box.w)),
+    y1: geometry.bounds.y1,
+  };
+  return { ...geometry, tiles, pockets, bounds };
 }

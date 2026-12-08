@@ -53,13 +53,13 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
-    padding: 16px 26px calc(24px + env(safe-area-inset-bottom));
+    padding: 16px 22px calc(24px + env(safe-area-inset-bottom));
     font-size: 14px;
   }
 
-  /* Finger-sized, still quiet. */
+  /* Finger-sized, still quiet, and all five on one line down to 375. */
   .links {
-    gap: 0 20px;
+    gap: 0 16px;
     margin-left: -2px;
   }
 
@@ -68,5 +68,12 @@
     align-items: center;
     min-height: 44px;
     padding: 0 2px;
+  }
+}
+
+@media (max-width: 389px) {
+  .links {
+    gap: 0 13px;
+    font-size: 13.5px;
   }
 }

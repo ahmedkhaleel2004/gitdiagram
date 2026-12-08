@@ -406,6 +406,24 @@
   padding: 18px 0 0;
 }
 
+/* Phones: always the same two rows, the logo and the message on the
+   first, the action and "Sponsored" on the second, edge to edge. */
+@media (max-width: 760px) {
+  .line .content {
+    row-gap: 8px;
+  }
+
+  .line .message {
+    flex: 1 1 0;
+    min-width: 8rem;
+    white-space: normal;
+  }
+
+  .line .end {
+    flex: 1 0 100%;
+  }
+}
+
 @container (max-width: 34rem) {
   .line .message {
     font-size: 12.5px;
