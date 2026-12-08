@@ -23,17 +23,17 @@ const sections: TextPageSection[] = [
       {
         question: "It says I've made too many requests",
         answer:
-          "Making new diagrams is free within a shared daily limit, and each person and network has an hourly allowance. Wait a few minutes and try again, or add your own key under OpenAI key in the header (it is billed to your OpenAI account). Diagrams that already exist are free to open.",
+          "Making new diagrams is free within a shared daily limit, and each person and network has an hourly allowance. Wait a few minutes and try again, or [add your own OpenAI key](dialog:openai-key), billed to your OpenAI account (it is also under OpenAI key in the header, or the ☰ menu on a phone). Diagrams that already exist are free to open.",
       },
       {
         question: "How do I diagram a private repository?",
         answer:
-          "Choose Private repos in the header, then Continue with GitHub: it gives GitDiagram read-only access to only the repositories you pick, and you can remove it anytime in your GitHub settings. Or use a personal access token of your own instead. Neither is saved on GitDiagram's servers; [the privacy policy](/privacy) has the details.",
+          "Open [Private repos](dialog:private-repos) (also in the header, or the ☰ menu on a phone), then choose Continue with GitHub: it gives GitDiagram read-only access to only the repositories you pick, and you can remove it anytime in your GitHub settings. Or use a personal access token of your own instead. Neither is saved on GitDiagram's servers; [the privacy policy](/privacy) has the details.",
       },
       {
         question: "The diagram is wrong or out of date",
         answer:
-          "A diagram is made by an AI model from the repository's file tree, its README and up to 12 source files, and it shows the repository as it was when it was made. Regenerate, on the diagram's page, makes a fresh one. If a part is still wrong, email ahmed@gitdiagram.com with the repository and what is off.",
+          "A diagram is made by an AI model from the repository's file tree, its README and up to 12 source files, and it shows the repository as it was when it was made. Regenerate, in the ⋯\u00a0menu on the diagram's page, draws it again from the latest code; the featured examples (FastAPI, Flask, Monkeytype and GitDiagram itself) can't be regenerated. If a part is still wrong, email ahmed@gitdiagram.com with the repository and what is off.",
       },
       {
         question: "Can I take my repository's page out of search results?",
@@ -86,6 +86,7 @@ export default function SupportPage() {
       title="Support"
       lede="Answers to what people ask most, and how to reach the person who builds GitDiagram."
       sections={sections}
+      contents
     />
   );
 }

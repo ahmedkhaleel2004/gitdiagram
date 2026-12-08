@@ -75,6 +75,7 @@ export default async function ComparePageView({ params }: Props) {
         <ArticleDiagram
           layout={storedLayout(section.diagram)}
           repo={section.diagram}
+          crop
           caption={richText(
             `GitDiagram's stored diagram of [${section.diagram}](/${section.diagram}).`,
           )}

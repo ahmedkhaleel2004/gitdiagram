@@ -45,7 +45,13 @@
   line-height: 0.98;
 }
 
+/* Two lines, each kept whole: "Bring developers / to your product." */
 .hero h1 > span {
+  display: block;
+  white-space: nowrap;
+}
+
+.hero h1 > span + span {
   color: var(--e6-accent);
 }
 
@@ -430,9 +436,14 @@
 .sectionHead {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
-  align-items: end;
+  /* The intro starts level with the heading's first line. */
+  align-items: start;
   gap: 48px;
   margin-bottom: 30px;
+}
+
+.nowrap {
+  white-space: nowrap;
 }
 
 .sectionHead > .sectionIntro {
@@ -817,8 +828,9 @@
     margin-bottom: 18px;
   }
 
+  /* As large as fits "Bring developers" on one line, up to 44px. */
   .hero h1 {
-    font-size: 44px;
+    font-size: min(44px, calc((100vw - 60px) * 0.122));
     line-height: 1;
   }
 

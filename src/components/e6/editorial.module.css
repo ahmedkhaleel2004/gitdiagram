@@ -143,6 +143,50 @@
   color: var(--e6-ink);
 }
 
+/* Live figures under a lede: small milled pills, each a lit number and
+   what it counts (the number reads first; the list keeps term, then
+   value). */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 28px 0 0;
+  padding: 0;
+}
+
+.facts > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px 8px 12px;
+  border-radius: 999px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0 1px 2px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
+    0 1px 0 var(--e6-lip);
+}
+
+.facts dt {
+  order: 2;
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--e6-muted);
+}
+
+.facts dd {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--e6-ink);
+}
+
 /* Running text under the opening figure, before the first section. */
 .prose .lead {
   margin-top: 30px;
@@ -528,22 +572,19 @@
 
 .prose code,
 .code {
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 5px;
   font-family: var(--e6-mono);
   font-size: 0.8em;
   letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
+  /* Long code wraps after its slashes (rich-text.tsx); cut mid-name only
+     when one name alone is wider than the line. */
+  overflow-wrap: break-word;
   color: var(--e6-ink);
   background: var(--e6-well);
   box-shadow:
     inset 0 1px 1.5px rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
     0 1px 0 var(--e6-lip-soft);
-}
-
-.codeBlock pre[data-wrap] {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .prose pre code {
@@ -555,25 +596,25 @@
   overflow-wrap: normal;
 }
 
-/* A code sample: a caption engraved above a milled well, the Copy key in
-   the well's top-right corner. */
+/* A code sample: a label row (the caption engraved, the Copy key at its
+   right) over a milled well. The code keeps its lines whole: a long one
+   scrolls sideways, with a soft shade at the edge while more is hidden. */
 .codeBlock {
   margin: 22px 0 0;
 }
 
-.codeBlock > figcaption {
+.codeHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0 0 8px 2px;
-}
-
-.codeWell {
-  position: relative;
 }
 
 /* A small quiet key; its hit area reaches past its edges to 44px. */
 .copyKey {
-  position: absolute;
-  top: 8px;
-  right: 8px;
+  position: relative;
+  flex-shrink: 0;
   min-height: 30px;
   padding: 0 11px 0 9px;
   font-size: 12.5px;
@@ -583,10 +624,6 @@
   content: "";
   position: absolute;
   inset: -7px -4px;
-}
-
-.word {
-  white-space: nowrap;
 }
 
 .copyKey svg {
@@ -601,20 +638,53 @@
 
 .codeBlock pre {
   margin: 0;
-  /* Room on the right for the Copy key, so no line runs under it. */
-  padding: 14px 96px 14px 18px;
+  padding: 14px 18px;
   min-height: 48px;
   overflow-x: auto;
+  white-space: pre;
   border-radius: 14px;
   font-family: var(--e6-mono);
   font-size: 12.5px;
   line-height: 1.7;
   color: var(--e6-ink);
-  background: var(--e6-well);
+  /* The well, and a shade at its right edge that the end of the line
+     covers when scrolled to it (the cover scrolls with the text). */
+  background:
+    linear-gradient(to left, var(--e6-well) 40%, transparent) right / 36px 100%
+      no-repeat local,
+    linear-gradient(
+        to left,
+        rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
+        transparent
+      )
+      right / 18px 100% no-repeat scroll,
+    var(--e6-well);
   box-shadow:
     inset 0 2px 4px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
     inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
     0 1px 0 var(--e6-lip);
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.codeBlock pre:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+/* Words in a paragraph that open a dialog: they read as a link. */
+.inlineButton {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid rgba(var(--e6-shade), 0.25);
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  cursor: pointer;
 }
 
 /* ───── tables: a pocket milled into the slab ───── */
@@ -1015,6 +1085,12 @@
   list-style: none;
 }
 
+/* An odd last tile takes the whole row, so no tile sits alone in half of
+   it. */
+.tiles > li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .tile {
   display: flex;
   align-items: center;
@@ -1153,28 +1229,6 @@
   .stack th,
   .stack td {
     padding: 0;
-  }
-
-  /* On a phone the Copy key is its icon alone (its name stays for screen
-     readers), so the command keeps the width. */
-  .copyKey {
-    min-width: 34px;
-    min-height: 34px;
-    padding: 0;
-    justify-content: center;
-  }
-
-  .copyLabel {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .codeBlock pre {
-    padding-right: 54px;
   }
 
   .tableWrap {

@@ -19,8 +19,8 @@ const HEIGHT = 168;
 
 /**
  * A stored diagram as a card's picture: drawn by the carved renderer at a
- * readable size, opened on the flow's start like the repository page, and
- * faded where it is cut. A picture only: the card around it is the link,
+ * readable size, cropped to whole groups and whole keys (nothing sliced
+ * at the edge) and centred in the pocket. A picture only: the card around it is the link,
  * so its keys lead nowhere of their own.
  */
 export function DiagramThumb({ layout }: { layout: CarvedLayout }) {
@@ -41,7 +41,8 @@ export function DiagramThumb({ layout }: { layout: CarvedLayout }) {
             readable: 0.62,
             cropZoom: 0.62,
             maxHeight: HEIGHT,
-            anchor: "densest",
+            minKeys: 3,
+            leads: false,
           })
         : null,
     [still, measure, width],
@@ -69,7 +70,11 @@ export function DiagramThumb({ layout }: { layout: CarvedLayout }) {
               }px) scale(${view.zoom})`,
             }}
           >
-            <CarvedCanvas geometry={view.geometry} rise={false} />
+            <CarvedCanvas
+              geometry={view.geometry}
+              rise={false}
+              hidden={view.hidden}
+            />
           </span>
         </span>
       )}

@@ -8,6 +8,17 @@ import { editorial } from "~/components/e6/editorial";
 const linkClass = "e6-link";
 const codeClass = editorial.code;
 
+/** Code that may wrap only after a slash ("gitdiagram.com/{owner}/" then
+ *  "{repo}.md"), never mid-name or before the punctuation that follows. */
+function breakable(code: string): ReactNode {
+  if (!code.includes("/") || code.length < 16) return code;
+  // Never inside "https://": the address's first break is after its host.
+  const parts = code.split(/(?<=[^:/]\/)(?!\/)/u);
+  return parts.flatMap((part, index) =>
+    index ? [<wbr key={index} />, part] : [part],
+  );
+}
+
 export function richText(text: string): ReactNode[] {
   return Array.from(
     text.matchAll(/\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|[^[`]+|[[`]/g),
@@ -35,7 +46,7 @@ export function richText(text: string): ReactNode[] {
       if (code) {
         return (
           <code key={match.index} className={codeClass}>
-            {code}
+            {breakable(code)}
           </code>
         );
       }

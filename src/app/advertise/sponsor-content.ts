@@ -62,6 +62,9 @@ export type SponsorSurface = {
   preview: PlacementPicture & {
     /** The same view in dark mode. */
     darkSrc: string;
+    /** The same views, small, for the card's picture (the full-size ones
+     *  are for the lightbox). */
+    card: { src: string; darkSrc: string };
     /** A phone-width crop around the slot, readable on a phone. */
     phone: PlacementPicture & { darkSrc: string };
     alt: string;
@@ -89,9 +92,15 @@ const updatedAtFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
 });
-const bookingDayFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "long",
+const shortDayFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
   day: "numeric",
+  timeZone: "America/Toronto",
+});
+const shortDateFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
   timeZone: "America/Toronto",
 });
 const bookingDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -139,7 +148,7 @@ export function createSponsorBooking(
   const campaign = lastBookedSponsorCampaign(now, campaigns);
   if (!campaign)
     return {
-      availability: "Available now.",
+      availability: "Campaigns can start now.",
       offerTiming: "New campaigns can start right away.",
       bookedBy: null,
     };
@@ -152,12 +161,16 @@ export function createSponsorBooking(
   return {
     availability: sharedSooner
       ? `Shared spot ${sharedFrom <= now ? "available now" : `from ${sharedStart}`}. Exclusive from ${nextStart}.`
-      : `Next available: ${nextStart}.`,
+      : `Next start date: ${nextStart}.`,
     offerTiming: sharedSooner
       ? `A shared spot can start ${sharedFrom <= now ? "right away" : `from ${sharedStart}`}. Exclusive campaigns start from ${nextStart}, after ${creative.name}’s run.`
       : `New campaigns start from ${nextStart}, after ${creative.name}’s run.`,
     bookedBy: {
-      label: `${bookingDayFormatter.format(new Date(bookedFrom))} campaign booked by`,
+      // The paid run's first and last days ("Jan 18 – Feb 16, 2027"): a run
+      // ends at the start of its `endsAt` day in Toronto.
+      label: `${shortDayFormatter.format(new Date(bookedFrom))} – ${shortDateFormatter.format(
+        new Date(Date.parse(campaign.endsAt) - 1),
+      )} booked by`,
       name: creative.name,
       logo: creative.logo,
     },
@@ -234,6 +247,10 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       preview: {
         src: "/sponsor-previews/diagram.png",
         darkSrc: "/sponsor-previews/diagram-dark.png",
+        card: {
+          src: "/sponsor-previews/diagram-card.webp",
+          darkSrc: "/sponsor-previews/diagram-dark-card.webp",
+        },
         width: 2880,
         height: 1800,
         highlight: { x: 100, y: 1282, width: 2680, height: 98 },
@@ -241,7 +258,7 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
           src: "/sponsor-previews/diagram-phone.png",
           darkSrc: "/sponsor-previews/diagram-phone-dark.png",
           width: 804,
-          height: 640,
+          height: 536,
           highlight: { x: 40, y: 277, width: 724, height: 150 },
         },
         alt: "The FastAPI architecture diagram with the full-width ad space directly beneath it.",
@@ -256,6 +273,10 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       preview: {
         src: "/sponsor-previews/home.png",
         darkSrc: "/sponsor-previews/home-dark.png",
+        card: {
+          src: "/sponsor-previews/home-card.webp",
+          darkSrc: "/sponsor-previews/home-dark-card.webp",
+        },
         width: 2880,
         height: 1800,
         highlight: { x: 164, y: 1430, width: 1176, height: 98 },
@@ -278,6 +299,10 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       preview: {
         src: "/sponsor-previews/browse.png",
         darkSrc: "/sponsor-previews/browse-dark.png",
+        card: {
+          src: "/sponsor-previews/browse-card.webp",
+          darkSrc: "/sponsor-previews/browse-dark-card.webp",
+        },
         width: 2880,
         height: 1800,
         highlight: { x: 264, y: 1174, width: 2352, height: 162 },
@@ -300,6 +325,10 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       preview: {
         src: "/sponsor-previews/readme.png",
         darkSrc: "/sponsor-previews/readme-dark.png",
+        card: {
+          src: "/sponsor-previews/readme-card.webp",
+          darkSrc: "/sponsor-previews/readme-dark-card.webp",
+        },
         width: 1818,
         height: 1136,
         highlight: { x: 36, y: 338, width: 1746, height: 170 },

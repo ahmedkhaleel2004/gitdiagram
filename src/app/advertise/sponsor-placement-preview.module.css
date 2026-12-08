@@ -64,7 +64,7 @@
   stroke-width: 1.5px;
 }
 
-/* One theme's pictures at a time; the other never loads (lazy). */
+/* One theme's pictures at a time (both are small and fetched early). */
 :global(html:not(.dark)) .themeDark,
 :global(.dark) .themeLight {
   display: none !important;

@@ -30,20 +30,23 @@ const PHONE = { readable: 0.68, cropZoom: 0.72, maxHeight: 480 };
  * keys, engraved channels with arrows) from a snapshot of its layout. It
  * sits still: whole and centred when the names stay readable, otherwise a
  * readable window on the flow's start, faded where it is cut, with the
- * live diagram (the whole of it, to pan and zoom) one key away. Pressing
+ * live diagram (the whole of it, to pan and zoom) one quiet key away (the
+ * same key on every guide and comparison: the page's purple key, if any,
+ * is its own call to action). Pressing
  * a key opens its file on GitHub.
  */
 export function ArticleDiagram({
   layout,
   repo,
   caption,
-  quietKey = false,
+  crop = false,
 }: {
   layout: CarvedLayout;
+  /** Always a readable crop, never the whole (a tangled diagram reads
+   *  better as one clean part, with the rest a key away). */
+  crop?: boolean;
   /** owner/repo: the live diagram is at /owner/repo. */
   repo: string;
-  /** A quiet key, when a purple one to the same diagram is just above. */
-  quietKey?: boolean;
   /** What the diagram is; the line on opening a part follows it. */
   caption: ReactNode;
 }) {
@@ -53,8 +56,14 @@ export function ArticleDiagram({
 
   const view = useMemo(() => {
     if (!measure || width <= 0) return null;
-    return frameDiagram(layout, measure, width, width < NARROW ? PHONE : WIDE);
-  }, [layout, measure, width]);
+    const sizes = width < NARROW ? PHONE : WIDE;
+    return frameDiagram(
+      layout,
+      measure,
+      width,
+      crop ? { ...sizes, readable: Infinity } : sizes,
+    );
+  }, [layout, measure, width, crop]);
 
   const mask = view ? edgeFade(view.cut, width < NARROW ? 56 : 40) : undefined;
 
@@ -90,7 +99,11 @@ export function ArticleDiagram({
                 }px) scale(${view.zoom})`,
               }}
             >
-              <CarvedCanvas geometry={view.geometry} rise={false} />
+              <CarvedCanvas
+                geometry={view.geometry}
+                rise={false}
+                hidden={view.hidden}
+              />
             </div>
           </div>
         )}
@@ -106,10 +119,7 @@ export function ArticleDiagram({
           <span className={styles.mouse}>Click</span> a part to open its file on
           GitHub.
         </span>
-        <Link
-          href={`/${repo}`}
-          className={`${quietKey ? "e6-key-quiet" : "e6-key"} ${styles.key}`}
-        >
+        <Link href={`/${repo}`} className={`e6-key-quiet ${styles.key}`}>
           <Expand aria-hidden="true" className={styles.touch} />
           Explore the diagram
           <ArrowRight aria-hidden="true" className={styles.mouse} />

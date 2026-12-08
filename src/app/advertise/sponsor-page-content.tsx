@@ -51,8 +51,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
             Advertise on GitDiagram
           </p>
           <h1 className="e6-display">
-            Bring developers <br />
-            <span>to your product.</span>
+            <span>Bring developers</span> <span>to your product.</span>
           </h1>
           <p className={styles.introduction}>
             {content.audience && (
@@ -203,8 +202,13 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
               Where your product appears. The homepage, repo diagram and browse
               spots come with both packages; the GitHub README comes with the
               exclusive one.
-              {content.audience &&
-                " Pageviews are from the same 30-day window."}
+              {content.audience && (
+                <>
+                  {" "}
+                  Pageviews are from the same{" "}
+                  <span className={styles.nowrap}>30-day</span> window.
+                </>
+              )}
             </p>
           </div>
           <div className={styles.placements}>

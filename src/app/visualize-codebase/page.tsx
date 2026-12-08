@@ -116,7 +116,6 @@ export default function VisualizeCodebasePage() {
         <ArticleDiagram
           layout={ARTICLE_LAYOUTS[GUIDE_EXAMPLE.repo]!}
           repo={GUIDE_EXAMPLE.repo}
-          quietKey
           caption={richText(
             "[FastAPI's](/fastapi/fastapi) stored diagram: its main parts in groups, with labeled connections.",
           )}

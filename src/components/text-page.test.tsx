@@ -30,6 +30,21 @@ describe("TextPage", () => {
     expect(screen.getByText("gitdiagram.com/mcp").tagName).toBe("CODE");
   });
 
+  it("opens a header dialog in place from [words](dialog:…)", () => {
+    render(
+      <p>
+        {linkified(
+          "Or [add your own OpenAI key](dialog:openai-key), or [see this](dialog:nope).",
+        )}
+      </p>,
+    );
+    expect(
+      screen.getByRole("button", { name: "add your own OpenAI key" }),
+    ).toHaveAttribute("aria-haspopup", "dialog");
+    // An unknown dialog stays a plain link, never a dead button.
+    expect(screen.queryByRole("button", { name: "see this" })).toBeNull();
+  });
+
   it("lists its sections when asked, each linked to its anchor", () => {
     render(
       <TextPage

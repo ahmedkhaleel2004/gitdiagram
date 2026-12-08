@@ -9,11 +9,16 @@ import {
   EditorialSection,
   editorial,
 } from "~/components/e6/editorial";
+import {
+  TextPageDialogLink,
+  type TextPageDialog,
+} from "~/components/text-page-dialog";
 
 /**
  * A paragraph, a command shown as a code sample with a Copy key, or a
  * question with its answer. Paragraphs and answers may name a link as
- * [its label](/path); emails and gitdiagram.com or github.com addresses
+ * [its label](/path) (or [words](dialog:openai-key) that open a header
+ * dialog in place); emails and gitdiagram.com or github.com addresses
  * written out are linked as they are.
  */
 type TextPageBlock =
@@ -24,6 +29,8 @@ type TextPageBlock =
 export interface TextPageSection {
   heading: string;
   body: TextPageBlock[];
+  /** A picture that closes the section, such as a stored diagram. */
+  figure?: ReactNode;
 }
 
 /** The section's anchor: its heading in lowercase words. */
@@ -72,8 +79,21 @@ function linkFor(text: string, key: number): ReactNode {
   );
 }
 
-/** A [label](href) link: site paths in the app, the rest as they are. */
+// The header dialogs a paragraph can open (TextPageDialogLink).
+const DIALOGS: readonly TextPageDialog[] = ["openai-key", "private-repos"];
+
+/** A [label](href) link: site paths in the app, the rest as they are;
+ *  `dialog:openai-key` and `dialog:private-repos` open that dialog here. */
 function labelledLink(label: string, href: string, key: number): ReactNode {
+  const dialog = href.startsWith("dialog:")
+    ? DIALOGS.find((name) => href === `dialog:${name}`)
+    : undefined;
+  if (dialog)
+    return (
+      <TextPageDialogLink key={key} dialog={dialog}>
+        {label}
+      </TextPageDialogLink>
+    );
   if (href.startsWith("/"))
     return (
       <Link key={key} href={href} className="e6-link">
@@ -142,8 +162,9 @@ function ContentsList({ sections }: { sections: TextPageSection[] }) {
  * A plain page of headed paragraphs: about, support, the privacy policy and
  * the terms. `lede` opens it under the title; `updated` dates it (policies);
  * `contents` adds a list of links to its sections under the title, for the
- * long ones (folded into "Jump to a section" on a phone); `closing` is what
- * the page ends on, such as a way into the product.
+ * long ones (folded into "Jump to a section" on a phone); `facts` sits
+ * under the lede (a row of live figures); `closing` is what the page ends
+ * on, such as a way into the product.
  */
 export function TextPage({
   kicker,
@@ -152,6 +173,7 @@ export function TextPage({
   updated,
   sections,
   contents = false,
+  facts,
   closing,
 }: {
   kicker?: string;
@@ -160,6 +182,7 @@ export function TextPage({
   updated?: string;
   sections: TextPageSection[];
   contents?: boolean;
+  facts?: ReactNode;
   closing?: ReactNode;
 }) {
   return (
@@ -170,6 +193,7 @@ export function TextPage({
         meta={updated ? `Last updated ${updated}` : undefined}
         lede={lede ? linkified(lede) : undefined}
       >
+        {facts}
         {contents && (
           <>
             <nav
@@ -213,6 +237,7 @@ export function TextPage({
               />
             ),
           )}
+          {section.figure}
         </EditorialSection>
       ))}
       {closing}

@@ -24,7 +24,9 @@ const themeClass = (theme: Theme) =>
 /**
  * The card's picture of a placement in one theme: the whole page on wider
  * screens, a phone-width crop around the slot on phones (readable there),
- * with the slot outlined in purple. Lazy, so only the theme on show loads.
+ * with the slot outlined in purple. Small pictures, fetched with the page
+ * (both themes, at low priority), so a card is never an empty frame when
+ * it scrolls into view.
  */
 function PlacementThumb({
   preview,
@@ -54,11 +56,12 @@ function PlacementThumb({
         />
         <img
           ref={ref}
-          src={dark ? preview.darkSrc : preview.src}
+          src={dark ? preview.card.darkSrc : preview.card.src}
           alt=""
           width={preview.width}
           height={preview.height}
-          loading="lazy"
+          loading="eager"
+          fetchPriority="low"
           decoding="async"
           onLoad={onReady}
           onError={onReady}
@@ -135,8 +138,7 @@ export function SponsorPlacementPreview({
         </span>
         <span className={styles.triggerLabel}>
           <Expand aria-hidden="true" />
-          <span className={styles.wide}>View placement</span>
-          <span className={styles.narrow}>View the whole page</span>
+          View the whole page
         </span>
       </button>
       {opened && (

@@ -5,22 +5,11 @@ import { useEffect, useRef, useState } from "react";
 
 import styles from "./editorial.module.css";
 
-/** A one-line command's words, each kept whole when the line wraps (a
- *  "--flag" never splits at its hyphens); the spaces between stay text, so
- *  a selection copies the command as it is. */
-function words(text: string) {
-  return text.split(" ").flatMap((word, index) => [
-    ...(index ? [" "] : []),
-    <span key={index} className={styles.word}>
-      {word}
-    </span>,
-  ]);
-}
-
 /**
- * A code sample milled into the slab, with its caption engraved above it and
- * a Copy key set in the well's top-right corner. Copies exactly the text
- * shown.
+ * A code sample milled into the slab, under a label row: its caption
+ * engraved on the left, a Copy key on the right. The code keeps its lines
+ * whole and scrolls sideways when it is wider than the well (a command
+ * never wraps mid-way). Copies exactly the text shown.
  */
 export function CopyCode({ caption, text }: { caption: string; text: string }) {
   const [copied, setCopied] = useState<boolean | "failed">(false);
@@ -40,13 +29,8 @@ export function CopyCode({ caption, text }: { caption: string; text: string }) {
 
   return (
     <figure className={styles.codeBlock}>
-      <figcaption className="e6-kicker">{caption}</figcaption>
-      <div className={styles.codeWell}>
-        {/* One-line commands wrap at their spaces on a narrow screen;
-            longer code keeps its lines and scrolls. */}
-        <pre data-wrap={!text.includes("\n") || undefined}>
-          <code>{text.includes("\n") ? text : words(text)}</code>
-        </pre>
+      <figcaption className={styles.codeHead}>
+        <span className="e6-kicker">{caption}</span>
         <button
           type="button"
           className={`e6-key-quiet ${styles.copyKey}`}
@@ -58,7 +42,7 @@ export function CopyCode({ caption, text }: { caption: string; text: string }) {
           ) : (
             <Copy aria-hidden="true" />
           )}
-          <span aria-live="polite" className={styles.copyLabel}>
+          <span aria-live="polite">
             {copied === true
               ? "Copied"
               : copied === "failed"
@@ -66,7 +50,10 @@ export function CopyCode({ caption, text }: { caption: string; text: string }) {
                 : "Copy"}
           </span>
         </button>
-      </div>
+      </figcaption>
+      <pre tabIndex={0}>
+        <code>{text}</code>
+      </pre>
     </figure>
   );
 }
