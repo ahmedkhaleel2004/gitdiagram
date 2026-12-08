@@ -13,6 +13,7 @@ import {
 } from "~/features/browse/catalog";
 import type { BrowseSort } from "~/features/browse/catalog";
 import type { VideoPage } from "~/features/explainer/catalog-types";
+import styles from "~/components/browse-catalog.module.css";
 
 type VideoQuery = ReturnType<typeof normalizeBrowseQuery>;
 
@@ -127,7 +128,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   const showingEnd = Math.min(result.total, result.page * result.pageSize);
 
   return (
-    <div ref={topRef} aria-busy={loading} className="space-y-4 sm:space-y-6">
+    <div ref={topRef} aria-busy={loading}>
       <BrowseCatalogControls
         minStars={query.minStars}
         onMinStarsChange={(value) =>
@@ -146,32 +147,34 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
       {error ? (
         <div
           role="alert"
-          className="neo-panel rounded-lg px-5 py-8 text-center sm:p-10"
+          className={`e6-pocket ${styles.notice} ${styles.afterControls}`}
         >
-          <h2 className="text-2xl font-bold sm:text-3xl">
+          <h2 className={`e6-display ${styles.noticeTitle}`}>
             The videos could not be loaded
           </h2>
-          <p className="mt-4 text-base text-[hsl(var(--neo-soft-text))] dark:text-neutral-300">
-            Try again in a moment.
-          </p>
+          <p className={styles.noticeText}>Try again in a moment.</p>
         </div>
       ) : !loading && result.total === 0 ? (
-        <div className="neo-panel rounded-lg px-5 py-8 text-center sm:p-10">
-          <p className="text-sm font-semibold tracking-[0.2em] text-black/70 uppercase dark:text-[hsl(var(--foreground))]">
-            Watch
-          </p>
-          <h2 className="mt-3 text-2xl font-bold sm:text-3xl">
+        <div className={`e6-pocket ${styles.notice} ${styles.afterControls}`}>
+          <p className="e6-kicker">Watch</p>
+          <h2 className={`e6-display ${styles.noticeTitle}`}>
             No videos match these filters
           </h2>
-          <p className="mt-4 text-base text-[hsl(var(--neo-soft-text))] dark:text-neutral-300">
+          <p className={styles.noticeText}>
             Try a broader search or lower the minimum star filter.
           </p>
         </div>
       ) : (
         <>
-          <p className="text-sm text-[hsl(var(--neo-soft-text))] dark:text-neutral-300">
-            {showingStart}–{showingEnd} of{" "}
-            {totalCountFormatter.format(result.total)} videos
+          <p className={styles.count}>
+            <span>
+              <strong>
+                {showingStart}–{showingEnd}
+              </strong>{" "}
+              of <strong>{totalCountFormatter.format(result.total)}</strong>{" "}
+              videos
+            </span>
+            {loading ? <span className={styles.updating}>Loading…</span> : null}
           </p>
           <VideoGrid cards={result.cards} />
           <BrowseCatalogPagination

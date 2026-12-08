@@ -3,6 +3,7 @@
 import { ChevronDown, Search } from "lucide-react";
 
 import type { BrowseSort } from "~/features/browse/catalog";
+import styles from "./browse-catalog.module.css";
 
 const sortOptions: Array<{ value: BrowseSort; label: string }> = [
   { value: "recent_desc", label: "Newest" },
@@ -37,16 +38,13 @@ export function BrowseCatalogControls({
   sort,
 }: BrowseCatalogControlsProps) {
   return (
-    <div className="browse-controls neo-panel grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4 rounded-lg p-4 md:grid-cols-[minmax(0,1fr)_220px_180px] md:gap-5 md:p-6">
-      <label className="col-span-2 flex min-w-0 flex-col gap-2 md:col-span-1">
-        <span className="text-xs font-semibold tracking-[0.1em] text-black uppercase dark:text-[hsl(var(--foreground))]">
+    <div className={styles.controls}>
+      <label className={styles.field}>
+        <span className={`e6-kicker ${styles.fieldLabel}`}>
           Search Repositories
         </span>
-        <span className="relative block">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[hsl(var(--neo-soft-text))]"
-          />
+        <span className={`e6-well ${styles.search}`}>
+          <Search aria-hidden="true" className={styles.searchIcon} />
           <input
             type="search"
             value={searchInput}
@@ -55,20 +53,17 @@ export function BrowseCatalogControls({
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            className="neo-input h-12 w-full min-w-0 rounded-md bg-[hsl(var(--background))] pr-3 pl-10 text-base placeholder:text-[hsl(var(--neo-soft-text))]"
+            className={`e6-input ${styles.searchInput}`}
           />
         </span>
       </label>
 
-      <label className="flex min-w-0 flex-col gap-2">
-        <span className="text-xs font-semibold tracking-[0.1em] text-black uppercase dark:text-[hsl(var(--foreground))]">
-          Sort
-        </span>
-        <span className="relative block">
+      <label className={styles.field}>
+        <span className={`e6-kicker ${styles.fieldLabel}`}>Sort</span>
+        <span className={`e6-key-quiet ${styles.select}`}>
           <select
             value={sort}
             onChange={(event) => onSortChange(event.target.value as BrowseSort)}
-            className="neo-input h-12 w-full min-w-0 appearance-none rounded-md bg-[hsl(var(--background))] pr-7 pl-2.5 text-base"
           >
             {sortOptions.map((option) => (
               <option key={option.value} value={option.value}>
@@ -76,26 +71,22 @@ export function BrowseCatalogControls({
               </option>
             ))}
           </select>
-          <ChevronDown
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
-          />
+          <ChevronDown aria-hidden="true" className={styles.chevron} />
         </span>
       </label>
 
-      <label className="flex min-w-0 flex-col gap-2">
-        <span className="text-xs font-semibold tracking-[0.1em] text-black uppercase dark:text-[hsl(var(--foreground))]">
-          <span className="sm:hidden">Min. stars</span>
-          <span className="hidden sm:inline">Minimum Stars</span>
+      <label className={styles.field}>
+        <span className={`e6-kicker ${styles.fieldLabel}`}>
+          <span className={styles.short}>Min. stars</span>
+          <span className={styles.long}>Minimum Stars</span>
         </span>
-        <span className="relative block">
+        <span className={`e6-key-quiet ${styles.select}`}>
           <select
             aria-label="Minimum Stars"
             value={String(minStars)}
             onChange={(event) =>
               onMinStarsChange(Number.parseInt(event.target.value, 10))
             }
-            className="neo-input h-12 w-full min-w-0 appearance-none rounded-md bg-[hsl(var(--background))] pr-7 pl-2.5 text-base"
           >
             {minStarOptions.map((option) => (
               <option key={option.value} value={option.value}>
@@ -103,10 +94,7 @@ export function BrowseCatalogControls({
               </option>
             ))}
           </select>
-          <ChevronDown
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
-          />
+          <ChevronDown aria-hidden="true" className={styles.chevron} />
         </span>
       </label>
     </div>

@@ -42,8 +42,8 @@ const utcMonthNames = [
 const BROWSE_SESSION_STORAGE_KEY = "gitdiagram:browse-query";
 export const HOVER_PREVIEW_MEDIA_QUERY =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
-export const HOVER_PREVIEW_WIDTH_PX = 360;
-const HOVER_PREVIEW_HEIGHT_PX = 336;
+export const HOVER_PREVIEW_WIDTH_PX = 420;
+const HOVER_PREVIEW_HEIGHT_PX = 330;
 const HOVER_PREVIEW_CURSOR_OFFSET_PX = 18;
 export const HOVER_PREVIEW_OPEN_DELAY_MS = 0;
 

@@ -1,6 +1,9 @@
 "use client";
 
 import type { MouseEvent } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+import styles from "./browse-catalog.module.css";
 
 interface BrowseCatalogPaginationProps {
   /**
@@ -14,8 +17,22 @@ interface BrowseCatalogPaginationProps {
   totalPages: number;
 }
 
-const BASE_CLASS =
-  "inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold lg:px-4 lg:py-2 lg:text-sm";
+const pageCount = new Intl.NumberFormat("en");
+
+/** The key's words, with an arrow pointing the way it goes. */
+function PageLabel({ label }: { label: "Previous" | "Next" }) {
+  return label === "Previous" ? (
+    <>
+      <ChevronLeft aria-hidden="true" />
+      Previous
+    </>
+  ) : (
+    <>
+      Next
+      <ChevronRight aria-hidden="true" />
+    </>
+  );
+}
 
 /**
  * A page link that the catalog handles in place on a plain click; a
@@ -29,13 +46,14 @@ function PageLink({
 }: {
   className: string;
   href: string | undefined;
-  label: string;
+  label: "Previous" | "Next";
   onNavigate: () => void;
 }) {
+  const content = <PageLabel label={label} />;
   if (!href)
     return (
       <button type="button" onClick={onNavigate} className={className}>
-        {label}
+        {content}
       </button>
     );
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -52,7 +70,7 @@ function PageLink({
   };
   return (
     <a href={href} onClick={handleClick} className={className}>
-      {label}
+      {content}
     </a>
   );
 }
@@ -65,15 +83,15 @@ export function BrowseCatalogPagination({
 }: BrowseCatalogPaginationProps) {
   const hasPreviousPage = page > 1;
   const hasNextPage = page < totalPages;
-  const previousClass = `browse-muted-button ${BASE_CLASS}`;
-  const nextClass = `${BASE_CLASS} neo-button`;
+  const previousClass = `e6-key-quiet ${styles.pageKey}`;
+  const nextClass = `e6-key ${styles.pageKey}`;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-[hsl(var(--neo-soft-text))] dark:text-neutral-300">
-        Page {page} of {totalPages}
+    <div className={styles.pager}>
+      <p className={styles.pageOf}>
+        Page {pageCount.format(page)} of {pageCount.format(totalPages)}
       </p>
-      <div className="flex gap-2 sm:gap-3">
+      <div className={styles.pageKeys}>
         {hasPreviousPage ? (
           <PageLink
             href={hrefForPage?.(page - 1)}
@@ -82,12 +100,8 @@ export function BrowseCatalogPagination({
             label="Previous"
           />
         ) : (
-          <button
-            type="button"
-            disabled
-            className={`${previousClass} cursor-not-allowed opacity-50`}
-          >
-            Previous
+          <button type="button" disabled className={previousClass}>
+            <PageLabel label="Previous" />
           </button>
         )}
         {hasNextPage ? (
@@ -98,12 +112,8 @@ export function BrowseCatalogPagination({
             label="Next"
           />
         ) : (
-          <button
-            type="button"
-            disabled
-            className={`${BASE_CLASS} cursor-not-allowed border-[3px] border-black bg-[hsl(var(--neo-button))] opacity-50 dark:border-[#1a0d30]`}
-          >
-            Next
+          <button type="button" disabled className={nextClass}>
+            <PageLabel label="Next" />
           </button>
         )}
       </div>

@@ -20,7 +20,9 @@ import {
 } from "~/components/browse-catalog-shared";
 
 function preloadBrowseDiagramPreviewChart() {
-  void import("~/components/mermaid-diagram");
+  void import("~/components/browse-diagram-preview").then((module) =>
+    module.preloadCarvedPreview(),
+  );
 }
 
 interface UseBrowseHoverPreviewParams {

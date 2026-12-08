@@ -24,7 +24,6 @@ import type {
 } from "~/features/explainer/types";
 import { useCanSendFeedback } from "~/features/explainer/feedback";
 import { captureVideoEvent } from "~/features/explainer/watch-analytics";
-import controls from "~/components/generation/workspace.module.css";
 import { SITE_URL } from "~/lib/site";
 import { JobRow } from "./explainer-progress";
 import styles from "./explainer-video.module.css";
@@ -154,7 +153,7 @@ export function ExplainerShare({
       <div className={styles.shareRow}>
         <button
           type="button"
-          className={`${controls.actionButton} ${controls.primary}`}
+          className={`e6-key ${styles.key}`}
           onClick={() => void download("landscape")}
           disabled={job !== null || stale}
         >
@@ -163,7 +162,7 @@ export function ExplainerShare({
         </button>
         <button
           type="button"
-          className={controls.actionButton}
+          className={`e6-key-quiet ${styles.key}`}
           onClick={() => void download("vertical")}
           disabled={job !== null || stale}
           title="9:16 for Shorts, Reels and TikTok"
@@ -174,7 +173,7 @@ export function ExplainerShare({
         {canShare ? (
           <button
             type="button"
-            className={controls.actionButton}
+            className={`e6-key-quiet ${styles.key}`}
             onClick={() =>
               void navigator
                 .share({
@@ -195,7 +194,7 @@ export function ExplainerShare({
         ) : (
           <button
             type="button"
-            className={controls.actionButton}
+            className={`e6-key-quiet ${styles.key}`}
             onClick={() => void copy(url, "link")}
           >
             {copied === "link" ? (
@@ -208,7 +207,7 @@ export function ExplainerShare({
         )}
         <button
           type="button"
-          className={controls.actionButton}
+          className={`e6-key-quiet ${styles.key}`}
           onClick={() => void copy(badge, "badge")}
           title="Markdown for a README badge that opens this video"
         >
@@ -221,7 +220,7 @@ export function ExplainerShare({
         </button>
         <button
           type="button"
-          className={controls.actionButton}
+          className={`e6-key-quiet ${styles.key}`}
           onClick={() => void copy(picture, "picture")}
           title="Markdown for a README picture that opens this video"
         >
@@ -235,7 +234,7 @@ export function ExplainerShare({
         {canFeedback && (
           <button
             type="button"
-            className={`${controls.actionButton} ${feedbackStyles.button}`}
+            className={`e6-key-quiet ${styles.key} ${feedbackStyles.button}`}
             onClick={() => setFeedback((value) => !value)}
             aria-expanded={feedback}
           >

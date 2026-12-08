@@ -148,7 +148,14 @@ export function ExplainerPlayer({
         { type: "seek", time },
         window.location.origin,
       );
-      if (scrubber.current) scrubber.current.value = String(time);
+      if (scrubber.current) {
+        scrubber.current.value = String(time);
+        // The groove's purple fill runs up to now.
+        scrubber.current.style.setProperty(
+          "--played",
+          `${duration > 0 ? Math.min(100, (time / duration) * 100) : 0}%`,
+        );
+      }
       onTime?.(time);
       // Runs every frame; the clock text only changes once a second.
       const shown = formatTime(time);
@@ -161,7 +168,7 @@ export function ExplainerPlayer({
         );
       }
     },
-    [onTime, totalTime],
+    [duration, onTime, totalTime],
   );
 
   useEffect(() => {
@@ -503,7 +510,10 @@ export function ExplainerPlayer({
             <span className={styles.holdZone} data-side="end" />
             {!playing &&
               (ready ? (
-                <span className={styles.bigPlay}>
+                <span
+                  className={styles.bigPlay}
+                  data-ended={ended || undefined}
+                >
                   {ended ? (
                     <RotateCcw size={30} />
                   ) : (
@@ -528,7 +538,7 @@ export function ExplainerPlayer({
       <div className={styles.controls}>
         <button
           type="button"
-          className={styles.controlButton}
+          className={`e6-key-quiet ${styles.controlButton} ${styles.playButton}`}
           onClick={toggle}
           disabled={!ready}
           aria-label={playing ? "Pause" : "Play"}
@@ -554,7 +564,7 @@ export function ExplainerPlayer({
         </span>
         <button
           type="button"
-          className={`${styles.controlButton} ${styles.speedButton}`}
+          className={`e6-key-quiet ${styles.controlButton} ${styles.speedButton}`}
           onClick={cycleSpeed}
           aria-label={`Playback speed ${speed}×, change`}
           title="Playback speed"
@@ -563,7 +573,7 @@ export function ExplainerPlayer({
         </button>
         <button
           type="button"
-          className={styles.controlButton}
+          className={`e6-key-quiet ${styles.controlButton}`}
           onClick={toggleCaptions}
           aria-pressed={captions}
           aria-label={captions ? "Hide captions" : "Show captions"}
@@ -572,7 +582,7 @@ export function ExplainerPlayer({
         </button>
         <button
           type="button"
-          className={styles.controlButton}
+          className={`e6-key-quiet ${styles.controlButton}`}
           onClick={toggleFullscreen}
           aria-label={
             expanded || fullscreen ? "Exit full screen" : "Full screen"

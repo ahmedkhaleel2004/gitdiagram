@@ -1,0 +1,933 @@
+/* The catalogs (/browse and /videos) in E6: one lit slab, the controls
+   milled into it, the listings a carved tray of quiet strips. */
+
+/* ───── the page: table and slab, as on the home page ───── */
+.stage {
+  padding: 4px 24px 40px;
+}
+
+.slab {
+  min-height: calc(100dvh - 72px - 44px);
+  padding: 52px 64px 56px;
+}
+
+.inner {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 30px;
+  margin-bottom: 40px;
+}
+
+.headCopy {
+  min-width: 0;
+  max-width: 900px;
+}
+
+.title {
+  margin: 0;
+  font-size: 56px;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 520px;
+  margin: 16px 0 0;
+  font-size: 16.5px;
+  line-height: 1.5;
+  letter-spacing: -0.003em;
+  color: var(--e6-ink-2);
+  text-wrap: pretty;
+}
+
+/* ───── tabs: a carved tray, the current one a raised key ───── */
+.tabs {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 15px;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--e6-ink-2);
+  transition:
+    color 150ms ease,
+    transform 140ms var(--ease-out);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 2px;
+}
+
+.tab[aria-current="page"] {
+  color: var(--e6-ink);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2px 0 1px var(--e6-edge),
+    0 3px 2px rgba(var(--e6-shade), 0.12),
+    0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+}
+
+.tab:active:not([aria-current="page"]) {
+  transform: translateY(1px);
+}
+
+.tabIcon {
+  width: 12px;
+  height: 12px;
+  color: var(--e6-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover {
+    color: var(--e6-ink);
+  }
+}
+
+/* ───── controls: a milled search field and two keys ───── */
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px 170px;
+  align-items: end;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  padding-left: 4px;
+}
+
+.search {
+  position: relative;
+  height: 52px;
+  padding: 0 16px 0 46px;
+  border-radius: 15px;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--e6-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.searchInput {
+  font-size: 15px;
+}
+
+/* Native search clear button: quiet, in the palette. */
+.searchInput::-webkit-search-cancel-button {
+  filter: grayscale(1) opacity(0.5);
+  cursor: pointer;
+}
+
+.select {
+  position: relative;
+  display: flex;
+  height: 52px;
+  border-radius: 13px;
+  padding: 0;
+}
+
+.select select {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 40px 0 16px;
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  appearance: none;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--e6-ink);
+  cursor: pointer;
+}
+
+.select select:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+.select option {
+  color: #16101e;
+  background: #fdfbff;
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 16px;
+  height: 16px;
+  color: var(--e6-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* ───── the count line above the listings ───── */
+.count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 34px 0 12px;
+  padding-left: 4px;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.count strong {
+  font-weight: 500;
+  color: var(--e6-ink);
+}
+
+.updating {
+  margin-left: auto;
+  color: var(--e6-accent);
+}
+
+/* ───── the tray of listings ───── */
+.tray {
+  padding: 8px;
+  border-radius: 22px;
+}
+
+.table {
+  display: block;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table thead,
+.table tbody {
+  display: block;
+}
+
+.table tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 216px 256px;
+  align-items: center;
+  column-gap: 16px;
+}
+
+.table th {
+  padding: 12px 0 14px;
+  text-align: left;
+}
+
+.table th:first-child {
+  padding-left: 46px;
+}
+
+.table th.num {
+  text-align: right;
+}
+
+.table td {
+  display: block;
+  min-width: 0;
+  padding: 0;
+}
+
+/* A listing: a quiet strip in the tray, raised into a key under the
+   pointer. The engraved line between strips is their top edge. */
+.row {
+  position: relative;
+  min-height: 64px;
+  border-radius: 13px;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.row::before,
+.table tbody > tr[aria-label]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 1px;
+  background: rgba(var(--e6-shade), calc(0.075 * var(--e6-shade-a)));
+  box-shadow: 0 1px 0 var(--e6-lip-soft);
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+
+.table tbody > tr:first-child::before {
+  opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+      0 2px 0 1px var(--e6-edge),
+      0 6px 12px -4px rgba(var(--e6-shade), calc(0.18 * var(--e6-shade-a)));
+  }
+
+  .row:hover::before,
+  .row:hover + tr::before {
+    opacity: 0;
+  }
+
+  .row:hover .led {
+    background: var(--e6-led-on);
+    box-shadow:
+      0 0 0 1px rgba(var(--e6-key-shade), 0.3),
+      0 0 8px 1px color-mix(in srgb, var(--e6-led-on) 60%, transparent);
+  }
+}
+
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 0 0 0 20px;
+}
+
+.led {
+  flex-shrink: 0;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--e6-ink);
+}
+
+.owner {
+  color: var(--e6-muted);
+}
+
+.slash {
+  color: var(--e6-faint);
+}
+
+.repo {
+  font-weight: 600;
+}
+
+.stars {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  font-family: var(--e6-mono);
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  color: var(--e6-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.starIcon {
+  width: 13px;
+  height: 13px;
+  color: var(--e6-faint);
+}
+
+.when {
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.meta {
+  display: contents;
+}
+
+.metaStars {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-right: 12px;
+}
+
+.open,
+.github {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.open {
+  min-width: 142px;
+}
+
+.openArrow {
+  width: 15px;
+  height: 15px;
+  color: var(--e6-accent);
+  transition: transform 200ms var(--ease-out);
+}
+
+.githubIcon {
+  width: 15px;
+  height: 15px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .open:hover .openArrow {
+    transform: translateX(2px);
+  }
+}
+
+/* The ad row keeps its own look; the tray gives it room. */
+.table tbody > tr[aria-label] {
+  position: relative;
+  display: block;
+  padding: 2px 8px;
+  border: 0;
+}
+
+/* ───── pagination ───── */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+  padding-left: 4px;
+}
+
+.pageOf {
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pageKeys {
+  display: flex;
+  gap: 10px;
+}
+
+.pageKey {
+  min-width: 116px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.pageKey svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ───── empty and error ───── */
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 72px 24px 76px;
+  border-radius: 22px;
+  text-align: center;
+}
+
+.noticeTitle {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.noticeText {
+  max-width: 440px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--e6-ink-2);
+  text-wrap: pretty;
+}
+
+.noticeKey {
+  margin-top: 12px;
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+/* ───── guides ───── */
+.guides {
+  margin: 40px 0 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 2;
+  color: var(--e6-muted);
+}
+
+.guides a {
+  font-size: 13px;
+}
+
+.guideDot {
+  margin: 0 8px;
+  color: var(--e6-faint);
+}
+
+/* ───── loading ───── */
+.skeletonName {
+  height: 14px;
+  width: min(100%, 320px);
+}
+
+.skeletonShort {
+  height: 12px;
+  width: 64px;
+  margin-left: auto;
+}
+
+.skeletonWhen {
+  height: 12px;
+  width: 150px;
+}
+
+.skeletonKey {
+  height: 38px;
+  border-radius: 10px;
+}
+
+/* ───── hover preview ───── */
+.preview {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--e6-slab-hi), var(--e6-slab-lo));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 3px 0 0 var(--e6-slab-side),
+    0 3px 0 1px var(--e6-edge),
+    0 10px 18px -6px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
+    0 28px 48px -16px rgba(var(--e6-shade), calc(0.32 * var(--e6-shade-a)));
+  animation: preview-in 160ms var(--ease-out) both;
+  transform-origin: top left;
+}
+
+@keyframes preview-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.previewHead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px 16px 11px;
+}
+
+.previewName {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewBody {
+  position: relative;
+  height: 268px;
+  margin: 0 8px 8px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.previewStatus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.previewSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 16px;
+}
+
+.previewChart {
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+}
+
+.previewDiagram {
+  overflow: hidden;
+  padding: 12px 8px;
+}
+
+.previewDiagram svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ───── narrower screens ───── */
+@media (max-width: 1279px) {
+  .slab {
+    padding: 44px 44px 48px;
+  }
+
+  .table tr {
+    grid-template-columns: minmax(0, 1fr) 96px 196px 240px;
+    column-gap: 12px;
+  }
+
+  .open {
+    min-width: 0;
+  }
+}
+
+/* Tablets and phones: each listing stacks its name, facts and keys. */
+@media (max-width: 1023px) {
+  .stage {
+    padding: 2px 10px 20px;
+  }
+
+  .slab {
+    min-height: 0;
+    padding: 30px 20px 28px;
+    border-radius: 26px;
+  }
+
+  .head {
+    margin-bottom: 26px;
+  }
+
+  .title {
+    font-size: 40px;
+  }
+
+  .lede {
+    margin-top: 12px;
+    font-size: 15.5px;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .tray {
+    padding: 6px;
+    border-radius: 20px;
+  }
+
+  .table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+
+  .row {
+    min-height: 0;
+    padding: 16px 12px 14px;
+  }
+
+  .row::before,
+  .table tbody > tr[aria-label]::before {
+    left: 12px;
+    right: 12px;
+  }
+
+  .nameCell {
+    align-items: flex-start;
+    min-height: 0;
+    gap: 10px;
+    padding: 0;
+  }
+
+  .led {
+    margin-top: 7px;
+  }
+
+  .name {
+    font-size: 14px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .starsCell {
+    display: none !important;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    padding-left: 16px;
+  }
+
+  .metaStars {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--e6-mono);
+    font-size: 12px;
+    letter-spacing: -0.02em;
+    color: var(--e6-ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 8px;
+    padding: 0;
+  }
+
+  .open,
+  .github {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .table tbody > tr[aria-label] {
+    padding: 4px 2px;
+  }
+
+  .count {
+    margin-top: 26px;
+  }
+
+  .pager {
+    margin-top: 18px;
+  }
+
+  .notice {
+    padding: 48px 20px 52px;
+  }
+
+  .noticeTitle {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 760px) {
+  .head {
+    align-items: stretch;
+    gap: 22px;
+  }
+
+  .tabs {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .tab {
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
+  .controls {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 14px 10px;
+  }
+
+  .controls > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* 16px keeps iPhone Safari from zooming into the field. */
+  .searchInput,
+  .select select {
+    font-size: 16px;
+  }
+
+  .search,
+  .select {
+    height: 50px;
+  }
+
+  .pager {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .pageOf {
+    text-align: center;
+  }
+
+  .pageKeys {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pageKey {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 379px) {
+  .title {
+    font-size: 34px;
+  }
+
+  .slab {
+    padding: 26px 16px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview {
+    animation: none;
+  }
+
+  .row,
+  .tab,
+  .openArrow {
+    transition: none;
+  }
+}
+
+/* The streamed page's placeholder, before the catalog's own. */
+.controlsSkeleton {
+  height: 52px;
+  margin-top: 26px;
+  border-radius: 14px;
+}
+
+.fallbackRows {
+  display: grid;
+  gap: 8px;
+}
+
+.fallbackRow {
+  height: 56px;
+  border-radius: 12px;
+}
+
+.short {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .short {
+    display: inline;
+  }
+
+  .long {
+    display: none;
+  }
+}
+
+.previewKicker {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.previewCarved {
+  position: absolute;
+  inset: 0;
+}
+
+.previewPlane {
+  position: absolute !important;
+  top: 50%;
+  left: 50%;
+  transform-origin: center;
+}
+
+.previewSkeletonKey {
+  width: 34%;
+  height: 34px;
+  margin: 0 auto;
+  border-radius: 9px;
+}
+
+.previewSkeletonWide {
+  width: 70%;
+  height: 34px;
+  margin: 0 auto;
+  border-radius: 9px;
+}
+
+.skeletonKey.github {
+  width: 96px;
+}
+
+.afterControls {
+  margin-top: 34px;
+}
+
+/* A diagram too big to show whole fades out where it is cut. */
+.previewCarved[data-cropped] {
+  mask-image:
+    linear-gradient(
+      90deg,
+      transparent,
+      #000 28px,
+      #000 calc(100% - 28px),
+      transparent
+    ),
+    linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}

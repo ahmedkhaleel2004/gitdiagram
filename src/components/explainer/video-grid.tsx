@@ -31,8 +31,8 @@ function Poster({ card }: { card: VideoCard }) {
           onError={() => setFailed(true)}
         />
       )}
-      <span className={styles.play} aria-hidden="true">
-        <Play size={20} fill="currentColor" />
+      <span className={`e6-key ${styles.play}`} aria-hidden="true">
+        <Play size={19} fill="currentColor" />
       </span>
       <span className={styles.duration}>
         {Math.floor(card.durationSeconds / 60)}:
@@ -46,7 +46,7 @@ function Poster({ card }: { card: VideoCard }) {
 export function VideoGrid({ cards }: { cards: VideoCard[] }) {
   if (!cards.length)
     return (
-      <p className="text-[hsl(var(--neo-soft-text))]">
+      <p className={styles.empty}>
         No videos yet. Open any repository on GitDiagram and press Video.
       </p>
     );
@@ -55,12 +55,12 @@ export function VideoGrid({ cards }: { cards: VideoCard[] }) {
       {cards.map((card, index) => (
         <li
           key={`${card.owner}/${card.repo}`}
-          style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
+          style={{ animationDelay: `${Math.min(index, 9) * 35}ms` }}
           className={styles.item}
         >
           <Link
             href={`/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}/video`}
-            className={`neo-panel ${styles.card}`}
+            className={`e6-card ${styles.card}`}
           >
             <Poster card={card} />
             <div className={styles.body}>

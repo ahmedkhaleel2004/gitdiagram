@@ -30,7 +30,6 @@ import type { VideoArtifact } from "~/features/explainer/types";
 import { useCanSendFeedback } from "~/features/explainer/feedback";
 import { captureVideoEvent } from "~/features/explainer/watch-analytics";
 import { formatCompact } from "~/lib/format";
-import controls from "~/components/generation/workspace.module.css";
 import { VideoFeedbackForm } from "../video-feedback";
 import { ReelStage, type ReelInsets } from "./reel-stage";
 import styles from "./reels.module.css";
@@ -317,7 +316,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
           <h1 className={styles.wordmark}>Reels</h1>
           <button
             type="button"
-            className={styles.iconButton}
+            className={`e6-key-quiet ${styles.iconButton}`}
             onClick={() => {
               unlock();
               setMuted((value) => !value);
@@ -336,9 +335,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
               onClick={() => setFeedback(null)}
               aria-label="Close feedback"
             />
-            <div
-              className={`${controls.controlsTheme} ${styles.feedbackPanel}`}
-            >
+            <div className={styles.feedbackPanel}>
               <VideoFeedbackForm
                 username={feedback.card.owner}
                 repo={feedback.card.repo}
@@ -360,7 +357,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       <div className={styles.nav}>
         <button
           type="button"
-          className={styles.iconButton}
+          className={`e6-key-quiet ${styles.iconButton}`}
           onClick={() => goTo(activeRef.current - 1)}
           disabled={active === 0}
           aria-label="Previous video"
@@ -369,7 +366,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
         </button>
         <button
           type="button"
-          className={styles.iconButton}
+          className={`e6-key-quiet ${styles.iconButton}`}
           onClick={() => goTo(activeRef.current + 1)}
           disabled={active >= cards.length - 1}
           aria-label="Next video"

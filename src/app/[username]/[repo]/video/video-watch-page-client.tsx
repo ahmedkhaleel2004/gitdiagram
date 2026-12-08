@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowRight, ExternalLink } from "lucide-react";
-import controls from "~/components/generation/workspace.module.css";
+import { ArrowRight } from "lucide-react";
+import { GitHubIcon } from "~/components/icons/github-icon";
 import styles from "~/components/explainer/explainer-video.module.css";
 
 const ExplainerVideo = dynamic(
@@ -11,7 +11,16 @@ const ExplainerVideo = dynamic(
     import("~/components/explainer/explainer-video").then(
       (module) => module.ExplainerVideo,
     ),
-  { ssr: false, loading: () => <div className={styles.panel} /> },
+  {
+    ssr: false,
+    loading: () => (
+      <div className={styles.panel}>
+        <div className={styles.shell}>
+          <div className={`${styles.player} ${styles.skeleton}`} />
+        </div>
+      </div>
+    ),
+  },
 );
 
 /**
@@ -27,35 +36,42 @@ export default function VideoWatchPageClient({
   repo: string;
 }) {
   return (
-    <main className={`${controls.workspace} ${styles.watch}`}>
-      <header className={styles.watchHead}>
-        <h1 className={styles.watchTitle}>
-          {username}/<strong>{repo}</strong>
-        </h1>
-        <p className={styles.watchSub}>explained in about a minute</p>
-      </header>
-      <ExplainerVideo username={username} repo={repo} />
-      <nav
-        className={styles.watchLinks}
-        aria-label="More about this repository"
-      >
-        <Link
-          href={`/${username}/${repo}`}
-          className={`${controls.actionButton} ${controls.primary}`}
-        >
-          Open the interactive diagram
-          <ArrowRight size={15} aria-hidden="true" />
-        </Link>
-        <a
-          href={`https://github.com/${username}/${repo}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={controls.actionButton}
-        >
-          <ExternalLink size={15} aria-hidden="true" />
-          View on GitHub
-        </a>
-      </nav>
+    <main className={styles.watch}>
+      <div className={`e6-slab ${styles.watchSlab}`}>
+        <div className={styles.watchInner}>
+          <header className={styles.watchHead}>
+            <div className={styles.watchCopy}>
+              <h1 className={`e6-display ${styles.watchTitle}`}>
+                <span>{username}/</span>
+                {repo}
+              </h1>
+              <p className={styles.watchSub}>explained in about a minute</p>
+            </div>
+            <nav
+              className={styles.watchLinks}
+              aria-label="More about this repository"
+            >
+              <Link
+                href={`/${username}/${repo}`}
+                className={`e6-key ${styles.key}`}
+              >
+                Open the interactive diagram
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+              <a
+                href={`https://github.com/${username}/${repo}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`e6-key-quiet ${styles.key}`}
+              >
+                <GitHubIcon width={15} height={15} aria-hidden="true" />
+                View on GitHub
+              </a>
+            </nav>
+          </header>
+          <ExplainerVideo username={username} repo={repo} />
+        </div>
+      </div>
     </main>
   );
 }

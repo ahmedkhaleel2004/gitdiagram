@@ -1,13 +1,35 @@
-/* The feedback button stands out from the share row: pink, with the NEW
-   badge's slow shine passing over it. Doubled to win over the button style
-   it sits on. */
+/* The feedback key stands out from the share row: a pink key, with the NEW
+   badge's slow shine passing over it. Doubled to win over the key style it
+   sits on. */
 .button.button {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   --feedback-fill: #fbcfe8;
-  background: var(--feedback-fill);
-  color: #261333;
+  --feedback-top: #fde4f2;
+  color: #2a1020;
+  background: linear-gradient(
+    180deg,
+    var(--feedback-top),
+    var(--feedback-fill) 72%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 0 0 1px rgba(157, 23, 77, 0.3),
+    0 2px 0 0 #e9a6c9,
+    0 2px 0 1px rgba(157, 23, 77, 0.3),
+    0 3px 2px rgba(var(--e6-shade), 0.12),
+    0 6px 10px -3px rgba(157, 23, 77, 0.28);
+}
+.button.button:active:not(:disabled),
+.button.button[aria-expanded="true"] {
+  color: #2a1020;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 1px 3px rgba(157, 23, 77, 0.12),
+    0 0 0 1px rgba(157, 23, 77, 0.3),
+    0 0.5px 0 0 #e9a6c9,
+    0 0.5px 0 1px rgba(157, 23, 77, 0.3);
 }
 .button::before {
   content: "";
@@ -17,15 +39,25 @@
   width: 260%;
   background: linear-gradient(
     110deg,
-    var(--feedback-fill) 0%,
-    var(--feedback-fill) 40%,
-    #fff1f8 49%,
-    #fde68a 51%,
-    var(--feedback-fill) 60%,
-    var(--feedback-fill) 100%
+    transparent 0%,
+    transparent 40%,
+    rgba(255, 245, 251, 0.9) 49%,
+    rgba(253, 230, 138, 0.8) 51%,
+    transparent 60%,
+    transparent 100%
   );
   pointer-events: none;
   animation: feedback-shine 4.5s ease-in-out infinite;
+}
+:global(.dark) .button.button {
+  --feedback-fill: #f0abd3;
+  --feedback-top: #f9cde5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 1px #07040b,
+    0 2px 0 0 #9d3d72,
+    0 2px 0 1px #07040b,
+    0 6px 10px -3px rgba(0, 0, 0, 0.5);
 }
 @keyframes feedback-shine {
   0%,
@@ -42,67 +74,97 @@
   }
 }
 
+/* The form: a raised card under the share row. */
 .form {
-  width: min(100%, 520px);
-  margin: 16px auto 0;
-  padding: 16px;
-  border: 2px solid var(--edge);
-  border-radius: 10px;
-  box-shadow: 4px 4px 0 var(--hard-shadow);
-  background: var(--surface);
-  color: var(--ink);
+  width: min(100%, 540px);
+  margin: 20px auto 0;
+  padding: 20px 20px 18px;
+  border-radius: 18px;
+  color: var(--e6-ink);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2.5px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2.5px 0 1px var(--e6-edge),
+    0 4px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    0 16px 28px -10px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a)));
   text-align: left;
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.5;
+  animation: form-in 220ms var(--ease-out) both;
+}
+@keyframes form-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 .label {
   display: block;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
 }
 .label + .input {
   margin-top: 8px;
 }
 .input + .label {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .optional {
-  font-weight: 500;
-  color: var(--muted);
+  font-weight: 450;
+  color: var(--e6-muted);
 }
 .hint {
-  margin-top: 2px;
-  color: var(--muted);
+  margin-top: 3px;
+  color: var(--e6-ink-2);
 }
 .hint + .input {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .input {
   display: block;
   width: 100%;
-  padding: 9px 11px;
-  border: 2px solid var(--edge);
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--ink);
+  padding: 11px 13px;
+  border: 0;
+  border-radius: 12px;
+  outline: 0;
+  background: var(--e6-well);
+  box-shadow:
+    inset 0 2px 4px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+    0 1px 0 var(--e6-lip);
+  color: var(--e6-ink);
   /* 16px keeps iPhone Safari from zooming in on focus. */
   font-size: 16px;
   line-height: 1.45;
   resize: vertical;
+  transition: box-shadow 150ms ease;
 }
 .input:focus-visible {
-  outline: 3px solid hsl(var(--neo-link));
-  outline-offset: 1px;
+  box-shadow:
+    inset 0 2px 4px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 70%, transparent),
+    0 1px 0 var(--e6-lip);
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 14px;
+  gap: 10px 12px;
+  margin-top: 18px;
 }
-/* Phones: the two buttons side by side, as the rest of the page's are. */
+.key {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+/* Phones: the two keys side by side, as the rest of the page's are. */
 @media (max-width: 640px) {
+  .form {
+    padding: 18px 16px 16px;
+  }
   .actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -111,22 +173,22 @@
     grid-column: 1 / -1;
   }
 }
-.actions button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
 .error {
   margin-top: 10px;
-  color: #b3263a;
+  color: var(--e6-danger);
 }
 .sent {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
 }
-/* The share row turns a disclosure's last icon over; this one stays put. */
-.button.button[aria-expanded="true"] > svg:last-child {
-  transform: none;
+.sent svg {
+  color: var(--e6-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .form {
+    animation: none;
+  }
 }

@@ -23,7 +23,6 @@ import { useAdminTools } from "~/features/admin/tools";
 import { modelLabel, modelLabels } from "~/features/explainer/model-label";
 import { ActivityMark } from "~/components/generation/activity-mark";
 import { useGenerationClock } from "~/components/generation/generation-status";
-import controls from "~/components/generation/workspace.module.css";
 import { ExplainerPlayer } from "./explainer-player";
 import { GenerationRows, ScriptPreview } from "./explainer-progress";
 import { ExplainerShare } from "./explainer-share";
@@ -136,10 +135,7 @@ function Elapsed({ startedAt }: { startedAt: number }) {
     startedAt,
   });
   return (
-    <span
-      className={controls.elapsed}
-      aria-label={`${seconds} seconds elapsed`}
-    >
+    <span className={styles.elapsed} aria-label={`${seconds} seconds elapsed`}>
       {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
     </span>
   );
@@ -383,11 +379,11 @@ export function ExplainerVideo({
 
   if (state.kind === "generating")
     return (
-      <div className={`${controls.feedback} ${styles.enter}`}>
-        <div className={controls.statusLine}>
+      <div className={`${styles.feedback} ${styles.enter}`}>
+        <div className={styles.statusLine}>
           <ActivityMark />
           <h2
-            className={`${controls.statusTitle} ${styles.shimmer}`}
+            className={`${styles.statusTitle} ${styles.shimmer}`}
             aria-live="polite"
             aria-atomic="true"
           >
@@ -395,7 +391,7 @@ export function ExplainerVideo({
           </h2>
           <Elapsed startedAt={state.startedAt} />
         </div>
-        <p className={controls.description}>
+        <p className={styles.description}>
           <MakingLine model={state.progress.model} repo={repo} />
         </p>
         <div className={styles.progressBody}>
@@ -409,14 +405,14 @@ export function ExplainerVideo({
 
   if (state.kind === "waiting")
     return (
-      <div className={`${controls.feedback} ${styles.enter}`}>
-        <div className={controls.statusLine}>
+      <div className={`${styles.feedback} ${styles.enter}`}>
+        <div className={styles.statusLine}>
           <ActivityMark />
-          <h2 className={`${controls.statusTitle} ${styles.shimmer}`}>
+          <h2 className={`${styles.statusTitle} ${styles.shimmer}`}>
             This video is being made right now
           </h2>
         </div>
-        <p className={controls.description}>
+        <p className={styles.description}>
           It will appear here as soon as it is ready, usually in a minute or
           two.
         </p>
@@ -425,17 +421,17 @@ export function ExplainerVideo({
 
   if (state.kind === "lookupError")
     return (
-      <div className={`${controls.feedback} ${styles.enter}`}>
-        <div className={controls.statusLine}>
+      <div className={`${styles.feedback} ${styles.enter}`}>
+        <div className={styles.statusLine}>
           <CircleAlert size={17} aria-hidden="true" />
           <div role="alert">
-            <h2 className={controls.statusTitle}>{state.message}</h2>
+            <h2 className={styles.statusTitle}>{state.message}</h2>
           </div>
         </div>
         <div className={styles.cta}>
           <button
             type="button"
-            className={`${controls.actionButton} ${controls.primary}`}
+            className={`e6-key ${styles.key}`}
             onClick={retryLookup}
           >
             <RotateCcw size={15} aria-hidden="true" />
@@ -449,8 +445,8 @@ export function ExplainerVideo({
   const paused = !failed && !state.canGenerate;
   const price = paused && state.kind === "empty" ? state.priceCents : null;
   return (
-    <div className={`${controls.feedback} ${styles.enter}`}>
-      <div className={controls.statusLine}>
+    <div className={`${styles.feedback} ${styles.enter}`}>
+      <div className={styles.statusLine}>
         {failed ? (
           <CircleAlert size={17} aria-hidden="true" />
         ) : (
@@ -459,16 +455,16 @@ export function ExplainerVideo({
         {failed ? (
           // The alert wraps the heading so it keeps its heading role.
           <div role="alert">
-            <h2 className={controls.statusTitle}>{state.message}</h2>
+            <h2 className={styles.statusTitle}>{state.message}</h2>
           </div>
         ) : (
-          <h2 className={controls.statusTitle}>
+          <h2 className={styles.statusTitle}>
             There&apos;s no video of {repo} yet
           </h2>
         )}
       </div>
       {!failed && (
-        <p className={controls.description}>
+        <p className={styles.description}>
           {paused
             ? price !== null
               ? `${PAYABLE[state.paused ?? "limit"]} You can still have this one made for ${formatPrice(price)}, and it will be free for everyone to watch.`
@@ -480,7 +476,7 @@ export function ExplainerVideo({
         {paused && price !== null && (
           <button
             type="button"
-            className={`${controls.actionButton} ${controls.primary}`}
+            className={`e6-key ${styles.key}`}
             onClick={() => buy(price)}
             disabled={checkout.opening}
           >
@@ -493,7 +489,7 @@ export function ExplainerVideo({
         {paused ? (
           <Link
             href="/videos"
-            className={`${controls.actionButton} ${price === null ? controls.primary : ""}`}
+            className={`${price === null ? "e6-key" : "e6-key-quiet"} ${styles.key}`}
           >
             {price === null && <Clapperboard size={15} aria-hidden="true" />}
             Watch the videos
@@ -502,7 +498,7 @@ export function ExplainerVideo({
           state.canGenerate && (
             <button
               type="button"
-              className={`${controls.actionButton} ${controls.primary}`}
+              className={`e6-key ${styles.key}`}
               onClick={generate}
             >
               <Clapperboard size={15} aria-hidden="true" />
@@ -513,7 +509,7 @@ export function ExplainerVideo({
         {failed && state.previous && (
           <button
             type="button"
-            className={controls.actionButton}
+            className={`e6-key-quiet ${styles.key}`}
             onClick={() => {
               clearVideoRun(username, repo);
               setState({ kind: "ready", video: state.previous! });
@@ -524,7 +520,7 @@ export function ExplainerVideo({
         )}
       </div>
       {checkout.error && (
-        <p role="alert" className={controls.description}>
+        <p role="alert" className={styles.description}>
           {checkout.error}
         </p>
       )}

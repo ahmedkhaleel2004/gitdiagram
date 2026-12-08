@@ -42,7 +42,13 @@ vi.mock("~/components/browse-diagram-preview", () => ({
   BrowseDiagramPreview: ({ repoLabel }: { repoLabel: string }) => (
     <div data-testid="mermaid-preview">{repoLabel}</div>
   ),
+  preloadCarvedPreview: () => {},
 }));
+
+/** A repository name as a listing shows it: owner and name on one line. */
+const repoName = (name: string) => (_: string, element: Element | null) =>
+  element?.hasAttribute("data-repo-name") === true &&
+  element.textContent === name;
 
 vi.mock("~/components/mermaid-diagram", () => ({
   default: () => null,
@@ -180,7 +186,9 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    expect(await screen.findByText("vercel/next.js")).toBeInTheDocument();
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
 
     vi.useFakeTimers();
     fireEvent.change(screen.getByRole("searchbox"), {
@@ -193,7 +201,7 @@ describe("BrowseCatalog", () => {
     await flushPromises();
 
     expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
-    expect(screen.getByText("acme/demo")).toBeInTheDocument();
+    expect(screen.getByText(repoName("acme/demo"))).toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
@@ -208,7 +216,7 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} initialResult={initialResult} />);
 
-    expect(screen.getByText("vercel/next.js")).toBeInTheDocument();
+    expect(screen.getByText(repoName("vercel/next.js"))).toBeInTheDocument();
     await flushPromises();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -239,7 +247,7 @@ describe("BrowseCatalog", () => {
     await flushPromises();
 
     expect(fetchSpy).toHaveBeenCalledOnce();
-    expect(screen.getByText("acme/demo")).toBeInTheDocument();
+    expect(screen.getByText(repoName("acme/demo"))).toBeInTheDocument();
   });
 
   it("shows the updating indicator only after search results stay pending for five seconds", async () => {
@@ -257,7 +265,9 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    expect(await screen.findByText("vercel/next.js")).toBeInTheDocument();
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
 
     vi.useFakeTimers();
     fireEvent.change(screen.getByRole("searchbox"), {
@@ -284,7 +294,7 @@ describe("BrowseCatalog", () => {
     );
     await flushPromises();
 
-    expect(screen.getByText("vercel/slow-repo")).toBeInTheDocument();
+    expect(screen.getByText(repoName("vercel/slow-repo"))).toBeInTheDocument();
     expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
   });
 
@@ -313,7 +323,9 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    expect(await screen.findByText("vercel/next.js")).toBeInTheDocument();
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Apply" }),
     ).not.toBeInTheDocument();
@@ -325,7 +337,7 @@ describe("BrowseCatalog", () => {
       target: { value: "acme" },
     });
 
-    const acmeRow = await screen.findByText("acme/demo");
+    const acmeRow = await screen.findByText(repoName("acme/demo"));
 
     expect(acmeRow.closest("tr")).not.toBeNull();
     expect(
@@ -334,7 +346,9 @@ describe("BrowseCatalog", () => {
       }),
     ).toHaveAttribute("href", "/acme/demo");
     await waitFor(() => {
-      expect(screen.queryByText("vercel/next.js")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(repoName("vercel/next.js")),
+      ).not.toBeInTheDocument();
     });
     expect(window.location.search).toBe("?q=acme");
   });
@@ -375,7 +389,7 @@ describe("BrowseCatalog", () => {
     expect(window.location.search).toBe(
       "?q=vercel&sort=stars_desc&minStars=100",
     );
-    const firstRow = screen.getByText("vercel/repo-1").closest("tr");
+    const firstRow = screen.getByText(repoName("vercel/repo-1")).closest("tr");
 
     expect(firstRow).not.toBeNull();
     expect(
@@ -458,7 +472,9 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    const repoCell = (await screen.findByText("vercel/next.js")).closest("td");
+    const repoCell = (
+      await screen.findByText(repoName("vercel/next.js"))
+    ).closest("td");
 
     expect(repoCell).not.toBeNull();
     vi.useFakeTimers();
@@ -504,7 +520,9 @@ describe("BrowseCatalog", () => {
       />,
     );
 
-    const repoCell = (await screen.findByText("vercel/next.js")).closest("td");
+    const repoCell = (
+      await screen.findByText(repoName("vercel/next.js"))
+    ).closest("td");
 
     expect(repoCell).not.toBeNull();
     vi.useFakeTimers();
@@ -523,7 +541,9 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    const repoRow = (await screen.findByText("vercel/next.js")).closest("tr");
+    const repoRow = (
+      await screen.findByText(repoName("vercel/next.js"))
+    ).closest("tr");
 
     expect(
       screen.queryByRole("link", { name: "vercel/next.js" }),

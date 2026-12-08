@@ -10,35 +10,50 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: "Reels Mono";
-  src: url("/video-engine/assets/fonts/GeistMono-Variable.woff2?v=20")
-    format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-
 .shell {
-  --ink: #17111f;
-  --ink-2: #4e4463;
+  --ink: #16101e;
+  --ink-2: #463d53;
   --paper: #f2e8ff;
-  --card: #fdfaff;
-  --purple: #bd85fb;
-  --purple-deep: #7a2be0;
+  --purple-deep: #7e22ce;
   position: fixed;
   inset: 0;
   z-index: 60;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #120d1a;
+  background-color: var(--e6-table);
+  background-image: var(--e6-grain);
   color: var(--ink);
   /* Swipes only: no pinch or double-tap zoom. Zooming multiplies the
      stage's graphics memory, which is what crashed iPhones before. */
   touch-action: pan-y;
 }
 
+/* The column sits on the film's light paper whatever the theme, so its
+   keys keep E6's light values. */
 .column {
+  --e6-tile-top: #fdfbff;
+  --e6-tile-bot: #f3edfb;
+  --e6-ink: #16101e;
+  --e6-ink-2: #463d53;
+  --e6-muted: #7b6f8a;
+  --e6-edge: rgba(58, 26, 100, 0.14);
+  --e6-shade: 52, 22, 94;
+  --e6-shade-a: 1;
+  --e6-lip: rgba(255, 255, 255, 0.95);
+  --e6-lip-soft: rgba(255, 255, 255, 0.6);
+  --e6-key-rim: rgba(91, 33, 182, 0.42);
+  --e6-key-side: #a670ec;
+  --e6-key-shade: 70, 22, 140;
+  --e6-inlay: #9333ea;
+  --e6-well: #e8dcf8;
+  --e6-faint: #a597b6;
+  --e6-accent: #7e22ce;
+  --e6-danger: #b4232f;
+  --e6-key: #c084fc;
+  --e6-key-top: #d6b0fe;
+  --e6-key-ink: #12081d;
+  color-scheme: light;
   position: relative;
   width: 100%;
   height: 100%;
@@ -46,13 +61,19 @@
   background: var(--paper);
 }
 
+/* Wider screens: a phone-shaped screen set into a lit slab. */
 @media (min-width: 640px) {
   .column {
-    width: min(100vw, calc((100dvh - 32px) * 9 / 16));
-    height: calc(100dvh - 32px);
-    border: 3px solid var(--ink);
-    border-radius: 20px;
-    box-shadow: 8px 8px 0 #7a2be0;
+    width: min(100vw, calc((100dvh - 48px) * 9 / 16));
+    height: calc(100dvh - 48px);
+    border-radius: 28px;
+    box-shadow:
+      0 0 0 1px rgba(52, 22, 94, 0.22),
+      0 0 0 9px var(--e6-slab),
+      0 0 0 10px var(--e6-edge),
+      0 6px 0 10px var(--e6-slab-side),
+      0 6px 0 11px var(--e6-edge),
+      0 30px 60px -12px rgba(var(--e6-shade), calc(0.35 * var(--e6-shade-a)));
   }
 }
 
@@ -136,36 +157,48 @@
   -webkit-tap-highlight-color: transparent;
 }
 .tap:focus-visible {
-  outline: 3px solid var(--purple-deep);
-  outline-offset: -3px;
+  outline: 2px solid #9333ea;
+  outline-offset: -4px;
 }
 
+/* The play key: round, purple, raised off the film. */
 .pausedIcon,
 .startPlay {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 3px solid var(--ink);
   border-radius: 50%;
-  background: var(--purple);
-  color: var(--ink);
-  box-shadow: 4px 4px 0 var(--ink);
+  color: #12081d;
+  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -2px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 1px rgba(91, 33, 182, 0.42),
+    0 4px 0 0 #a670ec,
+    0 4px 0 1px rgba(91, 33, 182, 0.42),
+    0 6px 3px rgba(52, 22, 94, 0.16),
+    0 16px 26px -8px rgba(70, 22, 140, 0.5);
 }
 .pausedIcon {
   width: 72px;
   height: 72px;
   padding-left: 5px;
-  animation: pop 0.18s ease-out;
+  animation: pop 0.18s var(--ease-out);
 }
 
 .unavailable {
   max-width: 260px;
-  padding: 10px 16px;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
-  background: var(--card);
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fdfbff, #f3edfb);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(58, 26, 100, 0.14),
+    0 2.5px 0 0 #dcd3e8,
+    0 2.5px 0 1px rgba(58, 26, 100, 0.14),
+    0 12px 20px -8px rgba(52, 22, 94, 0.2);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 550;
   text-align: center;
 }
 
@@ -191,39 +224,35 @@
   height: 44px;
   border-radius: 999px;
   color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.back:focus-visible {
+  outline: 2px solid #9333ea;
+  outline-offset: -2px;
 }
 
 .wordmark {
   flex: 1;
-  font:
-    italic 400 32px/1 "Reels Serif",
-    Georgia,
-    serif;
-  letter-spacing: -0.01em;
+  font-family: var(--e6-font);
+  font-size: 24px;
+  font-weight: 640;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-variation-settings: "wdth" 108;
   color: var(--ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .iconButton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 44px;
   height: 44px;
-  border: 2px solid var(--ink);
+  padding: 0;
   border-radius: 999px;
-  background: var(--card);
-  color: var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.iconButton:active {
-  transform: translate(1px, 1px);
-  box-shadow: 1px 1px 0 var(--ink);
-}
-.iconButton:disabled {
-  opacity: 0.35;
-  cursor: default;
+.iconButton svg {
+  width: 20px;
+  height: 20px;
 }
 
 .info {
@@ -247,20 +276,29 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border: 2px solid var(--ink);
   border-radius: 50%;
-  background: var(--purple);
-  font-size: 14px;
-  font-weight: 800;
+  color: #12081d;
+  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px rgba(91, 33, 182, 0.42),
+    0 1.5px 0 0 #a670ec,
+    0 1.5px 0 1px rgba(91, 33, 182, 0.42);
+  font-family: var(--e6-mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 .repoName {
   overflow: hidden;
-  font:
-    700 15px/1.2 "Reels Mono",
-    ui-monospace,
-    monospace;
+  font-family: var(--e6-mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 .title {
@@ -269,10 +307,12 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 15.5px;
+  font-weight: 620;
   line-height: 1.3;
+  letter-spacing: -0.01em;
   color: var(--ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 .meta {
@@ -287,10 +327,9 @@
 }
 .metaLink {
   position: relative;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--purple-deep);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  border-bottom: 1px solid currentColor;
 }
 /* A comfortable tap target for a small link. */
 .metaLink::after {
@@ -322,29 +361,59 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+/* Rail buttons: round quiet keys. */
 .railIcon {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 46px;
   height: 46px;
-  border: 2px solid var(--ink);
   border-radius: 50%;
-  background: var(--card);
-  box-shadow: 2px 2px 0 var(--ink);
-  transition: transform 0.12s ease;
+  color: var(--ink);
+  background: linear-gradient(180deg, #fdfbff, #f3edfb);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(58, 26, 100, 0.14),
+    0 2px 0 0 #dcd3e8,
+    0 2px 0 1px rgba(58, 26, 100, 0.14),
+    0 3px 2px rgba(52, 22, 94, 0.12),
+    0 8px 12px -4px rgba(52, 22, 94, 0.2);
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
 }
 /* Feedback stands out from the other buttons. */
 .feedbackIcon {
-  background: #fbcfe8;
+  background: linear-gradient(180deg, #fde4f2, #fbcfe8 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 0 0 1px rgba(157, 23, 77, 0.3),
+    0 2px 0 0 #e9a6c9,
+    0 2px 0 1px rgba(157, 23, 77, 0.3),
+    0 8px 12px -4px rgba(157, 23, 77, 0.25);
 }
 .railItem:active .railIcon {
-  transform: scale(0.92);
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px rgba(58, 26, 100, 0.14),
+    0 0.5px 0 0 #dcd3e8,
+    0 0.5px 0 1px rgba(58, 26, 100, 0.14);
+}
+.railItem:focus-visible {
+  outline: none;
+}
+.railItem:focus-visible .railIcon {
+  outline: 2px solid #9333ea;
+  outline-offset: 3px;
 }
 .railLabel {
-  font-size: 12px;
-  font-weight: 700;
+  font-family: var(--e6-mono);
+  font-size: 10.5px;
+  font-weight: 500;
   line-height: 1;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .progressTrack {
@@ -352,11 +421,12 @@
   inset: auto 0 0;
   z-index: 2;
   height: 3px;
-  background: rgba(23, 17, 31, 0.1);
+  background: rgba(52, 22, 94, 0.1);
 }
 .progress {
   height: 100%;
-  background: var(--purple-deep);
+  background: linear-gradient(90deg, #c084fc, #9333ea);
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.6);
   transform: scaleX(0);
   transform-origin: left center;
 }
@@ -370,26 +440,42 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 22px;
   border: 0;
-  background: rgba(242, 232, 255, 0.45);
+  background: rgba(242, 232, 255, 0.5);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+.start:focus-visible {
+  outline: 2px solid #9333ea;
+  outline-offset: -4px;
 }
 .startPlay {
   width: 96px;
   height: 96px;
   padding-left: 6px;
-  box-shadow: 6px 6px 0 var(--ink);
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+.start:active .startPlay {
+  transform: translateY(3px);
 }
 .startLabel {
-  padding: 10px 18px;
-  border: 2px solid var(--ink);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
   border-radius: 999px;
-  background: var(--card);
-  box-shadow: 3px 3px 0 var(--ink);
-  font-size: 16px;
-  font-weight: 700;
+  background: linear-gradient(180deg, #fdfbff, #f3edfb);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(58, 26, 100, 0.14),
+    0 2px 0 0 #dcd3e8,
+    0 2px 0 1px rgba(58, 26, 100, 0.14),
+    0 8px 14px -5px rgba(52, 22, 94, 0.22);
+  font-size: 15px;
+  font-weight: 600;
   color: var(--ink);
 }
 
@@ -405,7 +491,7 @@
 }
 .empty a {
   color: var(--purple-deep);
-  text-decoration: underline;
+  border-bottom: 1px solid currentColor;
 }
 
 .nav {
@@ -415,7 +501,7 @@
   .nav {
     position: absolute;
     top: 50%;
-    right: 28px;
+    right: 32px;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -451,7 +537,7 @@
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(18, 13, 26, 0.45);
+  background: rgba(22, 16, 30, 0.4);
   cursor: default;
 }
 .feedbackPanel {

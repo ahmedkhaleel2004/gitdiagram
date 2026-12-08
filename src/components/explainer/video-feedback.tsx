@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Check, Send } from "lucide-react";
 import { sendFeedback } from "~/features/explainer/feedback";
-import controls from "~/components/generation/workspace.module.css";
 import styles from "./video-feedback.module.css";
 
 /**
@@ -67,7 +66,7 @@ export function VideoFeedbackForm({
         <div className={styles.actions}>
           <button
             type="button"
-            className={controls.actionButton}
+            className={`e6-key-quiet ${styles.key}`}
             onClick={onClose}
           >
             Close
@@ -116,7 +115,7 @@ export function VideoFeedbackForm({
       <div className={styles.actions}>
         <button
           type="submit"
-          className={`${controls.actionButton} ${controls.primary}`}
+          className={`e6-key ${styles.key}`}
           disabled={sending || !message.trim()}
         >
           <Send size={15} aria-hidden="true" />
@@ -124,7 +123,7 @@ export function VideoFeedbackForm({
         </button>
         <button
           type="button"
-          className={controls.actionButton}
+          className={`e6-key-quiet ${styles.key}`}
           onClick={onClose}
         >
           Cancel

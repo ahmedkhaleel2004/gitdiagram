@@ -112,7 +112,7 @@ describe("VideoCatalog", () => {
       "/vercel/swr/video",
       "/vercel/next.js/video",
     ]);
-    expect(screen.getByText(/of 3 videos/)).toBeTruthy();
+    expect(document.body.textContent).toMatch(/1–3 of 3 videos/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
