@@ -18,6 +18,7 @@ export function useStarReminder() {
           },
           duration: 5000,
           dismissible: true,
+          closeButton: true,
         });
 
         localStorage.setItem("hasShownStarReminder", "true");

@@ -45,12 +45,6 @@ function StarCount({ starCount }: HeaderClientProps) {
   );
 }
 
-function MenuStarCount({ starCount }: HeaderClientProps) {
-  const count = use(starCount);
-  if (count === null) return null;
-  return <span className={styles.menuMeta}>★ {formatStarCount(count)}</span>;
-}
-
 export function HeaderClient({ starCount }: HeaderClientProps) {
   const pathname = usePathname();
   const [isPrivateReposDialogOpen, setIsPrivateReposDialogOpen] =
@@ -65,6 +59,20 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // What opened a dialog gets focus back when it closes (a menu item is
+  // gone by then, so it hands that to ☰).
+  const openerRef = useRef<HTMLElement | null>(null);
+  const openFrom = (opener: HTMLElement | null, open: () => void) => {
+    openerRef.current = opener;
+    opener?.focus({ preventScroll: true });
+    open();
+  };
+  const returnFocus = () => {
+    const opener = openerRef.current;
+    openerRef.current = null;
+    // After Radix has put focus back where it found it.
+    window.setTimeout(() => opener?.focus({ preventScroll: true }), 0);
+  };
 
   // Escape closes the menu and hands focus back to ☰; opening it moves focus
   // to its first item.
@@ -81,7 +89,12 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
   }, [isMenuOpen]);
 
   const closeMenu = () => setIsMenuOpen(false);
-  const isCurrent = (href: string) => pathname === href;
+  // The section a page belongs to: /videos/... is Videos, /reels too on
+  // wide screens (they have no link of their own there).
+  const isCurrent = (href: string, also: string[] = []) =>
+    [href, ...also].some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
 
   return (
     <header className={styles.nav}>
@@ -101,7 +114,7 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
         {VIDEOS_ENABLED && (
           <Link
             href="/videos"
-            aria-current={isCurrent("/videos") ? "page" : undefined}
+            aria-current={isCurrent("/videos", ["/reels"]) ? "page" : undefined}
           >
             Videos
             {/* While explainer videos are new, their page carries a badge. */}
@@ -112,7 +125,11 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
           type="button"
           onFocus={() => void loadPrivateReposDialog()}
           onPointerEnter={() => void loadPrivateReposDialog()}
-          onClick={() => setIsPrivateReposDialogOpen(true)}
+          onClick={(event) =>
+            openFrom(event.currentTarget, () =>
+              setIsPrivateReposDialogOpen(true),
+            )
+          }
         >
           Private repos
         </button>
@@ -120,7 +137,9 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
           type="button"
           onFocus={() => void loadApiKeyDialog()}
           onPointerEnter={() => void loadApiKeyDialog()}
-          onClick={() => setIsApiKeyDialogOpen(true)}
+          onClick={(event) =>
+            openFrom(event.currentTarget, () => setIsApiKeyDialogOpen(true))
+          }
         >
           API key
         </button>
@@ -181,6 +200,17 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
           id="mobile-site-menu"
           inert={!isMenuOpen}
           className={cn("mobile-menu-panel", styles.menuPanel)}
+          // Focus that leaves the menu (Tab past its end, or anywhere else)
+          // closes it; ☰ itself is part of it.
+          onBlur={(event) => {
+            const next = event.relatedTarget as Node | null;
+            if (
+              next &&
+              !menuRef.current?.contains(next) &&
+              next !== menuButtonRef.current
+            )
+              closeMenu();
+          }}
         >
           <nav className={styles.menuList} aria-label="Menu">
             <Link
@@ -201,12 +231,24 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
                 <NewBadge />
               </Link>
             )}
+            {VIDEOS_ENABLED && (
+              <Link
+                href="/reels"
+                prefetch={false}
+                onClick={closeMenu}
+                aria-current={isCurrent("/reels") ? "page" : undefined}
+              >
+                Reels
+              </Link>
+            )}
             <button
               type="button"
               onFocus={() => void loadPrivateReposDialog()}
               onPointerEnter={() => void loadPrivateReposDialog()}
               onClick={() => {
-                setIsPrivateReposDialogOpen(true);
+                openFrom(menuButtonRef.current, () =>
+                  setIsPrivateReposDialogOpen(true),
+                );
                 closeMenu();
               }}
             >
@@ -217,22 +259,34 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
               onFocus={() => void loadApiKeyDialog()}
               onPointerEnter={() => void loadApiKeyDialog()}
               onClick={() => {
-                setIsApiKeyDialogOpen(true);
+                openFrom(menuButtonRef.current, () =>
+                  setIsApiKeyDialogOpen(true),
+                );
                 closeMenu();
               }}
             >
               API key
             </button>
-            <ThemeToggle variant="row" />
-            <a href={GITHUB_REPO_URL} onClick={closeMenu}>
-              <span className={styles.menuGithub}>
-                <GitHubIcon aria-hidden="true" />
-                GitHub
-              </span>
-              <Suspense fallback={null}>
-                <MenuStarCount starCount={starCount} />
-              </Suspense>
-            </a>
+            {/* The header's rocker hides on the smallest phones; there it
+                lives here instead, so it shows once either way. */}
+            <ThemeToggle variant="row" className={styles.menuTheme} />
+          </nav>
+          <nav className={styles.menuQuiet} aria-label="About GitDiagram">
+            {[
+              ["/about", "About"],
+              ["/support", "Support"],
+              ["/privacy", "Privacy"],
+            ].map(([href, label]) => (
+              <Link
+                key={href}
+                href={href!}
+                prefetch={false}
+                onClick={closeMenu}
+                aria-current={isCurrent(href!) ? "page" : undefined}
+              >
+                {label}
+              </Link>
+            ))}
           </nav>
         </div>
       </div>
@@ -250,11 +304,18 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
           onClose={() => {
             setIsPrivateReposDialogOpen(false);
             dismissConnectResult();
+            returnFocus();
           }}
         />
       ) : null}
       {isApiKeyDialogOpen ? (
-        <ApiKeyDialog isOpen onClose={() => setIsApiKeyDialogOpen(false)} />
+        <ApiKeyDialog
+          isOpen
+          onClose={() => {
+            setIsApiKeyDialogOpen(false);
+            returnFocus();
+          }}
+        />
       ) : null}
     </header>
   );

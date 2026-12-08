@@ -4,6 +4,14 @@ import { BrandMark } from "~/components/e6/brand-mark";
 
 import styles from "./footer.module.css";
 
+const LINKS = [
+  ["/about", "About"],
+  ["/support", "Support"],
+  ["/privacy", "Privacy"],
+  ["/terms", "Terms"],
+  ["/advertise", "Advertise"],
+] as const;
+
 export function Footer() {
   return (
     <footer className={styles.footer}>
@@ -19,9 +27,13 @@ export function Footer() {
           Ahmed Khaleel
         </Link>
       </span>
-      <Link href="/advertise" className="e6-link">
-        Advertise
-      </Link>
+      <nav className={styles.links} aria-label="Footer">
+        {LINKS.map(([href, label]) => (
+          <Link key={href} href={href} prefetch={false}>
+            {label}
+          </Link>
+        ))}
+      </nav>
     </footer>
   );
 }

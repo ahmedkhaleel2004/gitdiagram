@@ -6,13 +6,13 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(30, 12, 56, 0.34);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  background: rgba(30, 12, 56, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 :global(.dark) .overlay {
-  background: rgba(4, 2, 8, 0.62);
+  background: rgba(4, 2, 8, 0.74);
 }
 
 .overlay[data-state="open"] {
@@ -41,7 +41,9 @@
   font-family: var(--e6-font);
   outline: none;
   translate: -50% -50%;
-  background:
+  /* Opaque: the colour underneath is solid, the light and grain sit on it. */
+  background-color: var(--e6-slab);
+  background-image:
     radial-gradient(520px 320px at 30% 0%, var(--e6-slab-hi), transparent 70%),
     var(--e6-grain), linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
   box-shadow:
@@ -66,20 +68,45 @@
   display: none;
 }
 
+/* A small flat ✕: it closes, it doesn't compete with the keys. */
 .close {
   position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 36px;
-  height: 36px;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border-radius: 11px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
   color: var(--e6-muted);
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
 }
 
 .close svg {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 1px;
+}
+
+.close:active {
+  background: var(--e6-well);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    color: var(--e6-ink);
+    background: var(--e6-well);
+  }
 }
 
 .header {
@@ -113,7 +140,7 @@
     left: 0;
     width: 100%;
     max-width: none;
-    max-height: calc(100dvh - 24px);
+    max-height: 85dvh;
     padding: 30px 20px calc(22px + env(safe-area-inset-bottom));
     border-radius: 28px 28px 0 0;
     translate: none;
@@ -147,12 +174,18 @@
       0 1px 0 var(--e6-lip);
   }
 
+  /* Flat, but a finger-sized target. */
   .close {
     top: 14px;
-    right: 14px;
+    right: 12px;
     width: 44px;
     height: 44px;
-    border-radius: 13px;
+    border-radius: 12px;
+  }
+
+  .close svg {
+    width: 18px;
+    height: 18px;
   }
 
   .title {

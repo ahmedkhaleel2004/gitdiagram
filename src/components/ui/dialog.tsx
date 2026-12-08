@@ -37,7 +37,7 @@ const DialogContent = React.forwardRef<
     >
       <span className={styles.grip} aria-hidden="true" />
       {children}
-      <DialogPrimitive.Close className={cn("e6-key-quiet", styles.close)}>
+      <DialogPrimitive.Close className={styles.close}>
         <X aria-hidden="true" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>

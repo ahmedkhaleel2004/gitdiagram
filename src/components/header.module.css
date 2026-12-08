@@ -31,6 +31,7 @@
 
 .links a,
 .links button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -43,8 +44,21 @@
   transition: color 150ms ease;
 }
 
+/* The section you're in: full ink and a short lit inlay under its name. */
 .links [aria-current="page"] {
   color: var(--e6-ink);
+}
+
+.links [aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -9px;
+  width: 16px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--e6-led-on);
+  box-shadow: 0 0 8px 0 color-mix(in srgb, var(--e6-led-on) 55%, transparent);
 }
 
 .links a:focus-visible,
@@ -198,22 +212,53 @@
   color: var(--e6-accent);
 }
 
-.menuGithub {
+/* About, Support, Privacy: quieter, under a hairline. */
+.menuQuiet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 8px 4px 2px;
+  border-top: 1px solid rgba(var(--e6-shade), 0.09);
+}
+
+:global(.dark) .menuQuiet {
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+
+.menuQuiet a {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.menuGithub svg {
-  width: 17px;
-  height: 17px;
-}
-
-.menuMeta {
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  font-weight: 400;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--e6-muted);
+}
+
+.menuQuiet a:active {
+  background: var(--e6-well);
+}
+
+.menuQuiet a:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
+
+.menuQuiet [aria-current="page"] {
+  color: var(--e6-accent);
+}
+
+/* The header shows the rocker on all but the smallest phones. */
+.menuTheme {
+  display: none !important;
+}
+
+@media (max-width: 359px) {
+  .menuTheme {
+    display: flex !important;
+  }
 }
 
 @media (max-width: 760px) {

@@ -504,9 +504,31 @@
       0 3px 6px rgba(var(--e6-shade), 0.14);
     transition: transform 260ms var(--ease-out);
   }
-  /* Follows the theme class, which is set before first paint. */
+  /* Follows the theme class, which is set before first paint. On: the
+     track lights purple, the knob is a pale lavender cap over the moon's
+     side, and the moon itself glows. */
+  .e6-switch svg {
+    transition: color 200ms ease;
+  }
+  .dark .e6-switch {
+    background: color-mix(in srgb, var(--e6-key-side) 55%, var(--e6-well));
+    box-shadow:
+      inset 0 1.5px 3px rgba(0, 0, 0, 0.55),
+      inset 0 0 0 1px rgba(192, 132, 252, 0.28),
+      0 0 14px -4px rgba(192, 132, 252, 0.45),
+      0 1px 0 var(--e6-lip);
+  }
+  .dark .e6-switch .e6-switch-sun {
+    color: rgba(241, 236, 248, 0.55);
+  }
   .dark .e6-switch-knob {
     transform: translateX(28px);
+    background: linear-gradient(180deg, #f3e9fe, #d6b0fe);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 0 0 1px rgba(40, 8, 84, 0.6),
+      0 1px 2px rgba(0, 0, 0, 0.5),
+      0 3px 6px rgba(0, 0, 0, 0.35);
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -868,7 +890,7 @@
 
 .e6-toast-key,
 .star-reminder-toast [data-button],
-.star-reminder-toast button {
+.star-reminder-toast button:not([data-close-button]) {
   border: 0 !important;
   border-radius: 10px !important;
   cursor: pointer !important;
@@ -884,6 +906,41 @@
     0 0 0 1px var(--e6-key-rim),
     0 2px 0 0 var(--e6-key-side),
     0 2px 0 1px var(--e6-key-rim) !important;
+}
+
+/* A toast's ✕: small and flat, after its key. */
+.e6-toast-close {
+  position: static !important;
+  order: 3;
+  flex-shrink: 0;
+  width: 32px !important;
+  height: 32px !important;
+  margin: 0 -4px 0 -6px;
+  border: 0 !important;
+  border-radius: 9px !important;
+  color: var(--e6-muted) !important;
+  background: none !important;
+  transform: none !important;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease !important;
+}
+
+.e6-toast-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.e6-toast-close:hover,
+.e6-toast-close:active {
+  color: var(--e6-ink) !important;
+  background: var(--e6-well) !important;
+}
+
+.e6-toast-close:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 1px;
+  box-shadow: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

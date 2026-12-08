@@ -207,6 +207,9 @@ export function CredentialDialog({
                 </a>
                 <CopySetupPrompt prompt={setup.aiPrompt} />
               </div>
+              <p className={`${styles.note} ${styles.helper}`}>
+                Paste it into any AI chat for step-by-step help.
+              </p>
             </div>
             <div className={styles.step}>
               <label htmlFor={inputId} className={styles.stepHead}>
