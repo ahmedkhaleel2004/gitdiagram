@@ -4,7 +4,10 @@
 
 .overlay {
   position: fixed;
-  inset: 0;
+  /* Past every edge, so the scrim also runs under the status bar, the
+     browser's toolbars and the landscape notch instead of stopping short of
+     them in a light band. */
+  inset: -160px -100px;
   z-index: 50;
   background: rgba(30, 12, 56, 0.44);
   backdrop-filter: blur(4px);
@@ -28,14 +31,12 @@
   top: 50%;
   left: 50%;
   z-index: 50;
-  display: grid;
-  gap: 20px;
+  display: flex;
+  flex-direction: column;
   width: calc(100% - 32px);
   max-width: 460px;
   max-height: calc(100dvh - 48px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 28px 28px 26px;
+  overflow: hidden;
   border-radius: 26px;
   color: var(--e6-ink);
   font-family: var(--e6-font);
@@ -63,9 +64,37 @@
   animation: content-out 150ms var(--ease-out) both;
 }
 
+/* What scrolls: everything but the grip and the ✕, which stay put on the
+   slab's top edge however far down you are. */
+.body {
+  display: grid;
+  gap: 20px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 28px 26px;
+  /* A field scrolled into view clears whatever is pinned at the foot. */
+  scroll-padding-bottom: var(--dialog-foot, 0px);
+  /* Lines scrolled up thin out at the top edge instead of being cut. */
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 22px);
+  mask-image: linear-gradient(180deg, transparent, #000 22px);
+}
+
 /* The grip on top of the phone sheet; only drawn there. */
 .grip {
   display: none;
+}
+
+/* A zero-height mark on the layout viewport's bottom edge: what the
+   keyboard covers is measured against it. */
+.probe {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* A small flat ✕: it closes, it doesn't compete with the keys. */
@@ -136,18 +165,25 @@
 @media (max-width: 640px) {
   .content {
     top: auto;
-    bottom: 0;
+    /* Stands on the keyboard when one is up (see useVisibleViewport). */
+    bottom: var(--sheet-lift, 0px);
     left: 0;
     width: 100%;
     max-width: none;
-    max-height: 85dvh;
-    padding: 30px 20px calc(22px + env(safe-area-inset-bottom));
+    max-height: min(85dvh, calc(var(--sheet-room, 100dvh) - 12px));
     border-radius: 28px 28px 0 0;
     translate: none;
     box-shadow:
       inset 0 1px 0 var(--e6-lip),
       0 0 0 1px var(--e6-edge),
+      /* The sheet's own colour carries on under the browser's toolbar and
+         behind the keyboard, like a native sheet, instead of a seam. */
+        0 160px 0 0 var(--e6-slab-lo),
       0 -18px 50px -16px rgba(var(--e6-shade), calc(0.36 * var(--e6-shade-a)));
+  }
+
+  .body {
+    padding: 30px 20px calc(22px + env(safe-area-inset-bottom));
   }
 
   .content[data-state="open"] {
@@ -159,7 +195,23 @@
     animation: sheet-out 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
   }
 
+  /* The grip: a full-width strip along the top edge to drag down by, with
+     a small bar drawn in its middle. The ✕ sits above it at the right. */
   .grip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    display: block;
+    height: 28px;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .gripBar {
     position: absolute;
     top: 9px;
     left: 50%;
@@ -174,13 +226,25 @@
       0 1px 0 var(--e6-lip);
   }
 
-  /* Flat, but a finger-sized target. */
+  /* Flat, but a finger-sized target. It stays put while the sheet
+     scrolls; once it has, the ✕ carries a little of the slab behind it so
+     lines passing under it blur instead of crossing it. */
   .close {
+    z-index: 2;
     top: 14px;
     right: 12px;
     width: 44px;
     height: 44px;
     border-radius: 12px;
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .content[data-scrolled] .close {
+    background: color-mix(in srgb, var(--e6-slab-lo) 88%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
   }
 
   .close svg {

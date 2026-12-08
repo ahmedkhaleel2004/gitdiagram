@@ -135,7 +135,9 @@
 
 .menuOverlay {
   position: absolute;
-  inset: 0;
+  /* Past every edge: the scrim runs under the status bar, the browser's
+     toolbars and the landscape notch too. */
+  inset: -160px -100px;
   border: 0;
   background: rgba(var(--e6-shade), 0.16);
 }

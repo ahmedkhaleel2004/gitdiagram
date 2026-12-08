@@ -68,6 +68,7 @@ export function SponsorPlacementPreview({
       <Dialog.Portal>
         <Dialog.Overlay
           className={styles.overlay}
+          data-e6-scrim="lightbox"
           data-instant={instant || undefined}
         />
         <Dialog.Content

@@ -18,32 +18,304 @@ const DialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
+    // Lets the page behind the browser's own bars take the scrim's tint
+    // (globals.css) while a dialog is open.
+    data-e6-scrim="dialog"
     className={cn(styles.overlay, className)}
     {...props}
   />
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+// A flick faster than this (px per ms) closes the sheet however short it was.
+const FLICK_VELOCITY = 0.4;
+const DRAWER_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+
+/** Sets an inline style, or clears it with an empty value. */
+function setStyle(element: HTMLElement | null, name: string, value: string) {
+  if (!element) return;
+  if (value) element.style.setProperty(name, value);
+  else element.style.removeProperty(name);
+}
+
+function isTextEntry(element: Element | null) {
+  if (!element) return false;
+  if (element instanceof HTMLTextAreaElement) return true;
+  if ((element as HTMLElement).isContentEditable) return true;
+  if (!(element instanceof HTMLInputElement)) return false;
+  return ![
+    "button",
+    "checkbox",
+    "color",
+    "file",
+    "hidden",
+    "image",
+    "radio",
+    "range",
+    "reset",
+    "submit",
+  ].includes(element.type);
+}
+
+/**
+ * On a phone the sheet stands on whatever the keyboard leaves visible: it
+ * sits on the keyboard's top edge and is never taller than the visible
+ * area, so its title and ✕ stay on screen. The numbers go to CSS variables
+ * the phone layout reads; wider layouts ignore them.
+ */
+function useVisibleViewport(
+  content: React.RefObject<HTMLElement | null>,
+  probe: React.RefObject<HTMLElement | null>,
+) {
+  React.useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    let frame = 0;
+    let lastLift = 0;
+    const measure = () => {
+      frame = 0;
+      const element = content.current;
+      const bottomEdge = probe.current;
+      if (!element || !bottomEdge) return;
+      // Pinch-zoomed: leave the sheet where the page puts it.
+      if (Math.abs(viewport.scale - 1) > 0.01) {
+        element.style.removeProperty("--sheet-lift");
+        element.style.removeProperty("--sheet-room");
+        return;
+      }
+      // The layout viewport's bottom edge against the visible area's.
+      const layoutBottom = bottomEdge.getBoundingClientRect().top;
+      const visibleBottom = viewport.offsetTop + viewport.height;
+      const lift = Math.max(0, Math.round(layoutBottom - visibleBottom));
+      element.style.setProperty("--sheet-lift", `${lift}px`);
+      element.style.setProperty(
+        "--sheet-room",
+        `${Math.round(viewport.height)}px`,
+      );
+      // The keyboard just came up and the sheet got shorter: keep the field
+      // being typed into in view inside it.
+      const active = document.activeElement;
+      if (lift > lastLift && isTextEntry(active) && element.contains(active)) {
+        window.requestAnimationFrame(() =>
+          active?.scrollIntoView({ block: "nearest" }),
+        );
+      }
+      lastLift = lift;
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure);
+    };
+    measure();
+    viewport.addEventListener("resize", schedule);
+    viewport.addEventListener("scroll", schedule);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", schedule);
+      viewport.removeEventListener("scroll", schedule);
+    };
+  }, [content, probe]);
+}
+
+/**
+ * Drag the phone sheet down by its grip to close it: it follows the finger,
+ * resists being pulled up, and closes past a third of its height or on a
+ * quick flick; otherwise it settles back.
+ */
+function useSheetDrag(
+  content: React.RefObject<HTMLElement | null>,
+  overlay: React.RefObject<HTMLElement | null>,
+  close: () => void,
+) {
+  const drag = React.useRef<{
+    pointerId: number;
+    startY: number;
+    startTime: number;
+    offset: number;
+    height: number;
+  } | null>(null);
+
+  const settle = (element: HTMLElement, scrim: HTMLElement | null) => {
+    setStyle(element, "transition", `transform 320ms ${DRAWER_EASE}`);
+    setStyle(element, "transform", "");
+    setStyle(scrim, "transition", `opacity 320ms ${DRAWER_EASE}`);
+    setStyle(scrim, "opacity", "");
+    window.setTimeout(() => {
+      setStyle(element, "transition", "");
+      setStyle(scrim, "transition", "");
+    }, 340);
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    // One finger at a time; a second touch mid-drag is ignored.
+    if (drag.current || event.button !== 0) return;
+    const element = content.current;
+    if (!element) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setStyle(element, "transition", "none");
+    setStyle(overlay.current, "transition", "none");
+    drag.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startTime: event.timeStamp,
+      offset: 0,
+      height: element.getBoundingClientRect().height,
+    };
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const state = drag.current;
+    const element = content.current;
+    if (!state || !element || event.pointerId !== state.pointerId) return;
+    const pulled = event.clientY - state.startY;
+    // Upwards it gives a little and then stiffens, never a hard wall.
+    const offset = pulled >= 0 ? pulled : -Math.min(18, Math.sqrt(-pulled) * 2);
+    state.offset = offset;
+    setStyle(element, "transform", `translateY(${offset}px)`);
+    setStyle(
+      overlay.current,
+      "opacity",
+      offset > 0 ? String(Math.max(0, 1 - offset / state.height)) : "",
+    );
+  };
+
+  const onPointerEnd = (event: React.PointerEvent<HTMLElement>) => {
+    const state = drag.current;
+    const element = content.current;
+    if (!state || event.pointerId !== state.pointerId) return;
+    drag.current = null;
+    if (!element) return;
+    const elapsed = Math.max(1, event.timeStamp - state.startTime);
+    const velocity = state.offset / elapsed;
+    const dismiss =
+      event.type === "pointerup" &&
+      (state.offset > state.height / 3 ||
+        (velocity > FLICK_VELOCITY && state.offset > 12));
+    if (dismiss) {
+      // The closing animation picks up from where the finger let go.
+      setStyle(element, "transition", "");
+      setStyle(overlay.current, "transition", "");
+      close();
+    } else {
+      settle(element, overlay.current);
+    }
+  };
+
+  return {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: onPointerEnd,
+    onPointerCancel: onPointerEnd,
+  };
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(styles.content, className)}
-      {...props}
-    >
-      <span className={styles.grip} aria-hidden="true" />
-      {children}
-      <DialogPrimitive.Close className={styles.close}>
-        <X aria-hidden="true" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+>(
+  (
+    { className, children, onOpenAutoFocus, onCloseAutoFocus, ...props },
+    ref,
+  ) => {
+    const contentRef = React.useRef<HTMLDivElement | null>(null);
+    const overlayRef = React.useRef<HTMLDivElement | null>(null);
+    const probeRef = React.useRef<HTMLSpanElement | null>(null);
+    const closeRef = React.useRef<HTMLButtonElement | null>(null);
+    // Where the page was and what had focus when the dialog opened.
+    const opened = React.useRef<{
+      scrollX: number;
+      scrollY: number;
+      focus: Element | null;
+    } | null>(null);
+
+    const setContentRef = React.useCallback(
+      (node: HTMLDivElement | null) => {
+        contentRef.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) ref.current = node;
+      },
+      [ref],
+    );
+
+    useVisibleViewport(contentRef, probeRef);
+    const dragHandlers = useSheetDrag(contentRef, overlayRef, () =>
+      closeRef.current?.click(),
+    );
+
+    return (
+      <DialogPortal>
+        <DialogOverlay ref={overlayRef} />
+        <span ref={probeRef} className={styles.probe} aria-hidden="true" />
+        <DialogPrimitive.Content
+          ref={setContentRef}
+          className={cn(styles.content, className)}
+          onOpenAutoFocus={(event) => {
+            // Runs before focus moves in, so this is still the opener.
+            opened.current = {
+              scrollX: window.scrollX,
+              scrollY: window.scrollY,
+              focus: document.activeElement,
+            };
+            onOpenAutoFocus?.(event);
+          }}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            const state = opened.current;
+            opened.current = null;
+            if (!state) return;
+            // On a touch screen, focus goes back to what opened the dialog,
+            // but never to a text field: that would pop its keyboard up for
+            // no reason, so then it rests on the page instead.
+            if (
+              !event.defaultPrevented &&
+              window.matchMedia?.("(pointer: coarse)").matches
+            ) {
+              event.preventDefault();
+              const opener = state.focus as HTMLElement | null;
+              if (opener?.isConnected && !isTextEntry(opener)) {
+                opener.focus({ preventScroll: true });
+              } else {
+                (document.activeElement as HTMLElement | null)?.blur?.();
+              }
+            }
+            // A keyboard inside the sheet can scroll the page underneath; put
+            // it back where it was.
+            if (
+              Math.abs(window.scrollY - state.scrollY) > 1 ||
+              Math.abs(window.scrollX - state.scrollX) > 1
+            ) {
+              window.scrollTo({
+                left: state.scrollX,
+                top: state.scrollY,
+                behavior: "instant",
+              });
+            }
+          }}
+          {...props}
+        >
+          {/* The phone sheet's grip: drag it down to close. */}
+          <span className={styles.grip} aria-hidden="true" {...dragHandlers}>
+            <span className={styles.gripBar} />
+          </span>
+          <div
+            className={styles.body}
+            onScroll={(event) => {
+              const scrolled = event.currentTarget.scrollTop > 4;
+              const element = contentRef.current;
+              if (element && scrolled !== element.hasAttribute("data-scrolled"))
+                element.toggleAttribute("data-scrolled", scrolled);
+            }}
+          >
+            {children}
+          </div>
+          <DialogPrimitive.Close ref={closeRef} className={styles.close}>
+            <X aria-hidden="true" />
+            <span className="sr-only">Close</span>
+          </DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPortal>
+    );
+  },
+);
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogHeader = ({

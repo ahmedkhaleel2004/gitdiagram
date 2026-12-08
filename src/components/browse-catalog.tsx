@@ -57,6 +57,8 @@ export function BrowseCatalog({
   });
   const [isQueryReady, setIsQueryReady] = useState(false);
   const [query, setQuery] = useState(normalizedInitialQuery);
+  // Bumped by Retry: runs the same request again.
+  const [attempt, setAttempt] = useState(0);
   const {
     error: loadError,
     isLoaded,
@@ -177,7 +179,10 @@ export function BrowseCatalog({
 
       setLoadState((current) => ({
         ...current,
-        error: null,
+        // With nothing loaded yet, a failed read stays on screen (with its
+        // search box) until this one settles, instead of flashing back to
+        // the loading rows.
+        error: current.result === null ? current.error : null,
         isLoaded: false,
         showSlowIndicator: false,
       }));
@@ -238,7 +243,7 @@ export function BrowseCatalog({
       }
       abortController.abort();
     };
-  }, [isQueryReady, minStars, page, searchInput, sort]);
+  }, [attempt, isQueryReady, minStars, page, searchInput, sort]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -290,16 +295,50 @@ export function BrowseCatalog({
     updateQuery({ page: nextPage }, "push");
   };
 
+  const controls = (
+    <BrowseCatalogControls
+      minStars={minStars}
+      onMinStarsChange={handleMinStarsChange}
+      onSearchChange={handleSearchChange}
+      onSortChange={handleSortChange}
+      searchInput={searchInput}
+      sort={sort}
+    />
+  );
+
+  // A failed read keeps the search and filters where they were, with a key
+  // to try the same read again.
   if (loadError || (isLoaded && result === null)) {
+    const retrying = !isLoaded;
     return (
-      <div className={`e6-pocket ${styles.notice}`}>
-        <h2 className={`e6-display ${styles.noticeTitle}`}>
-          Browse index unavailable
-        </h2>
-        <p className={styles.noticeText}>
-          {loadError ??
-            "This page reads only the hosted browse index. The index is currently unavailable in storage."}
-        </p>
+      // The same frame as the listings below, so the search box keeps its
+      // focus and text when a retry or a new search succeeds.
+      <div onFocus={closeHoverPreview}>
+        {controls}
+        <div
+          role="alert"
+          className={`e6-pocket ${styles.notice} ${styles.failed}`}
+        >
+          <h2 className={`e6-display ${styles.noticeTitle}`}>
+            Browse index unavailable
+          </h2>
+          <p className={styles.noticeText}>
+            {loadError
+              ? "The diagrams could not be loaded. Check your connection and try again."
+              : "This page reads only the hosted browse index. The index is currently unavailable in storage."}
+          </p>
+          {loadError && <p className={styles.noticeReason}>{loadError}</p>}
+          <button
+            type="button"
+            className={`e6-key-quiet ${styles.noticeKey}`}
+            aria-disabled={retrying || undefined}
+            onClick={() => {
+              if (!retrying) setAttempt((count) => count + 1);
+            }}
+          >
+            {retrying ? "Retrying..." : "Retry"}
+          </button>
+        </div>
       </div>
     );
   }
@@ -321,14 +360,7 @@ export function BrowseCatalog({
 
   return (
     <div onFocus={closeHoverPreview}>
-      <BrowseCatalogControls
-        minStars={minStars}
-        onMinStarsChange={handleMinStarsChange}
-        onSearchChange={handleSearchChange}
-        onSortChange={handleSortChange}
-        searchInput={searchInput}
-        sort={sort}
-      />
+      {controls}
 
       {result.total === 0 ? (
         <>

@@ -74,7 +74,9 @@
 
 .overlay {
   position: fixed;
-  inset: 0;
+  /* Past every edge: the scrim runs under the status bar, the browser's
+     toolbars and the landscape notch too. */
+  inset: -160px -100px;
   z-index: 50;
   background: rgb(14 8 24 / 78%);
   -webkit-backdrop-filter: blur(8px);

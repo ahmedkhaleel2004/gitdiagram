@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 
 import { BrandMark } from "~/components/e6/brand-mark";
 import { GitHubIcon } from "~/components/icons/github-icon";
+import { useScrollLock } from "~/components/ui/scroll-lock";
 import { useGitHubConnectResult } from "~/hooks/use-github-connect-result";
 import { formatCompact } from "~/lib/format";
 import { GITHUB_REPO_URL } from "~/lib/site";
@@ -87,6 +88,9 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [isMenuOpen]);
+
+  // The page stays put behind the open menu (and its ✕ stays in view).
+  useScrollLock(isMenuOpen);
 
   const closeMenu = () => setIsMenuOpen(false);
   // The section a page belongs to: /videos/... is Videos, /reels too on
@@ -185,6 +189,7 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
 
       <div
         data-state={isMenuOpen ? "open" : "closed"}
+        data-e6-scrim="menu"
         aria-hidden={!isMenuOpen}
         className={cn("mobile-menu-layer", styles.menuLayer)}
       >

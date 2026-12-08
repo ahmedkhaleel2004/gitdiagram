@@ -298,6 +298,29 @@ describe("BrowseCatalog", () => {
     expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
   });
 
+  it("keeps the search controls on a failed read and retries it", async () => {
+    let failing = true;
+    mockFetch(() => {
+      if (failing) throw new TypeError("Failed to fetch");
+      return createBrowseResult([createEntry("next.js")]);
+    });
+
+    render(<BrowseCatalog initialQuery={{}} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Browse index unavailable");
+    expect(alert).toHaveTextContent("Failed to fetch");
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+
+    failing = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("renders an empty state when no browse results match", async () => {
     mockFetch(() => createBrowseResult([], { total: 0 }));
 
