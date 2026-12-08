@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState, type CSSProperties } from "react";
 import { preload } from "react-dom";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Expand } from "lucide-react";
+import { ArrowUpRight, Expand, X } from "lucide-react";
 import type { SponsorSurface } from "./sponsor-content";
 import styles from "./sponsor-placement-preview.module.css";
 
@@ -14,6 +14,7 @@ export function SponsorPlacementPreview({
 }: Pick<SponsorSurface, "name" | "preview">) {
   const [instant, setInstant] = useState(false);
   const [imageReady, setImageReady] = useState(false);
+  const [thumbReady, setThumbReady] = useState(false);
 
   function preloadImage() {
     preload(preview.src, { as: "image" });
@@ -30,14 +31,19 @@ export function SponsorPlacementPreview({
           onPointerEnter={preloadImage}
           onFocus={preloadImage}
         >
-          <span className={styles.thumb}>
+          <span className={styles.thumb} data-ready={thumbReady || undefined}>
             <Image
               src={preview.src}
               alt=""
               width={preview.width}
               height={preview.height}
               sizes="(max-width: 760px) 90vw, 360px"
-              loading="lazy"
+              // Eager but last in line: the page reads complete as it
+              // scrolls, and the full-size view opens from the cache.
+              loading="eager"
+              fetchPriority="low"
+              onLoad={() => setThumbReady(true)}
+              onError={() => setThumbReady(true)}
               unoptimized
             />
             <svg
@@ -76,18 +82,27 @@ export function SponsorPlacementPreview({
         >
           <div className={styles.heading}>
             <Dialog.Title className={styles.title}>{name}</Dialog.Title>
-            <a
-              className={styles.fullSize}
-              href={preview.src}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open full size
-              <ArrowUpRight aria-hidden="true" />
-            </a>
+            <div className={styles.headingActions}>
+              <a
+                className={styles.fullSize}
+                href={preview.src}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open full size
+                <ArrowUpRight aria-hidden="true" />
+              </a>
+              <Dialog.Close
+                className={styles.close}
+                aria-label="Close preview"
+                onClick={() => setInstant(true)}
+              >
+                <X aria-hidden="true" />
+              </Dialog.Close>
+            </div>
           </div>
           <Dialog.Description className="sr-only">
-            {preview.caption} Click outside the image or press Escape to close.
+            {preview.caption} Press Escape or the close button to close.
           </Dialog.Description>
           {!imageReady && (
             <span className={styles.loading} role="status">
@@ -122,12 +137,6 @@ export function SponsorPlacementPreview({
               />
             </svg>
           </div>
-          <Dialog.Close
-            className={styles.accessibleClose}
-            onClick={() => setInstant(true)}
-          >
-            Close preview
-          </Dialog.Close>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

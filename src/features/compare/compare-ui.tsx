@@ -4,6 +4,7 @@ import {
   RelatedLinks,
   editorial,
 } from "~/components/e6/editorial";
+import { CopyCode } from "~/components/e6/copy-code";
 import { HUBS_PATH } from "~/features/architecture-hubs/hubs";
 import { richText } from "~/features/guide/rich-text";
 import { SITUATION_PAGES, situationPath } from "~/features/situations/content";
@@ -78,6 +79,7 @@ export function Questions({
   );
 }
 
+/** A code sample with a caption and a Copy key. */
 export function CodeBlock({
   caption,
   text,
@@ -85,14 +87,7 @@ export function CodeBlock({
   caption: string;
   text: string;
 }) {
-  return (
-    <figure className={editorial.codeBlock}>
-      <figcaption className="e6-kicker">{caption}</figcaption>
-      <pre>
-        <code>{text}</code>
-      </pre>
-    </figure>
-  );
+  return <CopyCode caption={caption} text={text} />;
 }
 
 export function Sources({

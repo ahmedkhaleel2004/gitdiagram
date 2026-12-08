@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Editorial, EditorialHead } from "~/components/e6/editorial";
+import { Editorial, EditorialHead, editorial } from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
 import {
   COMPARE_CHECKED,
@@ -87,34 +87,32 @@ export default async function ComparePageView({ params }: Props) {
         />
 
         <ArticleSection id="which-to-choose" heading="Which to choose">
-          <ArticleTable>
-            <thead>
-              <tr>
-                <th scope="col" className="w-1/2">
-                  Choose {page.tool} when
-                </th>
-                <th scope="col" className="w-1/2">
-                  Choose GitDiagram when
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from(
-                {
-                  length: Math.max(
-                    page.chooseOther.length,
-                    page.chooseGitDiagram.length,
-                  ),
-                },
-                (_, row) => (
-                  <tr key={row}>
-                    <td>{richText(page.chooseOther[row] ?? "")}</td>
-                    <td>{richText(page.chooseGitDiagram[row] ?? "")}</td>
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </ArticleTable>
+          <div className={`${editorial.choose} ${editorial.breakout}`}>
+            {[
+              { tool: page.tool, reasons: page.chooseOther, ours: false },
+              {
+                tool: "GitDiagram",
+                reasons: page.chooseGitDiagram,
+                ours: true,
+              },
+            ].map(({ tool, reasons, ours }) => (
+              <div key={tool} className={editorial.chooseSide}>
+                <h3 className="e6-kicker">
+                  <span
+                    className="e6-led"
+                    data-on={ours || undefined}
+                    aria-hidden="true"
+                  />
+                  Choose {tool} when
+                </h3>
+                <ul className={editorial.list}>
+                  {reasons.map((reason) => (
+                    <li key={reason}>{richText(reason)}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </ArticleSection>
 
         {page.sections.map((section) => (

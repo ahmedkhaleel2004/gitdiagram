@@ -112,6 +112,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                           className={
                             darkSrc ? styles.advertiserLogoLight : undefined
                           }
+                          loading="eager"
                           unoptimized
                         />
                         {darkSrc && (
@@ -120,6 +121,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                             alt=""
                             {...size}
                             className={styles.advertiserLogoDark}
+                            loading="eager"
                             unoptimized
                           />
                         )}
@@ -152,28 +154,30 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
           ) : (
             <p className={styles.statsError} role="status">
               <span className="e6-led" aria-hidden="true" />
-              The audience figures could not be loaded from PostHog right now.
-              They retry every few minutes; email Ahmed for current numbers.
+              <span>
+                The audience figures could not be loaded right now.{" "}
+                <a href={SPONSOR_EMAIL} className="e6-link">
+                  Email Ahmed
+                </a>{" "}
+                for the current numbers.
+              </span>
             </p>
           )}
-          <div className={styles.dataNote}>
-            <p>
-              Source: PostHog and GitHub.
-              {content.audience && (
-                <>
-                  {" "}
-                  <time dateTime={content.audience.asOf}>
-                    Updated {content.audience.updatedAt}.
-                  </time>
-                </>
-              )}
-            </p>
-            <p>
-              Figures refresh about every hour, lifetime totals daily. The
-              30-day window ends at the time shown. Visitors are unique within
-              each window. Pageviews measure site traffic, not ad impressions.
-            </p>
-          </div>
+          {content.audience && (
+            <div className={styles.note}>
+              <p>
+                Source: PostHog and GitHub.{" "}
+                <time dateTime={content.audience.asOf}>
+                  Updated {content.audience.updatedAt}.
+                </time>
+              </p>
+              <p>
+                Figures refresh about every hour, lifetime totals daily. The
+                30-day window ends at the time shown. Visitors are unique within
+                each window. Pageviews measure site traffic, not ad impressions.
+              </p>
+            </div>
+          )}
         </section>
 
         <section
@@ -208,9 +212,11 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                 </article>
               ))}
             </div>
-            <p className={styles.placementNote}>
-              Pageviews are from the same 30-day window.
-            </p>
+            {content.audience && (
+              <p className={styles.note}>
+                Pageviews are from the same 30-day window.
+              </p>
+            )}
           </div>
         </section>
 
@@ -225,12 +231,10 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
           <div>
             <ul className={styles.fitList}>
               {sponsorFits.map((fit) => (
-                <li key={fit} className="e6-card">
-                  {fit}
-                </li>
+                <li key={fit}>{fit}</li>
               ))}
             </ul>
-            <p className={styles.privacy}>
+            <p className={styles.note}>
               Advertising is clearly labeled, with no third-party ad scripts,
               tracking pixels, or popups.
             </p>
@@ -244,6 +248,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
         >
           {content.bookedBy && (
             <p className={styles.bookingNote}>
+              <span className="e6-led" data-on="true" aria-hidden="true" />
               <span>{content.bookedBy.label}</span>
               <Image
                 src={content.bookedBy.logo.src}
@@ -255,6 +260,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                     ? styles.bookingLogoLight
                     : undefined
                 }
+                loading="eager"
                 unoptimized
               />
               {content.bookedBy.logo.darkSrc && (
@@ -264,6 +270,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                   width={content.bookedBy.logo.width}
                   height={content.bookedBy.logo.height}
                   className={styles.bookingLogoDark}
+                  loading="eager"
                   unoptimized
                 />
               )}
@@ -301,22 +308,18 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
               </dd>
             </div>
           </dl>
+          <ul className={styles.terms}>
+            <li>One-time payment before launch.</li>
+            <li>No automatic renewal.</li>
+            <li>Future bookings are priced separately.</li>
+          </ul>
           <div className={styles.offerActions}>
-            <div>
-              <SponsorEmailActions
-                email={SPONSOR_EMAIL_ADDRESS}
-                mailto={SPONSOR_EMAIL}
-              />
-              <p className={styles.availability}>
-                Email Ahmed to agree on dates and creative before payment.
-              </p>
-            </div>
-            <p className={styles.terms}>
-              One-time payment before launch.
-              <br />
-              No automatic renewal.
-              <br />
-              Future bookings are priced separately.
+            <SponsorEmailActions
+              email={SPONSOR_EMAIL_ADDRESS}
+              mailto={SPONSOR_EMAIL}
+            />
+            <p className={styles.note}>
+              Email Ahmed to agree on dates and creative before payment.
             </p>
           </div>
         </section>

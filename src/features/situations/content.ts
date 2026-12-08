@@ -186,7 +186,7 @@ export const SITUATION_PAGES: SituationPage[] = [
     steps: [
       {
         name: "Get the map",
-        text: "Open the repository's diagram and read the short overview above it. Note the four or five groups, which parts sit on the main path, and the words the project uses for its own parts: they reappear in folder names. Treat the map as a list of places to look, not as the truth about every file.",
+        text: "Open the repository's diagram and read the short overview below it. Note the four or five groups, which parts sit on the main path, and the words the project uses for its own parts: they reappear in folder names. Treat the map as a list of places to look, not as the truth about every file.",
       },
       {
         name: "Read the README and the contributing guide",

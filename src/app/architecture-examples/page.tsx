@@ -16,7 +16,8 @@ import {
 } from "~/features/architecture-hubs/content";
 import {
   HUBS_PATH,
-  hubHeading,
+  HUB_MAX_REPOSITORIES,
+  hubHeadingParts,
   hubPath,
   type HubSummary,
 } from "~/features/architecture-hubs/hubs";
@@ -44,31 +45,40 @@ export const metadata: Metadata = {
 function HubList({ hubs }: { hubs: HubSummary[] }) {
   return (
     <ul className={editorial.cards}>
-      {hubs.map((hub) => (
-        <li key={hub.slug}>
-          <div className={`e6-card ${editorial.card}`}>
-            <p className={editorial.cardHead}>
-              <Link href={hubPath(hub.slug)} className={editorial.cardTitle}>
-                {hubHeading(hub)}
-              </Link>
-              <span className={editorial.repoMeta}>
-                {hub.total.toLocaleString("en-US")} diagrams
-              </span>
-            </p>
-            <p className={editorial.cardNote}>
-              Most starred:{" "}
-              {hub.top.map((name, position) => (
-                <span key={name}>
-                  {position > 0 && ", "}
-                  <Link href={`/${name.toLowerCase()}`} prefetch={false}>
-                    {name}
-                  </Link>
+      {hubs.map((hub) => {
+        // The card leads with the language or kind; the link still reads
+        // as the hub's full heading.
+        const { lead, rest } = hubHeadingParts(hub);
+        return (
+          <li key={hub.slug}>
+            <div className={`e6-card ${editorial.card}`}>
+              <p className={editorial.cardHead}>
+                <Link href={hubPath(hub.slug)} className={editorial.cardTitle}>
+                  <span className={editorial.cardLead}>{lead}</span>
+                  <span className={editorial.cardRest}>{rest}</span>
+                </Link>
+                <span className={editorial.cardCount}>
+                  {/* A full hub is cut at its cap: it holds the top ones. */}
+                  {hub.total >= HUB_MAX_REPOSITORIES
+                    ? `Top ${hub.total.toLocaleString("en-US")} diagrams`
+                    : `${hub.total.toLocaleString("en-US")} diagrams`}
                 </span>
-              ))}
-            </p>
-          </div>
-        </li>
-      ))}
+              </p>
+              <p className={editorial.cardNote}>
+                Most starred:{" "}
+                {hub.top.map((name, position) => (
+                  <span key={name}>
+                    {position > 0 && ", "}
+                    <Link href={`/${name.toLowerCase()}`} prefetch={false}>
+                      {name}
+                    </Link>
+                  </span>
+                ))}
+              </p>
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -95,7 +105,20 @@ export default async function ArchitectureExamplesPage() {
             or a web UI, and which files they are built around.
           </>
         }
-      />
+      >
+        <nav aria-label="Jump to" className={editorial.jump}>
+          <a href="#by-language" className="e6-key-quiet">
+            By language
+            <span>{languages.length}</span>
+          </a>
+          {kinds.length > 0 && (
+            <a href="#by-kind" className="e6-key-quiet">
+              By kind of project
+              <span>{kinds.length}</span>
+            </a>
+          )}
+        </nav>
+      </EditorialHead>
       <EditorialSection id="by-language" heading="By language">
         <HubList hubs={languages} />
       </EditorialSection>

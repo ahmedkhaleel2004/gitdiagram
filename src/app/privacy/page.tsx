@@ -83,6 +83,7 @@ export default function PrivacyPage() {
       title="Privacy Policy"
       updated="December 3, 2026"
       sections={sections}
+      contents
     />
   );
 }

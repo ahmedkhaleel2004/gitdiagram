@@ -45,11 +45,13 @@ describe("/compare/[tool]", () => {
       expect(paragraphs[1]!.textContent).toBe(guidePlainText(page.verdict));
 
       const choose = screen.getByRole("region", { name: "Which to choose" });
-      expect(
-        within(choose).getByRole("columnheader", {
-          name: `Choose ${page.tool} when`,
-        }),
-      ).toBeInTheDocument();
+      for (const tool of [page.tool, "GitDiagram"])
+        expect(
+          within(choose).getByRole("heading", {
+            level: 3,
+            name: `Choose ${tool} when`,
+          }),
+        ).toBeInTheDocument();
 
       const graph = jsonLd(container)["@graph"];
       const faq = graph.find((node) => node["@type"] === "FAQPage") as {

@@ -619,6 +619,24 @@ export function hubSubject(hub: Pick<HubSummary, "kind" | "name">): string {
   return hub.kind === "language" ? `${hub.name} projects` : hub.name;
 }
 
+/**
+ * A hub's heading in two parts, for cards that lead with the language or
+ * kind: "Python" + "project architecture examples". Together they read as
+ * hubHeading.
+ */
+export function hubHeadingParts(hub: Pick<HubSummary, "kind" | "name">): {
+  lead: string;
+  rest: string;
+} {
+  const heading = hubHeading(hub);
+  if (hub.kind === "language")
+    return { lead: hub.name, rest: heading.slice(hub.name.length) };
+  const suffix = " architecture examples";
+  return heading.endsWith(suffix)
+    ? { lead: heading.slice(0, -suffix.length), rest: suffix }
+    : { lead: heading, rest: "" };
+}
+
 /** The page's heading: "Python project architecture examples". */
 export function hubHeading(hub: Pick<HubSummary, "kind" | "name">): string {
   if (hub.kind === "language")

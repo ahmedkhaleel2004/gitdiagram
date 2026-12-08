@@ -105,7 +105,7 @@ export const COMPARE_PAGES: ComparePage[] = [
         heading: "The same repository in both",
         paragraphs: [
           "For Express ([expressjs/express](https://github.com/expressjs/express)), [DeepWiki's wiki](https://deepwiki.com/expressjs/express) has 33 pages in 9 sections, about 40,000 words, with 151 Mermaid diagrams (flowcharts, sequence diagrams and class diagrams). We counted them on 2026-11-09 through DeepWiki's own MCP server (`read_wiki_structure` and `read_wiki_contents`). Its FastAPI wiki has 56 pages.",
-          '[GitDiagram\'s Express diagram](/expressjs/express) is one picture: 16 components in 5 groups (Application Entry, Routing Pipeline, HTTP Semantics, Rendering Delivery, Framework Internals) with 21 labeled connections, such as Express Application to Router Integration, "dispatches request". A one-paragraph overview sits above it, and the page lists every component and connection as text.',
+          '[GitDiagram\'s Express diagram](/expressjs/express) is one picture: 16 components in 5 groups (Application Entry, Routing Pipeline, HTTP Semantics, Rendering Delivery, Framework Internals) with 21 labeled connections, such as Express Application to Router Integration, "dispatches request". A one-paragraph overview sits below it, and the page lists every component and connection as text.',
           'So DeepWiki answers "how does each part work?", and GitDiagram answers "what are the parts and how do they connect?".',
         ],
       },

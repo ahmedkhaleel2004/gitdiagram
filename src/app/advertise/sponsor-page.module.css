@@ -332,7 +332,7 @@
 
 .statsError {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 12px;
   margin: 30px 0 0;
   padding: 18px 22px;
@@ -347,21 +347,23 @@
     0 1px 0 var(--e6-lip);
 }
 
-.dataNote {
+/* Every footnote on the page: the same quiet sans, left-aligned. */
+.note {
   display: grid;
   gap: 6px;
   max-width: 760px;
-  margin-top: 18px;
+  margin: 16px 0 0;
   font-size: 13px;
   line-height: 1.55;
   color: var(--e6-muted);
+  text-wrap: pretty;
 }
 
-.dataNote p {
+.note p {
   margin: 0;
 }
 
-.dataNote time {
+.note time {
   font-family: var(--e6-mono);
   font-size: 11.5px;
   color: var(--e6-ink-2);
@@ -440,53 +442,74 @@
   color: var(--e6-ink-2);
 }
 
-.placementNote {
-  margin: 14px 0 0;
-  font-size: 12.5px;
-  color: var(--e6-muted);
-}
-
+/* Who it's for: a plain list, engraved between rows, a lit dot for a
+   marker. Nothing here is pressable, so nothing is raised. */
 .fitList {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  column-gap: 32px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .fitList > li {
-  display: flex;
-  align-items: center;
-  min-height: 64px;
-  padding: 14px 18px;
-  font-size: 15px;
-  font-weight: 550;
-  line-height: 1.4;
+  position: relative;
+  padding: 15px 0 16px 22px;
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--e6-ink);
+  border-bottom: 1px solid rgba(var(--e6-shade), 0.1);
+  box-shadow: 0 1px 0 var(--e6-lip-soft);
 }
 
-.privacy {
-  margin: 16px 0 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--e6-muted);
+.fitList > li::before {
+  content: "";
+  position: absolute;
+  top: calc(15px + 0.72em - 3px);
+  left: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--e6-key);
+  box-shadow:
+    0 0 0 1px rgba(var(--e6-key-shade), 0.25),
+    0 0 6px 0 color-mix(in srgb, var(--e6-led-on) 45%, transparent);
+}
+
+.fitList > li:nth-child(-n + 2) {
+  border-top: 1px solid rgba(var(--e6-shade), 0.1);
+}
+
+:global(.dark) .fitList > li {
+  border-color: rgba(0, 0, 0, 0.45);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.035);
 }
 
 /* ───── the offer ───── */
 
+/* The last booking, in a pill milled into the slab: LED, words, logo. */
 .bookingNote {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin: 0 0 22px;
+  gap: 8px 12px;
+  margin: 0 0 24px;
+  padding: 8px 18px 8px 14px;
+  border-radius: 999px;
   font-family: var(--e6-mono);
   font-size: 11.5px;
   color: var(--e6-muted);
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0 1.5px 3px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+    0 1px 0 var(--e6-lip);
 }
 
 .bookingNote img {
-  width: 103px;
+  width: 96px;
   height: auto;
 }
 
@@ -588,26 +611,45 @@
     0 16px 30px -10px rgba(var(--e6-key-shade), 0.3) !important;
 }
 
+/* The terms under the plans: one engraved line of short facts. */
+.terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 22px 0 0;
+  padding: 0 4px;
+  list-style: none;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--e6-muted);
+}
+
+.terms > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.terms > li::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--e6-faint);
+}
+
 .offerActions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  margin-top: 32px;
+  align-items: center;
+  gap: 14px 24px;
+  margin-top: 30px;
 }
 
-.offerActions .availability {
-  margin-top: 14px;
-}
-
-.terms {
+.offerActions > .note {
+  max-width: 280px;
   margin: 0;
-  font-family: var(--e6-mono);
-  font-size: 11.5px;
-  line-height: 1.8;
-  text-align: right;
-  color: var(--e6-muted);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -726,6 +768,13 @@
     font-size: 15px;
   }
 
+  /* Under the two keys, centred on them: a quiet way down the page. */
+  .heroActions > .textLink {
+    justify-content: center;
+    width: 100%;
+    margin-top: -4px;
+  }
+
   .advertisers {
     margin-top: 44px;
   }
@@ -792,6 +841,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .fitList > li:nth-child(2) {
+    border-top: 0;
+  }
+
   .placements > article {
     padding: 18px 16px 16px;
   }
@@ -804,6 +857,18 @@
     font-size: 15.5px;
   }
 
+  /* Too long for one line here: a small tag, not a stretched pill. */
+  .bookingNote {
+    gap: 8px 10px;
+    padding: 9px 14px 10px 12px;
+    border-radius: 14px;
+    font-size: 11px;
+  }
+
+  .bookingNote img {
+    width: 88px;
+  }
+
   .planList > div {
     padding: 22px 20px 20px;
   }
@@ -812,14 +877,20 @@
     font-size: 46px;
   }
 
+  .terms {
+    flex-direction: column;
+    margin-top: 20px;
+  }
+
   .offerActions {
     flex-direction: column;
     align-items: stretch;
-    gap: 20px;
+    gap: 14px;
+    margin-top: 26px;
   }
 
-  .terms {
-    text-align: left;
+  .offerActions > .note {
+    max-width: none;
   }
 }
 

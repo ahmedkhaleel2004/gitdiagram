@@ -26,7 +26,15 @@ const sections: TextPageSection[] = [
   {
     heading: "Other AI assistants",
     body: [
-      "Any MCP client can connect to gitdiagram.com/mcp (streamable HTTP, no sign-in). In Claude Code: claude mcp add --transport http gitdiagram https://gitdiagram.com/mcp. In Codex: codex mcp add gitdiagram --url https://gitdiagram.com/mcp.",
+      "Any MCP client can connect to gitdiagram.com/mcp (streamable HTTP, no sign-in). Add it with one command:",
+      {
+        caption: "Claude Code",
+        code: "claude mcp add --transport http gitdiagram https://gitdiagram.com/mcp",
+      },
+      {
+        caption: "Codex",
+        code: "codex mcp add gitdiagram --url https://gitdiagram.com/mcp",
+      },
     ],
   },
   {
