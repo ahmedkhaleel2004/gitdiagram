@@ -568,12 +568,22 @@
 }
 
 /* ───── guides ───── */
+/* The links sit side by side and wrap as whole links on narrow screens. */
 .guides {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0 18px;
   margin: 40px 0 0;
-  text-align: center;
   font-size: 13px;
   line-height: 2;
   color: var(--e6-muted);
+}
+
+/* Spacing does the separating once the row can wrap. */
+.guides .guideDot {
+  display: none;
 }
 
 .guides a {
