@@ -222,6 +222,7 @@ const MermaidChart = ({
     [],
   );
   const {
+    adoptPointers,
     containerRef,
     diagramRef,
     disconnectResizeObserver,
@@ -237,6 +238,7 @@ const MermaidChart = ({
     handlePointerUp,
     interactionLayerRef,
     isPanZoomReady,
+    placeAt,
     prepareForRender,
     stepZoom,
   } = useMermaidViewport({
@@ -324,12 +326,15 @@ const MermaidChart = ({
       Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, height)),
     );
   }, [fitPadding, geometry, width]);
-  const canExplore =
+  // On a touch screen the drawing opens the full-screen viewer; it stays
+  // mounted there (passive), so fingers that opened it keep their events.
+  const explorable =
     Boolean(onExpand) &&
     carved &&
-    !viewing &&
+    !zoomingEnabled &&
     !fitToContainer &&
     isPanZoomReady;
+  const canExplore = explorable && !viewing;
 
   // Keys rise once per diagram: for its first carving, not again when a
   // resize re-carves it.
@@ -394,6 +399,68 @@ const MermaidChart = ({
     if (Date.now() - tipShownAt.current < 600) show();
     else tipTimer.current = window.setTimeout(show, TOOLTIP_DELAY_MS);
   };
+
+  // ───── a pinch on the page's drawing opens it full screen ─────
+  // The second finger opens the viewer with the drawing exactly where it
+  // was, and both fingers carry on pinching there.
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const handoff = useRef<DOMRect | null>(null);
+  const [pinchOpened, setPinchOpened] = useState(false);
+  if (pinchOpened && !expanded) setPinchOpened(false);
+  const trackTouch = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    if (event.type === "pointerup" || event.type === "pointercancel") {
+      touches.current.delete(event.pointerId);
+      if (!touches.current.size && !expanded) handoff.current = null;
+      return;
+    }
+    if (!canExplore) return;
+    if (event.type === "pointermove" && !touches.current.has(event.pointerId))
+      return;
+    touches.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    if (event.type !== "pointerdown" || touches.current.size !== 2) return;
+    const canvas = diagramRef.current?.querySelector("[data-diagram-canvas]");
+    if (!canvas || !onExpand) return;
+    handoff.current = canvas.getBoundingClientRect();
+    setPinchOpened(true);
+    onExpand();
+  };
+  useEffect(() => {
+    const rect = handoff.current;
+    if (!expanded || !rect || !isPanZoomReady) return;
+    handoff.current = null;
+    placeAt(rect);
+    adoptPointers(touches.current);
+  }, [adoptPointers, expanded, isPanZoomReady, placeAt]);
+
+  // iOS Safari zooms the whole page on a pinch unless its gesture events
+  // and two-finger moves are refused. Over the page's drawing one finger
+  // still scrolls the page; full screen, nothing behind the sheet moves.
+  useEffect(() => {
+    const target = expanded
+      ? containerRef.current
+      : canExplore
+        ? interactionLayerRef.current
+        : null;
+    if (!target) return;
+    const refuse = (event: Event) => event.preventDefault();
+    const onTouchMove = (event: TouchEvent) => {
+      if (event.cancelable && (expanded || event.touches.length > 1))
+        event.preventDefault();
+    };
+    const options = { passive: false };
+    for (const type of ["gesturestart", "gesturechange", "gestureend"])
+      target.addEventListener(type, refuse, options);
+    target.addEventListener("touchmove", onTouchMove, options);
+    return () => {
+      for (const type of ["gesturestart", "gesturechange", "gestureend"])
+        target.removeEventListener(type, refuse);
+      target.removeEventListener("touchmove", onTouchMove);
+    };
+  }, [canExplore, containerRef, expanded, interactionLayerRef]);
 
   // ───── full screen: a modal sheet of its own ─────
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -551,6 +618,7 @@ const MermaidChart = ({
       data-look={look}
       data-zooming={viewing}
       data-expanded={expanded || undefined}
+      data-pinch-opened={(expanded && pinchOpened) || undefined}
       {...(expanded
         ? {
             role: "dialog",
@@ -593,7 +661,11 @@ const MermaidChart = ({
           "relative h-full",
           viewing && !inPage
             ? "touch-none"
-            : "touch-pan-x touch-pan-y touch-pinch-zoom",
+            : // Fingers scroll the page over the drawing. Where a pinch can
+              // open the viewer it is the diagram's, never the page's.
+              onExpand && carved && !zoomingEnabled && !fitToContainer
+              ? "touch-pan-x touch-pan-y"
+              : "touch-pan-x touch-pan-y touch-pinch-zoom",
           (viewing || fitToContainer) && "overflow-hidden",
           viewing &&
             "cursor-grab select-none data-[dragging=true]:cursor-grabbing [&_*]:select-none",
@@ -607,14 +679,22 @@ const MermaidChart = ({
         onLostPointerCapture={handleLostPointerCapture}
         onPointerCancel={(event) => {
           clearTip();
+          trackTouch(event);
           handlePointerCancel(event);
         }}
         onPointerDown={(event) => {
           clearTip();
           handlePointerDown(event);
+          trackTouch(event);
         }}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
+        onPointerMove={(event) => {
+          trackTouch(event);
+          handlePointerMove(event);
+        }}
+        onPointerUp={(event) => {
+          trackTouch(event);
+          handlePointerUp(event);
+        }}
         onPointerOver={viewing ? handleTipOver : undefined}
         onPointerLeave={viewing ? clearTip : undefined}
         onWheel={tip ? clearTip : undefined}
@@ -668,7 +748,7 @@ const MermaidChart = ({
             Hold {zoomModifier} and scroll to zoom
           </span>
         )}
-        {canExplore && (
+        {explorable && (
           // The whole drawing is a target too: a tap on a part too small to
           // read never opens its file by mistake.
           <button
@@ -676,7 +756,8 @@ const MermaidChart = ({
             tabIndex={-1}
             aria-hidden="true"
             className={styles.exploreArea}
-            onClick={onExpand}
+            data-passive={!canExplore || undefined}
+            onClick={canExplore ? onExpand : undefined}
           />
         )}
       </div>
@@ -685,6 +766,7 @@ const MermaidChart = ({
           ref={exploreRef}
           type="button"
           className={styles.explore}
+          data-explore-key=""
           aria-label="Explore the diagram full screen"
           onClick={onExpand}
         >

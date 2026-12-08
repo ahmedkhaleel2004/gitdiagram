@@ -442,11 +442,14 @@
   transform-origin: left center;
 }
 
-/* The first screen: sound needs one tap. */
+/* The first screen: sound needs one tap. It lets touches through, so a
+   swipe moves between reels at once; the tap lands on the reel's own play
+   surface, which starts the sound the same way. */
 .start {
   position: absolute;
   inset: 0;
   z-index: 4;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -474,7 +477,8 @@
     transform 140ms var(--ease-out),
     box-shadow 140ms var(--ease-out);
 }
-.start:active .startPlay {
+.start:active .startPlay,
+.column:has(.tap:active) .startPlay {
   transform: translateY(3px);
 }
 .clickWord {

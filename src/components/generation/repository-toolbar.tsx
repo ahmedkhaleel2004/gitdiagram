@@ -215,6 +215,14 @@ function MoreMenu({
 
   return (
     <div className={styles.moreControl} ref={container}>
+      {/* The page under the open menu steps back: nothing peeks out around
+          it, and a tap there only closes it. */}
+      <div
+        className={styles.menuScrim}
+        data-open={open}
+        aria-hidden="true"
+        onClick={() => setOpen(false)}
+      />
       <button
         ref={triggerRef}
         type="button"

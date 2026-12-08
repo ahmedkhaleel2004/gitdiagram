@@ -446,17 +446,59 @@
   transition: none;
 }
 
+/* An open menu covers the diagram's own keys: none peek out around it. */
+.workspace:has(.exportMenu[data-open="true"]) [data-diagram-toolbar],
+.workspace:has(.exportMenu[data-open="true"]) [data-explore-key] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease,
+    visibility 0s 120ms;
+}
+.workspace [data-diagram-toolbar] {
+  transition: opacity 180ms ease;
+}
+.workspace [data-explore-key] {
+  transition:
+    opacity 180ms ease,
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+
 /* ───── the phone's More: Info, the exports, Mermaid, Regenerate ───── */
 .moreControl {
   position: static;
   display: grid;
 }
+.moreControl > .actionButton {
+  z-index: 31;
+}
 .moreMenu {
+  z-index: 31;
   left: 0;
   right: 0;
   width: auto;
   padding: 8px;
   transform-origin: calc(100% - 50px) top;
+}
+/* Past the safe areas and the browser's bars, so no light band shows. */
+.menuScrim {
+  position: fixed;
+  inset: -120px 0;
+  z-index: 30;
+  background: rgba(var(--e6-shade), 0.22);
+  opacity: 0;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 160ms ease;
+}
+.menuScrim[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: 200ms;
+}
+:global(.dark) .menuScrim {
+  background: rgba(0, 0, 0, 0.5);
 }
 .menuLabel {
   margin: 10px 8px 7px;
@@ -1081,6 +1123,74 @@
   }
   .sponsor {
     margin-top: 22px;
+  }
+}
+
+/* A phone on its side: the name, Video and More in one tight row, so the
+   diagram starts on the first screen; More opens two columns wide. */
+@media (min-width: 641px) {
+  .workspace:has(.resultToolbar[data-narrow="true"]) {
+    padding: 0 max(16px, env(safe-area-inset-right)) 24px
+      max(16px, env(safe-area-inset-left));
+  }
+  .workspace:has(.resultToolbar[data-narrow="true"]) .slab {
+    padding: 16px 20px 20px;
+    border-radius: 24px;
+  }
+  .workspace:has(.resultToolbar[data-narrow="true"]) .diagram {
+    margin-top: 14px;
+  }
+  .resultToolbar[data-narrow="true"] {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 20px;
+  }
+  .resultToolbar[data-narrow="true"] .identity {
+    flex: 1;
+  }
+  .resultToolbar[data-narrow="true"] .kicker {
+    margin-bottom: 4px;
+  }
+  .resultToolbar[data-narrow="true"] .repositoryTitle {
+    overflow: hidden;
+    font-size: 23px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .resultToolbar[data-narrow="true"] .actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+  }
+  .resultToolbar[data-narrow="true"] .actionButton {
+    min-height: 44px;
+  }
+  .resultToolbar[data-narrow="true"] .moreMenu {
+    left: auto;
+    width: min(660px, calc(100vw - 72px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    column-gap: 10px;
+    align-items: start;
+  }
+  .resultToolbar[data-narrow="true"] .moreMenu > .menuRow {
+    grid-area: 1 / 1;
+  }
+  .resultToolbar[data-narrow="true"] .moreMenu > .menuRows {
+    grid-area: 2 / 1;
+    margin-top: 0;
+  }
+  .resultToolbar[data-narrow="true"]
+    .moreMenu:not(:has(> .menuRow))
+    > .menuRows {
+    grid-area: 1 / 1 / 3;
+  }
+  .resultToolbar[data-narrow="true"] .moreMenu > .menuLabel {
+    grid-area: 1 / 2;
+    align-self: end;
+  }
+  .resultToolbar[data-narrow="true"] .moreMenu > .exportOptions {
+    grid-area: 2 / 2;
   }
 }
 

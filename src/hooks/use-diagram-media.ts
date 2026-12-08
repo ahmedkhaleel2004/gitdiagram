@@ -28,5 +28,9 @@ export function useDiagramMedia(query: string, fallback = false): boolean {
 
 /** A mouse or trackpad: the diagram is explored in the page. */
 export const FINE_POINTER = "(hover: hover) and (pointer: fine)";
-/** A phone-width layout: the repository's keys fold into More. */
-export const NARROW_LAYOUT = "(max-width: 640px)";
+/**
+ * A phone, upright or on its side: the repository's keys fold into More
+ * (on its side they share one row with the name, so the diagram shows).
+ */
+export const NARROW_LAYOUT =
+  "(max-width: 640px), (max-height: 500px) and (pointer: coarse)";

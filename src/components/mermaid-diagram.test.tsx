@@ -822,6 +822,55 @@ describe("MermaidChart", () => {
       expect(onExpand).toHaveBeenCalledTimes(1);
     });
 
+    it("opens full screen on a pinch over the page's drawing, never zooming the page", async () => {
+      extractLayoutMock.mockImplementation(() =>
+        carvedLayout(
+          Array.from({ length: 12 }, (_, index) => ({
+            id: `n${index}`,
+            title: `Part ${index}`,
+            href: null,
+            x: index * 400,
+          })),
+        ),
+      );
+      const onExpand = vi.fn();
+      const { container } = render(
+        <MermaidChart
+          chart="flowchart LR"
+          zoomingEnabled={false}
+          onExpand={onExpand}
+        />,
+      );
+      await screen.findByRole("button", {
+        name: "Explore the diagram full screen",
+      });
+      const layer = container.querySelector(
+        "[data-diagram-viewer]",
+      ) as HTMLElement;
+      // One finger scrolls the page; a pinch is never the page's.
+      expect(layer).toHaveClass("touch-pan-x", "touch-pan-y");
+      expect(layer).not.toHaveClass("touch-pinch-zoom");
+      const gesture = new Event("gesturestart", { cancelable: true });
+      layer.dispatchEvent(gesture);
+      expect(gesture.defaultPrevented).toBe(true);
+
+      const area = layer.querySelector("button[aria-hidden]") as HTMLElement;
+      fireEvent.pointerDown(area, {
+        pointerId: 1,
+        pointerType: "touch",
+        clientX: 100,
+        clientY: 100,
+      });
+      expect(onExpand).not.toHaveBeenCalled();
+      fireEvent.pointerDown(area, {
+        pointerId: 2,
+        pointerType: "touch",
+        clientX: 160,
+        clientY: 100,
+      });
+      expect(onExpand).toHaveBeenCalledTimes(1);
+    });
+
     it("offers full screen from the viewer's keys with a mouse", async () => {
       const onExpand = vi.fn();
       render(

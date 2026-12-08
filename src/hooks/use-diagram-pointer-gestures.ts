@@ -222,7 +222,23 @@ export function useDiagramPointerGestures({
 
   const hasActivePointers = useCallback(() => pointers.current.size > 0, []);
 
+  /**
+   * Takes over fingers already down (a pinch that began on the page's
+   * drawing and opened the viewer): they pinch and pan from here.
+   */
+  const adoptPointers = useCallback(
+    (points: ReadonlyMap<number, PointerCoordinates>) => {
+      if (!enabled || points.size === 0) return;
+      onStart();
+      pointers.current = new Map(points);
+      suppressClick.current = true;
+      rebase();
+    },
+    [enabled, onStart, rebase],
+  );
+
   return {
+    adoptPointers,
     hasActivePointers,
     handleClickCapture,
     handleLostPointerCapture,

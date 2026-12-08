@@ -190,6 +190,27 @@ function getViewportBounds(element: HTMLDivElement) {
   };
 }
 
+/**
+ * Like clampViewState, but a diagram smaller than the viewer may sit
+ * anywhere inside it, so it stays under the fingers while they pinch; it
+ * settles back to the centre when they lift.
+ */
+function clampWithinViewer(view: Parameters<typeof clampViewState>[0]) {
+  const settled = clampViewState(view);
+  const width = view.contentWidth * view.nextScale;
+  const height = view.contentHeight * view.nextScale;
+  return {
+    x:
+      width <= view.containerWidth
+        ? Math.min(Math.max(view.nextX, 0), view.containerWidth - width)
+        : settled.x,
+    y:
+      height <= view.containerHeight
+        ? Math.min(Math.max(view.nextY, 0), view.containerHeight - height)
+        : settled.y,
+  };
+}
+
 type Inset = { top: number; bottom: number };
 const NO_INSET: Inset = { top: 0, bottom: 0 };
 
@@ -571,7 +592,7 @@ export function useMermaidViewport({
       );
       const contentX = (localStartX - baseView.x) / baseView.scale;
       const contentY = (localStartY - baseView.y) / baseView.scale;
-      const clamped = clampViewState({
+      const clamped = clampWithinViewer({
         containerHeight: bounds.height,
         containerWidth: bounds.width,
         contentHeight: baseView.height,
@@ -593,6 +614,66 @@ export function useMermaidViewport({
     },
     [scheduleViewState],
   );
+
+  /**
+   * Shows the diagram where `rect` (in the window) was: the viewer opened
+   * from a pinch on the page's drawing starts exactly under the fingers.
+   */
+  const placeAt = useCallback(
+    (rect: { left: number; top: number; width: number }) => {
+      const containerElement = interactionLayerRef.current;
+      const content = getDiagramContent(diagramRef.current);
+      const currentView = viewStateRef.current;
+      if (!(containerElement instanceof HTMLDivElement)) return;
+      if (!content || !currentView || !(rect.width > 0)) return;
+      const bounds = getViewportBounds(containerElement);
+      const limits = getViewerZoomLimits(currentView.fitScale);
+      const scale = Math.min(
+        limits.max,
+        Math.max(limits.min, rect.width / content.width),
+      );
+      const position = clampWithinViewer({
+        containerHeight: bounds.height,
+        containerWidth: bounds.width,
+        contentHeight: content.height,
+        contentWidth: content.width,
+        nextScale: scale,
+        nextX: rect.left - bounds.left,
+        nextY: rect.top - bounds.top,
+      });
+      userInteractedRef.current = true;
+      commitViewState({ ...currentView, scale, ...position });
+    },
+    [commitViewState],
+  );
+
+  /** After a pinch: back inside the viewer's usual bounds, gently. */
+  const settleView = useCallback(() => {
+    const containerElement = interactionLayerRef.current;
+    const currentView = viewStateRef.current;
+    if (!(containerElement instanceof HTMLDivElement) || !currentView) return;
+    const bounds = getViewportBounds(containerElement);
+    const settled = clampViewState({
+      containerHeight: bounds.height,
+      containerWidth: bounds.width,
+      contentHeight: currentView.height,
+      contentWidth: currentView.width,
+      nextScale: currentView.scale,
+      nextX: currentView.x,
+      nextY: currentView.y,
+    });
+    if (
+      Math.abs(settled.x - currentView.x) < 0.5 &&
+      Math.abs(settled.y - currentView.y) < 0.5
+    )
+      return;
+    animateViewState({ ...currentView, ...settled });
+  }, [animateViewState]);
+
+  const endGesture = useCallback(() => {
+    flushPendingZoomLabel();
+    settleView();
+  }, [flushPendingZoomLabel, settleView]);
 
   /** One stop in (1) or out (-1), around the viewer's centre. */
   const stepZoom = useCallback(
@@ -681,6 +762,7 @@ export function useMermaidViewport({
   );
 
   const {
+    adoptPointers,
     handleClickCapture,
     handleLostPointerCapture,
     handlePointerDown,
@@ -694,7 +776,7 @@ export function useMermaidViewport({
     layerRef: interactionLayerRef,
     viewRef: viewStateRef,
     onStart: cancelViewAnimation,
-    onEnd: flushPendingZoomLabel,
+    onEnd: endGesture,
     panBy,
     pinchTo,
   });
@@ -847,6 +929,7 @@ export function useMermaidViewport({
   );
 
   return {
+    adoptPointers,
     containerRef,
     diagramRef,
     disconnectResizeObserver,
@@ -862,6 +945,7 @@ export function useMermaidViewport({
     handlePointerUp,
     interactionLayerRef,
     isPanZoomReady,
+    placeAt,
     prepareForRender,
     stepZoom,
   };

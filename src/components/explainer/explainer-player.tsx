@@ -44,6 +44,11 @@ const HOLD_SPEED = 2;
 const HOLD_DELAY_MS = 300;
 // Arrow keys on the seek bar move this far.
 const SEEK_STEP_SECONDS = 5;
+// Full screen on a short screen (a phone on its side) the keys float over
+// the film and step aside this long after the last touch while it plays.
+// Keep in step with explainer-video.module.css (@container player).
+const COMPACT_HEIGHT = 520;
+const IDLE_MS = 2600;
 
 const formatTime = (seconds: number) => {
   const whole = Math.max(0, Math.floor(seconds));
@@ -123,6 +128,10 @@ export function ExplainerPlayer({
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(muted);
   const [holding, setHolding] = useState(false);
+  // The floating keys are hidden; the next touch only brings them back.
+  const [idle, setIdle] = useState(false);
+  const idleTimer = useRef(0);
+  const wokeByTouch = useRef(false);
   const holdTimer = useRef(0);
   // A hold ends with a click; that click must not pause the video.
   const held = useRef(false);
@@ -222,6 +231,33 @@ export function ExplainerPlayer({
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
+
+  const covered = expanded || fullscreen;
+  const scheduleIdle = () => {
+    window.clearTimeout(idleTimer.current);
+    const element = shell.current;
+    if (!playing || !covered || !element) return;
+    idleTimer.current = window.setTimeout(() => {
+      // Keys in use (a keyboard on them) stay.
+      if (
+        element.clientHeight <= COMPACT_HEIGHT &&
+        !element.querySelector(":focus-visible")
+      )
+        setIdle(true);
+    }, IDLE_MS);
+  };
+  const scheduleIdleOnChange = useEffectEvent(scheduleIdle);
+  useEffect(() => {
+    setIdle(false);
+    scheduleIdleOnChange();
+    return () => window.clearTimeout(idleTimer.current);
+  }, [playing, covered]);
+  const wake = (event?: React.PointerEvent) => {
+    if (idle && event?.type === "pointerdown" && event.pointerType !== "mouse")
+      wokeByTouch.current = true;
+    if (idle) setIdle(false);
+    scheduleIdle();
+  };
 
   const currentArtifact = useEffectEvent(() => artifact);
 
@@ -401,6 +437,11 @@ export function ExplainerPlayer({
   };
 
   const onSurfaceClick = (event: React.MouseEvent) => {
+    // A touch on the hidden keys' film brings them back, nothing more.
+    if (wokeByTouch.current) {
+      wokeByTouch.current = false;
+      return;
+    }
     const afterHold = held.current;
     held.current = false;
     // Only the pointer's own click ends a hold; Enter or Space (a click with
@@ -475,6 +516,11 @@ export function ExplainerPlayer({
       ref={shell}
       className={styles.shell}
       data-expanded={expanded ? "true" : undefined}
+      data-idle={(covered && idle) || undefined}
+      onPointerDownCapture={covered ? wake : undefined}
+      onPointerMove={covered ? wake : undefined}
+      onKeyDownCapture={covered ? () => wake() : undefined}
+      onFocusCapture={covered ? () => wake() : undefined}
     >
       <div className={styles.player}>
         <iframe

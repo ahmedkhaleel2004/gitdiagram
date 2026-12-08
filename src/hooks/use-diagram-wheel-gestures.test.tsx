@@ -39,6 +39,7 @@ function setup(enabled = true) {
     act(() => {
       layer.dispatchEvent(event);
     });
+    return event;
   };
   return { panBy, zoomAroundPoint, wheel, gesture, hasActivePointers, unmount };
 }
@@ -104,6 +105,19 @@ describe("diagram wheel gestures", () => {
     hasActivePointers.mockReturnValue(true);
     gesture("gesturestart");
     gesture("gesturechange", 2);
+    expect(zoomAroundPoint).not.toHaveBeenCalled();
+  });
+  it("never lets Safari zoom the page from a pinch over the diagram", () => {
+    const { gesture, hasActivePointers, zoomAroundPoint } = setup();
+    hasActivePointers.mockReturnValue(true);
+    expect(gesture("gesturestart").defaultPrevented).toBe(true);
+    expect(gesture("gesturechange", 1.6).defaultPrevented).toBe(true);
+    // Fingers that land after Safari's gesture began still pinch only once.
+    hasActivePointers.mockReturnValue(false);
+    gesture("gesturestart");
+    hasActivePointers.mockReturnValue(true);
+    expect(gesture("gesturechange", 1.4).defaultPrevented).toBe(true);
+    expect(gesture("gestureend").defaultPrevented).toBe(true);
     expect(zoomAroundPoint).not.toHaveBeenCalled();
   });
   it("preserves native scrolling when disabled and after unmount", () => {

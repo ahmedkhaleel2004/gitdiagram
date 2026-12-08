@@ -263,6 +263,26 @@ describe("ExplainerPlayer", () => {
     }
   });
 
+  it("floats its keys out of the way full window, and a touch only brings them back", async () => {
+    const { mixer, view } = await readyPlayer();
+    await press("Full screen");
+    await press("Play");
+    const shell = view.container.firstElementChild as HTMLElement;
+    // jsdom has no layout: a 0px-tall window counts as a short one.
+    expect(shell.dataset.idle).toBeUndefined();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(shell.dataset.idle).toBe("true");
+    const surface = screen.getByRole("button", { name: "Pause explainer" });
+    fireEvent.pointerDown(surface, { pointerType: "touch", button: 0 });
+    fireEvent.pointerUp(surface, { pointerType: "touch" });
+    fireEvent.click(surface, { detail: 1 });
+    expect(shell.dataset.idle).toBeUndefined();
+    expect(mixer.pause).not.toHaveBeenCalled();
+    // With the keys showing, a tap pauses as ever.
+    fireEvent.click(surface, { detail: 1 });
+    expect(mixer.pause).toHaveBeenCalled();
+  });
+
   it("keeps the same stage and sound for the same video", async () => {
     const { view, frame, mixer } = await readyPlayer();
     view.rerender(

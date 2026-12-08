@@ -31,6 +31,20 @@
   animation: sheet-in 220ms var(--ease-out);
 }
 
+/* Opened by a pinch: the drawing never leaves the fingers; the page around
+   it gives way to the sheet at once and the bar fades in. */
+.expanded[data-pinch-opened] {
+  animation: none;
+}
+.expanded[data-pinch-opened] > .expandedBar {
+  animation: bar-in 200ms var(--ease-out);
+}
+@keyframes bar-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .expanded[data-expanded] > [data-diagram-viewer] {
   flex: 1;
   min-height: 0;
@@ -174,6 +188,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Full screen it only keeps the fingers that opened the viewer. */
+.exploreArea[data-passive] {
+  pointer-events: none;
+}
+
 .explore {
   display: flex;
   align-items: center;
@@ -235,6 +254,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .expanded,
+  .expanded > .expandedBar,
   .pathTip {
     animation: none;
   }

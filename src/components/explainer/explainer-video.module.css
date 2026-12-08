@@ -39,7 +39,12 @@
     0 1px 0 7px var(--e6-lip);
 }
 
-/* The screen's inner shade, over the film and under the play key. */
+/* The screen's inner shade, over the film and under the play key. In the
+   dark the light film is dimmed a touch, so it sits in the page instead of
+   glaring out of it. */
+:global(.dark) .player::after {
+  background: rgba(14, 8, 26, 0.12);
+}
 .player::after {
   content: "";
   position: absolute;
@@ -58,7 +63,7 @@
 }
 .shell:fullscreen,
 .shell[data-expanded="true"] {
-  container-type: size;
+  container: player / size;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -94,9 +99,15 @@
     transform: translateX(100dvw) rotate(90deg);
     transform-origin: 0 0;
     /* Turned a quarter clockwise: the screen's top edge is the shell's left. */
-    padding: max(12px, env(safe-area-inset-right))
-      max(12px, env(safe-area-inset-bottom))
-      max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-top));
+    padding: 0 max(12px, env(safe-area-inset-bottom)) 0
+      max(12px, env(safe-area-inset-top));
+  }
+}
+/* A short screen (a phone on its side): the film takes the whole height. */
+@media (max-height: 520px) {
+  .shell:fullscreen,
+  .shell[data-expanded="true"] {
+    padding-block: 0;
   }
 }
 /* 56px: the control bar and its gap. */
@@ -115,6 +126,51 @@
 .shell[data-expanded="true"] .controls {
   width: min(100%, calc((100cqh - 56px) * 16 / 9));
   margin-inline: auto;
+}
+
+.shell[data-idle] {
+  cursor: none;
+}
+/* Short (a phone on its side, or turned upright): the film fills the
+   height and the keys float over its foot, stepping aside while it plays
+   (the player's idle timer); a touch brings them back. */
+@container player (max-height: 520px) {
+  .shell:fullscreen .player,
+  .shell[data-expanded="true"] .player {
+    width: min(100%, calc(100cqh * 16 / 9));
+  }
+  .shell:fullscreen .controls,
+  .shell[data-expanded="true"] .controls {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    z-index: 3;
+    width: min(100%, calc(100cqh * 16 / 9));
+    margin: 0;
+    padding: 40px 12px 10px;
+    /* Solid under the keys: a caption passing beneath is covered, not
+       tangled with the time, while they show (they hide as it plays). */
+    background: linear-gradient(
+      180deg,
+      rgba(11, 8, 16, 0),
+      rgba(11, 8, 16, 0.86) 34%,
+      #0b0810 50%
+    );
+    transform: translateX(-50%);
+    transition: opacity 240ms ease;
+  }
+  .shell[data-idle] .controls {
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: 400ms;
+  }
+}
+/* On its side the home bar runs along the keys' edge. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .shell:fullscreen .controls,
+  .shell[data-expanded="true"] .controls {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
 }
 
 /* The frame is the player's size; the stage scales itself inside it. */

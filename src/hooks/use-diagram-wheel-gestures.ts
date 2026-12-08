@@ -96,9 +96,16 @@ export function useDiagramWheelGestures({
       start();
       gestureScale = 1;
     };
+    // Safari's gesture events always stop here: unhandled, iOS zooms the
+    // whole page. Fingers on a touch screen pinch through pointer events
+    // (use-diagram-pointer-gestures); these only zoom for a trackpad.
     const onGestureChange = (event: Event) => {
-      if (gestureScale === null) return;
       event.preventDefault();
+      if (gestureScale === null) return;
+      if (isPointerGesture()) {
+        gestureScale = null;
+        return;
+      }
       const gesture = event as SafariGestureEvent;
       if (!Number.isFinite(gesture.scale) || gesture.scale <= 0) return;
       const bounds = layer.getBoundingClientRect();
@@ -127,7 +134,7 @@ export function useDiagramWheelGestures({
     layer.addEventListener("gesturechange", onGestureChange, {
       passive: false,
     });
-    layer.addEventListener("gestureend", onGestureEnd);
+    layer.addEventListener("gestureend", onGestureEnd, { passive: false });
     window.addEventListener("blur", reset);
     return () => {
       layer.removeEventListener("wheel", onWheel);
