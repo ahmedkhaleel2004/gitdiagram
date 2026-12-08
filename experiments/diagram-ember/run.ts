@@ -23,6 +23,8 @@
  *                   (`meta/muse-ember`), at that reasoning effort.
  *   ember-meta-low  Muse Ember on Meta's own API (provider "meta", needs
  *                   META_API_KEY), the path production takes.
+ *   ember11-meta-low|medium
+ *                   The same path on Muse Ember 1.1 (2026-12-08).
  *
  * The validation loop mirrors generateValidatedGraph (graph-planner.ts) with
  * the same exported helpers; it is copied here only so that the repair call
@@ -86,6 +88,7 @@ const LUNA = "gpt-6-luna";
 const TERRA = "gpt-6.1-terra";
 const EMBER_OPENROUTER = "meta/muse-ember";
 const EMBER_META = "muse-ember-1.0";
+const EMBER11_META = "muse-ember-1.1";
 
 const [slug, samplesArg = "3", armsArg = "luna,haiku-low,haiku-medium"] =
   process.argv.slice(2);
@@ -182,14 +185,17 @@ async function callModel(params: {
     const isTerra = params.arm.startsWith("terra");
     const isLuna = params.arm.startsWith("luna") || isTerra;
     // ember-meta-*: Meta's own API, the path production uses (provider "meta").
-    const isMeta = params.arm.startsWith("ember-meta");
+    const isEmber11 = params.arm.startsWith("ember11-meta");
+    const isMeta = params.arm.startsWith("ember-meta") || isEmber11;
     const provider = isLuna ? "openai" : isMeta ? "meta" : "openrouter";
     const model = isTerra
       ? TERRA
       : isLuna
         ? LUNA
         : isMeta
-          ? EMBER_META
+          ? isEmber11
+            ? EMBER11_META
+            : EMBER_META
           : params.arm.startsWith("ember")
             ? EMBER_OPENROUTER
             : HAIKU_OPENROUTER;
