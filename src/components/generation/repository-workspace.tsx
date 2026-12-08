@@ -22,6 +22,11 @@ import { GenerationFeedback } from "./generation-feedback";
 import { RepositorySource } from "./repository-source";
 import { RepositoryToolbar } from "./repository-toolbar";
 import { useDiagramPresentation } from "./use-diagram-presentation";
+import {
+  FINE_POINTER,
+  NARROW_LAYOUT,
+  useDiagramMedia,
+} from "~/hooks/use-diagram-media";
 import styles from "./workspace.module.css";
 
 const MermaidChart = dynamic(loadDiagramRenderer, { loading: () => null });
@@ -39,6 +44,7 @@ export function RepositoryWorkspace({
   video,
   info,
   readme,
+  overviewBelow = false,
 }: {
   repository: string;
   state: DiagramStreamState;
@@ -55,6 +61,11 @@ export function RepositoryWorkspace({
   info?: ReactNode;
   /** A stored public diagram, which the Export menu offers for READMEs. */
   readme?: { owner: string; repo: string };
+  /**
+   * The page shows the stored diagram's overview under the workspace, so
+   * Info leaves it out (until a new run on the page replaces it).
+   */
+  overviewBelow?: boolean;
 }) {
   const {
     presented,
@@ -73,7 +84,11 @@ export function RepositoryWorkspace({
     complete,
     fail,
   } = useDiagramPresentation(state, loading, lastGenerated, onRenderError);
-  const [zooming, setZooming] = useState(false);
+  // With a mouse the diagram is explored in the page; on a touch screen it
+  // is read in the page and explored full screen.
+  const finePointer = useDiagramMedia(FINE_POINTER);
+  const narrow = useDiagramMedia(NARROW_LAYOUT);
+  const [expanded, setExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
   const videoId = useId();
@@ -153,8 +168,7 @@ export function RepositoryWorkspace({
               historyId={historyId}
               historyVisible={historyVisible}
               toggleHistory={() => setShowHistory((value) => !value)}
-              zooming={zooming}
-              toggleZoom={() => setZooming((value) => !value)}
+              narrow={narrow}
               onRegenerate={regenerateDiagram}
               regenerateDisabled={regenerateDisabled}
               regenerateRef={regenerate}
@@ -235,6 +249,7 @@ export function RepositoryWorkspace({
                   <GenerationActivity
                     state={presented.state}
                     repository={repository}
+                    overview={!(overviewBelow && state.startedAt === undefined)}
                   />
                   <DiagramMetadata
                     lastGenerated={presented.lastGenerated}
@@ -251,7 +266,7 @@ export function RepositoryWorkspace({
         </span>
         <div
           className={styles.diagram}
-          data-zooming={zooming}
+          data-expanded={expanded}
           data-opening={opening}
           aria-busy={(active || opening) && !presented}
         >
@@ -268,10 +283,13 @@ export function RepositoryWorkspace({
               >
                 <MermaidChart
                   chart={layer.diagram}
-                  zoomingEnabled={zooming}
+                  zoomingEnabled={finePointer}
+                  expanded={expanded && visible}
+                  onExpand={() => setExpanded(true)}
+                  onCollapse={() => setExpanded(false)}
+                  title={repository}
                   containerClassName={styles.chart}
                   lampRef={slab}
-                  onRequestZoom={() => setZooming(true)}
                   onRenderComplete={candidate ? complete : undefined}
                   onRenderError={candidate ? fail : undefined}
                 />

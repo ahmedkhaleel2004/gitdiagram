@@ -91,7 +91,7 @@ describe("connections list", () => {
       />,
     );
     const toggle = screen.getByRole("button", { name: /Connections/ });
-    expect(toggle).toHaveTextContent("1/2 with evidence");
+    expect(toggle).toHaveTextContent("1 of 2 traced to a file");
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     fireEvent.click(toggle);
     const items = screen.getAllByRole("listitem");
@@ -103,7 +103,7 @@ describe("connections list", () => {
       "https://github.com/Graphene-Lab/AgentBridge/blob/HEAD/SipBridge.cs",
     );
     expect(items[1]).toHaveTextContent(
-      "Voice agent → OfficeManager (dashed) — no file cited; inferred",
+      "Voice agent → OfficeManager (dashed) — no file named, inferred",
     );
   });
 
@@ -137,9 +137,12 @@ describe("connections list", () => {
     };
     render(<DiagramConnections graph={legacy} repository="owner/repo" />);
     const toggle = screen.getByRole("button", { name: /Connections/ });
-    expect(toggle).toHaveTextContent("2, not checked");
+    expect(toggle).toHaveTextContent("2 arrows");
+    expect(toggle).not.toHaveTextContent(/checked/);
     fireEvent.click(toggle);
-    expect(screen.getByText(/made before GitDiagram checked/)).toBeVisible();
+    expect(
+      screen.getByText(/older than GitDiagram's file tracing/),
+    ).toBeVisible();
     expect(screen.queryByText(/inferred/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });

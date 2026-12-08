@@ -19,6 +19,8 @@ import {
 
 interface PointerGestureOptions {
   enabled: boolean;
+  /** Fingers pan and pinch too (full screen); in the page they scroll it. */
+  touch?: boolean;
   layerRef: RefObject<HTMLDivElement | null>;
   viewRef: RefObject<ViewState | null>;
   onStart: () => void;
@@ -36,6 +38,7 @@ interface PointerGestureOptions {
 
 export function useDiagramPointerGestures({
   enabled,
+  touch = true,
   layerRef,
   viewRef,
   onStart,
@@ -98,6 +101,7 @@ export function useDiagramPointerGestures({
     (event: PointerEvent<HTMLDivElement>) => {
       if (!enabled || (event.pointerType !== "touch" && event.button !== 0))
         return;
+      if (event.pointerType === "touch" && !touch) return;
       if (
         !(event.target instanceof Element) ||
         event.target.closest("[data-diagram-toolbar]")
@@ -113,7 +117,7 @@ export function useDiagramPointerGestures({
       // Keep ordinary node taps/clicks native. Capture only once a drag wins.
       if (pointers.current.size >= 2) event.preventDefault();
     },
-    [enabled, onStart, rebase],
+    [enabled, onStart, rebase, touch],
   );
 
   const handlePointerUp = useCallback(

@@ -116,7 +116,7 @@ describe("RepoPageClient", () => {
     render(<RepoPageClient username="Acme" repo="Demo" />);
     expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
     expect(
-      screen.queryByText("Estimated cost: $0.0100 USD"),
+      screen.queryByText("Estimated generation cost: $0.0100 USD"),
     ).not.toBeInTheDocument();
     fireEvent.click(
       await screen.findByRole("button", {
@@ -126,7 +126,7 @@ describe("RepoPageClient", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Info" }));
     expect(screen.getByRole("region", { name: "Info" })).toHaveTextContent(
-      "Estimated cost: $0.0100 USD",
+      "Estimated generation cost: $0.0100 USD",
     );
   });
   it("offers GitHub access recovery and retries the current repository", () => {

@@ -70,6 +70,60 @@
 .prose .noteHeading:first-child {
   margin-top: 0;
 }
+.prose .noteGroup {
+  margin: 14px 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--e6-ink);
+}
+.prose > * + .list,
+.prose > * + .rows {
+  margin-top: 6px;
+}
+.list {
+  display: grid;
+  gap: 4px;
+  padding-left: 1.1em;
+}
+ul.list {
+  list-style: disc;
+}
+ol.list {
+  list-style: decimal;
+}
+.list > li::marker {
+  color: var(--e6-faint);
+}
+.rows > li {
+  display: grid;
+  gap: 1px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.rows > li:first-child {
+  border-top: 0;
+}
+.rowName {
+  font-weight: 600;
+  color: var(--e6-ink);
+}
+.rowPath {
+  justify-self: start;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  color: var(--e6-muted);
+}
+.rowText {
+  color: var(--e6-ink-2);
+}
+.ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.ends > span[aria-label] {
+  color: var(--e6-accent);
+}
 .prose strong {
   color: var(--ink);
   font-weight: 550;

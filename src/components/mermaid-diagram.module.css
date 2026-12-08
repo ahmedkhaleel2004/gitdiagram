@@ -1,30 +1,187 @@
-/* "Zoom in to read": offered when the page shows a diagram too small to
-   read. With a mouse it is a key at the top right, where the zoom keys
-   then appear; on a touch screen the
-   whole diagram is the key, so a tap never opens a file you cannot see. */
-.readHint {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 5;
+/* ───── the viewer in the page (a mouse or trackpad) ─────
+   As tall as the diagram fitted to its width, so it opens whole, as the
+   page showed it before; a very tall one stops a little past the window
+   (a plain wheel scrolls the page, so the frame never traps it). */
+.frame {
+  height: min(var(--frame-h, 70vh), max(30rem, 125svh));
+}
+
+/* ───── full screen: the diagram on a sheet of its own ───── */
+.expanded[data-expanded] {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  height: 100dvh;
+  padding: calc(10px + env(safe-area-inset-top, 0px))
+    calc(10px + env(safe-area-inset-right, 0px))
+    calc(10px + env(safe-area-inset-bottom, 0px))
+    calc(10px + env(safe-area-inset-left, 0px));
+  color: var(--e6-ink);
+  background:
+    radial-gradient(900px 600px at 22% 0%, var(--e6-slab-hi), transparent 70%),
+    linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
+  animation: sheet-in 220ms var(--ease-out);
+}
+
+.expanded[data-expanded] > [data-diagram-viewer] {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.expandedBar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 0;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 2px 0 8px;
+}
+
+.expandedTitle {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.expandedTitle span {
+  font-family: var(--e6-mono);
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+}
+
+.expandedTitle strong {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 640;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-ink);
+}
+
+.close {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 16px 0 13px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+/* ───── a linked key's full path, on hover ───── */
+.pathTip {
+  position: absolute;
+  z-index: 12;
+  display: grid;
+  gap: 2px;
+  max-width: min(420px, calc(100% - 24px));
+  padding: 7px 10px 8px;
+  border-radius: 9px;
+  pointer-events: none;
+  color: var(--e6-slab);
+  background: var(--e6-ink);
+  box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
+  transform: translateX(-50%);
+  animation: tip-in 120ms var(--ease-out);
+}
+
+.pathTip[data-above="true"] {
+  transform: translate(-50%, -100%);
+}
+
+.pathTip b {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pathTip code {
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  opacity: 0.78;
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ───── "Hold ⌘ and scroll to zoom": when a plain wheel passes over ───── */
+.wheelHint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 11;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  color: var(--e6-slab);
+  background: color-mix(in srgb, var(--e6-ink) 88%, transparent);
+  box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  pointer-events: none;
+  transition:
+    opacity 200ms ease,
+    transform 200ms var(--ease-out);
+}
+
+.wheelHint[data-visible="true"] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-duration: 150ms;
+}
+
+/* ───── a phone: a key under the diagram, and the drawing itself, open
+   it full screen ───── */
+.exploreArea {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
   border: 0;
   background: none;
   cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.readHintKey {
-  display: inline-flex;
+.explore {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 14px;
   padding: 0 16px;
-  border-radius: 999px;
-  font-size: 13.5px;
-  font-weight: 560;
+  border: 0;
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 600;
   white-space: nowrap;
   color: var(--e6-ink);
   background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
@@ -35,27 +192,34 @@
     0 2px 0 0 var(--e6-side),
     0 2px 0 1px var(--e6-edge),
     0 3px 2px rgba(var(--e6-shade), 0.12),
-    0 10px 18px -6px rgba(var(--e6-shade), calc(0.24 * var(--e6-shade-a)));
+    0 8px 14px -6px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a)));
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition:
     transform 140ms var(--ease-out),
     box-shadow 140ms var(--ease-out);
 }
 
-.readHintKey svg {
+.explore svg {
   flex-shrink: 0;
   color: var(--e6-accent);
 }
 
-.readHint:focus-visible {
-  outline: none;
+.explore small {
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 450;
+  text-overflow: ellipsis;
+  color: var(--e6-muted);
 }
 
-.readHint:focus-visible .readHintKey {
+.explore:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
 }
 
-.readHint:active .readHintKey {
+.explore:active {
   transform: translateY(1.5px);
   box-shadow:
     inset 0 1px 0 var(--e6-lip-soft),
@@ -65,25 +229,18 @@
     0 1px 1px rgba(var(--e6-shade), 0.12);
 }
 
-@media (pointer: coarse) {
-  .readHint {
-    inset: 0;
-    cursor: pointer;
-  }
-
-  .readHintKey {
-    height: 46px;
-    padding: 0 20px;
-    font-size: 14px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .readHintKey {
+  .expanded,
+  .pathTip {
+    animation: none;
+  }
+
+  .explore,
+  .wheelHint {
     transition: none;
   }
 
-  .readHint:active .readHintKey {
+  .explore:active {
     transform: none;
   }
 }

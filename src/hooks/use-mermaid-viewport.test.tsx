@@ -49,7 +49,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setupInteractiveViewport(bounds = CONTAINER_BOUNDS) {
+function setupInteractiveViewport(
+  bounds = CONTAINER_BOUNDS,
+  { viewBox = "0 0 100 100", openWhole = false } = {},
+) {
   const { rerender, result } = renderHook(
     ({ renderVersion }: { renderVersion: number }) =>
       useMermaidViewport({
@@ -57,6 +60,7 @@ function setupInteractiveViewport(bounds = CONTAINER_BOUNDS) {
         fitToContainer: false,
         renderVersion,
         zoomingEnabled: true,
+        openWhole,
       }),
     { initialProps: { renderVersion: 0 } },
   );
@@ -64,8 +68,7 @@ function setupInteractiveViewport(bounds = CONTAINER_BOUNDS) {
   const containerElement = document.createElement("div");
   containerElement.getBoundingClientRect = () => CONTAINER_BOUNDS;
   const diagramElement = document.createElement("div");
-  diagramElement.innerHTML =
-    "<svg viewBox='0 0 100 100'><rect width='100' height='100' /></svg>";
+  diagramElement.innerHTML = `<svg viewBox='${viewBox}'><rect width='100' height='100' /></svg>`;
 
   result.current.containerRef.current = containerElement;
   result.current.diagramRef.current = diagramElement;
@@ -192,27 +195,39 @@ function controlFrames() {
 
 describe("viewport geometry and motion", () => {
   it("fits the actual inner canvas, excluding outer padding", () => {
-    const { diagramElement } = setupInteractiveViewport({
-      ...CONTAINER_BOUNDS,
-      left: 20,
-      top: 20,
-      width: 800,
-      height: 500,
-    });
+    const { diagramElement } = setupInteractiveViewport(
+      {
+        ...CONTAINER_BOUNDS,
+        left: 20,
+        top: 20,
+        width: 800,
+        height: 500,
+      },
+      { viewBox: "0 0 4000 2000", openWhole: true },
+    );
     const view = readView(diagramElement);
-    expect(view.x).toBeCloseTo(174);
-    expect(view.y).toBeCloseTo(24);
-    expect(view.scale).toBeCloseTo(4.52);
+    // 752 of 4000 wide, centred in the 500 tall viewer.
+    expect(view.scale).toBeCloseTo(0.188);
+    expect(view.x).toBeCloseTo(24);
+    expect(view.y).toBeCloseTo(62);
+  });
+  it("never opens a small diagram past its own size", () => {
+    const { result, diagramElement } = setupInteractiveViewport();
+    expect(readView(diagramElement).scale).toBe(1);
+    expect(result.current.zoom.label).toBe("100%");
   });
   it("interrupts a button animation at its displayed position when grabbed", () => {
     const frame = controlFrames();
-    const { result, diagramElement } = setupInteractiveViewport();
-    act(() => result.current.stepZoom(3));
+    const { result, diagramElement } = setupInteractiveViewport(
+      CONTAINER_BOUNDS,
+      { viewBox: "0 0 2000 2000" },
+    );
+    act(() => result.current.stepZoom(1));
     frame(0);
     frame(80);
     const midway = readView(diagramElement);
-    expect(midway.scale).toBeGreaterThan(5.52);
-    expect(midway.scale).toBeLessThan(5.52 * 3);
+    expect(midway.scale).toBeGreaterThan(1);
+    expect(midway.scale).toBeLessThan(1.25);
     act(() =>
       result.current.handlePointerDown(
         createTouchPointerEvent({ pointerId: 1, clientX: 300, clientY: 200 }),
@@ -234,9 +249,13 @@ describe("viewport geometry and motion", () => {
   it("applies toolbar changes immediately with reduced motion", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const { result, diagramElement } = setupInteractiveViewport();
-    act(() => result.current.stepZoom(1.18));
-    expect(readView(diagramElement).scale).toBeCloseTo(5.52 * 1.18);
-    expect(result.current.formattedZoom).toBe("118%");
+    act(() => result.current.stepZoom(1));
+    expect(readView(diagramElement).scale).toBeCloseTo(1.25);
+    expect(result.current.zoom.label).toBe("125%");
+    act(() => result.current.stepZoom(-1));
+    act(() => result.current.stepZoom(-1));
+    expect(result.current.zoom.label).toBe("80%");
+    expect(result.current.zoom.canZoomOut).toBe(false);
   });
   it("preserves the content at the center while resizing a zoomed canvas", () => {
     let resize = () => {};
@@ -252,7 +271,8 @@ describe("viewport geometry and motion", () => {
     );
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const { result, layer, diagramElement } = setupInteractiveViewport();
-    act(() => result.current.stepZoom(3));
+    act(() => result.current.stepZoom(1));
+    act(() => result.current.stepZoom(1));
     const before = readView(diagramElement);
     layer.getBoundingClientRect = () => ({
       ...CONTAINER_BOUNDS,

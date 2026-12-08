@@ -37,18 +37,24 @@ export function canvasSize(geometry: CarvedGeometry) {
 
 /**
  * The widest spacing whose drawing fits `width` (the smallest when none
- * does; the page then shows it smaller, or the viewer zooms).
+ * does; the page then shows it smaller, or the viewer zooms). Given
+ * `height` (the viewer's room), the widest that fits both, so the whole
+ * diagram opens at its own size; failing that, width alone decides.
  */
 export function pickCarveScale(
   layout: CarvedLayout,
   measure: Measure,
   width: number,
+  height?: number,
 ): number {
+  let widthFit: number | null = null;
   for (const scale of CARVE_SCALES) {
-    const geometry = carveLayout(layout, { scale, measure });
-    if (canvasSize(geometry).width <= width) return scale;
+    const size = canvasSize(carveLayout(layout, { scale, measure }));
+    if (size.width > width) continue;
+    widthFit ??= scale;
+    if (height === undefined || size.height <= height) return scale;
   }
-  return CARVE_SCALES[CARVE_SCALES.length - 1]!;
+  return widthFit ?? CARVE_SCALES[CARVE_SCALES.length - 1]!;
 }
 
 /** Where the flow starts: the topmost key's centre, in canvas pixels. */

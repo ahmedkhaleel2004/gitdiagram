@@ -46,7 +46,10 @@ export function DiagramMetadata({
       )}
       {cost && (
         <span>
-          {cost.kind === "actual" ? "Actual" : "Estimated"} cost: {cost.display}
+          {cost.kind === "actual"
+            ? "Generation cost"
+            : "Estimated generation cost"}
+          : {cost.display}
         </span>
       )}
     </div>

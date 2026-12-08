@@ -1,12 +1,17 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 import DOMPurify from "dompurify";
@@ -15,7 +20,7 @@ import { useTheme } from "next-themes";
 
 import { useTextMeasure } from "~/components/e6/carved-diagram";
 import { carveLayout } from "~/components/e6/carved-geometry";
-import { ZoomIn } from "lucide-react";
+import { Expand, X } from "lucide-react";
 import {
   CarvedCanvas,
   canvasSize,
@@ -25,7 +30,6 @@ import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
 import {
   createHiddenRenderTarget,
   withDomNodesSerializingSafely,
-  ZOOM_STEP,
 } from "~/components/mermaid-diagram-helpers";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { extractLayout } from "~/features/diagram/extract-layout";
@@ -59,16 +63,32 @@ interface MermaidChartProps {
   /** Where the carved keys take their light from (the page's slab). */
   lampRef?: RefObject<HTMLElement | null>;
   /**
-   * Opens the zoom viewer. Given, a diagram shown too small to read offers
-   * it (on a phone, a tap anywhere on the diagram does).
+   * Opens the diagram full screen. Given, the page offers it: on a phone the
+   * whole diagram is the key (a tap never opens a file you cannot read), and
+   * the viewer's keys gain a full-screen key.
    */
-  onRequestZoom?: () => void;
+  onExpand?: () => void;
+  /** Shown full screen (with `zoomingEnabled`): pinch, pan and a Close key. */
+  expanded?: boolean;
+  onCollapse?: () => void;
+  /** What the full-screen viewer is called ("owner/repo"). */
+  title?: string;
 }
 
-// Below this the keys' text (12.5px) is too small to read in the page.
-const READABLE_PAGE_SCALE = 0.62;
-
 const INTERACTIVE_FIT_PADDING = 24;
+// The in-page viewer is as tall as the diagram at its reading size, within
+// these bounds (the upper one also stays inside the window: see CSS).
+const MIN_FRAME_HEIGHT = 360;
+const MAX_FRAME_HEIGHT = 1100;
+// Keep in step with .frame (mermaid-diagram.module.css).
+const MIN_ROOM_HEIGHT = 480;
+const ROOM_PER_WINDOW = 1.25;
+// The viewer's keys take this much room at its top (in the page) or its
+// bottom (full screen), past the fit padding: a fit leaves it clear.
+const TOP_KEYS = { top: 40, bottom: 0 };
+const BOTTOM_KEYS = { top: 0, bottom: 44 };
+const TOOLTIP_DELAY_MS = 350;
+const WHEEL_HINT_MS = 1400;
 const PREVIEW_FIT_PADDING = 16;
 const INTERACTIVE_VIEWER_PROPS = {
   "aria-label": "Interactive diagram viewer",
@@ -106,6 +126,45 @@ function readCarvedLayout(svg: SVGSVGElement, source: string): CarvedLayout {
   };
 }
 
+/** A linked key's file in the repository: …/blob/main/src/app.py → src/app.py. */
+function repositoryPath(href: string): string | null {
+  try {
+    const url = new URL(href);
+    if (url.hostname !== "github.com") return null;
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (parts.length < 5 || (parts[2] !== "blob" && parts[2] !== "tree"))
+      return null;
+    const path = parts.slice(4).map((part) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    });
+    return path.join("/") + (parts[2] === "tree" ? "/" : "");
+  } catch {
+    return null;
+  }
+}
+
+interface PathTip {
+  title: string;
+  path: string;
+  x: number;
+  y: number;
+  above: boolean;
+}
+
+const noSubscription = () => () => {};
+/** ⌘ on Apple keyboards, Ctrl elsewhere (and on the server). */
+function useZoomModifier() {
+  return useSyncExternalStore(
+    noSubscription,
+    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"),
+    () => "Ctrl",
+  );
+}
+
 const MermaidChart = ({
   chart,
   zoomingEnabled = true,
@@ -117,29 +176,53 @@ const MermaidChart = ({
   fitToContainer = false,
   look = "carved",
   lampRef,
-  onRequestZoom,
+  onExpand,
+  expanded = false,
+  onCollapse,
+  title,
 }: MermaidChartProps) => {
   const carved = look === "carved";
+  const viewing = zoomingEnabled || expanded;
+  const inPage = zoomingEnabled && !expanded;
   const reportedRenderErrorRef = useRef<string | null>(null);
   const [renderMessage, setRenderMessage] = useState<string | null>(null);
   const [renderVersion, setRenderVersion] = useState(0);
   const [layout, setLayout] = useState<CarvedLayout | null>(null);
   const [width, setWidth] = useState(0);
+  const [wheelHint, setWheelHint] = useState(false);
+  const zoomModifier = useZoomModifier();
+  const wheelHintTimer = useRef<number | null>(null);
   const { resolvedTheme } = useTheme();
   // The carved diagram takes its colours from the page, so a theme change
   // never needs a new Mermaid render.
   const isDark = !carved && resolvedTheme === "dark";
-  const fitPadding = zoomingEnabled
+  const fitPadding = viewing
     ? INTERACTIVE_FIT_PADDING
     : fitToContainer
       ? PREVIEW_FIT_PADDING
       : 0;
+  const showWheelHint = useCallback(() => {
+    setWheelHint(true);
+    if (wheelHintTimer.current !== null)
+      window.clearTimeout(wheelHintTimer.current);
+    wheelHintTimer.current = window.setTimeout(() => {
+      wheelHintTimer.current = null;
+      setWheelHint(false);
+    }, WHEEL_HINT_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (wheelHintTimer.current !== null)
+        window.clearTimeout(wheelHintTimer.current);
+    },
+    [],
+  );
   const {
     containerRef,
     diagramRef,
     disconnectResizeObserver,
     fitDiagram,
-    formattedZoom,
+    zoom,
     handleClickCapture,
     handleDragStart,
     handleKeyDown,
@@ -157,7 +240,11 @@ const MermaidChart = ({
     fitToContainer,
     onRenderComplete,
     renderVersion,
-    zoomingEnabled,
+    zoomingEnabled: viewing,
+    openWhole: expanded,
+    inPage,
+    onPlainWheel: showWheelHint,
+    toolbarInset: expanded ? BOTTOM_KEYS : TOP_KEYS,
   });
 
   const reportRenderError = useEffectEvent((message: string) => {
@@ -165,7 +252,9 @@ const MermaidChart = ({
   });
 
   // The width the carving is chosen for. Held while the viewer is open, so
-  // zooming and panning never re-carve under the reader.
+  // zooming and panning never re-carve under the reader. The viewer in the
+  // page also has a height to fit: the window's, less room for the keys.
+  const [roomHeight, setRoomHeight] = useState<number | null>(null);
   useLayoutEffect(() => {
     const layer = interactionLayerRef.current;
     if (!carved || !layer) return;
@@ -173,8 +262,17 @@ const MermaidChart = ({
       const next = Math.round(layer.clientWidth);
       if (next > 0) setWidth(next);
     };
-    if (zoomingEnabled) {
+    if (viewing) {
       setWidth((current) => current || Math.round(layer.clientWidth));
+      if (inPage)
+        setRoomHeight(
+          (current) =>
+            current ??
+            Math.min(
+              MAX_FRAME_HEIGHT,
+              Math.max(MIN_ROOM_HEIGHT, window.innerHeight * ROOM_PER_WINDOW),
+            ),
+        );
       return;
     }
     update();
@@ -182,15 +280,22 @@ const MermaidChart = ({
     const observer = new ResizeObserver(update);
     observer.observe(layer);
     return () => observer.disconnect();
-  }, [carved, interactionLayerRef, zoomingEnabled]);
+  }, [carved, inPage, interactionLayerRef, viewing]);
 
   const measure = useTextMeasure();
   const carveScale = useMemo(
     () =>
       layout && measure && width > 0
-        ? pickCarveScale(layout, measure, width)
+        ? pickCarveScale(
+            layout,
+            measure,
+            width - (roomHeight === null ? 0 : fitPadding * 2),
+            roomHeight === null
+              ? undefined
+              : roomHeight - fitPadding * 2 - TOP_KEYS.top,
+          )
         : null,
-    [layout, measure, width],
+    [fitPadding, layout, measure, roomHeight, width],
   );
   const geometry = useMemo(
     () =>
@@ -199,16 +304,27 @@ const MermaidChart = ({
         : null,
     [layout, measure, carveScale],
   );
-  const readingScale = geometry
-    ? Math.min(1, width / canvasSize(geometry).width)
-    : 1;
-  const offerZoom =
-    Boolean(onRequestZoom) &&
+  // The in-page viewer's height: the diagram at its reading size.
+  const frameHeight = useMemo(() => {
+    if (!geometry || !(width > 0)) return null;
+    const size = canvasSize(geometry);
+    const reading = Math.min(1, (width - fitPadding * 2) / size.width);
+    return Math.round(
+      Math.min(
+        MAX_FRAME_HEIGHT,
+        Math.max(
+          MIN_FRAME_HEIGHT,
+          size.height * reading + fitPadding * 2 + TOP_KEYS.top,
+        ),
+      ),
+    );
+  }, [fitPadding, geometry, width]);
+  const canExplore =
+    Boolean(onExpand) &&
     carved &&
-    !zoomingEnabled &&
+    !viewing &&
     !fitToContainer &&
-    isPanZoomReady &&
-    readingScale < READABLE_PAGE_SCALE;
+    isPanZoomReady;
 
   // Keys rise once per diagram: for its first carving, not again when a
   // resize re-carves it.
@@ -223,6 +339,104 @@ const MermaidChart = ({
   useLayoutEffect(() => {
     if (geometry) setRenderVersion((currentVersion) => currentVersion + 1);
   }, [geometry]);
+
+  // ───── a linked key's full path, on hover (mouse only) ─────
+  const [tip, setTip] = useState<PathTip | null>(null);
+  const tipTimer = useRef<number | null>(null);
+  const tipShownAt = useRef(0);
+  const tipTarget = useRef<Element | null>(null);
+  const clearTip = useCallback(() => {
+    if (tipTimer.current !== null) window.clearTimeout(tipTimer.current);
+    tipTimer.current = null;
+    tipTarget.current = null;
+    setTip((current) => {
+      if (current) tipShownAt.current = Date.now();
+      return null;
+    });
+  }, []);
+  useEffect(() => () => clearTip(), [clearTip]);
+  const handleTipOver = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" || !carved) return;
+    const target =
+      event.target instanceof Element
+        ? event.target.closest("[data-diagram-canvas] a[href]")
+        : null;
+    if (target === tipTarget.current) return;
+    clearTip();
+    if (!target || event.buttons !== 0) return;
+    const path = repositoryPath(target.getAttribute("href") ?? "");
+    const layer = interactionLayerRef.current;
+    if (!path || !layer) return;
+    tipTarget.current = target;
+    const show = () => {
+      tipTimer.current = null;
+      if (tipTarget.current !== target || !target.isConnected) return;
+      const box = target.getBoundingClientRect();
+      const frame = layer.getBoundingClientRect();
+      const above = box.bottom + 56 > frame.bottom;
+      setTip({
+        title: target.querySelector("b")?.textContent ?? "",
+        path,
+        x: Math.min(
+          Math.max(box.left + box.width / 2 - frame.left, 16),
+          frame.width - 16,
+        ),
+        y: above ? box.top - frame.top - 8 : box.bottom - frame.top + 8,
+        above,
+      });
+    };
+    // Once one is showing, the next follows at once.
+    if (Date.now() - tipShownAt.current < 600) show();
+    else tipTimer.current = window.setTimeout(show, TOOLTIP_DELAY_MS);
+  };
+
+  // ───── full screen: a modal sheet of its own ─────
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const exploreRef = useRef<HTMLButtonElement>(null);
+  const expandRef = useRef<HTMLButtonElement>(null);
+  const collapse = useEffectEvent(() => onCollapse?.());
+  const focusOpener = useCallback(() => {
+    (exploreRef.current ?? expandRef.current)?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (!expanded) return;
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    closeRef.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        collapse();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      root.style.overflow = overflow;
+      document.removeEventListener("keydown", onKey);
+      // Back to the key that opened it.
+      requestAnimationFrame(focusOpener);
+    };
+  }, [expanded, focusOpener]);
+  // Tab stays inside the full-screen viewer.
+  const trapFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!expanded || event.key !== "Tab") return;
+    const focusable = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), a[href], [tabindex="0"]',
+      ),
+    ).filter((element) => element.getClientRects().length > 0);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) return;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -319,12 +533,45 @@ const MermaidChart = ({
       ref={containerRef}
       className={cn(
         "w-full p-4",
-        zoomingEnabled && "h-[70vh] max-h-[52rem] min-h-[22rem]",
+        inPage && styles.frame,
+        !carved && inPage && "h-[70vh] max-h-[52rem] min-h-[22rem]",
         containerClassName,
+        expanded && styles.expanded,
       )}
+      style={
+        inPage && carved && frameHeight
+          ? ({ "--frame-h": `${frameHeight}px` } as CSSProperties)
+          : undefined
+      }
       data-look={look}
-      data-zooming={zoomingEnabled}
+      data-zooming={viewing}
+      data-expanded={expanded || undefined}
+      {...(expanded
+        ? {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-label": title ? `${title} diagram` : "Diagram",
+          }
+        : {})}
+      onKeyDown={trapFocus}
     >
+      {expanded && (
+        <div className={styles.expandedBar}>
+          <p className={styles.expandedTitle}>
+            <span>Architecture diagram</span>
+            {title && <strong>{title}</strong>}
+          </p>
+          <button
+            ref={closeRef}
+            type="button"
+            className={`e6-key-quiet ${styles.close}`}
+            onClick={onCollapse}
+          >
+            <X size={17} strokeWidth={2.2} aria-hidden="true" />
+            Close
+          </button>
+        </div>
+      )}
       {renderMessage && (
         <p
           className="mb-3 rounded-xl px-3.5 py-2.5 font-mono text-[12px] leading-5 text-[var(--e6-danger)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--e6-danger)_30%,transparent)]"
@@ -335,17 +582,17 @@ const MermaidChart = ({
       )}
       <div
         ref={interactionLayerRef}
-        {...(zoomingEnabled ? INTERACTIVE_VIEWER_PROPS : {})}
+        {...(viewing ? INTERACTIVE_VIEWER_PROPS : {})}
         onKeyDown={handleKeyDown}
         className={cn(
           "relative h-full",
-          zoomingEnabled
+          viewing && !inPage
             ? "touch-none"
             : "touch-pan-x touch-pan-y touch-pinch-zoom",
-          (zoomingEnabled || fitToContainer) && "overflow-hidden",
-          zoomingEnabled &&
+          (viewing || fitToContainer) && "overflow-hidden",
+          viewing &&
             "cursor-grab select-none data-[dragging=true]:cursor-grabbing [&_*]:select-none",
-          zoomingEnabled &&
+          viewing &&
             !carved &&
             "rounded-xl border border-black/12 bg-white/30 dark:border-white/12 dark:bg-white/[0.03]",
         )}
@@ -353,18 +600,30 @@ const MermaidChart = ({
         onClickCapture={handleClickCapture}
         onDragStart={handleDragStart}
         onLostPointerCapture={handleLostPointerCapture}
-        onPointerCancel={handlePointerCancel}
-        onPointerDown={handlePointerDown}
+        onPointerCancel={(event) => {
+          clearTip();
+          handlePointerCancel(event);
+        }}
+        onPointerDown={(event) => {
+          clearTip();
+          handlePointerDown(event);
+        }}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerOver={viewing ? handleTipOver : undefined}
+        onPointerLeave={viewing ? clearTip : undefined}
+        onWheel={tip ? clearTip : undefined}
       >
-        {zoomingEnabled && (
+        {viewing && (
           <MermaidDiagramToolbar
-            formattedZoom={formattedZoom}
+            zoom={zoom}
             isPanZoomReady={isPanZoomReady}
+            placement={expanded ? "bottom" : "top"}
             onFit={() => fitDiagram(true, true)}
-            onZoomIn={() => stepZoom(ZOOM_STEP)}
-            onZoomOut={() => stepZoom(1 / ZOOM_STEP)}
+            onZoomIn={() => stepZoom(1)}
+            onZoomOut={() => stepZoom(-1)}
+            onExpand={!expanded && onExpand && carved ? onExpand : undefined}
+            expandRef={expandRef}
           />
         )}
         <div
@@ -373,10 +632,10 @@ const MermaidChart = ({
             "mermaid text-foreground",
             !isPanZoomReady && "invisible",
             carved
-              ? !zoomingEnabled && !fitToContainer && "mx-auto"
+              ? !viewing && !fitToContainer && "mx-auto"
               : "[&_svg]:mx-auto [&_svg]:block [&_svg]:max-w-full [&_svg]:overflow-visible",
-            !carved && zoomingEnabled && "[&_svg]:h-auto [&_svg]:w-auto",
-            !carved && !zoomingEnabled && "[&_svg]:h-auto",
+            !carved && viewing && "[&_svg]:h-auto [&_svg]:w-auto",
+            !carved && !viewing && "[&_svg]:h-auto",
             diagramClassName,
           )}
         >
@@ -384,19 +643,51 @@ const MermaidChart = ({
             <CarvedCanvas geometry={geometry} rise={rise} lamp={lampRef} />
           )}
         </div>
-        {offerZoom && (
+        {tip && (
+          <span
+            className={styles.pathTip}
+            data-above={tip.above}
+            style={{ left: tip.x, top: tip.y }}
+            aria-hidden="true"
+          >
+            {tip.title && <b>{tip.title}</b>}
+            <code>{tip.path}</code>
+          </span>
+        )}
+        {inPage && (
+          <span
+            className={styles.wheelHint}
+            data-visible={wheelHint}
+            aria-hidden="true"
+          >
+            Hold {zoomModifier} and scroll to zoom
+          </span>
+        )}
+        {canExplore && (
+          // The whole drawing is a target too: a tap on a part too small to
+          // read never opens its file by mistake.
           <button
             type="button"
-            className={styles.readHint}
-            onClick={onRequestZoom}
-          >
-            <span className={styles.readHintKey}>
-              <ZoomIn size={15} aria-hidden="true" />
-              Zoom in to read
-            </span>
-          </button>
+            tabIndex={-1}
+            aria-hidden="true"
+            className={styles.exploreArea}
+            onClick={onExpand}
+          />
         )}
       </div>
+      {canExplore && (
+        <button
+          ref={exploreRef}
+          type="button"
+          className={styles.explore}
+          aria-label="Explore the diagram full screen"
+          onClick={onExpand}
+        >
+          <Expand size={15} strokeWidth={2.2} aria-hidden="true" />
+          <span>Explore</span>
+          <small>Pinch, pan, open files</small>
+        </button>
+      )}
     </div>
   );
 };

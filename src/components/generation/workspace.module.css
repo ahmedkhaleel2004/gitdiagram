@@ -236,16 +236,19 @@
 .primary:disabled {
   filter: saturate(0.4);
 }
+/* The header's NEW pill, a shade deeper so it reads on the purple key. */
 .videoBadge {
   margin-left: 1px;
-  --new-badge-fill: var(--e6-key-top);
+  --new-badge-fill: color-mix(in srgb, var(--e6-key), #6d28d9 30%);
+}
+/* Edit in Mermaid leaves the site: a small arrow says so. */
+.external {
+  margin-left: -3px;
+  color: var(--e6-muted);
 }
 /* Regenerate costs a run: set a little apart from the rest. */
 .regenerate {
   margin-left: 6px;
-}
-.zoomToggle :global(.e6-led) {
-  margin-left: -2px;
 }
 
 /* ───── Info: a tray milled into the slab ───── */
@@ -443,6 +446,87 @@
   transition: none;
 }
 
+/* ───── the phone's More: Info, the exports, Mermaid, Regenerate ───── */
+.moreControl {
+  position: static;
+  display: grid;
+}
+.moreMenu {
+  left: 0;
+  right: 0;
+  width: auto;
+  padding: 8px;
+  transform-origin: calc(100% - 50px) top;
+}
+.menuLabel {
+  margin: 10px 8px 7px;
+  font-family: var(--e6-mono);
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+}
+.menuRows {
+  display: grid;
+  margin-top: 6px;
+}
+.menuRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--e6-ink);
+  text-align: left;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 580;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease;
+}
+.menuRow > svg {
+  flex-shrink: 0;
+  color: var(--e6-accent);
+}
+.menuRow:active:not([data-locked]),
+.menuRow[aria-expanded="true"] {
+  background: rgba(var(--e6-shade), 0.06);
+}
+.menuRow[data-locked] {
+  cursor: default;
+  color: var(--e6-muted);
+}
+.menuRow[data-locked] > svg {
+  color: var(--e6-faint);
+}
+.menuRowText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.menuRowText small {
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 1.35;
+  color: var(--e6-muted);
+}
+.menuRowEnd {
+  color: var(--e6-muted);
+}
+.menuRows .menuRow + .menuRow {
+  box-shadow: 0 -1px 0 rgba(var(--e6-shade), 0.08);
+}
+:global(.dark) .menuRows .menuRow + .menuRow {
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
 /* ───── the diagram ───── */
 .diagram {
   position: relative;
@@ -465,9 +549,11 @@
   width: 100%;
   padding: 0;
 }
-/* Zoomed, the diagram sits in a tray milled into the slab. */
+/* Explored, the diagram sits in a tray milled into the slab; nothing it
+   draws reaches past the tray's rounded edge. */
 .chart[data-zooming="true"] [data-diagram-viewer] {
   border-radius: 22px;
+  clip-path: inset(0 round 22px);
   background: var(--e6-pocket);
   box-shadow:
     inset 0.5px 3px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
@@ -905,16 +991,16 @@
   .repositoryTitle {
     font-size: 24px;
   }
-  /* Three keys to a row, a thumb's height each. Export's menu opens as a
-     sheet the width of the keys. */
+  /* Video (or Info) and More, a thumb's height each. More opens as a sheet
+     the width of the keys. */
   .actions {
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.62fr);
+    gap: 10px;
   }
-  .resultToolbar[data-video="false"] .actions > :last-child {
-    grid-column: 2 / -1;
+  .resultToolbar[data-video="false"] .actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .exportControl {
     position: static;
@@ -932,9 +1018,6 @@
   }
   .actions .primary {
     font-variation-settings: "wdth" 96;
-  }
-  .videoBadge {
-    display: none;
   }
   .regenerate {
     margin-left: 0;

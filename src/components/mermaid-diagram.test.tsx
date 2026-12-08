@@ -351,7 +351,64 @@ describe("MermaidChart", () => {
       expect(resizeObserverObserveMock).toHaveBeenCalled();
     });
     expect(container.querySelector(".select-none")).toBeInTheDocument();
-    expect(container.querySelector(".touch-none")).toBeInTheDocument();
+    // In the page, fingers keep scrolling it; only full screen takes them.
+    expect(container.querySelector(".touch-none")).toBeNull();
+    expect(container.querySelector(".touch-pan-y")).toBeInTheDocument();
+  });
+
+  it("lets a plain wheel scroll the page and zooms on a pinch or ⌘/Ctrl", async () => {
+    const { container } = render(
+      <MermaidChart
+        look="mermaid"
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled
+      />,
+    );
+    const zoomIn = screen.getByLabelText("Zoom in");
+    await waitFor(() => expect(zoomIn).toBeEnabled());
+    const layer = container.querySelector(
+      "[data-diagram-viewer]",
+    ) as HTMLDivElement;
+    const scroll = new WheelEvent("wheel", {
+      deltaY: 100,
+      bubbles: true,
+      cancelable: true,
+    });
+    layer.dispatchEvent(scroll);
+    expect(scroll.defaultPrevented).toBe(false);
+    expect(screen.getByText("100%")).toBeInTheDocument();
+
+    const pinch = new WheelEvent("wheel", {
+      deltaY: -100,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    layer.dispatchEvent(pinch);
+    expect(pinch.defaultPrevented).toBe(true);
+    await waitFor(() => expect(screen.getByText("120%")).toBeInTheDocument());
+  });
+
+  it("opens full screen as a dialog that closes on its key and on Escape", async () => {
+    const onCollapse = vi.fn();
+    render(
+      <MermaidChart
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled={false}
+        expanded
+        onCollapse={onCollapse}
+        title="acme/demo"
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "acme/demo diagram" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    const close = screen.getByRole("button", { name: "Close" });
+    await waitFor(() => expect(close).toHaveFocus());
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    fireEvent.click(close);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onCollapse).toHaveBeenCalledTimes(2);
+    expect(dialog.querySelector(".touch-none")).toBeInTheDocument();
   });
 
   it("does not recompile the chart when interactive zoom is toggled", async () => {
@@ -386,17 +443,22 @@ describe("MermaidChart", () => {
     expect(onRenderComplete).toHaveBeenCalledTimes(1);
   });
 
-  it("pans the diagram after zooming in", async () => {
+  it("pans the diagram after zooming in, full screen", async () => {
+    renderMock.mockResolvedValueOnce({
+      svg: "<svg viewBox='0 0 2000 1000'><rect width='2000' height='1000' /></svg>",
+    });
     const { container } = render(
       <MermaidChart
         look="mermaid"
         chart="flowchart TD\nA-->B"
         zoomingEnabled
+        expanded
       />,
     );
 
+    // Full screen opens whole: 952 of 2000 wide.
     await waitFor(() => {
-      expect(screen.getByText("100%")).toBeInTheDocument();
+      expect(screen.getByText("48%")).toBeInTheDocument();
     });
 
     const mermaid = container.querySelector(".mermaid");
@@ -410,7 +472,7 @@ describe("MermaidChart", () => {
     fireEvent.click(zoomInButton);
 
     await waitFor(() => {
-      expect(screen.getByText("150%")).toBeInTheDocument();
+      expect(screen.getByText("67%")).toBeInTheDocument();
     });
 
     const initialTransform = (mermaid as HTMLDivElement).style.transform;
@@ -529,13 +591,13 @@ describe("MermaidChart", () => {
     fireEvent.click(zoomInButton);
 
     await waitFor(() => {
-      expect(screen.getByText("150%")).toBeInTheDocument();
+      expect(screen.getByText("125%")).toBeInTheDocument();
     });
   });
 
   it("opens a large diagram readable instead of shrinking it whole", async () => {
     // 4000 wide in a 1000 x 600 viewer: fitting it whole would draw its 16px
-    // labels at under 4px. It opens at 12px text, top and centre, instead.
+    // labels at under 4px. It opens at its own size, top and centre, instead.
     renderMock.mockResolvedValueOnce({
       svg: "<svg viewBox='0 0 4000 1000'><rect width='4000' height='1000' /></svg>",
     });
@@ -546,19 +608,19 @@ describe("MermaidChart", () => {
         zoomingEnabled
       />,
     );
-    const fitScale = (1000 - 48) / 4000;
-    const readable = Math.round((0.75 / fitScale) * 100);
 
     await waitFor(() => {
-      expect(screen.getByText(`${readable}%`)).toBeInTheDocument();
+      expect(screen.getByLabelText("Zoom in")).toBeEnabled();
     });
+    expect(screen.getByText("100%")).toBeInTheDocument();
     const mermaid = container.querySelector(".mermaid") as HTMLDivElement;
-    expect(mermaid.style.transform).toContain("scale(0.75)");
-    expect(mermaid.style.transform).toContain("-1000px, 64px");
+    expect(mermaid.style.transform).toContain("scale(1)");
+    expect(mermaid.style.transform).toContain("-1500px, 64px");
 
+    // Fit: the whole width, 952 of 4000.
     fireEvent.click(screen.getByRole("button", { name: /fit/i }));
     await waitFor(() => {
-      expect(screen.getByText("100%")).toBeInTheDocument();
+      expect(screen.getByText("24%")).toBeInTheDocument();
     });
   });
 
@@ -584,7 +646,7 @@ describe("MermaidChart", () => {
     fireEvent.click(zoomInButton);
 
     await waitFor(() => {
-      expect(screen.getByText("150%")).toBeInTheDocument();
+      expect(screen.getByText("125%")).toBeInTheDocument();
     });
 
     const fitButton = screen.getByRole("button", { name: /fit/i });
@@ -712,18 +774,24 @@ describe("MermaidChart", () => {
         "[data-diagram-canvas]",
       ) as HTMLElement;
       expect(Number(canvas.dataset.width)).toBeGreaterThan(0);
-      // Its 12.5px names fitted whole would be under 12px: it opens at
-      // 12px (12 / 12.5), from the top.
-      expect(mermaid.style.transform).toContain("scale(0.96)");
+      // Its 12.5px names fitted whole would be too small: it opens at its
+      // own size (100%), from the top.
+      expect(mermaid.style.transform).toContain("scale(1)");
       expect(mermaid.style.transform).toContain(", 64px, 0px)");
+      expect(screen.getByText("100%")).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: /fit/i }));
-      await waitFor(() => expect(screen.getByText("100%")).toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.queryByText("100%")).not.toBeInTheDocument(),
+      );
+      // The zoom keys step along round stops.
       fireEvent.click(zoomIn);
-      await waitFor(() => expect(screen.getByText("150%")).toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.getByText(/^(33|50|67|80|100)%$/)).toBeInTheDocument(),
+      );
     });
 
-    it("offers the zoom viewer when the page shows the diagram too small to read", async () => {
+    it("offers full screen for the diagram read in the page", async () => {
       extractLayoutMock.mockImplementation(() =>
         carvedLayout(
           Array.from({ length: 12 }, (_, index) => ({
@@ -734,16 +802,16 @@ describe("MermaidChart", () => {
           })),
         ),
       );
-      const onRequestZoom = vi.fn();
+      const onExpand = vi.fn();
       const { container } = render(
         <MermaidChart
           chart="flowchart LR"
           zoomingEnabled={false}
-          onRequestZoom={onRequestZoom}
+          onExpand={onExpand}
         />,
       );
       const offer = await screen.findByRole("button", {
-        name: "Zoom in to read",
+        name: "Explore the diagram full screen",
       });
       // The page shows the canvas scaled down to its width.
       const canvas = container.querySelector(
@@ -751,23 +819,27 @@ describe("MermaidChart", () => {
       ) as HTMLElement;
       expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/);
       fireEvent.click(offer);
-      expect(onRequestZoom).toHaveBeenCalledTimes(1);
+      expect(onExpand).toHaveBeenCalledTimes(1);
     });
 
-    it("lets a small diagram be read in the page as it is", async () => {
-      const onRenderComplete = vi.fn();
+    it("offers full screen from the viewer's keys with a mouse", async () => {
+      const onExpand = vi.fn();
       render(
         <MermaidChart
           chart="flowchart TD\nA-->B"
-          zoomingEnabled={false}
-          onRenderComplete={onRenderComplete}
-          onRequestZoom={vi.fn()}
+          zoomingEnabled
+          onExpand={onExpand}
         />,
       );
-      await waitFor(() => expect(onRenderComplete).toHaveBeenCalled());
+      const key = screen.getByRole("button", { name: "Full screen" });
+      await waitFor(() => expect(key).toBeEnabled());
       expect(
-        screen.queryByRole("button", { name: "Zoom in to read" }),
+        screen.queryByRole("button", {
+          name: "Explore the diagram full screen",
+        }),
       ).toBeNull();
+      fireEvent.click(key);
+      expect(onExpand).toHaveBeenCalledTimes(1);
     });
   });
 });

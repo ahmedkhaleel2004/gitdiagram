@@ -219,7 +219,7 @@ describe("repository page", () => {
     );
     const html = renderToStaticMarkup(<>{client.props.readout}</>);
 
-    expect(html).toContain("How acme/demo works");
+    expect(html).toMatch(/How acme\/(<wbr\/>)?demo works/);
     expect(html).toContain("Demo is a small service that stores notes.");
     // Grouped components, linked to the diagram's own GitHub URL.
     expect(html).toContain(
@@ -272,7 +272,7 @@ describe("repository page", () => {
     );
     const html = renderToStaticMarkup(<>{client.props.readout}</>);
 
-    expect(html).toContain("More TypeScript diagrams:");
+    expect(html).toContain("More TypeScript diagrams</h3>");
     expect(html).toContain('<a href="/vercel/next.js">vercel/next.js</a>');
     expect(html).toContain('<a href="/denoland/deno">denoland/deno</a>');
   });
@@ -313,7 +313,7 @@ describe("repository page", () => {
     const html = renderToStaticMarkup(<>{client.props.readout}</>);
 
     expect(html).toContain(
-      '<a href="/architecture-examples/typescript">More TypeScript diagrams</a>:',
+      '<a href="/architecture-examples/typescript">More TypeScript diagrams</a></h3>',
     );
     const breadcrumb = jsonLd.props.data["@graph"][2] as {
       itemListElement: Array<{ position: number; name: string; item: string }>;

@@ -133,6 +133,7 @@ export default function RepoPageClient({
           onRenderError={handleDiagramRenderError}
           regenerateDisabled={isExampleRepo(normalizedUsername, normalizedRepo)}
           readme={publicDiagram ?? undefined}
+          overviewBelow={Boolean(readout)}
           video={
             VIDEOS_ENABLED ? (
               <ExplainerVideo

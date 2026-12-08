@@ -13,6 +13,9 @@ const renders = new Map<
   string,
   {
     zoomingEnabled: boolean;
+    expanded?: boolean;
+    onExpand?: () => void;
+    onCollapse?: () => void;
     onRenderComplete?: () => void;
     onRenderError?: (message: string) => void;
   }
@@ -25,6 +28,9 @@ vi.mock("next/dynamic", () => ({
     (props: {
       chart: string;
       zoomingEnabled: boolean;
+      expanded?: boolean;
+      onExpand?: () => void;
+      onCollapse?: () => void;
       onRenderComplete?: () => void;
       onRenderError?: (message: string) => void;
     }) => {
@@ -41,6 +47,7 @@ afterEach(() => {
   renders.clear();
   vi.clearAllMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 const props = {
   repository: "acme/demo",
@@ -107,10 +114,63 @@ describe("repository generation workspace", () => {
     expect(
       document.getElementById(activity.getAttribute("aria-controls")!),
     ).toHaveTextContent("12 source files read");
-    fireEvent.click(screen.getByRole("button", { name: "Enable zoom" }));
+    // No hidden zoom mode: a touch screen reads the diagram in the page and
+    // explores it full screen.
+    expect(
+      screen.queryByRole("button", { name: /zoom/i }),
+    ).not.toBeInTheDocument();
+    expect(renders.get("old")?.expanded).toBe(false);
+    act(() => renders.get("old")?.onExpand?.());
+    expect(renders.get("old")?.expanded).toBe(true);
+    act(() => renders.get("old")?.onCollapse?.());
+    expect(renders.get("old")?.expanded).toBe(false);
+  });
+  it("explores the diagram in the page with a mouse", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("pointer: fine"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    render(<RepositoryWorkspace {...props} state={cached} />);
+    finish("old");
     expect(renders.get("old")?.zoomingEnabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Exit zoom" }));
-    expect(renders.get("old")?.zoomingEnabled).toBe(false);
+  });
+  it("folds everything but Video into More on a phone", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    render(
+      <RepositoryWorkspace
+        {...props}
+        regenerateDisabled
+        state={cached}
+        video={<p>explainer panel</p>}
+      />,
+    );
+    finish("old");
+    expect(
+      screen.queryByRole("button", { name: "Export" }),
+    ).not.toBeInTheDocument();
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("button", { name: "Download PNG" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "Edit in Mermaid" }),
+    ).toHaveAccessibleDescription(/may ask you to sign in/);
+    // Regenerate says why it is unavailable instead of hiding the reason.
+    expect(
+      screen.queryByRole("button", { name: /Regenerate/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Example diagrams stay as they are."),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^Info/ }));
+    expect(more).toHaveAttribute("aria-expanded", "false");
   });
   it("keeps saved generation time and cost in Info, including after a cancelled replacement", () => {
     const savedAt = new Date("2026-09-18T08:32:40Z");
@@ -130,7 +190,7 @@ describe("repository generation workspace", () => {
       />,
     );
     expect(
-      screen.queryByText("Actual cost: $0.0076 USD"),
+      screen.queryByText("Generation cost: $0.0076 USD"),
     ).not.toBeInTheDocument();
     finish("old");
     expect(
@@ -138,7 +198,7 @@ describe("repository generation workspace", () => {
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Info" }));
     expect(screen.getByRole("region", { name: "Info" })).toHaveTextContent(
-      "Actual cost: $0.0076 USD",
+      "Generation cost: $0.0076 USD",
     );
     expect(document.querySelector("time")).toHaveAttribute(
       "dateTime",
@@ -148,7 +208,7 @@ describe("repository generation workspace", () => {
       "aria-expanded",
       "true",
     );
-    expect(screen.getByText("Actual cost: $0.0076 USD")).toBeVisible();
+    expect(screen.getByText("Generation cost: $0.0076 USD")).toBeVisible();
     rerender(
       <RepositoryWorkspace
         {...props}
@@ -160,9 +220,9 @@ describe("repository generation workspace", () => {
         }}
       />,
     );
-    expect(screen.getByText("Actual cost: $0.0076 USD")).toBeVisible();
+    expect(screen.getByText("Generation cost: $0.0076 USD")).toBeVisible();
     expect(
-      screen.queryByText("Actual cost: $0.9999 USD"),
+      screen.queryByText("Generation cost: $0.9999 USD"),
     ).not.toBeInTheDocument();
   });
   it("uses a quiet loading state during a repository lookup", () => {
@@ -399,10 +459,15 @@ describe("repository generation workspace", () => {
     expect(toolbar()).toBe("true");
   });
   it("retains example regeneration protection", () => {
-    render(
+    const { rerender } = render(
       <RepositoryWorkspace {...props} regenerateDisabled state={cached} />,
     );
     finish("old");
-    expect(screen.getByRole("button", { name: "Regenerate" })).toBeDisabled();
+    // An example diagram offers no Regenerate key at all.
+    expect(
+      screen.queryByRole("button", { name: "Regenerate" }),
+    ).not.toBeInTheDocument();
+    rerender(<RepositoryWorkspace {...props} state={cached} />);
+    expect(screen.getByRole("button", { name: "Regenerate" })).toBeEnabled();
   });
 });

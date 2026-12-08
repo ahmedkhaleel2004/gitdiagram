@@ -6,12 +6,21 @@ import {
   isLikelyTrackpadGesture,
 } from "~/components/mermaid-diagram-helpers";
 
+// One ⌘/Ctrl + wheel notch zooms by a fifth.
+const MOUSE_NOTCH_ZOOM = Math.log(1.2);
+
 type SafariGestureEvent = Event & {
   scale: number;
   clientX: number;
   clientY: number;
 };
 
+/**
+ * Wheel and trackpad input over the viewer. In the page (`scrollsPage`), a
+ * plain wheel keeps scrolling the page and only a pinch (ctrl/⌘ + wheel, or
+ * Safari's gesture events) zooms; `onPlainWheel` hears the scroll it let
+ * through. Full screen, a trackpad pans and a mouse wheel zooms.
+ */
 export function useDiagramWheelGestures({
   enabled,
   layerRef,
@@ -19,6 +28,8 @@ export function useDiagramWheelGestures({
   hasActivePointers,
   panBy,
   zoomAroundPoint,
+  scrollsPage = false,
+  onPlainWheel,
 }: {
   enabled: boolean;
   layerRef: RefObject<HTMLDivElement | null>;
@@ -26,11 +37,14 @@ export function useDiagramWheelGestures({
   hasActivePointers: () => boolean;
   panBy: (x: number, y: number) => void;
   zoomAroundPoint: (factor: number, x: number, y: number) => void;
+  scrollsPage?: boolean;
+  onPlainWheel?: () => void;
 }) {
   const handlePan = useEffectEvent(panBy);
   const handleZoom = useEffectEvent(zoomAroundPoint);
   const start = useEffectEvent(onStart);
   const isPointerGesture = useEffectEvent(hasActivePointers);
+  const plainWheel = useEffectEvent(() => onPlainWheel?.());
 
   useEffect(() => {
     const layer = layerRef.current;
@@ -41,12 +55,23 @@ export function useDiagramWheelGestures({
 
     const onWheel = (event: WheelEvent) => {
       if (event.deltaX === 0 && event.deltaY === 0) return;
+      if (scrollsPage && !event.ctrlKey && !event.metaKey) {
+        if (gestureScale === null) plainWheel();
+        return;
+      }
       event.preventDefault();
       if (gestureScale !== null) return;
       start();
       if (event.ctrlKey || event.metaKey) {
+        // A pinch sends small deltas; a mouse wheel held with ⌘/Ctrl sends
+        // whole notches, each a gentle step rather than a leap.
+        const notch =
+          event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
+          (Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 50);
         handleZoom(
-          getWheelZoomScaleFactor(event),
+          notch
+            ? Math.exp(-Math.sign(event.deltaY) * MOUSE_NOTCH_ZOOM)
+            : getWheelZoomScaleFactor(event),
           event.clientX,
           event.clientY,
         );
@@ -111,5 +136,5 @@ export function useDiagramWheelGestures({
       layer.removeEventListener("gestureend", onGestureEnd);
       window.removeEventListener("blur", reset);
     };
-  }, [enabled, layerRef]);
+  }, [enabled, layerRef, scrollsPage]);
 }

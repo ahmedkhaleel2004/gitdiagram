@@ -40,11 +40,29 @@
   line-height: 1.72;
   color: var(--e6-ink-2);
 }
-.prose p + p {
+.prose > p + p,
+.prose > p + .list,
+.prose > .list + p {
   margin-top: 12px;
 }
-.prose .subheading {
-  margin: 26px 0 8px;
+/* A section of the overview: a real heading, in the page's own type. */
+.heading {
+  margin: 34px 0 8px;
+  font-size: 18px;
+  font-weight: 640;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  font-variation-settings: "wdth" 104;
+  color: var(--e6-ink);
+  text-wrap: balance;
+}
+.prose > .heading:first-child {
+  margin-top: 26px;
+}
+/* A group inside a section, and the small labels over the keys below. */
+.subheading,
+.label {
+  margin: 22px 0 8px;
   font-family: var(--e6-mono);
   font-size: 11px;
   font-weight: 400;
@@ -54,13 +72,47 @@
   color: var(--e6-muted);
   text-shadow: 0 1px 0 var(--e6-lip);
 }
+.list {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding-left: 1.2em;
+  font-size: 15px;
+  line-height: 1.65;
+}
+ul.list {
+  list-style: none;
+}
+ul.list > li {
+  position: relative;
+}
+ul.list > li::before {
+  content: "";
+  position: absolute;
+  top: 0.72em;
+  left: -0.95em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--e6-faint);
+}
+ol.list {
+  list-style: decimal;
+}
+ol.list > li::marker {
+  font-family: var(--e6-mono);
+  font-size: 0.8em;
+  color: var(--e6-muted);
+}
 .prose strong,
-.detailBody strong {
+.detailBody strong,
+.notesBody strong {
   color: var(--e6-ink);
   font-weight: 600;
 }
 .prose code,
-.detailBody code {
+.detailBody code,
+.notesBody code {
   padding: 1px 5px;
   border-radius: 5px;
   font-family: var(--e6-mono);
@@ -69,35 +121,179 @@
   color: var(--e6-ink);
   background: var(--e6-well);
   box-shadow: inset 0 0 0 1px rgba(var(--e6-shade), 0.06);
+  overflow-wrap: anywhere;
+}
+
+/* Rows: a part (its name, its path, what it does) or an arrow between two. */
+.rows {
+  display: grid;
+  margin-top: 6px;
+}
+.rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(var(--e6-shade), 0.08);
+}
+.rows > li:first-child {
+  border-top: 0;
+}
+:global(.dark) .rows > li {
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+.rowName {
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--e6-ink);
+}
+.rowPath {
+  align-self: start;
+  justify-self: end;
+  max-width: 100%;
+  margin-top: 1px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  color: var(--e6-ink-2);
+  background: var(--e6-well);
+  box-shadow: inset 0 0 0 1px rgba(var(--e6-shade), 0.06);
+  overflow-wrap: anywhere;
+}
+.rowPath[data-external="true"] {
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--e6-muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(var(--e6-shade), 0.14);
+}
+:global(.dark) .rowPath[data-external="true"] {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.rowText {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--e6-ink-2);
+}
+.ends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+.ends > span[aria-label] {
+  color: var(--e6-accent);
+  font-weight: 600;
+}
+
+/* Phones: a long overview starts with its opening paragraphs. */
+.readMore {
+  display: none;
+}
+@media (max-width: 640px) {
+  .prose[data-collapsed="true"] .more {
+    display: none;
+  }
+  .readMore {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--e6-ink);
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--e6-shade), 0.25);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .readMore svg {
+    color: var(--e6-muted);
+  }
+}
+
+/* Caveats about what the analysis saw: quiet, closed until asked. */
+.notes {
+  margin-top: 18px;
+}
+.notes summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 150ms ease;
+}
+.notes summary::-webkit-details-marker {
+  display: none;
+}
+.notes summary svg {
+  transition: transform 200ms var(--ease-out);
+}
+.notes[open] summary svg {
+  transform: rotate(180deg);
+}
+.notesBody {
+  margin-top: 4px;
+  padding: 2px 0 2px 16px;
+  border-left: 1px solid rgba(var(--e6-shade), 0.14);
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--e6-muted);
+}
+:global(.dark) .notesBody {
+  border-left-color: rgba(255, 255, 255, 0.1);
+}
+.notesBody > * + * {
+  margin-top: 10px;
+}
+.notesBody .heading {
+  margin: 14px 0 4px;
+  font-size: 14px;
 }
 
 /* ───── entry points: small raised keys that open their file ───── */
 .entryPoints {
+  margin-top: 34px;
+}
+.entryPoints .label,
+.related .label {
+  margin: 0 0 12px;
+}
+.entryPoints ul {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 10px;
-  margin-top: 30px;
 }
-.entryPointsLabel {
-  flex-basis: 100%;
-  margin-bottom: 2px;
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.4;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--e6-muted);
-  text-shadow: 0 1px 0 var(--e6-lip);
-}
-.entrySeparator {
-  display: none;
+.entryPoints li {
+  max-width: 100%;
 }
 .readout .entry {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  max-width: 100%;
   min-height: 44px;
   padding: 0 14px;
   border-radius: 11px;
@@ -128,7 +324,10 @@
 }
 .entryLabel {
   min-width: 0;
+  overflow: hidden;
   font-size: 13.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--e6-muted);
 }
 .readout .entry:active {
@@ -155,7 +354,8 @@
     0 12px 20px -10px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
 }
 .entryPoints + .details,
-.prose + .details {
+.prose + .details,
+.notes + .details {
   margin-top: 32px;
 }
 .details summary {
@@ -202,9 +402,8 @@
   line-height: 1.65;
   color: var(--e6-ink-2);
 }
-.detailBody ul {
-  display: grid;
-  gap: 8px;
+.detailBody .rows {
+  margin-top: 0;
 }
 .group + .group {
   margin-top: 20px;
@@ -223,8 +422,10 @@
   text-transform: uppercase;
   color: var(--e6-muted);
 }
-.group p {
-  margin-bottom: 8px;
+.group > p {
+  margin-bottom: 4px;
+  font-size: 13.5px;
+  color: var(--e6-muted);
 }
 .detailBody a {
   color: var(--e6-ink);
@@ -235,27 +436,29 @@
   text-underline-offset: 3px;
 }
 
-/* ───── related diagrams and the footer line ───── */
+/* ───── related diagrams: names that never break, and the footer ───── */
 .related {
   margin-top: 36px;
+}
+.related ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+.related li {
+  max-width: 100%;
+}
+.related ul a {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
   font-size: 14.5px;
   line-height: 1.9;
-  color: var(--e6-faint);
-}
-.relatedLabel {
-  display: block;
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.4;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--e6-muted);
-  text-shadow: 0 1px 0 var(--e6-lip);
-}
-.related a {
-  color: var(--e6-ink);
   font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: top;
+  color: var(--e6-ink);
   text-decoration: underline;
   text-decoration-color: rgba(var(--e6-shade), 0.25);
   text-decoration-thickness: 1px;
@@ -264,9 +467,11 @@
     color 150ms ease,
     text-decoration-color 150ms ease;
 }
-.relatedLabel a {
+.related .label a {
   color: inherit;
-  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--e6-shade), 0.2);
+  text-underline-offset: 3px;
 }
 .meta {
   margin-top: 28px;
@@ -301,6 +506,8 @@
 }
 
 .details summary:focus-visible,
+.notes summary:focus-visible,
+.readMore:focus-visible,
 .readout a:focus-visible,
 .linkButton:focus-visible {
   outline: 2px solid var(--e6-inlay);
@@ -308,6 +515,10 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .notes summary:hover,
+  .related .label a:hover {
+    color: var(--e6-ink);
+  }
   .readout .entry:hover {
     color: var(--e6-ink);
   }
@@ -336,17 +547,23 @@
   .prose {
     font-size: 15.5px;
   }
-  .readout .entry {
-    max-width: 100%;
-  }
+  /* The file keeps its name whole; the part's label gives way first. */
   .entry code {
-    flex-shrink: 1;
-    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .details summary {
     padding: 0 14px;
+  }
+  .rows > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rowPath {
+    justify-self: start;
+  }
+  .heading {
+    font-size: 17px;
   }
   .detailBody {
     padding: 2px 14px 18px;

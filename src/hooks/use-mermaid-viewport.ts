@@ -14,11 +14,12 @@ import {
   clampViewState,
   getDefaultDiagramScale,
   getDiagramFontSize,
-  getReadableScale,
+  formatZoomPercent,
   getSvgDimensions,
   getTopNodeCenterX,
-  getZoomLimits,
-  ZOOM_STEP,
+  getViewerOpeningScale,
+  getViewerZoomLimits,
+  nextZoomStop,
   type ViewState,
 } from "~/components/mermaid-diagram-helpers";
 
@@ -35,11 +36,44 @@ interface UseMermaidViewportOptions {
   onRenderComplete?: () => void;
   renderVersion: number;
   zoomingEnabled: boolean;
+  /** Open at Fit (the whole diagram), not at a readable size. */
+  openWhole?: boolean;
+  /** In the page: a plain wheel scrolls it, fingers scroll it. */
+  inPage?: boolean;
+  /** Hears a plain wheel the viewer let through to the page. */
+  onPlainWheel?: () => void;
+  /** Room the viewer's keys take at its top or bottom: a fit avoids it. */
+  toolbarInset?: Inset;
 }
 
-function formatZoom(viewState: ViewState | null) {
-  if (!viewState) return "100%";
-  return `${Math.round((viewState.scale / viewState.fitScale) * 100)}%`;
+export interface ZoomReadout {
+  label: string;
+  canZoomIn: boolean;
+  canZoomOut: boolean;
+}
+
+const INITIAL_ZOOM: ZoomReadout = {
+  label: "100%",
+  canZoomIn: true,
+  canZoomOut: true,
+};
+
+function readZoom(viewState: ViewState | null): ZoomReadout {
+  if (!viewState) return INITIAL_ZOOM;
+  const limits = getViewerZoomLimits(viewState.fitScale);
+  return {
+    label: formatZoomPercent(viewState.scale),
+    canZoomIn: viewState.scale < limits.max * 0.999,
+    canZoomOut: viewState.scale > limits.min * 1.001,
+  };
+}
+
+function sameZoom(a: ZoomReadout, b: ZoomReadout) {
+  return (
+    a.label === b.label &&
+    a.canZoomIn === b.canZoomIn &&
+    a.canZoomOut === b.canZoomOut
+  );
 }
 
 function applyViewState(
@@ -156,14 +190,19 @@ function getViewportBounds(element: HTMLDivElement) {
   };
 }
 
+type Inset = { top: number; bottom: number };
+const NO_INSET: Inset = { top: 0, bottom: 0 };
+
 function getFitScale(
   bounds: { width: number; height: number },
   content: { width: number; height: number },
   padding: number,
+  inset: Inset = NO_INSET,
 ) {
   return Math.min(
     Math.max(bounds.width - padding * 2, 1) / content.width,
-    Math.max(bounds.height - padding * 2, 1) / content.height,
+    Math.max(bounds.height - padding * 2 - inset.top - inset.bottom, 1) /
+      content.height,
   );
 }
 
@@ -173,7 +212,13 @@ export function useMermaidViewport({
   onRenderComplete,
   renderVersion,
   zoomingEnabled,
+  openWhole = false,
+  inPage = false,
+  onPlainWheel,
+  toolbarInset = NO_INSET,
 }: UseMermaidViewportOptions) {
+  const insetTop = zoomingEnabled ? toolbarInset.top : 0;
+  const insetBottom = zoomingEnabled ? toolbarInset.bottom : 0;
   const containerRef = useRef<HTMLDivElement>(null);
   const diagramRef = useRef<HTMLDivElement>(null);
   const interactionLayerRef = useRef<HTMLDivElement>(null);
@@ -187,7 +232,7 @@ export function useMermaidViewport({
   const lastZoomLabelUpdateRef = useRef(0);
   const userInteractedRef = useRef(false);
   const completedRenderVersionRef = useRef(0);
-  const [formattedZoom, setFormattedZoom] = useState("100%");
+  const [zoom, setZoom] = useState<ZoomReadout>(INITIAL_ZOOM);
   const [isPanZoomReady, setIsPanZoomReady] = useState(false);
 
   const reportRenderComplete = useEffectEvent(() => {
@@ -196,9 +241,9 @@ export function useMermaidViewport({
 
   const updateZoomLabel = useCallback((nextView: ViewState | null) => {
     lastZoomLabelUpdateRef.current = Date.now();
-    setFormattedZoom((currentZoom) => {
-      const nextZoom = formatZoom(nextView);
-      return currentZoom === nextZoom ? currentZoom : nextZoom;
+    setZoom((currentZoom) => {
+      const nextZoom = readZoom(nextView);
+      return sameZoom(currentZoom, nextZoom) ? currentZoom : nextZoom;
     });
   }, []);
 
@@ -335,10 +380,10 @@ export function useMermaidViewport({
   }, []);
 
   /**
-   * `whole` (the Fit button) shows the entire diagram. Otherwise the viewer
-   * opens readable: a diagram whose text would be too small when fitted
-   * whole opens at a readable size instead, on the topmost node (where the
-   * flow starts), to pan around from there.
+   * `whole` (the Fit button) shows the entire diagram, never past its own
+   * size. Otherwise the viewer opens readable: a diagram whose text would be
+   * too small when fitted whole opens at its own size instead, on the
+   * topmost node (where the flow starts), to pan around from there.
    */
   const fitDiagram = useCallback(
     (animate = false, whole = false) => {
@@ -350,16 +395,27 @@ export function useMermaidViewport({
       const bounds = getViewportBounds(containerElement);
       const { height, width } = content;
       if (bounds.width <= 0 || bounds.height <= 0) return;
-      const fitScale = getFitScale(bounds, { width, height }, fitPadding);
-      const scale =
-        zoomingEnabled && !whole
-          ? getReadableScale(fitScale, getContentFontSize(content))
-          : fitScale;
+      const inset = { top: insetTop, bottom: insetBottom };
+      const fitScale = getFitScale(
+        bounds,
+        { width, height },
+        fitPadding,
+        inset,
+      );
+      const scale = !zoomingEnabled
+        ? fitScale
+        : whole || openWhole
+          ? Math.min(fitScale, 1)
+          : getViewerOpeningScale(fitScale, getContentFontSize(content));
+      // Whole in view: centred in the room the keys leave.
       const position =
-        scale === fitScale
+        scale * height <= bounds.height - inset.top - inset.bottom &&
+        scale * width <= bounds.width
           ? {
               x: (bounds.width - width * scale) / 2,
-              y: (bounds.height - height * scale) / 2,
+              y:
+                inset.top +
+                (bounds.height - inset.top - inset.bottom - height * scale) / 2,
             }
           : clampViewState({
               containerHeight: bounds.height,
@@ -382,7 +438,15 @@ export function useMermaidViewport({
         ...position,
       });
     },
-    [animateViewState, commitViewState, fitPadding, zoomingEnabled],
+    [
+      animateViewState,
+      commitViewState,
+      fitPadding,
+      insetBottom,
+      insetTop,
+      openWhole,
+      zoomingEnabled,
+    ],
   );
 
   const scaleDiagramForReading = useCallback(() => {
@@ -419,7 +483,7 @@ export function useMermaidViewport({
       const bounds = getViewportBounds(containerElement);
       const localX = clientX - bounds.left;
       const localY = clientY - bounds.top;
-      const { min: minScale, max: maxScale } = getZoomLimits(
+      const { min: minScale, max: maxScale } = getViewerZoomLimits(
         currentView.fitScale,
       );
       const nextScale = Math.min(
@@ -498,7 +562,9 @@ export function useMermaidViewport({
       const localStartY = startClientY - bounds.top;
       const localX = clientX - bounds.left;
       const localY = clientY - bounds.top;
-      const { min: minScale, max: maxScale } = getZoomLimits(baseView.fitScale);
+      const { min: minScale, max: maxScale } = getViewerZoomLimits(
+        baseView.fitScale,
+      );
       const nextScale = Math.min(
         maxScale,
         Math.max(minScale, baseView.scale * scaleFactor),
@@ -528,14 +594,21 @@ export function useMermaidViewport({
     [scheduleViewState],
   );
 
+  /** One stop in (1) or out (-1), around the viewer's centre. */
   const stepZoom = useCallback(
-    (scaleFactor: number) => {
+    (direction: 1 | -1) => {
       const containerElement = interactionLayerRef.current;
-      if (!(containerElement instanceof HTMLDivElement)) return;
+      const currentView = animationTargetRef.current ?? viewStateRef.current;
+      if (!(containerElement instanceof HTMLDivElement) || !currentView) return;
 
       const bounds = getViewportBounds(containerElement);
+      const target = nextZoomStop(
+        currentView.scale,
+        direction,
+        getViewerZoomLimits(currentView.fitScale),
+      );
       zoomAroundPoint(
-        scaleFactor,
+        target / currentView.scale,
         bounds.left + bounds.width / 2,
         bounds.top + bounds.height / 2,
         true,
@@ -558,10 +631,10 @@ export function useMermaidViewport({
       switch (event.key) {
         case "+":
         case "=":
-          stepZoom(ZOOM_STEP);
+          stepZoom(1);
           break;
         case "-":
-          stepZoom(1 / ZOOM_STEP);
+          stepZoom(-1);
           break;
         case "0":
         case "Home":
@@ -617,6 +690,7 @@ export function useMermaidViewport({
     hasActivePointers,
   } = useDiagramPointerGestures({
     enabled: zoomingEnabled && isPanZoomReady,
+    touch: !inPage,
     layerRef: interactionLayerRef,
     viewRef: viewStateRef,
     onStart: cancelViewAnimation,
@@ -632,6 +706,8 @@ export function useMermaidViewport({
     hasActivePointers,
     panBy,
     zoomAroundPoint,
+    scrollsPage: inPage,
+    onPlainWheel,
   });
 
   const resetViewportInteraction = useEffectEvent(() => {
@@ -696,8 +772,11 @@ export function useMermaidViewport({
         const current = viewStateRef.current;
         if (zoomingEnabled && userInteractedRef.current && current) {
           resetInteractionState();
-          const fitScale = getFitScale(bounds, current, fitPadding);
-          const limits = getZoomLimits(fitScale);
+          const fitScale = getFitScale(bounds, current, fitPadding, {
+            top: insetTop,
+            bottom: insetBottom,
+          });
+          const limits = getViewerZoomLimits(fitScale);
           const scale = Math.min(
             limits.max,
             Math.max(limits.min, current.scale),
@@ -744,6 +823,8 @@ export function useMermaidViewport({
     fitDiagram,
     fitPadding,
     fitToContainer,
+    insetBottom,
+    insetTop,
     renderVersion,
     resetInteractionState,
     scaleDiagramForReading,
@@ -770,7 +851,7 @@ export function useMermaidViewport({
     diagramRef,
     disconnectResizeObserver,
     fitDiagram,
-    formattedZoom,
+    zoom,
     handleDragStart,
     handleKeyDown,
     handleClickCapture,

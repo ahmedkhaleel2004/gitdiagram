@@ -2,8 +2,20 @@
 
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { ArrowDown, ChevronDown, FileText } from "lucide-react";
-import { architectureLines } from "./architecture-prose";
+import { ProseBlocks, type ProseClasses } from "./architecture-prose";
+import { explanationOutline } from "./explanation-outline";
 import styles from "./generation.module.css";
+
+const PROSE: ProseClasses = {
+  heading: styles.noteHeading,
+  subheading: styles.noteGroup,
+  list: styles.list,
+  rows: styles.rows,
+  rowName: styles.rowName,
+  rowPath: styles.rowPath,
+  rowText: styles.rowText,
+  ends: styles.ends,
+};
 
 export const ArchitectureNotes = memo(function ArchitectureNotes({
   text = "",
@@ -65,7 +77,11 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
           >
             {text ? (
               <div className={styles.prose}>
-                {architectureLines(text, styles.noteHeading)}
+                <ProseBlocks
+                  blocks={explanationOutline(text).blocks}
+                  classes={PROSE}
+                  headingLevel={4}
+                />
                 {streaming && (
                   <span className={styles.cursor} aria-hidden="true" />
                 )}

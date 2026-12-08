@@ -18,10 +18,16 @@ import styles from "./workspace.module.css";
 export function GenerationActivity({
   state,
   repository,
+  overview = true,
+  live = false,
 }: {
   state: DiagramStreamState;
   /** "owner/repo", to link each connection's evidence on GitHub. */
   repository?: string;
+  /** Offer the architecture overview (left out when the page shows it). */
+  overview?: boolean;
+  /** A run on the page: its overview opens as it is written. */
+  live?: boolean;
 }) {
   const step = generationStep(state.status);
   const streaming = [
@@ -32,12 +38,6 @@ export function GenerationActivity({
   const explanation = state.explanation
     ? storedExplanationText(state.explanation)
     : "";
-  const excerpt = explanation
-    ?.split("\n")
-    .find((part) => part.trim().length > 30 && !/^#/.test(part.trim()))
-    ?.replace(/\*\*|`/g, "")
-    .replace(/^[-*]\s+/gm, "")
-    .slice(0, 700);
   return (
     <>
       <div className={styles.activityFacts}>
@@ -63,10 +63,13 @@ export function GenerationActivity({
           </div>
         )}
       </div>
-      {explanation && (
+      {explanation && overview && (
         <div className={styles.excerpt}>
-          {excerpt && <p>{excerpt}</p>}
-          <ArchitectureNotes text={explanation} streaming={streaming} />
+          <ArchitectureNotes
+            text={explanation}
+            streaming={streaming}
+            initiallyExpanded={live}
+          />
         </div>
       )}
       {repository && state.status === "complete" && state.graph && (
@@ -90,7 +93,7 @@ export function ExpandedActivity({ state }: { state: DiagramStreamState }) {
         Info <ChevronDown size={12} aria-hidden="true" />
       </summary>
       <div className={styles.detailBody}>
-        <GenerationActivity state={state} />
+        <GenerationActivity state={state} live />
       </div>
     </details>
   );
