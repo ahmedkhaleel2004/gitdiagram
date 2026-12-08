@@ -258,7 +258,7 @@
    groups. */
 @media (max-width: 1399px) {
   .slab {
-    grid-template-columns: 572px minmax(0, 1fr);
+    grid-template-columns: 556px minmax(0, 1fr);
   }
 
   .copy {

@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 
 import { CarvedDiagram, useTextMeasure } from "~/components/e6/carved-diagram";
+import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
 import MainCard from "~/components/main-card";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
@@ -24,9 +25,10 @@ import {
   hiddenAt,
   shownBox,
   type FrameArea,
+  type ScoredFrame,
 } from "~/features/home/frame";
 import { HOME_LAYOUTS } from "~/features/home/layouts";
-import { carveShowcase } from "~/features/home/showcase";
+import { carveShowcase, straightenChain } from "~/features/home/showcase";
 import { cn } from "~/lib/utils";
 
 import styles from "./home-hero.module.css";
@@ -40,7 +42,7 @@ const PHONE = "(max-width: 760px)";
 const DESK_SCALES = [0.6, 0.55, 0.5, 0.45];
 const PHONE_SCALES = [0.52, 0.48];
 /** How far apart the rows may be pulled to make room for channel names. */
-const STRETCHES = [1, 1.2, 1.4];
+const STRETCHES = [1, 1.2];
 /** Score given up per unit of stretch: a little air is fine, a lot of it
  *  costs keys. */
 const STRETCH_COST = 30;
@@ -98,6 +100,123 @@ function measureArea(
     top: 40,
     bottom: Math.min(height - 40, floor),
   };
+}
+
+interface Carving {
+  geometry: CarvedGeometry;
+  frame: ScoredFrame;
+  score: number;
+  /** How far apart its rows were pulled, and what its scale and spacing
+   *  cost in the score. */
+  stretch: number;
+  cost: number;
+}
+
+/**
+ * An example carved at a few scales and row spacings (text keeps its
+ * size; only the spacing changes), keeping the one that frames best in
+ * this slab.
+ */
+function carveBest(
+  example: HomeExamplePath,
+  measured: Measured,
+  measure: Measure,
+): Carving | null {
+  const scales = measured.phone ? PHONE_SCALES : DESK_SCALES;
+  let best: Carving | null = null;
+  const focusGroup = HOME_EXAMPLES.find(({ path }) => path === example)?.focus;
+  for (const scale of scales) {
+    for (const stretch of STRETCHES) {
+      // Named, uncrossed channels only (see showcase.ts).
+      const geometry = carveShowcase(HOME_LAYOUTS[example], {
+        scale,
+        stretch,
+        measure,
+      });
+      // A phone shows a few connected keys, centred; wider screens show
+      // whole groups.
+      const framed = (measured.phone ? frameFew : frameDiagram)(
+        geometry,
+        measured.area,
+        { focusGroup, measure },
+      );
+      const score =
+        framed.score -
+        (scales[0]! - scale) *
+          (measured.phone ? PHONE_SHRINK_COST : SHRINK_COST) -
+        (stretch - 1) * STRETCH_COST;
+      if (!best || score > best.score)
+        best = {
+          geometry,
+          frame: framed,
+          score,
+          stretch,
+          cost: framed.score - score,
+        };
+    }
+  }
+  // Carved again with only the channels between the keys on show, so
+  // channels running off the crop don't crowd the names of those in it.
+  if (best && !measured.phone) {
+    const keys = new Set(
+      best.geometry.tiles
+        .filter((tile) => !best!.frame.hidden.has(tile.id))
+        .map((tile) => tile.id),
+    );
+    const geometry = carveShowcase(HOME_LAYOUTS[example], {
+      scale: best.geometry.scale,
+      stretch: best.stretch,
+      measure,
+      keys,
+    });
+    const frame = frameDiagram(geometry, measured.area, {
+      focusGroup,
+      measure,
+    });
+    const score = frame.score - best.cost;
+    if (score >= best.score) best = { ...best, geometry, frame, score };
+  }
+  // A phone's chain of keys reads best as one straight, centred column.
+  if (best && measured.phone) {
+    const column = straightenChain(
+      best.geometry,
+      best.frame.hidden,
+      HOME_LAYOUTS[example],
+      measure,
+    );
+    if (column)
+      best = {
+        ...best,
+        geometry: column,
+        frame: frameFew(column, measured.area, { measure }),
+      };
+  }
+  return best;
+}
+
+/** Each example carved for a slab once: pointing back at a pill, or at
+ *  one carved ahead while the page was idle, shows it at once. */
+const CARVINGS = new Map<string, Carving | null>();
+const carvingKey = (path: HomeExamplePath, at: Measured) =>
+  [
+    path,
+    at.phone,
+    ...[at.area.left, at.area.right, at.area.top, at.area.bottom].map(
+      Math.round,
+    ),
+  ].join("|");
+function carvingFor(
+  path: HomeExamplePath,
+  measured: Measured,
+  measure: Measure,
+): Carving | null {
+  const key = carvingKey(path, measured);
+  if (!CARVINGS.has(key)) {
+    // A window resized many times keeps only its latest slabs.
+    if (CARVINGS.size > 24) CARVINGS.clear();
+    CARVINGS.set(key, carveBest(path, measured, measure));
+  }
+  return CARVINGS.get(key) ?? null;
 }
 
 /** The line to the explainer videos: a lit play mark and a few words.
@@ -179,39 +298,33 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // Carve the example at a few scales (text keeps its size; only the
   // spacing shrinks) and keep the one that frames best in this slab.
   const measure = useTextMeasure();
-  const carved = useMemo(() => {
-    if (!measure || !measured || !example) return null;
-    const scales = measured.phone ? PHONE_SCALES : DESK_SCALES;
-    let best = null;
-    const focusGroup = HOME_EXAMPLES.find(
-      ({ path }) => path === example,
-    )?.focus;
-    for (const scale of scales) {
-      for (const stretch of STRETCHES) {
-        // Named, uncrossed channels only (see showcase.ts).
-        const geometry = carveShowcase(HOME_LAYOUTS[example], {
-          scale,
-          stretch,
-          measure,
-        });
-        // A phone shows a few connected keys, centred; wider screens
-        // show whole groups.
-        const framed = (measured.phone ? frameFew : frameDiagram)(
-          geometry,
-          measured.area,
-          { focusGroup, measure },
-        );
-        const score =
-          framed.score -
-          (scales[0]! - scale) *
-            (measured.phone ? PHONE_SHRINK_COST : SHRINK_COST) -
-          (stretch - 1) * STRETCH_COST;
-        if (!best || score > best.score)
-          best = { geometry, frame: framed, score };
-      }
+  const carved = useMemo(
+    () =>
+      measure && measured && example
+        ? carvingFor(example, measured, measure)
+        : null,
+    [example, measure, measured],
+  );
+  // The other examples, carved while the page is idle.
+  useEffect(() => {
+    if (!measure || !measured || !carved) return;
+    const idle =
+      window.requestIdleCallback ??
+      ((run: () => void) => window.setTimeout(run, 200));
+    const cancel =
+      window.cancelIdleCallback ??
+      ((handle: number) => window.clearTimeout(handle));
+    const handles: number[] = [];
+    for (const { path } of HOME_EXAMPLES) {
+      if (CARVINGS.has(carvingKey(path, measured))) continue;
+      handles.push(
+        idle(() => {
+          carvingFor(path, measured, measure);
+        }),
+      );
     }
-    return best;
-  }, [example, measure, measured]);
+    return () => handles.forEach((handle) => cancel(handle));
+  }, [carved, measure, measured]);
   const geometry = carved?.geometry ?? null;
   const frame = carved?.frame ?? null;
 
