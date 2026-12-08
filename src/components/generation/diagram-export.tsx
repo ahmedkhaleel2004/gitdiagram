@@ -21,7 +21,11 @@ import { ExportAction } from "./export-action";
 import styles from "./workspace.module.css";
 
 /** What Download PNG draws: the diagram as shown, on its own background. */
-export type ExportableDiagram = PngDrawing & { background: string };
+type ExportableDiagram = PngDrawing & { background: string };
+
+/** Reads the diagram for Download PNG (its painter may load on demand). */
+export type GetExportableDiagram = () =>
+  ExportableDiagram | null | Promise<ExportableDiagram | null>;
 
 /** Download PNG, Copy Mermaid and, for a stored public diagram, README
  * embeds: the Export menu's keys (also in the phone's More menu). */
@@ -33,7 +37,7 @@ export function ExportOptions({
 }: {
   repository: string;
   diagram: string;
-  getDiagram: () => ExportableDiagram | null;
+  getDiagram: GetExportableDiagram;
   readme?: { owner: string; repo: string };
 }) {
   const shared = (method: string) =>
@@ -59,7 +63,7 @@ export function ExportOptions({
           errorMessage="Download failed. Try again."
           icon={ImageDown}
           onAction={async () => {
-            const drawing = getDiagram();
+            const drawing = await getDiagram();
             if (!drawing) throw new Error("Diagram not ready");
             await exportDiagramPng(drawing, drawing.background, repository);
             shared("png");
@@ -117,7 +121,7 @@ export function DiagramExport({
   repository: string;
   diagram: string;
   /** The diagram on screen, ready to draw (null while none is). */
-  getDiagram: () => ExportableDiagram | null;
+  getDiagram: GetExportableDiagram;
   disabled?: boolean;
   /** Offered only for a stored public diagram. */
   readme?: { owner: string; repo: string };

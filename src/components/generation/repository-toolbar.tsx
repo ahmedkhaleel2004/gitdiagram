@@ -19,7 +19,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { GitHubIcon } from "~/components/icons/github-icon";
-import type { ExportableDiagram } from "./diagram-export";
+import type { GetExportableDiagram } from "./diagram-export";
 import { DiagramExport, ExportOptions } from "./diagram-export";
 import { EditInMermaid } from "./edit-in-mermaid";
 import styles from "./workspace.module.css";
@@ -52,7 +52,7 @@ export function RepositoryToolbar({
   onRegenerate: () => void;
   regenerateDisabled: boolean;
   regenerateRef: RefObject<HTMLButtonElement | null>;
-  getDiagram: () => ExportableDiagram | null;
+  getDiagram: GetExportableDiagram;
   pending: boolean;
   video?: { id: string; open: boolean; toggle: () => void };
   readme?: { owner: string; repo: string };
@@ -296,7 +296,7 @@ function MoreMenu({
   disabled: boolean;
   repository: string;
   diagram: string;
-  getDiagram: () => ExportableDiagram | null;
+  getDiagram: GetExportableDiagram;
   readme?: { owner: string; repo: string };
   info?: { id: string; open: boolean; toggle: () => void };
   onRegenerate: () => void;

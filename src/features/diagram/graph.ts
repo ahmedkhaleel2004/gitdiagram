@@ -3,6 +3,7 @@ import type {
   GenerationCostSummary,
   GenerationStageUsage,
 } from "~/features/diagram/cost";
+import { normalizeDiagramText } from "~/features/diagram/diagram-text";
 
 const MAX_GRAPH_GROUPS = 10;
 const MAX_GRAPH_NODES = 34;
@@ -12,14 +13,6 @@ const MAX_GRAPH_TYPE_LENGTH = 72;
 const MAX_GRAPH_DESCRIPTION_LENGTH = 240;
 const MAX_GRAPH_PATH_LENGTH = 512;
 export const MAX_GRAPH_ATTEMPTS = 3;
-
-export function normalizeDiagramText(value: string): string {
-  return value
-    .normalize("NFC")
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim();
-}
 
 function renderableDiagramTextSchema(maxLength: number) {
   return z

@@ -9,7 +9,6 @@ import { RepositoryWorkspace } from "~/components/generation/repository-workspac
 import { loadDiagramRenderer } from "~/components/generation/load-diagram-renderer";
 import { useDiagram } from "~/hooks/useDiagram";
 import { useGitHubConnectResult } from "~/hooks/use-github-connect-result";
-import { ApiKeyDialog } from "~/components/api-key-dialog";
 import { useStarReminder } from "~/hooks/useStarReminder";
 import { usePublicDiagram } from "~/hooks/use-public-diagram";
 import { Toaster } from "~/components/ui/sonner";
@@ -34,6 +33,11 @@ const VideoInfo = dynamic(
     ),
   { ssr: false },
 );
+
+const loadApiKeyDialog = () =>
+  import("~/components/api-key-dialog").then((module) => module.ApiKeyDialog);
+// Loaded when first wanted; stays mounted after so it can animate closed.
+const ApiKeyDialog = dynamic(loadApiKeyDialog, { ssr: false });
 
 const PrivateReposDialog = dynamic(
   () =>
@@ -84,6 +88,8 @@ export default function RepoPageClient({
     initialState,
     initialStateIsAuthoritative,
   );
+  const [apiKeyDialogWanted, setApiKeyDialogWanted] = useState(false);
+  if (showApiKeyDialog && !apiKeyDialogWanted) setApiKeyDialogWanted(true);
   const hasDiagram = Boolean(diagram);
   const publicDiagram = usePublicDiagram({
     owner: normalizedUsername,
@@ -163,6 +169,8 @@ export default function RepoPageClient({
                 <button
                   type="button"
                   onClick={handleOpenApiKeyDialog}
+                  onFocus={() => void loadApiKeyDialog()}
+                  onPointerEnter={() => void loadApiKeyDialog()}
                   className={`${controls.actionButton} ${controls.primary}`}
                 >
                   <Key size={14} aria-hidden="true" />
@@ -182,11 +190,13 @@ export default function RepoPageClient({
           }
         />
         {readout}
-        <ApiKeyDialog
-          isOpen={showApiKeyDialog}
-          onClose={handleCloseApiKeyDialog}
-          onSaved={handleApiKeySaved}
-        />
+        {apiKeyDialogWanted && (
+          <ApiKeyDialog
+            isOpen={showApiKeyDialog}
+            onClose={handleCloseApiKeyDialog}
+            onSaved={handleApiKeySaved}
+          />
+        )}
         {showGithubAccess && (
           <PrivateReposDialog
             isOpen

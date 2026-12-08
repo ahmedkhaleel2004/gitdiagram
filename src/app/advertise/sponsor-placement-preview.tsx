@@ -1,45 +1,25 @@
 "use client";
 
-import Image from "next/image";
-import { useCallback, useState, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useRef, useState, type CSSProperties } from "react";
 import { preload } from "react-dom";
-import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Expand, X } from "lucide-react";
-import { useScrimKey } from "~/components/e6/scrim";
+import { Expand } from "lucide-react";
+import { Highlight } from "./placement-highlight";
 import type { SponsorSurface } from "./sponsor-content";
 import styles from "./sponsor-placement-preview.module.css";
 
 type Preview = SponsorSurface["preview"];
 type Theme = "light" | "dark";
 
+const loadLightbox = () => import("./sponsor-placement-lightbox");
+// Mounted on the first open (its chunk is fetched on hover or focus first).
+const SponsorPlacementLightbox = dynamic(loadLightbox, { ssr: false });
+
 /** The phone crop takes over at the page's phone layout. */
 const PHONE_MEDIA = "(max-width: 760px)";
 
 const themeClass = (theme: Theme) =>
   theme === "light" ? styles.themeLight : styles.themeDark;
-
-function Highlight({
-  picture,
-  className,
-}: {
-  picture: { width: number; height: number; highlight: Preview["highlight"] };
-  className?: string;
-}) {
-  return (
-    <svg
-      className={className}
-      viewBox={`0 0 ${picture.width} ${picture.height}`}
-      aria-hidden="true"
-    >
-      <rect
-        {...picture.highlight}
-        rx="10"
-        fill="none"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
 
 /**
  * The card's picture of a placement in one theme: the whole page on wider
@@ -101,127 +81,75 @@ export function SponsorPlacementPreview({
   preview,
 }: Pick<SponsorSurface, "name" | "preview">) {
   const [instant, setInstant] = useState(false);
-  const [imageReady, setImageReady] = useState(false);
+  const [open, setOpen] = useState(false);
+  // Once opened, the lightbox stays mounted so it can animate closed.
+  const [opened, setOpened] = useState(false);
   const [thumbReady, setThumbReady] = useState(false);
   const markThumbReady = useCallback(() => setThumbReady(true), []);
-  const scrimKey = useScrimKey();
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   function preloadImage() {
+    void loadLightbox();
     const dark = document.documentElement.classList.contains("dark");
     preload(dark ? preview.darkSrc : preview.src, { as: "image" });
   }
 
   return (
-    <Dialog.Root>
-      <Dialog.Trigger asChild>
-        <button
-          type="button"
-          className={styles.trigger}
-          aria-label={`View placement: ${name}`}
-          onClick={(event) => setInstant(event.detail === 0)}
-          onPointerEnter={preloadImage}
-          onFocus={preloadImage}
-        >
-          <span
-            className={styles.thumb}
-            data-ready={thumbReady || undefined}
-            style={
-              {
-                "--wide-ratio": `${preview.width} / ${preview.height}`,
-                "--narrow-ratio": `${preview.phone.width} / ${preview.phone.height}`,
-              } as CSSProperties
-            }
-          >
-            <PlacementThumb
-              preview={preview}
-              theme="light"
-              onReady={markThumbReady}
-            />
-            <PlacementThumb
-              preview={preview}
-              theme="dark"
-              onReady={markThumbReady}
-            />
-          </span>
-          <span className={styles.triggerLabel}>
-            <Expand aria-hidden="true" />
-            <span className={styles.wide}>View placement</span>
-            <span className={styles.narrow}>View the whole page</span>
-          </span>
-        </button>
-      </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay
-          key={scrimKey}
-          className={`e6-scrim ${styles.overlay}`}
-          data-e6-scrim="lightbox"
-          data-instant={instant || undefined}
-        />
-        <Dialog.Content
-          className={styles.dialog}
-          data-instant={instant || undefined}
-          onEscapeKeyDown={() => setInstant(true)}
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={styles.trigger}
+        aria-label={`View placement: ${name}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-state={open ? "open" : "closed"}
+        onClick={(event) => {
+          setInstant(event.detail === 0);
+          setOpened(true);
+          setOpen(true);
+        }}
+        onPointerEnter={preloadImage}
+        onFocus={preloadImage}
+      >
+        <span
+          className={styles.thumb}
+          data-ready={thumbReady || undefined}
           style={
             {
-              "--preview-ratio": preview.width / preview.height,
+              "--wide-ratio": `${preview.width} / ${preview.height}`,
+              "--narrow-ratio": `${preview.phone.width} / ${preview.phone.height}`,
             } as CSSProperties
           }
         >
-          <div className={styles.heading}>
-            <Dialog.Title className={styles.title}>{name}</Dialog.Title>
-            <div className={styles.headingActions}>
-              {(["light", "dark"] as const).map((theme) => (
-                <a
-                  key={theme}
-                  className={`${styles.fullSize} ${themeClass(theme)}`}
-                  href={theme === "dark" ? preview.darkSrc : preview.src}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open full size
-                  <ArrowUpRight aria-hidden="true" />
-                </a>
-              ))}
-              <Dialog.Close
-                className={styles.close}
-                aria-label="Close preview"
-                onClick={() => setInstant(true)}
-              >
-                <X aria-hidden="true" />
-              </Dialog.Close>
-            </div>
-          </div>
-          <Dialog.Description className="sr-only">
-            {preview.caption} Press Escape or the close button to close.
-          </Dialog.Description>
-          {!imageReady && (
-            <span className={styles.loading} role="status">
-              Loading preview…
-            </span>
-          )}
-          <div
-            className={styles.imageStage}
-            data-ready={imageReady || undefined}
-          >
-            {(["light", "dark"] as const).map((theme) => (
-              <div key={theme} className={themeClass(theme)}>
-                <Image
-                  src={theme === "dark" ? preview.darkSrc : preview.src}
-                  alt={preview.alt}
-                  width={preview.width}
-                  height={preview.height}
-                  className={styles.image}
-                  loading="lazy"
-                  onLoad={() => setImageReady(true)}
-                  onError={() => setImageReady(true)}
-                  unoptimized
-                />
-                <Highlight picture={preview} className={styles.highlight} />
-              </div>
-            ))}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          <PlacementThumb
+            preview={preview}
+            theme="light"
+            onReady={markThumbReady}
+          />
+          <PlacementThumb
+            preview={preview}
+            theme="dark"
+            onReady={markThumbReady}
+          />
+        </span>
+        <span className={styles.triggerLabel}>
+          <Expand aria-hidden="true" />
+          <span className={styles.wide}>View placement</span>
+          <span className={styles.narrow}>View the whole page</span>
+        </span>
+      </button>
+      {opened && (
+        <SponsorPlacementLightbox
+          name={name}
+          preview={preview}
+          open={open}
+          onOpenChange={setOpen}
+          instant={instant}
+          setInstant={setInstant}
+          triggerRef={triggerRef}
+        />
+      )}
+    </>
   );
 }

@@ -8,6 +8,7 @@ import { ProseBlocks, type ProseClasses } from "./architecture-prose";
 import { ExpandableProse } from "./expandable-prose";
 import { explanationOutline, openingEnd } from "./explanation-outline";
 import { ReadmeBadgeLink } from "./readme-badge-link";
+import { CONNECTIONS_ID } from "./readout-ids";
 import theme from "./workspace.module.css";
 import styles from "./readout.module.css";
 
@@ -42,9 +43,6 @@ function formatDate(value: string | null): string | null {
  * Hidden while the stored diagram is still being drawn and after a new run on
  * the page (readout.module.css), so the first screen is unchanged.
  */
-/** The list of connections, which the workspace's Info opens. */
-export const CONNECTIONS_ID = "diagram-connections";
-
 export function RepositoryReadout({
   owner,
   repo,

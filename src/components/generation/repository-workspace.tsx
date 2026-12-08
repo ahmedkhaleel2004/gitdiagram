@@ -14,10 +14,9 @@ import type { DiagramStreamState } from "~/features/diagram/types";
 import { GenerationAuditPanel } from "~/components/generation-audit-panel";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { cn } from "~/lib/utils";
-import { carvedDrawing } from "./carved-png";
 import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
-import { CONNECTIONS_ID } from "./repository-readout";
+import { CONNECTIONS_ID } from "./readout-ids";
 import { DiagramMetadata } from "./diagram-metadata";
 import { GenerationFeedback } from "./generation-feedback";
 import { RepositorySource } from "./repository-source";
@@ -133,15 +132,15 @@ export function RepositoryWorkspace({
     </>
   ) : null;
   // The PNG export draws what is on screen: the visible layer's carving.
-  const getDiagram = useCallback(
-    () =>
-      carvedDrawing(
-        workspace.current?.querySelector(
-          '[data-diagram-visible="true"] [data-diagram-canvas]',
-        ) ?? null,
-      ),
-    [],
-  );
+  // Its painter loads with the first export, not with the page.
+  const getDiagram = useCallback(async () => {
+    const canvas =
+      workspace.current?.querySelector(
+        '[data-diagram-visible="true"] [data-diagram-canvas]',
+      ) ?? null;
+    const { carvedDrawing } = await import("./carved-png");
+    return carvedDrawing(canvas);
+  }, []);
   useEffect(() => {
     if (active && focusRun.current) {
       stop.current?.focus({ preventScroll: true });

@@ -1,8 +1,6 @@
 import { storedExplanationText } from "~/features/diagram/legacy-explanation";
-import {
-  normalizeDiagramText,
-  type DiagramGraph,
-} from "~/features/diagram/graph";
+import { normalizeDiagramText } from "~/features/diagram/diagram-text";
+import type { DiagramGraph } from "~/features/diagram/graph";
 import type { DiagramStateResponse } from "~/features/diagram/types";
 
 // A stored diagram as text: the explanation, its components grouped the way

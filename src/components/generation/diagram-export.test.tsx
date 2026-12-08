@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiagramExport } from "./diagram-export";
 const { exportPng, capture } = vi.hoisted(() => ({
@@ -87,10 +93,12 @@ describe("diagram export", () => {
     );
     open();
     fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
-    expect(exportPng).toHaveBeenCalledWith(
-      drawing,
-      "rgb(243, 233, 254)",
-      "acme/demo",
+    await waitFor(() =>
+      expect(exportPng).toHaveBeenCalledWith(
+        drawing,
+        "rgb(243, 233, 254)",
+        "acme/demo",
+      ),
     );
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Download failed. Try again.",
