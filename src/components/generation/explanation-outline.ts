@@ -210,13 +210,23 @@ export function explanationOutline(
         !structured ||
         (block.kind !== "components" && block.kind !== "relations"),
     );
-    // A group label or section heading with nothing left under it goes.
-    kept = kept.filter((block, index) => {
-      if (block.kind !== "subheading" && block.kind !== "heading") return true;
+    // A section heading with nothing left under it goes. A bold line with
+    // nothing under it was emphasis, not a label: it stays, as a paragraph.
+    kept = kept.flatMap((block, index): OutlineBlock[] => {
+      if (block.kind !== "subheading" && block.kind !== "heading")
+        return [block];
       const next = kept
         .slice(index + 1)
         .find((other) => other.kind !== "subheading");
-      return Boolean(next) && next!.kind !== "heading";
+      if (Boolean(next) && next!.kind !== "heading") return [block];
+      if (block.kind === "heading") return [];
+      // A label over lists the page shows elsewhere goes with them.
+      const at = section.blocks.indexOf(block);
+      const labelled = section.blocks
+        .slice(at + 1)
+        .find((other) => other.kind !== "subheading");
+      if (labelled && labelled.kind !== "heading") return [];
+      return [{ kind: "paragraph", key: block.key, text: `**${block.text}**` }];
     });
     if (section.caveat) {
       caveats.push(...kept.filter((block) => block.kind !== "heading"));
