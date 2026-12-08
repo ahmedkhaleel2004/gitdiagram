@@ -14,8 +14,9 @@ import supabase from "./layouts/supabase.json";
  * The stored diagrams the guides and comparisons describe, as layouts for
  * the carved renderer (ArticleDiagram). Each JSON file is extractLayout()
  * (src/features/diagram/extract-layout.ts) run in Chromium over the stored
- * production diagram's Mermaid, rendered with the site's Mermaid config,
- * coordinates cut to one decimal. The text that describes a diagram (its
+ * production diagram's Mermaid, rendered the way the repository page renders
+ * it (laid out again with shared trunks when its connections bundle; see
+ * src/components/mermaid-diagram.tsx), coordinates cut to one decimal. The text that describes a diagram (its
  * parts, groups and connections) must match its layout here: when a
  * diagram is regenerated, refresh the file and the text together.
  */

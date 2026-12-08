@@ -2,41 +2,41 @@
   "viewBox": {
     "x": 4,
     "y": 4,
-    "w": 2614.8,
-    "h": 1701.7
+    "w": 2636.3,
+    "h": 1529.7
   },
   "groups": [
     {
       "id": "group_extensions",
       "label": "Protocols and extensions",
-      "x": 835.3,
-      "y": 1141.9,
+      "x": 343.5,
+      "y": 969.9,
       "w": 1443.5,
       "h": 132.6
     },
     {
       "id": "group_docs",
       "label": "API documentation",
-      "x": 2318.8,
-      "y": 1141.9,
-      "w": 292,
+      "x": 12,
+      "y": 969.9,
+      "w": 291.5,
       "h": 302.2
     },
     {
       "id": "group_contracts",
       "label": "Types and security",
-      "x": 346,
-      "y": 1565.1,
+      "x": 1876.6,
+      "y": 1393.1,
       "w": 755.8,
       "h": 132.6
     },
     {
       "id": "group_runtime",
       "label": "Request runtime",
-      "x": 227,
+      "x": 1415.6,
       "y": 223.5,
-      "w": 1166.2,
-      "h": 677.4
+      "w": 978.7,
+      "h": 605.4
     }
   ],
   "nodes": [
@@ -48,7 +48,7 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/applications.py",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 1189.2,
+      "x": 1507.1,
       "y": 267.5,
       "w": 180,
       "h": 64.6
@@ -61,8 +61,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/applications.py",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 995.5,
-      "y": 461.1,
+      "x": 1696.3,
+      "y": 437.1,
       "w": 184.6,
       "h": 64.6
     },
@@ -74,8 +74,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/routing.py",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 997.8,
-      "y": 594.7,
+      "x": 1698.6,
+      "y": 570.7,
       "w": 180,
       "h": 64.6
     },
@@ -87,8 +87,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/dependencies/utils.py",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 743.7,
-      "y": 812.3,
+      "x": 2166.3,
+      "y": 740.3,
       "w": 204.1,
       "h": 64.6
     },
@@ -100,8 +100,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/encoders.py",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 251,
-      "y": 812.3,
+      "x": 1439.6,
+      "y": 740.3,
       "w": 201.4,
       "h": 64.6
     },
@@ -113,8 +113,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/responses.py",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 997.8,
-      "y": 812.3,
+      "x": 1936.3,
+      "y": 740.3,
       "w": 180,
       "h": 64.6
     },
@@ -126,8 +126,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/exception_handlers.py",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 502.4,
-      "y": 812.3,
+      "x": 1691,
+      "y": 740.3,
       "w": 195.2,
       "h": 47
     },
@@ -139,8 +139,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/_compat/v2.py",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 881.7,
-      "y": 1609.1,
+      "x": 1900.6,
+      "y": 1437.1,
       "w": 196.1,
       "h": 64.6
     },
@@ -152,8 +152,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/params.py",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 606.2,
-      "y": 1609.1,
+      "x": 2382.9,
+      "y": 1437.1,
       "w": 225.4,
       "h": 64.6
     },
@@ -165,8 +165,8 @@
       "href": "https://github.com/fastapi/fastapi/tree/master/fastapi/security",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 370,
-      "y": 1609.1,
+      "x": 2146.6,
+      "y": 1437.1,
       "w": 186.3,
       "h": 47
     },
@@ -178,8 +178,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/openapi/utils.py",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 2342.8,
-      "y": 1355.5,
+      "x": 74.5,
+      "y": 1183.5,
       "w": 205,
       "h": 64.6
     },
@@ -191,8 +191,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/openapi/docs.py",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 2406.8,
-      "y": 1185.9,
+      "x": 36,
+      "y": 1013.9,
       "w": 180,
       "h": 64.6
     },
@@ -204,8 +204,8 @@
       "href": "https://github.com/fastapi/fastapi/tree/master/fastapi/middleware",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 2059.5,
-      "y": 1185.9,
+      "x": 597.5,
+      "y": 1013.9,
       "w": 195.3,
       "h": 47
     },
@@ -217,8 +217,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/websockets.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 859.3,
-      "y": 1185.9,
+      "x": 842.8,
+      "y": 1013.9,
       "w": 199.9,
       "h": 64.6
     },
@@ -230,8 +230,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/sse.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 1829.5,
-      "y": 1185.9,
+      "x": 1583,
+      "y": 1013.9,
       "w": 180,
       "h": 64.6
     },
@@ -243,8 +243,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/background.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 1362.3,
-      "y": 1185.9,
+      "x": 1092.7,
+      "y": 1013.9,
       "w": 187.2,
       "h": 64.6
     },
@@ -256,8 +256,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/staticfiles.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 1599.5,
-      "y": 1185.9,
+      "x": 367.5,
+      "y": 1013.9,
       "w": 180,
       "h": 64.6
     },
@@ -269,8 +269,8 @@
       "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/templating.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 1109.2,
-      "y": 1185.9,
+      "x": 1329.9,
+      "y": 1013.9,
       "w": 203.2,
       "h": 64.6
     },
@@ -282,7 +282,7 @@
       "href": null,
       "tone": "toneBlue",
       "shape": "circle",
-      "x": 1228.9,
+      "x": 1546.9,
       "y": 12,
       "w": 100.5,
       "h": 100.5
@@ -295,8 +295,8 @@
       "href": null,
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 88.1,
-      "y": 1141.9,
+      "x": 1847,
+      "y": 969.9,
       "w": 180,
       "h": 47
     }
@@ -306,154 +306,154 @@
       "id": "L_node_client_node_app_0",
       "from": "node_client",
       "to": "node_app",
-      "d": "M1279.2,112.5L1279.2,263.5",
+      "d": "M1597.1,112.5L1597.1,263.5",
       "dashed": false
     },
     {
       "id": "L_node_app_node_middleware_0",
       "from": "node_app",
       "to": "node_middleware",
-      "d": "M1231.7,332.1L1231.7,362.1L1087.8,362.1L1087.8,457.1",
+      "d": "M1597.1,332.1L1597.1,362.1L1788.6,362.1L1788.6,433.1",
       "dashed": false
     },
     {
       "id": "L_node_middleware_node_router_0",
       "from": "node_middleware",
       "to": "node_router",
-      "d": "M1087.8,525.7L1087.8,590.7",
+      "d": "M1788.6,501.7L1788.6,566.7",
       "dashed": false
     },
     {
       "id": "L_node_router_node_deps_0",
       "from": "node_router",
       "to": "node_deps",
-      "d": "M1074.6,659.3L1074.6,737.3L845.7,737.3L845.7,808.3",
+      "d": "M1788.6,635.3L1788.6,665.3L2268.3,665.3L2268.3,736.3",
       "dashed": false
     },
     {
       "id": "L_node_deps_node_param_types_0",
       "from": "node_deps",
       "to": "node_param_types",
-      "d": "M845.7,876.9L845.7,990.9L547.5,990.9L547.5,1535.1L718.9,1535.1L718.9,1605.1",
+      "d": "M2268.3,804.9L2268.3,858.9L2329,858.9L2329,939.9L2523.7,939.9L2523.7,1363.1L2495.6,1363.1L2495.6,1433.1",
       "dashed": false
     },
     {
       "id": "L_node_deps_node_validation_0",
       "from": "node_deps",
       "to": "node_validation",
-      "d": "M891.3,876.9L891.3,1010.9L740.8,1010.9L740.8,1535.1L950.6,1535.1L950.6,1605.1",
+      "d": "M2268.3,804.9L2268.3,858.9L2329,858.9L2329,939.9L2171.6,939.9L2171.6,1363.1L1998.6,1363.1L1998.6,1433.1",
       "dashed": false
     },
     {
       "id": "L_node_deps_node_security_0",
       "from": "node_deps",
       "to": "node_security",
-      "d": "M800.1,876.9L800.1,970.9L374.6,970.9L374.6,1535.1L463.1,1535.1L463.1,1605.1",
+      "d": "M2268.3,804.9L2268.3,858.9L2329,858.9L2329,939.9L2312.6,939.9L2312.6,1363.1L2239.8,1363.1L2239.8,1433.1",
       "dashed": false
     },
     {
       "id": "L_node_router_node_endpoint_0",
       "from": "node_router",
       "to": "node_endpoint",
-      "d": "M1048.2,659.3L1048.2,713.3L709.7,713.3L709.7,930.9L74.5,930.9L74.5,1111.9L151.4,1111.9L151.4,1137.9",
+      "d": "M1788.6,635.3L1788.6,665.3L1426.6,665.3L1426.6,878.9L2002.3,878.9L2002.3,939.9L1937,939.9L1937,965.9",
       "dashed": false
     },
     {
       "id": "L_node_endpoint_node_router_0",
       "from": "node_endpoint",
       "to": "node_router",
-      "d": "M204.7,1141.9L204.7,950.9L730.7,950.9L730.7,725.3L1061.4,725.3L1061.4,663.3",
+      "d": "M1937,969.9L1937,939.9L1871.7,939.9L1871.7,878.9L1426.6,878.9L1426.6,665.3L1788.6,665.3L1788.6,639.3",
       "dashed": false
     },
     {
       "id": "L_node_router_node_encoding_0",
       "from": "node_router",
       "to": "node_encoding",
-      "d": "M1021.8,659.3L1021.8,689.3L351.7,689.3L351.7,808.3",
+      "d": "M1788.6,635.3L1788.6,665.3L1540.3,665.3L1540.3,736.3",
       "dashed": false
     },
     {
       "id": "L_node_router_node_responses_0",
       "from": "node_router",
       "to": "node_responses",
-      "d": "M1087.8,659.3L1087.8,808.3",
+      "d": "M1788.6,635.3L1788.6,665.3L2026.3,665.3L2026.3,736.3",
       "dashed": false
     },
     {
       "id": "L_node_router_node_errors_0",
       "from": "node_router",
       "to": "node_errors",
-      "d": "M1035,659.3L1035,701.3L600.1,701.3L600.1,808.3",
+      "d": "M1788.6,635.3L1788.6,736.3",
       "dashed": false
     },
     {
       "id": "L_node_app_node_openapi_0",
       "from": "node_app",
       "to": "node_openapi",
-      "d": "M1295,332.1L1295,374.1L1321.1,374.1L1321.1,950.9L2361.2,950.9L2361.2,1111.9L2393.8,1111.9L2393.8,1325.5L2414.7,1325.5L2414.7,1351.5",
+      "d": "M1597.1,332.1L1597.1,362.1L1405.6,362.1L1405.6,858.9L261,858.9L261,939.9L228,939.9L228,1153.5L177,1153.5L177,1179.5",
       "dashed": false
     },
     {
       "id": "L_node_openapi_node_validation_0",
       "from": "node_openapi",
       "to": "node_validation",
-      "d": "M2445.3,1420.1L2445.3,1535.1L1008.8,1535.1L1008.8,1605.1",
+      "d": "M177,1248.1L177,1363.1L1998.6,1363.1L1998.6,1433.1",
       "dashed": false
     },
     {
       "id": "L_node_app_node_docs_ui_0",
       "from": "node_app",
       "to": "node_docs_ui",
-      "d": "M1326.7,332.1L1326.7,362.1L1347.4,362.1L1347.4,930.9L2529.4,930.9L2529.4,1111.9L2496.8,1111.9L2496.8,1181.9",
+      "d": "M1597.1,332.1L1597.1,362.1L1405.6,362.1L1405.6,858.9L93,858.9L93,939.9L126,939.9L126,1009.9",
       "dashed": false
     },
     {
       "id": "L_node_docs_ui_node_openapi_0",
       "from": "node_docs_ui",
       "to": "node_openapi",
-      "d": "M2496.8,1250.5L2496.8,1325.5L2475.9,1325.5L2475.9,1351.5",
+      "d": "M126,1078.5L126,1153.5L177,1153.5L177,1179.5",
       "dashed": false
     },
     {
       "id": "L_node_app_node_middleware_modules_0",
       "from": "node_app",
       "to": "node_middleware_modules",
-      "d": "M1263.3,332.1L1263.3,386.1L1294.8,386.1L1294.8,970.9L2158,970.9L2158,1111.5L2157.2,1111.9L2157.2,1181.9",
+      "d": "M1597.1,332.1L1597.1,362.1L1405.6,362.1L1405.6,858.9L661.5,858.9L661.5,939.9L695.1,939.9L695.1,1009.9",
       "dashed": false
     },
     {
       "id": "L_node_router_node_websocket_0",
       "from": "node_router",
       "to": "node_websocket",
-      "d": "M1101,659.3L1101,737.3L1189.8,737.3L1189.8,930.9L1066.9,930.9L1066.9,1111.9L959.2,1111.9L959.2,1181.9",
+      "d": "M1788.6,635.3L1788.6,665.3L1426.6,665.3L1426.6,878.9L942.7,878.9L942.7,1009.9",
       "dashed": false
     },
     {
       "id": "L_node_router_node_sse_0",
       "from": "node_router",
       "to": "node_sse",
-      "d": "M1153.8,659.3L1153.8,689.3L1273.8,689.3L1273.8,990.9L1945.5,990.9L1945.5,1111.9L1919.5,1111.9L1919.5,1181.9",
+      "d": "M1788.6,635.3L1788.6,665.3L1426.6,665.3L1426.6,878.9L1540.2,878.9L1540.2,939.9L1673,939.9L1673,1009.9",
       "dashed": false
     },
     {
       "id": "L_node_router_node_background_0",
       "from": "node_router",
       "to": "node_background",
-      "d": "M1127.4,659.3L1127.4,713.3L1231.8,713.3L1231.8,1030.9L1497.3,1030.9L1497.3,1111.9L1455.9,1111.9L1455.9,1181.9",
+      "d": "M1788.6,635.3L1788.6,665.3L1426.6,665.3L1426.6,878.9L1138.6,878.9L1138.6,939.9L1186.3,939.9L1186.3,1009.9",
       "dashed": false
     },
     {
       "id": "L_node_router_node_static_0",
       "from": "node_router",
       "to": "node_static",
-      "d": "M1140.6,659.3L1140.6,701.3L1252.8,701.3L1252.8,1010.9L1689.5,1010.9L1689.5,1181.9",
+      "d": "M1788.6,635.3L1788.6,665.3L1426.6,665.3L1426.6,878.9L468.2,878.9L468.2,939.9L457.5,939.9L457.5,1009.9",
       "dashed": false
     },
     {
       "id": "L_node_router_node_templates_0",
       "from": "node_router",
       "to": "node_templates",
-      "d": "M1114.2,659.3L1114.2,725.3L1210.8,725.3L1210.8,1050.9L1270.6,1050.9L1270.6,1111.9L1210.8,1111.9L1210.8,1181.9",
+      "d": "M1788.6,635.3L1788.6,665.3L1426.6,665.3L1426.6,878.9L1333.8,878.9L1333.8,939.9L1431.4,939.9L1431.4,1009.9",
       "dashed": false
     }
   ],
@@ -461,7 +461,7 @@
     {
       "id": "L_node_client_node_app_0",
       "text": "sends request",
-      "x": 1226.2,
+      "x": 1544.1,
       "y": 152.5,
       "w": 105.1,
       "h": 21
@@ -469,168 +469,168 @@
     {
       "id": "L_node_app_node_middleware_0",
       "text": "builds stack",
-      "x": 1043.3,
-      "y": 416.1,
+      "x": 1744.1,
+      "y": 392.1,
       "w": 88.6,
       "h": 21
     },
     {
       "id": "L_node_middleware_node_router_0",
       "text": "dispatches",
-      "x": 1047.3,
-      "y": 549.7,
+      "x": 1748.1,
+      "y": 525.7,
       "w": 80.5,
       "h": 21
     },
     {
       "id": "L_node_router_node_deps_0",
       "text": "resolves inputs",
-      "x": 790.2,
-      "y": 767.3,
+      "x": 2212.8,
+      "y": 695.3,
       "w": 110.7,
       "h": 21
     },
     {
       "id": "L_node_deps_node_param_types_0",
       "text": "interprets declarations",
-      "x": 466.5,
-      "y": 1282.5,
+      "x": 2442.7,
+      "y": 1110.5,
       "w": 161.4,
       "h": 21
     },
     {
       "id": "L_node_deps_node_validation_0",
       "text": "validates fields",
-      "x": 686.3,
-      "y": 1282.5,
+      "x": 2117.1,
+      "y": 1110.5,
       "w": 109,
       "h": 21
     },
     {
       "id": "L_node_deps_node_security_0",
       "text": "resolves schemes",
-      "x": 308.1,
-      "y": 1282.5,
+      "x": 2246.1,
+      "y": 1110.5,
       "w": 132,
       "h": 21
     },
     {
       "id": "L_node_router_node_endpoint_0",
       "text": "invokes endpoint",
-      "x": 12,
-      "y": 1070.9,
+      "x": 1939.8,
+      "y": 898.9,
       "w": 124.6,
       "h": 21
     },
     {
       "id": "L_node_endpoint_node_router_0",
       "text": "returns value",
-      "x": 156.4,
-      "y": 1070.9,
+      "x": 1823.2,
+      "y": 898.9,
       "w": 96.6,
       "h": 21
     },
     {
       "id": "L_node_router_node_encoding_0",
       "text": "encodes result",
-      "x": 297.2,
-      "y": 767.3,
+      "x": 1485.8,
+      "y": 695.3,
       "w": 108.6,
       "h": 21
     },
     {
       "id": "L_node_router_node_responses_0",
       "text": "creates response",
-      "x": 1024.3,
-      "y": 767.3,
+      "x": 1962.8,
+      "y": 695.3,
       "w": 126.8,
       "h": 21
     },
     {
       "id": "L_node_router_node_errors_0",
       "text": "handles failures",
-      "x": 541.6,
-      "y": 767.3,
+      "x": 1730.1,
+      "y": 695.3,
       "w": 116.1,
       "h": 21
     },
     {
       "id": "L_node_app_node_openapi_0",
       "text": "generates schema",
-      "x": 2293.2,
-      "y": 1070.9,
+      "x": 193,
+      "y": 898.9,
       "w": 135.7,
       "h": 21
     },
     {
       "id": "L_node_openapi_node_validation_0",
       "text": "builds schemas",
-      "x": 2387.8,
-      "y": 1494.1,
+      "x": 119.5,
+      "y": 1322.1,
       "w": 114.3,
       "h": 21
     },
     {
       "id": "L_node_app_node_docs_ui_0",
       "text": "serves documentation",
-      "x": 2448.9,
-      "y": 1070.9,
+      "x": 12.5,
+      "y": 898.9,
       "w": 160.5,
       "h": 21
     },
     {
       "id": "L_node_docs_ui_node_openapi_0",
       "text": "loads schema",
-      "x": 2445.3,
-      "y": 1274.5,
+      "x": 74.5,
+      "y": 1102.5,
       "w": 102.8,
       "h": 21
     },
     {
       "id": "L_node_app_node_middleware_modules_0",
       "text": "configures middleware",
-      "x": 2075.5,
-      "y": 1070.9,
+      "x": 579,
+      "y": 898.9,
       "w": 164.2,
       "h": 21
     },
     {
       "id": "L_node_router_node_websocket_0",
       "text": "dispatches sockets",
-      "x": 996.9,
-      "y": 1070.9,
+      "x": 872.7,
+      "y": 898.9,
       "w": 139.2,
       "h": 21
     },
     {
       "id": "L_node_router_node_sse_0",
       "text": "supports event streams",
-      "x": 1860,
-      "y": 1070.9,
+      "x": 1454.7,
+      "y": 898.9,
       "w": 170.3,
       "h": 21
     },
     {
       "id": "L_node_router_node_background_0",
       "text": "schedules tasks",
-      "x": 1438.3,
-      "y": 1070.9,
+      "x": 1079.6,
+      "y": 898.9,
       "w": 117.8,
       "h": 21
     },
     {
       "id": "L_node_router_node_static_0",
       "text": "serves static assets",
-      "x": 1617.5,
-      "y": 1070.9,
+      "x": 396.2,
+      "y": 898.9,
       "w": 143.6,
       "h": 21
     },
     {
       "id": "L_node_router_node_templates_0",
       "text": "renders templates",
-      "x": 1204,
-      "y": 1070.9,
+      "x": 1267.3,
+      "y": 898.9,
       "w": 132.1,
       "h": 21
     }
