@@ -3200,7 +3200,9 @@
           justify-content: space-between;
         }
         #u-range button {
-          padding: 7px 10px;
+          flex: 1 1 auto;
+          min-width: 0;
+          padding: 7px 4px;
         }
         #u-range .lg {
           display: none;
@@ -5379,6 +5381,15 @@
           prev: "the 30 days before",
         },
         {
+          k: "d90",
+          sm: "90d",
+          b: "90 days",
+          sizes: ["hour", "day", "week"],
+          def: "day",
+          days: 90,
+          prev: "the 90 days before",
+        },
+        {
           k: "y1",
           sm: "Year",
           b: "Year",
@@ -5402,6 +5413,7 @@
         h24: "the day before",
         d7: "the week before",
         d30: "30 days before",
+        d90: "90 days before",
       };
       const USZ = {
         min: "Minutes",
@@ -5416,6 +5428,7 @@
         h24: "in the last 24 hours",
         d7: "in the last 7 days",
         d30: "in the last 30 days",
+        d90: "in the last 90 days",
         y1: "in the last year",
         all: "since December 2024",
       };
@@ -5635,7 +5648,8 @@
             from = midnight(addD(today, -(range().days - 1)));
             to = hourNow + 3600;
           }
-          const shift = r === "d7" ? 7 * 86400 : r === "d30" ? 0 : 86400;
+          const shift =
+            r === "d7" ? 7 * 86400 : r === "d30" || r === "d90" ? 0 : 86400;
           for (let h = from; h < to; h += 3600) {
             const fut = h > hourNow;
             out.push({
@@ -5663,7 +5677,7 @@
               cur: d === today,
               date: d,
               pv:
-                R.days === 7 || R.days === 30
+                R.days === 7 || R.days === 30 || R.days === 90
                   ? dayVal(k, addD(d, -R.days))
                   : undefined,
             });
@@ -5911,7 +5925,7 @@
         const ghosts =
           U.cmp &&
           list.some((b) => b.pv > 0) &&
-          !(r.k === "d30" && z === "hour");
+          !((r.k === "d30" || r.k === "d90") && z === "hour");
         const ahead = list.some((b) => b.fut);
         const top1 = Math.max(0, ...list.map((b) => b.v || 0));
         const marks = ghosts && z !== "min" && list.length <= 60;

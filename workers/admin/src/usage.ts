@@ -32,8 +32,8 @@ const DAY = 86_400;
 /** PostHog's first events. */
 export const FIRST_DAY = "2024-12-01";
 const FIRST_SEC = Date.UTC(2024, 11, 1, 5) / 1000;
-/** Hours of detail the page is sent: 31 days and the hour now. */
-const HOURS_SENT = 32 * 24;
+/** Hours of detail the page is sent: 90 days, the hour now and a spare day for a clock change. */
+const HOURS_SENT = 91 * 24;
 const NOT_ME = `ifNull(properties.$geoip_city_name, '') != 'Ancaster'`;
 
 /** PostHog event -> the number it adds to. */
@@ -224,6 +224,7 @@ interface Presets {
   h24: Pair;
   d7: Pair;
   d30: Pair;
+  d90: Pair;
   y1: Pair;
   all: Pair;
 }
@@ -396,7 +397,7 @@ export class Usage {
       // existing two-slot PostHog queue, including custom chart selections.
       if (!this.backfilling)
         for (const r of RANGES) {
-          const long = r === "y1" || r === "all";
+          const long = r === "d90" || r === "y1" || r === "all";
           if (
             due("top_" + r, long ? 10 * 60_000 : watched ? 60_000 : 3 * 60_000)
           )
@@ -688,7 +689,7 @@ export class Usage {
   private async readLongPresets() {
     if (this.backfilling) return;
     // One range at a time: together they can pass PostHog's time limit.
-    for (const r of ["d30", "y1", "all"] as const)
+    for (const r of ["d30", "d90", "y1", "all"] as const)
       await this.presetQuery([r], Math.floor(Date.now() / 1000));
     await this.readActedLong();
     await this.readPartials();
@@ -697,9 +698,9 @@ export class Usage {
   /** People who made a diagram or played a video, over the long ranges (a year and more: one in ten, scaled). */
   private async readActedLong() {
     const now = Math.floor(Date.now() / 1000);
-    for (const r of ["d30", "y1", "all"] as const) {
+    for (const r of ["d30", "d90", "y1", "all"] as const) {
       const w = rangeWindow(r, now)!;
-      const sample = r === "d30" ? 1 : 10;
+      const sample = r === "d30" || r === "d90" ? 1 : 10;
       const [row] = await this.hogql<[number, number]>(
         `select uniqIf(distinct_id, event = 'diagram_generated'), uniqIf(distinct_id, event = 'video_started')
          from events${sample > 1 ? ` sample 1/${sample}` : ""}
@@ -711,7 +712,7 @@ export class Usage {
   }
 
   /**
-   * People in the first week (30 days) or month (a year) where the range
+   * People in the first week (30 or 90 days) or month (a year) where the range
    * starts partway through it: that bar counts only the days in the range.
    */
   private async readPartials() {
@@ -720,6 +721,8 @@ export class Usage {
     const cuts: Array<[string, string, string]> = [];
     const d30 = addDays(today, -29);
     if (weekOf(d30) !== d30) cuts.push(["d30", d30, addDays(weekOf(d30), 7)]);
+    const d90 = addDays(today, -89);
+    if (weekOf(d90) !== d90) cuts.push(["d90", d90, addDays(weekOf(d90), 7)]);
     const y1 = addDays(today, -364);
     if (monthOf(y1) !== y1) {
       const next = new Date(y1 + "T12:00:00Z");
@@ -823,7 +826,7 @@ export class Usage {
     if (metric === "mcp") {
       // The minute record once it covers the span (and for the last hour,
       // what it has); before that, the UTC days the span touches.
-      const kept = Math.floor(Date.now() / 1000) - 39 * DAY;
+      const kept = Math.floor(Date.now() / 1000) - 91 * DAY;
       if (
         this.s.mcp.since &&
         ((this.s.mcp.since <= a && a >= kept) ||
@@ -961,7 +964,7 @@ return out`,
     else if (last && last[0] !== today && count > 0)
       this.s.mcp.min[minute] = (this.s.mcp.min[minute] ?? 0) + count;
     this.s.mcp.last = [today, count];
-    const keep = now - 40 * DAY;
+    const keep = now - 92 * DAY;
     for (const m of Object.keys(this.s.mcp.min))
       if (Number(m) < keep) delete this.s.mcp.min[m];
   }
@@ -1237,7 +1240,7 @@ return out`,
       return this.s.hours[metric]?.[h] ?? 0;
     };
 
-    // Hours: the last 32 days.
+    // Hours: the last 91 days.
     const hours: Record<string, Array<number | null>> = {};
     for (const metric of METRICS) {
       const list: Array<number | null> = [];
@@ -1300,6 +1303,21 @@ return out`,
       else gaps.push([d, d]);
     });
     this.gaps = gaps;
+    // Hours before a number was counted by the hour (diagrams before PostHog,
+    // known only by the day) and on days PostHog was off: not recorded, not zero.
+    for (const metric of FROM_POSTHOG) {
+      const list = hours[metric];
+      if (!list) continue;
+      const start = torontoMidnight(
+        metric === "diagrams" ? this.trackedSince() : since[metric],
+      );
+      hours[metric] = list.map((n, i) => {
+        const h = hourStart + i * HOUR;
+        if (h < start) return null;
+        const d = torontoDate(h);
+        return gaps.some(([g0, g1]) => g0 <= d && d <= g1) ? null : n;
+      });
+    }
 
     // The last two hours, by the minute (the hour shown and the one before).
     const minuteNow = nowSec - (nowSec % 60);
@@ -1402,9 +1420,14 @@ return out`,
           w.prevFrom === null ||
           ((FROM_POSTHOG.has(metric) || metric === "mcp") &&
             w.prevFrom < torontoMidnight(since[metric])) ||
+          // Saved diagrams (one per repo) undercount: no fair comparison with them.
+          (metric === "diagrams" &&
+            !!this.s.saved &&
+            w.prevFrom < torontoMidnight(this.trackedSince())) ||
           // MCP by UTC day can't be cut at the same hour.
           (metric === "mcp" &&
             r !== "d30" &&
+            r !== "d90" &&
             r !== "y1" &&
             !(this.s.mcp.since && this.s.mcp.since <= w.prevFrom));
         const known = fresh?.[metric];
@@ -1648,7 +1671,7 @@ return out`,
   }
 }
 
-const RANGES = ["h1", "today", "h24", "d7", "d30", "y1", "all"] as const;
+const RANGES = ["h1", "today", "h24", "d7", "d30", "d90", "y1", "all"] as const;
 
 /**
  * Where a range begins (seconds), as the page draws it, and the stretch it is
@@ -1692,6 +1715,8 @@ export function rangeWindow(
       return days(7, false);
     case "d30":
       return days(30, true);
+    case "d90":
+      return days(90, true);
     case "y1":
       return days(365, true);
     case "all":
