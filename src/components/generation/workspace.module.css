@@ -683,7 +683,8 @@
 }
 /* Explored, the diagram sits in a tray milled into the slab; nothing it
    draws reaches past the tray's rounded edge. */
-.chart[data-zooming="true"] [data-diagram-viewer] {
+.chart[data-zooming="true"] [data-diagram-viewer],
+.chart [data-diagram-viewer][data-cropped] {
   border-radius: 22px;
   clip-path: inset(0 round 22px);
   background: var(--e6-pocket);

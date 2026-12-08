@@ -895,6 +895,8 @@ const MermaidChart = ({
             "rounded-xl border border-black/12 bg-white/30 dark:border-white/12 dark:bg-white/[0.03]",
         )}
         data-diagram-viewer=""
+        // A phone's crop sits in the same tray as the viewer.
+        data-cropped={crop ? "" : undefined}
         onClickCapture={(event) => {
           handleClickCapture(event);
           pickOnTap(event);
