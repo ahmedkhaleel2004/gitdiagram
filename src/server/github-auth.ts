@@ -16,7 +16,10 @@ let cachedInstallationToken: {
   token: string;
   expiresAtMs: number;
 } | null = null;
-let nextServerCredentialIndex = 0;
+// Starts at a random place on first use (Workers allow no random values at
+// module scope): most isolates live for a few requests, so a fixed start
+// would send nearly every read to the first credential.
+let nextServerCredentialIndex = -1;
 // Server credentials GitHub has throttled, until the moment GitHub gave for
 // the limit to reset. Per isolate: another isolate learns it from its own
 // first refused call, then retries on a different credential.
@@ -99,6 +102,8 @@ function serverCredentials(allowGitHubAppAuth: boolean): string[] {
 function takeNextServerCredential(allowGitHubAppAuth: boolean): string | null {
   const credentials = serverCredentials(allowGitHubAppAuth);
   if (!credentials.length) return null;
+  if (nextServerCredentialIndex < 0)
+    nextServerCredentialIndex = Math.floor(Math.random() * credentials.length);
   const now = Date.now();
   for (let step = 0; step < credentials.length; step++) {
     const credential =

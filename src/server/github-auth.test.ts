@@ -43,11 +43,11 @@ describe("readGitHubPatPool", () => {
       getGitHubApiHeaders({ allowGitHubAppAuth: false }),
     ]);
 
-    expect(headers.map((value) => value.Authorization)).toEqual([
-      "Bearer first",
-      "Bearer second",
-      "Bearer first",
-    ]);
+    const [one, two, three] = headers.map((value) => value.Authorization);
+    expect(new Set([one, two])).toEqual(
+      new Set(["Bearer first", "Bearer second"]),
+    );
+    expect(three).toBe(one);
   });
 
   it("keeps an explicit request PAT ahead of the fallback pool", async () => {
