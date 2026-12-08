@@ -330,17 +330,6 @@ export function getBrowsePageFromRecentIndex(
   };
 }
 
-export function parseBrowseQueryFromSearchParams(
-  searchParams: URLSearchParams,
-): NormalizedBrowseQuery {
-  return normalizeBrowseQuery({
-    q: searchParams.get("q"),
-    sort: searchParams.get("sort"),
-    minStars: searchParams.get("minStars"),
-    page: searchParams.get("page"),
-  });
-}
-
 export function buildBrowseSearchParams(
   query: Pick<BrowsePageResult, "q" | "sort" | "minStars"> & {
     page?: number;

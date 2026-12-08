@@ -479,7 +479,7 @@ export function wrapFiles(
  * A group with no parts (none of its own, no group inside it) draws as a
  * stray name over empty slab: it is left out.
  */
-export function dropEmptyGroups(geometry: CarvedGeometry): CarvedGeometry {
+function dropEmptyGroups(geometry: CarvedGeometry): CarvedGeometry {
   const holds = (outer: Rect, inner: Rect) =>
     inner.x >= outer.x - 1 &&
     inner.y >= outer.y - 1 &&
