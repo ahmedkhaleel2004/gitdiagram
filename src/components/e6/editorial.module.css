@@ -1140,6 +1140,12 @@
     padding: 12px 12px;
   }
 
+  /* Stacked rows pad the row, not each cell. */
+  .stack th,
+  .stack td {
+    padding: 0;
+  }
+
   .tableWrap {
     margin-left: -6px;
     margin-right: -6px;
@@ -1474,6 +1480,10 @@
   height: auto;
   border-radius: 8px;
   transition: transform 200ms var(--ease-out);
+}
+
+:global(.dark) .featuredPicture img {
+  filter: brightness(0.86);
 }
 
 .featuredName {

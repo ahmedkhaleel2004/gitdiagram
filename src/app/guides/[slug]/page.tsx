@@ -85,7 +85,8 @@ export default async function SituationPageView({ params }: Props) {
       layout={layout}
       repo={example.repo}
       caption={richText(
-        `The stored diagram of [${example.repo}](/${example.repo}). Press a part to open its file on GitHub.`,
+        example.diagramCaption ??
+          `The stored diagram of [${example.repo}](/${example.repo}). Press a part to open its file on GitHub.`,
       )}
     />
   );

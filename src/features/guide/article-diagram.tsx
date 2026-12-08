@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 
@@ -30,16 +32,18 @@ const MAX_HEIGHT = 860;
 const PAD = 10;
 /** On a phone, below this the names turn to specks: the frame scrolls
  *  sideways instead. */
-const MIN_ZOOM = 0.52;
+const MIN_ZOOM = 0.72;
 /** Frames narrower than this are a phone's. */
 const NARROW = 600;
+/** Wider screens fit the whole drawing, down to this; past it they scroll. */
+const WIDE_MIN_ZOOM = 0.5;
 
 /**
  * A real stored diagram in an article, drawn the site's own way (raised
  * keys, engraved channels with arrows) from a snapshot of its layout.
  * Pressing a key opens its file on GitHub; the purple key below opens the
- * live diagram. Fitted to the column; on a phone, when fitting would make
- * the names unreadable, it keeps a readable size and scrolls sideways.
+ * live diagram. Fitted to the column; when fitting would make the names
+ * unreadable, it keeps a readable size and scrolls (or drags) sideways.
  */
 export function ArticleDiagram({
   layout,
@@ -72,8 +76,9 @@ export function ArticleDiagram({
     const geometry = carveLayout(layout, { scale, measure });
     const size = canvasSize(geometry);
     const fit = Math.min(1, width / size.width, MAX_HEIGHT / size.height);
-    // A phone keeps the names readable and scrolls; wider screens fit.
-    const zoom = width < NARROW ? Math.max(fit, MIN_ZOOM) : fit;
+    // Fit the whole drawing while the names stay readable; past that it
+    // keeps a readable size and scrolls sideways.
+    const zoom = Math.max(fit, width < NARROW ? MIN_ZOOM : WIDE_MIN_ZOOM);
     return { geometry, size, zoom, scrolls: size.width * zoom > width + 1 };
   }, [layout, measure, width]);
 
@@ -90,6 +95,39 @@ export function ArticleDiagram({
     frame.scrollLeft = Math.max(0, centre + PAD - frame.clientWidth / 2);
   }, [view]);
 
+  // With a mouse, drag the drawing sideways; a drag never opens a part.
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!view?.scrolls || event.pointerType !== "mouse" || event.button !== 0)
+      return;
+    drag.current = {
+      x: event.clientX,
+      left: event.currentTarget.scrollLeft,
+      moved: false,
+    };
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const state = drag.current;
+    if (!state) return;
+    const dx = event.clientX - state.x;
+    if (!state.moved && Math.abs(dx) < 4) return;
+    if (!state.moved) event.currentTarget.setPointerCapture(event.pointerId);
+    state.moved = true;
+    event.currentTarget.scrollLeft = state.left - dx;
+  };
+  const endDrag = () => {
+    const state = drag.current;
+    // Let the click that ends a drag see it, then forget it.
+    if (state?.moved) window.setTimeout(() => (drag.current = null));
+    else drag.current = null;
+  };
+  const onClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (drag.current?.moved) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
   const ratio = layout.viewBox.w / layout.viewBox.h;
 
   return (
@@ -98,6 +136,11 @@ export function ArticleDiagram({
         ref={frameRef}
         className={styles.frame}
         data-scrolls={view?.scrolls || undefined}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClickCapture={onClickCapture}
         tabIndex={view?.scrolls ? 0 : undefined}
         role={view?.scrolls ? "group" : undefined}
         aria-label={
@@ -133,7 +176,9 @@ export function ArticleDiagram({
       </div>
       {view?.scrolls && (
         <p className={styles.hint} aria-hidden="true">
-          Swipe sideways to see the whole diagram.
+          <span className={styles.touch}>Swipe</span>
+          <span className={styles.mouse}>Drag or scroll</span> sideways to see
+          the whole diagram.
         </p>
       )}
       <figcaption className={styles.caption}>

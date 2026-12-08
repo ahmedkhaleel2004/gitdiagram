@@ -1059,6 +1059,19 @@
   }
 }
 
+/* The smallest phones: the booking pill still fits on one line. */
+@media (max-width: 400px) {
+  .bookingNote {
+    gap: 6px;
+    padding: 8px 12px 8px 11px;
+    font-size: 10px;
+  }
+
+  .bookingNote img {
+    width: 64px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .textLink svg,
   .advertisers img {

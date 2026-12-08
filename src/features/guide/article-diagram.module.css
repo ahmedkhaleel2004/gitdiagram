@@ -32,6 +32,30 @@
   scrollbar-width: thin;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .frame[data-scrolls] {
+    cursor: grab;
+  }
+
+  .frame[data-scrolls]:active {
+    cursor: grabbing;
+  }
+}
+
+.mouse {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .touch {
+    display: none;
+  }
+
+  .mouse {
+    display: inline;
+  }
+}
+
 .frame[data-scrolls]:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;

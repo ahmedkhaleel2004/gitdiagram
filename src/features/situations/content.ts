@@ -39,6 +39,8 @@ interface SituationExample {
   /** Show the diagram with this step (1-based), next to the instruction it
    *  illustrates, instead of in the example section. */
   diagramAtStep?: number;
+  /** The line under the diagram, when the default one is not right. */
+  diagramCaption?: string;
 }
 
 export interface SituationPage {
@@ -787,6 +789,8 @@ export const SITUATION_PAGES: SituationPage[] = [
     example: {
       repo: "openai/codex",
       heading: "Example: what an agent gets for openai/codex",
+      diagramCaption:
+        "The stored diagram of [openai/codex](/openai/codex) today. It was made again on 2026-12-06, after the call above, and now has 17 parts. Press a part to open its file on GitHub.",
       paragraphs: [
         "Calling `get_repository_diagram` for [openai/codex](/openai/codex) (on 2026-11-09) returned the stored diagram from 2026-11-06: 16 parts in 4 groups (CLI and sessions, Agent runtime, Tools and extensions, User interfaces) and 15 connections, each part with its path. An excerpt of the Mermaid it returned is below. Several arrows are dashed. In GitDiagram's diagrams a dashed arrow means optional or inferred: strongly implied but not shown in the files that were read. An agent should treat those as hints to check, not facts.",
       ],
