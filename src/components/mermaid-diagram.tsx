@@ -25,10 +25,12 @@ import {
   CarvedCanvas,
   canvasSize,
   pickCarveScale,
+  TITLE_SIZE,
 } from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
 import {
   createHiddenRenderTarget,
+  getViewerOpeningScale,
   withDomNodesSerializingSafely,
 } from "~/components/mermaid-diagram-helpers";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
@@ -83,6 +85,8 @@ const MAX_FRAME_HEIGHT = 1100;
 // Keep in step with .frame (mermaid-diagram.module.css).
 const MIN_ROOM_HEIGHT = 480;
 const ROOM_PER_WINDOW = 1.25;
+// Opened at its own size, the frame leaves this much of the window free.
+const IN_VIEW_CLEARANCE = 140;
 // The viewer's keys take this much room at its top (in the page) or its
 // bottom (full screen), past the fit padding: a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
@@ -304,19 +308,20 @@ const MermaidChart = ({
         : null,
     [layout, measure, carveScale],
   );
-  // The in-page viewer's height: the diagram at its reading size.
+  // The in-page viewer's height: the whole diagram at its width, when it
+  // opens whole; otherwise it opens at its own size, in a frame that stays
+  // inside the window.
   const frameHeight = useMemo(() => {
     if (!geometry || !(width > 0)) return null;
     const size = canvasSize(geometry);
+    const pads = fitPadding * 2 + TOP_KEYS.top;
     const reading = Math.min(1, (width - fitPadding * 2) / size.width);
+    const whole = getViewerOpeningScale(reading, TITLE_SIZE) <= reading;
+    const height = whole
+      ? size.height * reading + pads
+      : Math.min(size.height + pads, window.innerHeight - IN_VIEW_CLEARANCE);
     return Math.round(
-      Math.min(
-        MAX_FRAME_HEIGHT,
-        Math.max(
-          MIN_FRAME_HEIGHT,
-          size.height * reading + fitPadding * 2 + TOP_KEYS.top,
-        ),
-      ),
+      Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, height)),
     );
   }, [fitPadding, geometry, width]);
   const canExplore =

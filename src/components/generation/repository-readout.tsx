@@ -191,9 +191,13 @@ export function RepositoryReadout({
                   </span>
                   {(connection.label || connection.description) && (
                     <span className={styles.rowText}>
-                      {[connection.label, connection.description]
-                        .filter(Boolean)
-                        .join(". ")}
+                      {connection.label && (
+                        <span className={styles.edgeLabel}>
+                          {connection.label}
+                        </span>
+                      )}
+                      {connection.label && connection.description && " "}
+                      {connection.description}
                     </span>
                   )}
                   {connection.evidencePath && (

@@ -20,7 +20,7 @@ import type { CarvedLayout } from "~/features/diagram/carved-layout";
 /** Room around the drawing, so rims and shadows are never cut. */
 export const CANVAS_PAD = 18;
 /** A key's name, in CSS pixels (carved-diagram.module.css). */
-const TITLE_SIZE = 12.5;
+export const TITLE_SIZE = 12.5;
 /**
  * Spacing scales to carve at, widest first. Text keeps its size, so a
  * smaller scale packs the same keys closer; below the last one keys crowd.

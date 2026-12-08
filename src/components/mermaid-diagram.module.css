@@ -24,6 +24,10 @@
   background:
     radial-gradient(900px 600px at 22% 0%, var(--e6-slab-hi), transparent 70%),
     linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
+  /* Nothing under the sheet scrolls while it is open (iOS ignores the
+     page's overflow lock for touches). */
+  touch-action: none;
+  overscroll-behavior: contain;
   animation: sheet-in 220ms var(--ease-out);
 }
 

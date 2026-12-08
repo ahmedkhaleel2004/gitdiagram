@@ -182,6 +182,14 @@ ol.list > li::marker {
   line-height: 1.6;
   color: var(--e6-ink-2);
 }
+/* The arrow's own words, as the diagram prints them on the channel. */
+.edgeLabel {
+  margin-right: 4px;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  color: var(--e6-accent);
+}
 .ends {
   display: flex;
   flex-wrap: wrap;
