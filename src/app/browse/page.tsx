@@ -8,8 +8,7 @@ import { BrowseTabs } from "~/components/browse-tabs";
 import { Skeleton } from "~/components/ui/skeleton";
 import styles from "~/components/browse-catalog.module.css";
 import {
-  defaultBrowseSort,
-  isBrowseSort,
+  DEFAULT_BROWSE_SORT,
   normalizeBrowseQuery,
   type BrowseQuery,
 } from "~/features/browse/catalog";
@@ -19,12 +18,13 @@ type BrowsePageProps = {
 };
 
 const DESCRIPTION =
-  "Browse all public repositories with stored diagrams, sorted by recency or stars.";
+  "Browse all public repositories with stored diagrams, most-starred first or newest.";
 
 /**
- * Plain pages of the newest diagrams (`?page=2`) are their own canonical, so
- * search engines follow their links to every repository page (Previous and
- * Next are links). Searches, filters and other sorts point at /browse.
+ * Plain pages of the default list (`?page=2`, most-starred first) are their
+ * own canonical; their Previous and Next are links. Searches, filters and
+ * other sorts point at /browse. New diagrams reach search engines through
+ * the sitemaps.
  */
 export async function generateMetadata({
   searchParams,
@@ -37,7 +37,7 @@ export async function generateMetadata({
     page: firstSearchParam(params.page),
   });
   const plainPage =
-    !query.q && query.sort === "recent_desc" && query.minStars === 0
+    !query.q && query.sort === DEFAULT_BROWSE_SORT && query.minStars === 0
       ? query.page
       : 1;
   return {
@@ -94,12 +94,10 @@ async function BrowseCatalogWithInitialData({
 }: {
   initialQuery: BrowseQuery;
 }) {
-  // A search nobody sorted lists the most-starred matches first.
-  const initialResult = await getCachedBrowsePage(
-    isBrowseSort(initialQuery.sort)
-      ? initialQuery
-      : { ...initialQuery, sort: defaultBrowseSort(initialQuery.q) },
-  ).catch(() => null);
+  // Nobody picked an order: the most-starred first (`normalizeBrowseQuery`).
+  const initialResult = await getCachedBrowsePage(initialQuery).catch(
+    () => null,
+  );
 
   return (
     <BrowseCatalog

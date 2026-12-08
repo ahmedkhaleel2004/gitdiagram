@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  defaultBrowseSort,
+  DEFAULT_BROWSE_SORT,
+  pickedBrowseSort,
   getBrowsePageFromPreparedIndex,
   rankByName,
   getBrowsePageFromRecentIndex,
+  mostStarredBrowseEntries,
+  normalizeBrowseQuery,
   prepareBrowseIndex,
   type BrowseIndexEntry,
 } from "~/features/browse/catalog";
@@ -77,7 +80,7 @@ describe("recent browse shard", () => {
     }));
     const result = getBrowsePageFromRecentIndex(
       { entries: shardEntries, total: 81_178 },
-      { page: 1 },
+      { page: 1, sort: "newest" },
     );
 
     expect(result).toMatchObject({
@@ -89,9 +92,41 @@ describe("recent browse shard", () => {
     });
   });
 
+  it("serves the default most-starred pages from the manifest's own list", () => {
+    const starred = mostStarredBrowseEntries(entries, 2);
+    expect(starred.map((entry) => entry.repo)).toEqual(["next.js", "swr"]);
+    expect(
+      getBrowsePageFromRecentIndex({ entries, total: 2, starred }, {}),
+    ).toMatchObject({ items: starred, total: 2, sort: "stars_desc" });
+    // A manifest written before the list existed: read the whole index.
+    expect(getBrowsePageFromRecentIndex({ entries, total: 3 }, {})).toBeNull();
+  });
+
+  it("keeps the full order's ties when choosing the most-starred", () => {
+    const tied = [
+      { ...entries[0]!, repo: "b", stargazerCount: 5 },
+      { ...entries[0]!, repo: "a", stargazerCount: 5 },
+      { ...entries[0]!, repo: "c", stargazerCount: 9 },
+      { ...entries[0]!, repo: "d", stargazerCount: null },
+    ];
+    expect(
+      mostStarredBrowseEntries(tied, 2).map((entry) => entry.repo),
+    ).toEqual(
+      getBrowsePageFromPreparedIndex(prepareBrowseIndex(tied), {})
+        .items.slice(0, 2)
+        .map((entry) => entry.repo),
+    );
+    expect(
+      mostStarredBrowseEntries(tied, 9).map((entry) => entry.repo),
+    ).toEqual(["c", "a", "b", "d"]);
+  });
+
   it("falls back for uncovered pages, searches, filters, and other sorts", () => {
     expect(
-      getBrowsePageFromRecentIndex({ entries, total: 81_178 }, { page: 2 }),
+      getBrowsePageFromRecentIndex(
+        { entries, total: 81_178 },
+        { page: 2, sort: "recent_desc" },
+      ),
     ).toBeNull();
     expect(
       getBrowsePageFromRecentIndex({ entries, total: 3 }, { q: "vercel" }),
@@ -100,19 +135,28 @@ describe("recent browse shard", () => {
       getBrowsePageFromRecentIndex({ entries, total: 3 }, { minStars: 100 }),
     ).toBeNull();
     expect(
-      getBrowsePageFromRecentIndex(
-        { entries, total: 3 },
-        { sort: "stars_desc" },
-      ),
+      getBrowsePageFromRecentIndex({ entries, total: 3 }, { sort: "name_asc" }),
     ).toBeNull();
   });
 });
 
 describe("search order", () => {
-  it("lists the newest diagrams plainly and the most-starred for a search", () => {
-    expect(defaultBrowseSort("")).toBe("recent_desc");
-    expect(defaultBrowseSort("  ")).toBe("recent_desc");
-    expect(defaultBrowseSort("react")).toBe("stars_desc");
+  it("lists the most-starred first unless an order is picked", () => {
+    expect(DEFAULT_BROWSE_SORT).toBe("stars_desc");
+    expect(normalizeBrowseQuery({}).sort).toBe("stars_desc");
+    expect(normalizeBrowseQuery({ sort: "bogus" }).sort).toBe("stars_desc");
+    expect(normalizeBrowseQuery({ sort: "recent_desc" }).sort).toBe(
+      "recent_desc",
+    );
+  });
+
+  it("reads the short names a shared address may use", () => {
+    expect(pickedBrowseSort("newest")).toBe("recent_desc");
+    expect(pickedBrowseSort("Newest")).toBe("recent_desc");
+    expect(pickedBrowseSort("stars")).toBe("stars_desc");
+    expect(pickedBrowseSort("name_asc")).toBe("name_asc");
+    expect(pickedBrowseSort("bogus")).toBeNull();
+    expect(pickedBrowseSort(null)).toBeNull();
   });
 
   it("puts exact and then leading name matches first, keeping star order", () => {

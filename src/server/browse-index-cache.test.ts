@@ -15,6 +15,7 @@ vi.mock("next/cache", () => {
 
 vi.mock("~/server/storage/browse-diagrams", () => ({
   RECENT_BROWSE_INDEX_SIZE: 2_000,
+  STARRED_BROWSE_INDEX_SIZE: 1_000,
   readBrowseIndex: mocks.readBrowseIndex,
   readRecentBrowseIndex: mocks.readRecentBrowseIndex,
 }));
@@ -60,10 +61,34 @@ describe("browse data cache", () => {
     });
     const data = await import("~/server/browse-index-cache");
 
-    await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
+    await expect(
+      data.getCachedBrowsePage({ sort: "recent_desc" }),
+    ).resolves.toMatchObject({
       items: recentEntries,
       total: 81_178,
       totalPages: 4_059,
+    });
+    expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
+  });
+
+  it("serves the default most-starred pages from the manifest's own list", async () => {
+    const starred = Array.from({ length: 20 }, (_, index) => ({
+      username: "starred",
+      repo: `repo-${index}`,
+      lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+      stargazerCount: 1_000 - index,
+    }));
+    mocks.readRecentBrowseIndex.mockResolvedValue({
+      entries: [],
+      total: 81_178,
+      starred,
+    });
+    const data = await import("~/server/browse-index-cache");
+
+    await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
+      items: starred,
+      total: 81_178,
+      sort: "stars_desc",
     });
     expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
   });
@@ -85,11 +110,15 @@ describe("browse data cache", () => {
         .mockResolvedValueOnce(recent("newer", 175_548));
       const data = await import("~/server/browse-index-cache");
 
-      await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
+      await expect(
+        data.getCachedBrowsePage({ sort: "recent_desc" }),
+      ).resolves.toMatchObject({
         total: 175_390,
       });
       await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
-      await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
+      await expect(
+        data.getCachedBrowsePage({ sort: "recent_desc" }),
+      ).resolves.toMatchObject({
         total: 175_390,
       });
       expect(mocks.readRecentBrowseIndex).toHaveBeenCalledTimes(1);
@@ -97,7 +126,9 @@ describe("browse data cache", () => {
       // The first request after expiry gets the new index itself, not the
       // old one with a refresh left running behind it.
       await vi.advanceTimersByTimeAsync(61 * 1000);
-      await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
+      await expect(
+        data.getCachedBrowsePage({ sort: "recent_desc" }),
+      ).resolves.toMatchObject({
         items: expect.arrayContaining([
           expect.objectContaining({ repo: "newer-0" }),
         ]),
@@ -115,11 +146,15 @@ describe("browse data cache", () => {
       .mockResolvedValueOnce({ entries: freshEntries, total: 1 });
     const data = await import("~/server/browse-index-cache");
 
-    await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
+    await expect(
+      data.getCachedBrowsePage({ sort: "recent_desc" }),
+    ).resolves.toMatchObject({
       total: 1,
     });
     data.revalidateBrowseIndexCache();
-    await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
+    await expect(
+      data.getCachedBrowsePage({ sort: "recent_desc" }),
+    ).resolves.toMatchObject({
       items: freshEntries,
     });
   });

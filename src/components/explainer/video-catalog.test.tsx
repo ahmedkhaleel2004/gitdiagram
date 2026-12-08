@@ -104,14 +104,14 @@ describe("VideoCatalog", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the first page it was given, newest first, without asking again", () => {
+  it("shows the first page it was given, most-starred first, without asking again", () => {
     const fetchMock = serve(cards);
     render(<VideoCatalog initial={first(cards)} />);
 
     expect(shownRepos()).toEqual([
-      "/acme/tiny/video",
-      "/vercel/swr/video",
       "/vercel/next.js/video",
+      "/vercel/swr/video",
+      "/acme/tiny/video",
     ]);
     expect(document.body.textContent).toMatch(/1–3 of 3 videos/);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -122,17 +122,17 @@ describe("VideoCatalog", () => {
     render(<VideoCatalog initial={first(cards)} />);
 
     fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
-      target: { value: "stars_desc" },
+      target: { value: "recent_desc" },
     });
     await waitFor(() =>
       expect(shownRepos()).toEqual([
-        "/vercel/next.js/video",
-        "/vercel/swr/video",
         "/acme/tiny/video",
+        "/vercel/swr/video",
+        "/vercel/next.js/video",
       ]),
     );
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "/api/video/catalog?sort=stars_desc",
+      "/api/video/catalog?sort=recent_desc",
       expect.objectContaining({ credentials: "omit" }),
     );
 
@@ -143,7 +143,9 @@ describe("VideoCatalog", () => {
       target: { value: "SWR" },
     });
     await waitFor(() => expect(shownRepos()).toEqual(["/vercel/swr/video"]));
-    expect(window.location.search).toBe("?q=SWR&sort=stars_desc&minStars=1000");
+    expect(window.location.search).toBe(
+      "?q=SWR&sort=recent_desc&minStars=1000",
+    );
 
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "nothing" },
@@ -184,11 +186,11 @@ describe("VideoCatalog", () => {
     const fetchMock = serve(cards);
     render(<VideoCatalog initial={first(cards)} />);
     const sort = screen.getByRole("combobox", { name: "Sort" });
-    fireEvent.change(sort, { target: { value: "stars_desc" } });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.change(sort, { target: { value: "recent_desc" } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.change(sort, { target: { value: "stars_desc" } });
-    await waitFor(() => expect(shownRepos()[0]).toBe("/vercel/next.js/video"));
+    fireEvent.change(sort, { target: { value: "recent_desc" } });
+    await waitFor(() => expect(shownRepos()[0]).toBe("/acme/tiny/video"));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -199,7 +201,7 @@ describe("VideoCatalog", () => {
     );
     render(<VideoCatalog initial={first(cards)} />);
     fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
-      target: { value: "stars_desc" },
+      target: { value: "recent_desc" },
     });
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText("The videos could not be loaded")).toBeTruthy();

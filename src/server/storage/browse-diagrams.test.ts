@@ -191,6 +191,8 @@ describe("browse diagram storage", () => {
         snapshotKey: snapshotCall?.[1],
         total: 2,
         entries,
+        // The default list's first pages: most stars first.
+        starred: [entries[0], entries[1]],
       }),
       { ifNoneMatch: true },
     ]);
@@ -241,7 +243,14 @@ describe("browse diagram storage", () => {
     expect(storageMocks.getGzipJsonObject).toHaveBeenCalledWith(
       BUCKET,
       V3_MANIFEST_KEY,
-    );
+    ); // A manifest that carries the most-starred list hands it on.
+    const manifest = gzipObjects.get(V3_MANIFEST_KEY) as object;
+    gzipObjects.set(V3_MANIFEST_KEY, { ...manifest, starred: entries });
+    await expect(readRecentBrowseIndex()).resolves.toEqual({
+      total: 1,
+      entries,
+      starred: entries,
+    });
   });
 
   it("keeps a language a newer entry lacks, and learns one an older entry has", async () => {

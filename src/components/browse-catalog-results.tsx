@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { ArrowRight, Star } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import {
   buildBrowseHref,
@@ -17,7 +24,6 @@ import {
   formatGeneratedAt,
   formatGeneratedAtUtc,
   formatStarCount,
-  HOVER_PREVIEW_WIDTH_PX,
   type HoverPreviewState,
   type HoverPreviewStatus,
 } from "~/components/browse-catalog-shared";
@@ -28,6 +34,8 @@ import styles from "./browse-catalog.module.css";
 
 interface BrowseCatalogResultsProps {
   closeHoverPreview: () => void;
+  /** Beside the count (the phone's quick order switch). */
+  countAside?: ReactNode;
   desktopHoverEnabled: boolean;
   handlePageChange: (nextPage: number) => void;
   handleRepoHoverStart: (item: BrowseIndexEntry, row: HTMLElement) => void;
@@ -53,6 +61,57 @@ function useMinuteClock() {
     return () => window.clearInterval(id);
   }, []);
   return now;
+}
+
+/** The width of a "…" in the same type as this element. */
+function ellipsisWidth(like: HTMLElement) {
+  const probe = document.createElement("span");
+  probe.className = like.className;
+  probe.textContent = "…";
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;min-width:0;max-width:none";
+  like.parentElement?.append(probe);
+  const width = probe.getBoundingClientRect().width;
+  probe.remove();
+  return width;
+}
+
+/**
+ * A cut owner name ends right at its "…": its box is trimmed to whole
+ * (monospaced) letters plus the "…", so no sliver of space opens between
+ * the "…" and the slash after it.
+ */
+function useWholeLetterOwners(tray: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const element = tray.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const trim = () => {
+      let ellipsis: number | null = null;
+      for (const owner of element.querySelectorAll<HTMLElement>(
+        "[data-owner]",
+      )) {
+        owner.style.maxWidth = "";
+        const letters = owner.textContent?.length ?? 0;
+        if (!letters || owner.scrollWidth <= owner.clientWidth + 0.5) continue;
+        const letter = owner.scrollWidth / letters;
+        ellipsis ??= ellipsisWidth(owner);
+        const kept = Math.floor((owner.clientWidth - ellipsis) / letter);
+        // A hair over, so rounding never drops the last letter.
+        owner.style.maxWidth = `${Math.max(0, kept) * letter + ellipsis + 0.25}px`;
+      }
+    };
+    const observer = new ResizeObserver(trim);
+    observer.observe(element);
+    // The names' own font changes every width once it arrives.
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) trim();
+    });
+    return () => {
+      live = false;
+      observer.disconnect();
+    };
+  });
 }
 
 /**
@@ -82,6 +141,7 @@ function GeneratedAtTime({ now, value }: { now: number; value: string }) {
 
 export function BrowseCatalogResults({
   closeHoverPreview,
+  countAside,
   desktopHoverEnabled,
   handlePageChange,
   handleRepoHoverStart,
@@ -94,6 +154,8 @@ export function BrowseCatalogResults({
   updating = false,
 }: BrowseCatalogResultsProps) {
   const now = useMinuteClock();
+  const trayRef = useRef<HTMLDivElement>(null);
+  useWholeLetterOwners(trayRef);
   const showingStart =
     result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const showingEnd = Math.min(result.total, result.page * result.pageSize);
@@ -105,20 +167,26 @@ export function BrowseCatalogResults({
           <strong>
             {showingStart}–{showingEnd}
           </strong>{" "}
-          of <strong>{totalCountFormatter.format(result.total)}</strong> public
-          diagrams
+          of <strong>{totalCountFormatter.format(result.total)}</strong>
+          <span className={styles.countNoun}> public diagrams</span>
         </span>
         {updating ? (
           <span className={styles.updating}>Updating results...</span>
         ) : null}
+        {countAside}
       </p>
 
-      <div className={`e6-pocket ${styles.tray}`} data-browse-tray>
+      <div
+        ref={trayRef}
+        className={`e6-pocket ${styles.tray}`}
+        data-browse-tray
+      >
         <table className={styles.table}>
           <caption className="sr-only">Public repository diagrams</caption>
           <thead>
             <tr>
               <th className="e6-kicker">Repository</th>
+              <th className="e6-kicker">Language</th>
               <th className={`e6-kicker ${styles.num}`}>Stars</th>
               <th className="e6-kicker">Generated</th>
               <th>
@@ -150,15 +218,29 @@ export function BrowseCatalogResults({
                       className={styles.nameLink}
                     >
                       <span className={styles.name} data-repo-name>
-                        {/* Phones put the owner on its own quiet line. */}
-                        <span className={styles.ownerLine}>
-                          <span className={styles.owner}>{item.username}</span>
-                          <span className={styles.slash}>/</span>
+                        <span className={styles.owner} data-owner>
+                          {item.username}
                         </span>
-                        <wbr />
+                        <span className={styles.slash}>/</span>
                         <span className={styles.repo}>{item.repo}</span>
+                        {item.renamed && (
+                          <span
+                            className={styles.renamed}
+                            title="GitHub knows this repository under a newer name now"
+                          >
+                            old name
+                          </span>
+                        )}
                       </span>
                     </Link>
+                  </td>
+                  <td className={styles.languageCell}>
+                    {item.language ? (
+                      <span className={styles.language}>
+                        <span className="sr-only">Language: </span>
+                        {item.language}
+                      </span>
+                    ) : null}
                   </td>
                   <td className={styles.starsCell} data-row-facts>
                     <span className={styles.stars}>
@@ -216,12 +298,13 @@ export function BrowseCatalogResults({
               style={{
                 left: hoverPreview.left,
                 top: hoverPreview.top,
-                width: `${HOVER_PREVIEW_WIDTH_PX}px`,
+                width: `${hoverPreview.width}px`,
               }}
             >
               <BrowseDiagramPreview
                 chart={hoverPreviewDiagram}
                 repoLabel={hoverPreview.repoLabel}
+                width={hoverPreview.width}
                 status={
                   hoverPreviewStatus === "idle" ? "loading" : hoverPreviewStatus
                 }

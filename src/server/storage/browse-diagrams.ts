@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { getBrowsePageFromEntries, toRepoKey } from "~/features/browse/catalog";
+import {
+  getBrowsePageFromEntries,
+  mostStarredBrowseEntries,
+  toRepoKey,
+} from "~/features/browse/catalog";
 import type {
   BrowseIndexEntry,
   BrowsePageResult,
@@ -36,6 +40,8 @@ const BROWSE_INDEX_LOCK_TTL_MS = 60_000;
 const BROWSE_INDEX_LOCK_WAIT_MS = 10_000;
 const BROWSE_INDEX_RETAINED_SNAPSHOTS = 8;
 export const RECENT_BROWSE_INDEX_SIZE = 2_000;
+/** The most-starred diagrams kept in the manifest: the default list's first 50 pages. */
+export const STARRED_BROWSE_INDEX_SIZE = 1_000;
 
 export type { BrowseIndexEntry, BrowsePageResult, BrowseQuery };
 
@@ -273,6 +279,7 @@ export async function readRecentBrowseIndex(): Promise<RecentBrowseIndex | null>
     return {
       entries: manifest.entries ?? [],
       total: manifest.total ?? 0,
+      ...(Array.isArray(manifest.starred) && { starred: manifest.starred }),
     };
   }
 
@@ -424,6 +431,10 @@ async function writeBrowseIndex(
       retainedSnapshotKeys,
       total: params.entries.length,
       entries: params.entries.slice(0, RECENT_BROWSE_INDEX_SIZE),
+      starred: mostStarredBrowseEntries(
+        params.entries,
+        STARRED_BROWSE_INDEX_SIZE,
+      ),
     } satisfies BrowseIndexManifestPayload,
     manifestCondition,
   );

@@ -71,48 +71,71 @@ describe("browse relative times", () => {
 });
 
 describe("browse hover preview placement", () => {
+  // A tray of 60px listings from y=400, names ending at 500, facts from 1000.
+  const listing = (index: number, leftEnd = 500) => ({
+    top: 400 + index * 60,
+    bottom: 460 + index * 60,
+    leftEnd,
+    rightStart: 1000,
+  });
+  const rows = Array.from({ length: 10 }, (_, index) => listing(index));
   const base = {
-    guardBottom: 400,
-    nameRight: 500,
-    rowBottom: 620,
-    rowTop: 560,
+    guardBottom: 380,
+    hovered: rows[3]!,
+    rows,
     trayLeft: 200,
     trayRight: 1380,
     viewportHeight: 900,
     viewportWidth: 1440,
   };
-
-  it("sits beside the row's name, centred on the row", () => {
+  it("sits right of the names, clear of the facts, centred on the row", () => {
+    // 452 wide: a 285px diagram under its 46px head.
     expect(getHoverPreviewAnchor(base)).toEqual({
-      left: 540,
-      top: 420,
+      left: 532,
+      top: Math.round(610 - 331 / 2),
+      width: 1000 - 16 - 532,
       placement: "beside",
     });
   });
 
+  it("clears the longest name it would cover, narrowing to fit", () => {
+    const long = rows.map((row, index) =>
+      index === 5 ? listing(5, 600) : row,
+    );
+    expect(getHoverPreviewAnchor({ ...base, rows: long })).toMatchObject({
+      left: 632,
+      width: 1000 - 16 - 632,
+      placement: "beside",
+    });
+  });
+
+  it("never covers any part of the ad row", () => {
+    const ad = {
+      top: 520,
+      bottom: 580,
+      leftEnd: 560,
+      rightStart: 1100,
+      sponsor: true,
+    };
+    const withAd = [rows[0]!, rows[1]!, ad, ...rows.slice(3)];
+    const anchor = getHoverPreviewAnchor({ ...base, rows: withAd })!;
+    expect(anchor.left).toBe(592);
+    expect(anchor.left + anchor.width).toBeLessThanOrEqual(1000 - 16);
+  });
+
   it("never rises over the search and filters", () => {
     expect(
-      getHoverPreviewAnchor({ ...base, rowTop: 420, rowBottom: 480 }),
-    ).toEqual({ left: 540, top: 412, placement: "beside" });
+      getHoverPreviewAnchor({ ...base, hovered: rows[0]! })?.top,
+    ).toBeGreaterThanOrEqual(392);
   });
 
-  it("keeps a long name's preview inside the tray", () => {
-    expect(getHoverPreviewAnchor({ ...base, nameRight: 1300 })?.left).toBe(
-      1380 - 460 - 8,
+  it("moves below the row when the names leave no room beside it", () => {
+    const tight = rows.map((row, index) =>
+      index <= 4 ? listing(index, 700) : row,
     );
-  });
-
-  it("moves clear of the row when beside the name would cover its stars", () => {
-    const tight = { ...base, factsLeft: 1000, guardBottom: 0 };
     expect(
-      getHoverPreviewAnchor({ ...tight, rowTop: 100, rowBottom: 160 }),
-    ).toEqual({ left: 540, top: 168, placement: "below" });
-    // Near the bottom of the window: above the row instead.
-    expect(getHoverPreviewAnchor(tight)).toEqual({
-      left: 540,
-      top: 560 - 8 - 340,
-      placement: "above",
-    });
+      getHoverPreviewAnchor({ ...base, rows: tight, hovered: tight[0]! }),
+    ).toEqual({ left: 732, top: 468, width: 460, placement: "below" });
   });
 
   it("shows none when there is no room below the controls", () => {

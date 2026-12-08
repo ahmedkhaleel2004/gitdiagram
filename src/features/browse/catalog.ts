@@ -10,6 +10,23 @@ const BROWSE_SORTS = [
 
 export type BrowseSort = (typeof BROWSE_SORTS)[number];
 
+/**
+ * The order a listing takes when nobody picked one: the most-starred first.
+ * Search engines find new diagrams through the sitemaps, so the plain list
+ * leads with the projects people know; Newest is one choice away. A search
+ * nobody sorted also puts the closest names first (`rankByName`, offered as
+ * "Best match").
+ */
+export const DEFAULT_BROWSE_SORT: BrowseSort = "stars_desc";
+
+/** Short names a shared address may use for an order (`?sort=newest`). */
+const BROWSE_SORT_ALIASES: Record<string, BrowseSort> = {
+  newest: "recent_desc",
+  oldest: "recent_asc",
+  stars: "stars_desc",
+  name: "name_asc",
+};
+
 export interface BrowseIndexEntry {
   username: string;
   repo: string;
@@ -42,8 +59,15 @@ export interface BrowsePageResult<
 }
 
 export interface RecentBrowseIndex {
+  /** The newest diagrams, newest first. */
   entries: BrowseIndexEntry[];
   total: number;
+  /**
+   * The most-starred diagrams in the default order (`stars_desc`), so the
+   * plain list's first pages never read the whole index. Missing from a
+   * manifest written before it was added.
+   */
+  starred?: BrowseIndexEntry[];
 }
 
 interface NormalizedBrowseQuery {
@@ -100,12 +124,14 @@ export function isBrowseSort(sort: unknown): sort is BrowseSort {
 }
 
 /**
- * The order a listing takes when nobody picked one: the newest diagrams for
- * the plain list (how search engines find new ones), the most-starred
- * matches for a search (people look for the well-known project first).
+ * The order an address asks for, by its stored name or a short one
+ * (`newest`), or null when it names none (the default applies).
  */
-export function defaultBrowseSort(q: string | null | undefined): BrowseSort {
-  return (q ?? "").trim() ? "stars_desc" : "recent_desc";
+export function pickedBrowseSort(sort: unknown): BrowseSort | null {
+  if (isBrowseSort(sort)) return sort;
+  return typeof sort === "string"
+    ? (BROWSE_SORT_ALIASES[sort.trim().toLowerCase()] ?? null)
+    : null;
 }
 
 /**
@@ -138,9 +164,7 @@ export function rankByName<T>(
 }
 
 function parseBrowseSort(sort: string | null | undefined): BrowseSort {
-  return BROWSE_SORTS.includes(sort as BrowseSort)
-    ? (sort as BrowseSort)
-    : "recent_desc";
+  return pickedBrowseSort(sort) ?? DEFAULT_BROWSE_SORT;
 }
 
 function parseMinStars(minStars: string | number | null | undefined): number {
@@ -297,16 +321,37 @@ export function getBrowsePageFromEntries<T extends BrowseIndexEntry>(
   );
 }
 
+/**
+ * The `limit` most-starred entries in the default order (`stars_desc`, ties
+ * by name), without sorting the whole index by name: only the entries with
+ * at least the cut-off's stars are fully sorted.
+ */
+export function mostStarredBrowseEntries<T extends BrowseIndexEntry>(
+  entries: T[],
+  limit: number,
+): T[] {
+  if (limit <= 0 || entries.length === 0) return [];
+  const stars = (entry: T) => entry.stargazerCount ?? -1;
+  const counts = entries.map(stars).sort((left, right) => right - left);
+  const cutOff = counts[Math.min(limit, counts.length) - 1] ?? -1;
+  const candidates = entries.filter((entry) => stars(entry) >= cutOff);
+  return getSortedPreparedEntries(prepareBrowseIndex(candidates), "stars_desc")
+    .slice(0, limit)
+    .map(({ entry }) => entry);
+}
+
 export function getBrowsePageFromRecentIndex(
   index: RecentBrowseIndex,
   query: BrowseQuery,
 ): BrowsePageResult | null {
   const normalized = normalizeBrowseQuery(query);
-  if (
-    normalized.q ||
-    normalized.sort !== "recent_desc" ||
-    normalized.minStars !== 0
-  ) {
+  const entries =
+    normalized.sort === "recent_desc"
+      ? index.entries
+      : normalized.sort === "stars_desc"
+        ? index.starred
+        : undefined;
+  if (normalized.q || normalized.minStars !== 0 || !entries) {
     return null;
   }
 
@@ -314,12 +359,12 @@ export function getBrowsePageFromRecentIndex(
   const page = Math.min(normalized.page, totalPages);
   const startIndex = (page - 1) * BROWSE_PAGE_SIZE;
   const endIndex = Math.min(startIndex + BROWSE_PAGE_SIZE, index.total);
-  if (endIndex > index.entries.length) {
+  if (endIndex > entries.length) {
     return null;
   }
 
   return {
-    items: index.entries.slice(startIndex, endIndex),
+    items: entries.slice(startIndex, endIndex),
     total: index.total,
     page,
     pageSize: BROWSE_PAGE_SIZE,
@@ -340,7 +385,7 @@ export function buildBrowseSearchParams(
   if (query.q) {
     params.set("q", query.q);
   }
-  if (query.sort !== "recent_desc") {
+  if (query.sort !== DEFAULT_BROWSE_SORT) {
     params.set("sort", query.sort);
   }
   if (query.minStars > 0) {

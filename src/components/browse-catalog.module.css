@@ -228,6 +228,76 @@
   color: var(--e6-accent);
 }
 
+/* Phones: Most stars and Newest side by side above the listings (the full
+   Sort select folds behind Filter there). */
+.sortSwitch {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .countNoun {
+    display: none;
+  }
+
+  .sortSwitch {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 12px;
+    background: var(--e6-pocket);
+    box-shadow:
+      inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+      0 1px 0 var(--e6-lip);
+  }
+
+  .updating + .sortSwitch {
+    margin-left: 0;
+  }
+
+  .sortSwitchKey {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    font-family: var(--e6-font);
+    font-size: 13px;
+    font-weight: 550;
+    letter-spacing: -0.005em;
+    color: var(--e6-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      color 150ms ease,
+      transform 140ms var(--ease-out);
+  }
+
+  .sortSwitchKey[aria-pressed="true"] {
+    color: var(--e6-ink);
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 1.5px 0 0
+        color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+      0 1.5px 0 1px var(--e6-edge);
+  }
+
+  .sortSwitchKey:active {
+    transform: scale(0.97);
+  }
+
+  .sortSwitchKey:focus-visible {
+    outline: 2px solid var(--e6-inlay);
+    outline-offset: 1px;
+  }
+}
+
 /* ───── the tray of listings ───── */
 .tray {
   padding: 8px;
@@ -247,7 +317,7 @@
 
 .table tr {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 132px 92px;
+  grid-template-columns: minmax(0, 1fr) 132px 96px 132px 92px;
   align-items: center;
   column-gap: 16px;
 }
@@ -370,11 +440,7 @@
   line-height: 1.35;
   white-space: nowrap;
   color: var(--e6-ink);
-}
-
-/* Wide screens: owner/name on one line. */
-.ownerLine {
-  display: contents;
+  overflow: hidden;
 }
 
 .owner {
@@ -390,12 +456,61 @@
   color: var(--e6-faint);
 }
 
+/* It gives way only once the owner is down to its last few letters (and
+   never pushes an "old name" tag out of the row). */
 .repo {
-  flex: 0 0 auto;
-  max-width: calc(100% - 3.5ch);
+  flex: 0 0.001 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
+}
+
+/* An old name GitHub now redirects: said quietly, so a second listing of
+   the same project reads as what it is. */
+.renamed {
+  flex-shrink: 0;
+  align-self: center;
+  margin-left: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.3;
+  color: var(--e6-muted);
+  box-shadow: inset 0 0 0 1px rgba(var(--e6-shade), 0.13);
+}
+
+/* The language: a small engraved label, the first of the row's facts. */
+.languageCell {
+  display: flex !important;
+  min-width: 0;
+}
+
+.language {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-ink-2);
+}
+
+.language::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 1px 0;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--e6-faint);
+  box-shadow: inset 0 1px 1px rgba(var(--e6-shade), 0.25);
 }
 
 .stars {
@@ -622,6 +737,11 @@
   width: 84px;
 }
 
+.skeletonLanguage {
+  height: 12px;
+  width: 72px;
+}
+
 .skeletonIcon {
   width: 22px;
   height: 22px;
@@ -633,6 +753,10 @@
   .skeletonShort {
     width: 32px;
     margin-left: 0;
+  }
+
+  .skeletonLanguage {
+    width: 56px;
   }
 
   .skeletonIcon {
@@ -661,6 +785,12 @@
   animation: preview-in 170ms var(--ease-out) both;
   transform-origin: left center;
   --preview-from: translateX(-6px);
+}
+
+/* Out of sight until its diagram is carved: never an empty card. */
+.preview:not([data-ready]) {
+  visibility: hidden;
+  animation: none;
 }
 
 /* Clear of the row, it grows from the edge nearest the row. */
@@ -713,23 +843,6 @@
   border-radius: 12px;
 }
 
-.previewStatus {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: 0 24px;
-  text-align: center;
-}
-
-.previewSkeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: 100%;
-  padding: 16px;
-}
-
 .previewChart {
   height: 100%;
   overflow: hidden;
@@ -753,7 +866,7 @@
   }
 
   .table tr {
-    grid-template-columns: minmax(0, 1fr) 88px 124px 88px;
+    grid-template-columns: minmax(0, 1fr) 116px 88px 124px 88px;
     column-gap: 12px;
   }
 }
@@ -793,15 +906,16 @@
     border-radius: 20px;
   }
 
+  /* Two lines: owner/name (the owner gives way first), then the facts. */
   .table .row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "name name links"
-      "stars when links";
-    column-gap: 14px;
-    row-gap: 5px;
+      "name name name links"
+      "stars when language language";
+    column-gap: 12px;
+    row-gap: 4px;
     min-height: 0;
-    padding: 12px 4px 12px 14px;
+    padding: 11px 4px 11px 14px;
   }
 
   .row::before,
@@ -819,40 +933,24 @@
     padding: 0;
   }
 
-  /* The owner on its own quiet line, the repository's name under it in
-     full (up to two lines). */
   .name {
-    display: block;
-    white-space: normal;
-  }
-
-  /* Its own line box would open a gap between the two lines. */
-  .name wbr {
-    display: none;
-  }
-
-  .ownerLine {
-    display: flex;
-    min-width: 0;
-    margin-bottom: 2px;
-    font-size: 12px;
-    line-height: 1.35;
+    font-size: 14.5px;
   }
 
   .owner {
-    min-width: 0;
+    min-width: 4ch;
   }
 
-  .repo {
-    display: -webkit-box;
-    max-width: none;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow-wrap: anywhere;
-    font-size: 15px;
-    line-height: 1.3;
+  .renamed {
+    margin-left: 8px;
+  }
+
+  .languageCell {
+    grid-area: language;
+  }
+
+  .language::before {
+    margin-right: 6px;
   }
 
   .starsCell {
@@ -884,9 +982,11 @@
     padding-right: 0 !important;
   }
 
+  /* A full finger's target that does not make the name's line taller. */
   .github {
     width: 44px;
     height: 44px;
+    margin: -12px 0;
   }
 
   .go {
@@ -1001,6 +1101,22 @@
   border-radius: 14px;
 }
 
+/* Phones: the search and the Filter key, as the catalog lays them out. */
+@media (max-width: 760px) {
+  .controlsSkeleton {
+    height: 50px;
+    margin-top: 0;
+  }
+
+  .controlsSkeleton:nth-child(2) {
+    width: 104px;
+  }
+
+  .controlsSkeleton:nth-child(3) {
+    display: none;
+  }
+}
+
 .fallbackRows {
   display: grid;
   gap: 8px;
@@ -1040,20 +1156,6 @@
   top: 50%;
   left: 50%;
   transform-origin: center;
-}
-
-.previewSkeletonKey {
-  width: 34%;
-  height: 34px;
-  margin: 0 auto;
-  border-radius: 9px;
-}
-
-.previewSkeletonWide {
-  width: 70%;
-  height: 34px;
-  margin: 0 auto;
-  border-radius: 9px;
 }
 
 .afterControls {

@@ -3,19 +3,24 @@
 import { useId, useState } from "react";
 import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 
+import { DEFAULT_BROWSE_SORT } from "~/features/browse/catalog";
 import type { BrowseSort } from "~/features/browse/catalog";
+import { useDiagramMedia } from "~/hooks/use-diagram-media";
 import styles from "./browse-catalog.module.css";
 
 /** The select's value for a search's default order (not a stored sort). */
 const BEST_MATCH = "best";
 
 const sortOptions: Array<{ value: BrowseSort; label: string }> = [
+  { value: "stars_desc", label: "Most stars" },
   { value: "recent_desc", label: "Newest" },
   { value: "recent_asc", label: "Oldest" },
-  { value: "stars_desc", label: "Most Stars" },
-  { value: "stars_asc", label: "Least Stars" },
-  { value: "name_asc", label: "Name (A-Z)" },
+  { value: "stars_asc", label: "Fewest stars" },
+  { value: "name_asc", label: "Name (A–Z)" },
 ];
+
+/** Where the search field's longer hint no longer fits beside Filter. */
+const SHORT_PLACEHOLDER_QUERY = "(max-width: 390px)";
 
 const minStarOptions = [
   { value: 0, label: "Any" },
@@ -53,9 +58,10 @@ export function BrowseCatalogControls({
   searchInput,
   sort,
   sortChosen = true,
-  defaultSort = "recent_desc",
+  defaultSort = DEFAULT_BROWSE_SORT,
 }: BrowseCatalogControlsProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const shortPlaceholder = useDiagramMedia(SHORT_PLACEHOLDER_QUERY);
   const filtersId = useId();
   const searching = searchInput.trim() !== "";
   const bestMatch = searching && !sortChosen;
@@ -78,7 +84,9 @@ export function BrowseCatalogControls({
             type="search"
             value={searchInput}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search owner/repo"
+            placeholder={
+              shortPlaceholder ? "Search repos" : "Search owner/repo"
+            }
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -159,5 +167,45 @@ export function BrowseCatalogControls({
         </label>
       </div>
     </div>
+  );
+}
+
+/**
+ * The two orders people want, side by side above the listings on phones,
+ * where the full Sort select folds behind Filter: Newest is one tap away.
+ * Not shown during a search (its own order, Best match, is in the select).
+ */
+export function BrowseSortSwitch({
+  onSortChange,
+  searching,
+  sort,
+}: {
+  onSortChange: (value: BrowseSort | null) => void;
+  searching: boolean;
+  sort: BrowseSort;
+}) {
+  if (searching) return null;
+  const options: Array<{ value: BrowseSort; label: string }> = [
+    { value: "stars_desc", label: "Most stars" },
+    { value: "recent_desc", label: "Newest" },
+  ];
+  return (
+    <span role="group" aria-label="Order" className={styles.sortSwitch}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={sort === option.value}
+          onClick={() =>
+            onSortChange(
+              option.value === DEFAULT_BROWSE_SORT ? null : option.value,
+            )
+          }
+          className={styles.sortSwitchKey}
+        >
+          {option.label}
+        </button>
+      ))}
+    </span>
   );
 }

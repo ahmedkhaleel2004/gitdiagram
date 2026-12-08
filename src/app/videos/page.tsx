@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import styles from "~/components/browse-catalog.module.css";
 import { BrowseTabs } from "~/components/browse-tabs";
 import { VideoCatalog } from "~/components/explainer/video-catalog";
+import { DEFAULT_BROWSE_SORT } from "~/features/browse/catalog";
 import {
   VIDEO_PAGE_SIZE,
   type VideoPage,
@@ -72,7 +73,7 @@ async function firstPage(): Promise<VideoPage> {
       page: 1,
       pageSize: VIDEO_PAGE_SIZE,
       totalPages: 1,
-      sort: "recent_desc",
+      sort: DEFAULT_BROWSE_SORT,
       q: "",
       minStars: 0,
     };

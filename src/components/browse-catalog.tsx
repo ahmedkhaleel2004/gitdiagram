@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { defaultBrowseSort, rankByName } from "~/features/browse/catalog";
+import { DEFAULT_BROWSE_SORT, rankByName } from "~/features/browse/catalog";
 import type {
   BrowsePageResult,
   BrowseQuery,
@@ -12,7 +12,10 @@ import {
   getBrowsePageUrl,
   loadBrowsePage,
 } from "~/features/browse/index-client";
-import { BrowseCatalogControls } from "~/components/browse-catalog-controls";
+import {
+  BrowseCatalogControls,
+  BrowseSortSwitch,
+} from "~/components/browse-catalog-controls";
 import { BrowseCatalogLoadingState } from "~/components/browse-catalog-loading-state";
 import { BrowseCatalogResults } from "~/components/browse-catalog-results";
 import {
@@ -268,9 +271,9 @@ export function BrowseCatalog({
       ...query,
       ...patch,
     };
-    // Unpicked, the order follows the search: newest for the plain list,
-    // best matches for a search.
-    if (!nextQuery.sortChosen) nextQuery.sort = defaultBrowseSort(nextQuery.q);
+    // Unpicked, the order is the default: most-starred first (a search then
+    // puts the closest names first).
+    if (!nextQuery.sortChosen) nextQuery.sort = DEFAULT_BROWSE_SORT;
     setQuery(nextQuery);
     syncBrowseUrl(
       {
@@ -410,6 +413,13 @@ export function BrowseCatalog({
       ) : (
         <BrowseCatalogResults
           closeHoverPreview={closeHoverPreview}
+          countAside={
+            <BrowseSortSwitch
+              onSortChange={handleSortChange}
+              searching={searchInput.trim() !== ""}
+              sort={sort}
+            />
+          }
           desktopHoverEnabled={desktopHoverEnabled}
           handlePageChange={handlePageChange}
           handleRepoHoverStart={handleRepoHoverStart}

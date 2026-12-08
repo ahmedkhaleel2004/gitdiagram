@@ -424,16 +424,19 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("GET", "/sitemap-0.xml")).toBe(true);
     expect(local("GET", "/browse?q=next")).toBe(true);
     expect(local("GET", "/browse?sort=stars_desc")).toBe(true);
+    // The default order is the most-starred list.
+    expect(local("GET", "/browse")).toBe(true);
+    expect(local("GET", "/api/browse-index")).toBe(true);
     expect(local("GET", "/browse?minStars=100")).toBe(true);
-    expect(local("GET", "/browse?page=51")).toBe(true);
+    expect(local("GET", "/browse?sort=recent_desc&page=51")).toBe(true);
     expect(local("GET", "/api/browse-index?q=next&_rsc=1")).toBe(true);
   });
 
   it("leaves pages, the first browse pages and short API calls where the data is", () => {
-    expect(local("GET", "/browse")).toBe(false);
-    expect(local("GET", "/browse?page=3&_rsc=abc")).toBe(false);
+    expect(local("GET", "/browse?sort=recent_desc")).toBe(false);
+    expect(local("GET", "/browse?sort=newest&page=3&_rsc=abc")).toBe(false);
     expect(local("GET", "/browse?sort=recent_desc&q=%20")).toBe(false);
-    expect(local("GET", "/api/browse-index")).toBe(false);
+    expect(local("GET", "/api/browse-index?sort=recent_desc")).toBe(false);
     expect(local("GET", "/")).toBe(false);
     expect(local("GET", "/acme/demo")).toBe(false);
     expect(local("POST", "/api/diagram-state")).toBe(false);

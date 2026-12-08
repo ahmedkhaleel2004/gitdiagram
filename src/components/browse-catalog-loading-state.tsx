@@ -23,6 +23,7 @@ export function BrowseCatalogLoadingState(props: BrowseCatalogControlsProps) {
           <thead>
             <tr>
               <th className="e6-kicker">Repository</th>
+              <th className="e6-kicker">Language</th>
               <th className={`e6-kicker ${styles.num}`}>Stars</th>
               <th className="e6-kicker">Generated</th>
               <th>
@@ -40,6 +41,9 @@ export function BrowseCatalogLoadingState(props: BrowseCatalogControlsProps) {
                       style={{ width: `${[62, 48, 70, 40, 56, 66][row]}%` }}
                     />
                   </div>
+                </td>
+                <td className={styles.languageCell}>
+                  <Skeleton className={styles.skeletonLanguage} />
                 </td>
                 <td className={styles.starsCell}>
                   <Skeleton className={styles.skeletonShort} />

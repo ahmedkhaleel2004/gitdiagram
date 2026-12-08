@@ -174,10 +174,10 @@ export async function getVideoPage(query: BrowseQuery): Promise<VideoPage> {
 }
 
 /**
- * The gallery's first page, newest first, for the statically rendered
- * /videos. Read fresh, and dropped with VIDEO_CATALOG_TAG when a video is
- * stored. Only one page is cached, so the entry stays small however many
- * videos there are.
+ * The gallery's first page in the default order (most-starred first), for
+ * the statically rendered /videos. Read fresh, and dropped with
+ * VIDEO_CATALOG_TAG when a video is stored. Only one page is cached, so the
+ * entry stays small however many videos there are.
  */
 export const getFirstVideoPage = unstable_cache(
   async () => toVideoPage(prepareCatalog(await listVideoCards()), {}),

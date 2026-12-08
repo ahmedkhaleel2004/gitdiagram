@@ -18,6 +18,7 @@ import {
   HOVER_PREVIEW_WARM_MS,
   type HoverPreviewState,
   type HoverPreviewStatus,
+  type PreviewRowBounds,
 } from "~/components/browse-catalog-shared";
 
 function preloadBrowseDiagramPreviewChart() {
@@ -30,28 +31,69 @@ interface UseBrowseHoverPreviewParams {
   initialPreviewDiagrams?: Record<string, string>;
 }
 
+/** The boxes of what a row shows: each run of text, each picture. */
+function visibleBoxes(row: Element): DOMRect[] {
+  const boxes: DOMRect[] = [];
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent?.trim()) continue;
+    range.selectNodeContents(node);
+    boxes.push(range.getBoundingClientRect());
+  }
+  for (const picture of row.querySelectorAll("img, svg, picture, canvas"))
+    boxes.push(picture.getBoundingClientRect());
+  return boxes.filter((box) => box.width > 0 && box.height > 0);
+}
+
+/** Where a listing's words end and its facts begin, as the preview sees it. */
+function measureRow(row: Element): PreviewRowBounds {
+  const rect = row.getBoundingClientRect();
+  if (row.hasAttribute("aria-label")) {
+    // The ad row: whatever it shows on the left and on the right.
+    const middle = (rect.left + rect.right) / 2;
+    let leftEnd = rect.left;
+    let rightStart = rect.right;
+    for (const box of visibleBoxes(row)) {
+      if ((box.left + box.right) / 2 < middle)
+        leftEnd = Math.max(leftEnd, box.right);
+      else rightStart = Math.min(rightStart, box.left);
+    }
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      leftEnd,
+      rightStart,
+      sponsor: true,
+    };
+  }
+  const name = row.querySelector("[data-repo-name]")?.getBoundingClientRect();
+  const facts = row.querySelector("[data-row-facts]")?.getBoundingClientRect();
+  return {
+    top: rect.top,
+    bottom: rect.bottom,
+    leftEnd: name?.right ?? rect.left,
+    rightStart: facts?.left,
+  };
+}
+
 /** The preview's place beside a row, read when it opens. */
 function anchorBesideRow(row: HTMLElement) {
-  const rowRect = row.getBoundingClientRect();
-  const nameRect = row
-    .querySelector("[data-repo-name]")
-    ?.getBoundingClientRect();
-  const factsRect = row
-    .querySelector("[data-row-facts]")
-    ?.getBoundingClientRect();
-  const trayRect = row.closest("[data-browse-tray]")?.getBoundingClientRect();
+  const tray = row.closest("[data-browse-tray]");
+  const trayRect = tray?.getBoundingClientRect() ?? row.getBoundingClientRect();
   const guardRect = document
     .querySelector("[data-browse-controls]")
     ?.getBoundingClientRect();
+  const rows = tray
+    ? Array.from(tray.querySelectorAll("tbody > tr"), measureRow)
+    : [];
 
   return getHoverPreviewAnchor({
-    factsLeft: factsRect?.left,
     guardBottom: guardRect?.bottom ?? 0,
-    nameRight: nameRect?.right ?? rowRect.left,
-    rowBottom: rowRect.bottom,
-    rowTop: rowRect.top,
-    trayLeft: trayRect?.left ?? rowRect.left,
-    trayRight: trayRect?.right ?? rowRect.right,
+    hovered: measureRow(row),
+    rows,
+    trayLeft: trayRect.left,
+    trayRight: trayRect.right,
     viewportHeight: window.innerHeight,
     viewportWidth: window.innerWidth,
   });

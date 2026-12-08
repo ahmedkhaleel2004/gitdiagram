@@ -428,8 +428,10 @@ export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
   if (path.startsWith("/api/internal/")) return true;
   if (path === "/mcp" || /^\/sitemap[/-]/.test(path)) return true;
   if (path === "/browse" || path === "/api/browse-index") {
-    // The first pages in the default order come from a small "recent" index
-    // (2,000 entries); anything else reads the whole one.
+    // The first pages of the Newest order come from a small "recent" index
+    // (2,000 entries). Anything else, the default most-starred list included,
+    // runs here: its first pages come from the same small manifest once it
+    // carries the most-starred list, and from the whole index until then.
     const query = normalizeBrowseQuery({
       q: url.searchParams.get("q"),
       sort: url.searchParams.get("sort"),

@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   CarvedDiagram,
   useCarvedGeometry,
 } from "~/components/e6/carved-diagram";
-import { Skeleton } from "~/components/ui/skeleton";
+import {
+  HOVER_PREVIEW_WIDTH_PX,
+  hoverPreviewBodyHeight,
+} from "~/components/browse-catalog-shared";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import styles from "./browse-catalog.module.css";
 
-/** The preview's diagram area, the same in every state so the card never jumps. */
-const PREVIEW_BODY_CLASS = "h-[290px]";
-/** The card's diagram area: its width less the tray's 8px sides. */
-const PREVIEW_BODY = { width: 444, height: 290, padding: 16 };
+/** Room kept around the diagram inside its tray. */
+const PREVIEW_PADDING = 16;
 /** Below this the keys turn to specks: show part of the diagram instead. */
 const MIN_PREVIEW_SCALE = 0.16;
 
@@ -82,11 +83,16 @@ type Carving =
   { chart: string; layout: CarvedLayout } | { chart: string; error: true };
 
 function CarvedPreview({
+  body,
   chart,
   onFailed,
+  onReady,
 }: {
+  /** The diagram area: the card's width less the tray's 8px sides. */
+  body: { width: number; height: number };
   chart: string;
   onFailed: () => void;
+  onReady: () => void;
 }) {
   const [carving, setCarving] = useState<Carving | null>(() => {
     const layout = layoutCache.get(chart);
@@ -119,15 +125,19 @@ function CarvedPreview({
     current && "layout" in current ? current.layout : null,
     1,
   );
+  const ready = geometry !== null;
+  useEffect(() => {
+    if (ready) onReady();
+  }, [ready, onReady]);
 
-  if (!geometry) return <PreviewSkeleton />;
+  if (!geometry) return null;
   // The drawn parts' own box (the plane around them has a margin).
   const { x0, y0, x1, y1 } = geometry.bounds;
   const width = Math.max(1, x1 - x0);
   const height = Math.max(1, y1 - y0);
   const room = {
-    width: PREVIEW_BODY.width - PREVIEW_BODY.padding * 2,
-    height: PREVIEW_BODY.height - PREVIEW_BODY.padding * 2,
+    width: body.width - PREVIEW_PADDING * 2,
+    height: body.height - PREVIEW_PADDING * 2,
   };
   // The whole diagram, centred, when it can be shown legibly; a very large
   // one is shown from its top (where it starts), cut off at the edges.
@@ -135,10 +145,10 @@ function CarvedPreview({
   const scale = Math.max(fit, MIN_PREVIEW_SCALE);
   const tall = height * scale > room.height;
   const cropped = scale > fit;
-  const left = (PREVIEW_BODY.width - width * scale) / 2 - x0 * scale;
+  const left = (body.width - width * scale) / 2 - x0 * scale;
   const top = tall
-    ? PREVIEW_BODY.padding - y0 * scale
-    : (PREVIEW_BODY.height - height * scale) / 2 - y0 * scale;
+    ? PREVIEW_PADDING - y0 * scale
+    : (body.height - height * scale) / 2 - y0 * scale;
   return (
     <div className={styles.previewCarved} data-cropped={cropped || undefined}>
       <CarvedDiagram
@@ -156,41 +166,45 @@ function CarvedPreview({
   );
 }
 
-function PreviewSkeleton() {
-  return (
-    <div className={styles.previewSkeleton}>
-      <Skeleton className={styles.previewSkeletonKey} />
-      <Skeleton className={styles.previewSkeletonWide} />
-      <Skeleton className={styles.previewSkeletonKey} />
-    </div>
-  );
-}
-
 interface BrowseDiagramPreviewProps {
   chart: string | null;
   repoLabel: string;
   status: "loading" | "ready" | "error";
+  /** The card's width (its diagram keeps one shape at every width). */
+  width?: number;
 }
 
+/**
+ * The card beside a hovered listing. It stays out of sight until its
+ * diagram is carved (the row's own highlight answers the pointer at once),
+ * and never shows at all when the diagram cannot be had.
+ */
 export function BrowseDiagramPreview({
   chart,
   repoLabel,
   status,
+  width = HOVER_PREVIEW_WIDTH_PX,
 }: BrowseDiagramPreviewProps) {
   const [failedChart, setFailedChart] = useState<string | null>(null);
+  const [readyChart, setReadyChart] = useState<string | null>(null);
   const slash = repoLabel.indexOf("/");
   const unavailable =
     status === "error" ||
     (status === "ready" && (!chart || failedChart === chart));
+  const shown = !unavailable && chart !== null && readyChart === chart;
+  const body = { width: width - 16, height: hoverPreviewBodyHeight(width) };
+  const handleReady = useCallback(() => setReadyChart(chart), [chart]);
+  const handleFailed = useCallback(() => setFailedChart(chart), [chart]);
 
   return (
     <div
       aria-hidden="true"
       data-testid="mermaid-preview"
+      data-ready={shown || undefined}
       className={styles.preview}
     >
       <div className={styles.previewHead}>
-        <span className="e6-led" data-on={!unavailable} />
+        <span className="e6-led" data-on="true" />
         <span className={styles.previewName}>
           <span className={styles.owner}>{repoLabel.slice(0, slash + 1)}</span>
           <span className={styles.repo}>{repoLabel.slice(slash + 1)}</span>
@@ -198,13 +212,17 @@ export function BrowseDiagramPreview({
         <span className={`e6-kicker ${styles.previewKicker}`}>Preview</span>
       </div>
 
-      <div className={`e6-pocket ${styles.previewBody} ${PREVIEW_BODY_CLASS}`}>
-        {unavailable ? (
-          <div className={styles.previewStatus}>Preview unavailable.</div>
-        ) : status === "loading" || !chart ? (
-          <PreviewSkeleton />
-        ) : (
-          <CarvedPreview chart={chart} onFailed={() => setFailedChart(chart)} />
+      <div
+        className={`e6-pocket ${styles.previewBody}`}
+        style={{ height: body.height }}
+      >
+        {unavailable || status === "loading" || !chart ? null : (
+          <CarvedPreview
+            body={body}
+            chart={chart}
+            onFailed={handleFailed}
+            onReady={handleReady}
+          />
         )}
       </div>
     </div>

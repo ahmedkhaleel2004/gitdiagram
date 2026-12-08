@@ -215,7 +215,7 @@ describe("BrowseCatalog", () => {
     mockFetch((url) => {
       requests.push(url);
       const q = url.searchParams.get("q") ?? "";
-      const sort = (url.searchParams.get("sort") ?? "recent_desc") as
+      const sort = (url.searchParams.get("sort") ?? "stars_desc") as
         "recent_desc" | "stars_desc";
       return createBrowseResult(
         q
@@ -232,7 +232,7 @@ describe("BrowseCatalog", () => {
     expect(
       await screen.findByText(repoName("vercel/next.js")),
     ).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Newest")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Most stars")).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "react" },
@@ -240,7 +240,8 @@ describe("BrowseCatalog", () => {
     expect(
       await screen.findByText(repoName("facebook/react")),
     ).toBeInTheDocument();
-    expect(requests.at(-1)?.searchParams.get("sort")).toBe("stars_desc");
+    // The default order (most stars) goes unwritten to the server too.
+    expect(requests.at(-1)?.searchParams.get("sort")).toBeNull();
     // The address stays the plain search, so it opens the same way.
     expect(window.location.search).toBe("?q=react");
     expect(screen.getByDisplayValue("Best match")).toBeInTheDocument();
@@ -258,6 +259,53 @@ describe("BrowseCatalog", () => {
     await waitFor(() =>
       expect(window.location.search).toBe("?q=react&sort=recent_desc"),
     );
+  });
+
+  it("lists the most-starred first, with Newest one tap away", async () => {
+    const requests: URL[] = [];
+    mockFetch((url) => {
+      requests.push(url);
+      const sort = (url.searchParams.get("sort") ?? "stars_desc") as
+        "recent_desc" | "stars_desc";
+      return createBrowseResult([createEntry("next.js")], { sort });
+    });
+
+    render(<BrowseCatalog initialQuery={{}} />);
+    await screen.findByText(repoName("vercel/next.js"));
+    expect(requests.at(-1)?.searchParams.get("sort")).toBeNull();
+    const switchGroup = screen.getByRole("group", { name: "Order" });
+    expect(
+      within(switchGroup).getByRole("button", { name: "Most stars" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(
+      within(switchGroup).getByRole("button", { name: "Newest" }),
+    );
+    await waitFor(() =>
+      expect(window.location.search).toBe("?sort=recent_desc"),
+    );
+    expect(requests.at(-1)?.searchParams.get("sort")).toBe("recent_desc");
+
+    fireEvent.click(
+      within(switchGroup).getByRole("button", { name: "Most stars" }),
+    );
+    await waitFor(() => expect(window.location.search).toBe(""));
+  });
+
+  it("opens a shared ?sort=newest address in the newest order", async () => {
+    window.history.replaceState(null, "", "/browse?sort=newest");
+    const requests: URL[] = [];
+    mockFetch((url) => {
+      requests.push(url);
+      return createBrowseResult([createEntry("next.js")], {
+        sort: "recent_desc",
+      });
+    });
+
+    render(<BrowseCatalog initialQuery={{ sort: "newest" }} />);
+    await screen.findByText(repoName("vercel/next.js"));
+    expect(requests.at(-1)?.searchParams.get("sort")).toBe("recent_desc");
+    expect(screen.getByDisplayValue("Newest")).toBeInTheDocument();
   });
 
   it("renders server-provided results without a hydration fetch", async () => {
@@ -502,7 +550,7 @@ describe("BrowseCatalog", () => {
     render(<BrowseCatalog initialQuery={{}} />);
 
     expect(await screen.findByRole("searchbox")).toHaveValue("vercel");
-    expect(screen.getByDisplayValue("Most Stars")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Most stars")).toBeInTheDocument();
     expect(screen.getByDisplayValue("100+")).toBeInTheDocument();
     expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
     expect(window.location.search).toBe(

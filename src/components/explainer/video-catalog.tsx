@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { BrowseCatalogControls } from "~/components/browse-catalog-controls";
+import {
+  BrowseCatalogControls,
+  BrowseSortSwitch,
+} from "~/components/browse-catalog-controls";
 import { BrowseCatalogPagination } from "~/components/browse-catalog-pagination";
 import {
   browseStateFromQuery,
@@ -13,7 +16,7 @@ import {
 import { VideoGrid } from "~/components/explainer/video-grid";
 import {
   buildBrowseSearchParams,
-  defaultBrowseSort,
+  DEFAULT_BROWSE_SORT,
   rankByName,
 } from "~/features/browse/catalog";
 import type { BrowseSort } from "~/features/browse/catalog";
@@ -113,13 +116,22 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     historyMode: "push" | "replace",
   ) => {
     const nextQuery = { ...query, ...patch };
-    // Unpicked, a search lists its best matches; the plain list is newest.
-    if (!nextQuery.sortChosen) nextQuery.sort = defaultBrowseSort(nextQuery.q);
+    // Unpicked, the order is the default: most-starred first (a search then
+    // puts the closest names first).
+    if (!nextQuery.sortChosen) nextQuery.sort = DEFAULT_BROWSE_SORT;
     setQuery(nextQuery);
     const href = buildBrowseStateHref(nextQuery, "/videos");
     if (historyMode === "push") window.history.pushState(null, "", href);
     else window.history.replaceState(null, "", href);
   };
+
+  const handleSortChange = (value: BrowseSort | null) =>
+    updateQuery(
+      value === null
+        ? { page: 1, sortChosen: false }
+        : { page: 1, sort: value, sortChosen: true },
+      "replace",
+    );
 
   const handlePageChange = (nextPage: number) => {
     updateQuery({ page: nextPage }, "push");
@@ -150,14 +162,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
         onSearchChange={(value) =>
           updateQuery({ page: 1, q: value }, "replace")
         }
-        onSortChange={(value: BrowseSort | null) =>
-          updateQuery(
-            value === null
-              ? { page: 1, sortChosen: false }
-              : { page: 1, sort: value, sortChosen: true },
-            "replace",
-          )
-        }
+        onSortChange={handleSortChange}
         searchInput={query.q}
         sort={query.sort}
         sortChosen={query.sortChosen}
@@ -202,6 +207,11 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
               videos
             </span>
             {loading ? <span className={styles.updating}>Loading…</span> : null}
+            <BrowseSortSwitch
+              onSortChange={handleSortChange}
+              searching={query.q.trim() !== ""}
+              sort={query.sort}
+            />
           </p>
           <VideoGrid cards={cards} />
           <BrowseCatalogPagination
