@@ -141,6 +141,25 @@ describe("mixed-model measured costs", () => {
       12,
     );
   });
+  it("prices Muse Ember 1.1 at its own, lower rate", () => {
+    expect(resolvePricingModel("muse-ember-1.1")).toBe("muse-ember-1.1");
+    const { amountUsd } = createCostSummary({
+      kind: "actual",
+      model: "muse-ember-1.1",
+      approximate: false,
+      usage: {
+        inputTokens: 1000,
+        outputTokens: 100,
+        totalTokens: 1100,
+        cachedInputTokens: 400,
+        cacheWriteTokens: 0,
+      },
+    });
+    expect(amountUsd).toBeCloseTo(
+      (600 * 0.07 + 400 * 0.0028 + 100 * 0.35) / 1e6,
+      12,
+    );
+  });
   it("prices GPT-6.1 Sol cache reads at 0.05× input, GPT-6 Sol at 0.1×", () => {
     const cost = (model: string) =>
       createCostSummary({

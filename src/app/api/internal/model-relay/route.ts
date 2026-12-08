@@ -59,7 +59,7 @@ export async function GET(request: Request) {
         method: "POST",
         headers: { authorization, "content-type": "application/json" },
         body: JSON.stringify({
-          model: "muse-ember-1.0",
+          model: "muse-ember-1.1",
           input: "Say ok.",
           reasoning: { effort: "low" },
           stream: true,
