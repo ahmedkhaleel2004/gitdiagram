@@ -33,8 +33,9 @@
   transform: translateX(-50%);
 }
 
-/* −  100%  +  as one raised bar. */
-.cluster {
+/* −  100%  +  as one raised bar; Fit and 100% as another. */
+.cluster,
+.pair {
   display: flex;
   align-items: center;
   height: 40px;
@@ -85,11 +86,66 @@
   color: var(--e6-ink-2);
 }
 
-.fit {
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 12px;
+/* Fit and 100%: the view you are in sits pressed into the bar. */
+.pair {
+  gap: 2px;
+}
+
+.pairKey {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  min-width: 52px;
+  padding: 0 11px;
+  border-radius: 9px;
   font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+  color: var(--e6-ink-2);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms var(--ease-out);
+}
+
+.pairKey svg {
+  flex-shrink: 0;
+}
+
+.pairKey[data-on] {
+  color: var(--e6-ink);
+  background: var(--e6-well);
+  box-shadow:
+    inset 0 1px 2px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+    0 1px 0 var(--e6-lip);
+}
+
+.pairKey:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.pairKey:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.pairKey:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 1px;
+}
+
+.actual {
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
 .square {
@@ -105,7 +161,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .key:hover:not(:disabled) {
+  .key:hover:not(:disabled),
+  .pairKey:hover:not(:disabled):not([data-on]) {
     color: var(--e6-ink);
     background: rgba(var(--e6-shade), 0.045);
   }
@@ -114,7 +171,7 @@
 /* Phones: a thumb's width each. */
 @media (pointer: coarse) {
   .cluster,
-  .fit {
+  .pair {
     height: 44px;
   }
 
@@ -123,18 +180,45 @@
     height: 44px;
   }
 
+  .key,
+  .pairKey {
+    height: 38px;
+  }
+
   .key {
     width: 44px;
-    height: 38px;
+  }
+}
+
+/* The smallest phones: the same keys, a little closer together. */
+@media (pointer: coarse) and (max-width: 389px) {
+  .toolbar {
+    gap: 6px;
+  }
+
+  .key {
+    width: 40px;
+  }
+
+  .readout {
+    min-width: 44px;
+    padding: 0 2px;
+  }
+
+  .pairKey {
+    min-width: 0;
+    padding: 0 10px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .key {
+  .key,
+  .pairKey {
     transition: none;
   }
 
-  .key:active:not(:disabled) {
+  .key:active:not(:disabled),
+  .pairKey:active:not(:disabled) {
     transform: none;
   }
 }

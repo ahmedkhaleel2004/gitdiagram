@@ -231,10 +231,33 @@
 .primary:disabled {
   filter: saturate(0.4);
 }
-/* Edit in Mermaid leaves the site: a small arrow says so. */
+/* Edit in Mermaid leaves the site: a small arrow says so, and a note in
+   the gap under the key says it may ask you to sign in. */
 .external {
   margin-left: -3px;
   color: var(--e6-muted);
+}
+.editControl {
+  position: relative;
+  display: inline-flex;
+}
+.editNote {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 50%;
+  font-family: var(--e6-mono);
+  font-size: 10px;
+  line-height: 12px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--e6-muted);
+  text-shadow: 0 1px 0 var(--e6-lip);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* Video keeps one width, open or closed: its ✕ takes the film's place. */
+.videoKey > svg {
+  width: 15px;
 }
 /* More (desktop): a square key holding Regenerate, which costs a run. */
 .deskMore {
@@ -317,31 +340,74 @@
 .seeConnections > svg:last-child {
   color: var(--e6-accent);
 }
-/* Info leads with what the diagram holds and when it was made. */
-.infoLead {
-  display: grid;
-  gap: 4px;
-  padding: 2px 2px 12px;
-}
+/* Info leads with one line: parts · connections · the day it was made. */
 .infoCounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   margin: 0;
-  font-size: 15.5px;
+  padding: 2px 2px 12px;
+  font-size: 15px;
   font-weight: 480;
-  line-height: 1.3;
+  line-height: 1.35;
   letter-spacing: -0.01em;
   color: var(--e6-ink-2);
   font-variant-numeric: tabular-nums;
+}
+.infoCounts > * + *::before {
+  content: "·";
+  margin: 0 8px;
+  color: var(--e6-faint);
 }
 .infoCounts strong {
   font-weight: 680;
   color: var(--e6-ink);
 }
-.infoLead .generatedTime {
+.infoCounts .generatedTime {
+  min-width: 0;
+  color: var(--e6-muted);
+}
+.generatedTime[data-date-only] {
+  min-width: 11ch;
+}
+/* The cost, kept but out of the way: closed, at the foot of Info. */
+.infoDetails {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
+}
+.infoDetails > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 36px;
+  font-family: var(--e6-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.infoDetails > summary::-webkit-details-marker {
+  display: none;
+}
+.infoDetails > summary svg {
+  transition: transform 180ms var(--ease-out);
+}
+.infoDetails[open] > summary svg {
+  transform: rotate(180deg);
+}
+.infoDetails > p {
+  margin: 0 0 4px;
   font-family: var(--e6-mono);
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.6;
   letter-spacing: -0.01em;
   color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
 }
 .activityFacts:empty {
   display: none;
@@ -545,6 +611,14 @@
 .workspace [data-diagram-toolbar] {
   transition: opacity 180ms ease;
 }
+/* An open panel under the keys hides the sign-in note it would cut. */
+.workspace:has(.exportMenu[data-open="true"]) .editNote,
+.workspace:has(.infoPanel[data-open="true"]) .editNote {
+  opacity: 0;
+}
+.editNote {
+  transition: opacity 120ms ease;
+}
 .workspace [data-explore-key] {
   transition:
     opacity 180ms ease,
@@ -556,46 +630,6 @@
 .moreControl {
   position: static;
   display: grid;
-}
-.moreControl > .actionButton {
-  z-index: 31;
-}
-.moreMenu {
-  z-index: 31;
-  left: 0;
-  right: 0;
-  width: auto;
-  padding: 8px;
-  transform-origin: calc(100% - 50px) top;
-}
-/* Past the safe areas and the browser's bars, so no light band shows.
-   Safari on iPhone tints its status bar and toolbar from a fixed layer at
-   those edges and keeps that colour while the layer is there, even faded
-   out: closed, the dim is hidden (visibility), never only transparent. It
-   fades with filter: opacity(), as the site menu's dim does, because
-   Safari skips a layer whose opacity is near 0 on its first frame. */
-.menuScrim {
-  position: fixed;
-  inset: -120px 0;
-  z-index: 30;
-  background-color: rgb(30 12 56 / 0.3);
-  filter: opacity(0);
-  visibility: hidden;
-  pointer-events: none;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    filter 140ms var(--ease-out),
-    visibility 0s linear 140ms;
-}
-.menuScrim[data-open="true"] {
-  filter: opacity(1);
-  visibility: visible;
-  pointer-events: auto;
-  transition-duration: 180ms, 0s;
-  transition-delay: 0s;
-}
-:global(.dark) .menuScrim {
-  background-color: rgb(0 0 0 / 0.55);
 }
 .menuLabel {
   margin: 10px 8px 7px;
@@ -633,9 +667,55 @@
   flex-shrink: 0;
   color: var(--e6-accent);
 }
-.menuRow:active,
+.menuRow:active:not([aria-disabled="true"]),
 .menuRow[aria-expanded="true"] {
   background: rgba(var(--e6-shade), 0.06);
+}
+/* Off, but readable: its reason is the point. */
+.menuRow[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.menuRow[aria-disabled="true"] > svg,
+.menuRow[aria-disabled="true"] .menuRowText > span {
+  opacity: 0.45;
+}
+.menuRow[aria-disabled="true"] small {
+  color: var(--e6-ink-2);
+}
+
+/* ───── the phone's More, as a sheet (more-sheet.tsx) ───── */
+.moreSheet {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.moreSheetHead {
+  display: grid;
+  gap: 3px;
+  padding: 0 40px 0 6px;
+}
+.moreSheetHead .moreSheetTitle {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.moreSheetHead .moreSheetRepo {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-muted);
+}
+.moreSheetBody {
+  display: grid;
+  margin: -6px -6px 0;
+}
+.moreSheetBody > .menuLabel {
+  margin-top: 6px;
 }
 .menuRowText {
   display: grid;
@@ -973,6 +1053,7 @@
     color: var(--e6-accent);
   }
   .details summary:hover,
+  .infoDetails > summary:hover,
   .diagnostics > summary:hover {
     color: var(--e6-ink);
   }
@@ -1255,33 +1336,6 @@
     width: min(460px, calc(100vw - 72px));
     max-height: calc(100dvh - 120px);
     transform-origin: calc(100% - 50px) top;
-  }
-  .resultToolbar[data-narrow="true"] .moreMenu {
-    left: auto;
-    width: min(660px, calc(100vw - 72px));
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    column-gap: 10px;
-    align-items: start;
-  }
-  .resultToolbar[data-narrow="true"] .moreMenu > .menuRow {
-    grid-area: 1 / 1;
-  }
-  .resultToolbar[data-narrow="true"] .moreMenu > .menuRows {
-    grid-area: 2 / 1;
-    margin-top: 0;
-  }
-  .resultToolbar[data-narrow="true"]
-    .moreMenu:not(:has(> .menuRow))
-    > .menuRows {
-    grid-area: 1 / 1 / 3;
-  }
-  .resultToolbar[data-narrow="true"] .moreMenu > .menuLabel {
-    grid-area: 1 / 2;
-    align-self: end;
-  }
-  .resultToolbar[data-narrow="true"] .moreMenu > .exportOptions {
-    grid-area: 2 / 2;
   }
 }
 

@@ -59,6 +59,8 @@ interface UseMermaidViewportOptions {
   toolbarInset?: Inset;
   /** Read in the page (no viewer): this part of the carved drawing only. */
   readingCrop?: () => ReadingCrop | null;
+  /** Hears the first move the reader makes (a drag, a zoom, a key). */
+  onFirstMove?: () => void;
 }
 
 /** A window on the carved canvas: where it sits, its zoom, its height. */
@@ -73,12 +75,18 @@ export interface ZoomReadout {
   label: string;
   canZoomIn: boolean;
   canZoomOut: boolean;
+  /** At the whole diagram's size (Fit). */
+  whole: boolean;
+  /** At the diagram's own size (100%). */
+  actual: boolean;
 }
 
 const INITIAL_ZOOM: ZoomReadout = {
   label: "100%",
   canZoomIn: true,
   canZoomOut: true,
+  whole: false,
+  actual: false,
 };
 
 function readZoom(viewState: ViewState | null): ZoomReadout {
@@ -88,6 +96,10 @@ function readZoom(viewState: ViewState | null): ZoomReadout {
     label: formatZoomPercent(viewState.scale),
     canZoomIn: viewState.scale < limits.max * 0.999,
     canZoomOut: viewState.scale > limits.min * 1.001,
+    whole:
+      Math.abs(viewState.scale - Math.min(viewState.fitScale, 1)) <
+      viewState.scale * 0.005,
+    actual: Math.abs(viewState.scale - 1) < 0.005,
   };
 }
 
@@ -95,8 +107,17 @@ function sameZoom(a: ZoomReadout, b: ZoomReadout) {
   return (
     a.label === b.label &&
     a.canZoomIn === b.canZoomIn &&
-    a.canZoomOut === b.canZoomOut
+    a.canZoomOut === b.canZoomOut &&
+    a.whole === b.whole &&
+    a.actual === b.actual
   );
+}
+
+/** What the overview map draws its window from. */
+export interface ViewWindow {
+  view: ViewState;
+  width: number;
+  height: number;
 }
 
 function applyViewState(
@@ -299,6 +320,7 @@ export function useMermaidViewport({
   onPlainWheel,
   toolbarInset = NO_INSET,
   readingCrop,
+  onFirstMove,
 }: UseMermaidViewportOptions) {
   const insetTop = zoomingEnabled ? toolbarInset.top : 0;
   const insetBottom = zoomingEnabled ? toolbarInset.bottom : 0;
@@ -319,8 +341,44 @@ export function useMermaidViewport({
   const openingScaleRef = useRef<number | null>(null);
   const [zoom, setZoom] = useState<ZoomReadout>(INITIAL_ZOOM);
   const [isPanZoomReady, setIsPanZoomReady] = useState(false);
-  // Opened on part of the diagram (not all of it): Reset differs from Fit.
-  const [openedPart, setOpenedPart] = useState(false);
+  // The overview map follows every move, outside React (see watchView).
+  const viewListenerRef = useRef<((window: ViewWindow | null) => void) | null>(
+    null,
+  );
+  const movedRef = useRef(false);
+  // The latest listener, read when a move happens (outside render).
+  const firstMoveRef = useRef(onFirstMove);
+  useEffect(() => {
+    firstMoveRef.current = onFirstMove;
+  });
+  /** Applies a view to the drawing and tells the overview map. */
+  const apply = useCallback((nextView: ViewState | null) => {
+    applyViewState(diagramRef.current, nextView);
+    const listener = viewListenerRef.current;
+    const layer = interactionLayerRef.current;
+    if (!listener) return;
+    if (!nextView || !layer) {
+      listener(null);
+      return;
+    }
+    const { width, height } = getViewportBounds(layer);
+    listener({ view: nextView, width, height });
+  }, []);
+  /** Hands each view to `listener` (the overview map), from now on. */
+  const watchView = useCallback(
+    (listener: ((window: ViewWindow | null) => void) | null) => {
+      viewListenerRef.current = listener;
+      if (listener) apply(viewStateRef.current);
+    },
+    [apply],
+  );
+  /** The reader moved the view: their own move, not an opening or a fit. */
+  const markMoved = useCallback(() => {
+    userInteractedRef.current = true;
+    if (movedRef.current) return;
+    movedRef.current = true;
+    firstMoveRef.current?.();
+  }, []);
 
   const reportRenderComplete = useEffectEvent(() => {
     onRenderComplete?.();
@@ -393,10 +451,11 @@ export function useMermaidViewport({
       cancelViewStateFrame();
       cancelPendingZoomLabel();
       viewStateRef.current = nextView;
-      applyViewState(diagramRef.current, nextView);
+      apply(nextView);
       updateZoomLabel(nextView);
     },
     [
+      apply,
       cancelPendingZoomLabel,
       cancelViewAnimation,
       cancelViewStateFrame,
@@ -414,10 +473,10 @@ export function useMermaidViewport({
 
       viewStateFrameRef.current = requestAnimationFrame(() => {
         viewStateFrameRef.current = null;
-        applyViewState(diagramRef.current, viewStateRef.current);
+        apply(viewStateRef.current);
       });
     },
-    [scheduleZoomLabel],
+    [apply, scheduleZoomLabel],
   );
 
   const animateViewState = useCallback(
@@ -445,7 +504,7 @@ export function useMermaidViewport({
           scale: from.scale + (target.scale - from.scale) * eased,
         };
         viewStateRef.current = next;
-        applyViewState(diagramRef.current, next);
+        apply(next);
         scheduleZoomLabel(next);
         if (progress < 1)
           animationFrameRef.current = requestAnimationFrame(tick);
@@ -454,6 +513,7 @@ export function useMermaidViewport({
       animationFrameRef.current = requestAnimationFrame(tick);
     },
     [
+      apply,
       cancelViewAnimation,
       cancelViewStateFrame,
       commitViewState,
@@ -469,13 +529,14 @@ export function useMermaidViewport({
   /**
    * `whole` (the Fit button) shows the entire diagram, never past its own
    * size. Otherwise the opening view. In the page (getDeskOpening): whole
-   * when it reads that way, else as wide as the viewer from the top, else
-   * at the floor on the entry. Full screen: readable, a diagram whose text
-   * would be too small fitted whole opens at about its own size on the
-   * topmost node (where the flow starts), to pan around from there.
+   * when it reads that way, else at its own size on its entry. Full screen
+   * on a touch screen: readable, a diagram whose text would be too small
+   * fitted whole opens at about its own size on the topmost node (where the
+   * flow starts), to pan around from there. `fixedScale` opens the same
+   * window on the entry at that zoom instead (the 100% key).
    */
   const fitDiagram = useCallback(
-    (animate = false, whole = false) => {
+    (animate = false, whole = false, fixedScale?: number) => {
       const containerElement = interactionLayerRef.current;
       const content = getDiagramContent(diagramRef.current);
       if (!(containerElement instanceof HTMLDivElement)) return;
@@ -493,28 +554,23 @@ export function useMermaidViewport({
       );
       const desk =
         zoomingEnabled && inPage && !whole && !openWhole
-          ? getDeskOpening(
-              fitScale,
-              Math.max(bounds.width - fitPadding * 2, 1) / width,
-            )
+          ? getDeskOpening(fitScale)
           : null;
       const scale = !zoomingEnabled
         ? fitScale
-        : whole || openWhole
-          ? Math.min(fitScale, 1)
-          : desk
-            ? desk.scale
-            : getViewerOpeningScale(
-                fitScale,
-                getContentFontSize(content),
-                openingSize,
-              );
-      if (zoomingEnabled && !whole) {
+        : fixedScale !== undefined
+          ? fixedScale
+          : whole || openWhole
+            ? Math.min(fitScale, 1)
+            : desk
+              ? desk.scale
+              : getViewerOpeningScale(
+                  fitScale,
+                  getContentFontSize(content),
+                  openingSize,
+                );
+      if (zoomingEnabled && !whole && fixedScale === undefined)
         openingScaleRef.current = scale;
-        setOpenedPart(
-          desk ? !desk.whole : scale > Math.min(fitScale, 1) * 1.001,
-        );
-      }
       // Whole in view: centred in the room the keys leave.
       const top = inset.top + READABLE_TOP_GAP;
       const geometry = content.carved
@@ -653,14 +709,14 @@ export function useMermaidViewport({
         y: clamped.y,
       };
 
-      userInteractedRef.current = true;
+      markMoved();
       if (animate) {
         animateViewState(nextView);
       } else {
         scheduleViewState(nextView, true);
       }
     },
-    [animateViewState, scheduleViewState],
+    [animateViewState, markMoved, scheduleViewState],
   );
 
   const panBy = useCallback(
@@ -680,14 +736,14 @@ export function useMermaidViewport({
         nextY: currentView.y + deltaY,
       });
 
-      userInteractedRef.current = true;
+      markMoved();
       scheduleViewState({
         ...currentView,
         x: clamped.x,
         y: clamped.y,
       });
     },
-    [scheduleViewState],
+    [markMoved, scheduleViewState],
   );
 
   const pinchTo = useCallback(
@@ -732,11 +788,11 @@ export function useMermaidViewport({
         y: clamped.y,
       };
 
-      userInteractedRef.current = true;
+      markMoved();
       scheduleViewState(nextView, true);
       return nextView;
     },
-    [scheduleViewState],
+    [markMoved, scheduleViewState],
   );
 
   /**
@@ -765,10 +821,10 @@ export function useMermaidViewport({
         nextX: rect.left - bounds.left,
         nextY: rect.top - bounds.top,
       });
-      userInteractedRef.current = true;
+      markMoved();
       commitViewState({ ...currentView, scale, ...position });
     },
-    [commitViewState],
+    [commitViewState, markMoved],
   );
 
   /** After a pinch: back inside the viewer's usual bounds, gently. */
@@ -823,6 +879,68 @@ export function useMermaidViewport({
     [zoomAroundPoint],
   );
 
+  /**
+   * The 100% key: the diagram at its own size. From the whole diagram (or
+   * near it) it goes to the window on the entry; from a closer look it
+   * zooms in place, around the middle of the view.
+   */
+  const actualSize = useCallback(() => {
+    const containerElement = interactionLayerRef.current;
+    const currentView = animationTargetRef.current ?? viewStateRef.current;
+    if (!(containerElement instanceof HTMLDivElement) || !currentView) return;
+    if (Math.abs(currentView.scale - 1) < 0.005) return;
+    markMoved();
+    if (currentView.scale <= Math.min(currentView.fitScale, 1) * 1.05) {
+      fitDiagram(true, false, 1);
+      return;
+    }
+    const bounds = getViewportBounds(containerElement);
+    zoomAroundPoint(
+      1 / currentView.scale,
+      bounds.left + bounds.width / 2,
+      bounds.top + bounds.height / 2,
+      true,
+    );
+  }, [fitDiagram, markMoved, zoomAroundPoint]);
+
+  /**
+   * Puts a point of the drawing (in its own pixels) in the middle of the
+   * view, as near as the edges allow: the overview map's click and drag,
+   * and a part picked before the viewer opened.
+   */
+  const centerOn = useCallback(
+    (x: number, y: number, animate = false, scale?: number) => {
+      const containerElement = interactionLayerRef.current;
+      const currentView =
+        (animate ? animationTargetRef.current : null) ?? viewStateRef.current;
+      if (!(containerElement instanceof HTMLDivElement) || !currentView) return;
+      const bounds = getViewportBounds(containerElement);
+      const limits = getViewerZoomLimits(currentView.fitScale);
+      const nextScale = Math.min(
+        limits.max,
+        Math.max(limits.min, scale ?? currentView.scale),
+      );
+      const clamped = clampViewState({
+        containerHeight: bounds.height,
+        containerWidth: bounds.width,
+        contentHeight: currentView.height,
+        contentWidth: currentView.width,
+        nextScale,
+        nextX: bounds.width / 2 - x * nextScale,
+        nextY: bounds.height / 2 - y * nextScale,
+      });
+      const nextView = { ...currentView, scale: nextScale, ...clamped };
+      markMoved();
+      if (animate) {
+        animateViewState(nextView);
+      } else {
+        cancelViewAnimation();
+        scheduleViewState(nextView, true);
+      }
+    },
+    [animateViewState, cancelViewAnimation, markMoved, scheduleViewState],
+  );
+
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       if (
@@ -846,6 +964,9 @@ export function useMermaidViewport({
         case "Home":
           fitDiagram(true, true);
           break;
+        case "1":
+          actualSize();
+          break;
         case "ArrowLeft":
           cancelViewAnimation();
           panBy(40, 0);
@@ -868,6 +989,7 @@ export function useMermaidViewport({
       event.preventDefault();
     },
     [
+      actualSize,
       cancelViewAnimation,
       fitDiagram,
       isPanZoomReady,
@@ -1073,7 +1195,9 @@ export function useMermaidViewport({
     placeAt,
     prepareForRender,
     stepZoom,
-    openedPart,
+    actualSize,
+    centerOn,
+    watchView,
     refreshReading,
     syncViewMarks,
   };

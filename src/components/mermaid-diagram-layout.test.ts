@@ -11,9 +11,10 @@ import type {
 } from "~/features/diagram/carved-layout";
 
 import {
+  alignRows,
   bundledLength,
   clearGroupNames,
-  frameCut,
+  liftStrayLabels,
   openingWindow,
   restoreLabels,
   wrapFiles,
@@ -213,40 +214,106 @@ describe("the viewer's layout corrections", () => {
   });
 });
 
-describe("frameCut", () => {
-  const box = (y: number, h: number) => ({ x: 0, y, w: 100, h });
+describe("alignRows", () => {
+  const tile = (id: string, x: number, y: number, h = 52) => ({
+    id,
+    title: id,
+    file: null,
+    href: null,
+    tone: "toneBlue" as const,
+    shape: "rect" as const,
+    round: false,
+    wrap: false,
+    depth: 1,
+    x,
+    y,
+    w: 120,
+    h,
+  });
   const geometry = {
-    bounds: { x0: 0, y0: 0, x1: 400, y1: 1000 },
+    scale: 1,
     tiles: [
-      { ...box(0, 60), id: "a" },
-      { ...box(300, 60), id: "b" },
-      { ...box(700, 60), id: "c" },
+      tile("top", 160, 0),
+      tile("a", 0, 200),
+      tile("b", 160, 194),
+      tile("c", 320, 200),
     ],
-    pockets: [{ ...box(260, 140), id: "g" }],
+    pockets: [],
+    grooves: [
+      {
+        id: "L_top_b_0",
+        from: "top",
+        to: "b",
+        d: "M220.0,52.0L220.0,191.0",
+        dashed: false,
+        tip: { x: 220, y: 191, angle: 90 },
+      },
+    ],
     labels: [],
-  } as unknown as Pick<
-    CarvedGeometry,
-    "tiles" | "pockets" | "labels" | "bounds"
-  >;
+    bounds: { x0: 0, y0: 0, x1: 440, y1: 252 },
+  } as unknown as CarvedGeometry;
 
-  it("ends a frame in a gap above the next row, not across a group", () => {
-    // The room ends inside the group (260–400): the frame ends above it.
-    const cut = frameCut(geometry, 0, 200, 330);
-    expect(cut).toBeLessThanOrEqual(260 - 14);
-    expect(cut).toBeGreaterThan(60);
+  it("puts a key a few pixels off its row on the row's top edge", () => {
+    const aligned = alignRows(geometry);
+    expect(aligned.tiles.map((each) => each.y)).toEqual([0, 200, 200, 200]);
   });
 
-  it("keeps the whole room when its foot is already clear", () => {
-    expect(frameCut(geometry, 0, 300, 600)).toBe(600);
+  it("brings the channel into a moved key along with it", () => {
+    const aligned = alignRows(geometry);
+    expect(aligned.grooves[0]!.tip.y).toBeCloseTo(197);
+    expect(aligned.grooves[0]!.d).toContain("220.0,197.0");
   });
 
-  it("would rather cut a label than end far short", () => {
-    const labelled = {
+  it("leaves rows that already share an edge alone", () => {
+    const level = {
       ...geometry,
-      pockets: [],
-      tiles: [],
-      labels: [{ ...box(590, 17), id: "l", text: "calls" }],
-    } as unknown as typeof geometry;
-    expect(frameCut(labelled, 0, 200, 600)).toBeGreaterThan(560);
+      tiles: geometry.tiles.map((each) => ({ ...each, y: each.y && 200 })),
+    };
+    expect(alignRows(level)).toBe(level);
+  });
+});
+
+describe("liftStrayLabels", () => {
+  const groove = (id: string, d: string) => ({
+    id,
+    from: "x",
+    to: "y",
+    d,
+    dashed: false,
+    tip: { x: 0, y: 0, angle: 90 },
+  });
+  const geometry = {
+    scale: 1,
+    tiles: [],
+    pockets: [],
+    grooves: [
+      groove("mine", "M100.0,0.0L100.0,200.0"),
+      groove("other", "M130.0,0.0L130.0,200.0"),
+    ],
+    labels: [],
+    bounds: { x0: 0, y0: 0, x1: 200, y1: 200 },
+  } as unknown as CarvedGeometry;
+  const label = (x: number, w: number) => ({
+    id: "mine",
+    text: "calls",
+    x,
+    y: 92,
+    w,
+    h: 17,
+  });
+
+  it("keeps a label stamped on its own channel", () => {
+    const kept = { ...geometry, labels: [label(80, 40)] };
+    expect(liftStrayLabels(kept).lifted).toEqual([]);
+  });
+
+  it("lifts a label another channel runs through", () => {
+    const crossed = { ...geometry, labels: [label(70, 80)] };
+    expect(liftStrayLabels(crossed).lifted).toHaveLength(1);
+  });
+
+  it("lifts a label that sits off its own channel", () => {
+    const stray = { ...geometry, labels: [{ ...label(150, 40) }] };
+    expect(liftStrayLabels(stray).geometry.labels).toEqual([]);
   });
 });

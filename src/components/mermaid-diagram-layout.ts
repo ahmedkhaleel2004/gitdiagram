@@ -252,61 +252,6 @@ export function openingWindow(
   return { x: best, y };
 }
 
-// Room kept between the frame's edge and the keys below it.
-const CUT_MARGIN = 14;
-// What ending a frame at a share of its room less than all of it costs,
-// against cutting through things: ending 30% short (2.4) is worth less
-// than cutting a group in half (4) but more than a label (1).
-const SHORT_COST = 8;
-
-/**
- * Where a frame showing the top of the diagram should end: a height, in
- * the drawing's pixels from its top (`geometry.bounds` less `pad`), between
- * `from` and `to`. It ends in a gap between rows of keys rather than across
- * a group, a key or a label, as low as it can (a frame a little shorter
- * beats one that cuts a group in half).
- */
-export function frameCut(
-  geometry: Pick<CarvedGeometry, "tiles" | "pockets" | "labels" | "bounds">,
-  pad: number,
-  from: number,
-  to: number,
-): number {
-  if (!(to > from)) return to;
-  const top = geometry.bounds.y0 - pad;
-  const spans = [
-    ...geometry.pockets.map((box) => ({ box, weight: 4 })),
-    ...geometry.tiles.map((box) => ({ box, weight: 3 })),
-    ...geometry.labels.map((box) => ({ box, weight: 1 })),
-  ].map(({ box, weight }) => ({
-    y0: box.y - top,
-    y1: box.y + box.h - top,
-    weight,
-  }));
-  const cuts = (y: number) =>
-    spans.reduce(
-      (sum, span) => sum + (span.y0 < y && span.y1 > y ? span.weight : 0),
-      0,
-    );
-  // Where something starts below y: the frame keeps clear of it.
-  const nextTop = (y: number) =>
-    spans.reduce(
-      (min, span) => (span.y0 >= y ? Math.min(min, span.y0) : min),
-      Number.POSITIVE_INFINITY,
-    );
-  let best = { score: Number.POSITIVE_INFINITY, y: to };
-  for (let y = to; y >= from; y -= 2) {
-    const crossed = cuts(y);
-    // A clear end sits a little above the next row, not on its rim.
-    const end =
-      crossed === 0 ? Math.max(from, Math.min(y, nextTop(y) - CUT_MARGIN)) : y;
-    if (crossed === 0 && cuts(end) !== 0) continue;
-    const score = crossed + SHORT_COST * (1 - end / to);
-    if (score < best.score - 1e-9) best = { score, y: end };
-  }
-  return best.y;
-}
-
 // Keep in step with carved-geometry.ts (a label's padding and height).
 const LABEL_PAD = 14;
 const LABEL_H = 17;
@@ -369,6 +314,11 @@ export function restoreLabels(
     const groove = geometry.grooves.find((each) => each.id === label.id);
     if (!groove) continue;
     const rest = others(groove.id);
+    const mine = segmentsOf(groove.d);
+    // Other channels' runs, less the trunks this one shares.
+    const crossing = rest.filter(
+      (run) => !mine.some((own) => sameLine(own, run)),
+    );
     const w = measure(label.text, "label") + LABEL_PAD;
     const home: Point = [
       (label.x + label.w / 2) * scale,
@@ -409,6 +359,8 @@ export function restoreLabels(
           const box =
             run.along === 1 ? spot(run.fixed, at) : spot(at, run.fixed);
           if (taken.some((other) => overlapsWithin(box, other))) continue;
+          // Never over another connection's line: it would name that one.
+          if (crossing.some((other) => runCrosses(other, box))) continue;
           found = box;
           break;
         }
@@ -432,24 +384,209 @@ export function restoreLabels(
 }
 
 /**
- * The repository page's carving: the shared one, with every label it can
- * keep and group names off the channels.
+ * The repository page's carving: the shared one, with keys of one row on
+ * one top edge, every label it can keep on its own channel, and group
+ * names off the channels.
  */
 export function carveForViewer(
   layout: CarvedLayout,
   scale: number,
   measure: Measure,
 ): CarvedGeometry {
-  return clearGroupNames(
-    restoreLabels(
-      wrapFiles(
-        dropEmptyGroups(carveLayout(layout, { scale, measure })),
-        measure,
-      ),
-      layout,
-      measure,
-    ),
+  const carved = wrapFiles(
+    alignRows(dropEmptyGroups(carveLayout(layout, { scale, measure }))),
+    measure,
   );
+  const { geometry: unsettled, lifted } = liftStrayLabels(carved);
+  const restored = restoreLabels(unsettled, layout, measure);
+  // A stray label with nowhere better to go keeps its first spot.
+  const placed = new Set(restored.labels.map((label) => label.id));
+  const kept = lifted.filter((label) => !placed.has(label.id));
+  return clearGroupNames(
+    kept.length
+      ? { ...restored, labels: [...restored.labels, ...kept] }
+      : restored,
+  );
+}
+
+// Keys whose middles are this close (in CSS pixels) share a row.
+const ROW_SLACK = 12;
+
+/**
+ * Keys in one row of the flow share one top edge. carveLayout levels the
+ * rows whose layout tops (or middles) match; this catches the rest, keys a
+ * few pixels off their neighbours' row after they grew to their text. Each
+ * row's odd ones move to the edge most of the row already has, and the
+ * channels meeting them follow (their ends, and the run into them).
+ */
+export function alignRows(geometry: CarvedGeometry): CarvedGeometry {
+  const tiles = geometry.tiles.map((tile) => ({ ...tile }));
+  const middle = (tile: Rect) => tile.y + tile.h / 2;
+  const rows: (typeof tiles)[] = [];
+  for (const tile of [...tiles].sort((a, b) => middle(a) - middle(b))) {
+    if (tile.round) continue;
+    const row = rows.find((each) =>
+      each.some(
+        (other) =>
+          Math.abs(middle(other) - middle(tile)) <= ROW_SLACK &&
+          // Side by side, never one above the other.
+          (other.x + other.w <= tile.x || tile.x + tile.w <= other.x),
+      ),
+    );
+    if (row) row.push(tile);
+    else rows.push([tile]);
+  }
+  const moved = new Map<string, number>();
+  for (const row of rows) {
+    if (row.length < 2) continue;
+    // The top most of the row already has; of equals, the lower (as
+    // carveLayout levels the rows it can tell from the layout itself).
+    const counts = new Map<number, number>();
+    for (const tile of row) {
+      const top = Math.round(tile.y * 2) / 2;
+      counts.set(top, (counts.get(top) ?? 0) + 1);
+    }
+    const [edge] = [...counts.entries()].sort(
+      (a, b) => b[1] - a[1] || b[0] - a[0],
+    )[0]!;
+    for (const tile of row) {
+      const dy = edge - tile.y;
+      if (Math.abs(dy) < 0.25 || Math.abs(dy) > ROW_SLACK) continue;
+      tile.y += dy;
+      moved.set(tile.id, dy);
+    }
+  }
+  if (!moved.size) return geometry;
+
+  const byId = new Map(tiles.map((tile) => [tile.id, tile]));
+  const grooves = geometry.grooves.map((groove) => {
+    const into = moved.get(groove.to);
+    const outOf = moved.get(groove.from);
+    if (into === undefined && outOf === undefined) return groove;
+    const points = pathCorners(groove.d);
+    if (points.length < 2) return groove;
+    let tip = groove.tip;
+    if (into !== undefined) {
+      const last = points.length - 1;
+      const a = points[last - 1]!;
+      const b = points[last]!;
+      if (Math.abs(a[0] - b[0]) < 0.5) {
+        // Into its top or foot: the end moves with the key.
+        points[last] = [b[0], b[1] + into];
+      } else if (last >= 2 && Math.abs(points[last - 2]![0] - a[0]) < 0.5) {
+        // Into its side, after a drop: the last run moves with it.
+        points[last - 1] = [a[0], a[1] + into];
+        points[last] = [b[0], b[1] + into];
+      }
+      tip = { ...tip, y: points[last]![1] };
+    }
+    if (outOf !== undefined) {
+      const a = points[0]!;
+      const b = points[1]!;
+      // A channel leaves from under the key: its start goes along.
+      if (
+        Math.abs(a[0] - b[0]) < 0.5 &&
+        Math.abs(b[1] - a[1]) > Math.abs(outOf)
+      )
+        points[0] = [a[0], a[1] + outOf];
+    }
+    return { ...groove, d: roundedPath(points), tip };
+  });
+  // A label crowding a key that moved onto it steps aside with it.
+  const labels = geometry.labels.map((label) => {
+    for (const [id, dy] of moved) {
+      const tile = byId.get(id)!;
+      if (overlapsWithin(label, tile, 1)) return { ...label, y: label.y + dy };
+    }
+    return label;
+  });
+  const pockets = geometry.pockets.map((pocket) => {
+    let { y, h } = pocket;
+    for (const id of pocket.members) {
+      const tile = byId.get(id);
+      if (!tile || !moved.has(id)) continue;
+      const bottom = Math.max(y + h, tile.y + tile.h + POCKET_PAD);
+      y = Math.min(y, tile.y - POCKET_PAD - pocket.labelBox.h);
+      h = bottom - y;
+    }
+    if (y === pocket.y && h === pocket.h) return pocket;
+    // Its name stays at its top.
+    const labelBox = {
+      ...pocket.labelBox,
+      y: pocket.labelBox.y + y - pocket.y,
+    };
+    return { ...pocket, y, h, labelBox };
+  });
+  const bounds = { ...geometry.bounds };
+  for (const box of [...tiles, ...pockets, ...labels]) {
+    bounds.y0 = Math.min(bounds.y0, box.y);
+    bounds.y1 = Math.max(bounds.y1, box.y + box.h);
+  }
+  return { ...geometry, tiles, grooves, labels, pockets, bounds };
+}
+
+/** Whether a straight run passes through a box (shrunk by `inset`). */
+function runCrosses(run: Segment, box: Rect, inset = 1.5) {
+  return crosses(run, {
+    x: box.x + inset,
+    y: box.y + inset,
+    w: box.w - inset * 2,
+    h: box.h - inset * 2,
+  });
+}
+
+/** Whether a point lies on a straight run (within `slack`). */
+function onRun(run: Segment, [x, y]: Point, slack = 2.5) {
+  const x0 = Math.min(run.a[0], run.b[0]) - slack;
+  const x1 = Math.max(run.a[0], run.b[0]) + slack;
+  const y0 = Math.min(run.a[1], run.b[1]) - slack;
+  const y1 = Math.max(run.a[1], run.b[1]) + slack;
+  return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+}
+
+/**
+ * Takes out the connection labels that are not stamped on their own
+ * channel, or that another channel runs through: a label there names the
+ * wrong line. restoreLabels() then finds each a spot on its own channel.
+ */
+export function liftStrayLabels(geometry: CarvedGeometry): {
+  geometry: CarvedGeometry;
+  lifted: CarvedGeometry["labels"];
+} {
+  const runs = new Map(
+    geometry.grooves.map((groove) => [groove.id, segmentsOf(groove.d)]),
+  );
+  const lifted: CarvedGeometry["labels"] = [];
+  const labels = geometry.labels.filter((label) => {
+    const own = runs.get(label.id);
+    if (!own) return true;
+    const centre: Point = [label.x + label.w / 2, label.y + label.h / 2];
+    const home = own.filter((run) => onRun(run, centre));
+    const stray =
+      !home.length ||
+      [...runs].some(
+        ([id, other]) =>
+          id !== label.id &&
+          other.some(
+            (run) =>
+              runCrosses(run, label) &&
+              // A trunk it shares with its own channel is its line too.
+              !home.some((mine) => sameLine(mine, run)),
+          ),
+      );
+    if (stray) lifted.push(label);
+    return !stray;
+  });
+  return lifted.length
+    ? { geometry: { ...geometry, labels }, lifted }
+    : { geometry, lifted };
+}
+
+/** Two runs along the same line (both level or both upright, on one axis). */
+function sameLine(p: Segment, q: Segment) {
+  if (vertical(p) && vertical(q)) return Math.abs(p.a[0] - q.a[0]) < 1.5;
+  if (horizontal(p) && horizontal(q)) return Math.abs(p.a[1] - q.a[1]) < 1.5;
+  return false;
 }
 
 // A key's sides (12px each) and the ↗ beside a linked file (9px + 5px

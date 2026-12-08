@@ -2,13 +2,13 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { DiagramMetadata } from "./diagram-metadata";
+import { GeneratedTime, InfoDetails } from "./diagram-metadata";
 
 afterEach(cleanup);
 
 it("reveals the local timestamp once without displaying a server format first", async () => {
   const date = new Date("2026-09-18T08:32:40Z");
-  const element = <DiagramMetadata lastGenerated={date} />;
+  const element = <GeneratedTime date={date} />;
   const container = document.createElement("div");
   container.innerHTML = renderToString(element);
   document.body.append(container);
@@ -31,9 +31,9 @@ it("reveals the local timestamp once without displaying a server format first", 
   container.remove();
 });
 
-it("keeps cost visible when an old diagram has no saved date", () => {
+it("keeps the cost, closed under Details at the bottom of Info", () => {
   render(
-    <DiagramMetadata
+    <InfoDetails
       cost={{
         kind: "actual",
         approximate: false,
@@ -44,6 +44,8 @@ it("keeps cost visible when an old diagram has no saved date", () => {
       }}
     />,
   );
-  expect(screen.getByText("Generation cost: $0.0100 USD")).toBeVisible();
-  expect(document.querySelector("time")).toBeNull();
+  const cost = screen.getByText("Generation cost: $0.0100 USD");
+  const details = cost.closest("details")!;
+  expect(details).not.toHaveAttribute("open");
+  expect(details.querySelector("summary")).toHaveTextContent("Details");
 });

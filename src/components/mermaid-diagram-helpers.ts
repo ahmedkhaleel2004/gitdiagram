@@ -303,24 +303,19 @@ export function nextZoomStop(
   return Math.min(limits.max, Math.max(limits.min, target));
 }
 
-/** Opened in the page, the diagram is never drawn smaller than this. */
-const DESK_OPENING_FLOOR = 0.58;
-// A tall, narrow diagram opened from the top shows more of its flow a
-// little under its own size.
-const DESK_OPENING_CAP = 0.8;
+// Fitted whole at this share of its own size or more, a diagram's names
+// (12.5px at 100%) still read at about 11px: the page opens on all of it.
+const DESK_WHOLE_FLOOR = 0.85;
 
 /**
- * How the viewer in the page opens: the whole diagram when it reads at the
- * floor or larger (never past its own size); otherwise as wide as the
- * viewer (up to 80%), from the top; otherwise at the floor, on the entry.
+ * How the viewer in the page opens: the whole diagram when it reads that
+ * way (never past its own size); otherwise at its own size (100%, every
+ * name readable) on its entry, with the overview map for the rest.
  */
-export function getDeskOpening(fitWhole: number, fitWidth: number) {
-  if (fitWhole >= DESK_OPENING_FLOOR)
+export function getDeskOpening(fitWhole: number) {
+  if (fitWhole >= DESK_WHOLE_FLOOR)
     return { scale: Math.min(fitWhole, 1), whole: true };
-  return {
-    scale: Math.min(Math.max(fitWidth, DESK_OPENING_FLOOR), DESK_OPENING_CAP),
-    whole: false,
-  };
+  return { scale: 1, whole: false };
 }
 
 /** The zoom as a person reads it: 100% is the diagram's own size. */

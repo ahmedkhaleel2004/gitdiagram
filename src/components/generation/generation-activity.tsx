@@ -53,17 +53,20 @@ export function GenerationActivity({
       {/* What the diagram holds and when it was made lead; the steps of
           the run only matter while it runs. */}
       {(state.graph || generated) && !live && (
-        <div className={styles.infoLead}>
+        <p className={styles.infoCounts}>
           {state.graph && (
-            <p className={styles.infoCounts}>
-              <strong>{parts}</strong> {parts === 1 ? "part" : "parts"}
-              <span aria-hidden="true"> · </span>
-              <strong>{links}</strong>{" "}
-              {links === 1 ? "connection" : "connections"}
-            </p>
+            <>
+              <span>
+                <strong>{parts}</strong> {parts === 1 ? "part" : "parts"}
+              </span>
+              <span>
+                <strong>{links}</strong>{" "}
+                {links === 1 ? "connection" : "connections"}
+              </span>
+            </>
           )}
-          {generated && <GeneratedTime date={generated} />}
-        </div>
+          {generated && <GeneratedTime date={generated} dateOnly />}
+        </p>
       )}
       <div className={styles.activityFacts}>
         {state.sourceFileCount !== undefined && (

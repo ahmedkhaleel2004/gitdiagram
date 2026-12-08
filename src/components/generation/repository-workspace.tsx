@@ -17,7 +17,7 @@ import { cn } from "~/lib/utils";
 import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
 import { CONNECTIONS_ID } from "./readout-ids";
-import { DiagramMetadata } from "./diagram-metadata";
+import { InfoDetails } from "./diagram-metadata";
 import { GenerationFeedback } from "./generation-feedback";
 import { RepositorySource } from "./repository-source";
 import { RepositoryToolbar } from "./repository-toolbar";
@@ -42,7 +42,6 @@ export function RepositoryWorkspace({
   regenerateDisabled = false,
   recovery,
   video,
-  info,
   readme,
   overviewBelow = false,
 }: {
@@ -57,8 +56,6 @@ export function RepositoryWorkspace({
   recovery?: ReactNode;
   /** Optional explainer video panel; the diagram stays the default view. */
   video?: ReactNode;
-  /** More lines for the Info panel, mounted only while it is open. */
-  info?: ReactNode;
   /** A stored public diagram, which the Export menu offers for READMEs. */
   readme?: { owner: string; repo: string };
   /**
@@ -127,8 +124,7 @@ export function RepositoryWorkspace({
         onSeeConnections={storedOverviewBelow ? seeConnections : undefined}
         generated={presented.lastGenerated}
       />
-      <DiagramMetadata cost={presented.state.costSummary} />
-      {historyVisible && info}
+      <InfoDetails cost={presented.state.costSummary} />
     </>
   ) : null;
   // The PNG export draws what is on screen: the visible layer's carving.

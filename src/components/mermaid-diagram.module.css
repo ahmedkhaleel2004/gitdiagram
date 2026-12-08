@@ -29,6 +29,29 @@
 .caption > span {
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: opacity 400ms ease;
+}
+
+/* After the reader's first move the how-to has done its job: it fades,
+   so nothing sits over the drawing as it moves under the keys. */
+.caption[data-rest] > span {
+  opacity: 0;
+}
+
+/* A file's path sits on a plate of its own: the drawing may have been
+   moved under it. */
+.caption[data-file] {
+  flex: 0 1 auto;
+  margin-right: auto;
+  height: 32px;
+  margin-top: 4px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--e6-slab) 90%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 6px 14px -8px rgba(var(--e6-shade), 0.35);
 }
 
 .caption kbd {
@@ -346,7 +369,71 @@
   outline-offset: 3px;
 }
 
+/* ───── full screen on a phone: how to use it, once ───── */
+.touchHint {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+  color: var(--e6-slab);
+  background: color-mix(in srgb, var(--e6-ink) 88%, transparent);
+  box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -4px);
+  transition:
+    opacity 200ms ease,
+    transform 200ms var(--ease-out),
+    visibility 0s linear 200ms;
+}
+
+.touchHint[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition-delay: 0s;
+}
+
+.touchHint span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The ✕: a finger's target, a small mark. */
+.touchHint button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.touchHint button:active {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .touchHint {
+    transform: translate(-50%, 0);
+  }
   .expanded,
   .expanded > .expandedBar,
   .caption[data-file] > *,
@@ -367,4 +454,87 @@
   -webkit-line-clamp: 2;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* ───── the overview map: the whole diagram, in the corner ─────
+   A small lit plate over the tray's bottom right, translucent enough to
+   keep the drawing under it in mind. It shows while part of the diagram is
+   out of view. */
+.overview {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+  padding: 6px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--e6-slab) 84%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-slab-lo), rgb(var(--e6-shade)) 12%),
+    0 2px 0 1px var(--e6-edge),
+    0 10px 20px -8px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 200ms var(--ease-out),
+    visibility 0s linear 160ms;
+}
+
+.overview[data-shown="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.overview svg {
+  display: block;
+  border-radius: 8px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0 1px 2px rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.overview[data-dragging] svg {
+  cursor: grabbing;
+}
+
+.overviewGroup {
+  fill: rgba(var(--e6-shade), 0.035);
+  stroke: rgba(var(--e6-shade), 0.16);
+  stroke-width: 6;
+}
+
+.overviewLine {
+  fill: none;
+  stroke: color-mix(in srgb, var(--e6-muted) 55%, transparent);
+  stroke-width: 1;
+}
+
+.overviewKey {
+  stroke: color-mix(in srgb, var(--e6-muted) 45%, transparent);
+  stroke-width: 0.75;
+}
+
+/* The part in view: purple, like the keys that act. */
+.overviewWindow {
+  fill: color-mix(in srgb, var(--e6-inlay) 9%, transparent);
+  stroke: var(--e6-inlay);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overview {
+    transform: none;
+    transition:
+      opacity 120ms ease,
+      visibility 0s linear 120ms;
+  }
 }

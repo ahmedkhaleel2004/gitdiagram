@@ -26,14 +26,6 @@ const ExplainerVideo = dynamic(
   { ssr: false },
 );
 
-const VideoInfo = dynamic(
-  () =>
-    import("~/components/explainer/video-info").then(
-      (module) => module.VideoInfo,
-    ),
-  { ssr: false },
-);
-
 const loadApiKeyDialog = () =>
   import("~/components/api-key-dialog").then((module) => module.ApiKeyDialog);
 // Loaded when first wanted; stays mounted after so it can animate closed.
@@ -146,11 +138,6 @@ export default function RepoPageClient({
                 username={normalizedUsername}
                 repo={normalizedRepo}
               />
-            ) : undefined
-          }
-          info={
-            VIDEOS_ENABLED ? (
-              <VideoInfo username={normalizedUsername} repo={normalizedRepo} />
             ) : undefined
           }
           recovery={

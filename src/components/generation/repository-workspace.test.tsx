@@ -22,26 +22,39 @@ const renders = new Map<
 >();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("~/components/sponsor-slot", () => ({ SponsorSlot: () => null }));
-vi.mock("next/dynamic", () => ({
-  default:
-    () =>
-    (props: {
-      chart: string;
-      zoomingEnabled: boolean;
-      expanded?: boolean;
-      onExpand?: () => void;
-      onCollapse?: () => void;
-      onRenderComplete?: () => void;
-      onRenderError?: (message: string) => void;
-    }) => {
-      renders.set(props.chart, props);
-      return (
-        <div data-testid={`chart-${props.chart}`} className="mermaid">
-          <svg data-chart={props.chart} />
-        </div>
-      );
+type ChartProps = {
+  chart: string;
+  zoomingEnabled: boolean;
+  expanded?: boolean;
+  onExpand?: () => void;
+  onCollapse?: () => void;
+  onRenderComplete?: () => void;
+  onRenderError?: (message: string) => void;
+};
+// The diagram renderer is a stand-in; anything else loaded on demand (the
+// phone's More sheet) is the real thing.
+vi.mock("next/dynamic", async () => {
+  const { lazy, Suspense } = await import("react");
+  return {
+    default: (load: () => Promise<React.ComponentType<object>>) => {
+      const Loaded = lazy(async () => ({ default: await load() }));
+      return function Dynamic(props: ChartProps | object) {
+        if (!("chart" in props))
+          return (
+            <Suspense fallback={null}>
+              <Loaded {...props} />
+            </Suspense>
+          );
+        renders.set(props.chart, props);
+        return (
+          <div data-testid={`chart-${props.chart}`} className="mermaid">
+            <svg data-chart={props.chart} />
+          </div>
+        );
+      };
     },
-}));
+  };
+});
 afterEach(() => {
   cleanup();
   renders.clear();
@@ -156,14 +169,25 @@ describe("repository generation workspace", () => {
     const more = screen.getByRole("button", { name: "More" });
     fireEvent.click(more);
     expect(more).toHaveAttribute("aria-expanded", "true");
+    // A sheet from the bottom edge, loaded with the first press.
+    expect(
+      await screen.findByRole("dialog", { name: "More" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Download PNG" }),
     ).toBeInTheDocument();
+    // A link once its address is ready.
     expect(
       await screen.findByRole("link", { name: "Edit in Mermaid" }),
     ).toHaveAccessibleDescription(/may ask you to sign in/);
-    // Example diagrams offer no Regenerate, on a phone as on a desktop.
-    expect(screen.queryByText(/Regenerate/)).not.toBeInTheDocument();
+    // Example diagrams keep Regenerate in its place, off, saying why.
+    expect(screen.getByRole("button", { name: "Regenerate" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(
+      screen.getByRole("button", { name: "Regenerate" }),
+    ).toHaveAccessibleDescription("Featured examples stay as they are.");
     fireEvent.click(screen.getByRole("button", { name: /^Info/ }));
     expect(more).toHaveAttribute("aria-expanded", "false");
   });
@@ -203,7 +227,10 @@ describe("repository generation workspace", () => {
       "aria-expanded",
       "true",
     );
-    expect(screen.getByText("Generation cost: $0.0076 USD")).toBeVisible();
+    // Kept, closed under Details at the foot of Info.
+    expect(
+      screen.getByText("Generation cost: $0.0076 USD").closest("details"),
+    ).not.toHaveAttribute("open");
     rerender(
       <RepositoryWorkspace
         {...props}
@@ -215,7 +242,9 @@ describe("repository generation workspace", () => {
         }}
       />,
     );
-    expect(screen.getByText("Generation cost: $0.0076 USD")).toBeVisible();
+    expect(
+      screen.getByText("Generation cost: $0.0076 USD"),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText("Generation cost: $0.9999 USD"),
     ).not.toBeInTheDocument();
@@ -429,6 +458,9 @@ describe("repository generation workspace", () => {
     visible("old");
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // Open, it says so, and its label (so its width) stays the same.
+    expect(toggle).toHaveAccessibleName("Hide video");
+    expect(toggle).toHaveTextContent(/^Video$/);
     expect(
       document.getElementById(toggle.getAttribute("aria-controls")!),
     ).toHaveTextContent("explainer panel");
@@ -461,11 +493,17 @@ describe("repository generation workspace", () => {
       <RepositoryWorkspace {...props} regenerateDisabled state={cached} />,
     );
     finish("old");
-    // An example diagram offers no Regenerate (and no More) at all.
-    expect(
-      screen.queryByRole("button", { name: "More" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText("Regenerate")).not.toBeInTheDocument();
+    // An example diagram has More like any other, with Regenerate off
+    // and the reason under it.
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const off = screen.getByRole("button", { name: "Regenerate" });
+    expect(off).toHaveAttribute("aria-disabled", "true");
+    expect(off).toHaveAccessibleDescription(
+      "Featured examples stay as they are.",
+    );
+    fireEvent.click(off);
+    expect(props.onRegenerate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     rerender(<RepositoryWorkspace {...props} state={cached} />);
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("button", { name: "Regenerate" })).toBeEnabled();

@@ -4,20 +4,14 @@ import { useEffect, useId, useState, type MouseEvent } from "react";
 import { ArrowUpRight, SquarePen } from "lucide-react";
 import { mermaidSaveUrl } from "~/features/diagram/mermaid-chart";
 import { captureAnalyticsEvent } from "~/lib/analytics-client";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "~/components/ui/tooltip";
 import styles from "./workspace.module.css";
 
 const DESTINATION = "Opens Mermaid Chart, which may ask you to sign in";
 
 /**
  * Saves the diagram into Mermaid Chart (the Mermaid Chart button test). Says
- * where it goes before the click: a key with a tooltip, or a row in the
- * phone's More menu with the same words under its name.
+ * where it goes before the click: a key with a short note under it, or a
+ * row in the phone's More menu with the words under its name.
  */
 export function EditInMermaid({
   repository,
@@ -90,25 +84,25 @@ export function EditInMermaid({
   }
 
   return (
-    <TooltipProvider delayDuration={350} skipDelayDuration={300}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <a
-            {...props}
-            className={`${styles.actionButton} ${styles.editInMermaid}`}
-          >
-            <SquarePen size={13} aria-hidden="true" /> Edit in Mermaid
-            <ArrowUpRight
-              size={13}
-              className={styles.external}
-              aria-hidden="true"
-            />
-          </a>
-        </TooltipTrigger>
-        <TooltipContent className={styles.exportTooltip} sideOffset={8}>
-          {DESTINATION}.
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <span className={styles.editControl}>
+      <a
+        {...props}
+        className={`${styles.actionButton} ${styles.editInMermaid}`}
+        aria-describedby={descriptionId}
+      >
+        <SquarePen size={13} aria-hidden="true" /> Edit in Mermaid
+        <ArrowUpRight
+          size={13}
+          className={styles.external}
+          aria-hidden="true"
+        />
+      </a>
+      {/* Under the key, in the gap above the diagram: said before the
+          click, not only on hover. */}
+      <span id={descriptionId} className={styles.editNote}>
+        <span className="sr-only">{DESTINATION}.</span>
+        <span aria-hidden="true">May ask you to sign in</span>
+      </span>
+    </span>
   );
 }

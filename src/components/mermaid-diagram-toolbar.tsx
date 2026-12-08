@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode, RefObject } from "react";
-import { Expand, LocateFixed, Minus, Plus, Scan } from "lucide-react";
+import { Expand, Minus, Plus, Scan } from "lucide-react";
 
 import type { ZoomReadout } from "~/hooks/use-mermaid-viewport";
 
@@ -15,8 +15,8 @@ interface MermaidDiagramToolbarProps {
   onFit: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
-  /** Back to the opening view, offered when that is not the whole (Fit). */
-  onReset?: () => void;
+  /** The diagram at its own size (100%), where every name reads. */
+  onActualSize: () => void;
   /** Offered in the page: opens the diagram full screen. */
   onExpand?: () => void;
   expandRef?: RefObject<HTMLButtonElement | null>;
@@ -25,9 +25,9 @@ interface MermaidDiagramToolbarProps {
 }
 
 /**
- * The viewer's keys: −, the zoom (100% is the diagram's own size), +, Fit
- * (the whole diagram), Reset (the view it opened at, when that is only part
- * of it) and, in the page, full screen.
+ * The viewer's keys, the same on every diagram, in the page and full
+ * screen: −, the zoom, +, then the pair Fit (see everything) and 100% (the
+ * diagram's own size, every name readable) and, in the page, full screen.
  */
 export function MermaidDiagramToolbar({
   zoom,
@@ -36,7 +36,7 @@ export function MermaidDiagramToolbar({
   onFit,
   onZoomIn,
   onZoomOut,
-  onReset,
+  onActualSize,
   onExpand,
   expandRef,
   status,
@@ -59,7 +59,9 @@ export function MermaidDiagramToolbar({
         >
           <Minus size={16} strokeWidth={2.2} aria-hidden="true" />
         </button>
-        <span className={styles.readout}>{zoom.label}</span>
+        <span className={styles.readout} data-zoom-readout="">
+          {zoom.label}
+        </span>
         <button
           type="button"
           aria-label="Zoom in"
@@ -70,28 +72,31 @@ export function MermaidDiagramToolbar({
           <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
         </button>
       </div>
-      <button
-        type="button"
-        disabled={!isPanZoomReady}
-        className={`e6-key-quiet ${styles.fit}`}
-        onClick={onFit}
-      >
-        <Scan size={15} strokeWidth={2.1} aria-hidden="true" />
-        Fit
-      </button>
-      {onReset && (
+      <div className={styles.pair} role="group" aria-label="View">
         <button
           type="button"
           disabled={!isPanZoomReady}
-          aria-label="Reset view"
-          title="Back to the opening view"
-          className={`e6-key-quiet ${styles.fit}`}
-          onClick={onReset}
+          aria-label="Fit: see the whole diagram"
+          title="See the whole diagram"
+          className={styles.pairKey}
+          data-on={zoom.whole || undefined}
+          onClick={onFit}
         >
-          <LocateFixed size={15} strokeWidth={2.1} aria-hidden="true" />
-          Reset
+          <Scan size={15} strokeWidth={2.1} aria-hidden="true" />
+          <span>Fit</span>
         </button>
-      )}
+        <button
+          type="button"
+          disabled={!isPanZoomReady}
+          aria-label="100%: every name readable"
+          title="Its own size: every name readable"
+          className={styles.pairKey}
+          data-on={zoom.actual || undefined}
+          onClick={onActualSize}
+        >
+          <span className={styles.actual}>100%</span>
+        </button>
+      </div>
       {onExpand && (
         <button
           ref={expandRef}
