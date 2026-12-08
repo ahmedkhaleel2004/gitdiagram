@@ -15,6 +15,7 @@ import {
   clearGroupNames,
   openingWindow,
   restoreLabels,
+  wrapFiles,
 } from "./mermaid-diagram-layout";
 
 // 7px per character for names, 6 for mono text: close enough to the fonts.
@@ -179,5 +180,34 @@ describe("the viewer's layout corrections", () => {
     expect(x).toBeLessThanOrEqual(1000);
     expect(x + 700).toBeGreaterThanOrEqual(1550);
     expect(x).toBeCloseTo(1000 - (700 - 550) / 2, 0);
+  });
+
+  it("runs a long file name onto a second line where the key can grow", () => {
+    const file = "useSyncExternalStoreShimClient.js";
+    const layout: CarvedLayout = {
+      viewBox: { x: 0, y: 0, w: 400, h: 600 },
+      groups: [],
+      nodes: [
+        node("a", 0, 0, { title: "Hook", file, w: 160 }),
+        // A neighbour level with it leaves it no wider.
+        node("c", 170, 0),
+        node("b", 0, 300),
+      ],
+      edges: [edge("b", "a", "M50,300L50,60")],
+      labels: [],
+    };
+    // Cut short: the key is narrower than its file name.
+    const carved = carveLayout(layout, { scale: 1, measure });
+    const before = carved.tiles[0]!;
+    expect(before.w).toBeLessThan(measure(file, "file") + 24);
+    const wrapped = wrapFiles(carved, measure);
+    const after = wrapped.tiles[0]!;
+    expect(after.fileWrap).toBe(true);
+    expect(after.y).toBe(before.y);
+    expect(after.h).toBe(before.h + 13);
+    // The channel from below now meets the key's new bottom edge.
+    expect(wrapped.grooves[0]!.tip.y).toBeCloseTo(
+      carved.grooves[0]!.tip.y + 13,
+    );
   });
 });

@@ -35,6 +35,8 @@ export interface CarvedTile extends Rect {
   round: boolean;
   /** A long name with no file line, folded onto two lines. */
   wrap: boolean;
+  /** Its file name runs onto a second line (a viewer sets this). */
+  fileWrap?: boolean;
   /** Steps from the diagram's entry: the order keys rise in. */
   depth: number;
 }

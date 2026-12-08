@@ -1,5 +1,6 @@
 import {
   carveLayout,
+  roundedPath,
   type CarvedGeometry,
   type Measure,
   type Rect,
@@ -386,11 +387,92 @@ export function carveForViewer(
 ): CarvedGeometry {
   return clearGroupNames(
     restoreLabels(
-      dropEmptyGroups(carveLayout(layout, { scale, measure })),
+      wrapFiles(
+        dropEmptyGroups(carveLayout(layout, { scale, measure })),
+        measure,
+      ),
       layout,
       measure,
     ),
   );
+}
+
+// A key's sides (12px each) and the ↗ beside a linked file (9px + 5px
+// gap); a file line is 13px tall. Keep in step with carved-diagram.module.css.
+const KEY_SIDES = 24;
+const FILE_ICON = 14;
+const FILE_LINE = 13;
+const POCKET_PAD = 14;
+
+/**
+ * A file name too long for its key runs onto a second line instead of
+ * being cut short, where the key can grow down into free room (no key,
+ * label or group name below it). Channels arriving from below meet the
+ * key's new edge; its group grows to keep it.
+ */
+export function wrapFiles(
+  geometry: CarvedGeometry,
+  measure: Measure,
+): CarvedGeometry {
+  const grown = new Map<string, number>();
+  const tiles = geometry.tiles.map((tile) => ({ ...tile }));
+  const others: Rect[] = [
+    ...geometry.labels,
+    ...geometry.pockets.map((pocket) => pocket.labelBox),
+  ];
+  for (const tile of tiles) {
+    if (tile.round || !tile.file) continue;
+    const icon = tile.href && !tile.wrap ? FILE_ICON : 0;
+    const room = tile.w - KEY_SIDES - icon;
+    const need = measure(tile.file, "file");
+    if (need <= room + 0.5 || need > room * 2) continue;
+    const below = {
+      x: tile.x,
+      y: tile.y + tile.h,
+      w: tile.w,
+      h: FILE_LINE + 4,
+    };
+    if (
+      tiles.some(
+        (other) => other !== tile && overlapsWithin(below, other, 0),
+      ) ||
+      others.some((other) => overlapsWithin(below, other, 0))
+    )
+      continue;
+    grown.set(tile.id, tile.y + tile.h);
+    tile.h += FILE_LINE;
+    tile.fileWrap = true;
+  }
+  if (!grown.size) return geometry;
+
+  const grooves = geometry.grooves.map((groove) => {
+    const bottom = grown.get(groove.to);
+    // Only a channel arriving from below (pointing up) moves.
+    if (bottom === undefined || groove.tip.y < bottom) return groove;
+    const points = pathCorners(groove.d);
+    const last = points[points.length - 1]!;
+    points[points.length - 1] = [last[0], last[1] + FILE_LINE];
+    return {
+      ...groove,
+      d: roundedPath(points),
+      tip: { ...groove.tip, y: groove.tip.y + FILE_LINE },
+    };
+  });
+  const byId = new Map(tiles.map((tile) => [tile.id, tile]));
+  const pockets = geometry.pockets.map((pocket) => {
+    let y1 = pocket.y + pocket.h;
+    for (const id of pocket.members) {
+      const tile = byId.get(id);
+      if (tile?.fileWrap) y1 = Math.max(y1, tile.y + tile.h + POCKET_PAD);
+    }
+    return y1 === pocket.y + pocket.h
+      ? pocket
+      : { ...pocket, h: y1 - pocket.y };
+  });
+  const bounds = { ...geometry.bounds };
+  for (const box of [...tiles, ...pockets])
+    bounds.y1 = Math.max(bounds.y1, box.y + box.h);
+  return { ...geometry, tiles, grooves, pockets, bounds };
 }
 
 /**

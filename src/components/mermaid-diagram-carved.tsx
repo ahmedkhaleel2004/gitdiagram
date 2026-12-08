@@ -23,8 +23,8 @@ export const TITLE_SIZE = 12.5;
  * smaller scale packs the same keys closer; below the last one keys crowd.
  */
 const CARVE_SCALES = [0.9, 0.8, 0.72, 0.66, 0.6];
-// A key's file line: its padding, and the ↗ beside it (not on a folded
-// key). Keep in step with carved-geometry.ts.
+// A key's file line: its padding, and the ↗ beside a linked one (not on a
+// folded key). Keep in step with carved-diagram.module.css.
 const FILE_PAD = 38;
 const FOLDED_FILE_PAD = 26;
 
@@ -62,8 +62,10 @@ export function pickCarveScale(
       cuts: geometry.tiles.filter(
         (tile) =>
           tile.file &&
+          !tile.round &&
+          !tile.fileWrap &&
           measure(tile.file, "file") +
-            (tile.wrap ? FOLDED_FILE_PAD : FILE_PAD) >
+            (tile.href && !tile.wrap ? FILE_PAD : FOLDED_FILE_PAD) >
             tile.w + 0.5,
       ).length,
       zoom: Math.min(

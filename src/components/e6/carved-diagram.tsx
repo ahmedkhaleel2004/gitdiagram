@@ -492,6 +492,7 @@ export function CarvedDiagram({
               style={box}
               data-depth={tile.depth}
               data-shape={tile.shape}
+              data-file-wrap={tile.fileWrap || undefined}
               data-ghost={ghost || undefined}
               onPointerEnter={() => light(tile.id, true)}
               onPointerLeave={() => light(tile.id, false)}
@@ -510,6 +511,7 @@ export function CarvedDiagram({
             style={box}
             data-depth={tile.depth}
             data-shape={tile.shape}
+            data-file-wrap={tile.fileWrap || undefined}
             data-ghost={ghost || undefined}
             tabIndex={ghost ? -1 : undefined}
             aria-hidden={ghost || undefined}

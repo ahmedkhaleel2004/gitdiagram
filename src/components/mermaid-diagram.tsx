@@ -652,6 +652,7 @@ const MermaidChart = ({
       ref={containerRef}
       className={cn(
         "w-full p-4",
+        styles.canvasHost,
         inPage && styles.frame,
         !carved && inPage && "h-[70vh] max-h-[52rem] min-h-[22rem]",
         containerClassName,

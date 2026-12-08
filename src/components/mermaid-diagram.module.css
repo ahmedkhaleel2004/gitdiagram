@@ -239,3 +239,12 @@
     transition: none;
   }
 }
+
+/* ───── a file name that runs onto a second line (wrapFiles) ───── */
+.canvasHost [data-file-wrap] small > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
