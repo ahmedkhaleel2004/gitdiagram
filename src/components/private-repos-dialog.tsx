@@ -16,7 +16,7 @@ import {
   CredentialDialog,
   type CredentialDialogPrimaryContext,
 } from "./credential-dialog";
-import controls from "./generation/workspace.module.css";
+import styles from "./credential-dialog.module.css";
 
 interface PrivateReposDialogProps {
   isOpen: boolean;
@@ -50,25 +50,22 @@ function GitHubConnect({
   };
 
   return (
-    <div className="space-y-3">
+    <div className={styles.stack}>
       <a
         href={githubConnectUrl({ repository, source, returnTo })}
         data-dialog-autofocus
         onClick={() => start("authorize")}
-        className={`${controls.actionButton} ${controls.primary} w-full`}
+        className={`e6-key ${styles.key} ${styles.wide}`}
       >
-        <GitHubIcon className="h-4 w-4" aria-hidden="true" />
+        <GitHubIcon aria-hidden="true" />
         Continue with GitHub
       </a>
-      <p className="text-xs text-neutral-700 dark:text-neutral-300">
+      <p className={styles.note}>
         Read-only, and only for the repositories you pick on GitHub. No token to
         copy.
       </p>
       {connectError && (
-        <p
-          role="alert"
-          className="text-sm font-medium text-red-700 dark:text-red-300"
-        >
+        <p role="alert" className={styles.alert}>
           {GITHUB_CONNECT_FAILURES[connectError]}
         </p>
       )}
@@ -81,21 +78,24 @@ function GitHubConnect({
             install: true,
           })}
           onClick={() => start("install")}
-          className={`${controls.actionButton} w-full`}
+          className={`e6-key-quiet ${styles.quiet} ${styles.wide}`}
         >
           Choose repositories on GitHub
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <ExternalLink aria-hidden="true" />
         </a>
       )}
       {status?.githubAppConnected && (
-        <p className="text-xs text-neutral-700 dark:text-neutral-300">
-          Connected as{" "}
-          <strong className="break-all">@{status.githubLogin}</strong>.{" "}
+        <p className={`${styles.note} ${styles.connected}`}>
+          <span className="e6-led" data-on="true" aria-hidden="true" />
+          <span>
+            Connected as{" "}
+            <strong className="break-all">@{status.githubLogin}</strong>.
+          </span>{" "}
           <button
             type="button"
             onClick={() => void disconnectGitHub()}
             disabled={isPending}
-            className="neo-link underline disabled:cursor-not-allowed disabled:opacity-50"
+            className={`${styles.textButton} ${styles.inline}`}
           >
             {pendingAction === "disconnect" ? "Disconnecting..." : "Disconnect"}
           </button>

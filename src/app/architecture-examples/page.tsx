@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  Editorial,
+  EditorialHead,
+  EditorialSection,
+  editorial,
+} from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
 import {
   HUBS_DESCRIPTION,
@@ -35,37 +41,32 @@ export const metadata: Metadata = {
   },
 };
 
-const linkClass = "neo-link font-semibold hover:underline";
-const softText = "text-[hsl(var(--neo-soft-text))] dark:text-neutral-400";
-
 function HubList({ hubs }: { hubs: HubSummary[] }) {
   return (
-    <ul className="neo-panel mt-4 divide-y divide-black/15 overflow-hidden rounded-lg dark:divide-white/10">
+    <ul className={editorial.cards}>
       {hubs.map((hub) => (
-        <li key={hub.slug} className="p-4">
-          <p className="flex flex-wrap items-baseline gap-x-3">
-            <Link href={hubPath(hub.slug)} className={linkClass}>
-              {hubHeading(hub)}
-            </Link>
-            <span className={`text-xs ${softText}`}>
-              {hub.total.toLocaleString("en-US")} diagrams
-            </span>
-          </p>
-          <p className={`mt-1 text-sm ${softText}`}>
-            Most starred:{" "}
-            {hub.top.map((name, position) => (
-              <span key={name}>
-                {position > 0 && ", "}
-                <Link
-                  href={`/${name.toLowerCase()}`}
-                  prefetch={false}
-                  className="hover:underline"
-                >
-                  {name}
-                </Link>
+        <li key={hub.slug}>
+          <div className={`e6-card ${editorial.card}`}>
+            <p className={editorial.cardHead}>
+              <Link href={hubPath(hub.slug)} className={editorial.cardTitle}>
+                {hubHeading(hub)}
+              </Link>
+              <span className={editorial.repoMeta}>
+                {hub.total.toLocaleString("en-US")} diagrams
               </span>
-            ))}
-          </p>
+            </p>
+            <p className={editorial.cardNote}>
+              Most starred:{" "}
+              {hub.top.map((name, position) => (
+                <span key={name}>
+                  {position > 0 && ", "}
+                  <Link href={`/${name.toLowerCase()}`} prefetch={false}>
+                    {name}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          </div>
         </li>
       ))}
     </ul>
@@ -79,34 +80,33 @@ export default async function ArchitectureExamplesPage() {
   const kinds = index.hubs.filter((hub) => hub.kind === "type");
   const largest = Math.max(...index.hubs.map((hub) => hub.total));
   return (
-    <main className="container mx-auto max-w-3xl px-4 py-10 text-black sm:px-6 sm:py-12 dark:text-neutral-100">
+    <Editorial width="wide">
       <JsonLd data={hubsIndexJsonLd(index)} />
-      <h1 className="text-3xl font-bold text-balance">{HUBS_TITLE}</h1>
-      <p className="mt-4 leading-relaxed">
-        Real architecture diagrams of open-source projects on GitHub, grouped by
-        language and by kind of project. Each hub lists up to{" "}
-        {largest.toLocaleString("en-US")} repositories, most stars first, and
-        opens with what the most-starred ones have in common: how many
-        components they draw, how often they keep a data store, ship a CLI or a
-        web UI, and which files they are built around.
-      </p>
-      <section aria-labelledby="by-language" className="mt-10">
-        <h2 id="by-language" className="text-xl font-semibold">
-          By language
-        </h2>
+      <EditorialHead
+        kicker="Architecture examples"
+        title={HUBS_TITLE}
+        lede={
+          <>
+            Real architecture diagrams of open-source projects on GitHub,
+            grouped by language and by kind of project. Each hub lists up to{" "}
+            {largest.toLocaleString("en-US")} repositories, most stars first,
+            and opens with what the most-starred ones have in common: how many
+            components they draw, how often they keep a data store, ship a CLI
+            or a web UI, and which files they are built around.
+          </>
+        }
+      />
+      <EditorialSection id="by-language" heading="By language">
         <HubList hubs={languages} />
-      </section>
+      </EditorialSection>
       {kinds.length > 0 && (
-        <section aria-labelledby="by-kind" className="mt-10">
-          <h2 id="by-kind" className="text-xl font-semibold">
-            By kind of project
-          </h2>
+        <EditorialSection id="by-kind" heading="By kind of project">
           <HubList hubs={kinds} />
-        </section>
+        </EditorialSection>
       )}
-      <p className={`mt-10 text-xs leading-relaxed ${softText}`}>
+      <p className={`${editorial.small} ${editorial.method}`}>
         {richText(HUB_METHOD)}
       </p>
-    </main>
+    </Editorial>
   );
 }

@@ -1,31 +1,72 @@
+/* The trigger is a small picture of the placement, milled into the card,
+   with its spot outlined in purple. */
 .trigger {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--e6-ink-2);
+  text-align: left;
+}
+
+.thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+    0 1px 0 var(--e6-lip);
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px var(--e6-edge);
+}
+
+.thumbHighlight {
+  position: absolute;
+  inset: 5px;
+  width: calc(100% - 10px);
+  height: calc(100% - 10px);
+  pointer-events: none;
+  stroke: var(--e6-inlay);
+  stroke-width: 1.5px;
+  transition: stroke-width 150ms ease;
+}
+
+.triggerLabel {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  margin-top: 16px;
-  padding: 8px 12px;
-  border: 2px solid hsl(var(--foreground));
-  border-radius: 5px;
-  background: hsl(var(--background));
-  box-shadow: 2px 2px 0 hsl(var(--foreground));
-  color: hsl(var(--foreground));
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.4;
-  transition: background-color 150ms ease;
+  min-height: 24px;
+  font-size: 13.5px;
+  font-weight: 550;
+  transition: color 150ms ease;
 }
-.trigger svg {
+
+.triggerLabel svg {
   width: 14px;
   height: 14px;
 }
+
 .overlay {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgb(12 10 18 / 72%);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: rgb(14 8 24 / 78%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   opacity: 1;
   transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -39,7 +80,8 @@
     calc(100vw - 64px),
     calc((100dvh - 144px) * var(--preview-ratio))
   );
-  color: #fff;
+  color: #f5effc;
+  font-family: var(--e6-font);
   outline: none;
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
@@ -83,10 +125,12 @@
   margin-bottom: 14px;
 }
 .title {
-  font-size: 20px;
-  font-weight: 600;
+  margin: 0;
+  font-size: 21px;
+  font-weight: 640;
   letter-spacing: -0.025em;
   line-height: 1.25;
+  font-variation-settings: "wdth" 106;
 }
 .fullSize {
   display: inline-flex;
@@ -94,9 +138,9 @@
   align-items: center;
   gap: 6px;
   min-height: 40px;
-  color: rgb(255 255 255 / 88%);
-  font-size: 13px;
-  font-weight: 600;
+  color: rgb(245 239 252 / 82%);
+  font-family: var(--e6-mono);
+  font-size: 12px;
 }
 .fullSize svg {
   width: 16px;
@@ -105,8 +149,13 @@
 .imageStage {
   position: relative;
   overflow: hidden;
-  border-radius: 6px;
-  box-shadow: 0 24px 80px rgb(0 0 0 / 24%);
+  padding: 6px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #2a2236, #1d1826);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 10%),
+    0 0 0 1px rgb(0 0 0 / 55%),
+    0 30px 80px rgb(0 0 0 / 40%);
   opacity: 0;
   transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -125,15 +174,17 @@
   display: block;
   width: 100%;
   height: auto;
+  border-radius: 14px;
 }
 .highlight {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: 6px;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
   pointer-events: none;
-  stroke: #ef4444;
+  stroke: #c084fc;
   stroke-width: 2.5px;
+  filter: drop-shadow(0 0 6px rgb(192 132 252 / 60%));
 }
 .accessibleClose {
   position: absolute;
@@ -152,13 +203,20 @@
   white-space: nowrap;
 }
 .dialog :is(a, button):focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid #c084fc;
   outline-offset: 5px;
   border-radius: 2px;
 }
+.trigger:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
 @media (hover: hover) and (pointer: fine) {
-  .trigger:hover {
-    background: hsl(var(--neo-panel-muted));
+  .trigger:hover .thumbHighlight {
+    stroke-width: 2.5px;
+  }
+  .trigger:hover .triggerLabel {
+    color: var(--e6-ink);
   }
   .fullSize:hover {
     color: #fff;
@@ -185,7 +243,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .trigger {
+  .thumbHighlight {
     transition: none;
   }
   .overlay,

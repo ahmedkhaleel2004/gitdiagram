@@ -1,0 +1,211 @@
+/* The app's dialog: a small raised slab over a tinted, softly blurred room.
+   Phones get a sheet that rises from the bottom edge; wider screens a
+   centred slab. Same Radix structure either way. */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(30, 12, 56, 0.34);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+:global(.dark) .overlay {
+  background: rgba(4, 2, 8, 0.62);
+}
+
+.overlay[data-state="open"] {
+  animation: overlay-in 200ms var(--ease-out) both;
+}
+
+.overlay[data-state="closed"] {
+  animation: overlay-out 160ms var(--ease-out) both;
+}
+
+.content {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  display: grid;
+  gap: 20px;
+  width: calc(100% - 32px);
+  max-width: 460px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 28px 26px;
+  border-radius: 26px;
+  color: var(--e6-ink);
+  font-family: var(--e6-font);
+  outline: none;
+  translate: -50% -50%;
+  background:
+    radial-gradient(520px 320px at 30% 0%, var(--e6-slab-hi), transparent 70%),
+    var(--e6-grain), linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 5px 0 0 var(--e6-slab-side),
+    0 5px 0 1px var(--e6-edge),
+    0 8px 4px rgba(var(--e6-shade), 0.1),
+    0 30px 70px -20px rgba(var(--e6-shade), calc(0.45 * var(--e6-shade-a)));
+}
+
+.content[data-state="open"] {
+  animation: content-in 240ms var(--ease-out) both;
+}
+
+.content[data-state="closed"] {
+  animation: content-out 150ms var(--ease-out) both;
+}
+
+/* The grip on top of the phone sheet; only drawn there. */
+.grip {
+  display: none;
+}
+
+.close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 11px;
+  color: var(--e6-muted);
+}
+
+.close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.header {
+  display: grid;
+  gap: 8px;
+  padding-right: 40px;
+  text-align: left;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-variation-settings: "wdth" 106;
+  color: var(--e6-ink);
+}
+
+.description {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--e6-ink-2);
+}
+
+@media (max-width: 640px) {
+  .content {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    padding: 30px 20px calc(22px + env(safe-area-inset-bottom));
+    border-radius: 28px 28px 0 0;
+    translate: none;
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 -18px 50px -16px rgba(var(--e6-shade), calc(0.36 * var(--e6-shade-a)));
+  }
+
+  .content[data-state="open"] {
+    animation: sheet-in 380ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1))
+      both;
+  }
+
+  .content[data-state="closed"] {
+    animation: sheet-out 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+
+  .grip {
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    display: block;
+    width: 38px;
+    height: 5px;
+    border-radius: 3px;
+    translate: -50% 0;
+    background: var(--e6-well);
+    box-shadow:
+      inset 0 1px 2px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
+      0 1px 0 var(--e6-lip);
+  }
+
+  .close {
+    top: 14px;
+    right: 14px;
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+  }
+
+  .title {
+    font-size: 23px;
+  }
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes content-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@keyframes content-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content[data-state="open"],
+  .content[data-state="closed"] {
+    animation-name: overlay-in;
+    animation-duration: 160ms;
+  }
+
+  .content[data-state="closed"] {
+    animation-name: overlay-out;
+  }
+}

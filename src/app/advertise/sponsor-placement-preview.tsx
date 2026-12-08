@@ -30,8 +30,33 @@ export function SponsorPlacementPreview({
           onPointerEnter={preloadImage}
           onFocus={preloadImage}
         >
-          <Expand aria-hidden="true" />
-          View placement
+          <span className={styles.thumb}>
+            <Image
+              src={preview.src}
+              alt=""
+              width={preview.width}
+              height={preview.height}
+              sizes="(max-width: 760px) 90vw, 360px"
+              loading="lazy"
+              unoptimized
+            />
+            <svg
+              className={styles.thumbHighlight}
+              viewBox={`0 0 ${preview.width} ${preview.height}`}
+              aria-hidden="true"
+            >
+              <rect
+                {...preview.highlight}
+                rx="10"
+                fill="none"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          </span>
+          <span className={styles.triggerLabel}>
+            <Expand aria-hidden="true" />
+            View placement
+          </span>
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>

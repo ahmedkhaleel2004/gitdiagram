@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Editorial, EditorialHead, editorial } from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
 import {
   COMPARE_CHECKED,
@@ -16,13 +17,12 @@ import {
 } from "~/features/compare/content";
 import {
   ArticleSection,
+  ArticleTable,
   MoreComparisons,
   MoreGuides,
+  Questions,
   Sources,
-  cellClass,
   checkedDate,
-  headCellClass,
-  tableClass,
 } from "~/features/compare/compare-ui";
 import { compareJsonLd } from "~/features/compare/json-ld";
 import { articleMetadata } from "~/features/guide/article-metadata";
@@ -51,7 +51,7 @@ function ToolLink({ href, children }: { href: string; children: string }) {
 
 export default function BestCodebaseVisualizationToolsPage() {
   return (
-    <main className="container mx-auto max-w-2xl px-6 py-12 text-black dark:text-neutral-100">
+    <Editorial>
       <JsonLd
         data={compareJsonLd({
           path: ROUNDUP_PATH,
@@ -70,50 +70,46 @@ export default function BestCodebaseVisualizationToolsPage() {
         })}
       />
       <article>
-        <h1 className="text-3xl font-bold text-balance">{ROUNDUP_TITLE}</h1>
-        <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-          Written by GitDiagram. Checked against each tool&apos;s own docs on{" "}
-          <time dateTime={COMPARE_CHECKED}>{checkedDate()}</time>.
-        </p>
-        <p className="mt-6 leading-relaxed">{richText(ROUNDUP_VERDICT)}</p>
-        <p className="mt-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-          {ROUNDUP_DISCLOSURE}
-        </p>
+        <EditorialHead
+          kicker="Tools compared"
+          title={ROUNDUP_TITLE}
+          meta={
+            <>
+              Written by GitDiagram. Checked against each tool&apos;s own docs
+              on <time dateTime={COMPARE_CHECKED}>{checkedDate()}</time>.
+            </>
+          }
+          lede={richText(ROUNDUP_VERDICT)}
+        />
+        <p className={editorial.small}>{ROUNDUP_DISCLOSURE}</p>
 
         <ArticleSection id="at-a-glance" heading="The tools at a glance">
-          <div className="mt-4 overflow-x-auto">
-            <table className={tableClass}>
-              <thead>
-                <tr>
-                  <th scope="col" className={`${headCellClass} w-1/4`}>
-                    Tool
+          <ArticleTable stack>
+            <thead>
+              <tr>
+                <th scope="col" className="w-1/4">
+                  Tool
+                </th>
+                <th scope="col" className="w-5/12">
+                  Best for
+                </th>
+                <th scope="col">Reads the code</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ROUNDUP_TOOLS.map((tool) => (
+                <tr key={tool.name}>
+                  <th scope="row">
+                    <a href={`#${toolId(tool.name)}`}>{tool.name}</a>
                   </th>
-                  <th scope="col" className={`${headCellClass} w-5/12`}>
-                    Best for
-                  </th>
-                  <th scope="col" className={headCellClass}>
-                    Reads the code
-                  </th>
+                  <td data-label="Best for">{richText(tool.bestFor)}</td>
+                  <td data-label="Reads the code">
+                    {richText(tool.readsCode)}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {ROUNDUP_TOOLS.map((tool) => (
-                  <tr key={tool.name}>
-                    <th scope="row" className={headCellClass}>
-                      <a
-                        href={`#${toolId(tool.name)}`}
-                        className="hover:underline"
-                      >
-                        {tool.name}
-                      </a>
-                    </th>
-                    <td className={cellClass}>{richText(tool.bestFor)}</td>
-                    <td className={cellClass}>{richText(tool.readsCode)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </ArticleTable>
         </ArticleSection>
 
         {ROUNDUP_TOOLS.map((tool) => (
@@ -122,18 +118,14 @@ export default function BestCodebaseVisualizationToolsPage() {
             id={toolId(tool.name)}
             heading={tool.name}
           >
-            <p className="mt-3 leading-relaxed">
-              <span className="font-semibold">Best for:</span>{" "}
-              {richText(tool.bestFor)}.
+            <p>
+              <strong>Best for:</strong> {richText(tool.bestFor)}.
             </p>
-            <p className="mt-3 leading-relaxed">{richText(tool.text)}</p>
-            <p className="mt-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+            <p>{richText(tool.text)}</p>
+            <p className={editorial.small}>
               Price: {richText(tool.price)}.{" "}
               {tool.compare ? (
-                <Link
-                  href={comparePath(tool.compare)}
-                  className="neo-link font-medium hover:underline"
-                >
+                <Link href={comparePath(tool.compare)} className="e6-link">
                   GitDiagram vs {tool.name}
                 </Link>
               ) : tool.href.startsWith("http") ? (
@@ -145,20 +137,11 @@ export default function BestCodebaseVisualizationToolsPage() {
 
         <ArticleSection id="also" heading="Also worth knowing">
           {ROUNDUP_NOTES.map((note) => (
-            <p key={note} className="mt-3 leading-relaxed">
-              {richText(note)}
-            </p>
+            <p key={note}>{richText(note)}</p>
           ))}
         </ArticleSection>
 
-        <ArticleSection id="questions" heading="Questions">
-          {ROUNDUP_QUESTIONS.map(({ question, answer }) => (
-            <div key={question} className="mt-5">
-              <h3 className="font-semibold">{question}</h3>
-              <p className="mt-1 leading-relaxed">{richText(answer)}</p>
-            </div>
-          ))}
-        </ArticleSection>
+        <Questions questions={ROUNDUP_QUESTIONS} />
 
         <Sources
           sources={[
@@ -176,6 +159,6 @@ export default function BestCodebaseVisualizationToolsPage() {
         <MoreComparisons />
         <MoreGuides />
       </article>
-    </main>
+    </Editorial>
   );
 }

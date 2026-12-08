@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Editorial, EditorialHead } from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
 import {
   COMPARE_CHECKED,
@@ -10,14 +12,13 @@ import {
 } from "~/features/compare/content";
 import {
   ArticleSection,
+  ArticleTable,
   CodeBlock,
   MoreComparisons,
   MoreGuides,
+  Questions,
   Sources,
-  cellClass,
   checkedDate,
-  headCellClass,
-  tableClass,
 } from "~/features/compare/compare-ui";
 import { compareJsonLd } from "~/features/compare/json-ld";
 import { articleMetadata } from "~/features/guide/article-metadata";
@@ -51,7 +52,7 @@ export default async function ComparePageView({ params }: Props) {
   if (!page) notFound();
   const path = comparePath(page.slug);
   return (
-    <main className="container mx-auto max-w-2xl px-6 py-12 text-black dark:text-neutral-100">
+    <Editorial>
       <JsonLd
         data={compareJsonLd({
           path,
@@ -71,52 +72,49 @@ export default async function ComparePageView({ params }: Props) {
         })}
       />
       <article>
-        <h1 className="text-3xl font-bold text-balance">{page.title}</h1>
-        <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-          Written by GitDiagram. Facts about {page.tool} checked against its own
-          docs on <time dateTime={COMPARE_CHECKED}>{checkedDate()}</time> (
-          <a href="#sources" className="hover:underline">
-            sources
-          </a>
-          ).
-        </p>
-        <p className="mt-6 leading-relaxed">{richText(page.verdict)}</p>
+        <EditorialHead
+          kicker={<Link href={ROUNDUP_PATH}>Comparison</Link>}
+          title={page.title}
+          meta={
+            <>
+              Written by GitDiagram. Facts about {page.tool} checked against its
+              own docs on{" "}
+              <time dateTime={COMPARE_CHECKED}>{checkedDate()}</time> (
+              <a href="#sources">sources</a>).
+            </>
+          }
+          lede={richText(page.verdict)}
+        />
 
         <ArticleSection id="which-to-choose" heading="Which to choose">
-          <div className="mt-4 overflow-x-auto">
-            <table className={tableClass}>
-              <thead>
-                <tr>
-                  <th scope="col" className={`${headCellClass} w-1/2`}>
-                    Choose {page.tool} when
-                  </th>
-                  <th scope="col" className={`${headCellClass} w-1/2`}>
-                    Choose GitDiagram when
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {Array.from(
-                  {
-                    length: Math.max(
-                      page.chooseOther.length,
-                      page.chooseGitDiagram.length,
-                    ),
-                  },
-                  (_, row) => (
-                    <tr key={row}>
-                      <td className={cellClass}>
-                        {richText(page.chooseOther[row] ?? "")}
-                      </td>
-                      <td className={cellClass}>
-                        {richText(page.chooseGitDiagram[row] ?? "")}
-                      </td>
-                    </tr>
+          <ArticleTable>
+            <thead>
+              <tr>
+                <th scope="col" className="w-1/2">
+                  Choose {page.tool} when
+                </th>
+                <th scope="col" className="w-1/2">
+                  Choose GitDiagram when
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from(
+                {
+                  length: Math.max(
+                    page.chooseOther.length,
+                    page.chooseGitDiagram.length,
                   ),
-                )}
-              </tbody>
-            </table>
-          </div>
+                },
+                (_, row) => (
+                  <tr key={row}>
+                    <td>{richText(page.chooseOther[row] ?? "")}</td>
+                    <td>{richText(page.chooseGitDiagram[row] ?? "")}</td>
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </ArticleTable>
         </ArticleSection>
 
         {page.sections.map((section) => (
@@ -126,58 +124,44 @@ export default async function ComparePageView({ params }: Props) {
             heading={section.heading}
           >
             {section.paragraphs.map((paragraph) => (
-              <p key={paragraph} className="mt-3 leading-relaxed">
-                {richText(paragraph)}
-              </p>
+              <p key={paragraph}>{richText(paragraph)}</p>
             ))}
             {section.code && <CodeBlock {...section.code} />}
           </ArticleSection>
         ))}
 
         <ArticleSection id="at-a-glance" heading="At a glance">
-          <div className="mt-4 overflow-x-auto">
-            <table className={tableClass}>
-              <thead>
-                <tr>
-                  <th scope="col" className={`${headCellClass} w-1/5`}>
-                    <span className="sr-only">Question</span>
-                  </th>
-                  <th scope="col" className={`${headCellClass} w-2/5`}>
-                    GitDiagram
-                  </th>
-                  <th scope="col" className={`${headCellClass} w-2/5`}>
-                    {page.tool}
-                  </th>
+          <ArticleTable stack>
+            <thead>
+              <tr>
+                <th scope="col" className="w-1/5">
+                  <span className="sr-only">Question</span>
+                </th>
+                <th scope="col" className="w-2/5">
+                  GitDiagram
+                </th>
+                <th scope="col" className="w-2/5">
+                  {page.tool}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.facts.map((fact) => (
+                <tr key={fact.label}>
+                  <th scope="row">{fact.label}</th>
+                  <td data-label="GitDiagram">{richText(fact.gitdiagram)}</td>
+                  <td data-label={page.tool}>{richText(fact.other)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {page.facts.map((fact) => (
-                  <tr key={fact.label}>
-                    <th scope="row" className={headCellClass}>
-                      {fact.label}
-                    </th>
-                    <td className={cellClass}>{richText(fact.gitdiagram)}</td>
-                    <td className={cellClass}>{richText(fact.other)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </ArticleTable>
         </ArticleSection>
 
-        <ArticleSection id="questions" heading="Questions">
-          {page.questions.map(({ question, answer }) => (
-            <div key={question} className="mt-5">
-              <h3 className="font-semibold">{question}</h3>
-              <p className="mt-1 leading-relaxed">{richText(answer)}</p>
-            </div>
-          ))}
-        </ArticleSection>
-
+        <Questions questions={page.questions} />
         <Sources sources={page.sources} />
         <MoreComparisons current={page.slug} />
         <MoreGuides />
       </article>
-    </main>
+    </Editorial>
   );
 }

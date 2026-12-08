@@ -25,14 +25,14 @@ export function SponsorEmailActions({
 
   return (
     <div className={styles.contactActions}>
-      <a href={mailto} className={`neo-button ${styles.contactPrimary}`}>
+      <a href={mailto} className={`e6-key ${styles.contactPrimary}`}>
         <Mail aria-hidden="true" />
         Email Ahmed
       </a>
       <button
         type="button"
         onClick={handleCopy}
-        className={`browse-muted-button ${styles.contactCopy}`}
+        className={`e6-key-quiet ${styles.contactCopy}`}
       >
         {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
         <span aria-live="polite">{copied ? "Copied email" : "Copy email"}</span>

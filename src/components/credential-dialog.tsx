@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
 
 import type {
   CredentialKind,
@@ -10,7 +10,7 @@ import type {
 import { useCredentialSetting } from "~/hooks/use-credential-setting";
 import { GITHUB_REPO_URL } from "~/lib/site";
 
-import controls from "./generation/workspace.module.css";
+import styles from "./credential-dialog.module.css";
 import {
   Dialog,
   DialogContent,
@@ -103,26 +103,19 @@ export function CredentialDialog({
   };
   const showForm = !primary || showAlternative || isConfigured;
   const errorAlert = error && (
-    <p
-      role="alert"
-      className="text-sm font-medium text-red-700 dark:text-red-300"
-    >
+    <p role="alert" className={styles.alert}>
       {errors[error]}
     </p>
   );
   const dataUsageDetails = (
-    <details className="text-xs text-neutral-700 dark:text-neutral-300">
-      <summary className="neo-link w-fit cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-offset-4">
+    <details className={styles.details}>
+      <summary>
+        <ChevronRight className={styles.chevron} aria-hidden="true" />
         How your data is used
       </summary>
-      <p className="mt-2 leading-relaxed">
+      <p>
         {dataUsage} You can also{" "}
-        <a
-          href={GITHUB_REPO_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="neo-link underline"
-        >
+        <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">
           self-host
         </a>
         .
@@ -156,7 +149,7 @@ export function CredentialDialog({
       }}
     >
       <DialogContent
-        className={`neo-panel ${controls.controlsTheme} max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg p-5 sm:max-w-md sm:p-6`}
+        className={styles.dialog}
         onOpenAutoFocus={(event) => {
           // Radix skips links when it picks what to focus; a primary action
           // that is a link marks itself so it still gets the first focus.
@@ -169,19 +162,17 @@ export function CredentialDialog({
           }
         }}
       >
-        <DialogHeader className="text-left">
-          <DialogTitle className="pr-6 text-xl font-bold">{title}</DialogTitle>
-          <DialogDescription className="text-sm text-neutral-700 dark:text-neutral-300">
-            {description}
-          </DialogDescription>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {primary?.({ status, disconnectGitHub, isPending, pendingAction })}
         {!showForm && (
-          <div className="space-y-4">
+          <div className={styles.stack}>
             <button
               type="button"
               onClick={() => setShowAlternative(true)}
-              className="neo-link min-h-10 text-sm font-medium underline focus-visible:outline-2 focus-visible:outline-offset-4"
+              className={styles.textButton}
             >
               {alternativeLabel}
             </button>
@@ -189,84 +180,98 @@ export function CredentialDialog({
             {errorAlert}
           </div>
         )}
+        {primary && showForm && (
+          <p className={`e6-kicker ${styles.or}`}>Or use a {labels.noun}</p>
+        )}
         {showForm && (
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-3">
-              <h3 className="text-sm font-bold">1. Create a {labels.noun}</h3>
-              <p className="text-sm text-neutral-700 dark:text-neutral-300">
-                {setup.instructions}
-              </p>
-              <a
-                href={setup.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`${controls.actionButton} ${controls.primary} w-full`}
-              >
-                {setup.linkLabel}
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              </a>
-              <CopySetupPrompt prompt={setup.aiPrompt} />
+          <form onSubmit={handleSubmit} className={styles.form}>
+            <div className={styles.step}>
+              <h3 className={styles.stepHead}>
+                <span className={styles.stepNumber} aria-hidden="true">
+                  1
+                </span>
+                <span>
+                  <span className="sr-only">1. </span>Create a {labels.noun}
+                </span>
+              </h3>
+              <p className={styles.text}>{setup.instructions}</p>
+              <div className={styles.pair}>
+                <a
+                  href={setup.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`e6-key-quiet ${styles.quiet}`}
+                >
+                  {setup.linkLabel}
+                  <ExternalLink aria-hidden="true" />
+                </a>
+                <CopySetupPrompt prompt={setup.aiPrompt} />
+              </div>
             </div>
-            <div className="space-y-2">
-              <label htmlFor={inputId} className="block text-sm font-bold">
-                2. Paste your {labels.noun}
+            <div className={styles.step}>
+              <label htmlFor={inputId} className={styles.stepHead}>
+                <span className={styles.stepNumber} aria-hidden="true">
+                  2
+                </span>
+                <span>
+                  <span className="sr-only">2. </span>Paste your {labels.noun}
+                </span>
               </label>
-              <Input
-                id={inputId}
-                type="password"
-                aria-label={labels.inputLabel}
-                aria-describedby={hintId}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder={
-                  isConfigured
-                    ? `Paste a replacement ${labels.noun}`
-                    : labels.placeholder
-                }
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                disabled={isPending}
-                className="ph-no-capture neo-input h-11 rounded-md px-3 py-2 text-base placeholder:font-normal placeholder:text-gray-600 dark:placeholder:text-neutral-400"
-                required
-              />
-              <p
-                id={hintId}
-                className="pt-1 text-xs text-neutral-700 dark:text-neutral-300"
-              >
-                {isConfigured
-                  ? labels.saved
-                  : "Saved in this browser for 30 days. Clear it anytime."}
-              </p>
+              <div className={styles.field}>
+                <Input
+                  id={inputId}
+                  type="password"
+                  aria-label={labels.inputLabel}
+                  aria-describedby={hintId}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={
+                    isConfigured
+                      ? `Paste a replacement ${labels.noun}`
+                      : labels.placeholder
+                  }
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                  disabled={isPending}
+                  className="ph-no-capture"
+                  required
+                />
+                <p id={hintId} className={styles.note}>
+                  {isConfigured
+                    ? labels.saved
+                    : "Saved in this browser for 30 days. Clear it anytime."}
+                </p>
+              </div>
             </div>
             {dataUsageDetails}
             {errorAlert}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className={styles.footer}>
               {isConfigured && (
                 <button
                   type="button"
                   onClick={() => void handleClear()}
                   disabled={isPending}
-                  className="neo-link min-h-10 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                  className={styles.textButton}
                 >
                   {pendingAction === "clear"
                     ? "Clearing..."
                     : `Clear ${labels.noun}`}
                 </button>
               )}
-              <div className="ml-auto grid grid-cols-2 gap-3">
+              <div className={styles.footerKeys}>
                 <button
                   type="button"
                   onClick={onClose}
                   disabled={isPending}
-                  className={controls.actionButton}
+                  className={`e6-key-quiet ${styles.quiet}`}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!value.trim() || isPending}
-                  className={`${controls.actionButton} ${controls.primary}`}
+                  className={`e6-key ${styles.key}`}
                 >
                   {pendingAction === "save"
                     ? "Saving..."
@@ -300,12 +305,12 @@ function CopySetupPrompt({ prompt }: { prompt: string }) {
       <button
         type="button"
         onClick={() => void copyPrompt()}
-        className={`${controls.actionButton} w-full`}
+        className={`e6-key-quiet ${styles.quiet}`}
       >
         {status === "copied" ? (
-          <Check size={16} aria-hidden="true" />
+          <Check aria-hidden="true" />
         ) : (
-          <Copy size={16} aria-hidden="true" />
+          <Copy aria-hidden="true" />
         )}
         <span aria-live="polite">
           {status === "copied"
@@ -314,8 +319,8 @@ function CopySetupPrompt({ prompt }: { prompt: string }) {
         </span>
       </button>
       {status === "failed" && (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm">
+        <div className={`${styles.stack} ${styles.fallback}`}>
+          <p role="alert" className={styles.alert}>
             Couldn’t copy. Select the prompt below to copy it manually.
           </p>
           <textarea
@@ -323,7 +328,7 @@ function CopySetupPrompt({ prompt }: { prompt: string }) {
             readOnly
             value={prompt}
             onFocus={(event) => event.currentTarget.select()}
-            className="neo-input min-h-28 w-full rounded-md p-3 text-sm"
+            className={styles.prompt}
           />
         </div>
       )}
