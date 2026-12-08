@@ -19,7 +19,12 @@ import MainCard from "~/components/main-card";
 import { NewBadge } from "~/components/new-badge";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
-import { frameDiagram, hiddenAt, type FrameArea } from "~/features/home/frame";
+import {
+  frameDiagram,
+  frameFew,
+  hiddenAt,
+  type FrameArea,
+} from "~/features/home/frame";
 import { HOME_LAYOUTS } from "~/features/home/layouts";
 import { cn } from "~/lib/utils";
 
@@ -32,9 +37,11 @@ const MemoCarvedDiagram = memo(CarvedDiagram);
 const STACKED = "(max-width: 1080px)";
 const PHONE = "(max-width: 760px)";
 const DESK_SCALES = [0.6, 0.55, 0.5, 0.45];
-const PHONE_SCALES = [0.56, 0.5];
-/** Score given up per unit of scale: shrinking by 0.05 must buy about three keys. */
+const PHONE_SCALES = [0.52, 0.48];
+/** Score given up per unit of scale: on wide screens shrinking by 0.05 must
+ *  buy about three keys; on a phone, where only a few show, about one. */
 const SHRINK_COST = 600;
+const PHONE_SHRINK_COST = 200;
 /** Hovering across the pills swaps the diagram only where the pointer rests. */
 const PREVIEW_DELAY_MS = 90;
 
@@ -44,8 +51,8 @@ interface Measured {
   phone: boolean;
 }
 
-/** The usable strip of the relief: clear of the words, the caption and the
- *  slab's rounded corners. */
+/** The usable strip of the relief: clear of the words, the caption, the
+ *  sponsor line and the slab's rounded corners. Nothing shows outside it. */
 function measureArea(
   relief: HTMLElement,
   copy: HTMLElement,
@@ -54,14 +61,14 @@ function measureArea(
   const width = relief.clientWidth;
   const height = relief.clientHeight;
   if (stacked) {
-    return { left: 16, right: width - 16, top: 46, bottom: height - 28 };
+    return { left: 16, right: width - 16, top: 50, bottom: height - 22 };
   }
   const copyRight = copy.offsetLeft + copy.offsetWidth;
   return {
-    left: copyRight + 36,
-    right: width - 30,
+    left: copyRight + 40,
+    right: width - 32,
     top: 72,
-    bottom: height - 64,
+    bottom: height - 40,
   };
 }
 
@@ -119,23 +126,31 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // Carve the example at a few scales (text keeps its size; only the
   // spacing shrinks) and keep the one that frames best in this slab.
   const measure = useTextMeasure();
-  const keepPockets = measured?.stacked ?? false;
   const carved = useMemo(() => {
     if (!measure || !measured || !example) return null;
     const scales = measured.phone ? PHONE_SCALES : DESK_SCALES;
     let best = null;
     for (const scale of scales) {
       const geometry = carveLayout(HOME_LAYOUTS[example], { scale, measure });
-      const framed = frameDiagram(geometry, measured.area, {
-        keepPockets,
-        focusGroup: HOME_EXAMPLES.find(({ path }) => path === example)?.focus,
-      });
-      const score = framed.score - (scales[0]! - scale) * SHRINK_COST;
+      const focusGroup = HOME_EXAMPLES.find(
+        ({ path }) => path === example,
+      )?.focus;
+      // A phone shows a few connected keys, centred; wider screens show
+      // whole groups.
+      const framed = (measured.phone ? frameFew : frameDiagram)(
+        geometry,
+        measured.area,
+        { focusGroup, measure },
+      );
+      const score =
+        framed.score -
+        (scales[0]! - scale) *
+          (measured.phone ? PHONE_SHRINK_COST : SHRINK_COST);
       if (!best || score > best.score)
         best = { geometry, frame: framed, score };
     }
     return best;
-  }, [example, measure, measured, keepPockets]);
+  }, [example, measure, measured]);
   const geometry = carved?.geometry ?? null;
   const frame = carved?.frame ?? null;
 
@@ -150,19 +165,20 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   const ty = (frame?.ty ?? 0) + offset.dy;
   // Rebuilt only when its contents change, so dragging re-renders the
   // diagram only as parts go out of view or come back.
-  const hiddenKey = useMemo(
-    () =>
-      geometry && measured
-        ? [...hiddenAt(geometry, { tx, ty }, measured.area, { keepPockets })]
-            .sort()
-            .join("\n")
-        : "",
-    [geometry, measured, tx, ty, keepPockets],
-  );
+  const moved = offset.dx !== 0 || offset.dy !== 0;
+  const hiddenKey = useMemo(() => {
+    if (!geometry || !measured || !frame) return "";
+    const ids = moved
+      ? hiddenAt(geometry, { tx, ty }, measured.area)
+      : frame.hidden;
+    return [...ids].sort().join("\n");
+  }, [geometry, measured, frame, moved, tx, ty]);
   const hidden = useMemo(
     () => new Set(hiddenKey.split("\n").filter(Boolean)),
     [hiddenKey],
   );
+  // A phone's few keys are framed as a set: they don't pan.
+  const pannable = measured ? !measured.phone : false;
 
   const drag = useRef<{
     id: number;
@@ -174,7 +190,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     mouse: boolean;
   } | null>(null);
   const onPointerDown = (event: ReactPointerEvent) => {
-    if (event.button !== 0 || !frame) return;
+    if (event.button !== 0 || !frame || !pannable) return;
     drag.current = {
       id: event.pointerId,
       x: event.clientX,
@@ -230,8 +246,15 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   useEffect(() => () => window.clearTimeout(previewTimer.current), []);
 
   const repoName = example?.slice(1) ?? "";
-  const reliefStyle = measured
-    ? ({ "--area-left": `${measured.area.left}px` } as CSSProperties)
+  // The window the diagram shows through: exactly the usable strip, plus
+  // room for the keys' shadows.
+  const windowStyle = measured
+    ? ({
+        "--area-left": `${measured.area.left}px`,
+        "--area-right": `${measured.area.right}px`,
+        "--area-top": `${measured.area.top}px`,
+        "--area-bottom": `${measured.area.bottom}px`,
+      } as CSSProperties)
     : undefined;
 
   return (
@@ -244,7 +267,12 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
         {videosEnabled && (
           <Link href="/videos" className={styles.plate}>
             <NewBadge />
-            <span>Watch any repo explained in a minute</span>
+            <span className={styles.plateWide}>
+              Watch any repo explained in a minute
+            </span>
+            <span className={styles.plateNarrow}>
+              Watch repos explained in a minute
+            </span>
             <span aria-hidden="true" className={styles.plateArrow}>
               →
             </span>
@@ -268,7 +296,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
       <div
         ref={reliefRef}
         className={styles.relief}
-        style={reliefStyle}
+        data-pannable={pannable || undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
@@ -291,20 +319,23 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
               </Link>
               <span className={styles.captionHint}>
                 <span aria-hidden="true">· </span>
-                <span className={styles.pointerWord}>press</span>
-                <span className={styles.touchWord}>tap</span> a part to open its
-                file
+                <span className={styles.pointerWord}>
+                  press a part to open its file
+                </span>
+                <span className={styles.touchWord}>tap a part to open it</span>
               </span>
             </p>
-            <div
-              className={styles.planeHost}
-              style={{ transform: `translate3d(${tx}px, ${ty}px, 0)` }}
-            >
-              <MemoCarvedDiagram
-                geometry={geometry}
-                hidden={hidden}
-                lamp={slabRef}
-              />
+            <div className={styles.window} style={windowStyle}>
+              <div
+                className={styles.planeHost}
+                style={{ transform: `translate3d(${tx}px, ${ty}px, 0)` }}
+              >
+                <MemoCarvedDiagram
+                  geometry={geometry}
+                  hidden={hidden}
+                  lamp={slabRef}
+                />
+              </div>
             </div>
           </>
         )}

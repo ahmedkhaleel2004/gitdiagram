@@ -17,7 +17,7 @@ import styles from "./main-card.module.css";
 
 // The field narrows with the screen; so does its placeholder.
 const PLACEHOLDERS = [
-  { query: "(max-width: 389px)", text: "owner/repo" },
+  { query: "(max-width: 430px)", text: "owner/repo" },
   { query: "(max-width: 760px)", text: "owner/repo or a link" },
 ];
 const WIDE_PLACEHOLDER = "owner/repo or a GitHub link";
@@ -34,6 +34,24 @@ const placeholderNow = () =>
   (canMatch() &&
     PLACEHOLDERS.find(({ query }) => window.matchMedia(query).matches)?.text) ||
   WIDE_PLACEHOLDER;
+
+/** "Opens": shown on touch, and on a pointer's hover. */
+function ChipArrow() {
+  return (
+    <svg
+      className={styles.chipArrow}
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 6h7M6.5 3l3 3-3 3" />
+    </svg>
+  );
+}
 
 interface MainCardProps {
   /** Show the sponsor line under the examples (pages that place it
@@ -81,9 +99,9 @@ export default function MainCard({
     router.push(`/${sanitizedUsername}/${sanitizedRepo}`);
   };
 
-  // Real links, so search engines follow them to the example diagrams; a
-  // plain click still navigates in the app, a new-tab click opens a tab.
-  const handleExampleClick = (repoPath: string, e: React.MouseEvent) => {
+  // Real links, so search engines follow them to the diagrams; a plain
+  // click still navigates in the app, a new-tab click opens a tab.
+  const openInApp = (repoPath: string, e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
@@ -156,9 +174,9 @@ export default function MainCard({
           <a
             key={path}
             href={path}
-            className={cn("e6-key-quiet", styles.example)}
+            className={cn("e6-key-quiet", styles.chip)}
             data-active={activeExample === path || undefined}
-            onClick={(e) => handleExampleClick(path, e)}
+            onClick={(e) => openInApp(path, e)}
             onPointerEnter={(e) => {
               if (e.pointerType !== "touch") onExamplePreview?.(path);
             }}
@@ -167,8 +185,13 @@ export default function MainCard({
                 onExamplePreview?.(path);
             }}
           >
-            <span className="e6-led" aria-hidden="true" />
-            {name}
+            {/* Lit while its diagram is the one on show (pointing at a
+                pill shows it; pressing opens it). */}
+            {onExamplePreview && (
+              <span className={cn("e6-led", styles.led)} aria-hidden="true" />
+            )}
+            <span className={styles.chipName}>{name}</span>
+            <ChipArrow />
           </a>
         ))}
       </div>
@@ -176,29 +199,34 @@ export default function MainCard({
       {recent.length > 0 && (
         <div className={cn(styles.row, styles.recent)}>
           <span className={cn("e6-kicker", styles.rowLabel)}>Recent</span>
-          {recent.slice(0, 4).map((entry, index) => (
-            <button
-              key={`${entry.owner}/${entry.repo}`}
-              type="button"
-              title={`${entry.owner}/${entry.repo}`}
-              aria-label={`${entry.owner}/${entry.repo}`}
-              // One line: two on phones, four on wider screens, long names cut short.
-              className={cn(
-                "e6-key-quiet",
-                styles.recentChip,
-                index >= 2 && styles.wideOnly,
-              )}
-              onClick={() => {
-                captureAnalyticsEvent("recent_diagram_clicked", {
-                  repository: `${entry.owner}/${entry.repo}`,
-                  position: index,
-                });
-                router.push(`/${entry.owner}/${entry.repo}`);
-              }}
-            >
-              <span>{entry.repo}</span>
-            </button>
-          ))}
+          {recent.slice(0, 4).map((entry, index) => {
+            const name = `${entry.owner}/${entry.repo}`;
+            return (
+              <a
+                key={name}
+                href={`/${entry.owner}/${entry.repo}`}
+                title={name}
+                aria-label={name}
+                // One line: two on phones, four on wider screens, long names cut short.
+                className={cn(
+                  "e6-key-quiet",
+                  styles.chip,
+                  styles.recentChip,
+                  index >= 2 && styles.wideOnly,
+                )}
+                onClick={(e) => {
+                  captureAnalyticsEvent("recent_diagram_clicked", {
+                    repository: name,
+                    position: index,
+                  });
+                  openInApp(`/${entry.owner}/${entry.repo}`, e);
+                }}
+              >
+                <span className={styles.chipName}>{entry.repo}</span>
+                <ChipArrow />
+              </a>
+            );
+          })}
           <button
             type="button"
             title="Clear recent diagrams"

@@ -318,12 +318,12 @@
 }
 
 /* One line when it fits; otherwise the action and "Sponsored" wrap to a
-   second line together. */
+   second line together, "Sponsored" always at the end. */
 .line .content {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: 4px 10px;
   padding: 0;
 }
 
@@ -361,11 +361,16 @@
 }
 
 .line .end {
-  display: contents;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .line .action {
-  order: 3;
+  order: 1;
   font-size: 13px;
   font-weight: 550;
   line-height: 1.4;
@@ -384,8 +389,8 @@
 /* The line keeps "Sponsored" at its end at every width. */
 .line .disclosure {
   display: inline;
-  order: 4;
-  margin-left: auto;
+  order: 2;
+  white-space: nowrap;
 }
 
 .line .inlineDisclosure {

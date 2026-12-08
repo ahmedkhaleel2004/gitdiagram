@@ -91,15 +91,17 @@ describe("MainCard", () => {
     recordRecentDiagram({ owner: "facebook", repo: "react" });
     render(<MainCard />);
 
+    // Real links to the diagrams, like the examples.
     const chips = screen
-      .getAllByRole("button")
-      .filter((button) => button.title.includes("/"));
+      .getAllByRole("link")
+      .filter((link) => link.title.includes("/"));
     expect(chips.map((chip) => chip.title)).toEqual([
       "facebook/react",
       "acme/older",
     ]);
+    expect(chips[0]).toHaveAttribute("href", "/facebook/react");
 
-    fireEvent.click(screen.getByRole("button", { name: "facebook/react" }));
+    fireEvent.click(screen.getByRole("link", { name: "facebook/react" }));
     expect(push).toHaveBeenCalledWith("/facebook/react");
     expect(capture).toHaveBeenCalledWith("recent_diagram_clicked", {
       repository: "facebook/react",

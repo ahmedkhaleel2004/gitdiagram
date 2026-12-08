@@ -78,11 +78,67 @@
   margin: 0 6px 0 2px;
 }
 
-.example {
+/* One chip for the examples and the recent diagrams: a quiet key with the
+   name and a faint arrow (pressing opens the diagram). An example's LED is
+   lit while its diagram is the one on show; pointing at a pill shows it. */
+.chip {
+  min-width: 0;
   height: 36px;
-  padding: 0 14px 0 12px;
-  gap: 9px;
+  padding: 0 11px 0 13px;
+  gap: 8px;
   font-size: 14px;
+}
+
+/* On show is not pressed: the pill keeps its height and its shadow. */
+.chip[data-active="true"] {
+  color: var(--e6-ink);
+}
+
+.chip[data-active="true"]:not(:active) {
+  transform: none;
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 var(--e6-side),
+    0 2px 0 1px var(--e6-edge),
+    0 3px 2px rgba(var(--e6-shade), 0.12),
+    0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+}
+
+.led {
+  margin-right: -1px;
+}
+
+.chipName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipArrow {
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  margin-left: -1px;
+  color: var(--e6-faint);
+  transition:
+    color 150ms ease,
+    transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover .chipArrow {
+    color: var(--e6-accent);
+    transform: translateX(2px);
+  }
+}
+
+/* A finger can't point without pressing: there is no preview to light. */
+@media (hover: none) {
+  .led {
+    display: none;
+  }
 }
 
 .recent {
@@ -91,19 +147,7 @@
 }
 
 .recentChip {
-  min-width: 0;
-  max-width: 9rem;
-  height: 32px;
-  padding: 0 11px;
-  font-family: var(--e6-mono);
-  font-size: 11.5px;
-  font-weight: 450;
-}
-
-.recentChip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 10rem;
 }
 
 .clear {
@@ -162,9 +206,17 @@
   }
 
   .key kbd,
-  .hint,
   .row:not(.recent) .rowLabel {
     display: none;
+  }
+
+  .hint {
+    margin-top: 10px;
+    font-size: 12.5px;
+  }
+
+  .hint code {
+    font-size: 11.5px;
   }
 
   .row {
@@ -172,13 +224,11 @@
     margin-top: 14px;
   }
 
-  .example {
-    flex: 1;
-    min-width: 0;
+  .row:not(.recent) .chip {
+    flex: 1 1 auto;
     height: 44px;
     padding: 0 10px;
     gap: 7px;
-    font-size: 14px;
   }
 
   .recent {
@@ -191,16 +241,27 @@
   }
 
   .recentChip {
-    height: 36px;
-    max-width: 6.5rem;
+    height: 44px;
+    max-width: 8.5rem;
   }
 
   .clear {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
   }
 
   .wideOnly {
     display: none;
+  }
+}
+
+@media (max-width: 389px) {
+  .hint {
+    font-size: 12px;
+    letter-spacing: -0.01em;
+  }
+
+  .hint code {
+    font-size: 11px;
   }
 }

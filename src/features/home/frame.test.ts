@@ -2,16 +2,23 @@ import { describe, expect, it } from "vitest";
 
 import type {
   CarvedGeometry,
+  CarvedGroove,
   CarvedPocket,
   CarvedTile,
 } from "~/components/e6/carved-geometry";
 
-import { frameDiagram, hiddenAt } from "./frame";
+import { frameDiagram, frameFew, hiddenAt } from "./frame";
 
-const tile = (id: string, x: number, y: number, depth = 1): CarvedTile => ({
+const tile = (
+  id: string,
+  x: number,
+  y: number,
+  depth = 1,
+  extra: Partial<CarvedTile> = {},
+): CarvedTile => ({
   id,
   title: id,
-  file: null,
+  file: `${id}.ts`,
   href: null,
   tone: "toneBlue",
   shape: "rect",
@@ -22,6 +29,7 @@ const tile = (id: string, x: number, y: number, depth = 1): CarvedTile => ({
   y,
   w: 100,
   h: 40,
+  ...extra,
 });
 
 const pocket = (
@@ -41,17 +49,33 @@ const pocket = (
   labelBox: { x: x + 10, y: y + 8, w: 40, h: 20 },
 });
 
+/** A straight channel from the bottom middle of one key to the top of
+ *  another. */
+const groove = (from: CarvedTile, to: CarvedTile): CarvedGroove => {
+  const a = [from.x + 50, from.y + from.h] as const;
+  const b = [to.x + 50, to.y - 3] as const;
+  return {
+    id: `L_${from.id}_${to.id}_0`,
+    from: from.id,
+    to: to.id,
+    d: `M${a[0]},${a[1]}L${a[0]},${(a[1] + b[1]) / 2}L${b[0]},${(a[1] + b[1]) / 2}L${b[0]},${b[1]}`,
+    dashed: false,
+    tip: { x: b[0], y: b[1], angle: 90 },
+  };
+};
+
 // Two groups side by side; only one fits the strip at a time.
+const tiles = {
+  entry: tile("entry", 480, 0, 0),
+  a1: tile("a1", 20, 100),
+  a2: tile("a2", 140, 100),
+  b1: tile("b1", 420, 100),
+  b2: tile("b2", 540, 100),
+  b3: tile("b3", 420, 180),
+};
 const geometry: CarvedGeometry = {
   scale: 0.6,
-  tiles: [
-    tile("entry", 480, 0, 0),
-    tile("a1", 20, 100),
-    tile("a2", 140, 100),
-    tile("b1", 420, 100),
-    tile("b2", 540, 100),
-    tile("b3", 420, 180),
-  ],
+  tiles: Object.values(tiles),
   pockets: [
     pocket("group_a", 0, 70, 260, ["a1", "a2"]),
     pocket("group_b", 400, 70, 260, ["b1", "b2", "b3"]),
@@ -67,6 +91,7 @@ describe("frameDiagram", () => {
   it("shows whole groups only, from the entry, with the most keys", () => {
     const frame = frameDiagram(geometry, area);
     const hidden = hiddenAt(geometry, frame, area);
+    expect(hidden).toEqual(frame.hidden);
     expect(hidden.has("group_b")).toBe(false);
     expect(hidden.has("b1")).toBe(false);
     expect(hidden.has("group_a")).toBe(true);
@@ -74,51 +99,68 @@ describe("frameDiagram", () => {
     expect(hidden.has("a1")).toBe(true);
     expect(frame.tx + 400).toBeGreaterThanOrEqual(area.left);
     expect(frame.tx + 660).toBeLessThanOrEqual(area.right);
-    // The top of what shows (the entry) sits at the top of the strip.
-    expect(frame.ty).toBe(area.top);
     expect(hidden.has("entry")).toBe(false);
   });
 
-  it("lets groups run off the sides on phones, but never a key", () => {
-    const narrow = { left: 16, right: 386, top: 46, bottom: 400 };
-    const frame = frameDiagram(geometry, narrow, { keepPockets: true });
-    const hidden = hiddenAt(geometry, frame, narrow, { keepPockets: true });
-    expect([...hidden].some((id) => id.startsWith("group"))).toBe(false);
-    for (const t of geometry.tiles) {
-      const left = t.x + frame.tx;
-      const cut = left < narrow.left && left + t.w > narrow.left;
-      expect(cut).toBe(false);
-    }
+  it("centres what shows in the strip", () => {
+    const frame = frameDiagram(geometry, area);
+    // group_b and the entry span x 400..660 and y 0..270.
+    expect(frame.tx + 400 - area.left).toBe(area.right - (frame.tx + 660));
+    const top = frame.ty + 0 - area.top;
+    const bottom = area.bottom - (frame.ty + 270);
+    expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1);
   });
 
-  it("hides keys that slide up under the caption", () => {
+  it("hides keys cut by the top or the bottom of the strip", () => {
     const hidden = hiddenAt(geometry, { tx: 300, ty: 0 }, area);
     expect(hidden.has("entry")).toBe(true);
+    const short = { ...area, bottom: 200 };
+    const low = hiddenAt(geometry, { tx: 300, ty: 60 }, short);
+    // group_b would run past the bottom: it goes whole.
+    expect(low.has("group_b")).toBe(true);
+    expect(low.has("b3")).toBe(true);
   });
 
-  it("drops a channel that would end in nothing, keeps one that runs off", () => {
-    const groove = (id: string, from: string, to: string) => ({
-      id,
-      from,
-      to,
-      d: "",
-      dashed: false,
-      tip: { x: 0, y: 0, angle: 0 },
-    });
+  it("drops every channel that would end in nothing or run off", () => {
     const withChannels: CarvedGeometry = {
       ...geometry,
-      tiles: [...geometry.tiles, tile("edge", 680, 100)],
       grooves: [
-        // "edge" straddles the strip's right side: hidden in plain sight.
-        groove("L_b2_edge_0", "b2", "edge"),
-        // group_a sits under the words: its channel just runs off.
-        groove("L_a2_b1_0", "a2", "b1"),
+        groove(tiles.entry, tiles.b2),
+        // group_a sits under the words: this channel would run off.
+        groove(tiles.a2, tiles.b3),
       ],
     };
-    const hidden = hiddenAt(withChannels, { tx: 300, ty: 0 }, area);
-    expect(hidden.has("edge")).toBe(true);
-    expect(hidden.has("L_b2_edge_0")).toBe(true);
-    expect(hidden.has("a2")).toBe(true);
-    expect(hidden.has("L_a2_b1_0")).toBe(false);
+    const frame = frameDiagram(withChannels, area);
+    expect(frame.hidden.has("L_entry_b2_0")).toBe(false);
+    expect(frame.hidden.has("L_a2_b3_0")).toBe(true);
+  });
+});
+
+describe("frameFew", () => {
+  // A chain of five keys down the middle, a sixth off to the side.
+  const chain = [0, 1, 2, 3, 4].map((i) => tile(`k${i}`, 200, i * 70, i));
+  const wide: CarvedGeometry = {
+    scale: 0.5,
+    tiles: [...chain, tile("far", 900, 0, 1), tile("lone", 30, 0, 0)],
+    pockets: [pocket("group_all", 0, -20, 1100, ["k0", "k1", "far"])],
+    grooves: chain.slice(1).map((key, i) => groove(chain[i]!, key)),
+    labels: [],
+    bounds: { x0: 0, y0: -20, x1: 1100, y1: 330 },
+  };
+  const phone = { left: 16, right: 386, top: 50, bottom: 450 };
+
+  it("shows a connected handful of keys, centred, and nothing cut", () => {
+    const frame = frameFew(wide, phone);
+    const shown = wide.tiles.filter((t) => !frame.hidden.has(t.id));
+    expect(shown.map((t) => t.id)).toEqual(["k0", "k1", "k2", "k3", "k4"]);
+    // The group is wider than the screen: it doesn't show.
+    expect(frame.hidden.has("group_all")).toBe(true);
+    for (const key of shown) {
+      expect(key.x + frame.tx).toBeGreaterThanOrEqual(phone.left);
+      expect(key.x + key.w + frame.tx).toBeLessThanOrEqual(phone.right);
+    }
+    // Centred across.
+    expect(200 + frame.tx - phone.left).toBe(phone.right - (300 + frame.tx));
+    for (const g of wide.grooves) expect(frame.hidden.has(g.id)).toBe(false);
   });
 });

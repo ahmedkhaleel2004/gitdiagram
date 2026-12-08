@@ -1,11 +1,12 @@
 /* The home slab. Desktop: words in a 640px column on the left, the diagram
-   carved across the whole slab behind them (faded out under the words).
+   carved into the slab beside them (shown only through the strip there).
    Narrow screens: words, then the diagram, then the sponsor line. */
 
-/* The table around the slab: one screen tall on desktop. */
+/* The table around the slab: one screen tall on desktop, with the footer
+   line under it still on the screen. */
 .stage {
-  height: calc(100dvh - 72px);
-  min-height: 760px;
+  height: calc(100dvh - 72px - 76px);
+  min-height: 700px;
   padding: 4px 24px 32px;
 }
 
@@ -68,6 +69,7 @@
 }
 
 .title {
+  max-width: 7.2em;
   margin: 0;
   font-size: 80px;
   line-height: 0.98;
@@ -100,27 +102,29 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  cursor: grab;
   touch-action: pan-y;
-  /* Gone under the words, a soft fade into them, and a soft fade at the
-     bottom where the diagram runs on. */
-  mask-image:
-    linear-gradient(
-      90deg,
-      transparent calc(var(--area-left, 700px) - 72px),
-      #000 calc(var(--area-left, 700px) - 14px)
-    ),
-    linear-gradient(
-      180deg,
-      #000 calc(100% - 120px),
-      transparent calc(100% - 10px)
-    );
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
+}
+
+.relief[data-pannable="true"] {
+  cursor: grab;
 }
 
 .relief[data-dragging="true"] {
   cursor: grabbing;
+}
+
+/* The diagram shows only through the usable strip (with room for the keys'
+   shadows): never under the words, never down into the sponsor line. */
+.window {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  clip-path: inset(
+    calc(var(--area-top, 72px) - 14px)
+      calc(100% - var(--area-right, 100%) - 14px)
+      calc(100% - var(--area-bottom, 100%) - 18px)
+      calc(var(--area-left, 700px) - 14px) round 18px
+  );
 }
 
 .planeHost {
@@ -129,11 +133,12 @@
   top: 0;
 }
 
-/* A soft pool of light where the lamp is. */
+/* A soft pool of light where the lamp is: under the keys, so it lights the
+   slab and never washes out their names. */
 .lightpool {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 0;
   pointer-events: none;
   background: radial-gradient(
     520px 420px at var(--e6-lamp-x, 70%) var(--e6-lamp-y, 20%),
@@ -224,11 +229,11 @@
    groups. */
 @media (max-width: 1399px) {
   .slab {
-    grid-template-columns: 568px minmax(0, 1fr);
+    grid-template-columns: 612px minmax(0, 1fr);
   }
 
   .copy {
-    padding: 92px 0 22px 56px;
+    padding: 92px 0 22px 48px;
   }
 
   .title {
@@ -242,7 +247,7 @@
   }
 
   .sponsor {
-    padding: 0 0 30px 56px;
+    padding: 0 0 30px 48px;
   }
 }
 
@@ -278,13 +283,6 @@
     margin-top: 28px;
     border-top: 1px solid rgba(var(--e6-shade), 0.08);
     box-shadow: inset 0 1px 0 var(--e6-lip-soft);
-    mask-image: linear-gradient(
-      180deg,
-      #000 calc(100% - 64px),
-      transparent calc(100% - 4px)
-    );
-    mask-composite: add;
-    -webkit-mask-composite: source-over;
   }
 
   :global(.dark) .relief {
@@ -305,7 +303,7 @@
 
 @media (max-width: 760px) {
   .stage {
-    min-height: max(800px, calc(100svh - 58px));
+    min-height: 0;
     padding: 2px 10px 16px;
   }
 
@@ -317,9 +315,11 @@
     padding: 30px 20px 0;
   }
 
-  /* On a phone the diagram gets this room; videos stay in the menu. */
+  /* A slim line to the videos above the title. */
   .plate {
-    display: none;
+    gap: 8px;
+    margin: -12px 0 16px;
+    font-size: 13px;
   }
 
   .title {
@@ -334,13 +334,10 @@
   }
 
   .relief {
-    min-height: 330px;
-    margin-top: 16px;
-    mask-image: linear-gradient(
-      180deg,
-      #000 calc(100% - 48px),
-      transparent calc(100% - 2px)
-    );
+    flex: none;
+    height: 360px;
+    min-height: 0;
+    margin-top: 20px;
   }
 
   .caption {
@@ -353,9 +350,17 @@
   }
 }
 
-@media (max-width: 379px) {
-  .captionHint {
+.plateNarrow {
+  display: none;
+}
+
+@media (max-width: 389px) {
+  .plateWide {
     display: none;
+  }
+
+  .plateNarrow {
+    display: inline;
   }
 }
 
