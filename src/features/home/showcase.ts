@@ -130,10 +130,7 @@ function dropClimbs(geometry: CarvedGeometry): CarvedGeometry {
 
 /** The layout with its rows `factor` times as far apart (keys and names
  *  keep their size; channels stretch with the rows). */
-function stretchRows(
-  layout: CarvedLayout,
-  factor: number,
-): CarvedLayout {
+function stretchRows(layout: CarvedLayout, factor: number): CarvedLayout {
   if (factor === 1) return layout;
   const y = (value: number) => value * factor;
   return {
