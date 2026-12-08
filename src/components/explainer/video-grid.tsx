@@ -75,6 +75,12 @@ function Poster({ card }: { card: VideoCard }) {
     setState(image.naturalWidth === 0 || looksBlank(image) ? "title" : "shown");
   return (
     <div className={styles.poster} data-state={state}>
+      {/* While the still loads: the repository's name on the film's paper. */}
+      {state === "loading" && (
+        <span className={styles.posterName} aria-hidden="true">
+          <span>{card.repo}</span>
+        </span>
+      )}
       {state === "title" ? (
         <TitlePoster card={card} />
       ) : (
@@ -92,7 +98,8 @@ function Poster({ card }: { card: VideoCard }) {
           onError={() => setState("title")}
         />
       )}
-      {/* Under the pointer: a play key over the poster. */}
+      {/* Under the pointer: a small play key in the corner, off the
+          frame's own words. */}
       <span className={styles.hoverPlay} aria-hidden="true">
         <Play fill="currentColor" />
       </span>
@@ -127,7 +134,9 @@ export function VideoGrid({ cards }: { cards: VideoCard[] }) {
                 <strong>{card.repo}</strong>
               </div>
               {card.opening && (
-                <p className={styles.opening}>{teaserText(card.opening)}</p>
+                <p className={styles.opening} title={card.opening.trim()}>
+                  {teaserText(card.opening)}
+                </p>
               )}
               <div className={styles.facts}>
                 {/* The length here, not over the poster's own words. */}

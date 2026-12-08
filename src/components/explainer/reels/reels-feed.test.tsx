@@ -87,6 +87,30 @@ describe("ReelsFeed", () => {
     expect(window.location.search).toBe("?v=acme%2Frocket");
   });
 
+  it("shows a nearby reel's still while its stage builds", () => {
+    const { container } = render(
+      <ReelsFeed
+        initial={page([card("acme", "rocket"), card("acme", "moon")])}
+      />,
+    );
+    const stills = [...container.querySelectorAll("img")].map(
+      (image) => new URL(image.src).searchParams,
+    );
+    expect(stills.map((params) => params.get("repo"))).toEqual([
+      "rocket",
+      "moon",
+    ]);
+    expect(stills.every((params) => params.get("format") === "still")).toBe(
+      true,
+    );
+    // The star count is GitHub's, under GitHub's mark.
+    expect(
+      screen.getByRole("link", {
+        name: "acme/rocket on GitHub, 12,300 stars",
+      }),
+    ).toBeTruthy();
+  });
+
   it("unlocks the sound on the first tap, then taps pause", () => {
     render(<ReelsFeed initial={page([card("acme", "rocket")])} />);
     fireEvent.click(screen.getByRole("button", { name: "Watch with sound" }));

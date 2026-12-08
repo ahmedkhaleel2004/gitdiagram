@@ -29,10 +29,12 @@ import {
   shuffled,
 } from "~/features/explainer/reels";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { videoFileUrl } from "~/features/explainer/file-url";
 import { useCanSendFeedback } from "~/features/explainer/feedback";
 import { captureVideoEvent } from "~/features/explainer/watch-analytics";
 import { formatCompact } from "~/lib/format";
 import { BrandMark } from "~/components/e6/brand-mark";
+import { GitHubIcon } from "~/components/icons/github-icon";
 import { VideoFeedbackForm } from "../video-feedback";
 import { ReelStage, type ReelInsets } from "./reel-stage";
 import styles from "./reels.module.css";
@@ -44,6 +46,11 @@ const FETCHED_AHEAD = 2;
 // More cards are asked for when this few are left.
 const LOAD_MORE_AT = 4;
 const SETTLE_MS = 120;
+// Reels this close to the one on screen show their still while the stage
+// builds (or waits, off screen), so a swipe never lands on a blank one.
+const STILL_AROUND = 2;
+/** Room kept between the captions and the reel's own title and buttons. */
+const CAPTION_SAFE_PX = 20;
 
 /**
  * The reels feed: every stored video, one tall screen each, played in the
@@ -59,6 +66,11 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
   const [active, setActive] = useState(0);
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
+  // Each tap that pauses or plays a started reel, for a brief sign of it.
+  const [tapped, setTapped] = useState<{
+    count: number;
+    paused: boolean;
+  } | null>(null);
   const [muted, setMuted] = useState(false);
   // Feedback on a reel (priority places only): which one, and at what moment.
   const canFeedback = useCanSendFeedback();
@@ -252,7 +264,11 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     if (!started) {
       setStarted(true);
       setPaused(false);
-    } else setPaused((value) => !value);
+      return;
+    }
+    const next = !paused;
+    setPaused(next);
+    setTapped((last) => ({ count: (last?.count ?? 0) + 1, paused: next }));
   };
 
   const goTo = useCallback((index: number) => {
@@ -310,6 +326,8 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
                 video={videos[key]}
                 failed={Boolean(failed[key]) || videos[key] === null}
                 built={Math.abs(index - active) <= BUILT_AROUND}
+                still={Math.abs(index - active) <= STILL_AROUND}
+                tapped={index === active ? tapped : null}
                 active={index === active}
                 playing={index === active && started && !paused}
                 shown={index === active || !started}
@@ -418,6 +436,8 @@ function ReelSlide({
   video,
   failed,
   built,
+  still,
+  tapped,
   active,
   playing,
   shown,
@@ -433,6 +453,10 @@ function ReelSlide({
   video: VideoArtifact | null | undefined;
   failed: boolean;
   built: boolean;
+  /** Near the reel on screen: its still shows under the stage. */
+  still: boolean;
+  /** The last tap that paused or played it (a brief sign answers it). */
+  tapped: { count: number; paused: boolean } | null;
   active: boolean;
   playing: boolean;
   shown: boolean;
@@ -462,8 +486,8 @@ function ReelSlide({
     const buttons = rail.current?.getBoundingClientRect();
     return {
       top: topInset(),
-      bottom: box && text ? box.bottom - text.top : 140,
-      right: box && buttons ? box.right - buttons.left : 64,
+      bottom: (box && text ? box.bottom - text.top : 140) + CAPTION_SAFE_PX,
+      right: (box && buttons ? box.right - buttons.left : 64) + 8,
     };
   };
 
@@ -501,6 +525,7 @@ function ReelSlide({
       <div className={styles.placeholder} aria-hidden="true">
         <p>{card.title}</p>
       </div>
+      {still && !failed && <ReelStill card={card} />}
       {built && video && !failed && (
         <ReelStage
           video={video}
@@ -517,8 +542,6 @@ function ReelSlide({
           onFailed={onFailed}
         />
       )}
-      {/* Before the first tap the film is dimmed under one key. */}
-      <span className={styles.veil} aria-hidden="true" />
       {/* Inside the scrolling feed, so a swipe that starts on it moves to
           the next reel; only a tap (no movement) clicks it. */}
       <button
@@ -533,9 +556,11 @@ function ReelSlide({
               : `Play ${name}`
         }
       >
+        {/* Before the first tap: one small chip under the top bar, clear
+            of the film's own picture. */}
         {waiting && !failed && (
           <span className={styles.startLabel} aria-hidden="true">
-            <Play size={15} fill="currentColor" />
+            <Play size={12} fill="currentColor" />
             {/* "Tap" on a touch screen, "Click" with a mouse. */}
             <span className={styles.tapWord}>Tap</span>
             <span className={styles.clickWord}>Click</span> to watch
@@ -544,7 +569,17 @@ function ReelSlide({
         )}
         {showPaused && (
           <span className={styles.pausedIcon} aria-hidden="true">
-            <Play size={30} fill="currentColor" />
+            <Play size={26} fill="currentColor" />
+          </span>
+        )}
+        {/* Playing again: a brief sign that the tap was heard. */}
+        {tapped && !tapped.paused && playing && (
+          <span
+            key={tapped.count}
+            className={styles.tapSign}
+            aria-hidden="true"
+          >
+            <Play size={24} fill="currentColor" />
           </span>
         )}
         {failed && (
@@ -577,9 +612,17 @@ function ReelSlide({
           aria-label={`${name} on GitHub, ${card.stars.toLocaleString("en")} stars`}
         >
           <span className={styles.railIcon}>
-            <Star size={21} />
+            <GitHubIcon className={styles.githubMark} aria-hidden="true" />
           </span>
-          <span className={styles.railLabel}>{formatCompact(card.stars)}</span>
+          <span className={styles.railLabel}>
+            <Star
+              size={9}
+              fill="currentColor"
+              strokeWidth={0}
+              aria-hidden="true"
+            />
+            {formatCompact(card.stars)}
+          </span>
         </a>
         <Link
           href={diagram}
@@ -626,5 +669,37 @@ function ReelSlide({
         <div ref={progress} className={styles.progress} />
       </div>
     </section>
+  );
+}
+
+/**
+ * The film's own still, under the stage: what a reel shows while its stage
+ * builds or waits off screen (a phone may not draw a stage it cannot see).
+ * Left out when it cannot be loaded; the title card under it stays.
+ */
+function ReelStill({ card }: { card: VideoCard }) {
+  const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
+  if (state === "failed") return null;
+  return (
+    <div className={styles.still} data-state={state} aria-hidden="true">
+      <div className={styles.stillFrame}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a stored render, already sized */}
+        <img
+          src={videoFileUrl(card, "still")}
+          alt=""
+          decoding="async"
+          ref={(image) => {
+            if (
+              image?.complete &&
+              image.naturalWidth > 0 &&
+              state === "loading"
+            )
+              setState("shown");
+          }}
+          onLoad={() => setState("shown")}
+          onError={() => setState("failed")}
+        />
+      </div>
+    </div>
   );
 }

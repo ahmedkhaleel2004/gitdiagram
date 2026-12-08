@@ -224,6 +224,21 @@ export function ExplainerPlayer({
     measureBars();
     const hintTimer = window.setTimeout(() => setBarsShowing(false), 5000);
     window.addEventListener("resize", measureBars);
+    // The part of the window the browser's bars leave visible: on a phone
+    // on its side with Safari's bars showing, the full window runs under
+    // them and would cut off the foot of the film and its keys.
+    const visible = window.visualViewport;
+    const VISIBLE_KEYS = ["--vv-top", "--vv-left", "--vv-width", "--vv-height"];
+    const fitVisible = () => {
+      if (!element || !visible) return;
+      const { offsetTop, offsetLeft, width, height } = visible;
+      [offsetTop, offsetLeft, width, height].forEach((value, index) =>
+        element.style.setProperty(VISIBLE_KEYS[index]!, `${value}px`),
+      );
+    };
+    fitVisible();
+    visible?.addEventListener("resize", fitVisible);
+    visible?.addEventListener("scroll", fitVisible);
     const restoreInert = element ? inertAround(element) : () => undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setExpanded(false);
@@ -232,6 +247,9 @@ export function ExplainerPlayer({
     return () => {
       window.clearTimeout(hintTimer);
       window.removeEventListener("resize", measureBars);
+      visible?.removeEventListener("resize", fitVisible);
+      visible?.removeEventListener("scroll", fitVisible);
+      for (const key of VISIBLE_KEYS) element?.style.removeProperty(key);
       setBarsShowing(false);
       upright?.removeEventListener?.("change", lock);
       root.style.overflow = overflow;

@@ -37,9 +37,11 @@
   outline-offset: 3px;
 }
 
+/* The still's last rows are the film's own progress bar (it is taken
+   mid-film): the window stops just above them. */
 .poster {
   position: relative;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 1200 / 668;
   overflow: hidden;
   border-radius: 12px;
   background: var(--e6-pocket);
@@ -62,13 +64,45 @@
 .poster img {
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  aspect-ratio: 16 / 9;
   transition: transform 400ms var(--ease-out);
+  transform-origin: center top;
+}
+
+/* While the still loads: the repository's name, quiet, on dotted paper. */
+.posterName {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10%;
+  overflow: hidden;
+  background-image: radial-gradient(
+    circle,
+    rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))) 1px,
+    transparent 1.4px
+  );
+  background-size: 14px 14px;
+  font-family: var(--e6-font);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variation-settings: "wdth" 106;
+  white-space: nowrap;
+  color: var(--e6-faint);
+}
+
+.posterName > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Until it is measured, the still waits unseen on the film's paper. */
 .poster[data-state="loading"] img {
+  position: absolute;
   opacity: 0;
 }
 
@@ -152,15 +186,15 @@
    frame's own words are never covered. */
 .hoverPlay {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  right: 12px;
+  bottom: 12px;
   z-index: 3;
   display: none;
   align-items: center;
   justify-content: center;
-  width: 54px;
-  height: 54px;
-  padding-left: 3px;
+  width: 40px;
+  height: 40px;
+  padding-left: 2px;
   border-radius: 50%;
   color: #12081d;
   background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
@@ -171,7 +205,8 @@
     0 3px 0 1px rgba(91, 33, 182, 0.42),
     0 12px 22px -8px rgba(70, 22, 140, 0.5);
   opacity: 0;
-  transform: translate(-50%, -50%) scale(0.92);
+  transform: scale(0.9);
+  transform-origin: right bottom;
   transition:
     opacity 160ms ease,
     transform 200ms var(--ease-out);
@@ -179,8 +214,8 @@
 }
 
 .hoverPlay svg {
-  width: 20px;
-  height: 20px;
+  width: 15px;
+  height: 15px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -191,7 +226,7 @@
   .card:hover .hoverPlay,
   .card:focus-visible .hoverPlay {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: scale(1);
   }
 }
 
@@ -310,7 +345,7 @@
 /* Dark: the light renders sit back in their screens, under a deeper rim,
    and come up to full brightness under the pointer. */
 :global(.dark) .poster img {
-  filter: brightness(0.84) saturate(0.92);
+  filter: brightness(0.76) saturate(0.88);
   transition:
     transform 400ms var(--ease-out),
     filter 220ms ease;
@@ -325,7 +360,15 @@
 
 /* The title card dims with the stills. */
 :global(.dark) .titlePoster {
-  filter: brightness(0.84) saturate(0.92);
+  filter: brightness(0.76) saturate(0.88);
+}
+
+:global(.dark) .posterName {
+  background-image: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.06) 1px,
+    transparent 1.4px
+  );
 }
 
 @media (hover: hover) and (pointer: fine) {

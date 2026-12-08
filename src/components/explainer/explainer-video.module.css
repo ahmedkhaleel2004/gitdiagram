@@ -31,12 +31,11 @@
   overflow: hidden;
   border-radius: 16px;
   background: #f2e8ff;
-  /* Set into the slab: a dark hairline rim, the bezel's lit lip under it. */
+  /* One rim: a dark hairline, its lit lip under it, a soft shadow. */
   box-shadow:
     0 0 0 1px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a))),
-    0 0 0 6px var(--e6-pocket),
-    0 0 0 7px rgba(var(--e6-shade), calc(0.07 * var(--e6-shade-a))),
-    0 1px 0 7px var(--e6-lip);
+    0 1px 0 1px var(--e6-lip),
+    0 16px 30px -18px rgba(var(--e6-shade), calc(0.4 * var(--e6-shade-a)));
 }
 
 /* The screen's inner shade, over the film and under the play key. In the
@@ -51,15 +50,13 @@
   inset: 0;
   z-index: 1;
   border-radius: inherit;
-  box-shadow:
-    inset 0 2px 5px rgba(52, 22, 94, 0.14),
-    inset 0 0 0 1px rgba(52, 22, 94, 0.08);
+  box-shadow: inset 0 2px 5px rgba(52, 22, 94, 0.12);
   pointer-events: none;
 }
 
 /* Fullscreen keeps the controls: the player and its bar go full-window together. */
 .shell {
-  padding: 7px 7px 0;
+  padding: 2px 2px 0;
 }
 .shell:fullscreen,
 .shell[data-expanded="true"] {
@@ -84,19 +81,23 @@
   --e6-lip-soft: rgba(255, 255, 255, 0.05);
   --e6-well: #121017;
 }
+/* The visible part of the window (the player measures it): a full-window
+   box would run under Safari's bars on a phone on its side. */
 .shell[data-expanded="true"] {
   position: fixed;
-  inset: 0;
+  top: var(--vv-top, 0px);
+  left: var(--vv-left, 0px);
+  width: var(--vv-width, 100vw);
+  height: var(--vv-height, 100dvh);
   z-index: 1000;
 }
 /* The video is wider than it is tall, so a phone held upright shows it
    sideways, filling the screen, as the phone's own video player does. */
 @media (orientation: portrait) and (hover: none) and (pointer: coarse) {
   .shell[data-expanded="true"] {
-    inset: 0 auto auto 0;
-    width: 100dvh;
-    height: 100dvw;
-    transform: translateX(100dvw) rotate(90deg);
+    width: var(--vv-height, 100dvh);
+    height: var(--vv-width, 100dvw);
+    transform: translateX(var(--vv-width, 100dvw)) rotate(90deg);
     transform-origin: 0 0;
     /* Turned a quarter clockwise: the screen's top edge is the shell's left. */
     padding: 0 max(12px, env(safe-area-inset-bottom)) 0
@@ -266,28 +267,29 @@
   border-radius: 16px;
 }
 
-/* The big play key: a round purple key, fixed in the light film's palette. */
+/* The play key: a round, translucent purple disc over the film, small
+   enough to leave the picture readable around it. */
 .bigPlay {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 84px;
-  height: 84px;
-  padding-left: 4px;
+  width: 62px;
+  height: 62px;
+  padding-left: 3px;
   border-radius: 50%;
   color: #12081d;
-  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
+  background: rgba(192, 132, 252, 0.74);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -2px 0 rgba(70, 22, 140, 0.14),
-    0 0 0 1px rgba(91, 33, 182, 0.42),
-    0 4px 0 0 #a670ec,
-    0 4px 0 1px rgba(91, 33, 182, 0.42),
-    0 6px 3px rgba(52, 22, 94, 0.16),
-    0 16px 26px -8px rgba(70, 22, 140, 0.5);
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 0 1px rgba(91, 33, 182, 0.3),
+    0 10px 22px -8px rgba(70, 22, 140, 0.45);
   transition:
     transform 160ms var(--ease-out),
     box-shadow 160ms var(--ease-out);
+}
+.bigPlay > svg {
+  width: 24px;
+  height: 24px;
 }
 .bigPlay[data-ended] {
   padding-left: 0;
@@ -306,13 +308,7 @@
   }
 }
 .surface:active .bigPlay {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 0 0 1px rgba(91, 33, 182, 0.42),
-    0 1px 0 0 #a670ec,
-    0 1px 0 1px rgba(91, 33, 182, 0.42),
-    0 2px 2px rgba(52, 22, 94, 0.2);
+  transform: scale(0.96);
 }
 
 /* ───── the control bar ───── */
@@ -584,23 +580,19 @@
 
 @media (max-width: 640px) {
   .shell {
-    padding: 5px 5px 0;
+    padding: 2px 2px 0;
   }
   .player {
     border-radius: 12px;
-    box-shadow:
-      0 0 0 1px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a))),
-      0 0 0 5px var(--e6-pocket),
-      0 0 0 6px rgba(var(--e6-shade), calc(0.07 * var(--e6-shade-a))),
-      0 1px 0 6px var(--e6-lip);
   }
-  /* The play key steps into the frame's top corner as a small pill with
-     the film's length, off the picture's middle and the captions below
-     (the frame's own badge is in the other top corner). */
+  /* The play key steps into the frame's bottom corner as a small pill
+     with the film's length, off the picture's middle (a scene's cards sit
+     in the middle and reach the top corners; the frame's own badge is top
+     left). */
   .shell:not([data-expanded]):not(:fullscreen) .bigPlay {
     position: absolute;
-    top: 10px;
     right: 10px;
+    bottom: 10px;
     gap: 6px;
     width: auto;
     height: 34px;
@@ -776,16 +768,30 @@
     transform: translateX(-2px);
   }
 }
+/* The keys sit level with the title's line; the line under the title runs
+   on beneath both. */
 .watchHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title links"
+    "sub sub";
+  align-items: center;
+  column-gap: 32px;
   margin-bottom: 24px;
 }
 .watchCopy {
+  display: contents;
+}
+.watchHead .watchTitle {
+  grid-area: title;
   min-width: 0;
+}
+.watchHead .watchSub {
+  grid-area: sub;
+}
+.watchHead .watchLinksWide {
+  grid-area: links;
 }
 .watchTitle {
   margin: 0;
@@ -873,7 +879,15 @@
    then the quieter ways to keep or pass it on. */
 @media (max-width: 640px) {
   .watchHead {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "sub"
+      "links";
     margin-bottom: 20px;
+  }
+  .watchHead .watchLinksWide {
+    margin-top: 18px;
   }
   .watchSub {
     font-size: 15px;

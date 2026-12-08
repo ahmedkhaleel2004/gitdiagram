@@ -125,6 +125,39 @@
   opacity: 0.85;
 }
 
+/* The film's still while the stage builds: on the reel's own paper, the
+   title card hidden behind it. */
+.still {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px 18%;
+  background: inherit;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.still[data-state="shown"] {
+  opacity: 1;
+}
+/* The still's last few rows are the film's own progress bar (it is taken
+   mid-film): the frame stops just above them. */
+.stillFrame {
+  width: 100%;
+  aspect-ratio: 1200 / 668;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px rgba(52, 22, 94, 0.14),
+    0 10px 24px -10px rgba(52, 22, 94, 0.3);
+}
+.stillFrame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .stage {
   position: absolute;
   inset: 0;
@@ -180,10 +213,45 @@
     0 16px 26px -8px rgba(70, 22, 140, 0.5);
 }
 .pausedIcon {
-  width: 72px;
-  height: 72px;
-  padding-left: 5px;
+  width: 64px;
+  height: 64px;
+  padding-left: 4px;
   animation: pop 0.18s var(--ease-out);
+}
+
+/* Playing again: the same key's glyph, on a soft disc, gone in half a
+   second. */
+.tapSign {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  padding-left: 4px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(22, 16, 30, 0.42);
+  opacity: 0;
+  animation: tap-sign 0.55s var(--ease-out);
+  pointer-events: none;
+}
+@keyframes tap-sign {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
 }
 
 .unavailable {
@@ -419,6 +487,9 @@
   outline-offset: 3px;
 }
 .railLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-family: var(--e6-mono);
   font-size: 10.5px;
   font-weight: 500;
@@ -426,12 +497,16 @@
   letter-spacing: -0.01em;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
 }
+.githubMark {
+  width: 21px;
+  height: 21px;
+}
 
 .progressTrack {
   position: absolute;
-  inset: auto 0 0;
+  inset: auto 0 env(safe-area-inset-bottom);
   z-index: 2;
-  height: 3px;
+  height: 2px;
   background: rgba(52, 22, 94, 0.1);
 }
 .progress {
@@ -440,21 +515,6 @@
   box-shadow: 0 0 8px rgba(168, 85, 247, 0.6);
   transform: scaleX(0);
   transform-origin: left center;
-}
-
-/* Before the first tap: the film dimmed (a poster, not a playing reel)
-   under one key. The key is part of each reel's own play surface, inside
-   the scrolling feed, so a swipe that starts on it still moves the feed. */
-.veil {
-  position: absolute;
-  inset: 0;
-  background: rgba(238, 228, 252, 0.5);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
-}
-.shell[data-waiting] .veil {
-  opacity: 1;
 }
 
 .clickWord {
@@ -468,15 +528,20 @@
     display: inline;
   }
 }
+/* Before the first tap: a small chip under the top bar, off the film's
+   picture. The whole reel is still the key. */
 .startLabel {
+  position: absolute;
+  top: calc(64px + env(safe-area-inset-top));
+  left: 50%;
   display: inline-flex;
   gap: 0.28em;
   align-items: center;
-  min-height: 48px;
-  padding: 0 22px 0 18px;
-  /* Clear of the captions and the title at the foot of the reel. */
-  margin-bottom: 12%;
+  min-height: 34px;
+  padding: 0 14px 0 12px;
   border-radius: 999px;
+  white-space: nowrap;
+  translate: -50% 0;
   background: linear-gradient(180deg, #fdfbff, #f3edfb);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
@@ -484,13 +549,13 @@
     0 2px 0 0 #dcd3e8,
     0 2px 0 1px rgba(58, 26, 100, 0.14),
     0 8px 14px -5px rgba(52, 22, 94, 0.22);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
   transition: transform 140ms var(--ease-out);
 }
 .startLabel svg {
-  margin-right: 0.3em;
+  margin-right: 0.25em;
   color: var(--purple-deep);
 }
 .tap:active .startLabel {
@@ -540,9 +605,18 @@
 
 @media (prefers-reduced-motion: reduce) {
   .stage,
+  .still,
   .pausedIcon {
     transition: none;
     animation: none;
+  }
+  .tapSign {
+    animation-name: tap-sign-fade;
+  }
+}
+@keyframes tap-sign-fade {
+  25% {
+    opacity: 1;
   }
 }
 
@@ -640,29 +714,36 @@
     transparent 1.4px
   );
 }
-/* The bars sit on a dark fade over the film, so their words read as the
-   page's own. */
-:global(.dark) .topBar {
-  padding-bottom: 22px;
-  background: linear-gradient(
-    180deg,
-    rgba(11, 8, 16, 0.86),
-    rgba(11, 8, 16, 0.55) 60%,
-    rgba(11, 8, 16, 0)
-  );
+/* The film stays light; the words over it sit on small dark backings of
+   their own (never a band across the film). */
+:global(.dark) .info {
+  right: auto;
+  max-width: calc(100% - 94px);
+  margin-left: -8px;
+  padding: 10px 14px 11px 10px;
+  border-radius: 18px;
+  background: rgba(14, 10, 20, 0.8);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
-:global(.dark) .info::before {
-  position: absolute;
-  inset: -30px -78px calc(-18px - env(safe-area-inset-bottom)) -16px;
-  z-index: -1;
-  content: "";
-  background: linear-gradient(
-    0deg,
-    rgba(11, 8, 16, 0.9),
-    rgba(11, 8, 16, 0.72) 62%,
-    rgba(11, 8, 16, 0)
-  );
-  pointer-events: none;
+:global(.dark) .wordmark {
+  flex: 0 1 auto;
+  margin-right: auto;
+  padding: 5px 13px 5px 6px;
+  border-radius: 999px;
+  background: rgba(14, 10, 20, 0.8);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+:global(.dark) .back {
+  background: rgba(14, 10, 20, 0.8);
+  color: var(--ink);
+}
+:global(.dark) .railLabel {
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(14, 10, 20, 0.8);
+}
+:global(.dark) .stillFrame {
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5);
 }
 :global(.dark) .wordmark,
 :global(.dark) .repoName,
@@ -690,9 +771,6 @@
 }
 :global(.dark) .feedbackIcon {
   color: #fbcfe8;
-}
-:global(.dark) .veil {
-  background: rgba(6, 4, 10, 0.46);
 }
 :global(.dark) .progressTrack {
   background: rgba(255, 255, 255, 0.12);
