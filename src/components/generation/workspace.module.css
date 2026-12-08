@@ -98,7 +98,7 @@
   text-shadow:
     0 1px 0 var(--e6-lip),
     0 -1px 0 rgba(var(--e6-shade), 0.06);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .repositoryTitle a {
   border-radius: 6px;
@@ -239,6 +239,10 @@
 .videoBadge {
   margin-left: 1px;
   --new-badge-fill: var(--e6-key-top);
+}
+/* Regenerate costs a run: set a little apart from the rest. */
+.regenerate {
+  margin-left: 6px;
 }
 .zoomToggle :global(.e6-led) {
   margin-left: -2px;
@@ -932,6 +936,9 @@
   .videoBadge {
     display: none;
   }
+  .regenerate {
+    margin-left: 0;
+  }
   .exportMenu {
     left: 0;
     right: 0;
@@ -984,6 +991,10 @@
   }
   .diagnostics {
     padding-left: 4px;
+  }
+  .details summary,
+  .diagnostics > summary {
+    min-height: 44px;
   }
   .sponsor {
     margin-top: 22px;

@@ -96,10 +96,9 @@
 }
 .readout .entry {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 9px;
   min-height: 44px;
-  align-items: center;
   padding: 0 14px;
   border-radius: 11px;
   text-decoration: none;
@@ -120,12 +119,15 @@
     color 150ms ease;
 }
 .entry code {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--e6-mono);
   font-size: 12.5px;
   letter-spacing: -0.01em;
   color: var(--e6-ink);
 }
 .entryLabel {
+  min-width: 0;
   font-size: 13.5px;
   color: var(--e6-muted);
 }
@@ -140,13 +142,17 @@
 
 /* ───── components and connections, collapsed ───── */
 .details {
-  margin-top: 12px;
+  margin-top: 14px;
   border-radius: 16px;
-  background: var(--e6-pocket);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
   box-shadow:
-    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
-    0 1px 0 var(--e6-lip);
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 var(--e6-side),
+    0 2px 0 1px var(--e6-edge),
+    0 4px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
+    0 12px 20px -10px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
 }
 .entryPoints + .details,
 .prose + .details {
@@ -334,6 +340,8 @@
     max-width: 100%;
   }
   .entry code {
+    flex-shrink: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
