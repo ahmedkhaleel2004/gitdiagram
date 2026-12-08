@@ -13,6 +13,7 @@ import type {
 import {
   bundledLength,
   clearGroupNames,
+  frameCut,
   openingWindow,
   restoreLabels,
   wrapFiles,
@@ -209,5 +210,43 @@ describe("the viewer's layout corrections", () => {
     expect(wrapped.grooves[0]!.tip.y).toBeCloseTo(
       carved.grooves[0]!.tip.y + 13,
     );
+  });
+});
+
+describe("frameCut", () => {
+  const box = (y: number, h: number) => ({ x: 0, y, w: 100, h });
+  const geometry = {
+    bounds: { x0: 0, y0: 0, x1: 400, y1: 1000 },
+    tiles: [
+      { ...box(0, 60), id: "a" },
+      { ...box(300, 60), id: "b" },
+      { ...box(700, 60), id: "c" },
+    ],
+    pockets: [{ ...box(260, 140), id: "g" }],
+    labels: [],
+  } as unknown as Pick<
+    CarvedGeometry,
+    "tiles" | "pockets" | "labels" | "bounds"
+  >;
+
+  it("ends a frame in a gap above the next row, not across a group", () => {
+    // The room ends inside the group (260–400): the frame ends above it.
+    const cut = frameCut(geometry, 0, 200, 330);
+    expect(cut).toBeLessThanOrEqual(260 - 14);
+    expect(cut).toBeGreaterThan(60);
+  });
+
+  it("keeps the whole room when its foot is already clear", () => {
+    expect(frameCut(geometry, 0, 300, 600)).toBe(600);
+  });
+
+  it("would rather cut a label than end far short", () => {
+    const labelled = {
+      ...geometry,
+      pockets: [],
+      tiles: [],
+      labels: [{ ...box(590, 17), id: "l", text: "calls" }],
+    } as unknown as typeof geometry;
+    expect(frameCut(labelled, 0, 200, 600)).toBeGreaterThan(560);
   });
 });

@@ -247,6 +247,8 @@ describe("repository generation workspace", () => {
       <RepositoryWorkspace {...props} state={cached} />,
     );
     finish("old");
+    // Regenerate is a row under More, on a desktop as on a phone.
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     screen.getByRole("button", { name: "Regenerate" }).focus();
     fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
     expect(props.onRegenerate).toHaveBeenCalledOnce();
@@ -279,7 +281,7 @@ describe("repository generation workspace", () => {
     );
     finish("new");
     visible("new");
-    expect(screen.getByRole("button", { name: "Regenerate" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "More" })).toHaveFocus();
     expect(screen.queryByTestId("chart-old")).not.toBeInTheDocument();
   });
   it("requires a fresh render for identical output from another run", () => {
@@ -329,6 +331,7 @@ describe("repository generation workspace", () => {
       expect(
         screen.getByRole("button", { name: "Export" }),
       ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "More" }));
       expect(
         screen.getByRole("button", { name: "Regenerate" }),
       ).toBeInTheDocument();
@@ -458,11 +461,16 @@ describe("repository generation workspace", () => {
       <RepositoryWorkspace {...props} regenerateDisabled state={cached} />,
     );
     finish("old");
-    // An example diagram offers no Regenerate key at all.
+    // An example diagram offers no Regenerate (and no More) at all.
     expect(
-      screen.queryByRole("button", { name: "Regenerate" }),
+      screen.queryByRole("button", { name: "More" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText("Regenerate")).not.toBeInTheDocument();
     rerender(<RepositoryWorkspace {...props} state={cached} />);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("button", { name: "Regenerate" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Regenerate" }),
+    ).toHaveAccessibleDescription("Draws it again from the latest code.");
   });
 });

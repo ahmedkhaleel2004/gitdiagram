@@ -112,10 +112,13 @@ export const CarvedCanvas = memo(function CarvedCanvas({
   geometry,
   rise,
   lamp,
+  hidden,
 }: {
   geometry: CarvedGeometry;
   rise: boolean;
   lamp?: RefObject<HTMLElement | null>;
+  /** Parts out of view (a phone's crop in the page). */
+  hidden?: ReadonlySet<string>;
 }) {
   const { width, height } = canvasSize(geometry);
   const topX = topKeyX(geometry);
@@ -147,6 +150,7 @@ export const CarvedCanvas = memo(function CarvedCanvas({
         geometry={geometry}
         rise={rise}
         lamp={lamp ?? false}
+        hidden={hidden}
         style={place}
       />
     </div>

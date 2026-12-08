@@ -105,14 +105,9 @@
   text-decoration: none;
   color: inherit;
 }
+/* As on the watch page: the owner and its slash muted, the name in ink. */
 .owner {
-  font-weight: 450;
-  color: var(--e6-ink-2);
-}
-.slash {
-  margin: 0 0.12em;
-  font-weight: 350;
-  color: var(--e6-faint);
+  color: var(--e6-muted);
 }
 .name {
   color: var(--e6-ink);
@@ -236,19 +231,22 @@
 .primary:disabled {
   filter: saturate(0.4);
 }
-/* The header's NEW pill, a shade deeper so it reads on the purple key. */
-.videoBadge {
-  margin-left: 1px;
-  --new-badge-fill: color-mix(in srgb, var(--e6-key), #6d28d9 30%);
-}
 /* Edit in Mermaid leaves the site: a small arrow says so. */
 .external {
   margin-left: -3px;
   color: var(--e6-muted);
 }
-/* Regenerate costs a run: set a little apart from the rest. */
-.regenerate {
-  margin-left: 6px;
+/* More (desktop): a square key holding Regenerate, which costs a run. */
+.deskMore {
+  position: relative;
+}
+.moreKey {
+  width: 40px;
+  padding: 0;
+}
+.deskMenu {
+  width: 300px;
+  padding: 6px;
 }
 
 /* ───── Info: a panel under its key, over the diagram ───── */
@@ -257,7 +255,7 @@
   z-index: 20;
   top: calc(100% + 12px);
   left: var(--info-left, 0);
-  width: min(460px, calc(100vw - 48px));
+  width: min(380px, calc(100vw - 48px));
   max-height: min(62vh, 540px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -319,6 +317,35 @@
 .seeConnections > svg:last-child {
   color: var(--e6-accent);
 }
+/* Info leads with what the diagram holds and when it was made. */
+.infoLead {
+  display: grid;
+  gap: 4px;
+  padding: 2px 2px 12px;
+}
+.infoCounts {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 480;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--e6-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.infoCounts strong {
+  font-weight: 680;
+  color: var(--e6-ink);
+}
+.infoLead .generatedTime {
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  color: var(--e6-muted);
+}
+.activityFacts:empty {
+  display: none;
+}
 .activityFacts {
   display: flex;
   align-items: center;
@@ -373,7 +400,8 @@
   font-variant-numeric: tabular-nums;
 }
 /* The cost is kept, but it is the quietest line in Info. */
-.resultMetadata > span + span {
+.resultMetadata > span + span,
+.infoPanel .resultMetadata {
   color: var(--e6-faint);
 }
 .generatedTime {
@@ -503,11 +531,11 @@
   transition: none;
 }
 
-/* An open menu covers the diagram's own keys: none peek out around it. */
+/* An open menu covers the diagram's own keys: none peek out around it.
+   (On a phone Info leaves Explore in place under it: no hole.) */
 .workspace:has(.exportMenu[data-open="true"]) [data-diagram-toolbar],
 .workspace:has(.exportMenu[data-open="true"]) [data-explore-key],
-.workspace:has(.infoPanel[data-open="true"]) [data-diagram-toolbar],
-.workspace:has(.infoPanel[data-open="true"]) [data-explore-key] {
+.workspace:has(.infoPanel[data-open="true"]) [data-diagram-toolbar] {
   opacity: 0;
   visibility: hidden;
   transition:
@@ -540,24 +568,34 @@
   padding: 8px;
   transform-origin: calc(100% - 50px) top;
 }
-/* Past the safe areas and the browser's bars, so no light band shows. */
+/* Past the safe areas and the browser's bars, so no light band shows.
+   Safari on iPhone tints its status bar and toolbar from a fixed layer at
+   those edges and keeps that colour while the layer is there, even faded
+   out: closed, the dim is hidden (visibility), never only transparent. It
+   fades with filter: opacity(), as the site menu's dim does, because
+   Safari skips a layer whose opacity is near 0 on its first frame. */
 .menuScrim {
   position: fixed;
   inset: -120px 0;
   z-index: 30;
-  background: rgba(var(--e6-shade), 0.22);
-  opacity: 0;
+  background-color: rgb(30 12 56 / 0.3);
+  filter: opacity(0);
+  visibility: hidden;
   pointer-events: none;
   -webkit-tap-highlight-color: transparent;
-  transition: opacity 160ms ease;
+  transition:
+    filter 140ms var(--ease-out),
+    visibility 0s linear 140ms;
 }
 .menuScrim[data-open="true"] {
-  opacity: 1;
+  filter: opacity(1);
+  visibility: visible;
   pointer-events: auto;
-  transition-duration: 200ms;
+  transition-duration: 180ms, 0s;
+  transition-delay: 0s;
 }
 :global(.dark) .menuScrim {
-  background: rgba(0, 0, 0, 0.5);
+  background-color: rgb(0 0 0 / 0.55);
 }
 .menuLabel {
   margin: 10px 8px 7px;
@@ -974,33 +1012,6 @@
     0 0.5px 0 1px var(--e6-edge);
 }
 
-/* The Video key is new: three soft rings when the page loads, then still. */
-.videoToggle::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  box-shadow: 0 0 0 1px var(--e6-key);
-  opacity: 0;
-  pointer-events: none;
-}
-.videoToggle[aria-expanded="false"]::after {
-  animation: video-ring 1.6s var(--ease-out) 1s 3;
-}
-/* On a phone Video is a quiet key: no rings. */
-.resultToolbar[data-narrow="true"] .videoToggle::after {
-  animation: none;
-}
-@keyframes video-ring {
-  0% {
-    opacity: 0.8;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.18, 1.5);
-  }
-}
 @keyframes pixels {
   0%,
   80%,
@@ -1052,6 +1063,12 @@
   text-shadow: 0 1px 0 var(--e6-lip);
   opacity: 0;
   animation: loading-appear 300ms ease 400ms forwards;
+}
+@keyframes info-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 @keyframes loading-appear {
   to {
@@ -1117,20 +1134,30 @@
   .actions .primary {
     font-variation-settings: "wdth" 96;
   }
-  .regenerate {
-    margin-left: 0;
-  }
-  .exportMenu,
-  .infoPanel {
+  .exportMenu {
     left: 0;
     right: 0;
     width: auto;
     top: calc(100% + 10px);
     transform-origin: 50% top;
   }
+  /* A phone opens Info in the page, between the keys and the diagram:
+     nothing is covered, the page scrolls under the finger as usual. */
   .infoPanel {
-    max-height: min(66dvh, 540px);
+    position: relative;
+    top: auto;
+    left: auto;
+    grid-column: 1 / -1;
+    width: auto;
+    max-height: none;
     padding: 12px 14px 14px;
+    display: none;
+    transform: none;
+  }
+  .infoPanel[data-open="true"] {
+    display: block;
+    transform: none;
+    animation: info-in 200ms var(--ease-out);
   }
   .exportActionButton {
     min-height: 48px;

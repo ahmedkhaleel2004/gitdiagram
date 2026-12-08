@@ -126,11 +126,9 @@ export function RepositoryWorkspace({
         repository={repository}
         overview={!storedOverviewBelow}
         onSeeConnections={storedOverviewBelow ? seeConnections : undefined}
+        generated={presented.lastGenerated}
       />
-      <DiagramMetadata
-        lastGenerated={presented.lastGenerated}
-        cost={presented.state.costSummary}
-      />
+      <DiagramMetadata cost={presented.state.costSummary} />
       {historyVisible && info}
     </>
   ) : null;
@@ -158,7 +156,11 @@ export function RepositoryWorkspace({
     }
   }, [active, toolbarVisible]);
   const regenerateDiagram = () => {
-    focusRun.current = document.activeElement === regenerate.current;
+    // Regenerate is a row under More: the run's Stop key takes focus from
+    // it, and More gets it back when the run is done.
+    focusRun.current =
+      document.activeElement === regenerate.current ||
+      Boolean(document.activeElement?.closest("[data-regenerate]"));
     setShowHistory(false);
     onRegenerate();
   };

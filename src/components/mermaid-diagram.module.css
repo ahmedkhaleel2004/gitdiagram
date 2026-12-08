@@ -1,10 +1,106 @@
 /* ───── the viewer in the page (a mouse or trackpad) ─────
-   As tall as the diagram at its opening size, and never taller than the
-   window under the page's header and the diagram's keys (196px, as in
-   FRAME_CHROME), so Fit shows it whole on the first screen. A plain wheel
+   As tall as the diagram at its opening size (mermaid-diagram.tsx): about
+   the window under the page's header and the diagram's keys (FRAME_CHROME),
+   a little more when that opens the whole diagram readable. A plain wheel
    scrolls the page, so the frame never traps it. */
 .frame {
-  height: min(var(--frame-h, 70vh), max(26rem, calc(100svh - 196px)));
+  height: min(var(--frame-h, 70vh), max(26rem, calc(100svh - 30px)));
+}
+
+/* Beside the zoom keys: how to use the viewer, or the file of the key
+   under the pointer (its full path), like a browser's link status line. */
+.caption {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--e6-muted);
+  pointer-events: none;
+}
+
+.caption > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.caption kbd {
+  font-family: var(--e6-mono);
+  font-size: 11px;
+}
+
+.caption b {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--e6-ink);
+}
+
+.caption code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+  color: var(--e6-ink-2);
+}
+
+.caption svg {
+  flex-shrink: 0;
+  color: var(--e6-accent);
+}
+
+.caption[data-file] > * {
+  animation: tip-in 120ms var(--ease-out);
+}
+
+/* ───── the frame's edges, where the drawing runs on past them ───── */
+.edges {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  --fade: 36px;
+  --fade-ink: var(--e6-pocket);
+  background:
+    linear-gradient(to right, var(--fade-ink), transparent) left / var(--fade)
+      100% no-repeat,
+    linear-gradient(to left, var(--fade-ink), transparent) right / var(--fade)
+      100% no-repeat,
+    linear-gradient(to bottom, var(--fade-ink), transparent) top / 100%
+      var(--fade) no-repeat,
+    linear-gradient(to top, var(--fade-ink), transparent) bottom / 100%
+      var(--fade) no-repeat;
+  --l: 0px;
+  --r: 0px;
+  --t: 0px;
+  --b: 0px;
+  background-size:
+    var(--l) 100%,
+    var(--r) 100%,
+    100% var(--t),
+    100% var(--b);
+}
+
+[data-more~="l"] > .edges {
+  --l: var(--fade);
+}
+[data-more~="r"] > .edges {
+  --r: var(--fade);
+}
+[data-more~="t"] > .edges {
+  --t: var(--fade);
+}
+[data-more~="b"] > .edges {
+  --b: var(--fade);
 }
 
 /* ───── full screen: the diagram on a sheet of its own ───── */
@@ -107,43 +203,65 @@
   outline-offset: 3px;
 }
 
-/* ───── a linked key's full path, on hover ───── */
-.pathTip {
-  position: absolute;
-  z-index: 12;
-  display: grid;
-  gap: 2px;
-  max-width: min(420px, calc(100% - 24px));
-  padding: 7px 10px 8px;
-  border-radius: 9px;
-  pointer-events: none;
-  color: var(--e6-slab);
-  background: var(--e6-ink);
-  box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
-  transform: translateX(-50%);
-  animation: tip-in 120ms var(--ease-out);
-}
-
-.pathTip[data-above="true"] {
-  transform: translate(-50%, -100%);
-}
-
-.pathTip b {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.pathTip code {
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-  opacity: 0.78;
-}
-
 @keyframes tip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ───── full screen: a key picked by a tap ─────
+   A purple ring around the key and, under it, a small purple key that
+   opens its file. Both keep their size on screen at any zoom. */
+.pickedRing {
+  position: absolute;
+  z-index: 2;
+  border: calc(2px / var(--view-scale, 1)) solid var(--e6-inlay);
+  border-radius: calc(12px + 3px / var(--view-scale, 1));
+  margin: calc(-3px / var(--view-scale, 1));
+  box-sizing: content-box;
+  pointer-events: none;
+  animation: picked-in 160ms var(--ease-out);
+}
+
+.pickedRing[data-round] {
+  border-radius: 999px;
+}
+
+.pickedOffer {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  margin-top: calc(10px / var(--view-scale, 1));
+  padding: 0 14px 0 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 640;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--e6-key-ink);
+  background: linear-gradient(180deg, var(--e6-key-top), var(--e6-key) 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 1px var(--e6-key-rim),
+    0 2px 0 0 var(--e6-key-side),
+    0 2px 0 1px var(--e6-key-rim),
+    0 8px 16px -6px rgba(var(--e6-key-shade), 0.45);
+  transform: translateX(-50%) scale(calc(1 / var(--view-scale, 1)));
+  transform-origin: top center;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+  animation: picked-in 160ms var(--ease-out);
+}
+
+.pickedOffer:active {
+  filter: brightness(0.96);
+}
+
+@keyframes picked-in {
   from {
     opacity: 0;
   }
@@ -231,7 +349,9 @@
 @media (prefers-reduced-motion: reduce) {
   .expanded,
   .expanded > .expandedBar,
-  .pathTip {
+  .caption[data-file] > *,
+  .pickedRing,
+  .pickedOffer {
     animation: none;
   }
 

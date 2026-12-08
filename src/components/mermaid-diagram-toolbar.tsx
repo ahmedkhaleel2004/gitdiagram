@@ -1,7 +1,7 @@
 "use client";
 
-import type { RefObject } from "react";
-import { Expand, Minus, Plus, Scan } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
+import { Expand, LocateFixed, Minus, Plus, Scan } from "lucide-react";
 
 import type { ZoomReadout } from "~/hooks/use-mermaid-viewport";
 
@@ -15,14 +15,19 @@ interface MermaidDiagramToolbarProps {
   onFit: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
+  /** Back to the opening view, offered when that is not the whole (Fit). */
+  onReset?: () => void;
   /** Offered in the page: opens the diagram full screen. */
   onExpand?: () => void;
   expandRef?: RefObject<HTMLButtonElement | null>;
+  /** A line before the keys, across the frame's top (in the page). */
+  status?: ReactNode;
 }
 
 /**
  * The viewer's keys: −, the zoom (100% is the diagram's own size), +, Fit
- * (the whole diagram) and, in the page, full screen.
+ * (the whole diagram), Reset (the view it opened at, when that is only part
+ * of it) and, in the page, full screen.
  */
 export function MermaidDiagramToolbar({
   zoom,
@@ -31,15 +36,19 @@ export function MermaidDiagramToolbar({
   onFit,
   onZoomIn,
   onZoomOut,
+  onReset,
   onExpand,
   expandRef,
+  status,
 }: MermaidDiagramToolbarProps) {
   return (
     <div
       data-diagram-toolbar
       className={styles.toolbar}
       data-placement={placement}
+      data-status={status ? "" : undefined}
     >
+      {status}
       <div className={styles.cluster}>
         <button
           type="button"
@@ -70,6 +79,19 @@ export function MermaidDiagramToolbar({
         <Scan size={15} strokeWidth={2.1} aria-hidden="true" />
         Fit
       </button>
+      {onReset && (
+        <button
+          type="button"
+          disabled={!isPanZoomReady}
+          aria-label="Reset view"
+          title="Back to the opening view"
+          className={`e6-key-quiet ${styles.fit}`}
+          onClick={onReset}
+        >
+          <LocateFixed size={15} strokeWidth={2.1} aria-hidden="true" />
+          Reset
+        </button>
+      )}
       {onExpand && (
         <button
           ref={expandRef}

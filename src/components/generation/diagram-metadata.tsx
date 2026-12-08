@@ -18,32 +18,35 @@ function localGeneratedTime(date: Date) {
   return generatedTimeFormatter.format(date);
 }
 
+/** "Generated Sep 22, 2026, 3:00 PM", in the reader's own time. */
+export function GeneratedTime({ date }: { date: Date }) {
+  const hydrated = useHydrated();
+  return (
+    <span
+      className={styles.generatedTime}
+      data-hydrated={hydrated}
+      aria-hidden={!hydrated}
+    >
+      Generated{" "}
+      <time dateTime={date.toISOString()} title={date.toISOString()}>
+        {hydrated ? localGeneratedTime(date) : null}
+      </time>
+    </span>
+  );
+}
+
 export function DiagramMetadata({
   lastGenerated,
   cost,
 }: {
+  /** Left out where Info already leads with it (GenerationActivity). */
   lastGenerated?: Date;
   cost?: GenerationCostSummary;
 }) {
-  const hydrated = useHydrated();
   if (!lastGenerated && !cost) return null;
   return (
     <div className={styles.resultMetadata}>
-      {lastGenerated && (
-        <span
-          className={styles.generatedTime}
-          data-hydrated={hydrated}
-          aria-hidden={!hydrated}
-        >
-          Generated{" "}
-          <time
-            dateTime={lastGenerated.toISOString()}
-            title={lastGenerated.toISOString()}
-          >
-            {hydrated ? localGeneratedTime(lastGenerated) : null}
-          </time>
-        </span>
-      )}
+      {lastGenerated && <GeneratedTime date={lastGenerated} />}
       {cost && (
         <span>
           {cost.kind === "actual"

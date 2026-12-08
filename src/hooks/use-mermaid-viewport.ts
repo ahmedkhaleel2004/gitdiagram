@@ -15,6 +15,7 @@ import {
   getDefaultDiagramScale,
   getDiagramFontSize,
   formatZoomPercent,
+  getDeskOpening,
   getSvgDimensions,
   getTopNodeCenterX,
   getViewerOpeningScale,
@@ -56,6 +57,16 @@ interface UseMermaidViewportOptions {
   onPlainWheel?: () => void;
   /** Room the viewer's keys take at its top or bottom: a fit avoids it. */
   toolbarInset?: Inset;
+  /** Read in the page (no viewer): this part of the carved drawing only. */
+  readingCrop?: () => ReadingCrop | null;
+}
+
+/** A window on the carved canvas: where it sits, its zoom, its height. */
+export interface ReadingCrop {
+  x: number;
+  y: number;
+  scale: number;
+  height: number;
 }
 
 export interface ZoomReadout {
@@ -100,6 +111,7 @@ function applyViewState(
     diagramElement.style.removeProperty("top");
     diagramElement.style.removeProperty("transform");
     diagramElement.style.removeProperty("transform-origin");
+    delete diagramElement.parentElement?.dataset.more;
     return;
   }
 
@@ -108,6 +120,42 @@ function applyViewState(
   diagramElement.style.top = "0";
   diagramElement.style.transform = `translate3d(${viewState.x}px, ${viewState.y}px, 0) scale(${viewState.scale})`;
   diagramElement.style.transformOrigin = "0 0";
+  markOverflow(diagramElement.parentElement, viewState);
+  scaleMarks(diagramElement, viewState.scale);
+}
+
+/**
+ * Marks that keep their size on screen at any zoom (a picked key's ring and
+ * offer) learn the zoom: few, so it is set on each, never inherited.
+ */
+function scaleMarks(diagramElement: HTMLElement, scale: number) {
+  for (const mark of diagramElement.querySelectorAll<HTMLElement>(
+    ":scope > [data-view-scale]",
+  ))
+    mark.style.setProperty("--view-scale", String(scale));
+}
+
+/**
+ * Marks the viewer's sides the drawing runs on past (data-more: l r t b),
+ * so those edges fade instead of cutting keys off hard.
+ */
+function markOverflow(layer: HTMLElement | null, view: ViewState) {
+  if (!layer) return;
+  const width = layer.clientWidth;
+  const height = layer.clientHeight;
+  const right = view.x + view.width * view.scale;
+  const bottom = view.y + view.height * view.scale;
+  // The canvas's own margin (CANVAS_PAD) is empty: past it, keys are cut.
+  const pad = CANVAS_PAD * view.scale;
+  const more = [
+    view.x + pad < -1 && "l",
+    right - pad > width + 1 && "r",
+    view.y + pad < -1 && "t",
+    bottom - pad > height + 1 && "b",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (layer.dataset.more !== more) layer.dataset.more = more;
 }
 
 interface DiagramContent {
@@ -250,6 +298,7 @@ export function useMermaidViewport({
   inPage = false,
   onPlainWheel,
   toolbarInset = NO_INSET,
+  readingCrop,
 }: UseMermaidViewportOptions) {
   const insetTop = zoomingEnabled ? toolbarInset.top : 0;
   const insetBottom = zoomingEnabled ? toolbarInset.bottom : 0;
@@ -266,8 +315,12 @@ export function useMermaidViewport({
   const lastZoomLabelUpdateRef = useRef(0);
   const userInteractedRef = useRef(false);
   const completedRenderVersionRef = useRef(0);
+  // The zoom the viewer opened at: a stop for + and −, and where Reset goes.
+  const openingScaleRef = useRef<number | null>(null);
   const [zoom, setZoom] = useState<ZoomReadout>(INITIAL_ZOOM);
   const [isPanZoomReady, setIsPanZoomReady] = useState(false);
+  // Opened on part of the diagram (not all of it): Reset differs from Fit.
+  const [openedPart, setOpenedPart] = useState(false);
 
   const reportRenderComplete = useEffectEvent(() => {
     onRenderComplete?.();
@@ -415,8 +468,10 @@ export function useMermaidViewport({
 
   /**
    * `whole` (the Fit button) shows the entire diagram, never past its own
-   * size. Otherwise the viewer opens readable: a diagram whose text would be
-   * too small when fitted whole opens at its own size instead, on the
+   * size. Otherwise the opening view. In the page (getDeskOpening): whole
+   * when it reads that way, else as wide as the viewer from the top, else
+   * at the floor on the entry. Full screen: readable, a diagram whose text
+   * would be too small fitted whole opens at about its own size on the
    * topmost node (where the flow starts), to pan around from there.
    */
   const fitDiagram = useCallback(
@@ -436,15 +491,30 @@ export function useMermaidViewport({
         fitPadding,
         inset,
       );
+      const desk =
+        zoomingEnabled && inPage && !whole && !openWhole
+          ? getDeskOpening(
+              fitScale,
+              Math.max(bounds.width - fitPadding * 2, 1) / width,
+            )
+          : null;
       const scale = !zoomingEnabled
         ? fitScale
         : whole || openWhole
           ? Math.min(fitScale, 1)
-          : getViewerOpeningScale(
-              fitScale,
-              getContentFontSize(content),
-              openingSize,
-            );
+          : desk
+            ? desk.scale
+            : getViewerOpeningScale(
+                fitScale,
+                getContentFontSize(content),
+                openingSize,
+              );
+      if (zoomingEnabled && !whole) {
+        openingScaleRef.current = scale;
+        setOpenedPart(
+          desk ? !desk.whole : scale > Math.min(fitScale, 1) * 1.001,
+        );
+      }
       // Whole in view: centred in the room the keys leave.
       const top = inset.top + READABLE_TOP_GAP;
       const geometry = content.carved
@@ -495,6 +565,7 @@ export function useMermaidViewport({
       animateViewState,
       commitViewState,
       fitPadding,
+      inPage,
       insetBottom,
       insetTop,
       openWhole,
@@ -510,6 +581,15 @@ export function useMermaidViewport({
     if (!(containerElement instanceof HTMLDivElement)) return;
     if (!diagramElement || !content) return;
 
+    const crop = content.carved ? readingCrop?.() : null;
+    if (crop) {
+      const canvas = content.element as HTMLElement;
+      canvas.style.transform = `translate(${crop.x}px, ${crop.y}px) scale(${crop.scale})`;
+      canvas.style.transformOrigin = "0 0";
+      diagramElement.style.width = "100%";
+      diagramElement.style.height = `${crop.height}px`;
+      return;
+    }
     const containerWidth = getViewportBounds(containerElement).width;
     // The carved canvas is laid out for its own size: shrink it to fit,
     // never blow its text up past the size it was set in.
@@ -520,7 +600,18 @@ export function useMermaidViewport({
           contentWidth: content.width,
         });
     sizeForReading(diagramElement, content, scale);
+  }, [readingCrop]);
+
+  /** Tells marks added since the last move the zoom (see scaleMarks). */
+  const syncViewMarks = useCallback(() => {
+    const view = viewStateRef.current;
+    if (diagramRef.current && view) scaleMarks(diagramRef.current, view.scale);
   }, []);
+
+  /** Lays the drawing out again for reading in the page (a new crop). */
+  const refreshReading = useCallback(() => {
+    if (!zoomingEnabled && !fitToContainer) scaleDiagramForReading();
+  }, [fitToContainer, scaleDiagramForReading, zoomingEnabled]);
 
   const zoomAroundPoint = useCallback(
     (
@@ -720,6 +811,7 @@ export function useMermaidViewport({
         currentView.scale,
         direction,
         getViewerZoomLimits(currentView.fitScale),
+        [openingScaleRef.current ?? 0, Math.min(currentView.fitScale, 1)],
       );
       zoomAroundPoint(
         target / currentView.scale,
@@ -981,5 +1073,8 @@ export function useMermaidViewport({
     placeAt,
     prepareForRender,
     stepZoom,
+    openedPart,
+    refreshReading,
+    syncViewMarks,
   };
 }

@@ -22,7 +22,6 @@ import { GitHubIcon } from "~/components/icons/github-icon";
 import type { ExportableDiagram } from "./diagram-export";
 import { DiagramExport, ExportOptions } from "./diagram-export";
 import { EditInMermaid } from "./edit-in-mermaid";
-import { NewBadge } from "~/components/new-badge";
 import styles from "./workspace.module.css";
 
 export function RepositoryToolbar({
@@ -77,6 +76,20 @@ export function RepositoryToolbar({
       Info <ChevronDown size={13} aria-hidden="true" />
     </button>
   );
+  // A key like the others: the diagram is what the page is for, and the
+  // header already says videos are new.
+  const videoKey = video && (
+    <button
+      type="button"
+      className={`${styles.actionButton} ${styles.videoToggle}`}
+      aria-expanded={video.open}
+      aria-controls={video.id}
+      onClick={video.toggle}
+    >
+      <Clapperboard size={15} aria-hidden="true" />
+      {video.open ? "Hide video" : "Video"}
+    </button>
+  );
   return (
     <div
       className={styles.resultToolbar}
@@ -94,8 +107,7 @@ export function RepositoryToolbar({
             target="_blank"
             rel="noopener noreferrer"
           >
-            <span className={styles.owner}>{owner}</span>
-            <span className={styles.slash}>/</span>
+            <span className={styles.owner}>{owner}/</span>
             <wbr />
             <span className={styles.name}>{name}</span>
             <ArrowUpRight
@@ -108,25 +120,9 @@ export function RepositoryToolbar({
         </h1>
       </div>
       <div className={styles.actions}>
-        {video && (
-          <button
-            type="button"
-            // On a phone, Explore (under the diagram) is the purple key and
-            // the header already says Videos are new: Video stays quiet.
-            className={`${styles.actionButton} ${narrow ? "" : styles.primary} ${styles.videoToggle}`}
-            aria-expanded={video.open}
-            aria-controls={video.id}
-            onClick={video.toggle}
-          >
-            <Clapperboard size={15} aria-hidden="true" />
-            {video.open ? "Hide video" : "Video"}
-            {!video.open && !narrow && (
-              <NewBadge className={styles.videoBadge} />
-            )}
-          </button>
-        )}
         {narrow ? (
           <>
+            {videoKey}
             {!video && infoKey}
             <MoreMenu
               triggerRef={regenerateRef}
@@ -163,17 +159,20 @@ export function RepositoryToolbar({
               diagram={diagram}
               disabled={pending}
             />
-            {/* Example diagrams can't be regenerated: no key for it. */}
+            {videoKey}
+            {/* Regenerate is a second thought, under More (as on a phone).
+                Example diagrams can't be regenerated: no More at all. */}
             {!regenerateDisabled && (
-              <button
-                ref={regenerateRef}
-                type="button"
-                className={`${styles.actionButton} ${styles.regenerate}`}
+              <MoreMenu
+                desk
+                triggerRef={regenerateRef}
                 disabled={pending}
-                onClick={onRegenerate}
-              >
-                <RotateCcw size={14} aria-hidden="true" /> Regenerate
-              </button>
+                repository={repository}
+                diagram={diagram}
+                getDiagram={getDiagram}
+                onRegenerate={onRegenerate}
+                regenerateDisabled={regenerateDisabled}
+              />
             )}
           </>
         )}
@@ -235,20 +234,27 @@ function InfoPanel({
   });
   useEffect(() => {
     if (!open) return;
-    function outside(event: PointerEvent) {
+    function outside(event: Event) {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (panel.current?.contains(target)) return;
       if (toggle.current?.contains(target)) return;
       close(false);
     }
+    // A finger that lands outside may only be scrolling the page: Info
+    // closes on a tap there (a click), never on the touch itself.
+    function press(event: PointerEvent) {
+      if (event.pointerType !== "touch") outside(event);
+    }
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape") close(true);
     }
-    document.addEventListener("pointerdown", outside);
+    document.addEventListener("pointerdown", press);
+    document.addEventListener("click", outside);
     document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("pointerdown", press);
+      document.removeEventListener("click", outside);
       document.removeEventListener("keydown", escape);
     };
   }, [open, toggle]);
@@ -268,8 +274,13 @@ function InfoPanel({
   );
 }
 
-/** The phone's More: Info, the exports, Edit in Mermaid and Regenerate. */
+/**
+ * More. On a phone: Info, the exports, Edit in Mermaid and Regenerate, as
+ * a sheet over a dimmed page. On a desktop (`desk`), where the other keys
+ * are in the toolbar: Regenerate alone, in a small menu under the key.
+ */
 function MoreMenu({
+  desk = false,
   triggerRef,
   disabled,
   repository,
@@ -280,6 +291,7 @@ function MoreMenu({
   onRegenerate,
   regenerateDisabled,
 }: {
+  desk?: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   disabled: boolean;
   repository: string;
@@ -318,6 +330,60 @@ function MoreMenu({
     };
   }, [open, triggerRef]);
 
+  const regenerateRow = !regenerateDisabled && (
+    <button
+      type="button"
+      className={styles.menuRow}
+      data-regenerate=""
+      aria-describedby={`${id}-regenerate`}
+      onClick={() => {
+        setOpen(false);
+        onRegenerate();
+      }}
+    >
+      <RotateCcw size={16} aria-hidden="true" />
+      <span className={styles.menuRowText}>
+        <span>Regenerate</span>
+        <small id={`${id}-regenerate`} aria-hidden="true">
+          Draws it again from the latest code.
+        </small>
+      </span>
+    </button>
+  );
+
+  if (desk)
+    return (
+      <div
+        className={`${styles.moreControl} ${styles.deskMore}`}
+        ref={container}
+      >
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`${styles.actionButton} ${styles.moreKey}`}
+          disabled={disabled}
+          aria-label="More"
+          title="More"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+        >
+          <Ellipsis size={17} aria-hidden="true" />
+        </button>
+        <div
+          id={id}
+          className={`${styles.exportMenu} ${styles.deskMenu}`}
+          role="group"
+          aria-label="More actions"
+          data-open={open}
+          aria-hidden={!open}
+          inert={!open}
+        >
+          {regenerateRow}
+        </div>
+      </div>
+    );
+
   return (
     <div className={styles.moreControl} ref={container}>
       {/* The page under the open menu steps back: nothing peeks out around
@@ -325,6 +391,10 @@ function MoreMenu({
       <div
         className={styles.menuScrim}
         data-open={open}
+        // The page's own colour takes the dim while it is up (globals.css),
+        // as under the site menu.
+        data-e6-scrim="menu"
+        data-state={open ? "open" : "closed"}
         aria-hidden="true"
         onClick={() => setOpen(false)}
       />
@@ -382,22 +452,7 @@ function MoreMenu({
           />
           {/* Example diagrams can't be regenerated: no key for it, as on
               a desktop. */}
-          {!regenerateDisabled && (
-            <button
-              type="button"
-              className={styles.menuRow}
-              onClick={() => {
-                setOpen(false);
-                onRegenerate();
-              }}
-            >
-              <RotateCcw size={16} aria-hidden="true" />
-              <span className={styles.menuRowText}>
-                <span>Regenerate</span>
-                <small>Draws it again from the latest code.</small>
-              </span>
-            </button>
-          )}
+          {regenerateRow}
         </div>
       </div>
     </div>

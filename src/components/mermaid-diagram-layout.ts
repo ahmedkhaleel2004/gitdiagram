@@ -252,6 +252,61 @@ export function openingWindow(
   return { x: best, y };
 }
 
+// Room kept between the frame's edge and the keys below it.
+const CUT_MARGIN = 14;
+// What ending a frame at a share of its room less than all of it costs,
+// against cutting through things: ending 30% short (2.4) is worth less
+// than cutting a group in half (4) but more than a label (1).
+const SHORT_COST = 8;
+
+/**
+ * Where a frame showing the top of the diagram should end: a height, in
+ * the drawing's pixels from its top (`geometry.bounds` less `pad`), between
+ * `from` and `to`. It ends in a gap between rows of keys rather than across
+ * a group, a key or a label, as low as it can (a frame a little shorter
+ * beats one that cuts a group in half).
+ */
+export function frameCut(
+  geometry: Pick<CarvedGeometry, "tiles" | "pockets" | "labels" | "bounds">,
+  pad: number,
+  from: number,
+  to: number,
+): number {
+  if (!(to > from)) return to;
+  const top = geometry.bounds.y0 - pad;
+  const spans = [
+    ...geometry.pockets.map((box) => ({ box, weight: 4 })),
+    ...geometry.tiles.map((box) => ({ box, weight: 3 })),
+    ...geometry.labels.map((box) => ({ box, weight: 1 })),
+  ].map(({ box, weight }) => ({
+    y0: box.y - top,
+    y1: box.y + box.h - top,
+    weight,
+  }));
+  const cuts = (y: number) =>
+    spans.reduce(
+      (sum, span) => sum + (span.y0 < y && span.y1 > y ? span.weight : 0),
+      0,
+    );
+  // Where something starts below y: the frame keeps clear of it.
+  const nextTop = (y: number) =>
+    spans.reduce(
+      (min, span) => (span.y0 >= y ? Math.min(min, span.y0) : min),
+      Number.POSITIVE_INFINITY,
+    );
+  let best = { score: Number.POSITIVE_INFINITY, y: to };
+  for (let y = to; y >= from; y -= 2) {
+    const crossed = cuts(y);
+    // A clear end sits a little above the next row, not on its rim.
+    const end =
+      crossed === 0 ? Math.max(from, Math.min(y, nextTop(y) - CUT_MARGIN)) : y;
+    if (crossed === 0 && cuts(end) !== 0) continue;
+    const score = crossed + SHORT_COST * (1 - end / to);
+    if (score < best.score - 1e-9) best = { score, y: end };
+  }
+  return best.y;
+}
+
 // Keep in step with carved-geometry.ts (a label's padding and height).
 const LABEL_PAD = 14;
 const LABEL_H = 17;

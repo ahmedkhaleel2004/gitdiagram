@@ -271,21 +271,56 @@ export function getViewerZoomLimits(fitScale: number) {
   };
 }
 
+// Neighbouring stops are at least this far apart (0.67 → 0.8 is 1.19), so
+// one press always lands on the next stop and the opposite press comes back.
+const STOP_RATIO = 1.15;
+
 /**
- * The next stop in `direction` (1 in, -1 out) from `scale`, inside `limits`:
- * at least a fifth further, so every press visibly changes the view.
+ * The next stop in `direction` (1 in, -1 out) from `scale`, inside `limits`.
+ * `anchors` (the opening view's zoom, the whole fit) are stops too, in place
+ * of the round stops nearest them: + then − comes back to where it opened.
  */
 export function nextZoomStop(
   scale: number,
   direction: 1 | -1,
   limits: { min: number; max: number },
+  anchors: readonly number[] = [],
 ) {
+  const fixed = anchors.filter((anchor) => anchor > 0);
+  const near = (stop: number) =>
+    fixed.some(
+      (anchor) => Math.max(stop, anchor) / Math.min(stop, anchor) < STOP_RATIO,
+    );
+  const all = [...ZOOM_STOPS.filter((stop) => !near(stop)), ...fixed].sort(
+    (a, b) => a - b,
+  );
+  // A scale a hair off a stop (rounding, a settled animation) is that stop.
   const stops =
     direction > 0
-      ? ZOOM_STOPS.filter((stop) => stop >= scale * 1.2)
-      : ZOOM_STOPS.filter((stop) => stop <= scale / 1.2).reverse();
+      ? all.filter((stop) => stop >= scale * STOP_RATIO * 0.999)
+      : all.filter((stop) => stop <= (scale / STOP_RATIO) * 1.001).reverse();
   const target = stops[0] ?? (direction > 0 ? limits.max : limits.min);
   return Math.min(limits.max, Math.max(limits.min, target));
+}
+
+/** Opened in the page, the diagram is never drawn smaller than this. */
+export const DESK_OPENING_FLOOR = 0.58;
+// A tall, narrow diagram opened from the top shows more of its flow a
+// little under its own size.
+const DESK_OPENING_CAP = 0.8;
+
+/**
+ * How the viewer in the page opens: the whole diagram when it reads at the
+ * floor or larger (never past its own size); otherwise as wide as the
+ * viewer (up to 80%), from the top; otherwise at the floor, on the entry.
+ */
+export function getDeskOpening(fitWhole: number, fitWidth: number) {
+  if (fitWhole >= DESK_OPENING_FLOOR)
+    return { scale: Math.min(fitWhole, 1), whole: true };
+  return {
+    scale: Math.min(Math.max(fitWidth, DESK_OPENING_FLOOR), DESK_OPENING_CAP),
+    whole: false,
+  };
 }
 
 /** The zoom as a person reads it: 100% is the diagram's own size. */

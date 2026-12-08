@@ -18,11 +18,13 @@ import {
 import MermaidChart from "~/components/mermaid-diagram";
 import {
   getDefaultDiagramScale,
+  getDeskOpening,
   getPinchScaleFactor,
   getReadableScale,
   getZoomLimits,
   getWheelZoomScaleFactor,
   isLikelyTrackpadGesture,
+  nextZoomStop,
   normalizeWheelDelta,
 } from "~/components/mermaid-diagram-helpers";
 
@@ -562,6 +564,33 @@ describe("MermaidChart", () => {
     ).toBeCloseTo(0.625);
   });
 
+  it("steps the zoom keys back to where they started", () => {
+    const limits = { min: 0.1, max: 4 };
+    // From the opening zoom (an anchor) and back.
+    for (const opening of [0.49, 0.58, 0.6, 0.73, 1]) {
+      const anchors = [opening];
+      const inStep = nextZoomStop(opening, 1, limits, anchors);
+      expect(inStep).toBeGreaterThan(opening);
+      expect(nextZoomStop(inStep, -1, limits, anchors)).toBeCloseTo(opening);
+      const outStep = nextZoomStop(opening, -1, limits, anchors);
+      expect(nextZoomStop(outStep, 1, limits, anchors)).toBeCloseTo(opening);
+    }
+    // Between round stops, + and − retrace each other too.
+    expect(nextZoomStop(0.67, 1, limits)).toBe(0.8);
+    expect(nextZoomStop(0.8, -1, limits)).toBe(0.67);
+  });
+
+  it("opens the page's viewer whole, else as wide as it reads, never tiny", () => {
+    // Whole at 70%: whole.
+    expect(getDeskOpening(0.7, 0.9)).toEqual({ scale: 0.7, whole: true });
+    // Small enough to fit whole, never past its own size.
+    expect(getDeskOpening(1.6, 2)).toEqual({ scale: 1, whole: true });
+    // Wide: whole would be 40%; it opens at the floor, on its entry.
+    expect(getDeskOpening(0.4, 0.4)).toEqual({ scale: 0.58, whole: false });
+    // Tall and narrow: as wide as reads well (80%), from the top.
+    expect(getDeskOpening(0.3, 1.4)).toEqual({ scale: 0.8, whole: false });
+  });
+
   it("opens the viewer whole only when its text stays readable", () => {
     // Fitted whole, 16px labels at 1.5x: unchanged.
     expect(getReadableScale(1.5, 16)).toBe(1.5);
@@ -601,7 +630,8 @@ describe("MermaidChart", () => {
 
   it("opens a large diagram readable instead of shrinking it whole", async () => {
     // 4000 wide in a 1000 x 600 viewer: fitting it whole would draw its 16px
-    // labels at under 4px. It opens at its own size, top and centre, instead.
+    // labels at under 4px. It opens at the floor (58%), from the top, on
+    // its entry, instead.
     renderMock.mockResolvedValueOnce({
       svg: "<svg viewBox='0 0 4000 1000'><rect width='4000' height='1000' /></svg>",
     });
@@ -616,10 +646,19 @@ describe("MermaidChart", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Zoom in")).toBeEnabled();
     });
-    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByText("58%")).toBeInTheDocument();
     const mermaid = container.querySelector(".mermaid") as HTMLDivElement;
-    expect(mermaid.style.transform).toContain("scale(1)");
-    expect(mermaid.style.transform).toContain("-1500px, 64px");
+    // (4000 x 1000 at 58% is shorter than the viewer: centred top to bottom.)
+    expect(mermaid.style.transform).toContain("scale(0.58)");
+    expect(mermaid.style.transform).toContain("(-660px, ");
+    // Reset comes back here; + then − too.
+    fireEvent.click(screen.getByLabelText("Zoom in"));
+    await waitFor(() => expect(screen.getByText("67%")).toBeInTheDocument());
+    fireEvent.click(screen.getByLabelText("Zoom out"));
+    await waitFor(() => expect(screen.getByText("58%")).toBeInTheDocument());
+    expect(
+      screen.getByRole("button", { name: "Reset view" }),
+    ).toBeInTheDocument();
 
     // Fit: the whole width, 952 of 4000.
     fireEvent.click(screen.getByRole("button", { name: /fit/i }));
@@ -778,21 +817,24 @@ describe("MermaidChart", () => {
         "[data-diagram-canvas]",
       ) as HTMLElement;
       expect(Number(canvas.dataset.width)).toBeGreaterThan(0);
-      // Its 12.5px names fitted whole would be too small: it opens at its
-      // own size (100%), from the top.
-      expect(mermaid.style.transform).toContain("scale(1)");
+      // A tall stack of keys: fitted whole its 12.5px names would be too
+      // small, so it opens as wide as it reads well (80%), from the top.
+      expect(mermaid.style.transform).toContain("scale(0.8)");
       expect(mermaid.style.transform).toContain(", 64px, 0px)");
-      expect(screen.getByText("100%")).toBeInTheDocument();
+      expect(screen.getByText("80%")).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: /fit/i }));
       await waitFor(() =>
-        expect(screen.queryByText("100%")).not.toBeInTheDocument(),
+        expect(screen.queryByText("80%")).not.toBeInTheDocument(),
       );
-      // The zoom keys step along round stops.
+      // The zoom keys step along round stops (and the opening zoom).
       fireEvent.click(zoomIn);
       await waitFor(() =>
-        expect(screen.getByText(/^(33|50|67|80|100)%$/)).toBeInTheDocument(),
+        expect(screen.getByText(/^(25|33|50|67|80|100)%$/)).toBeInTheDocument(),
       );
+      // Reset: back to the opening view.
+      fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
+      await waitFor(() => expect(screen.getByText("80%")).toBeInTheDocument());
     });
 
     it("offers full screen for the diagram read in the page", async () => {
@@ -817,11 +859,15 @@ describe("MermaidChart", () => {
       const offer = await screen.findByRole("button", {
         name: "Explore the diagram full screen",
       });
-      // The page shows the canvas scaled down to its width.
+      // The page shows a few of its keys, readable (88%), not the whole
+      // drawing shrunk to its width; Explore offers the rest.
       const canvas = container.querySelector(
         "[data-diagram-canvas]",
       ) as HTMLElement;
-      expect(canvas.style.transform).toMatch(/^scale\(0\.\d+\)$/);
+      expect(canvas.style.transform).toMatch(
+        /^translate\(-?[\d.]+px, -?[\d.]+px\) scale\(0\.88\)$/,
+      );
+      expect(offer).toHaveTextContent("All 12 parts");
       fireEvent.click(offer);
       expect(onExpand).toHaveBeenCalledTimes(1);
     });

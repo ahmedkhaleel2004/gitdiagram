@@ -66,6 +66,8 @@ describe("RepoPageClient", () => {
       "false",
     );
     expect(screen.getByText("Latest regeneration failed.")).toBeVisible();
+    // Regenerate is a row under More.
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
     expect(retry).toHaveBeenCalledOnce();
   });

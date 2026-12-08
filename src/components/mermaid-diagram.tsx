@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
@@ -19,19 +20,20 @@ import mermaid from "mermaid";
 import { useTheme } from "next-themes";
 
 import { useTextMeasure } from "~/components/e6/carved-diagram";
-import { Expand, X } from "lucide-react";
+import { ArrowUpRight, Expand, X } from "lucide-react";
 import {
+  CANVAS_PAD,
   CarvedCanvas,
   canvasSize,
   pickCarveScale,
-  TITLE_SIZE,
 } from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
 import {
   createHiddenRenderTarget,
-  getViewerOpeningScale,
+  getDeskOpening,
   withDomNodesSerializingSafely,
 } from "~/components/mermaid-diagram-helpers";
+import type { CarvedGeometry } from "~/components/e6/carved-geometry";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { extractLayout } from "~/features/diagram/extract-layout";
 import {
@@ -42,12 +44,17 @@ import {
   enforceSafeMermaidLinks,
   sanitizeMermaidSourceForRender,
 } from "~/features/diagram/mermaid-security";
-import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
+import {
+  useMermaidViewport,
+  type ReadingCrop,
+} from "~/hooks/use-mermaid-viewport";
+import { frameFew, shownBox } from "~/features/home/frame";
 import { useScrollLock } from "~/components/ui/scroll-lock";
 import {
   BUNDLED_LAYOUT,
   bundledLength,
   carveForViewer,
+  frameCut,
 } from "~/components/mermaid-diagram-layout";
 import { cn } from "~/lib/utils";
 
@@ -90,15 +97,23 @@ const INTERACTIVE_FIT_PADDING = 24;
 const MIN_FRAME_HEIGHT = 360;
 const MAX_FRAME_HEIGHT = 1100;
 const MIN_ROOM_HEIGHT = 416;
+// The whole diagram may take this much more than the window's room, when
+// that is what it needs to open whole and readable: the page scrolls on.
+const ROOM_STRETCH = 200;
 const FRAME_CHROME = 196;
 // The viewer's keys take this much room at its top (in the page) or its
 // bottom (full screen), past the fit padding: a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
 const BOTTOM_KEYS = { top: 0, bottom: 44 };
-const TOOLTIP_DELAY_MS = 350;
+const TOOLTIP_DELAY_MS = 120;
 const WHEEL_HINT_MS = 1400;
 const WHEEL_HINT_REST_MS = 30_000;
 const PREVIEW_FIT_PADDING = 16;
+// A phone's diagram in the page: a few connected keys at the size the
+// full-screen viewer opens at (openingSize), never a microscopic whole.
+const CROP_SCALE = 0.88;
+const CROP_HEIGHT = 300;
+const CROP_MARGIN = 22;
 const INTERACTIVE_VIEWER_PROPS = {
   "aria-label": "Interactive diagram viewer",
   role: "region",
@@ -159,9 +174,6 @@ function repositoryPath(href: string): string | null {
 interface PathTip {
   title: string;
   path: string;
-  x: number;
-  y: number;
-  above: boolean;
 }
 
 const noSubscription = () => () => {};
@@ -171,6 +183,48 @@ function useZoomModifier() {
     noSubscription,
     () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"),
     () => "Ctrl",
+  );
+}
+
+/**
+ * A key picked by a tap, full screen: a ring around it and, under it, the
+ * offer to open its file. Both keep their size on screen at any zoom
+ * (use-mermaid-viewport.ts sets --view-scale on [data-view-scale]).
+ */
+function PickedKey({
+  tile,
+  href,
+  left,
+  top,
+}: {
+  tile: CarvedGeometry["tiles"][number];
+  href: string;
+  left: number;
+  top: number;
+}) {
+  const name = tile.file ?? repositoryPath(href)?.split("/").pop() ?? "";
+  return (
+    <>
+      <span
+        className={styles.pickedRing}
+        data-view-scale=""
+        data-round={tile.round || undefined}
+        style={{ left, top, width: tile.w, height: tile.h }}
+        aria-hidden="true"
+      />
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={styles.pickedOffer}
+        data-view-scale=""
+        data-picked-offer=""
+        style={{ left: left + tile.w / 2, top: top + tile.h }}
+      >
+        Open {name || "on GitHub"}
+        <ArrowUpRight size={14} strokeWidth={2.3} aria-hidden="true" />
+      </a>
+    </>
   );
 }
 
@@ -201,6 +255,9 @@ const MermaidChart = ({
   const [wheelHint, setWheelHint] = useState(false);
   const zoomModifier = useZoomModifier();
   const wheelHintTimer = useRef<number | null>(null);
+  // The phone's crop of the drawing in the page (set below, once carved).
+  const cropRef = useRef<ReadingCrop | null>(null);
+  const readCrop = useCallback(() => cropRef.current, []);
   const { resolvedTheme } = useTheme();
   // The carved diagram takes its colours from the page, so a theme change
   // never needs a new Mermaid render.
@@ -252,6 +309,9 @@ const MermaidChart = ({
     placeAt,
     prepareForRender,
     stepZoom,
+    openedPart,
+    refreshReading,
+    syncViewMarks,
   } = useMermaidViewport({
     fitPadding,
     fitToContainer,
@@ -264,6 +324,7 @@ const MermaidChart = ({
     inPage,
     onPlainWheel: showWheelHint,
     toolbarInset: expanded ? BOTTOM_KEYS : TOP_KEYS,
+    readingCrop: readCrop,
   });
 
   const reportRenderError = useEffectEvent((message: string) => {
@@ -323,26 +384,103 @@ const MermaidChart = ({
         : null,
     [layout, measure, carveScale],
   );
-  // The in-page viewer's height: the whole diagram, when it opens whole (it
-  // fits the room readably); otherwise the room, where it opens readable on
-  // its entry and Fit shows all of it.
+  // The in-page viewer's height (see getDeskOpening): the whole diagram,
+  // when it opens whole, even a little taller than the window when that
+  // keeps it readable; otherwise the room, ending in a gap between rows of
+  // keys (never across a group) where one is near its foot.
   const frameHeight = useMemo(() => {
     if (!geometry || !(width > 0) || roomHeight === null) return null;
     const size = canvasSize(geometry);
     const pads = fitPadding * 2 + TOP_KEYS.top;
-    const fit = Math.min(
-      1,
-      (width - fitPadding * 2) / size.width,
-      (roomHeight - pads) / size.height,
+    const fitWidth = (width - fitPadding * 2) / size.width;
+    const stretched = Math.min(MAX_FRAME_HEIGHT, roomHeight + ROOM_STRETCH);
+    const opening = getDeskOpening(
+      Math.min(fitWidth, (stretched - pads) / size.height),
+      fitWidth,
     );
-    const whole = getViewerOpeningScale(fit, TITLE_SIZE) <= fit;
-    const height = whole
-      ? size.height * fit + pads
-      : Math.min(roomHeight, size.height + pads);
+    // Opened on part of it, it starts this far below the frame's top
+    // (use-mermaid-viewport.ts: the keys, then READABLE_TOP_GAP).
+    const top = TOP_KEYS.top + 24;
+    let height = opening.whole
+      ? size.height * opening.scale + pads
+      : size.height * opening.scale + top + fitPadding;
+    if (!opening.whole && height > roomHeight) {
+      const room = (roomHeight - top) / opening.scale;
+      height =
+        top + frameCut(geometry, CANVAS_PAD, room * 0.6, room) * opening.scale;
+    }
     return Math.round(
       Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, height)),
     );
   }, [fitPadding, geometry, roomHeight, width]);
+  // On a touch screen the page shows a readable handful of keys, picked as
+  // the home page picks them (frameFew), and Explore shows the rest.
+  const cropping =
+    carved && Boolean(onExpand) && !zoomingEnabled && !fitToContainer;
+  const crop = useMemo(() => {
+    if (!cropping || expanded || !geometry || !measure || !(width > 0))
+      return null;
+    const scale = CROP_SCALE;
+    const room = Math.round(
+      Math.min(CROP_HEIGHT, Math.max(200, window.innerHeight * 0.55)),
+    );
+    const area = {
+      left: 0,
+      top: 0,
+      right: width / scale,
+      bottom: room / scale,
+    };
+    // From the start of the flow: the keys nearest its entry, when a few of
+    // them make a picture; any few otherwise.
+    const early = Math.min(...geometry.tiles.map((tile) => tile.depth)) + 3;
+    const near = new Set(
+      geometry.tiles.filter((tile) => tile.depth <= early).map((t) => t.id),
+    );
+    const first = frameFew(
+      {
+        ...geometry,
+        tiles: geometry.tiles.filter((tile) => near.has(tile.id)),
+        grooves: geometry.grooves.filter(
+          (groove) => near.has(groove.from) && near.has(groove.to),
+        ),
+      },
+      area,
+      { measure },
+    );
+    const firstShown = geometry.tiles.filter(
+      (tile) => near.has(tile.id) && !first.hidden.has(tile.id),
+    ).length;
+    const framed =
+      firstShown >= 3 ? first : frameFew(geometry, area, { measure });
+    const hidden = new Set(framed.hidden);
+    if (framed === first)
+      for (const id of [
+        ...geometry.tiles.filter((tile) => !near.has(tile.id)),
+        ...geometry.grooves.filter(
+          (groove) => !near.has(groove.from) || !near.has(groove.to),
+        ),
+      ].map((item) => item.id))
+        hidden.add(id);
+    const box = shownBox(geometry, hidden);
+    if (!box) return null;
+    const height = Math.min(room, Math.round(box.h * scale + CROP_MARGIN * 2));
+    const ty = (height / scale - box.h) / 2 - box.y;
+    const { x0, y0 } = geometry.bounds;
+    return {
+      hidden,
+      shown: geometry.tiles.filter((tile) => !hidden.has(tile.id)).length,
+      view: {
+        x: (framed.tx + x0 - CANVAS_PAD) * scale,
+        y: (ty + y0 - CANVAS_PAD) * scale,
+        scale,
+        height,
+      },
+    };
+  }, [cropping, expanded, geometry, measure, width]);
+  useEffect(() => {
+    cropRef.current = crop?.view ?? null;
+    if (!viewing) refreshReading();
+  }, [crop, refreshReading, viewing]);
   // On a touch screen the drawing opens the full-screen viewer; it stays
   // mounted there (passive), so fingers that opened it keep their events.
   const explorable =
@@ -368,6 +506,8 @@ const MermaidChart = ({
   }, [geometry]);
 
   // ───── a linked key's full path, on hover (mouse only) ─────
+  // Like a browser's link status line, beside the zoom keys in the band
+  // the frame keeps clear for them: never over the diagram's keys or labels.
   const [tip, setTip] = useState<PathTip | null>(null);
   const tipTimer = useRef<number | null>(null);
   const tipShownAt = useRef(0);
@@ -392,30 +532,63 @@ const MermaidChart = ({
     clearTip();
     if (!target || event.buttons !== 0) return;
     const path = repositoryPath(target.getAttribute("href") ?? "");
-    const layer = interactionLayerRef.current;
-    if (!path || !layer) return;
+    if (!path) return;
     tipTarget.current = target;
     const show = () => {
       tipTimer.current = null;
       if (tipTarget.current !== target || !target.isConnected) return;
-      const box = target.getBoundingClientRect();
-      const frame = layer.getBoundingClientRect();
-      const above = box.bottom + 56 > frame.bottom;
-      setTip({
-        title: target.querySelector("b")?.textContent ?? "",
-        path,
-        x: Math.min(
-          Math.max(box.left + box.width / 2 - frame.left, 16),
-          frame.width - 16,
-        ),
-        y: above ? box.top - frame.top - 8 : box.bottom - frame.top + 8,
-        above,
-      });
+      setTip({ title: target.querySelector("b")?.textContent ?? "", path });
     };
     // Once one is showing, the next follows at once.
     if (Date.now() - tipShownAt.current < 600) show();
     else tipTimer.current = window.setTimeout(show, TOOLTIP_DELAY_MS);
   };
+
+  // ───── a finger on a key, full screen: the first tap picks it ─────
+  // It lights its connections and offers its file; a second tap (or the
+  // offer) opens it. A tap that opens a file you only meant to look at
+  // loses your place.
+  const [picked, setPicked] = useState<{
+    tile: CarvedGeometry["tiles"][number];
+    href: string;
+  } | null>(null);
+  if (picked && (!expanded || !geometry?.tiles.includes(picked.tile)))
+    setPicked(null);
+  const lastPointer = useRef<string>("mouse");
+  const pickOnTap = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || !expanded || lastPointer.current === "mouse")
+      return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-diagram-toolbar], [data-picked-offer]")
+    )
+      return;
+    const key =
+      event.target instanceof Element
+        ? event.target.closest<HTMLAnchorElement>(
+            "[data-diagram-canvas] a[href]",
+          )
+        : null;
+    if (!key) {
+      setPicked(null);
+      return;
+    }
+    const href = key.getAttribute("href") ?? "";
+    const title = key.querySelector("b")?.textContent ?? "";
+    if (picked?.href === href && picked.tile.title === title) return;
+    const tile = geometry?.tiles.find(
+      (each) => each.href === href && each.title === title,
+    );
+    if (!tile) return;
+    event.preventDefault();
+    setPicked({ tile, href });
+    // Focus lights its connections (the carved renderer's own pour).
+    key.focus({ preventScroll: true });
+  };
+
+  useLayoutEffect(() => {
+    if (picked) syncViewMarks();
+  }, [picked, syncViewMarks]);
 
   // ───── a pinch on the page's drawing opens it full screen ─────
   // The second finger opens the viewer with the drawing exactly where it
@@ -722,7 +895,10 @@ const MermaidChart = ({
             "rounded-xl border border-black/12 bg-white/30 dark:border-white/12 dark:bg-white/[0.03]",
         )}
         data-diagram-viewer=""
-        onClickCapture={handleClickCapture}
+        onClickCapture={(event) => {
+          handleClickCapture(event);
+          pickOnTap(event);
+        }}
         onDragStart={handleDragStart}
         onLostPointerCapture={handleLostPointerCapture}
         onPointerCancel={(event) => {
@@ -731,6 +907,7 @@ const MermaidChart = ({
           handlePointerCancel(event);
         }}
         onPointerDown={(event) => {
+          lastPointer.current = event.pointerType;
           clearTip();
           handlePointerDown(event);
           trackTouch(event);
@@ -755,8 +932,31 @@ const MermaidChart = ({
             onFit={() => fitDiagram(true, true)}
             onZoomIn={() => stepZoom(1)}
             onZoomOut={() => stepZoom(-1)}
+            onReset={openedPart ? () => fitDiagram(true) : undefined}
             onExpand={!expanded && onExpand && carved ? onExpand : undefined}
             expandRef={expandRef}
+            status={
+              inPage && carved ? (
+                <p
+                  className={styles.caption}
+                  data-file={tip ? "" : undefined}
+                  aria-hidden="true"
+                >
+                  {tip ? (
+                    <>
+                      {tip.title && <b>{tip.title}</b>}
+                      <code>{tip.path}</code>
+                      <ArrowUpRight size={13} strokeWidth={2.2} />
+                    </>
+                  ) : (
+                    <span>
+                      Click a part to open its file · drag to move ·{" "}
+                      <kbd>{zoomModifier}</kbd> + scroll to zoom
+                    </span>
+                  )}
+                </p>
+              ) : undefined
+            }
           />
         )}
         <div
@@ -769,23 +969,31 @@ const MermaidChart = ({
               : "[&_svg]:mx-auto [&_svg]:block [&_svg]:max-w-full [&_svg]:overflow-visible",
             !carved && viewing && "[&_svg]:h-auto [&_svg]:w-auto",
             !carved && !viewing && "[&_svg]:h-auto",
+            crop && "overflow-hidden",
             diagramClassName,
           )}
         >
           {carved && geometry && (
-            <CarvedCanvas geometry={geometry} rise={rise} lamp={lampRef} />
+            <CarvedCanvas
+              geometry={geometry}
+              rise={rise}
+              lamp={lampRef}
+              hidden={crop?.hidden}
+            />
+          )}
+          {picked && geometry && (
+            <PickedKey
+              tile={picked.tile}
+              href={picked.href}
+              left={picked.tile.x - geometry.bounds.x0 + CANVAS_PAD}
+              top={picked.tile.y - geometry.bounds.y0 + CANVAS_PAD}
+            />
           )}
         </div>
-        {tip && (
-          <span
-            className={styles.pathTip}
-            data-above={tip.above}
-            style={{ left: tip.x, top: tip.y }}
-            aria-hidden="true"
-          >
-            {tip.title && <b>{tip.title}</b>}
-            <code>{tip.path}</code>
-          </span>
+        {viewing && carved && (
+          // Where the drawing runs on past the frame, its edge fades
+          // (use-mermaid-viewport.ts marks the sides: data-more).
+          <span className={styles.edges} aria-hidden="true" />
         )}
         {inPage && (
           <span
@@ -820,7 +1028,11 @@ const MermaidChart = ({
         >
           <Expand size={16} strokeWidth={2.3} aria-hidden="true" />
           <span>Explore diagram</span>
-          <small>Pinch, pan, open files</small>
+          <small>
+            {crop && geometry && crop.shown < geometry.tiles.length
+              ? `All ${geometry.tiles.length} parts`
+              : "Pinch, pan, open files"}
+          </small>
         </button>
       )}
     </div>

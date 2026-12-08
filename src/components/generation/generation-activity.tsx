@@ -13,6 +13,7 @@ import type { DiagramStreamState } from "~/features/diagram/types";
 import { ArchitectureNotes } from "./architecture-notes";
 import { storedExplanationText } from "~/features/diagram/legacy-explanation";
 import { DiagramConnections } from "./diagram-connections";
+import { GeneratedTime } from "./diagram-metadata";
 import { generationStep } from "./progress";
 import styles from "./workspace.module.css";
 
@@ -22,6 +23,7 @@ export function GenerationActivity({
   overview = true,
   live = false,
   onSeeConnections,
+  generated,
 }: {
   state: DiagramStreamState;
   /** "owner/repo", to link each connection's evidence on GitHub. */
@@ -32,6 +34,8 @@ export function GenerationActivity({
   live?: boolean;
   /** The connections are listed on the page: this opens that list. */
   onSeeConnections?: () => void;
+  /** When the diagram was made, shown under its counts. */
+  generated?: Date;
 }) {
   const step = generationStep(state.status);
   const streaming = [
@@ -42,28 +46,44 @@ export function GenerationActivity({
   const explanation = state.explanation
     ? storedExplanationText(state.explanation)
     : "";
+  const parts = state.graph?.nodes.length;
+  const links = state.graph?.edges.length;
   return (
     <>
+      {/* What the diagram holds and when it was made lead; the steps of
+          the run only matter while it runs. */}
+      {(state.graph || generated) && !live && (
+        <div className={styles.infoLead}>
+          {state.graph && (
+            <p className={styles.infoCounts}>
+              <strong>{parts}</strong> {parts === 1 ? "part" : "parts"}
+              <span aria-hidden="true"> · </span>
+              <strong>{links}</strong>{" "}
+              {links === 1 ? "connection" : "connections"}
+            </p>
+          )}
+          {generated && <GeneratedTime date={generated} />}
+        </div>
+      )}
       <div className={styles.activityFacts}>
         {state.sourceFileCount !== undefined && (
           <div className={styles.detailRow}>
             <FileCode2 size={14} aria-hidden="true" />
             {state.sourceFileCount} source{" "}
             {state.sourceFileCount === 1 ? "file" : "files"} read
-            <Check size={13} aria-hidden="true" />
+            {live && <Check size={13} aria-hidden="true" />}
           </div>
         )}
-        {step >= 2 && state.explanation && (
+        {live && step >= 2 && state.explanation && (
           <div className={styles.detailRow}>
             <Layers2 size={14} aria-hidden="true" /> Architecture analyzed
             <Check size={13} aria-hidden="true" />
           </div>
         )}
-        {state.graph && (
+        {live && state.graph && (
           <div className={styles.detailRow}>
             <GitBranch size={14} aria-hidden="true" />
-            {state.graph.nodes.length} components · {state.graph.edges.length}{" "}
-            connections
+            {parts} components · {links} connections
           </div>
         )}
       </div>

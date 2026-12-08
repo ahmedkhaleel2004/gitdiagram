@@ -158,9 +158,19 @@ async function renderPng(
   return await encodeCanvasAsPng(canvas);
 }
 
+/** "owner-repo-diagram.png": a name that says whose diagram it is. */
+export function diagramFileName(repository?: string, extension = "png") {
+  const slug = (repository ?? "")
+    .split("/")
+    .map((part) => part.replace(/[^\w.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, ""))
+    .filter(Boolean)
+    .join("-");
+  return `${slug ? `${slug}-` : ""}diagram.${extension}`;
+}
+
 /**
- * Downloads `drawing` as diagram.png: up to 4x, with a link strip to the
- * repository's page under it.
+ * Downloads `drawing` as owner-repo-diagram.png: up to 4x, with a link strip
+ * to the repository's page under it.
  */
 export async function exportDiagramPng(
   drawing: PngDrawing,
@@ -182,7 +192,7 @@ export async function exportDiagramPng(
   for (;;) {
     try {
       const png = await renderPng(drawing, scale, backgroundColor, footerText);
-      downloadBlob(png, "diagram.png");
+      downloadBlob(png, diagramFileName(repository));
       return;
     } catch (error) {
       if (scale / 2 < 1) throw error;

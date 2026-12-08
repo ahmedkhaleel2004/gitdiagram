@@ -14,6 +14,16 @@
   pointer-events: auto;
 }
 
+/* With a status line, the toolbar runs the frame's width: the line takes
+   what the keys leave. */
+.toolbar[data-status] {
+  left: 14px;
+}
+
+.toolbar[data-status] > :first-child {
+  pointer-events: none;
+}
+
 /* Full screen: a row of keys at the bottom, under the thumb. */
 .toolbar[data-placement="bottom"] {
   top: auto;
