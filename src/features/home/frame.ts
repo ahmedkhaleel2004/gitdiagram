@@ -39,6 +39,9 @@ const CUT_KEY_COST = 15;
 const CUT_SHORT_COST = 24;
 /** A channel name lying across a group's rim: worse than losing a key. */
 const RIM_LABEL_COST = 25;
+/** A channel on show, and a key on show with none of its channels. */
+const CHANNEL_WORTH = 3;
+const LONE_KEY_COST = 14;
 /** What showing the chosen group is worth: more than any shrink costs. */
 const FOCUS_BONUS = 150;
 /** A phone shows a handful of keys, big enough to read. */
@@ -204,6 +207,17 @@ export function hiddenAt(
   return hidden;
 }
 
+/** The keys with any channel at all (one with none can't be explained). */
+const connectedKeys = new WeakMap<CarvedGeometry, Set<string>>();
+function connected(geometry: CarvedGeometry) {
+  let set = connectedKeys.get(geometry);
+  if (!set) {
+    set = new Set(geometry.grooves.flatMap((g) => [g.from, g.to]));
+    connectedKeys.set(geometry, set);
+  }
+  return set;
+}
+
 /** What a crop is worth: whole keys, the entry, the chosen group. */
 function scoreOf(
   geometry: CarvedGeometry,
@@ -238,6 +252,22 @@ function scoreOf(
     if (tile.depth === 0) entry = true;
   }
   if (entry) score += 10;
+  // Each channel on show says how two parts work together; a key with
+  // none of its channels on show sits there unexplained.
+  const linked = new Set<string>();
+  for (const groove of geometry.grooves) {
+    if (hidden.has(groove.id)) continue;
+    score += CHANNEL_WORTH;
+    linked.add(groove.from);
+    linked.add(groove.to);
+  }
+  for (const tile of geometry.tiles)
+    if (
+      !hidden.has(tile.id) &&
+      !linked.has(tile.id) &&
+      connected(geometry).has(tile.id)
+    )
+      score -= LONE_KEY_COST;
   // A channel's name stamped across a group's rim reads as a collision.
   const shownPockets = geometry.pockets.filter((p) => !hidden.has(p.id));
   for (const label of geometry.labels) {
@@ -254,7 +284,10 @@ const sameSet = (a: Set<string>, b: Set<string>) =>
   a.size === b.size && [...a].every((id) => b.has(id));
 
 /** The box of everything that shows. */
-function shownBox(geometry: CarvedGeometry, hidden: Set<string>): Rect | null {
+export function shownBox(
+  geometry: CarvedGeometry,
+  hidden: ReadonlySet<string>,
+): Rect | null {
   const routes = grooveBoxes(geometry);
   const rects: Rect[] = [
     ...geometry.pockets.filter((p) => !hidden.has(p.id)),
@@ -463,19 +496,24 @@ export function frameFew(
       shown.add(pocket.id);
   }
   const hidden = new Set(allIds(geometry).filter((id) => !shown.has(id)));
+  // Centred across on the keys (a name beside a channel doesn't pull them
+  // off centre), as long as everything that shows stays in the strip; set
+  // at the top of the strip, which the page fits to it.
   const box = shownBox(geometry, hidden)!;
-  // Sideways, the middle of the box is pulled halfway to the keys' own
-  // middle: a chain down one side with a branch off the other reads as
-  // centred only once its weight is.
-  const tiles = geometry.tiles.filter((tile) => keys.has(tile.id));
-  const weight =
-    tiles.reduce((sum, tile) => sum + tile.x + tile.w / 2, 0) / tiles.length;
-  const middle = (box.x + box.w / 2 + weight) / 2;
-  const slack = Math.max(0, (area.right - area.left - box.w) / 2);
-  const shift = Math.max(-slack, Math.min(slack, box.x + box.w / 2 - middle));
+  const keyed = geometry.tiles.filter((tile) => keys.has(tile.id));
+  const k0 = Math.min(...keyed.map((tile) => tile.x));
+  const k1 = Math.max(...keyed.map((tile) => tile.x + tile.w));
+  const centred = (area.left + area.right) / 2 - (k0 + k1) / 2;
+  const tx =
+    box.w > area.right - area.left
+      ? (area.left + area.right) / 2 - (box.x + box.w / 2)
+      : Math.max(
+          area.left - box.x,
+          Math.min(area.right - (box.x + box.w), centred),
+        );
   return {
-    tx: Math.round((area.left + area.right) / 2 - (box.x + box.w / 2) + shift),
-    ty: Math.round((area.top + area.bottom) / 2 - (box.y + box.h / 2)),
+    tx: Math.round(tx),
+    ty: Math.round(area.top - box.y),
     score: best.score,
     hidden,
   };

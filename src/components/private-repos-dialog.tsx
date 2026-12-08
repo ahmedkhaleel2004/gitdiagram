@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 
 import { GitHubIcon } from "~/components/icons/github-icon";
@@ -61,8 +62,12 @@ function GitHubConnect({
         Continue with GitHub
       </a>
       <p className={styles.note}>
-        Read-only, and only for the repositories you pick on GitHub. No token to
-        copy.
+        Read-only, for just the repositories you pick. We keep your public
+        GitHub profile and may email you about GitDiagram (
+        <Link href="/privacy#continue-with-github" className={styles.noteLink}>
+          privacy
+        </Link>
+        ).
       </p>
       {connectError && (
         <p role="alert" className={styles.alert}>
@@ -130,7 +135,7 @@ export function PrivateReposDialog({
       : "Ask me which repository I want to use, then choose its resource owner and grant access only to that repository.",
     "Set repository Contents to Read-only; Metadata read access is included automatically. Do not add write or account permissions.",
     "If the organization requires approval, tell me what its admin needs to approve.",
-    "Help me paste the token directly into GitDiagram's GitHub access dialog and save it. Do not put the token in chat, logs, or files.",
+    "Help me paste the token directly into GitDiagram's Private repositories dialog and save it. Do not put the token in chat, logs, or files.",
     "If you cannot use my browser, walk me through these steps briefly.",
   ].join("\n\n");
 
@@ -138,11 +143,11 @@ export function PrivateReposDialog({
     <CredentialDialog
       {...props}
       credential="github_pat"
-      title="GitHub access"
+      title="Private repositories"
       description={
         GITHUB_CONNECT_ENABLED
-          ? "Connect GitHub to let GitDiagram read your private repository."
-          : "Use a token to let GitDiagram read your private repository."
+          ? "Connect GitHub to let GitDiagram read your private repositories."
+          : "Use a token to let GitDiagram read your private repositories."
       }
       primary={
         GITHUB_CONNECT_ENABLED

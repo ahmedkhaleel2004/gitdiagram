@@ -4,6 +4,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
+import { useScrimKey } from "~/components/e6/scrim";
 import { cn } from "~/lib/utils";
 
 import styles from "./dialog.module.css";
@@ -26,6 +27,10 @@ const DialogOverlay = React.forwardRef<
   />
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
+
+// How much less than the layout viewport the visible area must be for a
+// keyboard to be up (toolbars that come and go take far less).
+const KEYBOARD_MIN = 150;
 
 // A flick faster than this (px per ms) closes the sheet however short it was.
 const FLICK_VELOCITY = 0.4;
@@ -72,6 +77,7 @@ function useVisibleViewport(
     if (!viewport) return;
     let frame = 0;
     let lastLift = 0;
+    let lastKeyboard = false;
     const measure = () => {
       frame = 0;
       const element = content.current;
@@ -81,9 +87,11 @@ function useVisibleViewport(
       if (Math.abs(viewport.scale - 1) > 0.01) {
         element.style.removeProperty("--sheet-lift");
         element.style.removeProperty("--sheet-room");
+        element.removeAttribute("data-keyboard");
         return;
       }
-      // The layout viewport's bottom edge against the visible area's.
+      // The layout viewport's bottom edge against the visible area's (the
+      // visible area can be panned down inside it: offsetTop).
       const layoutBottom = bottomEdge.getBoundingClientRect().top;
       const visibleBottom = viewport.offsetTop + viewport.height;
       const lift = Math.max(0, Math.round(layoutBottom - visibleBottom));
@@ -92,15 +100,27 @@ function useVisibleViewport(
         "--sheet-room",
         `${Math.round(viewport.height)}px`,
       );
+      // A keyboard covers much more than any toolbar does. While it is up,
+      // Safari floats its address pill and the form bar over the bottom of
+      // what is visible: the sheet keeps clear room there and lets its keys
+      // scroll with the rest (dialog.module.css, [data-keyboard]).
+      const keyboard = layoutBottom - viewport.height > KEYBOARD_MIN;
+      if (keyboard !== element.hasAttribute("data-keyboard"))
+        element.toggleAttribute("data-keyboard", keyboard);
       // The keyboard just came up and the sheet got shorter: keep the field
-      // being typed into in view inside it.
+      // being typed into in view inside it, above the floating bars.
       const active = document.activeElement;
-      if (lift > lastLift && isTextEntry(active) && element.contains(active)) {
+      if (
+        (lift > lastLift || (keyboard && !lastKeyboard)) &&
+        isTextEntry(active) &&
+        element.contains(active)
+      ) {
         window.requestAnimationFrame(() =>
           active?.scrollIntoView({ block: "nearest" }),
         );
       }
       lastLift = lift;
+      lastKeyboard = keyboard;
     };
     const schedule = () => {
       if (!frame) frame = window.requestAnimationFrame(measure);
@@ -211,6 +231,17 @@ function useSheetDrag(
   };
 }
 
+/** Marks the dialog scrolled (off its top) and with more below. */
+function markScroll(element: HTMLElement | null, body: HTMLElement) {
+  if (!element) return;
+  const scrolled = body.scrollTop > 4;
+  const more = body.scrollHeight - body.scrollTop - body.clientHeight > 4;
+  if (scrolled !== element.hasAttribute("data-scrolled"))
+    element.toggleAttribute("data-scrolled", scrolled);
+  if (more !== element.hasAttribute("data-more"))
+    element.toggleAttribute("data-more", more);
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
@@ -240,13 +271,37 @@ const DialogContent = React.forwardRef<
     );
 
     useVisibleViewport(contentRef, probeRef);
+    const scrimKey = useScrimKey();
+    // Whether there is more below (a fade over the keys pinned at the
+    // foot says so): checked as the body scrolls and as its contents
+    // change (a section opened, a field revealed).
+    const bodyRef = React.useRef<HTMLDivElement | null>(null);
+    React.useEffect(() => {
+      const body = bodyRef.current;
+      if (!body || typeof ResizeObserver === "undefined") return;
+      const update = () => markScroll(contentRef.current, body);
+      const observer = new ResizeObserver(update);
+      observer.observe(body);
+      for (const child of body.children) observer.observe(child);
+      const mutations = new MutationObserver(() => {
+        for (const child of body.children) observer.observe(child);
+        update();
+      });
+      mutations.observe(body, { childList: true, subtree: true });
+      update();
+      return () => {
+        observer.disconnect();
+        mutations.disconnect();
+      };
+    }, []);
     const dragHandlers = useSheetDrag(contentRef, overlayRef, () =>
       closeRef.current?.click(),
     );
 
     return (
       <DialogPortal>
-        <DialogOverlay ref={overlayRef} />
+        {/* A theme flip draws a fresh scrim, so Safari re-reads its colour. */}
+        <DialogOverlay key={scrimKey} ref={overlayRef} />
         <span ref={probeRef} className={styles.probe} aria-hidden="true" />
         {/* The phone sheet's colour on the bottom edge from the first frame,
             while the sheet itself is still rising: Safari on iPhone reads
@@ -304,13 +359,11 @@ const DialogContent = React.forwardRef<
             <span className={styles.gripBar} />
           </span>
           <div
+            ref={bodyRef}
             className={styles.body}
-            onScroll={(event) => {
-              const scrolled = event.currentTarget.scrollTop > 4;
-              const element = contentRef.current;
-              if (element && scrolled !== element.hasAttribute("data-scrolled"))
-                element.toggleAttribute("data-scrolled", scrolled);
-            }}
+            onScroll={(event) =>
+              markScroll(contentRef.current, event.currentTarget)
+            }
           >
             {children}
           </div>

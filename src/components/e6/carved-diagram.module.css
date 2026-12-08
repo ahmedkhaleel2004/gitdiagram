@@ -64,16 +64,31 @@
   pointer-events: none;
 }
 
+/* Each layer of the channels is drawn solid and then laid on at its
+   strength as a whole, so where channels run together (a shared trunk)
+   they read as one line of the same weight, never a darker, heavier one. */
+.layerHi {
+  opacity: var(--e6-groove-hi-a);
+}
+
+.layerFloor {
+  opacity: var(--e6-groove-floor-a);
+}
+
+.layerGroove {
+  opacity: var(--e6-groove-a);
+}
+
 .grooveHi {
-  stroke: var(--e6-groove-hi);
+  stroke: var(--e6-groove-hi-ink);
 }
 
 .grooveFloor {
-  stroke: var(--e6-groove-floor);
+  stroke: var(--e6-groove-floor-ink);
 }
 
 .groove {
-  stroke: var(--e6-groove);
+  stroke: var(--e6-groove-ink);
 }
 
 .inlay {
@@ -98,9 +113,14 @@
 }
 
 /* ───── connection labels, stamped flat ───── */
+/* On a plate of the surface it sits on (a group's pocket, else whatever
+   the page sets as --e6-label-surface), and the channel under it is cut
+   short of its edges, so no line ever runs through a name. */
 .label {
   position: absolute;
   padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--e6-label-surface, transparent);
   font-family: var(--e6-mono);
   font-size: 9.5px;
   line-height: 13px;
@@ -113,6 +133,10 @@
   transition:
     color 150ms ease,
     opacity 150ms ease;
+}
+
+.label[data-surface="pocket"] {
+  background: var(--e6-pocket);
 }
 
 .label[data-on="true"] {

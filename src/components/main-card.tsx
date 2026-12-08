@@ -17,10 +17,9 @@ import styles from "./main-card.module.css";
 
 // The field narrows with the screen; so does its placeholder.
 const PLACEHOLDERS = [
-  { query: "(max-width: 430px)", text: "owner/repo" },
-  { query: "(max-width: 760px)", text: "owner/repo or a link" },
+  { query: "(max-width: 430px)", text: "owner/repo or URL" },
 ];
-const WIDE_PLACEHOLDER = "owner/repo or a GitHub link";
+const WIDE_PLACEHOLDER = "GitHub URL or owner/repo";
 const canMatch = () => typeof window.matchMedia === "function";
 const subscribeWidth = (onChange: () => void) => {
   if (!canMatch()) return () => undefined;
@@ -61,6 +60,8 @@ interface MainCardProps {
   activeExample?: string | null;
   /** Pointing at (or tabbing to) an example: show its diagram. */
   onExamplePreview?: (path: string) => void;
+  /** The "change github to gitdiagram" tip under the field. */
+  hint?: boolean;
 }
 
 /**
@@ -72,6 +73,7 @@ export default function MainCard({
   sponsor = true,
   activeExample = null,
   onExamplePreview,
+  hint = true,
 }: MainCardProps) {
   const [repoUrl, setRepoUrl] = useState("");
   const recent = useRecentDiagrams();
@@ -158,17 +160,19 @@ export default function MainCard({
           {error}
         </p>
       ) : (
-        <p className={styles.hint}>
-          Or change{" "}
-          <code>
-            git<em>hub</em>
-          </code>{" "}
-          to{" "}
-          <code>
-            git<em>diagram</em>
-          </code>{" "}
-          in any GitHub URL.
-        </p>
+        hint && (
+          <p className={styles.hint}>
+            Or change{" "}
+            <code>
+              git<em>hub</em>
+            </code>{" "}
+            to{" "}
+            <code>
+              git<em>diagram</em>
+            </code>{" "}
+            in any GitHub URL.
+          </p>
+        )
       )}
 
       <div className={styles.row} role="group" aria-label="Examples">
@@ -191,11 +195,6 @@ export default function MainCard({
                   onExamplePreview?.(path);
               }}
             >
-              {/* Lit while its diagram is the one on show (pointing at a
-                pill shows it; pressing opens it). */}
-              {onExamplePreview && (
-                <span className={cn("e6-led", styles.led)} aria-hidden="true" />
-              )}
               <span className={styles.chipName}>{name}</span>
               <ChipArrow />
             </a>

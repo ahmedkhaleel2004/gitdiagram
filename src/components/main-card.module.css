@@ -92,8 +92,9 @@
 }
 
 /* One chip for the examples and the recent diagrams: a quiet key with the
-   name and a faint arrow (pressing opens the diagram). An example's LED is
-   lit while its diagram is the one on show; pointing at a pill shows it. */
+   name and a faint arrow (pressing opens the diagram). The example whose
+   diagram is on show wears a thin purple rim; pointing at a pill shows
+   its diagram. No chip carries a dot. */
 .chip {
   min-width: 0;
   height: 36px;
@@ -111,15 +112,11 @@
   transform: none;
   box-shadow:
     inset 0 1px 0 var(--e6-lip),
-    0 0 0 1px var(--e6-edge),
+    0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 55%, transparent),
     0 2px 0 0 var(--e6-side),
     0 2px 0 1px var(--e6-edge),
     0 3px 2px rgba(var(--e6-shade), 0.12),
     0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
-}
-
-.led {
-  margin-right: -1px;
 }
 
 .chipName {
@@ -151,16 +148,19 @@
     font-weight: 450;
   }
 
-  .chipArrow {
+  .chip:hover .chipArrow {
     color: var(--e6-accent);
     transform: translateX(2px);
   }
 }
 
-/* A finger can't point without pressing, so only the example whose
-   diagram is on show carries its lit LED; the others open on a tap. */
-@media (hover: none) {
-  .chip:not([data-active="true"]) .led {
+.chip[data-active="true"] .chipArrow {
+  color: var(--e6-accent);
+}
+
+/* A touch screen has no ↵ to press. */
+@media (hover: none), (pointer: coarse) {
+  .key kbd {
     display: none;
   }
 }
@@ -300,7 +300,12 @@
 }
 
 @media (max-width: 389px) {
+  .row {
+    margin-top: 12px;
+  }
+
   .hint {
+    margin-top: 8px;
     font-size: 12px;
     letter-spacing: -0.01em;
   }

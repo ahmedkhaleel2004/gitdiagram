@@ -47,6 +47,14 @@
     --e6-groove: rgba(66, 34, 110, 0.36);
     --e6-groove-floor: rgba(66, 34, 110, 0.085);
     --e6-groove-hi: rgba(255, 255, 255, 0.95);
+    /* the same, as a solid colour and the strength its whole layer is
+       drawn at: channels that run together never darken each other */
+    --e6-groove-ink: rgb(66, 34, 110);
+    --e6-groove-a: 0.36;
+    --e6-groove-floor-ink: rgb(66, 34, 110);
+    --e6-groove-floor-a: 0.085;
+    --e6-groove-hi-ink: #fff;
+    --e6-groove-hi-a: 0.95;
     /* the purple key: soft deep-purple edge and bevel in light mode */
     --e6-key: #c084fc;
     --e6-key-top: #d6b0fe;
@@ -131,6 +139,12 @@
     --e6-groove: rgba(206, 190, 232, 0.42);
     --e6-groove-floor: rgba(0, 0, 0, 0.42);
     --e6-groove-hi: rgba(0, 0, 0, 0.55);
+    --e6-groove-ink: rgb(206, 190, 232);
+    --e6-groove-a: 0.42;
+    --e6-groove-floor-ink: #000;
+    --e6-groove-floor-a: 0.42;
+    --e6-groove-hi-ink: #000;
+    --e6-groove-hi-a: 0.55;
     --e6-key: #c084fc;
     --e6-key-top: #d6b0fe;
     --e6-key-ink: #12081d;
@@ -203,13 +217,13 @@
      tint, so those bands match the dimmed page instead of staying light.
      Each colour is the scrim laid over --e6-table. */
   html:has([data-e6-scrim="menu"][data-state="open"]) {
-    background-color: color-mix(in srgb, var(--e6-table), rgb(30 12 56) 30%);
+    background-color: color-mix(in srgb, var(--e6-table), rgb(12 10 18) 44%);
   }
   html.dark:has([data-e6-scrim="menu"][data-state="open"]) {
-    background-color: color-mix(in srgb, var(--e6-table), #000 55%);
+    background-color: color-mix(in srgb, var(--e6-table), #000 60%);
   }
   html:has([data-e6-scrim="dialog"][data-state="open"]) {
-    background-color: color-mix(in srgb, var(--e6-table), rgb(30 12 56) 44%);
+    background-color: color-mix(in srgb, var(--e6-table), rgb(12 10 18) 50%);
   }
   html.dark:has([data-e6-scrim="dialog"][data-state="open"]) {
     background-color: color-mix(in srgb, var(--e6-table), rgb(4 2 8) 74%);
@@ -317,9 +331,10 @@
     cursor: not-allowed;
     filter: saturate(0.4) opacity(0.6);
   }
-  /* On the dark slab a faded light key still reads as live: dim it down. */
+  /* On the dark slab a faded light key still reads as live, and a grey
+     one reads as a different key: keep its purple, sunk into the slab. */
   .dark .e6-key:disabled {
-    filter: saturate(0.1) brightness(0.5);
+    filter: saturate(0.55) brightness(0.48) contrast(0.9);
   }
   /* The small keycap inside a key (↵). */
   .e6-key kbd {
@@ -894,6 +909,45 @@
   }
 }
 
+/* A dim behind a lightbox or any overlay of its own (see
+   components/e6/scrim.ts for the why): past every edge, the dim in its
+   colour, faded with filter: opacity() as Radix opens and closes it. Pair
+   it with data-e6-scrim and key it with useScrimKey(). Set --e6-scrim-color
+   for another strength; only a mouse-and-trackpad screen gets a blur. */
+.e6-scrim {
+  position: fixed;
+  inset: -160px -100px;
+  z-index: 50;
+  background-color: var(--e6-scrim-color, rgb(14 8 24 / 0.78));
+}
+
+.e6-scrim[data-state="open"] {
+  animation: e6-scrim-in 200ms var(--ease-out) both;
+}
+
+.e6-scrim[data-state="closed"] {
+  animation: e6-scrim-out 160ms var(--ease-out) both;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .e6-scrim {
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+}
+
+@keyframes e6-scrim-in {
+  from {
+    filter: opacity(0);
+  }
+}
+
+@keyframes e6-scrim-out {
+  to {
+    filter: opacity(0);
+  }
+}
+
 /* Toasts (Sonner styles them unlayered, hence !important): a raised tile
    with a purple key. */
 .e6-toast {
@@ -932,6 +986,11 @@
     0 0 0 1px var(--e6-key-rim),
     0 2px 0 0 var(--e6-key-side),
     0 2px 0 1px var(--e6-key-rim) !important;
+}
+
+/* The star reminder steps aside while the diagram is open full screen. */
+html:has([data-expanded][aria-modal="true"]) .star-reminder-toast {
+  visibility: hidden;
 }
 
 /* A toast's ✕: small and flat, after its key. */

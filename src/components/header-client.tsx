@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { BrandMark } from "~/components/e6/brand-mark";
+import { useScrimKey } from "~/components/e6/scrim";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import { useScrollLock } from "~/components/ui/scroll-lock";
 import { useGitHubConnectResult } from "~/hooks/use-github-connect-result";
@@ -34,9 +35,12 @@ function formatStarCount(count: number) {
   return formatCompact(count).toLowerCase();
 }
 
-function StarCount({ starCount }: HeaderClientProps) {
+function StarCount({
+  starCount,
+  bare = false,
+}: HeaderClientProps & { bare?: boolean }) {
   const count = use(starCount);
-  if (count === null) return <span>GitHub</span>;
+  if (count === null) return bare ? null : <span>GitHub</span>;
   return (
     <span>
       <span aria-hidden="true">★ </span>
@@ -58,6 +62,7 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
     if (connectResult) setIsPrivateReposDialogOpen(true);
   }, [connectResult]);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const scrimKey = useScrimKey();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   // What opened a dialog gets focus back when it closes (a menu item is
@@ -115,14 +120,14 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
           prefetch={false}
           aria-current={isCurrent("/browse") ? "page" : undefined}
         >
-          Browse
+          <span className={styles.linkText}>Browse</span>
         </Link>
         {VIDEOS_ENABLED && (
           <Link
             href="/videos"
             aria-current={isCurrent("/videos", ["/reels"]) ? "page" : undefined}
           >
-            Videos
+            <span className={styles.linkText}>Videos</span>
             {/* While explainer videos are new, their page carries a badge. */}
             <NewBadge />
           </Link>
@@ -152,6 +157,16 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
       </nav>
 
       <div className={styles.right}>
+        {/* Phones: Browse keeps a place in the bar (the stars go in the
+            menu). */}
+        <Link
+          href="/browse"
+          prefetch={false}
+          className={cn(styles.phoneBrowse, "e6-focus")}
+          aria-current={isCurrent("/browse") ? "page" : undefined}
+        >
+          <span className={styles.linkText}>Browse</span>
+        </Link>
         <a
           href={GITHUB_REPO_URL}
           className={cn("e6-key-quiet", styles.star)}
@@ -195,7 +210,14 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
         aria-hidden={!isMenuOpen}
         className={cn("mobile-menu-layer", styles.menuLayer)}
       >
+        {/* The blur on its own layer under the dim: Safari tints its bars
+            from the coloured one only if that one blurs nothing. */}
+        <div
+          aria-hidden="true"
+          className={cn("mobile-menu-overlay", styles.menuBlur)}
+        />
         <button
+          key={scrimKey}
           type="button"
           aria-label="Close menu"
           tabIndex={-1}
@@ -221,12 +243,11 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
         >
           <nav className={styles.menuList} aria-label="Menu">
             <Link
-              href="/browse"
-              prefetch={false}
+              href="/"
               onClick={closeMenu}
-              aria-current={isCurrent("/browse") ? "page" : undefined}
+              aria-current={pathname === "/" ? "page" : undefined}
             >
-              Browse
+              Home
             </Link>
             {VIDEOS_ENABLED && (
               <Link
@@ -269,6 +290,23 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             {/* Phones keep the header to the name, the stars and ☰: the
                 light switch lives here instead, so it shows once. */}
             <ThemeToggle variant="row" className={styles.menuTheme} />
+            {/* The stars, which the phone bar leaves out. */}
+            <a
+              href={GITHUB_REPO_URL}
+              className={styles.menuStar}
+              aria-label="GitDiagram on GitHub"
+              onClick={closeMenu}
+            >
+              <span className={styles.menuStarName}>
+                <GitHubIcon className={styles.starIcon} aria-hidden="true" />
+                GitHub
+              </span>
+              <span className={styles.menuStarCount}>
+                <Suspense fallback={null}>
+                  <StarCount starCount={starCount} bare />
+                </Suspense>
+              </span>
+            </a>
           </nav>
           <nav className={styles.menuQuiet} aria-label="About GitDiagram">
             {[

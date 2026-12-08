@@ -14,9 +14,7 @@ import {
 import Link from "next/link";
 
 import { CarvedDiagram, useTextMeasure } from "~/components/e6/carved-diagram";
-import { carveLayout } from "~/components/e6/carved-geometry";
 import MainCard from "~/components/main-card";
-import { NewBadge } from "~/components/new-badge";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
@@ -24,10 +22,11 @@ import {
   frameFew,
   captionGroup,
   hiddenAt,
-  widenCutKeys,
+  shownBox,
   type FrameArea,
 } from "~/features/home/frame";
 import { HOME_LAYOUTS } from "~/features/home/layouts";
+import { carveShowcase } from "~/features/home/showcase";
 import { cn } from "~/lib/utils";
 
 import styles from "./home-hero.module.css";
@@ -40,10 +39,21 @@ const STACKED = "(max-width: 1080px)";
 const PHONE = "(max-width: 760px)";
 const DESK_SCALES = [0.6, 0.55, 0.5, 0.45];
 const PHONE_SCALES = [0.52, 0.48];
+/** How far apart the rows may be pulled to make room for channel names. */
+const STRETCHES = [1, 1.2, 1.4];
+/** Score given up per unit of stretch: a little air is fine, a lot of it
+ *  costs keys. */
+const STRETCH_COST = 30;
 /** Score given up per unit of scale: on wide screens shrinking by 0.05 must
  *  buy about three keys; on a phone, where only a few show, about one. */
 const SHRINK_COST = 600;
 const PHONE_SHRINK_COST = 200;
+/** A phone shows its crop in a framed sample: the frame's side margin,
+ *  where its keys start (under the caption) and its foot below them. */
+const PHONE_FRAME_SIDE = 14;
+const PHONE_FRAME_TOP = 44;
+const PHONE_FRAME_FOOT = 28;
+const PHONE_WINDOW = 340;
 /** Hovering across the pills swaps the diagram only where the pointer rests. */
 const PREVIEW_DELAY_MS = 90;
 
@@ -58,22 +68,57 @@ interface Measured {
 function measureArea(
   relief: HTMLElement,
   copy: HTMLElement,
+  sponsor: HTMLElement | null,
   stacked: boolean,
+  phone: boolean,
 ): FrameArea {
   const width = relief.clientWidth;
   const height = relief.clientHeight;
+  if (phone) {
+    // Inside the sample's frame, under its caption; the relief then
+    // grows to what shows (PHONE_FRAME_*).
+    return {
+      left: PHONE_FRAME_SIDE + 14,
+      right: width - PHONE_FRAME_SIDE - 14,
+      top: PHONE_FRAME_TOP,
+      bottom: PHONE_FRAME_TOP + PHONE_WINDOW,
+    };
+  }
   if (stacked) {
     return { left: 16, right: width - 16, top: 50, bottom: height - 22 };
   }
   const copyRight = copy.offsetLeft + copy.offsetWidth;
   // The caption rides in a group's header row, so the strip runs nearly
   // to the slab's top; the slab's rounded corners keep a margin.
+  // Above the sponsor line, which runs the slab's width.
+  const floor = sponsor ? sponsor.offsetTop - 8 : height - 40;
   return {
     left: copyRight + 40,
     right: width - 32,
     top: 40,
-    bottom: height - 40,
+    bottom: Math.min(height - 40, floor),
   };
+}
+
+/** The line to the explainer videos: a lit play mark and a few words.
+ *  Phones show it after the sample instead of above the title. */
+function VideosPlate({ className }: { className?: string }) {
+  return (
+    <Link href="/videos" className={cn(styles.plate, className)}>
+      <svg className={styles.platePlay} viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M5.5 3.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L6.4 3.3a.6.6 0 0 0-.9.5Z" />
+      </svg>
+      <span className={styles.plateWide}>
+        Watch any repo explained in a minute
+      </span>
+      <span className={styles.plateNarrow}>
+        Watch repos explained in a minute
+      </span>
+      <span aria-hidden="true" className={styles.plateArrow}>
+        →
+      </span>
+    </Link>
+  );
 }
 
 /**
@@ -85,6 +130,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   const slabRef = useRef<HTMLElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
   const reliefRef = useRef<HTMLDivElement>(null);
+  const sponsorRef = useRef<HTMLDivElement>(null);
   const [example, setExample] = useState<HomeExamplePath | null>(null);
   const [measured, setMeasured] = useState<Measured | null>(null);
 
@@ -104,10 +150,11 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     if (!relief || !copy) return;
     const update = () => {
       const stacked = matchMedia(STACKED).matches;
+      const phone = matchMedia(PHONE).matches;
       const next = {
-        area: measureArea(relief, copy, stacked),
+        area: measureArea(relief, copy, sponsorRef.current, stacked, phone),
         stacked,
-        phone: matchMedia(PHONE).matches,
+        phone,
       };
       setMeasured((previous) =>
         previous &&
@@ -115,7 +162,8 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
         previous.phone === next.phone &&
         Math.abs(previous.area.left - next.area.left) < 1 &&
         Math.abs(previous.area.right - next.area.right) < 1 &&
-        Math.abs(previous.area.bottom - next.area.bottom) < 1
+        Math.abs(previous.area.bottom - next.area.bottom) < 1 &&
+        Math.abs(previous.area.top - next.area.top) < 1
           ? previous
           : next,
       );
@@ -124,6 +172,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     const observer = new ResizeObserver(update);
     observer.observe(relief);
     observer.observe(copy);
+    if (sponsorRef.current) observer.observe(sponsorRef.current);
     return () => observer.disconnect();
   }, []);
 
@@ -134,27 +183,32 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     if (!measure || !measured || !example) return null;
     const scales = measured.phone ? PHONE_SCALES : DESK_SCALES;
     let best = null;
+    const focusGroup = HOME_EXAMPLES.find(
+      ({ path }) => path === example,
+    )?.focus;
     for (const scale of scales) {
-      const geometry = widenCutKeys(
-        carveLayout(HOME_LAYOUTS[example], { scale, measure }),
-        measure,
-      );
-      const focusGroup = HOME_EXAMPLES.find(
-        ({ path }) => path === example,
-      )?.focus;
-      // A phone shows a few connected keys, centred; wider screens show
-      // whole groups.
-      const framed = (measured.phone ? frameFew : frameDiagram)(
-        geometry,
-        measured.area,
-        { focusGroup, measure },
-      );
-      const score =
-        framed.score -
-        (scales[0]! - scale) *
-          (measured.phone ? PHONE_SHRINK_COST : SHRINK_COST);
-      if (!best || score > best.score)
-        best = { geometry, frame: framed, score };
+      for (const stretch of STRETCHES) {
+        // Named, uncrossed channels only (see showcase.ts).
+        const geometry = carveShowcase(HOME_LAYOUTS[example], {
+          scale,
+          stretch,
+          measure,
+        });
+        // A phone shows a few connected keys, centred; wider screens
+        // show whole groups.
+        const framed = (measured.phone ? frameFew : frameDiagram)(
+          geometry,
+          measured.area,
+          { focusGroup, measure },
+        );
+        const score =
+          framed.score -
+          (scales[0]! - scale) *
+            (measured.phone ? PHONE_SHRINK_COST : SHRINK_COST) -
+          (stretch - 1) * STRETCH_COST;
+        if (!best || score > best.score)
+          best = { geometry, frame: framed, score };
+      }
     }
     return best;
   }, [example, measure, measured]);
@@ -214,6 +268,16 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
 
   // A phone's few keys are framed as a set: they don't pan.
   const pannable = measured ? !measured.phone : false;
+  // On a phone the sample is as tall as what it shows.
+  const phoneBox =
+    measured?.phone && geometry && frame
+      ? shownBox(geometry, frame.hidden)
+      : null;
+  const reliefStyle = phoneBox
+    ? ({
+        "--relief-h": `${Math.ceil(phoneBox.h + PHONE_FRAME_TOP + PHONE_FRAME_FOOT)}px`,
+      } as CSSProperties)
+    : undefined;
 
   const drag = useRef<{
     id: number;
@@ -320,31 +384,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
       aria-label="GitDiagram"
     >
       <div ref={copyRef} className={styles.copy}>
-        {videosEnabled && (
-          <Link href="/videos" className={styles.plate}>
-            {/* One NEW on screen: wider screens already show it beside
-                Videos in the header, so here it is a small play mark. */}
-            <span className={styles.plateBadge}>
-              <NewBadge />
-            </span>
-            <svg
-              className={styles.platePlay}
-              viewBox="0 0 16 16"
-              aria-hidden="true"
-            >
-              <path d="M5.5 3.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L6.4 3.3a.6.6 0 0 0-.9.5Z" />
-            </svg>
-            <span className={styles.plateWide}>
-              Watch any repo explained in a minute
-            </span>
-            <span className={styles.plateNarrow}>
-              Watch repos explained in a minute
-            </span>
-            <span aria-hidden="true" className={styles.plateArrow}>
-              →
-            </span>
-          </Link>
-        )}
+        {videosEnabled && <VideosPlate />}
         <h1 className={cn("e6-display", styles.title)}>
           Get a feel for any <em className="e6-accent">codebase.</em>
         </h1>
@@ -363,6 +403,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
       <div
         ref={reliefRef}
         className={styles.relief}
+        style={reliefStyle}
         data-pannable={pannable || undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -370,6 +411,8 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
         onPointerCancel={onPointerEnd}
       >
         <div className={styles.lightpool} aria-hidden="true" />
+        {/* Phones: the crop sits in a light frame, a live sample. */}
+        <div className={styles.sample} aria-hidden="true" />
         {geometry && frame && (
           <>
             {!inPocket &&
@@ -407,7 +450,9 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
         )}
       </div>
 
-      <div className={styles.sponsor}>
+      {videosEnabled && <VideosPlate className={styles.plateAfter} />}
+
+      <div ref={sponsorRef} className={styles.sponsor}>
         <SponsorSlot surface="home" variant="line" />
       </div>
     </section>

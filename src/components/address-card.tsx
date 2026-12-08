@@ -16,11 +16,15 @@ export function AddressCard({
   kicker,
   title,
   children,
+  hint = true,
 }: {
   kicker: ReactNode;
   title: ReactNode;
   /** One or two short lines under the title. */
   children: ReactNode;
+  /** The form's "change github to gitdiagram" tip (off where the lines
+   *  above already show it). */
+  hint?: boolean;
 }) {
   return (
     <main className="grid grid-cols-[minmax(0,1fr)] justify-items-center px-3 pt-0.5 pb-6 md:min-h-[calc(100dvh-180px)] md:place-items-center md:px-6 md:pt-1 md:pb-10">
@@ -36,11 +40,14 @@ export function AddressCard({
           {children}
         </div>
         <div className="mt-7 border-t border-[rgba(var(--e6-shade),0.09)] pt-6 shadow-[inset_0_1px_0_var(--e6-lip-soft)] md:mt-9 md:pt-8 dark:border-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(0,0,0,0.35)]">
-          <MainCard sponsor={false} />
+          <MainCard sponsor={false} hint={hint} />
         </div>
-        <p className="mt-6 text-[14px] md:mt-8">
+        <p className="text-e6-muted mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[14px] md:mt-8">
+          <Link href="/" className="e6-link">
+            <span aria-hidden="true">← </span>Back to home
+          </Link>
           <Link href="/browse" className="e6-link">
-            Or browse every public diagram
+            Browse every public diagram
           </Link>
         </p>
       </section>

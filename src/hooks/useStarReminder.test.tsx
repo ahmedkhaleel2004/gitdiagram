@@ -48,6 +48,30 @@ describe("useStarReminder", () => {
     expect(toast).toHaveBeenCalledOnce();
   });
 
+  it("waits until the full-screen diagram is closed", async () => {
+    const viewer = document.createElement("div");
+    viewer.setAttribute("data-expanded", "true");
+    viewer.setAttribute("aria-modal", "true");
+    document.body.appendChild(viewer);
+    renderHook(() => useStarReminder());
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(ANALYTICS_EVENT, {
+          detail: { name: "diagram_shared" },
+        }),
+      );
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(toast).not.toHaveBeenCalled();
+    viewer.remove();
+    // The observer reports on the next microtask.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => vi.advanceTimersByTime(2_000));
+    expect(toast).toHaveBeenCalledOnce();
+  });
+
   it("asks after a file is opened from the diagram", () => {
     renderHook(() => useStarReminder());
     const link = document.createElement("a");

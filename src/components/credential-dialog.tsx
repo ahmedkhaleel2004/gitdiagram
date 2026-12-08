@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 import { Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
 
 import type {
@@ -60,6 +67,25 @@ interface CredentialDialogProps {
   alternativeLabel?: string;
 }
 
+/** Scrolls what just opened into view inside the dialog, after it lays out. */
+function revealSoon(element: Element | null) {
+  if (!element) return;
+  window.requestAnimationFrame(() => {
+    const still = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    element.scrollIntoView?.({
+      block: "nearest",
+      behavior: still ? "auto" : "smooth",
+    });
+  });
+}
+
+/** A section opened: show what it holds. */
+function revealOnOpen(event: SyntheticEvent<HTMLDetailsElement>) {
+  if (event.currentTarget.open) revealSoon(event.currentTarget);
+}
+
 export interface CredentialDialogPrimaryContext {
   status: CredentialStatus | null;
   disconnectGitHub: () => Promise<boolean>;
@@ -81,7 +107,6 @@ export function CredentialDialog({
 }: CredentialDialogProps) {
   const inputId = useId();
   const hintId = useId();
-  const saveHintId = useId();
   const labels = CREDENTIAL_LABELS[credential];
   const [showAlternative, setShowAlternative] = useState(false);
   const {
@@ -103,13 +128,19 @@ export function CredentialDialog({
     disconnect: "Could not disconnect GitHub. Please try again.",
   };
   const showForm = !primary || showAlternative || isConfigured;
+  // The token steps, once asked for, come into view (a phone sheet would
+  // otherwise open them below its fold).
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (showAlternative) revealSoon(formRef.current);
+  }, [showAlternative]);
   const errorAlert = error && (
     <p role="alert" className={styles.alert}>
       {errors[error]}
     </p>
   );
   const dataUsageDetails = (
-    <details className={styles.details}>
+    <details className={styles.details} onToggle={revealOnOpen}>
       <summary>
         <ChevronRight className={styles.chevron} aria-hidden="true" />
         How your data is used
@@ -195,7 +226,7 @@ export function CredentialDialog({
           <p className={`e6-kicker ${styles.or}`}>Or use a {labels.noun}</p>
         )}
         {showForm && (
-          <form onSubmit={handleSubmit} className={styles.form}>
+          <form ref={formRef} onSubmit={handleSubmit} className={styles.form}>
             {/* The field first: what to do, and where it is kept. */}
             <div className={styles.field}>
               <label htmlFor={inputId} className={styles.fieldLabel}>
@@ -226,27 +257,31 @@ export function CredentialDialog({
                   : "Saved in this browser for 30 days. Clear it anytime."}
               </p>
             </div>
-            {/* Then, quieter, how to get one. */}
-            <div className={styles.help}>
-              <p className={styles.helpText}>
-                <strong>Need a {labels.noun}?</strong> {setup.instructions}
-              </p>
-              <div className={styles.pair}>
-                <a
-                  href={setup.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`e6-key-quiet ${styles.quiet} ${styles.small}`}
-                >
-                  {setup.linkLabel}
-                  <ExternalLink aria-hidden="true" />
-                </a>
-                <CopySetupPrompt prompt={setup.aiPrompt} />
+            {/* Then, folded away, how to get one. */}
+            <details className={styles.helpFold} onToggle={revealOnOpen}>
+              <summary>
+                <ChevronRight className={styles.chevron} aria-hidden="true" />
+                Need a {labels.noun}?
+              </summary>
+              <div className={styles.help}>
+                <p className={styles.helpText}>{setup.instructions}</p>
+                <div className={styles.pair}>
+                  <a
+                    href={setup.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`e6-key-quiet ${styles.quiet} ${styles.small}`}
+                  >
+                    {setup.linkLabel}
+                    <ExternalLink aria-hidden="true" />
+                  </a>
+                  <CopySetupPrompt prompt={setup.aiPrompt} />
+                </div>
+                <p className={`${styles.note} ${styles.helper}`}>
+                  The prompt walks any AI chat through it, step by step.
+                </p>
               </div>
-              <p className={`${styles.note} ${styles.helper}`}>
-                The prompt walks any AI chat through it, step by step.
-              </p>
-            </div>
+            </details>
             {dataUsageDetails}
             {errorAlert}
             <div className={styles.footer}>
@@ -262,11 +297,6 @@ export function CredentialDialog({
                     : `Clear ${labels.noun}`}
                 </button>
               )}
-              {!isConfigured && !value.trim() && !isPending && (
-                <p id={saveHintId} className={styles.saveHint}>
-                  Paste a {labels.noun} to save
-                </p>
-              )}
               <div className={styles.footerKeys}>
                 <button
                   type="button"
@@ -279,11 +309,6 @@ export function CredentialDialog({
                 <button
                   type="submit"
                   disabled={!value.trim() || isPending}
-                  aria-describedby={
-                    !isConfigured && !value.trim() && !isPending
-                      ? saveHintId
-                      : undefined
-                  }
                   className={`e6-key ${styles.key}`}
                 >
                   {pendingAction === "save"

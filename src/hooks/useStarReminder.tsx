@@ -12,6 +12,9 @@ const READING_MS = 60_000;
 /** A short beat after the win, so the toast never lands on the click. */
 const AFTER_WIN_MS = 1_200;
 
+/** The diagram open full screen (mermaid-diagram.tsx). */
+const FULL_SCREEN_VIEWER = '[data-expanded][aria-modal="true"]';
+
 /** A file opened from the diagram: a link into the repository's files. */
 const FILE_LINK = /^https:\/\/github\.com\/[^/]+\/[^/]+\/(blob|tree)\//;
 
@@ -34,8 +37,26 @@ export function useStarReminder() {
     let shown = false;
     let pending = 0;
 
+    // Never over the full-screen diagram: wait until it is closed.
+    let waitForViewer: MutationObserver | null = null;
     const show = () => {
       if (shown || alreadyShown()) return;
+      if (document.querySelector(FULL_SCREEN_VIEWER)) {
+        if (waitForViewer) return;
+        waitForViewer = new MutationObserver(() => {
+          if (document.querySelector(FULL_SCREEN_VIEWER)) return;
+          waitForViewer?.disconnect();
+          waitForViewer = null;
+          pending = window.setTimeout(show, AFTER_WIN_MS);
+        });
+        waitForViewer.observe(document.body, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["data-expanded"],
+          childList: true,
+        });
+        return;
+      }
       shown = true;
       try {
         localStorage.setItem(SHOWN_KEY, "true");
@@ -99,6 +120,7 @@ export function useStarReminder() {
     schedule();
     return () => {
       cleanup();
+      waitForViewer?.disconnect();
       window.clearTimeout(pending);
     };
   }, []);

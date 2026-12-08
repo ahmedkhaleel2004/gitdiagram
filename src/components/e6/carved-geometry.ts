@@ -91,8 +91,9 @@ const NEIGHBOUR_GAP = 12;
 const MIN_ROUND = 76;
 const POCKET_PAD = 14;
 const POCKET_HEAD = 34; // room above the first key for the group's name
-const LABEL_PAD = 14;
-const LABEL_H = 17;
+/** A connection label's padding (both sides together) and height. */
+export const LABEL_PAD = 14;
+export const LABEL_H = 17;
 const TIP_GAP = 3;
 const BEND = 9;
 

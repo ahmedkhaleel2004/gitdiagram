@@ -153,6 +153,9 @@ const ARROW_ICON = (
 const matches = (query: string) =>
   typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
+/** How far past a name's plate the channel under it is cut away. */
+const LABEL_HALO = 2;
+
 const RISE_STEP_MS = 55;
 const RISE_START_MS = 40;
 
@@ -299,6 +302,19 @@ export function CarvedDiagram({
   }, [geometry, lamp]);
 
   const isHidden = (id: string) => hidden?.has(id) ?? false;
+  // A name inside a group sits on the group's own colour.
+  const inPocket = (box: { x: number; y: number; w: number; h: number }) => {
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    return pockets.some(
+      (pocket) =>
+        !isHidden(pocket.id) &&
+        cx > pocket.x &&
+        cx < pocket.x + pocket.w &&
+        cy > pocket.y &&
+        cy < pocket.y + pocket.h,
+    );
+  };
 
   return (
     <div
@@ -350,22 +366,33 @@ export function CarvedDiagram({
             height={bounds.y1 + 100}
             fill="#fff"
           />
-          {[...labels, ...pockets.map((pocket) => pocket.labelBox)].map(
-            (box, index) => (
-              <rect
-                key={index}
-                x={box.x}
-                y={box.y + 1}
-                width={box.w}
-                height={box.h - 2}
-                rx={5}
-                fill="#000"
-              />
-            ),
-          )}
+          {/* A name's cut runs a little past its plate, so a channel
+              visibly stops short of the words instead of touching them. */}
+          {labels.map((box) => (
+            <rect
+              key={box.id}
+              x={box.x - LABEL_HALO}
+              y={box.y - LABEL_HALO + 1}
+              width={box.w + LABEL_HALO * 2}
+              height={box.h + LABEL_HALO * 2 - 2}
+              rx={7}
+              fill="#000"
+            />
+          ))}
+          {pockets.map(({ id, labelBox: box }) => (
+            <rect
+              key={id}
+              x={box.x}
+              y={box.y + 1}
+              width={box.w}
+              height={box.h - 2}
+              rx={5}
+              fill="#000"
+            />
+          ))}
         </mask>
         <g mask={`url(#${maskId})`}>
-          <g transform="translate(0.9 1.7)">
+          <g className={styles.layerHi} transform="translate(0.9 1.7)">
             {grooves.map((groove) => (
               <path
                 key={groove.id}
@@ -379,7 +406,7 @@ export function CarvedDiagram({
               />
             ))}
           </g>
-          <g>
+          <g className={styles.layerFloor}>
             {grooves.map((groove) => (
               <path
                 key={groove.id}
@@ -393,7 +420,7 @@ export function CarvedDiagram({
               />
             ))}
           </g>
-          <g transform="translate(-0.5 -0.9)">
+          <g className={styles.layerGroove} transform="translate(-0.5 -0.9)">
             {grooves.map((groove) => (
               <path
                 key={groove.id}
@@ -452,6 +479,7 @@ export function CarvedDiagram({
             else labelEls.current.delete(label.id);
           }}
           className={styles.label}
+          data-surface={inPocket(label) ? "pocket" : undefined}
           data-ghost={isHidden(label.id) || undefined}
           style={{ left: label.x, top: label.y, width: label.w }}
         >

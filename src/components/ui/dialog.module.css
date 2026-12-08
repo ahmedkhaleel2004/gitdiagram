@@ -13,7 +13,8 @@
   /* Past every edge too, for browsers that do let it run there. */
   inset: -160px -100px;
   z-index: 50;
-  background-color: rgb(30 12 56 / 0.44);
+  /* A neutral dim, not a tint: the dialog's own lilac stands out on it. */
+  background-color: rgb(12 10 18 / 0.5);
 }
 
 :global(.dark) .overlay {
@@ -198,6 +199,19 @@
 
   .body {
     padding: 30px 20px calc(22px + env(safe-area-inset-bottom));
+  }
+
+  /* A keyboard is up: Safari floats its address pill and the form bar
+     over the bottom of the visible area, so the sheet keeps that much
+     clear room under its last line and a field scrolled into view stops
+     above it. */
+  .content[data-keyboard] {
+    --keyboard-cover: 104px;
+  }
+
+  .content[data-keyboard] .body {
+    padding-bottom: calc(22px + var(--keyboard-cover));
+    scroll-padding-bottom: calc(var(--keyboard-cover) + 12px);
   }
 
   .foot {

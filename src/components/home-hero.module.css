@@ -48,10 +48,7 @@
   transition: color 150ms ease;
 }
 
-/* Wide screens: a small lit play mark in a carved round well. */
-.plateBadge {
-  display: none;
-}
+/* A small lit play mark in a carved round well, on every screen. */
 
 .platePlay {
   flex-shrink: 0;
@@ -64,16 +61,6 @@
   box-shadow:
     inset 0 1px 2px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a))),
     0 1px 0 var(--e6-lip);
-}
-
-@media (max-width: 760px) {
-  .plateBadge {
-    display: inline-flex;
-  }
-
-  .platePlay {
-    display: none;
-  }
 }
 
 .plateArrow {
@@ -116,13 +103,15 @@
   color: var(--e6-ink-2);
 }
 
+/* The sponsor line runs the slab's whole width under the words and the
+   diagram, so a long creative always keeps to one row. */
 .sponsor {
   position: relative;
   z-index: 3;
-  grid-column: 1;
+  grid-column: 1 / -1;
   grid-row: 2;
   min-width: 0;
-  padding: 0 0 34px 64px;
+  padding: 0 64px 34px;
 }
 
 /* ───── the relief ───── */
@@ -269,7 +258,7 @@
    groups. */
 @media (max-width: 1399px) {
   .slab {
-    grid-template-columns: 612px minmax(0, 1fr);
+    grid-template-columns: 572px minmax(0, 1fr);
   }
 
   .copy {
@@ -287,7 +276,7 @@
   }
 
   .sponsor {
-    padding: 0 0 30px 48px;
+    padding: 0 48px 30px;
   }
 }
 
@@ -422,16 +411,52 @@
     line-height: 1.45;
   }
 
+  /* The crop, framed as a live sample: a light milled frame as tall as
+     what it shows, its caption in the frame's top row. */
   .relief {
     flex: none;
-    height: 360px;
+    height: var(--relief-h, 300px);
     min-height: 0;
-    margin-top: 20px;
+    margin-top: 14px;
+    border-top: 0;
+    box-shadow: none;
+    --e6-label-surface: var(--e6-pocket);
+  }
+
+  :global(.dark) .relief {
+    box-shadow: none;
+  }
+
+  .relief > .sample {
+    position: absolute;
+    inset: 0 14px 12px;
+    z-index: 0;
+    display: block;
+    border-radius: 20px;
+    background: var(--e6-pocket);
+    box-shadow:
+      inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+      0 1px 0 var(--e6-lip);
   }
 
   .caption {
+    left: 30px;
+    right: 30px;
+    top: 14px;
     gap: 8px;
     font-size: 9.5px;
+  }
+
+  /* The videos line comes after the sample on phones, so the first
+     screen reaches the diagram. */
+  .copy > .plate {
+    display: none;
+  }
+
+  .slab > .plateAfter {
+    display: inline-flex;
+    margin: 4px 20px 22px;
   }
 
   .sponsor {
@@ -443,6 +468,12 @@
   display: none;
 }
 
+/* Only phones show the sample's frame and the videos line after it. */
+.sample,
+.plateAfter {
+  display: none;
+}
+
 @media (max-width: 389px) {
   .plateWide {
     display: none;
@@ -450,6 +481,30 @@
 
   .plateNarrow {
     display: inline;
+  }
+
+  /* The smallest phones: the words set a touch tighter, so the first
+     screen still reaches a pair of the sample's keys. */
+  .title {
+    font-size: 40px;
+  }
+
+  .lede {
+    margin: 12px 0 14px;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+
+  .copy {
+    padding-top: 24px;
+  }
+
+  .relief {
+    margin-top: 10px;
+  }
+
+  .caption {
+    top: 12px;
   }
 }
 

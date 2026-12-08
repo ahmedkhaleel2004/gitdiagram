@@ -26,6 +26,8 @@ export function PlaceholderRepo({
   return (
     <AddressCard
       kicker="An example address"
+      // The before and after above is the tip; the form doesn't repeat it.
+      hint={false}
       title={
         <>
           Swap <span className="e6-accent">{typed}</span> for a real repository

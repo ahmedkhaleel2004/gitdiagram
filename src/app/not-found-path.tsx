@@ -26,10 +26,48 @@ const SITE_SECTIONS = new Set([
   "visualize-codebase",
 ]);
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
+/** What follows owner/repo in a GitHub link: a file, a branch, an issue… */
+const GITHUB_SUB_ROUTES = new Set([
+  "actions",
+  "activity",
+  "archive",
+  "blame",
+  "blob",
+  "branches",
+  "commit",
+  "commits",
+  "compare",
+  "contributors",
+  "deployments",
+  "discussions",
+  "edit",
+  "find",
+  "forks",
+  "graphs",
+  "issues",
+  "labels",
+  "milestones",
+  "network",
+  "packages",
+  "projects",
+  "pull",
+  "pulls",
+  "pulse",
+  "raw",
+  "releases",
+  "search",
+  "security",
+  "settings",
+  "stargazers",
+  "tags",
+  "tree",
+  "watchers",
+  "wiki",
+]);
 
 /**
- * The diagram a mistyped address most likely meant: /owner/repo/anything
- * (a GitHub file or branch link with the domain swapped) means
+ * The diagram a mistyped address most likely meant: a GitHub link with the
+ * domain swapped (/owner/repo/blob/..., /owner/repo/issues/...) means
  * /owner/repo. Null when the address doesn't look like one.
  */
 export function likelyRepository(pathname: string): string | null {
@@ -40,8 +78,9 @@ export function likelyRepository(pathname: string): string | null {
     return null;
   }
   if (parts.length < 3) return null;
-  const [owner, repo] = parts as [string, string];
+  const [owner, repo, section] = parts as [string, string, string];
   if (SITE_SECTIONS.has(owner.toLowerCase())) return null;
+  if (!GITHUB_SUB_ROUTES.has(section.toLowerCase())) return null;
   if (!NAME.test(owner) || !NAME.test(repo) || repo.startsWith("."))
     return null;
   return `${owner}/${repo.replace(/\.git$/, "")}`;
@@ -66,8 +105,8 @@ export function NotFoundPath() {
         </p>
       ) : (
         <p>
-          A diagram lives at the path of its repository on GitHub:{" "}
-          <Mono>gitdiagram.com/owner/repo</Mono>.
+          GitDiagram addresses are a repository&rsquo;s owner and name, as on
+          GitHub: <Mono>gitdiagram.com/owner/repo</Mono>.
         </p>
       )}
     </>

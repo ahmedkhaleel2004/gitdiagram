@@ -28,14 +28,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
-      // Wide screens: in the header bar, beside the GitHub stars, never
-      // over the diagram, its keys or a video's controls. Phones: a small
+      // Wide screens: the bottom-right corner, well in from the edges,
+      // clear of the header and the diagram's toolbar. Phones: a small
       // tile just above the bottom edge, never over the header.
-      position={phone ? "bottom-center" : "top-right"}
+      position={phone ? "bottom-center" : "bottom-right"}
       offset={
         phone
           ? { bottom: PHONE_BOTTOM, left: 12, right: 12 }
-          : { top: 9, right: 232 }
+          : { bottom: 28, right: 28 }
       }
       mobileOffset={{ bottom: PHONE_BOTTOM, left: 12, right: 12 }}
       style={{ "--width": "330px" } as React.CSSProperties}
