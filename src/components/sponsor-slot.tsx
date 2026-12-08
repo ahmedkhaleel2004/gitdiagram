@@ -20,6 +20,7 @@ function SponsorBanner({
   campaignId,
   confirmed,
   surface,
+  line = false,
 }: {
   creative: SponsorCreative;
   href: string;
@@ -28,6 +29,7 @@ function SponsorBanner({
   campaignId: string;
   confirmed: boolean;
   surface: WebsiteSponsorPlacement;
+  line?: boolean;
 }) {
   const { logo } = creative;
   // Only count the campaign the schedule check confirmed, not a stale render.
@@ -44,6 +46,7 @@ function SponsorBanner({
         // A long button text leaves no room beside the logo on a small phone.
         creative.action.length > 20 && styles.longAction,
         embedded && styles.embedded,
+        line && styles.line,
         className,
       )}
     >
@@ -94,15 +97,22 @@ function SponsorBanner({
 export function SponsorSlot({
   surface,
   className,
+  variant = "card",
 }: {
   surface: WebsiteSponsorPlacement;
   className?: string;
+  /** "card": a raised tile. "line": E6's slim line under a hairline. */
+  variant?: "card" | "line";
 }) {
   const { campaign, confirmed } = useSponsorCampaign();
+  const line = variant === "line";
   if (!campaign)
     return (
       <div className={className}>
-        <Link className={cn(styles.banner, styles.vacant)} href="/advertise">
+        <Link
+          className={cn(styles.banner, styles.vacant, line && styles.line)}
+          href="/advertise"
+        >
           Ad space · Advertise your product here.
         </Link>
       </div>
@@ -115,6 +125,7 @@ export function SponsorSlot({
       creative={sponsorCreatives[campaign.id]}
       href={sponsorClickHref(surface, campaign.id)}
       className={className}
+      line={line}
     />
   );
 }

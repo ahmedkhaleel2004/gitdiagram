@@ -1,25 +1,27 @@
 import Link from "next/link";
 
+import { BrandMark } from "~/components/e6/brand-mark";
+
+import styles from "./footer.module.css";
+
 export function Footer() {
   return (
-    <footer className="mt-auto border-black pt-4 pb-9 sm:border-t-[3px] sm:py-4 lg:px-8 dark:border-black">
-      <div className="container mx-auto flex h-8 max-w-4xl items-center justify-center">
-        <span className="text-base font-medium text-black sm:text-sm dark:text-neutral-100">
-          Made by{" "}
-          <Link
-            href="https://ahmedkhaleel.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="neo-link hover:underline"
-          >
-            Ahmed Khaleel
-          </Link>
-          <span className="mx-2 text-black dark:text-neutral-100">/</span>
-          <Link href="/advertise" className="neo-link hover:underline">
-            Advertise
-          </Link>
-        </span>
-      </div>
+    <footer className={styles.footer}>
+      <span className={styles.made}>
+        <BrandMark className={styles.mark} />
+        Made by{" "}
+        <Link
+          href="https://ahmedkhaleel.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="e6-link"
+        >
+          Ahmed Khaleel
+        </Link>
+      </span>
+      <Link href="/advertise" className="e6-link">
+        Advertise
+      </Link>
     </footer>
   );
 }

@@ -1,0 +1,729 @@
+{
+  "viewBox": { "x": 28, "y": 4, "w": 1508.8, "h": 2719.3 },
+  "groups": [
+    {
+      "id": "group_deploy",
+      "label": "Deployment",
+      "x": 1270.7,
+      "y": 12,
+      "w": 237.8,
+      "h": 132.8
+    },
+    {
+      "id": "group_async",
+      "label": "Data and async",
+      "x": 105.5,
+      "y": 2309,
+      "w": 652.8,
+      "h": 406.3
+    },
+    {
+      "id": "group_backend",
+      "label": "Backend API",
+      "x": 439.6,
+      "y": 1428.8,
+      "w": 458,
+      "h": 738.2
+    },
+    {
+      "id": "group_shared",
+      "label": "Shared contracts",
+      "x": 132.3,
+      "y": 1139,
+      "w": 469.3,
+      "h": 147.8
+    },
+    {
+      "id": "group_frontend",
+      "label": "Frontend",
+      "x": 415.9,
+      "y": 266.8,
+      "w": 1047.5,
+      "h": 750.2
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_browser",
+      "title": "Browser bootstrap",
+      "detail": "Solid entry",
+      "file": "index.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/index.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1127.7,
+      "y": 460.6,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_navigation",
+      "title": "Navigation controllers",
+      "detail": "client routing",
+      "file": "route-controller.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/controllers/route-controller.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1239.5,
+      "y": 693.4,
+      "w": 199.9,
+      "h": 63.4
+    },
+    {
+      "id": "node_test_ui",
+      "title": "Test UI",
+      "detail": "Solid components",
+      "file": "Monkey.tsx",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/components/pages/test/Monkey.tsx",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 873.8,
+      "y": 693.4,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_test_runtime",
+      "title": "Typing-test runtime",
+      "detail": "client test logic",
+      "file": "test-logic.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/test/test-logic.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 730.1,
+      "y": 460.6,
+      "w": 186.4,
+      "h": 78.8
+    },
+    {
+      "id": "node_input",
+      "title": "Input handling",
+      "detail": "input boundary",
+      "file": "input-element.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/input/input-element.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1021.6,
+      "y": 914.2,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_client_state",
+      "title": "Config and test state",
+      "detail": "client stores",
+      "file": "store.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/config/store.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 725.1,
+      "y": 914.2,
+      "w": 194.1,
+      "h": 78.8
+    },
+    {
+      "id": "node_static_assets",
+      "title": "Language and test assets",
+      "detail": "static JSON",
+      "file": "english.json",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/static/languages/english.json",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 710.5,
+      "y": 311.8,
+      "w": 225.5,
+      "h": 78.8
+    },
+    {
+      "id": "node_api_client",
+      "title": "Typed API client",
+      "detail": "ts-rest client",
+      "file": "index.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/ape/index.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 499.1,
+      "y": 693.4,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_firebase_client",
+      "title": "Firebase client auth",
+      "detail": "auth integration",
+      "file": "firebase.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/firebase.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 439.9,
+      "y": 460.6,
+      "w": 185.9,
+      "h": 78.8
+    },
+    {
+      "id": "node_contracts",
+      "title": "API contracts",
+      "detail": "shared contracts",
+      "file": "index.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/packages/contracts/src/index.ts",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 397.6,
+      "y": 1184,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_schemas",
+      "title": "Validation schemas",
+      "detail": "shared Zod schemas",
+      "file": "results.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/packages/schemas/src/results.ts",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 156.2,
+      "y": 1184,
+      "w": 191.4,
+      "h": 78.8
+    },
+    {
+      "id": "node_server",
+      "title": "Express server",
+      "detail": "HTTP process",
+      "file": "server.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/server.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 660.3,
+      "y": 1473.8,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_routes",
+      "title": "Routes and middleware",
+      "detail": "request pipeline",
+      "file": "index.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/api/routes/index.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 593.5,
+      "y": 1658.6,
+      "w": 210.6,
+      "h": 78.8
+    },
+    {
+      "id": "node_result_controller",
+      "title": "Result controller",
+      "detail": "result API",
+      "file": "result.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/api/controllers/result.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 463.6,
+      "y": 1879.4,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_user_controller",
+      "title": "User controller",
+      "detail": "account API",
+      "file": "user.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/api/controllers/user.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 693.6,
+      "y": 1879.4,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_anticheat",
+      "title": "Anti-cheat",
+      "detail": "result verification",
+      "file": "index.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/anticheat/index.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 515.1,
+      "y": 2064.2,
+      "w": 180,
+      "h": 78.8
+    },
+    {
+      "id": "node_dal",
+      "title": "Persistence DAL",
+      "detail": "Mongo/Redis access",
+      "file": "result.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/dal/result.ts",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 478,
+      "y": 2354,
+      "w": 194.3,
+      "h": 78.8
+    },
+    {
+      "id": "node_mongodb",
+      "title": "MongoDB",
+      "detail": "durable store",
+      "file": "db.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/init/db.ts",
+      "tone": "toneRose",
+      "shape": "database",
+      "x": 599.2,
+      "y": 2586.8,
+      "w": 135,
+      "h": 102.7
+    },
+    {
+      "id": "node_redis",
+      "title": "Redis",
+      "detail": "cache, ranks, queues",
+      "file": "redis.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/init/redis.ts",
+      "tone": "toneRose",
+      "shape": "database",
+      "x": 155.9,
+      "y": 2586.8,
+      "w": 148.4,
+      "h": 104.5
+    },
+    {
+      "id": "node_workers_jobs",
+      "title": "Workers and scheduled jobs",
+      "detail": "background processing",
+      "file": "email-worker.ts",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/workers/email-worker.ts",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 187.8,
+      "y": 2354,
+      "w": 240.2,
+      "h": 78.8
+    },
+    {
+      "id": "node_containers",
+      "title": "Container stack",
+      "detail": "Docker deployment",
+      "file": "docker-compose.yml",
+      "href": "https://github.com/monkeytypegame/monkeytype/blob/master/docker/docker-compose.yml",
+      "tone": "toneIndigo",
+      "shape": "hexagon",
+      "x": 1294.6,
+      "y": 57,
+      "w": 189.8,
+      "h": 63.8
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_browser_node_navigation_0",
+      "from": "node_browser",
+      "to": "node_navigation",
+      "d": "M1244.1,539.4L1244.1,569.4L1339.4,569.4L1339.4,689.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_browser_node_test_ui_0",
+      "from": "node_browser",
+      "to": "node_test_ui",
+      "d": "M1191.3,539.4L1191.3,581.4L1029.8,581.4L1029.8,663.4L990.2,663.4L990.2,689.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_test_ui_node_client_state_0",
+      "from": "node_test_ui",
+      "to": "node_client_state",
+      "d": "M937.4,772.2L937.4,802.2L896.7,802.2L896.7,884.2L850.9,884.2L850.9,910.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_test_ui_node_input_0",
+      "from": "node_test_ui",
+      "to": "node_input",
+      "d": "M990.2,772.2L990.2,802.2L1030.9,802.2L1030.9,884.2L1085.2,884.2L1085.2,910.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_input_node_test_runtime_0",
+      "from": "node_input",
+      "to": "node_test_runtime",
+      "d": "M1138,914.2L1138,569.4L872.7,569.4L872.7,543.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_client_state_node_test_runtime_0",
+      "from": "node_client_state",
+      "to": "node_test_runtime",
+      "d": "M793.4,914.2L793.4,884.2L773.7,884.2L773.7,581.4L806.8,581.4L806.8,543.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_static_assets_node_test_runtime_0",
+      "from": "node_static_assets",
+      "to": "node_test_runtime",
+      "d": "M823.2,390.6L823.2,456.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_test_runtime_node_test_ui_0",
+      "from": "node_test_runtime",
+      "to": "node_test_ui",
+      "d": "M839.7,539.4L839.7,581.4L897.7,581.4L897.7,663.4L937.4,663.4L937.4,689.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_test_runtime_node_api_client_0",
+      "from": "node_test_runtime",
+      "to": "node_api_client",
+      "d": "M773.8,539.4L773.8,569.4L645.4,569.4L645.4,663.4L615.5,663.4L615.5,689.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_firebase_client_node_api_client_0",
+      "from": "node_firebase_client",
+      "to": "node_api_client",
+      "d": "M532.8,539.4L532.8,663.4L562.7,663.4L562.7,689.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_api_client_node_contracts_0",
+      "from": "node_api_client",
+      "to": "node_contracts",
+      "d": "M562.7,772.2L562.7,1047L487.6,1047L487.6,1180",
+      "dashed": false
+    },
+    {
+      "id": "L_node_api_client_node_server_0",
+      "from": "node_api_client",
+      "to": "node_server",
+      "d": "M615.5,772.2L615.5,1047L690.6,1047L690.6,1378.8L723.9,1378.8L723.9,1469.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_server_node_routes_0",
+      "from": "node_server",
+      "to": "node_routes",
+      "d": "M750.3,1552.6L750.3,1628.6L730.3,1628.6L730.3,1654.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_routes_node_result_controller_0",
+      "from": "node_routes",
+      "to": "node_result_controller",
+      "d": "M667.3,1737.4L667.3,1767.4L597,1767.4L597,1849.4L580,1849.4L580,1875.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_routes_node_user_controller_0",
+      "from": "node_routes",
+      "to": "node_user_controller",
+      "d": "M730.3,1737.4L730.3,1767.4L783.6,1767.4L783.6,1875.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_contracts_node_routes_0",
+      "from": "node_contracts",
+      "to": "node_routes",
+      "d": "M487.6,1262.8L487.6,1378.8L647.3,1378.8L647.3,1628.6L667.3,1628.6L667.3,1654.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_schemas_node_result_controller_0",
+      "from": "node_schemas",
+      "to": "node_result_controller",
+      "d": "M251.9,1262.8L251.9,1398.8L527.2,1398.8L527.2,1875.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_result_controller_node_anticheat_0",
+      "from": "node_result_controller",
+      "to": "node_anticheat",
+      "d": "M580,1958.2L580,1988.2L605.1,1988.2L605.1,2060.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_anticheat_node_dal_0",
+      "from": "node_anticheat",
+      "to": "node_dal",
+      "d": "M605.1,2143L605.1,2197L621.1,2197L621.1,2259L575.2,2259L575.2,2350",
+      "dashed": false
+    },
+    {
+      "id": "L_node_result_controller_node_dal_0",
+      "from": "node_result_controller",
+      "to": "node_dal",
+      "d": "M527.2,1958.2L527.2,1988.2L502.1,1988.2L502.1,2197L486.1,2197L486.1,2259L532,2259L532,2350",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_controller_node_dal_0",
+      "from": "node_user_controller",
+      "to": "node_dal",
+      "d": "M783.6,1958.2L783.6,2197L799.4,2197L799.4,2279L618.4,2279L618.4,2350",
+      "dashed": false
+    },
+    {
+      "id": "L_node_dal_node_mongodb_0",
+      "from": "node_dal",
+      "to": "node_mongodb",
+      "d": "M604,2432.8L604,2462.8L712.9,2462.8L712.9,2556.8L685.7,2556.8L685.7,2582.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_dal_node_redis_0",
+      "from": "node_dal",
+      "to": "node_redis",
+      "d": "M546.4,2432.8L546.4,2462.8L367.6,2462.8L367.6,2556.8L251.3,2556.8L251.3,2582.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_workers_jobs_node_redis_0",
+      "from": "node_workers_jobs",
+      "to": "node_redis",
+      "d": "M271.5,2432.8L271.5,2462.8L129.5,2462.8L129.5,2556.8L209,2556.8L209,2582.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_workers_jobs_node_mongodb_0",
+      "from": "node_workers_jobs",
+      "to": "node_mongodb",
+      "d": "M344.4,2432.8L344.4,2474.8L523.1,2474.8L523.1,2556.8L647.9,2556.8L647.9,2582.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_containers_node_browser_0",
+      "from": "node_containers",
+      "to": "node_browser",
+      "d": "M1361.5,120.8L1361.5,174.8L1217.7,174.8L1217.7,456.6",
+      "dashed": true
+    },
+    {
+      "id": "L_node_containers_node_server_0",
+      "from": "node_containers",
+      "to": "node_server",
+      "d": "M1417.6,120.8L1417.6,174.8L1483.4,174.8L1483.4,1378.8L776.7,1378.8L776.7,1469.8",
+      "dashed": true
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_browser_node_navigation_0",
+      "text": "selects pages",
+      "x": 1291.8,
+      "y": 611.4,
+      "w": 97.8,
+      "h": 22
+    },
+    {
+      "id": "L_node_browser_node_test_ui_0",
+      "text": "mounts",
+      "x": 1003.2,
+      "y": 611.4,
+      "w": 55.2,
+      "h": 22
+    },
+    {
+      "id": "L_node_test_ui_node_client_state_0",
+      "text": "reads configuration",
+      "x": 828.6,
+      "y": 832.2,
+      "w": 136.5,
+      "h": 22
+    },
+    {
+      "id": "L_node_test_ui_node_input_0",
+      "text": "receives typing",
+      "x": 977.1,
+      "y": 832.2,
+      "w": 107.8,
+      "h": 22
+    },
+    {
+      "id": "L_node_input_node_test_runtime_0",
+      "text": "mutates test",
+      "x": 1093.4,
+      "y": 721.8,
+      "w": 93.3,
+      "h": 22
+    },
+    {
+      "id": "L_node_client_state_node_test_runtime_0",
+      "text": "configures",
+      "x": 737.1,
+      "y": 721.8,
+      "w": 75.4,
+      "h": 22
+    },
+    {
+      "id": "L_node_static_assets_node_test_runtime_0",
+      "text": "supplies words and layouts",
+      "x": 728.6,
+      "y": 414.6,
+      "w": 191.7,
+      "h": 22
+    },
+    {
+      "id": "L_node_test_runtime_node_test_ui_0",
+      "text": "renders metrics and result",
+      "x": 805.2,
+      "y": 611.4,
+      "w": 188.7,
+      "h": 22
+    },
+    {
+      "id": "L_node_test_runtime_node_api_client_0",
+      "text": "submits result",
+      "x": 595.7,
+      "y": 611.4,
+      "w": 103.4,
+      "h": 22
+    },
+    {
+      "id": "L_node_firebase_client_node_api_client_0",
+      "text": "provides auth",
+      "x": 484.8,
+      "y": 611.4,
+      "w": 96.8,
+      "h": 22
+    },
+    {
+      "id": "L_node_api_client_node_contracts_0",
+      "text": "uses",
+      "x": 470.1,
+      "y": 1067,
+      "w": 35.8,
+      "h": 22
+    },
+    {
+      "id": "L_node_api_client_node_server_0",
+      "text": "HTTP requests",
+      "x": 640,
+      "y": 1201.9,
+      "w": 103,
+      "h": 22
+    },
+    {
+      "id": "L_node_server_node_routes_0",
+      "text": "assembles",
+      "x": 713.3,
+      "y": 1576.6,
+      "w": 76.5,
+      "h": 22
+    },
+    {
+      "id": "L_node_routes_node_result_controller_0",
+      "text": "result endpoints",
+      "x": 540.3,
+      "y": 1797.4,
+      "w": 115.5,
+      "h": 22
+    },
+    {
+      "id": "L_node_routes_node_user_controller_0",
+      "text": "account endpoints",
+      "x": 719.1,
+      "y": 1797.4,
+      "w": 131.7,
+      "h": 22
+    },
+    {
+      "id": "L_node_contracts_node_routes_0",
+      "text": "implemented by adapter",
+      "x": 400.7,
+      "y": 1336.8,
+      "w": 177.2,
+      "h": 22
+    },
+    {
+      "id": "L_node_schemas_node_result_controller_0",
+      "text": "validates payloads",
+      "x": 462.1,
+      "y": 1387.8,
+      "w": 132.9,
+      "h": 22
+    },
+    {
+      "id": "L_node_result_controller_node_anticheat_0",
+      "text": "verifies submission",
+      "x": 538.1,
+      "y": 2018.2,
+      "w": 134.7,
+      "h": 22
+    },
+    {
+      "id": "L_node_anticheat_node_dal_0",
+      "text": "accepts verified result",
+      "x": 543.1,
+      "y": 2217,
+      "w": 159.3,
+      "h": 22
+    },
+    {
+      "id": "L_node_result_controller_node_dal_0",
+      "text": "stores result",
+      "x": 442.7,
+      "y": 2217,
+      "w": 90.8,
+      "h": 22
+    },
+    {
+      "id": "L_node_user_controller_node_dal_0",
+      "text": "accounts and connections",
+      "x": 708.2,
+      "y": 2217,
+      "w": 184.5,
+      "h": 22
+    },
+    {
+      "id": "L_node_dal_node_mongodb_0",
+      "text": "durable records",
+      "x": 658.1,
+      "y": 2504.8,
+      "w": 112.1,
+      "h": 22
+    },
+    {
+      "id": "L_node_dal_node_redis_0",
+      "text": "leaderboards and rate data",
+      "x": 271.7,
+      "y": 2504.8,
+      "w": 192.1,
+      "h": 22
+    },
+    {
+      "id": "L_node_workers_jobs_node_redis_0",
+      "text": "consumes queues and ranks",
+      "x": 29.6,
+      "y": 2504.8,
+      "w": 201.9,
+      "h": 22
+    },
+    {
+      "id": "L_node_workers_jobs_node_mongodb_0",
+      "text": "refreshes data",
+      "x": 472.7,
+      "y": 2504.8,
+      "w": 102,
+      "h": 22
+    },
+    {
+      "id": "L_node_containers_node_browser_0",
+      "text": "serves frontend build",
+      "x": 1143.6,
+      "y": 194.8,
+      "w": 149.2,
+      "h": 22
+    },
+    {
+      "id": "L_node_containers_node_server_0",
+      "text": "runs backend",
+      "x": 1436.4,
+      "y": 1067,
+      "w": 95.1,
+      "h": 22
+    }
+  ]
+}

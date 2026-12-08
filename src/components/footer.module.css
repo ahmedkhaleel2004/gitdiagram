@@ -1,0 +1,31 @@
+/* A quiet line on the table, under the slab. */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: auto;
+  padding: 22px 52px 30px;
+  font-size: 13.5px;
+  color: var(--e6-muted);
+}
+
+.made {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mark {
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 6px;
+}
+
+@media (max-width: 760px) {
+  .footer {
+    padding: 14px 26px calc(26px + env(safe-area-inset-bottom));
+    font-size: 14px;
+  }
+}

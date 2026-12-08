@@ -1,0 +1,293 @@
+.nav {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  height: 72px;
+  padding: 0 28px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border-radius: 8px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-variation-settings: "wdth" 112;
+  color: var(--e6-ink);
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  font-size: 14.5px;
+  font-weight: 450;
+  color: var(--e6-ink-2);
+}
+
+.links a,
+.links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  transition: color 150ms ease;
+}
+
+.links [aria-current="page"] {
+  color: var(--e6-ink);
+}
+
+.links a:focus-visible,
+.links button:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .links a:hover,
+  .links button:hover {
+    color: var(--e6-ink);
+  }
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+.star {
+  height: 34px;
+  padding: 0 12px 0 10px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.star b {
+  font-weight: 600;
+  color: var(--e6-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.starIcon {
+  width: 16px;
+  height: 16px;
+}
+
+.menuButton {
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--e6-ink-2);
+}
+
+.menuButton path {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 200ms var(--ease-out);
+}
+
+.menuButton[data-open="true"] .menuTop {
+  transform: translateY(3px) rotate(45deg);
+}
+
+.menuButton[data-open="true"] .menuBottom {
+  transform: translateY(-3px) rotate(-45deg);
+}
+
+/* ───── the phone menu ───── */
+.menuLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.menuOverlay {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(var(--e6-shade), 0.16);
+}
+
+:global(.dark) .menuOverlay {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.menuPanel {
+  position: absolute;
+  top: 54px;
+  right: 10px;
+  width: min(272px, calc(100vw - 20px));
+  padding: 8px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--e6-slab-hi), var(--e6-slab));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 4px 0 0 var(--e6-slab-side),
+    0 4px 0 1px var(--e6-edge),
+    0 18px 40px -12px rgba(var(--e6-shade), calc(0.35 * var(--e6-shade-a)));
+}
+
+.menuList {
+  display: flex;
+  flex-direction: column;
+}
+
+.menuList > a,
+.menuList > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--e6-ink);
+  text-align: left;
+}
+
+.menuList > a + a,
+.menuList > a + button,
+.menuList > button + a,
+.menuList > button + button {
+  box-shadow: inset 0 1px 0 rgba(var(--e6-shade), 0.08);
+}
+
+:global(.dark) .menuList > a + a,
+:global(.dark) .menuList > a + button,
+:global(.dark) .menuList > button + a,
+:global(.dark) .menuList > button + button {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.menuList > a:active,
+.menuList > button:active {
+  background: var(--e6-well);
+}
+
+.menuList > a:focus-visible,
+.menuList > button:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
+
+.menuList [aria-current="page"] {
+  color: var(--e6-accent);
+}
+
+.menuGithub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.menuGithub svg {
+  width: 17px;
+  height: 17px;
+}
+
+.menuMeta {
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--e6-muted);
+}
+
+@media (max-width: 760px) {
+  .nav {
+    height: 58px;
+    padding: 0 16px;
+    gap: 12px;
+  }
+
+  .links {
+    display: none;
+  }
+
+  .brand {
+    gap: 9px;
+    font-size: 16px;
+  }
+
+  .mark {
+    width: 24px;
+    height: 24px;
+  }
+
+  .right {
+    gap: 8px;
+  }
+
+  .star {
+    height: 32px;
+    padding: 0 10px 0 9px;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .switch {
+    width: 52px;
+    height: 28px;
+  }
+
+  .switch :global(.e6-switch-knob) {
+    width: 22px;
+    height: 22px;
+  }
+
+  :global(.dark) .switch :global(.e6-switch-knob) {
+    transform: translateX(24px);
+  }
+
+  .switch svg {
+    top: 7px;
+    width: 13px;
+    height: 13px;
+  }
+
+  .menuButton {
+    display: grid;
+  }
+}
+
+/* The smallest phones: the rocker lives in the menu only. */
+@media (max-width: 359px) {
+  .switch {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) {
+  .menuLayer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menuButton path {
+    transition: none;
+  }
+}

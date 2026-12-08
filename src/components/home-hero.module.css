@@ -1,0 +1,370 @@
+/* The home slab. Desktop: words in a 640px column on the left, the diagram
+   carved across the whole slab behind them (faded out under the words).
+   Narrow screens: words, then the diagram, then the sponsor line. */
+
+/* The table around the slab: one screen tall on desktop. */
+.stage {
+  height: calc(100dvh - 72px);
+  min-height: 760px;
+  padding: 4px 24px 32px;
+}
+
+.slab {
+  display: grid;
+  grid-template-columns: 640px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  overflow: hidden;
+  --e6-glow-x: var(--e6-lamp-x, 22%);
+}
+
+.copy {
+  position: relative;
+  z-index: 3;
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 100px 0 24px 64px;
+  pointer-events: none;
+}
+
+.copy > * {
+  pointer-events: auto;
+}
+
+.plate {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  margin: -42px 0 25px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--e6-ink-2);
+  transition: color 150ms ease;
+}
+
+.plateArrow {
+  display: inline-block;
+  transition: transform 200ms var(--ease-out);
+}
+
+.plate:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .plate:hover {
+    color: var(--e6-ink);
+  }
+
+  .plate:hover .plateArrow {
+    transform: translateX(3px);
+  }
+}
+
+.title {
+  margin: 0;
+  font-size: 80px;
+  line-height: 0.98;
+}
+
+.title em {
+  font-style: normal;
+}
+
+.lede {
+  max-width: 430px;
+  margin: 26px 0 40px;
+  font-size: 17px;
+  line-height: 1.5;
+  letter-spacing: -0.003em;
+  color: var(--e6-ink-2);
+}
+
+.sponsor {
+  position: relative;
+  z-index: 3;
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  padding: 0 0 34px 64px;
+}
+
+/* ───── the relief ───── */
+.relief {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
+  /* Gone under the words, a soft fade into them, and a soft fade at the
+     bottom where the diagram runs on. */
+  mask-image:
+    linear-gradient(
+      90deg,
+      transparent calc(var(--area-left, 700px) - 72px),
+      #000 calc(var(--area-left, 700px) - 14px)
+    ),
+    linear-gradient(
+      180deg,
+      #000 calc(100% - 120px),
+      transparent calc(100% - 10px)
+    );
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+
+.relief[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.planeHost {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* A soft pool of light where the lamp is. */
+.lightpool {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    520px 420px at var(--e6-lamp-x, 70%) var(--e6-lamp-y, 20%),
+    rgba(255, 255, 255, 0.28),
+    transparent 70%
+  );
+}
+
+:global(.dark) .lightpool {
+  background: radial-gradient(
+    520px 420px at var(--e6-lamp-x, 70%) var(--e6-lamp-y, 20%),
+    rgba(214, 176, 254, 0.045),
+    transparent 70%
+  );
+}
+
+.caption {
+  position: absolute;
+  z-index: 4;
+  top: 26px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--e6-mono);
+  font-size: 10.5px;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--e6-muted);
+  text-shadow: 0 1px 0 var(--e6-lip);
+  animation: caption-in 300ms var(--ease-out) both;
+}
+
+.captionHint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.captionRepo {
+  color: var(--e6-ink-2);
+  font-weight: 500;
+  border-bottom: 1px solid rgba(var(--e6-shade), 0.2);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+:global(.dark) .captionRepo {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+}
+
+.captionRepo:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .captionRepo:hover {
+    color: var(--e6-accent);
+    border-bottom-color: currentColor;
+  }
+}
+
+.touchWord {
+  display: none;
+}
+
+@media (hover: none) {
+  .pointerWord {
+    display: none;
+  }
+
+  .touchWord {
+    display: inline;
+  }
+}
+
+@keyframes caption-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Smaller laptops: a narrower column leaves the diagram room for whole
+   groups. */
+@media (max-width: 1399px) {
+  .slab {
+    grid-template-columns: 568px minmax(0, 1fr);
+  }
+
+  .copy {
+    padding: 92px 0 22px 56px;
+  }
+
+  .title {
+    font-size: 70px;
+  }
+
+  .lede {
+    max-width: 410px;
+    margin: 22px 0 34px;
+    font-size: 16px;
+  }
+
+  .sponsor {
+    padding: 0 0 30px 56px;
+  }
+}
+
+/* ───── stacked: tablets and phones ───── */
+@media (max-width: 1080px) {
+  .stage {
+    height: auto;
+    min-height: calc(100svh - 72px);
+  }
+
+  .slab {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100%;
+  }
+
+  .copy {
+    width: 100%;
+    max-width: 700px;
+    padding: 56px 40px 0;
+  }
+
+  .plate {
+    margin: -26px 0 22px;
+  }
+
+  .relief {
+    position: relative;
+    inset: auto;
+    flex: 1;
+    min-height: 460px;
+    margin-top: 28px;
+    border-top: 1px solid rgba(var(--e6-shade), 0.08);
+    box-shadow: inset 0 1px 0 var(--e6-lip-soft);
+    mask-image: linear-gradient(
+      180deg,
+      #000 calc(100% - 64px),
+      transparent calc(100% - 4px)
+    );
+    mask-composite: add;
+    -webkit-mask-composite: source-over;
+  }
+
+  :global(.dark) .relief {
+    border-top-color: rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.3);
+  }
+
+  .caption {
+    left: 20px;
+    right: 20px;
+    top: 16px;
+  }
+
+  .sponsor {
+    padding: 0 40px 30px;
+  }
+}
+
+@media (max-width: 760px) {
+  .stage {
+    min-height: max(800px, calc(100svh - 58px));
+    padding: 2px 10px 16px;
+  }
+
+  .slab {
+    border-radius: 26px;
+  }
+
+  .copy {
+    padding: 30px 20px 0;
+  }
+
+  /* On a phone the diagram gets this room; videos stay in the menu. */
+  .plate {
+    display: none;
+  }
+
+  .title {
+    font-size: 43px;
+    line-height: 1;
+  }
+
+  .lede {
+    margin: 14px 0 20px;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+
+  .relief {
+    min-height: 330px;
+    margin-top: 16px;
+    mask-image: linear-gradient(
+      180deg,
+      #000 calc(100% - 48px),
+      transparent calc(100% - 2px)
+    );
+  }
+
+  .caption {
+    gap: 8px;
+    font-size: 9.5px;
+  }
+
+  .sponsor {
+    padding: 0 20px 20px;
+  }
+}
+
+@media (max-width: 379px) {
+  .captionHint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plateArrow {
+    transition: none;
+  }
+
+  .caption {
+    animation: none;
+  }
+}

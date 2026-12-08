@@ -1,0 +1,36 @@
+.mark {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: #eadcff;
+  background: linear-gradient(180deg, #2c2139, #150e1d);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 0 1px rgba(10, 4, 18, 0.9),
+    0 1px 1px rgba(var(--e6-shade), 0.2),
+    0 3px 6px -1px rgba(var(--e6-shade), 0.22);
+}
+
+.mark svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.key {
+  fill: #c084fc;
+  stroke: #1b0f2a;
+}
+
+:global(.dark) .mark {
+  background: linear-gradient(180deg, #2e2240, #1a1224);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 1px 1px rgba(0, 0, 0, 0.5),
+    0 3px 6px -1px rgba(0, 0, 0, 0.5);
+}

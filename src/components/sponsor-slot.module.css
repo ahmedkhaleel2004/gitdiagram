@@ -1,14 +1,21 @@
+/* A raised E6 tile by default; .line is the slim line under a hairline
+   that the home page uses. Only the look lives here: the creative, the
+   impression and the click are the component's. */
 .banner {
   container-type: inline-size;
   display: block;
-  border: 2px solid #000;
-  border-radius: 7px;
-  background: hsl(var(--neo-input-bg));
-  color: hsl(var(--foreground));
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  color: var(--e6-ink);
   text-align: left;
   text-decoration: none;
-  box-shadow: 2px 2px 0 #000;
-  transition: background-color 160ms ease;
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2px 0 1px var(--e6-edge),
+    0 8px 16px -8px rgba(var(--e6-shade), calc(0.18 * var(--e6-shade-a)));
+  transition: box-shadow 160ms ease;
 }
 
 .vacant {
@@ -16,7 +23,7 @@
   align-items: center;
   min-height: 78px;
   padding: 14px 16px;
-  color: hsl(var(--neo-soft-text));
+  color: var(--e6-muted);
   font-size: 13px;
 }
 
@@ -68,7 +75,7 @@
   font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
-  color: hsl(var(--neo-soft-text));
+  color: var(--e6-ink-2);
   overflow-wrap: anywhere;
 }
 
@@ -81,10 +88,13 @@
 }
 
 .disclosure {
-  color: hsl(var(--neo-soft-text));
-  font-size: 10px;
+  color: var(--e6-faint);
+  font-family: var(--e6-mono);
+  font-size: 9.5px;
   font-weight: 400;
+  letter-spacing: 0.08em;
   line-height: 14px;
+  text-transform: uppercase;
 }
 
 .action {
@@ -104,8 +114,8 @@
 }
 
 .embedded {
-  border: 0;
   border-radius: 0;
+  background: none;
   box-shadow: none;
 }
 
@@ -144,12 +154,8 @@
 }
 
 .banner:focus-visible {
-  outline: 3px solid hsl(var(--neo-link));
+  outline: 2px solid var(--e6-inlay);
   outline-offset: 4px;
-}
-
-:global(.dark) .banner {
-  background: hsl(var(--neo-panel-muted));
 }
 
 @container (min-width: 36rem) {
@@ -246,16 +252,129 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .banner:hover {
-    background: hsl(var(--neo-panel));
-  }
-
-  :global(.dark) .banner:hover {
-    background: hsl(var(--neo-panel));
+  .banner:hover:not(.line, .embedded) {
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px color-mix(in srgb, var(--e6-inlay) 45%, transparent),
+      0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+      0 2px 0 1px var(--e6-edge),
+      0 8px 16px -8px rgba(var(--e6-shade), calc(0.18 * var(--e6-shade-a)));
   }
 
   .banner:hover .arrow {
     transform: translate(1px, -1px);
+  }
+
+  .line:hover .action {
+    color: var(--e6-accent);
+  }
+}
+
+/* ───── the slim line ───── */
+.line {
+  padding-top: 18px;
+  border-top: 1px solid rgba(var(--e6-shade), 0.09);
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
+}
+
+:global(.dark) .line {
+  border-top-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* One line when it fits; otherwise the action and "Sponsored" wrap to a
+   second line together. */
+.line .content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 0;
+}
+
+.line .brand {
+  flex-shrink: 0;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.line .wordmark,
+.line .mark {
+  min-height: 0;
+}
+
+.line .wordmark img {
+  max-width: 112px;
+  max-height: 18px;
+}
+
+.line .mark img {
+  width: 20px;
+  height: 20px;
+}
+
+.line .message {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--e6-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.line .end {
+  display: contents;
+}
+
+.line .action {
+  order: 3;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  color: var(--e6-ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--e6-shade), 0.28);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: color 150ms ease;
+}
+
+:global(.dark) .line .action {
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+}
+
+/* The line keeps "Sponsored" at its end at every width. */
+.line .disclosure {
+  display: inline;
+  order: 4;
+  margin-left: auto;
+}
+
+.line .inlineDisclosure {
+  display: none;
+}
+
+.line.longAction .message {
+  display: block;
+}
+
+.line.vacant {
+  min-height: 0;
+  padding: 18px 0 0;
+}
+
+@container (max-width: 34rem) {
+  .line .message {
+    font-size: 12.5px;
+  }
+
+  .line .disclosure {
+    font-size: 8.5px;
   }
 }
 

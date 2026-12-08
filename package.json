@@ -142,6 +142,7 @@
     ],
     "ignoreDependencies": [
       "@cloudflare/containers",
+      "geist",
       "@opennextjs/aws",
       "typescript-7",
       "wrangler"

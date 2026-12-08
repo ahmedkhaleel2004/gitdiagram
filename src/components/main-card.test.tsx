@@ -80,7 +80,7 @@ describe("MainCard", () => {
 
   it("shows no recent row to a first-time visitor", () => {
     render(<MainCard />);
-    expect(screen.queryByText("Recent:")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Clear recent diagrams" }),
     ).not.toBeInTheDocument();
@@ -109,6 +109,31 @@ describe("MainCard", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Clear recent diagrams" }),
     );
-    expect(screen.queryByText("Recent:")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
+  });
+
+  it("lights the example on show and previews one pointed at", () => {
+    const preview = vi.fn();
+    render(
+      <MainCard
+        sponsor={false}
+        activeExample="/pallets/flask"
+        onExamplePreview={preview}
+      />,
+    );
+    const flask = screen.getByRole("link", { name: "Flask" });
+    expect(flask).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("link", { name: "FastAPI" })).not.toHaveAttribute(
+      "data-active",
+    );
+
+    fireEvent.pointerEnter(screen.getByRole("link", { name: "Monkeytype" }), {
+      pointerType: "mouse",
+    });
+    expect(preview).toHaveBeenCalledWith("/monkeytypegame/monkeytype");
+    // A finger's tap opens the example; it does not preview it first.
+    preview.mockClear();
+    fireEvent.pointerEnter(flask, { pointerType: "touch" });
+    expect(preview).not.toHaveBeenCalled();
   });
 });

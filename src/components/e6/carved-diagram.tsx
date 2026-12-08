@@ -1,0 +1,526 @@
+"use client";
+
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
+
+import type { CarvedLayout } from "~/features/diagram/carved-layout";
+import { cn } from "~/lib/utils";
+
+import {
+  carveLayout,
+  type CarvedGeometry,
+  type CarvedGroove,
+  type Measure,
+  type MeasureKind,
+} from "./carved-geometry";
+import styles from "./carved-diagram.module.css";
+
+/*
+ * A diagram drawn E6's way: groups milled in as pockets, parts raised as keys
+ * that open their file, connections engraved as channels. Pointing at (or
+ * focusing) a key pours purple along each of its channels in the direction
+ * it runs and lights the arrowheads; the key itself gets a purple rim.
+ *
+ *   const geometry = useCarvedGeometry(layout, 0.6);
+ *   return geometry ? <CarvedDiagram geometry={geometry} /> : null;
+ *
+ * The plane is drawn at its natural size (geometry.bounds); place, pan or
+ * zoom it with your own wrapper. `layout` comes from extractLayout()
+ * (src/features/diagram/extract-layout.ts).
+ */
+
+/**
+ * Text widths from the real fonts and styles, measured once per string;
+ * null until the fonts are in (and on the server). Pass it to carveLayout
+ * to carve one layout several ways.
+ */
+export function useTextMeasure(): Measure | null {
+  const [measure, setMeasure] = useState<Measure | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const host = document.createElement("div");
+    host.className = cn(styles.measure, styles.plane);
+    host.setAttribute("aria-hidden", "true");
+    document.body.appendChild(host);
+    // Each probe sits where the real text does (a key's name and file line,
+    // a label, a group name), so it inherits the same font settings.
+    const probe = (kind: MeasureKind) => {
+      const wrapper = document.createElement("div");
+      const element = document.createElement(
+        kind === "title" ? "b" : kind === "file" ? "small" : "span",
+      );
+      if (kind === "title" || kind === "file") wrapper.className = styles.tile!;
+      else
+        element.className = (
+          kind === "label" ? styles.label : styles.groupName
+        )!;
+      wrapper.style.cssText = "position:static;display:block;padding:0";
+      element.style.cssText =
+        "position:static;display:inline-block;padding:0;overflow:visible";
+      wrapper.appendChild(element);
+      host.appendChild(wrapper);
+      return element;
+    };
+    const probes: Record<MeasureKind, HTMLElement> = {
+      title: probe("title"),
+      file: probe("file"),
+      label: probe("label"),
+      group: probe("group"),
+    };
+    const fonts = [
+      ...Object.values(probes).map((probe) =>
+        document.fonts.load(getComputedStyle(probe).font),
+      ),
+      document.fonts.ready,
+    ];
+    void Promise.allSettled(fonts).then(() => {
+      if (cancelled) return;
+      const cache = new Map<string, number>();
+      setMeasure(() => (text: string, kind: MeasureKind) => {
+        const key = `${kind}\u0000${text}`;
+        let width = cache.get(key);
+        if (width === undefined) {
+          const probe = probes[kind];
+          probe.textContent = text;
+          width = probe.getBoundingClientRect().width;
+          cache.set(key, width);
+        }
+        return width;
+      });
+    });
+    return () => {
+      cancelled = true;
+      host.remove();
+    };
+  }, []);
+  return measure;
+}
+
+/**
+ * The geometry for a layout at a scale (diagram units → CSS pixels), once
+ * the fonts are in. Null until then, and on the server.
+ */
+export function useCarvedGeometry(
+  layout: CarvedLayout | null,
+  scale: number,
+): CarvedGeometry | null {
+  const measure = useTextMeasure();
+  const [geometry, setGeometry] = useState<CarvedGeometry | null>(null);
+  useEffect(() => {
+    setGeometry(
+      layout && measure ? carveLayout(layout, { scale, measure }) : null,
+    );
+  }, [layout, measure, scale]);
+  return geometry;
+}
+
+interface CarvedDiagramProps {
+  geometry: CarvedGeometry;
+  /** Ids of keys, pockets, channels and labels the page has put out of
+   *  view (a channel and its label share the edge's id). */
+  hidden?: ReadonlySet<string>;
+  /** Raise the keys into place when the geometry changes. */
+  rise?: boolean;
+  /**
+   * Let shadows fall away from the pointer, as if a lamp were moved over
+   * the slab. Positions are taken relative to this element (default: the
+   * diagram); it also gets --e6-lamp-x/-y (percent) for glows.
+   */
+  lamp?: boolean | RefObject<HTMLElement | null>;
+  className?: string;
+  style?: CSSProperties;
+}
+
+const ARROW_ICON = (
+  <svg
+    viewBox="0 0 10 10"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    aria-hidden="true"
+  >
+    <path d="M3 7l4-4M3.5 3H7v3.5" />
+  </svg>
+);
+
+const matches = (query: string) =>
+  typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+
+const RISE_STEP_MS = 55;
+const RISE_START_MS = 40;
+
+export function CarvedDiagram({
+  geometry,
+  hidden,
+  rise = true,
+  lamp = false,
+  className,
+  style,
+}: CarvedDiagramProps) {
+  const planeRef = useRef<HTMLDivElement>(null);
+  const inlays = useRef(new Map<string, SVGPathElement>());
+  const tips = useRef(new Map<string, SVGPathElement>());
+  const labelEls = useRef(new Map<string, HTMLSpanElement>());
+  const maskId = `${useId().replace(/:/g, "")}-cuts`;
+  const { tiles, pockets, grooves, labels, bounds } = geometry;
+
+  // Channels touching each key, for the pour.
+  const byTile = new Map<string, CarvedGroove[]>();
+  for (const groove of grooves) {
+    for (const id of [groove.from, groove.to]) {
+      const list = byTile.get(id);
+      if (list) list.push(groove);
+      else byTile.set(id, [groove]);
+    }
+  }
+
+  const light = (tileId: string, on: boolean) => {
+    const still = matches("(prefers-reduced-motion: reduce)");
+    for (const groove of byTile.get(tileId) ?? []) {
+      const inlay = inlays.current.get(groove.id);
+      const tip = tips.current.get(groove.id);
+      if (!inlay || !tip) continue;
+      if (on && !still && typeof inlay.getTotalLength === "function") {
+        // The purple runs down the channel from the part that sends to the
+        // part that receives; the arrowhead lights as it arrives.
+        const length = inlay.getTotalLength();
+        const ms = Math.round(Math.min(720, 280 + length * 1.1));
+        const wasOn = inlay.dataset.on === "true";
+        inlay.style.transition = "none";
+        inlay.style.strokeDasharray = `${length} ${length}`;
+        inlay.style.strokeDashoffset = wasOn ? "0" : String(length);
+        inlay.getBoundingClientRect();
+        inlay.style.transition = `stroke-dashoffset ${ms}ms cubic-bezier(0.33, 1, 0.68, 1), opacity 100ms ease`;
+        inlay.style.strokeDashoffset = "0";
+        tip.style.transitionDelay = `${Math.round(ms * 0.55)}ms`;
+      } else if (!on) {
+        inlay.style.transition = "opacity 200ms ease";
+        tip.style.transitionDelay = "0ms";
+      }
+      inlay.dataset.on = String(on);
+      tip.dataset.on = String(on);
+      const label = labelEls.current.get(groove.id);
+      if (label) label.dataset.on = String(on);
+    }
+  };
+
+  // Rise: keys start flush and lift into place, nearest the entry first.
+  useLayoutEffect(() => {
+    const plane = planeRef.current;
+    if (!plane || !rise) return;
+    if (matches("(prefers-reduced-motion: reduce)")) return;
+    const keys = [...plane.querySelectorAll<HTMLElement>(`.${styles.tile}`)];
+    plane.dataset.flat = "true";
+    for (const key of keys) {
+      const depth = Number(key.dataset.depth ?? 0);
+      key.style.transitionDelay = `${depth * RISE_STEP_MS + RISE_START_MS}ms`;
+    }
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        plane.dataset.flat = "false";
+      });
+    });
+    const clear = window.setTimeout(() => {
+      for (const key of keys) key.style.transitionDelay = "";
+    }, 1200);
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+      clearTimeout(clear);
+      for (const key of keys) key.style.transitionDelay = "";
+      plane.dataset.flat = "false";
+    };
+  }, [geometry, rise]);
+
+  // The lamp: eased toward the pointer, like a real lamp being moved.
+  useEffect(() => {
+    const plane = planeRef.current;
+    if (!plane || !lamp) return;
+    const fine = matches("(hover: hover) and (pointer: fine)");
+    const still = matches("(prefers-reduced-motion: reduce)");
+    if (!fine || still) return;
+    const frame = () =>
+      (typeof lamp === "object" ? lamp.current : null) ?? plane;
+    const keys = [...plane.querySelectorAll<HTMLElement>(`.${styles.tile}`)];
+    const state = { x: 0.25, y: -0.4, tx: 0.25, ty: -0.4 };
+    let raf = 0;
+    const update = () => {
+      const box = frame().getBoundingClientRect();
+      const lx = box.left + state.x * box.width;
+      const ly = box.top + state.y * box.height;
+      const planeBox = plane.getBoundingClientRect();
+      for (const key of keys) {
+        const cx = planeBox.left + key.offsetLeft + key.offsetWidth / 2;
+        const cy = planeBox.top + key.offsetTop + key.offsetHeight / 2;
+        const length = Math.hypot(cx - lx, cy - ly) || 1;
+        let ux = (cx - lx) / length;
+        // The lamp stays above the slab: shadows always fall downward.
+        let uy = Math.max((cy - ly) / length, 0.35);
+        const m = Math.hypot(ux, uy);
+        ux /= m;
+        uy /= m;
+        key.style.setProperty("--lx", (ux * 1.1).toFixed(3));
+        key.style.setProperty("--ly", (uy * 1.1).toFixed(3));
+      }
+      const target = frame();
+      target.style.setProperty("--e6-lamp-x", `${(state.x * 100).toFixed(1)}%`);
+      target.style.setProperty("--e6-lamp-y", `${(state.y * 100).toFixed(1)}%`);
+    };
+    const tick = () => {
+      state.x += (state.tx - state.x) * 0.08;
+      state.y += (state.ty - state.y) * 0.08;
+      update();
+      raf =
+        Math.abs(state.tx - state.x) + Math.abs(state.ty - state.y) > 0.002
+          ? requestAnimationFrame(tick)
+          : 0;
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      const box = frame().getBoundingClientRect();
+      state.tx = (event.clientX - box.left) / box.width;
+      state.ty = Math.min((event.clientY - box.top) / box.height - 0.55, 0.2);
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    update();
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      cancelAnimationFrame(raf);
+    };
+  }, [geometry, lamp]);
+
+  const isHidden = (id: string) => hidden?.has(id) ?? false;
+
+  return (
+    <div
+      ref={planeRef}
+      className={cn(styles.plane, className)}
+      style={{ width: bounds.x1 + 16, height: bounds.y1 + 16, ...style }}
+    >
+      {pockets.map((pocket) => (
+        <div
+          key={pocket.id}
+          className={styles.pocket}
+          data-ghost={isHidden(pocket.id) || undefined}
+          style={{
+            left: pocket.x,
+            top: pocket.y,
+            width: pocket.w,
+            height: pocket.h,
+          }}
+        >
+          <span className={styles.groupName}>{pocket.label}</span>
+        </div>
+      ))}
+
+      <svg
+        className={styles.cuts}
+        width={bounds.x1 + 16}
+        height={bounds.y1 + 16}
+        aria-hidden="true"
+      >
+        {/* The cut stops where a label or group name is stamped. */}
+        <mask
+          id={maskId}
+          maskUnits="userSpaceOnUse"
+          x={-50}
+          y={-50}
+          width={bounds.x1 + 100}
+          height={bounds.y1 + 100}
+        >
+          <rect
+            x={-50}
+            y={-50}
+            width={bounds.x1 + 100}
+            height={bounds.y1 + 100}
+            fill="#fff"
+          />
+          {[...labels, ...pockets.map((pocket) => pocket.labelBox)].map(
+            (box, index) => (
+              <rect
+                key={index}
+                x={box.x}
+                y={box.y + 1}
+                width={box.w}
+                height={box.h - 2}
+                rx={5}
+                fill="#000"
+              />
+            ),
+          )}
+        </mask>
+        <g mask={`url(#${maskId})`}>
+          <g transform="translate(0.9 1.7)">
+            {grooves.map((groove) => (
+              <path
+                key={groove.id}
+                d={groove.d}
+                className={styles.grooveHi}
+                data-ghost={isHidden(groove.id) || undefined}
+                fill="none"
+                strokeWidth={1.6}
+                strokeLinecap="round"
+                strokeDasharray={groove.dashed ? "2 7" : undefined}
+              />
+            ))}
+          </g>
+          <g>
+            {grooves.map((groove) => (
+              <path
+                key={groove.id}
+                d={groove.d}
+                className={styles.grooveFloor}
+                data-ghost={isHidden(groove.id) || undefined}
+                fill="none"
+                strokeWidth={4}
+                strokeLinecap="round"
+                strokeDasharray={groove.dashed ? "2 7" : undefined}
+              />
+            ))}
+          </g>
+          <g transform="translate(-0.5 -0.9)">
+            {grooves.map((groove) => (
+              <path
+                key={groove.id}
+                d={groove.d}
+                className={styles.groove}
+                data-ghost={isHidden(groove.id) || undefined}
+                fill="none"
+                strokeWidth={1.3}
+                strokeLinecap="round"
+                strokeDasharray={groove.dashed ? "2 7" : undefined}
+              />
+            ))}
+          </g>
+          <g>
+            {grooves.map((groove) => (
+              <path
+                key={groove.id}
+                ref={(el) => {
+                  if (el) inlays.current.set(groove.id, el);
+                  else inlays.current.delete(groove.id);
+                }}
+                d={groove.d}
+                className={styles.inlay}
+                data-ghost={isHidden(groove.id) || undefined}
+                fill="none"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+              />
+            ))}
+          </g>
+          <g>
+            {grooves.map((groove) => (
+              <path
+                key={groove.id}
+                ref={(el) => {
+                  if (el) tips.current.set(groove.id, el);
+                  else tips.current.delete(groove.id);
+                }}
+                d="M0,0 L-7,-4 L-7,4 Z"
+                className={styles.tip}
+                data-ghost={
+                  isHidden(groove.to) || isHidden(groove.id) || undefined
+                }
+                transform={`translate(${groove.tip.x.toFixed(1)} ${groove.tip.y.toFixed(1)}) rotate(${groove.tip.angle.toFixed(1)})`}
+              />
+            ))}
+          </g>
+        </g>
+      </svg>
+
+      {labels.map((label) => (
+        <span
+          key={label.id}
+          ref={(el) => {
+            if (el) labelEls.current.set(label.id, el);
+            else labelEls.current.delete(label.id);
+          }}
+          className={styles.label}
+          data-ghost={isHidden(label.id) || undefined}
+          style={{ left: label.x, top: label.y, width: label.w }}
+        >
+          {label.text}
+        </span>
+      ))}
+
+      {tiles.map((tile) => {
+        const ghost = isHidden(tile.id);
+        const classes = cn(
+          styles.tile,
+          styles[tile.tone],
+          tile.round && styles.round,
+          tile.wrap && styles.wrap,
+        );
+        const box = {
+          left: tile.x,
+          top: tile.y,
+          width: tile.w,
+          height: tile.h,
+        };
+        const body = (
+          <>
+            <b>{tile.title}</b>
+            {tile.file && (
+              <small>
+                <span>{tile.file}</span>
+                {tile.href && ARROW_ICON}
+              </small>
+            )}
+          </>
+        );
+        if (!tile.href) {
+          return (
+            <div
+              key={tile.id}
+              className={classes}
+              style={box}
+              data-depth={tile.depth}
+              data-shape={tile.shape}
+              data-ghost={ghost || undefined}
+              onPointerEnter={() => light(tile.id, true)}
+              onPointerLeave={() => light(tile.id, false)}
+            >
+              {body}
+            </div>
+          );
+        }
+        return (
+          <a
+            key={tile.id}
+            href={tile.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={classes}
+            style={box}
+            data-depth={tile.depth}
+            data-shape={tile.shape}
+            data-ghost={ghost || undefined}
+            tabIndex={ghost ? -1 : undefined}
+            aria-hidden={ghost || undefined}
+            aria-label={
+              tile.file
+                ? `${tile.title}, open ${tile.file} on GitHub`
+                : `${tile.title}, open on GitHub`
+            }
+            onPointerEnter={() => light(tile.id, true)}
+            onPointerLeave={() => light(tile.id, false)}
+            onFocus={() => light(tile.id, true)}
+            onBlur={() => light(tile.id, false)}
+          >
+            {body}
+          </a>
+        );
+      })}
+    </div>
+  );
+}
