@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 
 import { BrowseCatalogControls } from "~/components/browse-catalog-controls";
 import { BrowseCatalogPagination } from "~/components/browse-catalog-pagination";
@@ -58,10 +59,24 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   const pages = useRef(new Map<string, VideoPage>());
   const settledSearch = useRef("");
   const topRef = useRef<HTMLDivElement>(null);
+  // Phones fold the search and filters behind one key, so the videos start
+  // near the top; wider screens always show them.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
 
   // The page is statically rendered, so the URL is read after hydration.
   useEffect(() => {
-    if (window.location.search) setQuery(readUrlQuery());
+    if (window.location.search) {
+      const fromUrl = readUrlQuery();
+      setQuery(fromUrl);
+      // Arriving with a search or filter set: show what is set.
+      if (
+        fromUrl.q.trim() ||
+        fromUrl.sort !== "recent_desc" ||
+        fromUrl.minStars > 0
+      )
+        setFiltersOpen(true);
+    }
     const handlePopState = () => setQuery(readUrlQuery());
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -127,22 +142,49 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const showingEnd = Math.min(result.total, result.page * result.pageSize);
 
+  const activeFilters =
+    (query.q.trim() ? 1 : 0) +
+    (query.sort !== "recent_desc" ? 1 : 0) +
+    (query.minStars > 0 ? 1 : 0);
+
   return (
     <div ref={topRef} aria-busy={loading}>
-      <BrowseCatalogControls
-        minStars={query.minStars}
-        onMinStarsChange={(value) =>
-          updateQuery({ minStars: value, page: 1 }, "replace")
-        }
-        onSearchChange={(value) =>
-          updateQuery({ page: 1, q: value }, "replace")
-        }
-        onSortChange={(value: BrowseSort) =>
-          updateQuery({ page: 1, sort: value }, "replace")
-        }
-        searchInput={query.q}
-        sort={query.sort}
-      />
+      <button
+        type="button"
+        aria-expanded={filtersOpen}
+        aria-controls={filtersId}
+        onClick={() => setFiltersOpen((open) => !open)}
+        className={`e6-key-quiet ${styles.filterKey}`}
+      >
+        <SlidersHorizontal aria-hidden="true" />
+        {filtersOpen ? "Hide search and filters" : "Search and filter"}
+        {activeFilters > 0 && (
+          <span className={styles.filterCount}>
+            {activeFilters}
+            <span className="sr-only"> active</span>
+          </span>
+        )}
+      </button>
+      <div
+        id={filtersId}
+        className={styles.filters}
+        data-open={filtersOpen || undefined}
+      >
+        <BrowseCatalogControls
+          minStars={query.minStars}
+          onMinStarsChange={(value) =>
+            updateQuery({ minStars: value, page: 1 }, "replace")
+          }
+          onSearchChange={(value) =>
+            updateQuery({ page: 1, q: value }, "replace")
+          }
+          onSortChange={(value: BrowseSort) =>
+            updateQuery({ page: 1, sort: value }, "replace")
+          }
+          searchInput={query.q}
+          sort={query.sort}
+        />
+      </div>
 
       {error ? (
         <div
@@ -156,13 +198,21 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
         </div>
       ) : !loading && result.total === 0 ? (
         <div className={`e6-pocket ${styles.notice} ${styles.afterControls}`}>
-          <p className="e6-kicker">Watch</p>
           <h2 className={`e6-display ${styles.noticeTitle}`}>
             No videos match these filters
           </h2>
           <p className={styles.noticeText}>
             Try a broader search or lower the minimum star filter.
           </p>
+          <button
+            type="button"
+            className={`e6-key-quiet ${styles.noticeKey}`}
+            onClick={() =>
+              updateQuery({ minStars: 0, page: 1, q: "" }, "replace")
+            }
+          >
+            Clear the search and filters
+          </button>
         </div>
       ) : (
         <>

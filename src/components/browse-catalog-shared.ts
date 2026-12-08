@@ -14,6 +14,10 @@ interface BrowseCatalogFilterState {
 export type HoverPreviewStatus = "idle" | "loading" | "ready" | "error";
 
 export interface HoverPreviewState {
+  /** The next row's preview, opened right after another: no entrance. */
+  instant: boolean;
+  /** One per row and generation, so a preview never shows another's diagram. */
+  key: string;
   repoLabel: string;
   top: number;
   left: number;
@@ -23,6 +27,9 @@ const starCountFormatter = new Intl.NumberFormat("en");
 const generatedAtFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
+});
+const generatedDateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
 });
 const utcMonthNames = [
   "Jan",
@@ -44,8 +51,12 @@ export const HOVER_PREVIEW_MEDIA_QUERY =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
 export const HOVER_PREVIEW_WIDTH_PX = 420;
 const HOVER_PREVIEW_HEIGHT_PX = 330;
-const HOVER_PREVIEW_CURSOR_OFFSET_PX = 18;
-export const HOVER_PREVIEW_OPEN_DELAY_MS = 0;
+/** Room between the end of a repository's name and its preview. */
+const HOVER_PREVIEW_GAP_PX = 40;
+/** A short rest before the first preview, so passing over rows shows none. */
+export const HOVER_PREVIEW_OPEN_DELAY_MS = 140;
+/** Once one is open, the next row's preview follows at once. */
+export const HOVER_PREVIEW_WARM_MS = 400;
 
 const MAX_CACHED_DIAGRAM_PREVIEWS = 60;
 const diagramPreviewCache = new Map<string, string>();
@@ -91,6 +102,25 @@ export function formatGeneratedAt(value: string) {
     : "Unknown";
 }
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** "just now", "3 min ago", "5 hr ago", "2 days ago", then the date. */
+export function formatGeneratedAgo(value: string, now = Date.now()) {
+  const date = new Date(value);
+  const time = date.getTime();
+  if (!Number.isFinite(time)) return "Unknown";
+  const elapsed = Math.max(0, now - time);
+  if (elapsed < MINUTE_MS) return "just now";
+  if (elapsed < HOUR_MS) return `${Math.floor(elapsed / MINUTE_MS)} min ago`;
+  if (elapsed < DAY_MS) return `${Math.floor(elapsed / HOUR_MS)} hr ago`;
+  const days = Math.floor(elapsed / DAY_MS);
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  return generatedDateFormatter.format(date);
+}
+
 export function formatGeneratedAtUtc(value: string) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) {
@@ -102,12 +132,6 @@ export function formatGeneratedAtUtc(value: string) {
   const minute = date.getUTCMinutes().toString().padStart(2, "0");
 
   return `${utcMonthNames[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}, ${hour12}:${minute} ${hour < 12 ? "AM" : "PM"} UTC`;
-}
-
-export function formatStarSummary(stargazerCount: number | null) {
-  return stargazerCount === null
-    ? "No star data"
-    : `${formatStarCount(stargazerCount)} stars`;
 }
 
 export function syncBrowseUrl(
@@ -155,32 +179,42 @@ export function isHistoryTraversalNavigation() {
   return navigationEntry?.type === "back_forward";
 }
 
-export function getHoverPreviewPosition(pointerX: number, pointerY: number) {
+/** Where the preview sits: beside the row it shows, never over the controls. */
+export function getHoverPreviewAnchor({
+  guardBottom,
+  nameRight,
+  rowBottom,
+  rowTop,
+  trayLeft,
+  trayRight,
+  viewportHeight,
+  viewportWidth,
+}: {
+  /** The bottom of the search and filters: the preview stays below it. */
+  guardBottom: number;
+  nameRight: number;
+  rowBottom: number;
+  rowTop: number;
+  trayLeft: number;
+  trayRight: number;
+  viewportHeight: number;
+  viewportWidth: number;
+}): { left: number; top: number } | null {
   const margin = 16;
-  const maxLeft = Math.max(
-    margin,
-    window.innerWidth - HOVER_PREVIEW_WIDTH_PX - margin,
+  const maxLeft = Math.min(
+    trayRight - HOVER_PREVIEW_WIDTH_PX - 8,
+    viewportWidth - HOVER_PREVIEW_WIDTH_PX - margin,
   );
-  const preferredLeft = pointerX + HOVER_PREVIEW_CURSOR_OFFSET_PX;
-  const fallbackLeft =
-    pointerX - HOVER_PREVIEW_WIDTH_PX - HOVER_PREVIEW_CURSOR_OFFSET_PX;
-  const left =
-    preferredLeft <= maxLeft
-      ? preferredLeft
-      : Math.min(maxLeft, Math.max(margin, fallbackLeft));
-  const maxTop = Math.max(
-    margin,
-    window.innerHeight - HOVER_PREVIEW_HEIGHT_PX - margin,
+  const left = Math.max(
+    trayLeft + 8,
+    Math.min(nameRight + HOVER_PREVIEW_GAP_PX, maxLeft),
   );
-  const preferredTop = pointerY + HOVER_PREVIEW_CURSOR_OFFSET_PX;
-  const fallbackTop =
-    pointerY - HOVER_PREVIEW_HEIGHT_PX - HOVER_PREVIEW_CURSOR_OFFSET_PX;
+  const minTop = Math.max(margin, guardBottom + 12);
+  const maxTop = viewportHeight - HOVER_PREVIEW_HEIGHT_PX - margin;
+  // No room between the controls and the bottom of the window: no preview,
+  // rather than one over the search field or cut off.
+  if (maxTop < minTop) return null;
+  const centred = (rowTop + rowBottom) / 2 - HOVER_PREVIEW_HEIGHT_PX / 2;
 
-  return {
-    left,
-    top:
-      preferredTop <= maxTop
-        ? preferredTop
-        : Math.min(maxTop, Math.max(margin, fallbackTop)),
-  };
+  return { left, top: Math.min(maxTop, Math.max(minTop, centred)) };
 }

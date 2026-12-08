@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import styles from "~/components/explainer/explainer-video.module.css";
 
@@ -28,6 +28,42 @@ const ExplainerVideo = dynamic(
  * on, and the way into the full interactive diagram. It never starts a diagram
  * run, so shared links stay fast and cheap.
  */
+/** The way into the diagram (the one primary key) and GitHub beside it. */
+function WaysOnward({
+  username,
+  repo,
+  className,
+}: {
+  username: string;
+  repo: string;
+  className: string;
+}) {
+  return (
+    <nav className={className} aria-label="More about this repository">
+      <Link href={`/${username}/${repo}`} className={`e6-key ${styles.key}`}>
+        Open the interactive diagram
+        <ArrowRight size={15} aria-hidden="true" />
+      </Link>
+      <a
+        href={`https://github.com/${username}/${repo}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`e6-key-quiet ${styles.key} ${styles.githubKey}`}
+        aria-label={`${username}/${repo} on GitHub`}
+        title="View on GitHub"
+      >
+        <GitHubIcon width={16} height={16} aria-hidden="true" />
+        <span className={styles.githubWord}>GitHub</span>
+      </a>
+    </nav>
+  );
+}
+
+/**
+ * The shareable page for a repository's video: the player, the ways to pass it
+ * on, and the way into the full interactive diagram. It never starts a diagram
+ * run, so shared links stay fast and cheap.
+ */
 export default function VideoWatchPageClient({
   username,
   repo,
@@ -39,37 +75,41 @@ export default function VideoWatchPageClient({
     <main className={styles.watch}>
       <div className={`e6-slab ${styles.watchSlab}`}>
         <div className={styles.watchInner}>
+          <Link href="/videos" className={styles.watchBack}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            All videos
+          </Link>
           <header className={styles.watchHead}>
             <div className={styles.watchCopy}>
               <h1 className={`e6-display ${styles.watchTitle}`}>
-                <span>{username}/</span>
-                {repo}
+                <Link
+                  href={`/${username}/${repo}`}
+                  className={styles.watchTitleLink}
+                >
+                  <span>{username}/</span>
+                  {repo}
+                </Link>
               </h1>
               <p className={styles.watchSub}>explained in about a minute</p>
             </div>
-            <nav
-              className={styles.watchLinks}
-              aria-label="More about this repository"
-            >
-              <Link
-                href={`/${username}/${repo}`}
-                className={`e6-key ${styles.key}`}
-              >
-                Open the interactive diagram
-                <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-              <a
-                href={`https://github.com/${username}/${repo}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`e6-key-quiet ${styles.key}`}
-              >
-                <GitHubIcon width={15} height={15} aria-hidden="true" />
-                View on GitHub
-              </a>
-            </nav>
+            {/* Wide screens: beside the title. Phones: under the player. */}
+            <WaysOnward
+              username={username}
+              repo={repo}
+              className={`${styles.watchLinks} ${styles.watchLinksWide}`}
+            />
           </header>
-          <ExplainerVideo username={username} repo={repo} />
+          <ExplainerVideo
+            username={username}
+            repo={repo}
+            afterPlayer={
+              <WaysOnward
+                username={username}
+                repo={repo}
+                className={`${styles.watchLinks} ${styles.watchLinksPhone}`}
+              />
+            }
+          />
         </div>
       </div>
     </main>

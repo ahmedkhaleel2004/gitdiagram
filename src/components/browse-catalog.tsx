@@ -72,15 +72,39 @@ export function BrowseCatalog({
   const {
     closeHoverPreview,
     desktopHoverEnabled,
-    handleRepoHoverMove,
     handleRepoHoverStart,
     hoverPreview,
     hoverPreviewDiagram,
-    hoverPreviewElementRef,
     hoverPreviewStatus,
   } = useBrowseHoverPreview({
     initialPreviewDiagrams,
   });
+  /** The count line above the listings, where paging lands. */
+  const resultsStartRef = useRef<HTMLParagraphElement | null>(null);
+  const pageTurnPendingRef = useRef(false);
+
+  // A preview belongs to the listing it was opened on: any new search, sort,
+  // filter, page or result closes it.
+  useEffect(() => {
+    closeHoverPreview();
+  }, [closeHoverPreview, minStars, page, result, searchInput, sort]);
+
+  // After Previous or Next, bring the new page's first listings into view
+  // and put focus there, not on the key at the bottom of the old page.
+  useEffect(() => {
+    if (!pageTurnPendingRef.current || !isLoaded || !result) return;
+    pageTurnPendingRef.current = false;
+    const start = resultsStartRef.current;
+    if (!start) return;
+    const reduceMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    start.focus({ preventScroll: true });
+    start.scrollIntoView?.({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [isLoaded, result]);
 
   useEffect(() => {
     const urlState = parseBrowseQueryFromSearchParams(
@@ -262,13 +286,13 @@ export function BrowseCatalog({
   };
 
   const handlePageChange = (nextPage: number) => {
+    pageTurnPendingRef.current = true;
     updateQuery({ page: nextPage }, "push");
   };
 
   if (loadError || (isLoaded && result === null)) {
     return (
       <div className={`e6-pocket ${styles.notice}`}>
-        <p className="e6-kicker">Browse</p>
         <h2 className={`e6-display ${styles.noticeTitle}`}>
           Browse index unavailable
         </h2>
@@ -296,7 +320,7 @@ export function BrowseCatalog({
   const updating = showSlowResultsIndicator && !isLoaded;
 
   return (
-    <div>
+    <div onFocus={closeHoverPreview}>
       <BrowseCatalogControls
         minStars={minStars}
         onMinStarsChange={handleMinStarsChange}
@@ -308,7 +332,7 @@ export function BrowseCatalog({
 
       {result.total === 0 ? (
         <>
-          <p className={styles.count}>
+          <p ref={resultsStartRef} tabIndex={-1} className={styles.count}>
             {updating ? (
               <span className={styles.updating}>Updating results...</span>
             ) : (
@@ -318,13 +342,21 @@ export function BrowseCatalog({
             )}
           </p>
           <div className={`e6-pocket ${styles.notice}`}>
-            <p className="e6-kicker">Browse</p>
             <h2 className={`e6-display ${styles.noticeTitle}`}>
               No diagrams match these filters
             </h2>
             <p className={styles.noticeText}>
               Try a broader search or lower the minimum star filter.
             </p>
+            <button
+              type="button"
+              className={`e6-key-quiet ${styles.noticeKey}`}
+              onClick={() =>
+                updateQuery({ minStars: 0, page: 1, q: "" }, "replace")
+              }
+            >
+              Clear the search and filters
+            </button>
           </div>
         </>
       ) : (
@@ -332,12 +364,11 @@ export function BrowseCatalog({
           closeHoverPreview={closeHoverPreview}
           desktopHoverEnabled={desktopHoverEnabled}
           handlePageChange={handlePageChange}
-          handleRepoHoverMove={handleRepoHoverMove}
           handleRepoHoverStart={handleRepoHoverStart}
           hoverPreview={hoverPreview}
           hoverPreviewDiagram={hoverPreviewDiagram}
-          hoverPreviewElementRef={hoverPreviewElementRef}
           hoverPreviewStatus={hoverPreviewStatus}
+          resultsStartRef={resultsStartRef}
           result={result}
           updating={updating}
         />

@@ -89,9 +89,11 @@ describe("ReelsFeed", () => {
 
   it("unlocks the sound on the first tap, then taps pause", () => {
     render(<ReelsFeed initial={page([card("acme", "rocket")])} />);
-    fireEvent.click(screen.getByRole("button", { name: /Tap to watch/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Watch with sound" }));
     expect(output.context.resume).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("button", { name: /Tap to watch/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Watch with sound" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Pause acme/rocket" }));
     expect(
       screen.getByRole("button", { name: "Play acme/rocket" }),
@@ -100,7 +102,7 @@ describe("ReelsFeed", () => {
 
   it("mutes every reel at once", () => {
     render(<ReelsFeed initial={page([card("acme", "rocket")])} />);
-    fireEvent.click(screen.getByRole("button", { name: /Tap to watch/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Watch with sound" }));
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
     expect(output.destination.gain.value).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));

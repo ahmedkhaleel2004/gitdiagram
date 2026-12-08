@@ -9,6 +9,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VideoCatalog } from "~/components/explainer/video-catalog";
+import { teaserText } from "~/components/explainer/video-grid";
 import { getBrowsePageFromEntries } from "~/features/browse/catalog";
 import {
   VIDEO_PAGE_SIZE,
@@ -207,5 +208,21 @@ describe("VideoCatalog", () => {
   it("invites the first video when there are none", () => {
     render(<VideoCatalog initial={first([])} />);
     expect(screen.getByText(/No videos yet/)).toBeTruthy();
+  });
+});
+
+describe("video teasers", () => {
+  it("never end on a dangling comma or clause", () => {
+    expect(
+      teaserText("You need weather data for a side project tonight,"),
+    ).toBe("You need weather data for a side project tonight…");
+    expect(
+      teaserText("Every interface has the same headache: the data changes,  "),
+    ).toBe("Every interface has the same headache: the data changes…");
+    expect(
+      teaserText("Most AI agents forget you the moment the chat closes."),
+    ).toBe("Most AI agents forget you the moment the chat closes.");
+    expect(teaserText("Is this the one?")).toBe("Is this the one?");
+    expect(teaserText("A list of tools —")).toBe("A list of tools…");
   });
 });

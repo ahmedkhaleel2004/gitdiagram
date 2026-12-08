@@ -17,6 +17,8 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { ExplainerAudio, type SfxCue } from "~/features/explainer/audio-mixer";
 import { ActivityMark } from "~/components/generation/activity-mark";
@@ -118,6 +120,8 @@ export function ExplainerPlayer({
   const [expanded, setExpanded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(muted);
   const [holding, setHolding] = useState(false);
   const holdTimer = useRef(0);
   // A hold ends with a click; that click must not pause the video.
@@ -271,6 +275,7 @@ export function ExplainerPlayer({
           window.location.origin,
         );
         const mixer = new ExplainerAudio(artifact, message.sfx, HOLD_SPEED);
+        mixer.setMuted(mutedRef.current);
         // A call or an app switch stopped the sound: show the video paused.
         mixer.onInterrupted = () => {
           if (cancelled) return;
@@ -306,6 +311,11 @@ export function ExplainerPlayer({
       audio.current = null;
     };
   }, [createdAt, attempt]);
+
+  useEffect(() => {
+    mutedRef.current = muted;
+    audio.current?.setMuted(muted);
+  }, [muted]);
 
   const rate = holding && playing ? HOLD_SPEED : speed;
   useEffect(() => {
@@ -562,6 +572,16 @@ export function ExplainerPlayer({
           <span ref={clock}>0:00</span>
           <span className={styles.total}>{` / ${totalTime}`}</span>
         </span>
+        <button
+          type="button"
+          className={`e6-key-quiet ${styles.controlButton} ${styles.muteButton}`}
+          onClick={() => setMuted((value) => !value)}
+          aria-pressed={muted}
+          aria-label={muted ? "Unmute" : "Mute"}
+          title={muted ? "Unmute" : "Mute"}
+        >
+          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+        </button>
         <button
           type="button"
           className={`e6-key-quiet ${styles.controlButton} ${styles.speedButton}`}

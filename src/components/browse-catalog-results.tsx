@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, Star } from "lucide-react";
 import { createPortal } from "react-dom";
-import type { RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 import {
   buildBrowseHref,
@@ -13,10 +13,10 @@ import {
 import { BrowseCatalogPagination } from "~/components/browse-catalog-pagination";
 import { BrowseDiagramPreview } from "~/components/browse-diagram-preview";
 import {
+  formatGeneratedAgo,
   formatGeneratedAt,
   formatGeneratedAtUtc,
   formatStarCount,
-  formatStarSummary,
   HOVER_PREVIEW_WIDTH_PX,
   type HoverPreviewState,
   type HoverPreviewStatus,
@@ -30,35 +30,50 @@ interface BrowseCatalogResultsProps {
   closeHoverPreview: () => void;
   desktopHoverEnabled: boolean;
   handlePageChange: (nextPage: number) => void;
-  handleRepoHoverMove: (
-    item: BrowseIndexEntry,
-    pointerPosition: { clientX: number; clientY: number },
-  ) => void;
-  handleRepoHoverStart: (
-    item: BrowseIndexEntry,
-    pointerPosition: { clientX: number; clientY: number },
-  ) => void;
+  handleRepoHoverStart: (item: BrowseIndexEntry, row: HTMLElement) => void;
   hoverPreview: HoverPreviewState | null;
   hoverPreviewDiagram: string | null;
-  hoverPreviewElementRef: RefObject<HTMLDivElement | null>;
   hoverPreviewStatus: HoverPreviewStatus;
   result: BrowsePageResult;
+  /** The count line, where focus lands after Previous or Next. */
+  resultsStartRef?: RefObject<HTMLParagraphElement | null>;
   /** A slow request for the next results is still on its way. */
   updating?: boolean;
 }
 
 const totalCountFormatter = new Intl.NumberFormat("en");
 
-function GeneratedAtTime({ value }: { value: string }) {
+/** The current time, a minute at a time, so "3 min ago" stays true. */
+function useMinuteClock() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}
+
+/**
+ * How long ago, with the full date on hover. The server's copy may be cached
+ * for a while, so once hydrated the element is replaced with the visitor's
+ * own clock and time zone.
+ */
+function GeneratedAtTime({ now, value }: { now: number; value: string }) {
   const hydrated = useHydrated();
 
   return (
     <time
+      key={hydrated ? "local" : "server"}
       dateTime={value}
-      title={formatGeneratedAtUtc(value)}
+      title={
+        hydrated
+          ? `Generated ${formatGeneratedAt(value)}`
+          : `Generated ${formatGeneratedAtUtc(value)}`
+      }
       className={styles.when}
+      suppressHydrationWarning
     >
-      {hydrated ? formatGeneratedAt(value) : formatGeneratedAtUtc(value)}
+      {formatGeneratedAgo(value, now)}
     </time>
   );
 }
@@ -67,22 +82,22 @@ export function BrowseCatalogResults({
   closeHoverPreview,
   desktopHoverEnabled,
   handlePageChange,
-  handleRepoHoverMove,
   handleRepoHoverStart,
   hoverPreview,
   hoverPreviewDiagram,
-  hoverPreviewElementRef,
   hoverPreviewStatus,
   result,
+  resultsStartRef,
   updating = false,
 }: BrowseCatalogResultsProps) {
+  const now = useMinuteClock();
   const showingStart =
     result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const showingEnd = Math.min(result.total, result.page * result.pageSize);
 
   return (
     <>
-      <p className={styles.count}>
+      <p ref={resultsStartRef} tabIndex={-1} className={styles.count}>
         <span>
           <strong>
             {showingStart}–{showingEnd}
@@ -95,92 +110,74 @@ export function BrowseCatalogResults({
         ) : null}
       </p>
 
-      <div className={`e6-pocket ${styles.tray}`}>
+      <div className={`e6-pocket ${styles.tray}`} data-browse-tray>
         <table className={styles.table}>
           <caption className="sr-only">Public repository diagrams</caption>
           <thead>
             <tr>
               <th className="e6-kicker">Repository</th>
               <th className={`e6-kicker ${styles.num}`}>Stars</th>
-              <th className="e6-kicker">Last Generated</th>
+              <th className="e6-kicker">Generated</th>
               <th>
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">Links</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {result.items.flatMap((item, index) => {
+              const label = `${item.username}/${item.repo}`;
               const diagramPath = `/${encodeURIComponent(item.username)}/${encodeURIComponent(item.repo)}`;
               const githubPath = `https://github.com/${item.username}/${item.repo}`;
 
               const row = (
                 <tr
-                  key={`${item.username}/${item.repo}`}
+                  key={label}
                   className={styles.row}
+                  onMouseEnter={(event) =>
+                    handleRepoHoverStart(item, event.currentTarget)
+                  }
+                  onMouseLeave={closeHoverPreview}
                 >
-                  <td
-                    onMouseEnter={(event) => handleRepoHoverStart(item, event)}
-                    onMouseMove={(event) => handleRepoHoverMove(item, event)}
-                    onMouseLeave={closeHoverPreview}
-                  >
-                    <div
-                      title={`${item.username}/${item.repo}`}
-                      className={styles.nameCell}
+                  <td className={styles.nameCell}>
+                    {/* The name is the row's link: the whole strip opens the diagram. */}
+                    <Link
+                      href={diagramPath}
+                      prefetch={false}
+                      title={label}
+                      className={styles.nameLink}
                     >
-                      <span
-                        className={`e6-led ${styles.led}`}
-                        aria-hidden="true"
-                      />
                       <span className={styles.name} data-repo-name>
                         <span className={styles.owner}>{item.username}</span>
                         <span className={styles.slash}>/</span>
                         <wbr />
                         <span className={styles.repo}>{item.repo}</span>
                       </span>
-                    </div>
+                    </Link>
                   </td>
                   <td className={styles.starsCell}>
                     <span className={styles.stars}>
                       <Star aria-hidden="true" className={styles.starIcon} />
+                      <span className="sr-only">Stars: </span>
                       {formatStarCount(item.stargazerCount)}
                     </span>
                   </td>
-                  <td>
-                    <div className={styles.meta}>
-                      <span className={styles.metaStars}>
-                        <Star aria-hidden="true" className={styles.starIcon} />
-                        {formatStarSummary(item.stargazerCount)}
-                      </span>
-                      <span>
-                        <span className="sr-only">Last generated </span>
-                        <GeneratedAtTime value={item.lastSuccessfulAt} />
-                      </span>
-                    </div>
+                  <td className={styles.whenCell}>
+                    <span className="sr-only">Generated </span>
+                    <GeneratedAtTime now={now} value={item.lastSuccessfulAt} />
                   </td>
-                  <td>
-                    <div className={styles.actions}>
-                      <Link
-                        href={diagramPath}
-                        prefetch={false}
-                        className={`e6-key-quiet ${styles.open}`}
-                      >
-                        Open Diagram
-                        <ArrowRight
-                          aria-hidden="true"
-                          className={styles.openArrow}
-                        />
-                      </Link>
-                      <Link
-                        href={githubPath}
-                        className={`e6-key-quiet ${styles.github}`}
-                      >
-                        <GitHubIcon
-                          className={styles.githubIcon}
-                          aria-hidden="true"
-                        />
-                        GitHub
-                      </Link>
-                    </div>
+                  <td className={styles.linksCell}>
+                    <a
+                      href={githubPath}
+                      aria-label={`${label} on GitHub`}
+                      title="Open on GitHub"
+                      className={styles.github}
+                    >
+                      <GitHubIcon
+                        className={styles.githubIcon}
+                        aria-hidden="true"
+                      />
+                    </a>
+                    <ArrowRight aria-hidden="true" className={styles.go} />
                   </td>
                 </tr>
               );
@@ -204,13 +201,12 @@ export function BrowseCatalogResults({
       {desktopHoverEnabled && hoverPreview && typeof document !== "undefined"
         ? createPortal(
             <div
-              ref={hoverPreviewElementRef}
-              className="pointer-events-none fixed z-40 hidden lg:block"
+              key={hoverPreview.key}
+              className={`pointer-events-none fixed z-40 hidden lg:block ${styles.previewAnchor}`}
+              data-instant={hoverPreview.instant || undefined}
               style={{
-                left: 0,
-                top: 0,
-                transform: `translate3d(${hoverPreview.left}px, ${hoverPreview.top}px, 0)`,
-                willChange: "transform",
+                left: hoverPreview.left,
+                top: hoverPreview.top,
                 width: `${HOVER_PREVIEW_WIDTH_PX}px`,
               }}
             >

@@ -38,7 +38,7 @@ export function BrowseCatalogControls({
   sort,
 }: BrowseCatalogControlsProps) {
   return (
-    <div className={styles.controls}>
+    <div className={styles.controls} data-browse-controls>
       <label className={styles.field}>
         <span className={`e6-kicker ${styles.fieldLabel}`}>
           Search Repositories

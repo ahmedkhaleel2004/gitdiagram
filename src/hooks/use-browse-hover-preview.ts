@@ -12,9 +12,10 @@ import type { BrowseIndexEntry } from "~/features/browse/catalog";
 import {
   cacheDiagramPreview,
   getCachedDiagramPreview,
-  getHoverPreviewPosition,
+  getHoverPreviewAnchor,
   HOVER_PREVIEW_MEDIA_QUERY,
   HOVER_PREVIEW_OPEN_DELAY_MS,
+  HOVER_PREVIEW_WARM_MS,
   type HoverPreviewState,
   type HoverPreviewStatus,
 } from "~/components/browse-catalog-shared";
@@ -29,9 +30,27 @@ interface UseBrowseHoverPreviewParams {
   initialPreviewDiagrams?: Record<string, string>;
 }
 
-interface PointerPosition {
-  clientX: number;
-  clientY: number;
+/** The preview's place beside a row, read when it opens. */
+function anchorBesideRow(row: HTMLElement) {
+  const rowRect = row.getBoundingClientRect();
+  const nameRect = row
+    .querySelector("[data-repo-name]")
+    ?.getBoundingClientRect();
+  const trayRect = row.closest("[data-browse-tray]")?.getBoundingClientRect();
+  const guardRect = document
+    .querySelector("[data-browse-controls]")
+    ?.getBoundingClientRect();
+
+  return getHoverPreviewAnchor({
+    guardBottom: guardRect?.bottom ?? 0,
+    nameRight: nameRect?.right ?? rowRect.left,
+    rowBottom: rowRect.bottom,
+    rowTop: rowRect.top,
+    trayLeft: trayRect?.left ?? rowRect.left,
+    trayRight: trayRect?.right ?? rowRect.right,
+    viewportHeight: window.innerHeight,
+    viewportWidth: window.innerWidth,
+  });
 }
 
 export function useBrowseHoverPreview({
@@ -49,11 +68,8 @@ export function useBrowseHoverPreview({
   const hoverIntentTimeoutRef = useRef<number | null>(null);
   const hoverRequestControllerRef = useRef<AbortController | null>(null);
   const activeHoverPreviewKeyRef = useRef<string | null>(null);
-  const hoverPreviewElementRef = useRef<HTMLDivElement | null>(null);
-  const hoverPreviewAnimationFrameRef = useRef<number | null>(null);
-  const hoverPreviewPositionRef = useRef<{ left: number; top: number } | null>(
-    null,
-  );
+  /** When the last preview closed: a row hovered soon after opens at once. */
+  const lastClosedAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   const clearHoverIntentTimeout = useCallback(() => {
     if (hoverIntentTimeoutRef.current !== null) {
@@ -62,35 +78,18 @@ export function useBrowseHoverPreview({
     }
   }, []);
 
-  const cancelHoverPreviewAnimationFrame = useCallback(() => {
-    if (hoverPreviewAnimationFrameRef.current !== null) {
-      window.cancelAnimationFrame(hoverPreviewAnimationFrameRef.current);
-      hoverPreviewAnimationFrameRef.current = null;
-    }
-  }, []);
-
-  const applyHoverPreviewPosition = useCallback(
-    (position: { left: number; top: number }) => {
-      hoverPreviewPositionRef.current = position;
-      hoverPreviewElementRef.current?.style.setProperty(
-        "transform",
-        `translate3d(${position.left}px, ${position.top}px, 0)`,
-      );
-    },
-    [],
-  );
-
   const closeHoverPreview = useCallback(() => {
     clearHoverIntentTimeout();
-    cancelHoverPreviewAnimationFrame();
     hoverRequestControllerRef.current?.abort();
     hoverRequestControllerRef.current = null;
+    if (activeHoverPreviewKeyRef.current !== null) {
+      lastClosedAtRef.current = performance.now();
+    }
     activeHoverPreviewKeyRef.current = null;
-    hoverPreviewPositionRef.current = null;
     setHoverPreview(null);
     setHoverPreviewDiagram(null);
     setHoverPreviewStatus("idle");
-  }, [cancelHoverPreviewAnimationFrame, clearHoverIntentTimeout]);
+  }, [clearHoverIntentTimeout]);
 
   useEffect(() => {
     if (!initialPreviewDiagrams) {
@@ -157,24 +156,6 @@ export function useBrowseHoverPreview({
       closeHoverPreview();
     };
   }, [closeHoverPreview]);
-
-  useEffect(() => {
-    if (!hoverPreview) {
-      return;
-    }
-
-    applyHoverPreviewPosition(
-      hoverPreviewPositionRef.current ?? {
-        left: hoverPreview.left,
-        top: hoverPreview.top,
-      },
-    );
-  }, [
-    applyHoverPreviewPosition,
-    hoverPreview,
-    hoverPreviewDiagram,
-    hoverPreviewStatus,
-  ]);
 
   const loadHoverPreview = useCallback(
     async ({
@@ -251,7 +232,7 @@ export function useBrowseHoverPreview({
   );
 
   const handleRepoHoverStart = useCallback(
-    (item: BrowseIndexEntry, pointerPosition: PointerPosition) => {
+    (item: BrowseIndexEntry, row: HTMLElement) => {
       if (!desktopHoverEnabled) {
         return;
       }
@@ -260,82 +241,47 @@ export function useBrowseHoverPreview({
       clearHoverIntentTimeout();
       const repoLabel = `${item.username}/${item.repo}`;
       const key = `${repoLabel}@${item.lastSuccessfulAt}`;
-      hoverIntentTimeoutRef.current = window.setTimeout(() => {
-        activeHoverPreviewKeyRef.current = key;
-        const initialPosition = getHoverPreviewPosition(
-          pointerPosition.clientX,
-          pointerPosition.clientY,
-        );
-        hoverPreviewPositionRef.current = initialPosition;
-        setHoverPreview({
-          repoLabel,
-          ...initialPosition,
-        });
-
-        const cachedDiagram =
-          getCachedDiagramPreview(key) ?? getCachedDiagramPreview(repoLabel);
-        if (cachedDiagram) {
-          setHoverPreviewDiagram(cachedDiagram);
-          setHoverPreviewStatus("ready");
-          return;
-        }
-
-        setHoverPreviewDiagram(null);
-        setHoverPreviewStatus("loading");
-        void loadHoverPreview({
-          key,
-          lastSuccessfulAt: item.lastSuccessfulAt,
-          repo: item.repo,
-          username: item.username,
-        });
-      }, HOVER_PREVIEW_OPEN_DELAY_MS);
-    },
-    [clearHoverIntentTimeout, desktopHoverEnabled, loadHoverPreview],
-  );
-
-  const handleRepoHoverMove = useCallback(
-    (item: BrowseIndexEntry, pointerPosition: PointerPosition) => {
-      if (!desktopHoverEnabled) {
-        return;
-      }
-
-      const key = `${item.username}/${item.repo}@${item.lastSuccessfulAt}`;
-      if (activeHoverPreviewKeyRef.current !== key) {
-        return;
-      }
-
-      const nextPosition = getHoverPreviewPosition(
-        pointerPosition.clientX,
-        pointerPosition.clientY,
-      );
-      hoverPreviewPositionRef.current = nextPosition;
-
-      if (hoverPreviewAnimationFrameRef.current !== null) {
-        return;
-      }
-
-      hoverPreviewAnimationFrameRef.current = window.requestAnimationFrame(
+      const warm =
+        performance.now() - lastClosedAtRef.current < HOVER_PREVIEW_WARM_MS;
+      hoverIntentTimeoutRef.current = window.setTimeout(
         () => {
-          hoverPreviewAnimationFrameRef.current = null;
-          if (!hoverPreviewPositionRef.current) {
+          hoverIntentTimeoutRef.current = null;
+          const anchor = anchorBesideRow(row);
+          if (!anchor) {
+            return;
+          }
+          activeHoverPreviewKeyRef.current = key;
+          setHoverPreview({ instant: warm, key, repoLabel, ...anchor });
+
+          const cachedDiagram =
+            getCachedDiagramPreview(key) ?? getCachedDiagramPreview(repoLabel);
+          if (cachedDiagram) {
+            setHoverPreviewDiagram(cachedDiagram);
+            setHoverPreviewStatus("ready");
             return;
           }
 
-          applyHoverPreviewPosition(hoverPreviewPositionRef.current);
+          setHoverPreviewDiagram(null);
+          setHoverPreviewStatus("loading");
+          void loadHoverPreview({
+            key,
+            lastSuccessfulAt: item.lastSuccessfulAt,
+            repo: item.repo,
+            username: item.username,
+          });
         },
+        warm ? 0 : HOVER_PREVIEW_OPEN_DELAY_MS,
       );
     },
-    [applyHoverPreviewPosition, desktopHoverEnabled],
+    [clearHoverIntentTimeout, desktopHoverEnabled, loadHoverPreview],
   );
 
   return {
     closeHoverPreview,
     desktopHoverEnabled,
-    handleRepoHoverMove,
     handleRepoHoverStart,
     hoverPreview,
     hoverPreviewDiagram,
-    hoverPreviewElementRef,
     hoverPreviewStatus,
   };
 }

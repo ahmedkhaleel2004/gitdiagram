@@ -150,10 +150,11 @@ export function ExplainerShare({
 
   return (
     <div className={styles.share}>
+      <p className={`e6-kicker ${styles.shareLabel}`}>Download and share</p>
       <div className={styles.shareRow}>
         <button
           type="button"
-          className={`e6-key ${styles.key}`}
+          className={`e6-key-quiet ${styles.key}`}
           onClick={() => void download("landscape")}
           disabled={job !== null || stale}
         >

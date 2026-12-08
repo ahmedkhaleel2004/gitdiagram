@@ -30,6 +30,7 @@ import type { VideoArtifact } from "~/features/explainer/types";
 import { useCanSendFeedback } from "~/features/explainer/feedback";
 import { captureVideoEvent } from "~/features/explainer/watch-analytics";
 import { formatCompact } from "~/lib/format";
+import { BrandMark } from "~/components/e6/brand-mark";
 import { VideoFeedbackForm } from "../video-feedback";
 import { ReelStage, type ReelInsets } from "./reel-stage";
 import styles from "./reels.module.css";
@@ -313,7 +314,12 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
           >
             <ChevronLeft size={24} strokeWidth={2.5} />
           </Link>
-          <h1 className={styles.wordmark}>Reels</h1>
+          <h1 className={styles.wordmark}>
+            <BrandMark className={styles.brand} />
+            <span className="sr-only">GitDiagram </span>
+            Reels
+          </h1>
+          {/* Silent until the first tap turns the sound on, then the mute key. */}
           <button
             type="button"
             className={`e6-key-quiet ${styles.iconButton}`}
@@ -324,7 +330,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
             aria-pressed={muted}
             aria-label={muted ? "Unmute" : "Mute"}
           >
-            {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            {muted || !started ? <VolumeX size={20} /> : <Volume2 size={20} />}
           </button>
         </div>
         {feedback && (
@@ -346,11 +352,21 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
           </div>
         )}
         {!started && (
-          <button type="button" className={styles.start} onClick={onTap}>
+          <button
+            type="button"
+            className={styles.start}
+            onClick={onTap}
+            aria-label="Watch with sound"
+          >
             <span className={styles.startPlay}>
               <Play size={34} fill="currentColor" />
             </span>
-            <span className={styles.startLabel}>Tap to watch with sound</span>
+            {/* "Tap" on a touch screen, "Click" with a mouse. */}
+            <span className={styles.startLabel} aria-hidden="true">
+              <span className={styles.tapWord}>Tap</span>
+              <span className={styles.clickWord}>Click</span> to watch with
+              sound
+            </span>
           </button>
         )}
       </div>

@@ -24,18 +24,17 @@ export function BrowseCatalogLoadingState(props: BrowseCatalogControlsProps) {
             <tr>
               <th className="e6-kicker">Repository</th>
               <th className={`e6-kicker ${styles.num}`}>Stars</th>
-              <th className="e6-kicker">Last Generated</th>
+              <th className="e6-kicker">Generated</th>
               <th>
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">Links</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {browseSkeletonRows.map((row) => (
               <tr key={row} className={styles.row}>
-                <td>
-                  <div className={styles.nameCell}>
-                    <span className="e6-led" aria-hidden="true" />
+                <td className={styles.nameCell}>
+                  <div className={styles.nameLink}>
                     <Skeleton
                       className={styles.skeletonName}
                       style={{ width: `${[62, 48, 70, 40, 56, 66][row]}%` }}
@@ -45,18 +44,11 @@ export function BrowseCatalogLoadingState(props: BrowseCatalogControlsProps) {
                 <td className={styles.starsCell}>
                   <Skeleton className={styles.skeletonShort} />
                 </td>
-                <td>
+                <td className={styles.whenCell}>
                   <Skeleton className={styles.skeletonWhen} />
                 </td>
-                <td>
-                  <div className={styles.actions}>
-                    <Skeleton
-                      className={`${styles.skeletonKey} ${styles.open}`}
-                    />
-                    <Skeleton
-                      className={`${styles.skeletonKey} ${styles.github}`}
-                    />
-                  </div>
+                <td className={styles.linksCell}>
+                  <Skeleton className={styles.skeletonIcon} />
                 </td>
               </tr>
             ))}

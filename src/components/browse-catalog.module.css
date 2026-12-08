@@ -212,6 +212,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Where Previous and Next land: in view below the header, focused quietly. */
+.count {
+  scroll-margin-top: 24px;
+  outline: 0;
+}
+
 .count strong {
   font-weight: 500;
   color: var(--e6-ink);
@@ -241,7 +247,7 @@
 
 .table tr {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px 216px 256px;
+  grid-template-columns: minmax(0, 1fr) 96px 132px 92px;
   align-items: center;
   column-gap: 16px;
 }
@@ -252,7 +258,7 @@
 }
 
 .table th:first-child {
-  padding-left: 46px;
+  padding-left: 20px;
 }
 
 .table th.num {
@@ -265,11 +271,12 @@
   padding: 0;
 }
 
-/* A listing: a quiet strip in the tray, raised into a key under the
-   pointer. The engraved line between strips is their top edge. */
+/* A listing: a quiet strip in the tray, the whole strip a link to its
+   diagram, raised into a key under the pointer. The engraved line between
+   strips is their top edge. */
 .row {
   position: relative;
-  min-height: 64px;
+  min-height: 60px;
   border-radius: 13px;
   transition:
     background-color 160ms ease,
@@ -294,6 +301,16 @@
   opacity: 0;
 }
 
+.row:has(.nameLink:focus-visible) {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
+
+.row:has(.nameLink:focus-visible)::before,
+.row:has(.nameLink:focus-visible) + tr::before {
+  opacity: 0;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .row:hover {
     background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
@@ -310,47 +327,69 @@
     opacity: 0;
   }
 
-  .row:hover .led {
-    background: var(--e6-led-on);
-    box-shadow:
-      0 0 0 1px rgba(var(--e6-key-shade), 0.3),
-      0 0 8px 1px color-mix(in srgb, var(--e6-led-on) 60%, transparent);
+  .row:hover .go {
+    color: var(--e6-accent);
+    transform: translateX(2px);
   }
 }
 
+.row:active {
+  background: rgba(var(--e6-shade), calc(0.045 * var(--e6-shade-a)));
+}
+
 .nameCell {
+  min-width: 0;
+}
+
+.nameLink {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 64px;
+  min-height: 60px;
   padding: 0 0 0 20px;
+  outline: 0;
+  color: inherit;
+  text-decoration: none;
 }
 
-.led {
-  flex-shrink: 0;
+/* The link covers the whole strip; the GitHub key sits above it. */
+.nameLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
 }
 
+/* One line. A long name gives up its owner first: the repository's own
+   name is the part people look for. */
 .name {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
   font-family: var(--e6-mono);
   font-size: 14px;
   letter-spacing: -0.02em;
   line-height: 1.35;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--e6-ink);
 }
 
 .owner {
+  flex: 0 1 auto;
+  min-width: 2.5ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--e6-muted);
 }
 
 .slash {
+  flex-shrink: 0;
   color: var(--e6-faint);
 }
 
 .repo {
+  flex: 0 0 auto;
+  max-width: calc(100% - 3.5ch);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
 }
 
@@ -367,6 +406,7 @@
 }
 
 .starIcon {
+  flex-shrink: 0;
   width: 13px;
   height: 13px;
   color: var(--e6-faint);
@@ -374,55 +414,65 @@
 
 .when {
   font-family: var(--e6-mono);
-  font-size: 12px;
+  font-size: 12.5px;
   letter-spacing: -0.02em;
   color: var(--e6-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.meta {
-  display: contents;
-}
-
-.metaStars {
-  display: none;
-}
-
-.actions {
-  display: flex;
+.linksCell {
+  display: flex !important;
+  align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding-right: 12px;
+  padding-right: 14px !important;
 }
 
-.open,
+/* GitHub: a small flat key, secondary to the row's own link. */
 .github {
-  min-height: 38px;
-  padding: 0 14px;
-  font-size: 13.5px;
-  white-space: nowrap;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--e6-muted);
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    transform 140ms var(--ease-out);
 }
 
-.open {
-  min-width: 142px;
+.github:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 1px;
 }
 
-.openArrow {
-  width: 15px;
-  height: 15px;
-  color: var(--e6-accent);
-  transition: transform 200ms var(--ease-out);
+.github:active {
+  transform: scale(0.94);
 }
 
 .githubIcon {
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
+}
+
+.go {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--e6-faint);
+  transition:
+    color 160ms ease,
+    transform 200ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .open:hover .openArrow {
-    transform: translateX(2px);
+  .github:hover {
+    color: var(--e6-ink);
+    background: rgba(var(--e6-shade), calc(0.07 * var(--e6-shade-a)));
   }
 }
 
@@ -515,6 +565,11 @@
 
 .guides a {
   font-size: 13px;
+  white-space: nowrap;
+}
+
+.guides > span {
+  white-space: nowrap;
 }
 
 .guideDot {
@@ -536,7 +591,25 @@
 
 .skeletonWhen {
   height: 12px;
-  width: 150px;
+  width: 84px;
+}
+
+.skeletonIcon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  margin-right: 33px;
+}
+
+@media (max-width: 1023px) {
+  .skeletonShort {
+    width: 32px;
+    margin-left: 0;
+  }
+
+  .skeletonIcon {
+    margin: 11px;
+  }
 }
 
 .skeletonKey {
@@ -557,15 +630,21 @@
     0 3px 0 1px var(--e6-edge),
     0 10px 18px -6px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
     0 28px 48px -16px rgba(var(--e6-shade), calc(0.32 * var(--e6-shade-a)));
-  animation: preview-in 160ms var(--ease-out) both;
-  transform-origin: top left;
+  animation: preview-in 170ms var(--ease-out) both;
+  transform-origin: left center;
 }
 
+/* It grows out of the row it belongs to. Moving on to the next row swaps
+   it in place, with no entrance. */
 @keyframes preview-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translateX(-6px) scale(0.97);
   }
+}
+
+.previewAnchor[data-instant] .preview {
+  animation: none;
 }
 
 .previewHead {
@@ -634,16 +713,13 @@
   }
 
   .table tr {
-    grid-template-columns: minmax(0, 1fr) 96px 196px 240px;
+    grid-template-columns: minmax(0, 1fr) 88px 124px 88px;
     column-gap: 12px;
-  }
-
-  .open {
-    min-width: 0;
   }
 }
 
-/* Tablets and phones: each listing stacks its name, facts and keys. */
+/* Tablets and phones: each listing is two lines, the name over its facts,
+   with GitHub at the end. */
 @media (max-width: 1023px) {
   .stage {
     padding: 2px 10px 20px;
@@ -673,79 +749,72 @@
   }
 
   .tray {
-    padding: 6px;
+    padding: 4px;
     border-radius: 20px;
   }
 
-  .table tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 6px;
-  }
-
-  .row {
+  .table .row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name links"
+      "stars when links";
+    column-gap: 14px;
+    row-gap: 5px;
     min-height: 0;
-    padding: 16px 12px 14px;
+    padding: 12px 4px 12px 14px;
   }
 
   .row::before,
   .table tbody > tr[aria-label]::before {
-    left: 12px;
-    right: 12px;
+    left: 14px;
+    right: 14px;
   }
 
   .nameCell {
-    align-items: flex-start;
+    grid-area: name;
+  }
+
+  .nameLink {
     min-height: 0;
-    gap: 10px;
     padding: 0;
-  }
-
-  .led {
-    margin-top: 7px;
-  }
-
-  .name {
-    font-size: 14px;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 
   .starsCell {
-    display: none !important;
+    grid-area: stars;
   }
 
-  .meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 14px;
-    padding-left: 16px;
-  }
-
-  .metaStars {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--e6-mono);
+  .stars {
+    justify-content: flex-start;
+    gap: 5px;
     font-size: 12px;
-    letter-spacing: -0.02em;
     color: var(--e6-ink-2);
-    font-variant-numeric: tabular-nums;
   }
 
-  .actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: 10px;
-    margin-top: 8px;
-    padding: 0;
+  .starIcon {
+    width: 12px;
+    height: 12px;
   }
 
-  .open,
+  .whenCell {
+    grid-area: when;
+  }
+
+  .when {
+    font-size: 12px;
+  }
+
+  .linksCell {
+    grid-area: links;
+    padding-right: 0 !important;
+  }
+
   .github {
-    min-height: 44px;
-    font-size: 14px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .go {
+    display: none;
   }
 
   .table tbody > tr[aria-label] {
@@ -842,7 +911,8 @@
 
   .row,
   .tab,
-  .openArrow {
+  .go,
+  .github {
     transition: none;
   }
 }
@@ -909,10 +979,6 @@
   border-radius: 9px;
 }
 
-.skeletonKey.github {
-  width: 96px;
-}
-
 .afterControls {
   margin-top: 34px;
 }
@@ -930,4 +996,51 @@
     linear-gradient(180deg, #000 calc(100% - 40px), transparent);
   mask-composite: intersect;
   -webkit-mask-composite: source-in;
+}
+
+/* /videos on phones: one key in place of the search and filters. */
+.filterKey {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .filterKey {
+    display: flex;
+    width: 100%;
+    min-height: 46px;
+    gap: 9px;
+    font-size: 14.5px;
+  }
+
+  .filterKey svg {
+    width: 16px;
+    height: 16px;
+    color: var(--e6-muted);
+  }
+
+  .filters:not([data-open]) {
+    display: none;
+  }
+
+  .filters[data-open] {
+    margin-top: 16px;
+  }
+
+  .filterKey + .filters:not([data-open]) + * {
+    margin-top: 20px;
+  }
+}
+
+.filterCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--e6-key);
+  color: var(--e6-key-ink);
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  font-weight: 600;
 }

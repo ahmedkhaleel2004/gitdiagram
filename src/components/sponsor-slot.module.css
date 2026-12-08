@@ -251,6 +251,39 @@
   }
 }
 
+/* The browse row on a narrow phone: logo, message and link stacked, so
+   the logo and a long link never share (and overrun) one line. */
+@container (max-width: 26rem) {
+  .embedded .content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "brand" "message" "end";
+    row-gap: 6px;
+  }
+
+  .embedded .message {
+    display: block;
+    text-wrap: pretty;
+  }
+
+  .embedded .inlineDisclosure {
+    display: none;
+  }
+
+  .embedded .end {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .embedded .disclosure {
+    display: inline;
+  }
+
+  .embedded .wordmark img {
+    max-width: 112px;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .banner:hover:not(.line, .embedded) {
     box-shadow:

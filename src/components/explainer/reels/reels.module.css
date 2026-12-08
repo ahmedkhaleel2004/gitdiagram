@@ -232,7 +232,11 @@
 }
 
 .wordmark {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
   font-family: var(--e6-font);
   font-size: 24px;
   font-weight: 640;
@@ -241,6 +245,13 @@
   font-variation-settings: "wdth" 108;
   color: var(--ink);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* GitDiagram's own keycap beside the word: quiet, but there. */
+.brand {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
 }
 
 .iconButton {
@@ -442,7 +453,12 @@
   justify-content: center;
   gap: 22px;
   border: 0;
-  background: rgba(242, 232, 255, 0.5);
+  background: radial-gradient(
+      closest-side at 50% 50%,
+      rgba(242, 232, 255, 0.7),
+      rgba(242, 232, 255, 0) 100%
+    )
+    center / min(420px, 90%) min(420px, 60%) no-repeat;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -461,8 +477,20 @@
 .start:active .startPlay {
   transform: translateY(3px);
 }
+.clickWord {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tapWord {
+    display: none;
+  }
+  .clickWord {
+    display: inline;
+  }
+}
 .startLabel {
   display: inline-flex;
+  gap: 0.28em;
   align-items: center;
   min-height: 44px;
   padding: 0 20px;
@@ -497,14 +525,18 @@
 .nav {
   display: none;
 }
+/* Docked to the right of the phone-shaped column, level with its middle. */
 @media (min-width: 640px) {
   .nav {
     position: absolute;
     top: 50%;
-    right: 32px;
+    left: min(
+      calc(50% + min(50vw, (100dvh - 48px) * 9 / 32) + 30px),
+      calc(100% - 62px)
+    );
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     transform: translateY(-50%);
   }
 }

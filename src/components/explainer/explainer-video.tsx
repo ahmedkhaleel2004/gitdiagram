@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { CircleAlert, Clapperboard, RotateCcw } from "lucide-react";
 import {
@@ -179,9 +185,12 @@ function PlayerSkeleton() {
 export function ExplainerVideo({
   username,
   repo,
+  afterPlayer,
 }: {
   username: string;
   repo: string;
+  /** Shown right under the player's bar (the watch page's ways onward). */
+  afterPlayer?: ReactNode;
 }) {
   const [lookedUpState, setState] = useState<PanelState>({ kind: "loading" });
   const [lookup, setLookup] = useState(0);
@@ -334,6 +343,7 @@ export function ExplainerVideo({
           artifact={video}
           onTime={onTime}
         />
+        {afterPlayer}
         <div className={styles.meta}>
           <span>
             {new Set(video.plan.beats.map((beat) => beat.scene)).size} scenes ·{" "}

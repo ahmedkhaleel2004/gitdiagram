@@ -22,6 +22,7 @@ const mixers = vi.hoisted(
       pause: ReturnType<typeof vi.fn>;
       prewarm: ReturnType<typeof vi.fn>;
       seek: ReturnType<typeof vi.fn>;
+      setMuted: ReturnType<typeof vi.fn>;
       dispose: ReturnType<typeof vi.fn>;
     }>,
 );
@@ -46,6 +47,7 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
       return 0;
     });
     setRate = vi.fn(async () => {});
+    setMuted = vi.fn();
     prewarm = vi.fn();
     seek = vi.fn();
     currentTime = () => 0;
@@ -134,6 +136,22 @@ describe("ExplainerPlayer", () => {
       (screen.getByRole("button", { name: "Play" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+
+  it("mutes and unmutes the sound from the bar without pausing", async () => {
+    const { mixer } = await readyPlayer();
+    expect(mixer.setMuted).toHaveBeenLastCalledWith(false);
+    await press("Play");
+    await press("Mute");
+    expect(mixer.setMuted).toHaveBeenLastCalledWith(true);
+    expect(
+      screen
+        .getByRole("button", { name: "Unmute" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await press("Unmute");
+    expect(mixer.setMuted).toHaveBeenLastCalledWith(false);
   });
 
   it("shows the video paused when the system stops the sound", async () => {

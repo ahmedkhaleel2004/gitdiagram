@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Play } from "lucide-react";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
 import styles from "./browse-catalog.module.css";
-import { NewBadge } from "./new-badge";
 
 /** Switches between the diagram catalog and the explainer videos (and their reels). */
 export function BrowseTabs({ active }: { active: "diagrams" | "videos" }) {
@@ -22,7 +21,6 @@ export function BrowseTabs({ active }: { active: "diagrams" | "videos" }) {
         className={styles.tab}
       >
         Videos
-        <NewBadge />
       </Link>
       <Link href="/reels" className={styles.tab}>
         <Play

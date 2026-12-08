@@ -81,35 +81,38 @@
   color: var(--e6-ink);
 }
 
+/* Play and length in one small pill in the corner, clear of the frame's
+   own words. */
 .play {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 10px;
+  bottom: 10px;
   z-index: 3;
-  width: 50px;
-  height: 50px;
-  padding: 0 0 0 3px;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  transition:
-    transform 200ms var(--ease-out),
-    opacity 200ms ease;
-}
-
-.duration {
-  position: absolute;
-  right: 9px;
-  bottom: 9px;
-  z-index: 3;
-  padding: 4px 7px;
-  border-radius: 7px;
-  background: rgba(22, 16, 30, 0.82);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px 0 8px;
+  border-radius: 8px;
+  background: rgba(22, 16, 30, 0.84);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(12, 6, 20, 0.22);
   color: #f6f0fd;
   font-family: var(--e6-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+.play svg {
+  width: 11px;
+  height: 11px;
+  color: var(--e6-key-top);
 }
 
 .body {
@@ -120,18 +123,30 @@
   padding: 14px 10px 9px;
 }
 
+/* One line; a long name gives up its owner first. */
 .repo {
-  overflow: hidden;
+  display: flex;
+  min-width: 0;
   font-family: var(--e6-mono);
   font-size: 13.5px;
   letter-spacing: -0.02em;
   line-height: 1.35;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--e6-muted);
 }
 
+.owner {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .repo strong {
+  flex: 0 0 auto;
+  max-width: calc(100% - 3ch);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
   color: var(--e6-ink);
 }
@@ -194,7 +209,12 @@
   }
 
   .card:hover .play {
-    transform: translate(-50%, -50%) scale(1.06);
+    background: var(--e6-key);
+    color: var(--e6-key-ink);
+  }
+
+  .card:hover .play svg {
+    color: currentColor;
   }
 }
 
@@ -208,10 +228,41 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
+}
 
-  .play {
-    width: 48px;
-    height: 48px;
+/* Dark: the light renders sit back in their screens, under a deeper rim,
+   and come up to full brightness under the pointer. */
+:global(.dark) .poster img {
+  filter: brightness(0.84) saturate(0.92);
+  transition:
+    transform 400ms var(--ease-out),
+    filter 220ms ease;
+}
+
+:global(.dark) .poster::after {
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 3px rgba(12, 8, 18, 0.35),
+    inset 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+:global(.dark) .play {
+  background: rgba(12, 8, 18, 0.8);
+  color: #e9dcfb;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global(.dark) .card:hover .poster img {
+    filter: none;
+  }
+
+  :global(.dark) .card:hover .play {
+    background: rgba(12, 8, 18, 0.88);
+    color: #f6f0fd;
+  }
+
+  :global(.dark) .card:hover .play svg {
+    color: var(--e6-key);
   }
 }
 
@@ -222,7 +273,8 @@
 
   .card,
   .play,
-  .poster img {
+  .poster img,
+  :global(.dark) .poster img {
     transition: none;
   }
 }

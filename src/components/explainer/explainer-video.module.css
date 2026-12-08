@@ -345,12 +345,6 @@
   outline-offset: 2px;
   border-radius: 8px;
 }
-/* A narrow bar keeps its room for seeking: elapsed time only. */
-@container (max-width: 420px) {
-  .total {
-    display: none;
-  }
-}
 .time {
   flex-shrink: 0;
   min-width: 5ch;
@@ -446,15 +440,31 @@
   flex-shrink: 0;
 }
 
-/* ───── sharing ───── */
+/* ───── sharing: one quiet group of small keys, under its own label ───── */
 .share {
-  margin-top: 22px;
+  margin-top: 26px;
+}
+.shareLabel {
+  margin: 0 0 10px;
+  text-align: center;
 }
 .shareRow {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px 12px;
+  gap: 8px;
+}
+.shareRow > .key {
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.shareRow > .key svg {
+  width: 14px;
+  height: 14px;
+  color: var(--e6-muted);
 }
 .shareNote {
   margin-top: 10px;
@@ -505,19 +515,72 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .shareRow > * {
+  .shareRow > .key {
     min-width: 0;
+    min-height: 42px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .shareRow > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
   .speedButton {
-    width: 48px;
+    width: 46px;
   }
   .meta {
     gap: 4px 16px;
+    text-align: center;
+    text-wrap: balance;
+  }
+  /* The seek bar gets a row of its own, the full width; the keys and the
+     time sit under it. */
+  .controls {
+    flex-wrap: wrap;
+    gap: 4px 5px;
+    margin-top: 10px;
+  }
+  .controlButton {
+    width: 42px;
+  }
+  .scrubber {
+    order: -1;
+    flex: 1 0 100%;
+    height: 34px;
+    margin: 0;
+  }
+  .time {
+    margin-right: auto;
+    padding-left: 6px;
+  }
+  .shell:fullscreen .controls,
+  .shell[data-expanded="true"] .controls {
+    flex-wrap: nowrap;
+  }
+  .shell:fullscreen .scrubber,
+  .shell[data-expanded="true"] .scrubber {
+    order: 0;
+    flex: 1 1 auto;
+    height: 44px;
+  }
+  .shell:fullscreen .time,
+  .shell[data-expanded="true"] .time {
+    margin-right: 0;
+  }
+}
+@media (max-width: 380px) {
+  .controlButton {
+    width: 40px;
+  }
+  .speedButton {
+    width: 44px;
+  }
+  .controls {
+    gap: 4px;
+  }
+  .time {
+    padding-left: 2px;
+    font-size: 10.5px;
+    word-spacing: -0.2em;
   }
 }
 
@@ -538,6 +601,35 @@
     max-width: clamp(640px, calc((100dvh - 420px) * 16 / 9), 960px);
   }
 }
+.watchBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: -6px 0 14px -2px;
+  padding: 0 2px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--e6-muted);
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+.watchBack svg {
+  transition: transform 200ms var(--ease-out);
+}
+.watchBack:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .watchBack:hover {
+    color: var(--e6-ink);
+  }
+  .watchBack:hover svg {
+    transform: translateX(-2px);
+  }
+}
 .watchHead {
   display: flex;
   flex-wrap: wrap;
@@ -555,8 +647,24 @@
   line-height: 1.04;
   overflow-wrap: anywhere;
 }
-.watchTitle span {
+.watchTitleLink {
+  color: inherit;
+  text-decoration: none;
+  border-radius: 6px;
+  transition: color 150ms ease;
+}
+.watchTitleLink span {
   color: var(--e6-muted);
+  transition: color 150ms ease;
+}
+.watchTitleLink:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .watchTitleLink:hover {
+    color: var(--e6-accent);
+  }
 }
 .watchSub {
   margin: 10px 0 0;
@@ -566,7 +674,13 @@
 .watchLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 12px;
+  gap: 10px;
+}
+.githubKey {
+  padding: 0 15px;
+}
+.watchLinksPhone {
+  display: none;
 }
 .watch .panel {
   width: 100%;
@@ -585,34 +699,41 @@
     padding: 2px 10px 20px;
   }
   .watchSlab {
-    padding: 28px 18px 30px;
+    padding: 22px 18px 30px;
     border-radius: 26px;
   }
   .watchHead {
     margin-bottom: 24px;
   }
 }
-/* Phones: the film first, the ways onward under it. */
+/* Phones: the film first, the way into the diagram right under its bar,
+   then the quieter ways to keep or pass it on. */
 @media (max-width: 640px) {
-  .watchInner {
-    display: flex;
-    flex-direction: column;
-  }
   .watchHead {
-    display: contents;
-  }
-  .watchCopy {
     margin-bottom: 20px;
-  }
-  .watchLinks {
-    order: 2;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    width: 100%;
-    margin-top: 26px;
   }
   .watchSub {
     font-size: 15px;
+  }
+  .watchLinksWide {
+    display: none;
+  }
+  /* No player (no video yet, or it failed): the keys stay under the title. */
+  .watchInner:not(:has(.watchLinksPhone)) .watchLinksWide,
+  .watchLinksPhone {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  .watchLinksPhone {
+    margin-top: 18px;
+  }
+  .githubKey {
+    width: 52px;
+    padding: 0;
+  }
+  .githubWord {
+    display: none;
   }
 }
 
@@ -737,6 +858,18 @@
   align-items: center;
   justify-content: center;
   background: #f2e8ff;
+}
+/* Dark: the empty screen waits dark, not as a lit panel. */
+:global(.dark) .skeleton {
+  background: #1f1a28;
+}
+:global(.dark) .skeleton::after {
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.05) 50%,
+    transparent 70%
+  );
 }
 .skeleton::after {
   content: "";

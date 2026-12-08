@@ -8,6 +8,20 @@ import { videoFileUrl } from "~/features/explainer/file-url";
 import { formatCompact } from "~/lib/format";
 import styles from "./video-grid.module.css";
 
+/**
+ * A teaser that reads as one: the stored opening is a script's first line and
+ * can stop on a comma, so a dangling clause ends in an ellipsis instead.
+ */
+export function teaserText(opening: string) {
+  const text = opening.trim().replace(/\s+/g, " ");
+  if (!text || /[.!?…]["')\]]?$/.test(text)) return text;
+  return `${text.replace(/[\s,;:–—-]+$/, "")}…`;
+}
+
+function formatDuration(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 function Poster({ card }: { card: VideoCard }) {
   const [failed, setFailed] = useState(false);
   const src = videoFileUrl(card, "still");
@@ -31,12 +45,11 @@ function Poster({ card }: { card: VideoCard }) {
           onError={() => setFailed(true)}
         />
       )}
-      <span className={`e6-key ${styles.play}`} aria-hidden="true">
-        <Play size={19} fill="currentColor" />
-      </span>
-      <span className={styles.duration}>
-        {Math.floor(card.durationSeconds / 60)}:
-        {String(card.durationSeconds % 60).padStart(2, "0")}
+      {/* In the corner, clear of the frame's own words. */}
+      <span className={styles.play}>
+        <Play aria-hidden="true" fill="currentColor" />
+        <span className="sr-only">Play, </span>
+        {formatDuration(card.durationSeconds)}
       </span>
     </div>
   );
@@ -64,10 +77,13 @@ export function VideoGrid({ cards }: { cards: VideoCard[] }) {
           >
             <Poster card={card} />
             <div className={styles.body}>
-              <div className={styles.repo}>
-                {card.owner}/<strong>{card.repo}</strong>
+              <div className={styles.repo} title={`${card.owner}/${card.repo}`}>
+                <span className={styles.owner}>{card.owner}/</span>
+                <strong>{card.repo}</strong>
               </div>
-              {card.opening && <p className={styles.opening}>{card.opening}</p>}
+              {card.opening && (
+                <p className={styles.opening}>{teaserText(card.opening)}</p>
+              )}
               <div className={styles.facts}>
                 {card.stars > 0 && (
                   <span>
