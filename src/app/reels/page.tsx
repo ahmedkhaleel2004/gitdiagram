@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { notFound } from "next/navigation";
 import { ReelsFeed } from "~/components/explainer/reels/reels-feed";
-import { shuffled } from "~/features/explainer/reels";
+import { openingOrder } from "~/features/explainer/reels";
 import {
   VIDEO_PAGE_SIZE,
   type VideoPage,
@@ -52,7 +52,8 @@ export const viewport: Viewport = {
   themeColor: "#f2e8ff",
 };
 
-// A fresh shuffle of the most-starred videos every five minutes.
+// The featured repositories first, then a fresh shuffle of the other
+// most-starred videos, every five minutes.
 export const revalidate = 300;
 
 /**
@@ -84,5 +85,5 @@ async function firstPage(): Promise<VideoPage> {
 export default async function ReelsPage() {
   if (!isVideoExplainerEnabled()) notFound();
   const page = await firstPage();
-  return <ReelsFeed initial={{ ...page, cards: shuffled(page.cards) }} />;
+  return <ReelsFeed initial={{ ...page, cards: openingOrder(page.cards) }} />;
 }

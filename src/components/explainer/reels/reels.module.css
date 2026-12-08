@@ -59,6 +59,7 @@
   height: 100%;
   overflow: hidden;
   background: var(--paper);
+  color: var(--ink);
 }
 
 /* Wider screens: a phone-shaped screen set into a lit slab. */
@@ -111,8 +112,8 @@
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: center;
-  padding: 0 28px 30%;
+  align-items: flex-start;
+  padding: 30% 28px 0;
 }
 .placeholder p {
   font:
@@ -162,8 +163,7 @@
 }
 
 /* The play key: round, purple, raised off the film. */
-.pausedIcon,
-.startPlay {
+.pausedIcon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -442,45 +442,21 @@
   transform-origin: left center;
 }
 
-/* The first screen: sound needs one tap. It lets touches through, so a
-   swipe moves between reels at once; the tap lands on the reel's own play
-   surface, which starts the sound the same way. */
-.start {
+/* Before the first tap: the film dimmed (a poster, not a playing reel)
+   under one key. The key is part of each reel's own play surface, inside
+   the scrolling feed, so a swipe that starts on it still moves the feed. */
+.veil {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  background: rgba(238, 228, 252, 0.5);
+  opacity: 0;
   pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 22px;
-  border: 0;
-  background: radial-gradient(
-      closest-side at 50% 50%,
-      rgba(242, 232, 255, 0.7),
-      rgba(242, 232, 255, 0) 100%
-    )
-    center / min(420px, 90%) min(420px, 60%) no-repeat;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.2s ease;
 }
-.start:focus-visible {
-  outline: 2px solid #9333ea;
-  outline-offset: -4px;
+.shell[data-waiting] .veil {
+  opacity: 1;
 }
-.startPlay {
-  width: 96px;
-  height: 96px;
-  padding-left: 6px;
-  transition:
-    transform 140ms var(--ease-out),
-    box-shadow 140ms var(--ease-out);
-}
-.start:active .startPlay,
-.column:has(.tap:active) .startPlay {
-  transform: translateY(3px);
-}
+
 .clickWord {
   display: none;
 }
@@ -496,8 +472,10 @@
   display: inline-flex;
   gap: 0.28em;
   align-items: center;
-  min-height: 44px;
-  padding: 0 20px;
+  min-height: 48px;
+  padding: 0 22px 0 18px;
+  /* Clear of the captions and the title at the foot of the reel. */
+  margin-bottom: 12%;
   border-radius: 999px;
   background: linear-gradient(180deg, #fdfbff, #f3edfb);
   box-shadow:
@@ -509,6 +487,14 @@
   font-size: 15px;
   font-weight: 600;
   color: var(--ink);
+  transition: transform 140ms var(--ease-out);
+}
+.startLabel svg {
+  margin-right: 0.3em;
+  color: var(--purple-deep);
+}
+.tap:active .startLabel {
+  transform: translateY(1.5px) scale(0.98);
 }
 
 .empty {
@@ -582,4 +568,132 @@
 }
 .feedbackPanel > * {
   margin: 0 auto;
+}
+
+/* Wide screens: a labelled way back to the gallery, in the page's corner;
+   the chevron inside the feed is for phones, where the feed is the page. */
+.allVideos {
+  display: none;
+}
+@media (min-width: 640px) {
+  .allVideos {
+    position: absolute;
+    top: 24px;
+    left: 24px;
+    z-index: 1;
+    display: inline-flex;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px 0 14px;
+    font-size: 14px;
+  }
+  .allVideos svg {
+    color: var(--e6-muted);
+  }
+  .back {
+    display: none;
+  }
+  .topBar {
+    padding-left: 16px;
+  }
+}
+
+/* ───── dark: the film stays the film; everything around it goes dark ───── */
+:global(.dark) .column {
+  --ink: #f1ecf8;
+  --ink-2: #c8c0d4;
+  --purple-deep: #d8b4fe;
+  --e6-tile-top: #2e2a38;
+  --e6-tile-bot: #26222f;
+  --e6-ink: #f1ecf8;
+  --e6-ink-2: #c8c0d4;
+  --e6-muted: #958ca3;
+  --e6-edge: rgba(0, 0, 0, 0.55);
+  --e6-shade: 0, 0, 0;
+  --e6-shade-a: 2.6;
+  --e6-lip: rgba(255, 255, 255, 0.1);
+  --e6-lip-soft: rgba(255, 255, 255, 0.05);
+  --e6-well: #121017;
+  --e6-faint: #6f6680;
+  --e6-accent: #c084fc;
+  color-scheme: dark;
+  background: #0b0810;
+}
+@media (min-width: 640px) {
+  :global(.dark) .column {
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.6),
+      0 0 0 9px var(--e6-slab),
+      0 0 0 10px rgba(255, 255, 255, 0.06),
+      0 6px 0 10px var(--e6-slab-side),
+      0 6px 0 11px rgba(0, 0, 0, 0.5),
+      0 30px 60px -12px rgba(0, 0, 0, 0.7);
+  }
+}
+/* While a reel builds or waits its turn: a dark title card, not a flash of
+   light paper. */
+:global(.dark) .slide {
+  background-color: #110d17;
+  background-image: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.07) 1px,
+    transparent 1.4px
+  );
+}
+/* The bars sit on a dark fade over the film, so their words read as the
+   page's own. */
+:global(.dark) .topBar {
+  padding-bottom: 22px;
+  background: linear-gradient(
+    180deg,
+    rgba(11, 8, 16, 0.86),
+    rgba(11, 8, 16, 0.55) 60%,
+    rgba(11, 8, 16, 0)
+  );
+}
+:global(.dark) .info::before {
+  position: absolute;
+  inset: -30px -78px calc(-18px - env(safe-area-inset-bottom)) -16px;
+  z-index: -1;
+  content: "";
+  background: linear-gradient(
+    0deg,
+    rgba(11, 8, 16, 0.9),
+    rgba(11, 8, 16, 0.72) 62%,
+    rgba(11, 8, 16, 0)
+  );
+  pointer-events: none;
+}
+:global(.dark) .wordmark,
+:global(.dark) .repoName,
+:global(.dark) .title,
+:global(.dark) .railLabel {
+  text-shadow: none;
+}
+:global(.dark) .railIcon,
+:global(.dark) .startLabel,
+:global(.dark) .unavailable {
+  color: var(--ink);
+  background: linear-gradient(180deg, #2e2a38, #26222f);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 2px 0 0 #17141d,
+    0 2px 0 1px rgba(0, 0, 0, 0.55),
+    0 8px 14px -4px rgba(0, 0, 0, 0.6);
+}
+:global(.dark) .railItem:active .railIcon {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 0.5px 0 0 #17141d;
+}
+:global(.dark) .feedbackIcon {
+  color: #fbcfe8;
+}
+:global(.dark) .veil {
+  background: rgba(6, 4, 10, 0.46);
+}
+:global(.dark) .progressTrack {
+  background: rgba(255, 255, 255, 0.12);
 }

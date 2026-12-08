@@ -41,6 +41,7 @@ export function ReelStage({
   active,
   playing,
   shown,
+  captions,
   insets,
   onProgress,
   onFailed,
@@ -49,6 +50,8 @@ export function ReelStage({
   active: boolean;
   playing: boolean;
   shown: boolean;
+  /** The spoken words on the film: off until the feed is started. */
+  captions: boolean;
   insets: () => ReelInsets;
   /** How far through the reel is (0 to 1), every frame while it plays. */
   onProgress: (fraction: number) => void;
@@ -78,6 +81,7 @@ export function ReelStage({
 
   // Read when the stage asks, so the handshake below runs once per video.
   const readInsets = useEffectEvent(insets);
+  const readCaptions = useEffectEvent(() => captions);
   const reportFailure = useEffectEvent(onFailed);
 
   useEffect(() => {
@@ -99,7 +103,7 @@ export function ReelStage({
             spec: video.plan,
             meta: video.meta,
             timing: video.timing,
-            captions: true,
+            captions: readCaptions(),
             layout: "reel",
             insets: readInsets(),
           },
@@ -184,6 +188,15 @@ export function ReelStage({
       tracker?.pause();
     };
   }, [ready, playing, duration, show]);
+
+  // Captions come on with the sound (a stage still building takes them in
+  // its load message).
+  useEffect(() => {
+    frame.current?.contentWindow?.postMessage(
+      { type: "captions", on: captions },
+      window.location.origin,
+    );
+  }, [captions]);
 
   // Off screen, a reel waits at its start for the next time it comes round.
   useEffect(() => {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { VideoCard } from "./catalog-types";
-import { cardOf, newCards, parseReelParam, reelPath, shuffled } from "./reels";
+import {
+  cardOf,
+  isAliasOf,
+  newCards,
+  openingOrder,
+  parseReelParam,
+  reelPath,
+  shuffled,
+} from "./reels";
 import type { VideoArtifact } from "./types";
 
 const card = (owner: string, repo: string): VideoCard => ({
@@ -71,5 +79,41 @@ describe("reels", () => {
       durationSeconds: 57,
       stars: 42,
     });
+  });
+
+  it("treats a repository's old and new names as one video", () => {
+    const current = { ...card("react", "react"), stars: 250_828 };
+    const old = { ...card("facebook", "react"), stars: 250_741 };
+    expect(isAliasOf(current, old)).toBe(true);
+    // A fork under the same name, with its own film, is another video.
+    const fork = { ...card("acme", "react"), title: "A fork", stars: 3 };
+    expect(isAliasOf(current, fork)).toBe(false);
+    expect(newCards([current], [old]).map((c) => c.owner)).toEqual([]);
+  });
+
+  it("opens on the featured projects, keeps piracy tools out of the opening", () => {
+    const cards = [
+      { ...card("massgravel", "microsoft-activation-scripts"), stars: 900 },
+      { ...card("acme", "malware-source-code"), stars: 800 },
+      { ...card("acme", "rocket"), stars: 700 },
+      { ...card("torvalds", "linux"), stars: 600 },
+      { ...card("react", "react"), stars: 500 },
+      { ...card("facebook", "react"), stars: 499 },
+      { ...card("fastapi", "fastapi"), stars: 100 },
+    ];
+    const order = openingOrder(cards, () => 0).map(
+      (c) => `${c.owner}/${c.repo}`,
+    );
+    expect(order.slice(0, 3)).toEqual([
+      "fastapi/fastapi",
+      "react/react",
+      "torvalds/linux",
+    ]);
+    expect(order).not.toContain("facebook/react");
+    expect(order[3]).toBe("acme/rocket");
+    expect(order.slice(-2).sort()).toEqual([
+      "acme/malware-source-code",
+      "massgravel/microsoft-activation-scripts",
+    ]);
   });
 });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
@@ -18,6 +19,7 @@ import {
 import type { VideoCard, VideoPage } from "~/features/explainer/catalog-types";
 import {
   cardOf,
+  isAliasOf,
   loadReelVideo,
   newCards,
   parseReelParam,
@@ -85,6 +87,27 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     };
   }, []);
 
+  // The browser's bars take the feed's own colour: the dark top in the dark
+  // theme, the film's paper in the light one.
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]',
+    );
+    if (!meta) return;
+    const before = meta.content;
+    const root = document.documentElement;
+    const apply = () => {
+      meta.content = root.classList.contains("dark") ? "#0b0810" : "#f2e8ff";
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => {
+      observer.disconnect();
+      meta.content = before;
+    };
+  }, []);
+
   // A link to one video opens the feed on it.
   useEffect(() => {
     const wanted = parseReelParam(
@@ -100,7 +123,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
         setVideos((known) => ({ ...known, [reelKey(card)]: video }));
         setCards((feed) => [
           card,
-          ...feed.filter((other) => reelKey(other) !== reelKey(card)),
+          ...feed.filter((other) => !isAliasOf(other, card)),
         ]);
       })
       .catch(() => {
@@ -263,6 +286,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
   if (!cards.length)
     return (
       <div className={styles.shell}>
+        <AllVideosLink />
         <div className={styles.column}>
           <div className={styles.empty}>
             <p>No videos yet.</p>
@@ -273,7 +297,8 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     );
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-waiting={!started || undefined}>
+      <AllVideosLink />
       <div className={styles.column}>
         <div ref={scroller} className={styles.scroller}>
           {cards.map((card, index) => {
@@ -289,6 +314,8 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
                 playing={index === active && started && !paused}
                 shown={index === active || !started}
                 showPaused={index === active && started && paused}
+                waiting={!started}
+                muted={muted}
                 topInset={topInset}
                 onTap={onTap}
                 onFeedback={
@@ -312,7 +339,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
             className={styles.back}
             aria-label="Back to videos"
           >
-            <ChevronLeft size={24} strokeWidth={2.5} />
+            <ChevronLeft size={24} strokeWidth={2.5} aria-hidden="true" />
           </Link>
           <h1 className={styles.wordmark}>
             <BrandMark className={styles.brand} />
@@ -351,24 +378,6 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
             </div>
           </div>
         )}
-        {!started && (
-          <button
-            type="button"
-            className={styles.start}
-            onClick={onTap}
-            aria-label="Watch with sound"
-          >
-            <span className={styles.startPlay}>
-              <Play size={34} fill="currentColor" />
-            </span>
-            {/* "Tap" on a touch screen, "Click" with a mouse. */}
-            <span className={styles.startLabel} aria-hidden="true">
-              <span className={styles.tapWord}>Tap</span>
-              <span className={styles.clickWord}>Click</span> to watch with
-              sound
-            </span>
-          </button>
-        )}
       </div>
       <div className={styles.nav}>
         <button
@@ -394,6 +403,16 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
   );
 }
 
+/** Wide screens: the way back to the gallery, beside the phone-shaped feed. */
+function AllVideosLink() {
+  return (
+    <Link href="/videos" className={`e6-key-quiet ${styles.allVideos}`}>
+      <ArrowLeft size={16} aria-hidden="true" />
+      Videos
+    </Link>
+  );
+}
+
 function ReelSlide({
   card,
   video,
@@ -403,6 +422,8 @@ function ReelSlide({
   playing,
   shown,
   showPaused,
+  waiting,
+  muted,
   topInset,
   onTap,
   onFeedback,
@@ -416,6 +437,9 @@ function ReelSlide({
   playing: boolean;
   shown: boolean;
   showPaused: boolean;
+  /** The feed has not been started: sound needs one tap. */
+  waiting: boolean;
+  muted: boolean;
   topInset: () => number;
   onTap: () => void;
   /** Open feedback on this reel, at the moment on screen. */
@@ -483,6 +507,7 @@ function ReelSlide({
           active={active}
           playing={playing}
           shown={shown}
+          captions={!waiting}
           insets={insets}
           onProgress={(played) => {
             fraction.current = played;
@@ -492,12 +517,31 @@ function ReelSlide({
           onFailed={onFailed}
         />
       )}
+      {/* Before the first tap the film is dimmed under one key. */}
+      <span className={styles.veil} aria-hidden="true" />
+      {/* Inside the scrolling feed, so a swipe that starts on it moves to
+          the next reel; only a tap (no movement) clicks it. */}
       <button
         type="button"
         className={styles.tap}
         onClick={onTap}
-        aria-label={playing ? `Pause ${name}` : `Play ${name}`}
+        aria-label={
+          waiting && active
+            ? "Watch with sound"
+            : playing
+              ? `Pause ${name}`
+              : `Play ${name}`
+        }
       >
+        {waiting && !failed && (
+          <span className={styles.startLabel} aria-hidden="true">
+            <Play size={15} fill="currentColor" />
+            {/* "Tap" on a touch screen, "Click" with a mouse. */}
+            <span className={styles.tapWord}>Tap</span>
+            <span className={styles.clickWord}>Click</span> to watch
+            {!muted && " with sound"}
+          </span>
+        )}
         {showPaused && (
           <span className={styles.pausedIcon} aria-hidden="true">
             <Play size={30} fill="currentColor" />

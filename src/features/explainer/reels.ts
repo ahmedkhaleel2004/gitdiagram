@@ -49,15 +49,82 @@ export function shuffled<T>(items: T[], random = Math.random): T[] {
   return out;
 }
 
-/** Cards not already in the feed, in their own order. */
+/**
+ * Two cards for one repository under its old and new names (GitHub keeps
+ * both working after a rename, so both get stored): the same name and the
+ * same film, or the same name and all but the same star count.
+ */
+export function isAliasOf(a: VideoCard, b: VideoCard): boolean {
+  if (a.repo.toLowerCase() !== b.repo.toLowerCase()) return false;
+  if (reelKey(a) === reelKey(b)) return true;
+  if (a.title.trim() && a.title.trim() === b.title.trim()) return true;
+  const most = Math.max(a.stars, b.stars);
+  return most > 0 && Math.abs(a.stars - b.stars) / most < 0.02;
+}
+
+/** Cards not already in the feed (nor another name for one), in their own order. */
 export function newCards(feed: VideoCard[], more: VideoCard[]): VideoCard[] {
-  const seen = new Set(feed.map(reelKey));
+  const kept = feed.slice();
   return more.filter((card) => {
-    const key = reelKey(card);
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (kept.some((other) => isAliasOf(card, other))) return false;
+    kept.push(card);
     return true;
   });
+}
+
+/**
+ * The repositories the feed opens on, when they have videos: projects most
+ * people know, so the first swipes show what the reels are. An old name
+ * (react/react and facebook/react) counts as the same project.
+ */
+export const FEATURED_REELS = [
+  "fastapi/fastapi",
+  "react/react",
+  "facebook/react",
+  "microsoft/vscode",
+  "torvalds/linux",
+  "vercel/next.js",
+  "ollama/ollama",
+] as const;
+
+/**
+ * Never in the opening reels, however many stars they have: piracy tools and
+ * malware collections. They stay in the feed, further down.
+ */
+const NOT_FEATURED = new Set(["massgravel/microsoft-activation-scripts"]);
+const MALWARE_NAME =
+  /malware|virus|ransomware|keylogger|stealer|botnet|rootkit|trojan|crack(?:ed|s)?\b|activat(?:or|ion-scripts)/i;
+
+export function isFeaturable(card: { owner: string; repo: string }): boolean {
+  return !NOT_FEATURED.has(reelKey(card)) && !MALWARE_NAME.test(card.repo);
+}
+
+/**
+ * The feed's first page: the featured repositories that have videos, in
+ * their order, then the rest in a fresh shuffle (so the feed is not a ranked
+ * list), with tools never featured moved to the end. Another name for a
+ * repository already in the feed is left out.
+ */
+export function openingOrder(
+  cards: VideoCard[],
+  random = Math.random,
+): VideoCard[] {
+  const unique = newCards([], cards);
+  const featured: VideoCard[] = [];
+  for (const key of FEATURED_REELS) {
+    const card = unique.find((candidate) => reelKey(candidate) === key);
+    if (card && !featured.some((other) => isAliasOf(card, other)))
+      featured.push(card);
+  }
+  const rest = shuffled(
+    unique.filter((card) => !featured.includes(card)),
+    random,
+  );
+  return [
+    ...featured,
+    ...rest.filter(isFeaturable),
+    ...rest.filter((card) => !isFeaturable(card)),
+  ];
 }
 
 // Videos asked for once per page view: the reel on screen and the next few
