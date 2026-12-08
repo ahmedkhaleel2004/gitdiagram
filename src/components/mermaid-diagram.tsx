@@ -97,6 +97,7 @@ const TOP_KEYS = { top: 40, bottom: 0 };
 const BOTTOM_KEYS = { top: 0, bottom: 44 };
 const TOOLTIP_DELAY_MS = 350;
 const WHEEL_HINT_MS = 1400;
+const WHEEL_HINT_REST_MS = 30_000;
 const PREVIEW_FIT_PADDING = 16;
 const INTERACTIVE_VIEWER_PROPS = {
   "aria-label": "Interactive diagram viewer",
@@ -209,12 +210,18 @@ const MermaidChart = ({
     : fitToContainer
       ? PREVIEW_FIT_PADDING
       : 0;
+  // Said on the first plain wheel over the drawing (it scrolls the page),
+  // then not again for a while: scrolling past it is not a question.
+  const wheelHintHiddenAt = useRef(Number.NEGATIVE_INFINITY);
   const showWheelHint = useCallback(() => {
+    const showing = wheelHintTimer.current !== null;
+    if (!showing && Date.now() - wheelHintHiddenAt.current < WHEEL_HINT_REST_MS)
+      return;
     setWheelHint(true);
-    if (wheelHintTimer.current !== null)
-      window.clearTimeout(wheelHintTimer.current);
+    if (showing) window.clearTimeout(wheelHintTimer.current!);
     wheelHintTimer.current = window.setTimeout(() => {
       wheelHintTimer.current = null;
+      wheelHintHiddenAt.current = Date.now();
       setWheelHint(false);
     }, WHEEL_HINT_MS);
   }, []);

@@ -218,6 +218,36 @@ export function openingWindow(
     const right = Math.max(...held.map((key) => key.x1));
     best = clampTo(left - (width - (right - left)) / 2, canvasW, width);
   }
+  // Its sides in the gaps between keys where they can be: a key cut in
+  // half at the edge looks like a mistake, not like more to pan to.
+  const level = keys.filter((key) => key.y1 > y && key.y0 < y + height);
+  const cuts = (x: number) =>
+    level.filter(
+      (key) =>
+        (key.x0 < x && key.x1 > x) ||
+        (key.x0 < x + width && key.x1 > x + width),
+    ).length;
+  const centred = best;
+  const nudges = level
+    .flatMap((key) => [
+      key.x1 + WINDOW_MARGIN / 2,
+      key.x0 - WINDOW_MARGIN / 2,
+      key.x0 - WINDOW_MARGIN / 2 - width,
+      key.x1 + WINDOW_MARGIN / 2 - width,
+    ])
+    .map((x) => clampTo(x, canvasW, width))
+    .filter((x) => holdsEntry(x) && Math.abs(x - centred) <= width / 4);
+  let fewest = cuts(best);
+  for (const x of nudges) {
+    const count = cuts(x);
+    if (
+      count < fewest ||
+      (count === fewest && Math.abs(x - centred) < Math.abs(best - centred))
+    ) {
+      best = x;
+      fewest = count;
+    }
+  }
   return { x: best, y };
 }
 
