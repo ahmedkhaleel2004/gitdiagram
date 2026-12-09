@@ -132,6 +132,9 @@ export default function RepoPageClient({
           regenerateDisabled={isExampleRepo(normalizedUsername, normalizedRepo)}
           readme={publicDiagram ?? undefined}
           overviewBelow={Boolean(readout)}
+          publicDiagram={
+            initialStateIsAuthoritative ? (initialState?.diagram ?? null) : null
+          }
           video={
             VIDEOS_ENABLED ? (
               <ExplainerVideo

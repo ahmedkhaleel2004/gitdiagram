@@ -43,6 +43,7 @@ import {
 import type { CarvedGeometry } from "~/components/e6/carved-geometry";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { extractLayout } from "~/features/diagram/extract-layout";
+import { keepLayout, readLayout } from "~/features/diagram/layout-cache";
 import {
   buildMermaidConfig,
   MERMAID_SVG_SANITIZE_OPTIONS,
@@ -91,6 +92,11 @@ interface MermaidChartProps {
   onCollapse?: () => void;
   /** What the full-screen viewer is called ("owner/repo"). */
   title?: string;
+  /**
+   * Keep (and reuse) this diagram's layout in the browser
+   * (layout-cache.ts). Only for a diagram served from the public store.
+   */
+  keepLayout?: boolean;
 }
 
 const INTERACTIVE_FIT_PADDING = 24;
@@ -164,6 +170,11 @@ function readCarvedLayout(svg: SVGSVGElement, source: string): CarvedLayout {
   }
   if (!layout.nodes.length)
     throw new Error("Couldn't read the diagram's layout: it has no parts.");
+  return withGitHubLinksOnly(layout);
+}
+
+/** Only GitHub links survive, as keys (a kept layout is checked again). */
+function withGitHubLinksOnly(layout: CarvedLayout): CarvedLayout {
   return {
     ...layout,
     nodes: layout.nodes.map((node) =>
@@ -312,6 +323,7 @@ const MermaidChart = ({
   expanded = false,
   onCollapse,
   title,
+  keepLayout: keepsLayout = false,
 }: MermaidChartProps) => {
   const carved = look === "carved";
   const viewing = zoomingEnabled || expanded;
@@ -925,21 +937,29 @@ const MermaidChart = ({
 
       setRenderMessage(null);
       prepareForRender();
-      mermaid.initialize(baseConfig);
-      mermaidElement.removeAttribute("data-processed");
-      const renderTarget = createHiddenRenderTarget(
-        Math.round(
-          mermaidElement.getBoundingClientRect().width ||
-            containerRef.current?.getBoundingClientRect().width ||
-            window.innerWidth,
-        ),
+      const targetWidth = Math.round(
+        mermaidElement.getBoundingClientRect().width ||
+          containerRef.current?.getBoundingClientRect().width ||
+          window.innerWidth,
       );
+      let renderTarget: HTMLDivElement | null = null;
 
       try {
-        const renderId = `gitdiagram-${Math.random().toString(36).slice(2)}`;
         const safeChart = sanitizeMermaidSourceForRender(chart);
+        const source = { chart: safeChart, dark: isDark, width: targetWidth };
+        // Laid out in this browser before: draw that, without Mermaid or ELK.
+        const known = carved && keepsLayout ? readLayout(source) : null;
+        if (known) {
+          setLayout(withGitHubLinksOnly(known));
+          return;
+        }
+        mermaid.initialize(baseConfig);
+        mermaidElement.removeAttribute("data-processed");
+        const target = createHiddenRenderTarget(targetWidth);
+        renderTarget = target;
+        const renderId = `gitdiagram-${Math.random().toString(36).slice(2)}`;
         const { svg, bindFunctions } = await withDomNodesSerializingSafely(() =>
-          mermaid.render(renderId, safeChart, renderTarget),
+          mermaid.render(renderId, safeChart, target),
         );
         if (cancelled) return;
 
@@ -948,7 +968,7 @@ const MermaidChart = ({
           // layout off it, and draw that instead.
           const layoutOf = (markup: string) => {
             const stage = document.createElement("div");
-            renderTarget.append(stage);
+            target.append(stage);
             stage.innerHTML = DOMPurify.sanitize(
               markup,
               MERMAID_SVG_SANITIZE_OPTIONS,
@@ -969,12 +989,13 @@ const MermaidChart = ({
               buildMermaidConfig({ isDark, backgroundColor, mergeEdges: true }),
             );
             const merged = await withDomNodesSerializingSafely(() =>
-              mermaid.render(`${renderId}-merged`, safeChart, renderTarget),
+              mermaid.render(`${renderId}-merged`, safeChart, target),
             );
             if (cancelled) return;
             nextLayout = layoutOf(merged.svg);
           }
           setLayout(nextLayout);
+          if (keepsLayout) keepLayout(source, nextLayout);
           return;
         }
 
@@ -1000,7 +1021,7 @@ const MermaidChart = ({
           reportRenderError(message);
         }
       } finally {
-        renderTarget.remove();
+        renderTarget?.remove();
       }
     };
 
@@ -1018,6 +1039,7 @@ const MermaidChart = ({
     diagramRef,
     disconnectResizeObserver,
     isDark,
+    keepsLayout,
     prepareForRender,
   ]);
 

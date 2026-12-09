@@ -50,6 +50,7 @@ export function RepositoryWorkspace({
   video,
   readme,
   overviewBelow = false,
+  publicDiagram = null,
 }: {
   repository: string;
   state: DiagramStreamState;
@@ -69,6 +70,12 @@ export function RepositoryWorkspace({
    * Info leaves it out (until a new run on the page replaces it).
    */
   overviewBelow?: boolean;
+  /**
+   * The diagram the page was served from the public store, if any: only
+   * that one's layout is kept in the browser (layout-cache.ts). Anything
+   * else (a private diagram, a new run) is laid out afresh every time.
+   */
+  publicDiagram?: string | null;
 }) {
   const {
     presented,
@@ -319,6 +326,9 @@ export function RepositoryWorkspace({
               >
                 <MermaidChart
                   chart={layer.diagram}
+                  keepLayout={
+                    publicDiagram !== null && layer.diagram === publicDiagram
+                  }
                   zoomingEnabled={finePointer}
                   expanded={expanded && visible}
                   onExpand={() => setExpanded(true)}

@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
 const isDevelopment = process.env.NODE_ENV !== "production";
 
 // The live-presence worker (workers/presence): every tab holds one socket to it.
@@ -70,9 +73,32 @@ const indexNowRewrites = /^[A-Za-z0-9-]{8,128}$/.test(indexNowKey)
   ? [{ source: `/${indexNowKey}.txt`, destination: "/api/indexnow-key" }]
   : [];
 
+// The diagram viewer keeps each layout it works out in the browser
+// (src/features/diagram/layout-cache.ts), tied to the code that made it: a
+// change to any of these files, or to Mermaid's or ELK's version, starts
+// every browser afresh.
+const diagramLayoutVersion = (() => {
+  const hash = createHash("sha256");
+  for (const file of [
+    "node_modules/mermaid/package.json",
+    "node_modules/elkjs/package.json",
+    "src/components/mermaid-diagram.tsx",
+    "src/components/mermaid-diagram-helpers.ts",
+    "src/components/mermaid-diagram-layout.ts",
+    "src/features/diagram/carved-layout.ts",
+    "src/features/diagram/elk-in-worker.ts",
+    "src/features/diagram/extract-layout.ts",
+    "src/features/diagram/mermaid-config.ts",
+    "src/features/diagram/mermaid-security.ts",
+  ])
+    hash.update(readFileSync(new URL(file, import.meta.url)));
+  return hash.digest("hex").slice(0, 16);
+})();
+
 /** @type {import("next").NextConfig} */
 const config = {
   reactStrictMode: false,
+  env: { NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION: diagramLayoutVersion },
   serverExternalPackages: ["puppeteer-core", "ffmpeg-static"],
   outputFileTracingIncludes: {
     "/api/video/render": ffmpegFiles,

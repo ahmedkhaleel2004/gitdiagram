@@ -83,12 +83,21 @@ vi.mock("next-themes", () => ({
   useTheme: () => ({ resolvedTheme: "light" }),
 }));
 
+// The browser's layout cache, kept in memory for the test (by diagram text).
+const layoutStore = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("~/features/diagram/layout-cache", () => ({
+  readLayout: ({ chart }: { chart: string }) => layoutStore.get(chart) ?? null,
+  keepLayout: ({ chart }: { chart: string }, layout: unknown) =>
+    layoutStore.set(chart, layout),
+}));
+
 /** The zoom readout between − and +. */
 const readout = () => document.querySelector("[data-zoom-readout]");
 
 describe("MermaidChart", () => {
   afterEach(() => {
     cleanup();
+    layoutStore.clear();
   });
 
   beforeAll(() => {
@@ -788,6 +797,74 @@ describe("MermaidChart", () => {
       expect(initializeMock).toHaveBeenCalledWith(
         expect.objectContaining({ htmlLabels: false }),
       );
+    });
+
+    it("draws a diagram laid out before in this browser without Mermaid", async () => {
+      extractLayoutMock.mockImplementation(() =>
+        carvedLayout([
+          {
+            id: "api",
+            title: "API",
+            href: "https://github.com/acme/demo/blob/main/api.ts",
+          },
+          { id: "db", title: "Database", href: "javascript:alert(1)" },
+        ]),
+      );
+      const first = vi.fn();
+      render(
+        <MermaidChart
+          chart="flowchart TD\nA-->B"
+          keepLayout
+          onRenderComplete={first}
+        />,
+      );
+      await waitFor(() => expect(first).toHaveBeenCalledTimes(1));
+      cleanup();
+      renderMock.mockClear();
+      extractLayoutMock.mockClear();
+      // A kept layout's links are checked again before they become links.
+      const [kept] = [...layoutStore.values()] as {
+        nodes: { href: string | null }[];
+      }[];
+      kept!.nodes[1]!.href = "javascript:alert(1)";
+
+      const again = vi.fn();
+      render(
+        <MermaidChart
+          chart="flowchart TD\nA-->B"
+          keepLayout
+          onRenderComplete={again}
+        />,
+      );
+      await waitFor(() => expect(again).toHaveBeenCalledTimes(1));
+      expect(renderMock).not.toHaveBeenCalled();
+      expect(extractLayoutMock).not.toHaveBeenCalled();
+      expect(screen.getByRole("link", { name: "API" })).toHaveAttribute(
+        "href",
+        "https://github.com/acme/demo/blob/main/api.ts",
+      );
+      expect(screen.queryByRole("link", { name: "Database" })).toBeNull();
+    });
+
+    it("keeps no layout for a diagram not served from the public store", async () => {
+      extractLayoutMock.mockImplementation(() =>
+        carvedLayout([{ id: "api", title: "API", href: null }]),
+      );
+      const first = vi.fn();
+      render(
+        <MermaidChart chart="flowchart TD\nA-->B" onRenderComplete={first} />,
+      );
+      await waitFor(() => expect(first).toHaveBeenCalledTimes(1));
+      expect(layoutStore.size).toBe(0);
+      cleanup();
+      layoutStore.set(String.raw`flowchart TD\nA-->B`, carvedLayout([]));
+      renderMock.mockClear();
+      const again = vi.fn();
+      render(
+        <MermaidChart chart="flowchart TD\nA-->B" onRenderComplete={again} />,
+      );
+      await waitFor(() => expect(again).toHaveBeenCalledTimes(1));
+      expect(renderMock).toHaveBeenCalled();
     });
 
     it("reports a layout it cannot read as a render error, with the reason", async () => {
