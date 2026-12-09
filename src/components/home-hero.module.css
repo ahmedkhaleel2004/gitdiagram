@@ -629,6 +629,12 @@
 
 /* ───── open slab: no frame; the diagram is carved straight into the
    slab beside the words and runs off its right and bottom edges ───── */
+/* No address or hint over it: the example picker under the form already
+   says which repository is on show. */
+:global(html:not([data-home-hero])) .caption {
+  display: none;
+}
+
 @media (min-width: 1081px) {
   :global(html:not([data-home-hero])) .sample,
   :global(html[data-home-hero="closeup"]) .sample {
