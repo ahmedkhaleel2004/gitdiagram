@@ -87,7 +87,7 @@ export function ReelsFeed({
 }) {
   const [cards, setCards] = useState(initial.cards);
   const [videos, setVideos] = useState<Record<string, VideoArtifact | null>>(
-    () => initialVideos ?? {},
+    {},
   );
   const [failed, setFailed] = useState<Record<string, true>>({});
   const [active, setActive] = useState(0);
@@ -240,6 +240,14 @@ export function ReelsFeed({
       const card = cards[index]!;
       const key = reelKey(card);
       if (key in videos) continue;
+      // Read with the page (the first reel): taken here, after hydration, so
+      // its stage starts as one fetched here does (one in the server's HTML
+      // never started playing), only without the round trip.
+      const seeded = initialVideos?.[key];
+      if (seeded !== undefined) {
+        setVideos((known) => ({ ...known, [key]: seeded }));
+        continue;
+      }
       loadReelVideo(card)
         .then((video) => setVideos((known) => ({ ...known, [key]: video })))
         .catch(() => setFailed((known) => ({ ...known, [key]: true })));
@@ -272,7 +280,7 @@ export function ReelsFeed({
       .finally(() => {
         more.loading = false;
       });
-  }, [active, cards, videos]);
+  }, [active, cards, videos, initialVideos]);
 
   // The address names the reel on screen, so it can be shared as it is.
   const current = cards[active];
