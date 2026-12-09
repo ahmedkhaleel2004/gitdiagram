@@ -11,6 +11,16 @@ const root = new URL("../../", import.meta.url);
 // so a file changed in place keeps showing the old logo to returning visitors.
 // Add new files here; if a pinned hash changes, rename the file instead.
 const pinnedLogoHashes: Record<string, string> = {
+  "/sponsors/sent-wordmark-ink.svg":
+    "24897e25a9f7f873bcec9977e2911fc00674abe45e53aebda8abaef07e15c273",
+  "/sponsors/coderabbit-wordmark-board.svg":
+    "d313dac90736a63a5a76a8d2b41991f5959f4eef998782790463cb54df928952",
+  "/sponsors/nango-wordmark-ink.svg":
+    "ba3eb1434b3178e99b2fcf56588898e393dde1656abc8d9c10ea28a8ffaf4b66",
+  "/sponsors/temporal-wordmark-board.svg":
+    "1f13156b1e30fd410d94203365bdd8f0aa9f42d8cbb9a8a8d94158cfafa97882",
+  "/sponsors/temporal-wordmark-white-board.svg":
+    "fb21d614fe0288ff09e969166d23a46930f812928114351aad834cb7a414371d",
   "/sponsors/sent-logo.png":
     "d0a91723172711df475de287891f27ee9f0b51ef50ce27c1bd1efee38ba3f623",
   "/sponsors/sent-logo-dark.svg":

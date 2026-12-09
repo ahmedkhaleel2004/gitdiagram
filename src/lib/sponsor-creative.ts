@@ -31,9 +31,9 @@ export const sponsorCreatives: Record<SponsorCampaignId, SponsorCreative> = {
     message: "SMS, WhatsApp, and RCS through one API.",
     // Sent's own vector logo (from sent.dm): the PNG goes soft this small.
     advertiserRow: {
-      src: "/sponsors/sent-wordmark.svg",
+      src: "/sponsors/sent-wordmark-ink.svg",
       darkSrc: "/sponsors/sent-wordmark-white.svg",
-      scale: 0.92,
+      scale: 0.85,
     },
     action: "Try Sent",
     logo: {
@@ -51,9 +51,9 @@ export const sponsorCreatives: Record<SponsorCampaignId, SponsorCreative> = {
     // The white wordmark recoloured in ink, so the light page draws it
     // without a filter (which can soften it).
     advertiserRow: {
-      src: "/sponsors/coderabbit-wordmark-ink.svg",
+      src: "/sponsors/coderabbit-wordmark-board.svg",
       darkSrc: "/sponsors/coderabbit-wordmark-white.svg",
-      scale: 1,
+      scale: 1.3,
     },
     action: "Try CodeRabbit",
     logo: {
@@ -69,6 +69,11 @@ export const sponsorCreatives: Record<SponsorCampaignId, SponsorCreative> = {
   "nango-2026-11": {
     name: "Nango",
     message: "Connect your AI agents to 1,000+ APIs.",
+    advertiserRow: {
+      src: "/sponsors/nango-wordmark-ink.svg",
+      darkSrc: "/sponsors/nango-wordmark-white.svg",
+      scale: 1,
+    },
     action: "Try Nango",
     logo: {
       src: "/sponsors/nango-wordmark.svg",
@@ -115,9 +120,9 @@ export const sponsorCreatives: Record<SponsorCampaignId, SponsorCreative> = {
     name: "Temporal",
     message: "The world's best AI runs on Temporal.",
     advertiserRow: {
-      src: "/sponsors/temporal-wordmark-bold.svg",
-      darkSrc: "/sponsors/temporal-wordmark-white-bold.svg",
-      scale: 1.55,
+      src: "/sponsors/temporal-wordmark-board.svg",
+      darkSrc: "/sponsors/temporal-wordmark-white-board.svg",
+      scale: 1.6,
     },
     action: "Try Temporal",
     logo: {
@@ -133,9 +138,9 @@ export const sponsorCreatives: Record<SponsorCampaignId, SponsorCreative> = {
     name: "Temporal",
     message: "The world's best AI runs on Temporal.",
     advertiserRow: {
-      src: "/sponsors/temporal-wordmark-bold.svg",
-      darkSrc: "/sponsors/temporal-wordmark-white-bold.svg",
-      scale: 1.55,
+      src: "/sponsors/temporal-wordmark-board.svg",
+      darkSrc: "/sponsors/temporal-wordmark-white-board.svg",
+      scale: 1.6,
     },
     action: "Try Temporal",
     logo: {
