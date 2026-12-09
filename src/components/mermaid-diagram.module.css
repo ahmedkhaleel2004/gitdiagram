@@ -242,6 +242,32 @@
   padding: 0;
 }
 
+/* The screen's very top and bottom edges stay solid slab, with nothing
+   blurred there: Safari fills the bands behind its status bar and toolbar
+   with the colour it finds at those edges, and it passes over a layer that
+   blurs what is behind it (it took the page's colour instead, a darker
+   strip under its toolbar). */
+.expanded[data-edge="fade"]::before,
+.expanded[data-edge="fade"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 15;
+  height: 4px;
+  pointer-events: none;
+}
+
+.expanded[data-edge="fade"]::before {
+  top: 0;
+  background-color: var(--e6-slab);
+}
+
+.expanded[data-edge="fade"]::after {
+  bottom: 0;
+  background-color: var(--e6-slab-lo);
+}
+
 .expanded[data-fullscreen][data-edge="fade"] > [data-diagram-viewer] {
   position: absolute;
   inset: 0;
@@ -288,11 +314,12 @@
 /* The top: the slab's own colour under the title, clearing into the
    drawing (FADE_BAR in mermaid-diagram.tsx is its solid part). */
 .expanded[data-edge="fade"] .edges::before {
-  top: 0;
-  height: calc(env(safe-area-inset-top, 0px) + 96px);
+  top: 4px;
+  height: calc(env(safe-area-inset-top, 0px) + 92px);
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--e6-slab) 86%, transparent) 0%,
+    var(--e6-slab) 0%,
+    color-mix(in srgb, var(--e6-slab) 86%, transparent) 18%,
     color-mix(in srgb, var(--e6-slab) 70%, transparent) 45%,
     transparent
   );
@@ -302,11 +329,12 @@
 
 /* The bottom: the same under the zoom keys (FADE_KEYS). */
 .expanded[data-edge="fade"] .edges::after {
-  bottom: 0;
-  height: calc(env(safe-area-inset-bottom, 0px) + 92px);
+  bottom: 4px;
+  height: calc(env(safe-area-inset-bottom, 0px) + 88px);
   background: linear-gradient(
     to top,
-    color-mix(in srgb, var(--e6-slab-lo) 86%, transparent) 0%,
+    var(--e6-slab-lo) 0%,
+    color-mix(in srgb, var(--e6-slab-lo) 86%, transparent) 18%,
     color-mix(in srgb, var(--e6-slab-lo) 66%, transparent) 45%,
     transparent
   );

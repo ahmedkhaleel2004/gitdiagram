@@ -4,7 +4,7 @@
   position: absolute;
   z-index: 30;
   left: calc(12px + env(safe-area-inset-left, 0px));
-  bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   height: 36px;
   gap: 2px;
   padding: 0 3px 0 11px;
