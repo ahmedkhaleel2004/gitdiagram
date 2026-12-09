@@ -75,13 +75,15 @@ const indexNowRewrites = /^[A-Za-z0-9-]{8,128}$/.test(indexNowKey)
 
 // The diagram viewer keeps each layout it works out in the browser
 // (src/features/diagram/layout-cache.ts), tied to the code that made it: a
-// change to any of these files, or to Mermaid's or ELK's version, starts
-// every browser afresh.
+// change to any of these files, or to Mermaid's, ELK's or DOMPurify's
+// version (the layout is read off the sanitized drawing), starts every
+// browser afresh.
 const diagramLayoutVersion = (() => {
   const hash = createHash("sha256");
   for (const file of [
     "node_modules/mermaid/package.json",
     "node_modules/elkjs/package.json",
+    "node_modules/dompurify/package.json",
     "src/components/mermaid-diagram.tsx",
     "src/components/mermaid-diagram-helpers.ts",
     "src/components/mermaid-diagram-layout.ts",

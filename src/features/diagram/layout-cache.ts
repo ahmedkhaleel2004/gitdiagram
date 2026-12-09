@@ -10,8 +10,10 @@ import type { CarvedLayout } from "~/features/diagram/carved-layout";
  * A layout is kept for exactly what it came from: the diagram's text, the
  * theme, the width it was laid out at, this browser (its user agent), how
  * its fonts measure, and the code that lays diagrams out
- * (NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION, a hash of that code and of Mermaid's
- * and ELK's versions, set in next.config.js). Any change is a miss.
+ * (NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION, a hash of that code and of Mermaid's,
+ * ELK's and DOMPurify's versions, set in next.config.js). Any change is a
+ * miss. Only the layout is kept: the carving drawn from it (keys, channels,
+ * arrowheads) runs afresh on every draw, so a change there needs no miss.
  */
 
 const PREFIX = "gitdiagram:layout:";
