@@ -23,7 +23,7 @@ import {
   BrowseSortSwitch,
 } from "~/components/browse-catalog-controls";
 import { BrowseCatalogLoadingState } from "~/components/browse-catalog-loading-state";
-import { warmDiagramRenderer } from "~/components/generation/load-diagram-renderer";
+import { warmDiagramRenderer } from "~/components/generation/warm-diagram-renderer";
 import { BrowseCatalogResults } from "~/components/browse-catalog-results";
 import {
   browseStateFromQuery,

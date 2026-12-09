@@ -36,7 +36,7 @@ import { carveShowcase } from "~/features/home/showcase";
 import { cn } from "~/lib/utils";
 
 import styles from "./home-hero.module.css";
-import { warmDiagramRenderer } from "~/components/generation/load-diagram-renderer";
+import { warmDiagramRenderer } from "~/components/generation/warm-diagram-renderer";
 
 const MemoMainCard = memo(MainCard);
 const MemoCarvedDiagram = memo(CarvedDiagram);
