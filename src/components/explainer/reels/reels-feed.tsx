@@ -131,7 +131,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     const before = meta.content;
     const root = document.documentElement;
     const apply = () => {
-      meta.content = root.classList.contains("dark") ? "#0b0810" : "#f2e8ff";
+      meta.content = root.classList.contains("dark") ? "#0b0810" : "#f3e9fe";
     };
     apply();
     const observer = new MutationObserver(apply);

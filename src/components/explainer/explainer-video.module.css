@@ -1,6 +1,6 @@
 /* The explainer player and everything around it, in E6: the film set into
    the slab like a screen, quiet keys under it, purple only where it
-   matters. The film itself (public/video-engine) keeps its own look. */
+   matters. The film (public/video-engine) is drawn in the same E6 world. */
 
 /* E6's tokens under the names these pieces use, so they read the same on
    the watch page and inside the repository page's Video panel. */
@@ -30,7 +30,7 @@
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 16px;
-  background: #f2e8ff;
+  background: #f3e9fe;
   /* One rim: a dark hairline, its lit lip under it, a soft shadow. */
   box-shadow:
     0 0 0 1px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a))),
@@ -42,7 +42,7 @@
    dark the light film is dimmed a touch, so it sits in the page instead of
    glaring out of it. */
 :global(.dark) .player::after {
-  background: rgba(14, 8, 26, 0.12);
+  background: rgba(30, 10, 60, 0.07);
 }
 .player::after {
   content: "";
@@ -1196,7 +1196,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f2e8ff;
+  background: #f3e9fe;
 }
 /* Dark: the empty screen waits dark, not as a lit panel. */
 :global(.dark) .skeleton {

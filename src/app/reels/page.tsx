@@ -49,7 +49,7 @@ export const metadata: Metadata = {
 // its text and buttons clear of them.
 export const viewport: Viewport = {
   viewportFit: "cover",
-  themeColor: "#f2e8ff",
+  themeColor: "#f3e9fe",
 };
 
 // The featured repositories first, then a fresh shuffle of the other

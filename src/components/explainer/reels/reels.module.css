@@ -2,18 +2,10 @@
    is the whole screen; on wider screens it is a phone-shaped column in the
    middle, with up and down buttons beside it. */
 
-@font-face {
-  font-family: "Reels Serif";
-  src: url("/video-engine/assets/fonts/InstrumentSerif-Italic.woff2?v=20")
-    format("woff2");
-  font-style: italic;
-  font-display: swap;
-}
-
 .shell {
   --ink: #16101e;
   --ink-2: #463d53;
-  --paper: #f2e8ff;
+  --paper: #f3e9fe;
   --purple-deep: #7e22ce;
   position: fixed;
   inset: 0;
@@ -100,11 +92,10 @@
   scroll-snap-stop: always;
   background-color: var(--paper);
   background-image: radial-gradient(
-    circle,
-    rgba(23, 17, 31, 0.14) 1px,
-    transparent 1.4px
+    120% 70% at 20% 0%,
+    #f8f2ff,
+    rgba(248, 242, 255, 0) 70%
   );
-  background-size: 15px 15px;
 }
 
 /* Under the stage while it builds or waits its turn: the video's title. */
@@ -116,11 +107,12 @@
   padding: 30% 28px 0;
 }
 .placeholder p {
-  font:
-    italic 400 clamp(34px, 11vw, 52px) / 1.02 "Reels Serif",
-    Georgia,
-    serif;
-  letter-spacing: -0.02em;
+  font-family: var(--e6-font);
+  font-size: clamp(30px, 9.5vw, 46px);
+  font-weight: 640;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  font-variation-settings: "wdth" 108;
   color: var(--ink);
   opacity: 0.85;
 }
@@ -738,11 +730,7 @@
    light paper. */
 :global(.dark) .slide {
   background-color: #110d17;
-  background-image: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.07) 1px,
-    transparent 1.4px
-  );
+  background-image: none;
 }
 /* The film stays light; the words over it sit on small dark backings of
    their own (never a band across the film). */
@@ -775,13 +763,12 @@
 /* A still sits on the film's own light paper, so the live film takes over
    from it without a flash (the dark card shows only until a still loads). */
 :global(.dark) .still {
-  background-color: #f2e8ff;
+  background-color: #f3e9fe;
   background-image: radial-gradient(
-    circle,
-    rgba(23, 17, 31, 0.14) 1px,
-    transparent 1.4px
+    120% 70% at 20% 0%,
+    #f8f2ff,
+    rgba(248, 242, 255, 0) 70%
   );
-  background-size: 15px 15px;
 }
 :global(.dark) .wordmark,
 :global(.dark) .repoName,

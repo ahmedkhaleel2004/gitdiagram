@@ -97,7 +97,7 @@
   }
 }
 
-/* The repository's own title card on the film's dotted paper: what every
+/* The repository's own title card on the film's lit slab: what every
    poster shows first, and keeps when its still is missing or blank. */
 .titlePoster {
   display: flex;
@@ -107,17 +107,14 @@
   gap: 1.8cqi;
   height: 100%;
   padding: 0 9% 1cqi;
-  background-color: #f2e8ff;
+  background-color: #f3e9fe;
   background-image:
     radial-gradient(
       closest-side at 82% 18%,
-      rgba(189, 133, 251, 0.34),
-      rgba(189, 133, 251, 0)
+      rgba(192, 132, 252, 0.22),
+      rgba(192, 132, 252, 0)
     ),
-    radial-gradient(circle, rgba(23, 17, 31, 0.13) 1px, transparent 1.4px);
-  background-size:
-    100% 100%,
-    14px 14px;
+    radial-gradient(120% 80% at 20% 0%, #f8f2ff, rgba(248, 242, 255, 0) 70%);
   color: #16101e;
 }
 
