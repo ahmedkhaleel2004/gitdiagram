@@ -446,6 +446,21 @@
   }
 }
 
+.sponsorBelow {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .sponsor {
+    display: none;
+  }
+
+  .sponsorBelow {
+    display: block;
+    margin-top: 16px;
+  }
+}
+
 .plateNarrow {
   display: none;
 }

@@ -222,6 +222,63 @@ function getContentTopX(content: DiagramContent) {
   return getTopNodeCenterX(content.element as SVGSVGElement, content.width);
 }
 
+/**
+ * The window `w` by `h` (the canvas's own units) over the carved canvas
+ * that holds the most whole keys, counting an entry key (depth 0) three
+ * times; of equals, the highest, then the leftmost.
+ */
+function bestCrop(
+  canvas: HTMLElement,
+  w: number,
+  h: number,
+  width: number,
+  height: number,
+) {
+  const keys = [...canvas.querySelectorAll<HTMLElement>("[data-depth]")].map(
+    (key) => ({
+      x: key.offsetLeft,
+      y: key.offsetTop,
+      w: key.offsetWidth,
+      h: key.offsetHeight,
+      worth: key.dataset.depth === "0" ? 3 : 1,
+    }),
+  );
+  const MARGIN = 16;
+  // Clear of the room's faded sides and foot (mermaid-diagram.module.css).
+  const CLEAR = 36;
+  const clampX = (x: number) => Math.max(0, Math.min(width - w, x));
+  const clampY = (y: number) => Math.max(0, Math.min(height - h, y));
+  const xs = new Set([
+    0,
+    ...keys.flatMap((k) =>
+      [k.x - MARGIN - CLEAR, k.x + k.w / 2 - w / 2].map(clampX),
+    ),
+  ]);
+  const ys = new Set([0, ...keys.map((k) => clampY(k.y - MARGIN * 3))]);
+  let best = { x: 0, y: 0, score: -1 };
+  for (const y of ys)
+    for (const x of xs) {
+      let score = 0;
+      for (const k of keys)
+        if (
+          k.x >= x + CLEAR &&
+          k.y >= y &&
+          k.x + k.w <= x + w - CLEAR &&
+          k.y + k.h <= y + h - CLEAR * 2
+        )
+          score += k.worth;
+      if (
+        score > best.score ||
+        (score === best.score && (y < best.y || (y === best.y && x < best.x)))
+      )
+        best = { x, y, score };
+    }
+  return best;
+}
+
+/** The smallest a phone shows the drawing in the page before it crops. */
+const PHONE_READING_SCALE = 0.55;
+
 /** Sizes content for reading in the page (no viewer): `scale` of its own size. */
 function sizeForReading(
   diagramElement: HTMLDivElement,
@@ -634,16 +691,45 @@ export function useMermaidViewport({
     if (!(containerElement instanceof HTMLDivElement)) return;
     if (!diagramElement || !content) return;
 
-    const containerWidth = getViewportBounds(containerElement).width;
+    const { width: containerWidth, height: containerHeight } =
+      getViewportBounds(containerElement);
+    // On a phone the drawing fills a room most of a screen tall: whole when
+    // that reads, otherwise big enough to read, cropped (the room fades at
+    // its edges; Explore shows the rest).
+    const phoneRoom = containerElement.dataset.phoneRoom !== undefined;
     // The carved canvas is laid out for its own size: shrink it to fit,
     // never blow its text up past the size it was set in.
     const scale = content.carved
-      ? Math.min(1, containerWidth / content.width) || 1
+      ? phoneRoom
+        ? Math.min(
+            1,
+            Math.max(
+              PHONE_READING_SCALE,
+              Math.min(
+                containerWidth / content.width,
+                containerHeight / content.height,
+              ),
+            ),
+          ) || 1
+        : Math.min(1, containerWidth / content.width) || 1
       : getDefaultDiagramScale({
           containerWidth,
           contentWidth: content.width,
         });
     sizeForReading(diagramElement, content, scale);
+    // A phone's crop opens where it shows the most whole parts, the flow's
+    // start among them when it can: never on empty runs of lines.
+    if (phoneRoom && content.carved) {
+      const best = bestCrop(
+        content.element as HTMLElement,
+        containerWidth / scale,
+        containerHeight / scale,
+        content.width,
+        content.height,
+      );
+      containerElement.scrollLeft = best.x * scale;
+      containerElement.scrollTop = best.y * scale;
+    }
   }, []);
 
   /** Tells marks added since the last move the zoom (see scaleMarks). */

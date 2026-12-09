@@ -106,6 +106,11 @@ const MIN_FRAME_HEIGHT = 360;
 const MAX_FRAME_HEIGHT = 2600;
 const MIN_ROOM_HEIGHT = 420;
 const MAX_ROOM_HEIGHT = 1100;
+/** On a phone the page shows the whole drawing in about this share of the
+ *  screen's height, carved narrow and tall to fill it (within these). */
+const PHONE_ROOM_SHARE = 0.7;
+const PHONE_ROOM_MIN = 380;
+const PHONE_ROOM_MAX = 680;
 const FRAME_CHROME = 236;
 const STACKED_KEYS = 56;
 const WHOLE_READABLE = 0.72;
@@ -434,6 +439,23 @@ const MermaidChart = ({
   // zooming and panning never re-carve under the reader. The viewer in the
   // page also has a height to fit: the window's, less room for the keys.
   const [roomHeight, setRoomHeight] = useState<number | null>(null);
+  // On a phone (the drawing read in the page, Explore to zoom) the room is
+  // most of a screen: set once, so opening Explore never carves again.
+  const phoneReading = carved && !zoomingEnabled && !fitToContainer;
+  const [phoneRoom, setPhoneRoom] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!phoneReading) return;
+    setPhoneRoom(
+      (current) =>
+        current ??
+        Math.round(
+          Math.min(
+            PHONE_ROOM_MAX,
+            Math.max(PHONE_ROOM_MIN, window.innerHeight * PHONE_ROOM_SHARE),
+          ),
+        ),
+    );
+  }, [phoneReading]);
   useLayoutEffect(() => {
     const layer = interactionLayerRef.current;
     if (!carved || !layer) return;
@@ -469,18 +491,19 @@ const MermaidChart = ({
   const measure = useTextMeasure(VIEWER_TEXT);
   // In the page, a diagram too wide to read across it is carved narrower
   // and taller first (pickCompactCarving), so all of it fits bigger.
-  const compact = roomHeight !== null;
+  // On a phone, the same, carved to fill most of a screen.
+  const compact = roomHeight !== null || phoneRoom !== null;
+  const compactWidth = roomHeight !== null ? width - fitPadding * 2 : width;
+  const compactHeight =
+    roomHeight !== null
+      ? MAX_FRAME_HEIGHT - fitPadding * 2 - TOP_KEYS.top
+      : (phoneRoom ?? 0);
   const compactCarving = useMemo(
     () =>
-      compact && layout && measure && width > 0
-        ? pickCompactCarving(
-            layout,
-            measure,
-            width - fitPadding * 2,
-            MAX_FRAME_HEIGHT - fitPadding * 2 - TOP_KEYS.top,
-          )
+      compact && layout && measure && compactWidth > 0
+        ? pickCompactCarving(layout, measure, compactWidth, compactHeight)
         : null,
-    [compact, fitPadding, layout, measure, width],
+    [compact, compactHeight, compactWidth, layout, measure],
   );
   // The room it is carved for, as plain numbers: opening or closing the
   // viewer changes its padding but not this room, and must never carve the
@@ -1088,11 +1111,18 @@ const MermaidChart = ({
             zoomingEnabled &&
             "cursor-grab data-[dragging=true]:cursor-grabbing",
           (viewing || carved) && "select-none [&_*]:select-none",
+          styles.phoneRoom,
           viewing &&
             !carved &&
             "rounded-xl border border-black/12 bg-white/30 dark:border-white/12 dark:bg-white/[0.03]",
         )}
         data-diagram-viewer=""
+        data-phone-room={(phoneRoom !== null && !viewing) || undefined}
+        style={
+          phoneRoom !== null && !viewing
+            ? ({ "--phone-room": `${phoneRoom}px` } as CSSProperties)
+            : undefined
+        }
         onClickCapture={(event) => {
           handleClickCapture(event);
           pickOnTap(event);

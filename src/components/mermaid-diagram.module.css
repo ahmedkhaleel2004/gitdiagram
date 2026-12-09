@@ -431,6 +431,29 @@
 
 /* ───── a phone: a key under the diagram, and the drawing itself, open
    it full screen ───── */
+/* A phone's drawing in the page: a room most of a screen tall, the
+   drawing centred in it, its sides and foot fading where it runs on. */
+[data-phone-room].phoneRoom {
+  display: flex;
+  justify-content: safe center;
+  align-items: safe center;
+  height: var(--phone-room);
+  overflow: hidden;
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 18px,
+      #000 calc(100% - 18px),
+      transparent
+    ),
+    linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  mask-composite: intersect;
+}
+.phoneRoom[data-phone-room] > * {
+  flex: none;
+}
+
 .exploreArea {
   position: absolute;
   inset: 0;
