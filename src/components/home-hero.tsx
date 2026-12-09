@@ -9,21 +9,28 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type RefObject,
 } from "react";
 import Link from "next/link";
 
 import { CarvedDiagram, useTextMeasure } from "~/components/e6/carved-diagram";
 import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
+import { HeroSwitcher, useHeroVariant } from "~/components/home-hero-switcher";
 import MainCard from "~/components/main-card";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
   frameDiagram,
   frameFew,
+  hiddenAt,
   shownBox,
   type FrameArea,
   type ScoredFrame,
 } from "~/features/home/frame";
+import {
+  PLAIN_HEROES,
+  type HeroVariantId,
+} from "~/features/home/hero-variants";
 import { HOME_LAYOUTS } from "~/features/home/layouts";
 import { carveShowcase, straightenChain } from "~/features/home/showcase";
 import { cn } from "~/lib/utils";
@@ -67,6 +74,24 @@ const DESK_FRAME_EDGE = 40;
 /** Hovering across the pills swaps the diagram only where the pointer rests. */
 const PREVIEW_DELAY_MS = 90;
 
+/** The layout on trial that is offered to the owner in the switcher. */
+const PICKED_HERO: HeroVariantId = "open";
+/** Open slab and close-up on wide screens: the diagram starts this far
+ *  from the words and runs off the slab's right and bottom edges. Whole
+ *  groups are framed this far in from those edges; the rest bleeds. */
+const OPEN_GAP = 64;
+const OPEN_HEAD = 40;
+const OPEN_EDGE = 56;
+/** Crop marks: the keys sit this far inside the corners. */
+const MARKS_PAD = 26;
+const MARKS_HEAD = 40;
+/** Close-up: the plane drawn this much larger, so a few keys read big. */
+const CLOSEUP_ZOOM = 1.34;
+
+/** Whether the variant lets the diagram run off the slab's edges. */
+const bleeds = (variant: HeroVariantId, stacked: boolean) =>
+  !stacked && (variant === "open" || variant === "closeup");
+
 interface Measured {
   /** The window's frame, in the relief's pixels. */
   frame: FrameArea;
@@ -74,6 +99,10 @@ interface Measured {
   area: FrameArea;
   stacked: boolean;
   phone: boolean;
+  variant: HeroVariantId;
+  /** The relief's size, for what bleeds past the frame. */
+  width: number;
+  height: number;
 }
 
 /** The example's frame in the relief: clear of the words and the slab's
@@ -85,6 +114,7 @@ function measureFrame(
   sponsor: HTMLElement | null,
   stacked: boolean,
   phone: boolean,
+  variant: HeroVariantId,
 ): FrameArea {
   const width = relief.clientWidth;
   const height = relief.clientHeight;
@@ -107,6 +137,13 @@ function measureFrame(
       ? copy.offsetTop + first.offsetTop
       : DESK_FRAME_EDGE;
   const foot = sponsor ? sponsor.offsetTop + sponsor.offsetHeight : 0;
+  if (bleeds(variant, stacked))
+    return {
+      left: copyRight + OPEN_GAP,
+      right: width,
+      top,
+      bottom: height,
+    };
   return {
     left: copyRight + DESK_FRAME_GAP,
     right: width - DESK_FRAME_EDGE,
@@ -120,12 +157,234 @@ const sponsorOf = (relief: HTMLElement) =>
   relief.parentElement?.querySelector<HTMLElement>(`.${styles.sponsor}`) ??
   null;
 
-const areaIn = (frame: FrameArea): FrameArea => ({
-  left: frame.left + FRAME_PAD,
-  right: frame.right - FRAME_PAD,
-  top: frame.top + FRAME_HEAD,
-  bottom: frame.bottom - FRAME_PAD,
-});
+/** Where whole keys are framed, for each layout. */
+function areaIn(
+  frame: FrameArea,
+  variant: HeroVariantId,
+  stacked: boolean,
+): FrameArea {
+  if (bleeds(variant, stacked)) {
+    const area = {
+      left: frame.left,
+      right: frame.right - OPEN_EDGE,
+      top: frame.top + OPEN_HEAD,
+      bottom: frame.bottom - OPEN_EDGE,
+    };
+    if (variant !== "closeup") return area;
+    // In the plane's own pixels, which are drawn larger.
+    return {
+      left: area.left / CLOSEUP_ZOOM,
+      right: area.right / CLOSEUP_ZOOM,
+      top: area.top / CLOSEUP_ZOOM,
+      bottom: area.bottom / CLOSEUP_ZOOM,
+    };
+  }
+  if (variant === "marks" && !stacked)
+    return {
+      left: frame.left + MARKS_PAD,
+      right: frame.right - MARKS_PAD,
+      top: frame.top + MARKS_HEAD + 16,
+      bottom: frame.bottom - MARKS_PAD,
+    };
+  return {
+    left: frame.left + FRAME_PAD,
+    right: frame.right - FRAME_PAD,
+    top: frame.top + FRAME_HEAD,
+    bottom: frame.bottom - FRAME_PAD,
+  };
+}
+
+/**
+ * A bleeding layout shows, beyond its framed groups, whatever lies past
+ * the slab's right and bottom edges (cut by the slab), never anything
+ * under the words. Its chosen group sits at the top left of the strip,
+ * so the rest of the diagram runs on past the edges.
+ */
+function bleed(
+  carving: Carving,
+  measured: Measured,
+  example: HomeExamplePath,
+): Carving {
+  const zoom = measured.variant === "closeup" ? CLOSEUP_ZOOM : 1;
+  const area = measured.area;
+  const { geometry } = carving;
+  // What the slab shows, in the plane's pixels.
+  const seen = {
+    left: area.left,
+    top: area.top,
+    right: measured.width / zoom,
+    bottom: measured.height / zoom,
+  };
+  const focus = HOME_EXAMPLES.find(({ path }) => path === example)?.focus;
+  const group = geometry.pockets.find(({ id }) => id === focus);
+  // The close-up crops into the diagram on every side (the window fades
+  // it out at its edges); the open slab only past the slab's.
+  const reach =
+    measured.variant === "closeup"
+      ? { left: -1e5, top: -1e5, right: 1e5, bottom: 1e5 }
+      : {
+          left: area.left,
+          top: area.top,
+          right: (measured.width + 2000) / zoom,
+          bottom: (measured.height + 2000) / zoom,
+        };
+  let { tx, ty } = carving.frame;
+  if (group) {
+    // The close-up starts where the flow does: the group's first key.
+    const members = new Set(group.members);
+    const entry =
+      measured.variant === "closeup"
+        ? geometry.tiles
+            .filter((tile) => members.has(tile.id))
+            .sort((p, q) => p.depth - q.depth || p.y - q.y)[0]
+        : undefined;
+    const best = bleedOffset(geometry, group, seen, reach, entry);
+    tx = best.tx;
+    ty = best.ty;
+  }
+  const hidden = hiddenAt(geometry, { tx, ty }, reach);
+  // A key may run off the slab's edge, but a channel only shows between
+  // two keys that are both on it, and a channel's name only whole.
+  const offSlab = new Set(
+    geometry.tiles
+      .filter((tile) => keyOnShow(tile, tx, ty, seen) < MIN_BLEED)
+      .map(({ id }) => id),
+  );
+  for (const id of offSlab) hidden.add(id);
+  for (const groove of geometry.grooves)
+    if (offSlab.has(groove.from) || offSlab.has(groove.to))
+      hidden.add(groove.id);
+  for (const label of geometry.labels)
+    if (
+      label.x + tx < seen.left + 8 ||
+      label.y + ty < seen.top + 8 ||
+      label.x + label.w + tx > seen.right - 8 ||
+      label.y + label.h + ty > seen.bottom - 8
+    )
+      hidden.add(label.id);
+  return { ...carving, frame: { ...carving.frame, tx, ty, hidden } };
+}
+
+/** A key cut by the slab's edge shows when at least this much of it is
+ *  on the slab; a thinner sliver reads as a mistake. */
+const MIN_BLEED = 0.45;
+
+/** How much of a key is on show at an offset, from 0 to 1: none when
+ *  it is cut by the strip's near edges (the words, the address), where
+ *  a cut key reads as a mistake; it may run off the far ones. */
+function keyOnShow(
+  box: { x: number; y: number; w: number; h: number },
+  tx: number,
+  ty: number,
+  seen: FrameArea,
+) {
+  if (box.x + tx < seen.left - 0.5 || box.y + ty < seen.top - 0.5) return 0;
+  return onShow(box, tx, ty, seen);
+}
+
+/** How much of a box is on the slab at an offset, from 0 to 1. */
+function onShow(
+  box: { x: number; y: number; w: number; h: number },
+  tx: number,
+  ty: number,
+  seen: FrameArea,
+) {
+  const x0 = Math.max(box.x + tx, seen.left);
+  const x1 = Math.min(box.x + box.w + tx, seen.right);
+  const y0 = Math.max(box.y + ty, seen.top);
+  const y1 = Math.min(box.y + box.h + ty, seen.bottom);
+  if (x1 <= x0 || y1 <= y0) return 0;
+  return ((x1 - x0) * (y1 - y0)) / (box.w * box.h);
+}
+
+/**
+ * Where a bleeding layout puts the diagram: its chosen group mostly on
+ * the slab, and the rest placed to show as much of the diagram as it
+ * can, whole keys and keys running off the edge (never slivers of one),
+ * each group on show with its name.
+ */
+function bleedOffset(
+  geometry: CarvedGeometry,
+  group: CarvedGeometry["pockets"][number],
+  seen: FrameArea,
+  reach: FrameArea,
+  entry?: CarvedGeometry["tiles"][number],
+) {
+  const width = seen.right - seen.left;
+  const height = seen.bottom - seen.top;
+  const scoreAt = (tx: number, ty: number) => {
+    if (entry) {
+      // Whole, in the strip's top third and clear of its far edge.
+      const x = entry.x + tx - seen.left;
+      const y = entry.y + ty - seen.top;
+      if (onShow(entry, tx, ty, seen) < 1) return -Infinity;
+      if (y > height * 0.3 || x + entry.w > width * 0.92) return -Infinity;
+    } else if (onShow(group, tx, ty, seen) < 0.4) return -Infinity;
+    const hidden = hiddenAt(geometry, { tx, ty }, reach);
+    if (hidden.has(group.id)) return -Infinity;
+    // Ties go to the crop with the group nearest the strip's top left,
+    // under the address.
+    let score =
+      -0.004 *
+      (Math.abs(group.x + tx - seen.left) + Math.abs(group.y + ty - seen.top));
+    const shown = new Set<string>();
+    let left = Infinity;
+    let right = -Infinity;
+    for (const tile of geometry.tiles) {
+      const part = keyOnShow(tile, tx, ty, seen);
+      if (hidden.has(tile.id) || (part === 0 && onShow(tile, tx, ty, seen))) {
+        // A hole where a key would be.
+        score -= 3;
+        continue;
+      }
+      if (part > 0.999) score += 10;
+      else if (part >= MIN_BLEED) score += 5;
+      else if (part > 0) score -= 6;
+      if (part >= MIN_BLEED) {
+        shown.add(tile.id);
+        left = Math.min(left, tile.x + tx);
+        right = Math.max(right, Math.min(tile.x + tile.w + tx, seen.right));
+      }
+    }
+    // The close-up's keys sit across the strip, not bunched to one side.
+    if (entry && shown.size)
+      score -=
+        0.05 * Math.abs((left + right) / 2 - (seen.left + seen.right) / 2);
+    for (const groove of geometry.grooves)
+      if (shown.has(groove.from) && shown.has(groove.to)) score += 2;
+    for (const pocket of geometry.pockets) {
+      if (hidden.has(pocket.id) || onShow(pocket, tx, ty, seen) === 0) continue;
+      score += onShow(pocket.labelBox, tx, ty, seen) === 1 ? 4 : -30;
+    }
+    return score;
+  };
+  // Coarse, then fine around the best.
+  let best = { tx: 0, ty: 0, score: -Infinity };
+  const consider = (tx: number, ty: number) => {
+    const score = scoreAt(Math.round(tx), Math.round(ty));
+    if (score > best.score)
+      best = { tx: Math.round(tx), ty: Math.round(ty), score };
+  };
+  const x0 = entry ? seen.left - entry.x : seen.left - group.x - group.w * 0.6;
+  const x1 = entry
+    ? seen.left + width * 0.92 - entry.x - entry.w
+    : seen.right - group.x - group.w * 0.4;
+  const y0 = entry ? seen.top - entry.y : seen.top - group.y - group.h * 0.6;
+  const y1 = entry
+    ? seen.top + height * 0.3 - entry.y
+    : seen.top - group.y + height * 0.5;
+  for (let tx = x0; tx <= x1; tx += 32)
+    for (let ty = y0; ty <= y1; ty += 32) consider(tx, ty);
+  if (best.score === -Infinity)
+    return {
+      tx: Math.round(seen.left - group.x),
+      ty: Math.round(seen.top - group.y),
+    };
+  const { tx: cx, ty: cy } = best;
+  for (let dx = -32; dx <= 32; dx += 8)
+    for (let dy = -32; dy <= 32; dy += 8) consider(cx + dx, cy + dy);
+  return best;
+}
 
 interface Carving {
   geometry: CarvedGeometry;
@@ -182,7 +441,7 @@ function carveBest(
   }
   // Carved again with only the channels between the keys on show, so
   // channels running off the crop don't crowd the names of those in it.
-  if (best && !measured.phone) {
+  if (best && !measured.phone && !bleeds(measured.variant, measured.stacked)) {
     const keys = new Set(
       best.geometry.tiles
         .filter((tile) => !best!.frame.hidden.has(tile.id))
@@ -228,6 +487,8 @@ function carveBest(
         frame: frameFew(column, measured.area, { measure }),
       };
   }
+  if (best && bleeds(measured.variant, measured.stacked))
+    best = bleed(best, measured, example);
   return best;
 }
 
@@ -238,6 +499,7 @@ const carvingKey = (path: HomeExamplePath, at: Measured) =>
   [
     path,
     at.phone,
+    at.variant,
     ...[at.area.left, at.area.right, at.area.top, at.area.bottom].map(
       Math.round,
     ),
@@ -254,6 +516,90 @@ function carvingFor(
     CARVINGS.set(key, carveBest(path, measured, measure));
   }
   return CARVINGS.get(key) ?? null;
+}
+
+/** How quickly the lamp's pool catches up with the mouse: about two
+ *  thirds of the way in this long, like a lamp with some weight to it. */
+const POOL_EASE_MS = 120;
+
+/**
+ * The lamp's pool of light over the slab. It rests up to the right and
+ * follows a mouse, eased; when the mouse leaves the window it drifts
+ * back. Only its transform moves (no repaint of the slab, no restyling
+ * of the page), and on touch screens and with reduced motion it rests.
+ */
+function useLampPool(pools: RefObject<HTMLDivElement | null>[]) {
+  useEffect(() => {
+    if (
+      !matchMedia("(hover: hover) and (pointer: fine)").matches ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    // The pointer, in the window's pixels; null when it is away.
+    let pointer: { x: number; y: number } | null = null;
+    // Each pool's offset from its resting place, eased toward its target.
+    const offsets = pools.map(() => ({ x: 0, y: 0 }));
+    let raf = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      const step = 1 - Math.exp(-Math.min(now - last || 16, 64) / POOL_EASE_MS);
+      last = now;
+      // Every read first, then every write.
+      const targets = pools.map((ref) => {
+        const pool = ref.current;
+        const host = pool?.offsetParent;
+        if (!pool || !pointer || !host) return { x: 0, y: 0 };
+        const box = host.getBoundingClientRect();
+        // Its resting centre, from its left and top in the css.
+        return {
+          x: pointer.x - (box.left + pool.offsetLeft),
+          y: pointer.y - (box.top + pool.offsetTop),
+        };
+      });
+      let moving = false;
+      pools.forEach((ref, index) => {
+        const offset = offsets[index]!;
+        const target = targets[index]!;
+        offset.x += (target.x - offset.x) * step;
+        offset.y += (target.y - offset.y) * step;
+        if (Math.abs(target.x - offset.x) + Math.abs(target.y - offset.y) > 0.5)
+          moving = true;
+        else Object.assign(offset, target);
+        ref.current?.style.setProperty(
+          "transform",
+          `translate(calc(-50% + ${offset.x.toFixed(1)}px), calc(-50% + ${offset.y.toFixed(1)}px))`,
+        );
+      });
+      raf = moving ? requestAnimationFrame(tick) : 0;
+    };
+    const wake = () => {
+      if (raf) return;
+      last = performance.now();
+      raf = requestAnimationFrame(tick);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      pointer = { x: event.clientX, y: event.clientY };
+      wake();
+    };
+    const onLeave = (event: PointerEvent) => {
+      if (event.relatedTarget) return;
+      pointer = null;
+      wake();
+    };
+    const root = document.documentElement;
+    window.addEventListener("pointermove", onMove, { passive: true });
+    root.addEventListener("pointerout", onLeave);
+    window.addEventListener("scroll", wake, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      root.removeEventListener("pointerout", onLeave);
+      window.removeEventListener("scroll", wake);
+      cancelAnimationFrame(raf);
+    };
+    // The pools are refs, read on each frame.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 }
 
 /** The pill to the explainer videos, above the title on every screen: a
@@ -288,10 +634,18 @@ function VideosPlate() {
  */
 export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   const slabRef = useRef<HTMLElement>(null);
+  // The lamp's box (the slab's, with nothing in it to restyle) and its
+  // pools of light: one on the slab, one on the panel's own slab.
+  const lampRef = useRef<HTMLDivElement>(null);
+  const poolRef = useRef<HTMLDivElement>(null);
+  const panelPoolRef = useRef<HTMLDivElement>(null);
+  useLampPool([poolRef, panelPoolRef]);
   const copyRef = useRef<HTMLDivElement>(null);
   const reliefRef = useRef<HTMLDivElement>(null);
   const [example, setExample] = useState<HomeExamplePath | null>(null);
   const [measured, setMeasured] = useState<Measured | null>(null);
+  const variant = useHeroVariant();
+  const plain = PLAIN_HEROES.has(variant);
 
   // The first example depends on the screen: Monkeytype's frontend fills a
   // wide slab, FastAPI's request path reads top to bottom on a phone.
@@ -307,6 +661,10 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     const relief = reliefRef.current;
     const copy = copyRef.current;
     if (!relief || !copy) return;
+    if (plain) {
+      setMeasured(null);
+      return;
+    }
     const update = () => {
       const stacked = matchMedia(STACKED).matches;
       const phone = matchMedia(PHONE).matches;
@@ -316,10 +674,24 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
         sponsorOf(relief),
         stacked,
         phone,
+        variant,
       );
-      const next = { frame, area: areaIn(frame), stacked, phone };
+      const next = {
+        frame,
+        area: areaIn(frame, variant, stacked),
+        stacked,
+        phone,
+        variant,
+        // Only a bleeding layout reaches past its frame (a stacked
+        // relief's height follows what it shows).
+        width: relief.clientWidth,
+        height: bleeds(variant, stacked) ? relief.clientHeight : 0,
+      };
       setMeasured((previous) =>
         previous &&
+        previous.variant === next.variant &&
+        previous.width === next.width &&
+        previous.height === next.height &&
         previous.stacked === next.stacked &&
         previous.phone === next.phone &&
         Math.abs(previous.frame.left - next.frame.left) < 1 &&
@@ -337,7 +709,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     const sponsor = sponsorOf(relief);
     if (sponsor) observer.observe(sponsor);
     return () => observer.disconnect();
-  }, []);
+  }, [plain, variant]);
 
   // Carve the example at a few scales (text keeps its size; only the
   // spacing shrinks) and keep the one that frames best in this slab.
@@ -435,77 +807,139 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   useEffect(() => () => window.clearTimeout(previewTimer.current), []);
 
   const repoName = example?.slice(1) ?? "";
+  const zoom =
+    measured && bleeds(variant, measured.stacked) && variant === "closeup"
+      ? CLOSEUP_ZOOM
+      : 1;
+  const plane = geometry && frame && hidden && (
+    <div className={styles.window}>
+      <div
+        className={styles.zoom}
+        style={zoom === 1 ? undefined : { transform: `scale(${zoom})` }}
+      >
+        <div
+          key={example}
+          className={styles.planeHost}
+          style={{
+            transform: `translate3d(${frame.tx}px, ${frame.ty}px, 0)`,
+          }}
+        >
+          <MemoCarvedDiagram
+            geometry={geometry}
+            hidden={hidden}
+            lamp={lampRef}
+          />
+        </div>
+      </div>
+    </div>
+  );
+  const hint = (
+    <span className={styles.captionHint}>
+      <span className={styles.pointerWord}>Press a part to open its file</span>
+      <span className={styles.touchWord}>Tap a part to open it</span>
+    </span>
+  );
   return (
-    <section
-      ref={slabRef}
-      className={cn("e6-slab", styles.slab)}
-      aria-label="GitDiagram"
-    >
-      <div ref={copyRef} className={styles.copy}>
-        {videosEnabled && <VideosPlate />}
-        <h1 className={cn("e6-display", styles.title)}>
-          Repository to <em className="e6-accent">diagram.</em>
-        </h1>
-        <p className={styles.lede}>
-          {videosEnabled
-            ? "Turn any GitHub repository into an interactive diagram or explainer video."
-            : "Turn any GitHub repository into an interactive diagram."}
-        </p>
-        <MemoMainCard
-          sponsor={false}
-          label={false}
-          activeExample={example}
-          onExamplePreview={onExamplePreview}
-        />
-      </div>
+    <>
+      <section
+        ref={slabRef}
+        className={cn("e6-slab", styles.slab)}
+        aria-label="GitDiagram"
+      >
+        <div ref={lampRef} className={styles.lampBox} aria-hidden="true" />
+        <div ref={poolRef} className={styles.pool} aria-hidden="true" />
+        <div ref={copyRef} className={styles.copy}>
+          {videosEnabled && <VideosPlate />}
+          <h1 className={cn("e6-display", styles.title)}>
+            Repository to <em className="e6-accent">diagram.</em>
+          </h1>
+          <p className={styles.lede}>
+            {videosEnabled
+              ? "Turn any GitHub repository into an interactive diagram or explainer video."
+              : "Turn any GitHub repository into an interactive diagram."}
+          </p>
+          {/* The form and the sponsor under it. A layout without the
+            diagram sets them on a panel of their own. */}
+          <div className={styles.form}>
+            <div
+              ref={panelPoolRef}
+              className={styles.panelPool}
+              aria-hidden="true"
+            />
+            <MemoMainCard
+              sponsor={false}
+              label={false}
+              activeExample={plain ? null : example}
+              onExamplePreview={plain ? undefined : onExamplePreview}
+            />
+            <SponsorSlot surface="home" className={styles.sponsor} />
+          </div>
+        </div>
 
-      {/* Under the words on desktop, between the examples and the diagram
-          on narrow screens. */}
-      <SponsorSlot surface="home" className={styles.sponsor} />
-
-      <div ref={reliefRef} className={styles.relief} style={reliefStyle}>
-        <div className={styles.lightpool} aria-hidden="true" />
-        {/* The example in a milled frame, its address in the top row:
-            what a repository's page shows. */}
-        <div className={styles.sample} aria-hidden="true" />
-        {geometry && frame && hidden && (
-          <>
-            <p
-              ref={captionRef}
-              key={example}
-              className={styles.caption}
-              data-short={captionShort === captionKey || undefined}
-            >
-              <span className="e6-led" data-on="true" aria-hidden="true" />
-              <Link href={example ?? "/"} className={styles.captionRepo}>
-                <span className={styles.captionHost}>gitdiagram.com/</span>
-                {repoName}
-              </Link>
-              <span className={styles.captionHint}>
-                <span className={styles.pointerWord}>
-                  Press a part to open its file
-                </span>
-                <span className={styles.touchWord}>Tap a part to open it</span>
-              </span>
-            </p>
-            <div className={styles.window}>
-              <div
-                key={example}
-                className={styles.planeHost}
-                style={{
-                  transform: `translate3d(${frame.tx}px, ${frame.ty}px, 0)`,
-                }}
-              >
-                <MemoCarvedDiagram
-                  geometry={geometry}
-                  hidden={hidden}
-                  lamp={slabRef}
-                />
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-    </section>
+        <div ref={reliefRef} className={styles.relief} style={reliefStyle}>
+          {/* The example's window (or its corners), its address in the top
+            row: what a repository's page shows. */}
+          <div className={styles.sample} aria-hidden="true">
+            {variant === "marks" && (
+              <>
+                <i className={styles.corner} data-at="tl" />
+                <i className={styles.corner} data-at="tr" />
+                <i className={styles.corner} data-at="bl" />
+                <i className={styles.corner} data-at="br" />
+              </>
+            )}
+          </div>
+          {geometry && frame && hidden && !plain && (
+            <>
+              {variant === "tabs" ? (
+                <nav
+                  key="tabs"
+                  className={styles.tabs}
+                  aria-label="Example diagrams"
+                >
+                  {HOME_EXAMPLES.map(({ name, path }) => (
+                    <Link
+                      key={path}
+                      href={path}
+                      className={styles.tab}
+                      data-active={path === example || undefined}
+                      aria-current={path === example ? "true" : undefined}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType !== "touch")
+                          onExamplePreview(path);
+                      }}
+                    >
+                      <span
+                        className="e6-led"
+                        data-on={path === example}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.tabWide}>{path.slice(1)}</span>
+                      <span className={styles.tabNarrow}>{name}</span>
+                    </Link>
+                  ))}
+                </nav>
+              ) : (
+                <p
+                  ref={captionRef}
+                  key={example}
+                  className={styles.caption}
+                  data-short={captionShort === captionKey || undefined}
+                >
+                  <span className="e6-led" data-on="true" aria-hidden="true" />
+                  <Link href={example ?? "/"} className={styles.captionRepo}>
+                    <span className={styles.captionHost}>gitdiagram.com/</span>
+                    {repoName}
+                  </Link>
+                  {hint}
+                </p>
+              )}
+              {plane}
+            </>
+          )}
+        </div>
+      </section>
+      <HeroSwitcher picked={PICKED_HERO} />
+    </>
   );
 }

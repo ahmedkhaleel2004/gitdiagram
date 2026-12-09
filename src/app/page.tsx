@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { HomeHero } from "~/components/home-hero";
 import styles from "~/components/home-hero.module.css";
 import { JsonLd } from "~/components/json-ld";
+import { HERO_VARIANT_SCRIPT } from "~/features/home/hero-variants";
 import { GITHUB_REPO_URL, SITE_URL } from "~/lib/site";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
 
@@ -64,6 +65,8 @@ export default function HomePage() {
   return (
     <main className={styles.stage}>
       <JsonLd data={applicationJsonLd} />
+      {/* A hero layout on trial (?hero=), styled from the first paint. */}
+      <script dangerouslySetInnerHTML={{ __html: HERO_VARIANT_SCRIPT }} />
       <HomeHero videosEnabled={VIDEOS_ENABLED} />
     </main>
   );

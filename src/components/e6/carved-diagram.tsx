@@ -181,6 +181,9 @@ export function CarvedDiagram({
   style,
 }: CarvedDiagramProps) {
   const planeRef = useRef<HTMLDivElement>(null);
+  // Where the lamp is: kept when the diagram changes (a home example
+  // swapped in), so its shadows don't snap back to the start.
+  const lampRef = useRef({ x: 0.25, y: -0.4, tx: 0.25, ty: -0.4 });
   const inlays = useRef(new Map<string, SVGPathElement>());
   const tips = useRef(new Map<string, SVGPathElement>());
   const labelEls = useRef(new Map<string, HTMLSpanElement>());
@@ -266,7 +269,7 @@ export function CarvedDiagram({
     const frame = () =>
       (typeof lamp === "object" ? lamp.current : null) ?? plane;
     const keys = [...plane.querySelectorAll<HTMLElement>(`.${styles.tile}`)];
-    const state = { x: 0.25, y: -0.4, tx: 0.25, ty: -0.4 };
+    const state = lampRef.current;
     let raf = 0;
     const update = () => {
       const box = frame().getBoundingClientRect();

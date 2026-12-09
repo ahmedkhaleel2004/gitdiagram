@@ -42,15 +42,16 @@
   width: -webkit-fill-available;
   width: -moz-available;
   width: stretch;
-  border-radius: 18px;
+  border-radius: 16px;
   background:
     radial-gradient(
       120% 140% at 0% 0%,
       var(--sponsor-glow) 0%,
       transparent 55%
     ),
-    linear-gradient(180deg, var(--sponsor-top), var(--e6-tile-bot));
+    linear-gradient(180deg, var(--sponsor-top), var(--sponsor-bot));
   --sponsor-top: #fff;
+  --sponsor-bot: var(--e6-tile-bot);
   --sponsor-glow: rgba(255, 255, 255, 0.9);
   --sponsor-side: color-mix(
     in srgb,
@@ -75,32 +76,51 @@
   --sponsor-glow: rgba(255, 255, 255, 0.05);
 }
 
+/* The repository page's tile lies on the table under the diagram's slab:
+   cut from the same lit slab, not a white card, so it sits in the page.
+   The logo, "Sponsored" and the dark key still mark it as the sponsor's. */
+.tile[data-surface="diagram"],
+.banner.vacant[data-surface="diagram"] {
+  border-radius: 22px;
+  background:
+    radial-gradient(900px 300px at 18% 0%, var(--e6-slab-hi), transparent 70%),
+    var(--e6-grain), linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
+  --sponsor-side: var(--e6-slab-side);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 4px 0 0 var(--sponsor-side),
+    0 4px 0 1px var(--e6-edge),
+    0 5px 2px rgba(var(--e6-shade), 0.1),
+    0 14px 26px -12px rgba(var(--e6-shade), calc(0.24 * var(--e6-shade-a)));
+}
+
 .banner.vacant {
-  min-height: 84px;
-  padding: 18px 22px;
+  min-height: 72px;
+  padding: 16px 20px;
   font-size: 14px;
 }
 
-/* Narrow (a phone, the home column): the logo and "Sponsored" on top,
-   the line and the key under them. */
+/* The home column: the logo with "Sponsored" beside it over the line, the
+   key to the right of both. */
 .tile .content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    "brand disclosure"
-    "message action";
+    "brand disclosure action"
+    "message message action";
   align-items: center;
-  gap: 14px 20px;
-  padding: 18px 18px 18px 22px;
+  gap: 8px 14px;
+  padding: 15px 16px 15px 20px;
 }
 
 .tile .brand {
   grid-area: brand;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.025em;
 }
@@ -110,31 +130,31 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  min-height: 30px;
+  min-height: 26px;
 }
 
 /* A fixed height, so the logo holds its space (from its width and height
    attributes) before it loads instead of popping in. */
 .tile .wordmark img {
   width: auto;
-  height: 30px;
-  max-width: 150px;
+  height: 26px;
+  max-width: 136px;
   object-fit: contain;
   object-position: left center;
 }
 
 .tile .mark img {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   object-fit: contain;
 }
 
 .tile .message {
   grid-area: message;
   min-width: 0;
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1.35;
   letter-spacing: -0.006em;
   color: var(--e6-ink-2);
   text-wrap: pretty;
@@ -145,18 +165,23 @@
   display: contents;
 }
 
+/* "Sponsored" right after the logo, set in the page's small mono. */
 .tile .disclosure {
   grid-area: disclosure;
-  justify-self: end;
-  align-self: start;
-  margin-top: 2px;
+  justify-self: start;
+  padding-left: 13px;
+  border-left: 1px solid rgba(var(--e6-shade), 0.14);
   color: var(--e6-muted);
   font-family: var(--e6-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   letter-spacing: 0.08em;
   line-height: 14px;
   text-transform: uppercase;
   text-shadow: 0 1px 0 var(--e6-lip);
+}
+
+:global(.dark) .tile .disclosure {
+  border-left-color: rgba(255, 255, 255, 0.1);
 }
 
 /* The key: ink on a light tile (white on a dark one), so it stands out
@@ -168,10 +193,11 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 44px;
-  padding: 0 16px 0 18px;
+  min-height: 42px;
+  margin-left: 6px;
+  padding: 0 15px 0 17px;
   border-radius: 12px;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.005em;
   font-variation-settings: "wdth" 106;
@@ -231,90 +257,126 @@
     0 0.5px 0 1px rgba(0, 0, 0, 0.6);
 }
 
-/* A long key on a small phone takes its own row, the tile's full width. */
+/* A phone: the logo and "Sponsored" on top, the line under them, and a
+   long key on its own row, the tile's full width. */
 @container (max-width: 30rem) {
+  .tile .content {
+    gap: 10px 12px;
+    padding: 14px 14px 14px 16px;
+  }
+
   .tile.longAction .content {
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
       "brand disclosure"
       "message message"
       "action action";
   }
 
-  .tile.longAction .action {
-    justify-self: stretch;
-  }
-}
-
-@container (max-width: 26rem) {
-  .tile .content {
-    gap: 12px 14px;
-    padding: 16px 14px 16px 18px;
-  }
-
-  .tile .brand {
-    font-size: 17px;
-  }
-
   .tile .wordmark,
   .tile .mark {
-    min-height: 26px;
+    min-height: 24px;
   }
 
   .tile .wordmark img {
-    max-width: 128px;
-    height: 26px;
+    max-width: 120px;
+    height: 24px;
   }
 
   .tile .mark img {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .tile .brand {
+    font-size: 16px;
+  }
+
+  .tile .disclosure {
+    padding-left: 11px;
   }
 
   .tile .message {
-    font-size: 15px;
+    font-size: 14.5px;
   }
 
   .tile .action {
-    padding: 0 14px 0 16px;
-    font-size: 14px;
+    min-height: 40px;
+    margin-left: 0;
+    padding: 0 13px 0 15px;
+    font-size: 13.5px;
+  }
+
+  .tile.longAction .action {
+    justify-self: stretch;
+    margin-top: 2px;
+  }
+}
+
+/* The smallest phones: any key takes its own row, so the line never
+   squeezes onto three. */
+@container (max-width: 21rem) {
+  .tile .content {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "brand disclosure"
+      "message message"
+      "action action";
+  }
+
+  .tile .action {
+    justify-self: stretch;
+    margin-top: 2px;
   }
 }
 
 /* Wide (the repository page): one row, the logo, the line, then
-   "Sponsored" over the key. */
+   "Sponsored" by the key. */
 @container (min-width: 44rem) {
   .tile .content {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "brand message disclosure"
-      "brand message action";
-    gap: 6px 32px;
-    padding: 20px 20px 20px 28px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "brand message disclosure action";
+    gap: 0 28px;
+    padding: 18px 18px 18px 28px;
   }
 
   .tile .brand {
-    padding-right: 32px;
+    align-self: stretch;
+    padding-right: 28px;
     border-right: 1px solid rgba(var(--e6-shade), 0.1);
     box-shadow: 1px 0 0 var(--e6-lip);
-    align-self: stretch;
+  }
+
+  .tile .wordmark,
+  .tile .mark {
+    min-height: 30px;
   }
 
   .tile .wordmark img {
-    max-width: 168px;
-    height: 32px;
+    max-width: 160px;
+    height: 30px;
+  }
+
+  .tile .mark img {
+    width: 30px;
+    height: 30px;
   }
 
   .tile .message {
-    font-size: 17px;
+    font-size: 16.5px;
   }
 
   .tile .disclosure {
-    align-self: end;
-    margin: 0 2px 0 0;
+    justify-self: end;
+    padding-left: 0;
+    border-left: 0;
   }
 
   .tile .action {
-    align-self: start;
+    min-height: 44px;
+    margin-left: -10px;
+    padding: 0 16px 0 18px;
+    font-size: 14.5px;
   }
 
   :global(.dark) .tile .brand {
@@ -332,6 +394,16 @@
       0 3px 0 1px color-mix(in srgb, var(--e6-inlay) 40%, var(--e6-edge)),
       0 5px 4px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
       0 18px 32px -10px rgba(var(--e6-shade), calc(0.28 * var(--e6-shade-a)));
+  }
+
+  .tile[data-surface="diagram"]:hover {
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px color-mix(in srgb, var(--e6-inlay) 40%, var(--e6-edge)),
+      0 4px 0 0 var(--sponsor-side),
+      0 4px 0 1px color-mix(in srgb, var(--e6-inlay) 40%, var(--e6-edge)),
+      0 5px 2px rgba(var(--e6-shade), 0.1),
+      0 16px 30px -12px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
   }
 
   .tile:hover .arrow {
