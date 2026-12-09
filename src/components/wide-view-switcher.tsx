@@ -27,7 +27,7 @@ export function useWideView(): WideViewId {
 }
 
 /**
- * A small pill in the corner for trying the ways a wide diagram opens:
+ * A small pill in the corner for trying how the page holds its diagram:
  * previous, the one on show (a menu of all of them), next. It applies in
  * place. Only on preview hosts, or on the live site with `?view=` in the
  * address. (The home hero's switcher, home-hero-switcher.tsx, is its twin.)
@@ -73,8 +73,12 @@ export function WideViewSwitcher() {
   return (
     <div ref={rootRef} className={styles.root}>
       {open && (
-        <div className={styles.menu} role="menu" aria-label="Diagram views">
-          {WIDE_VIEWS.map(({ id, name, note }) => (
+        <div
+          className={styles.menu}
+          role="menu"
+          aria-label="How the page holds the diagram"
+        >
+          {WIDE_VIEWS.map(({ id, name, note }, at) => (
             <button
               key={id}
               type="button"
@@ -89,7 +93,7 @@ export function WideViewSwitcher() {
               <span className="e6-led" data-on={id === view} aria-hidden />
               <span className={styles.itemText}>
                 <span className={styles.itemName}>
-                  <span className={styles.itemNumber}>{id.toUpperCase()}</span>
+                  <span className={styles.itemNumber}>{at + 1}</span>
                   {name}
                   {id === PICKED_WIDE_VIEW && (
                     <span className={styles.pick}>Pick</span>
@@ -117,12 +121,11 @@ export function WideViewSwitcher() {
           className={styles.name}
           aria-haspopup="menu"
           aria-expanded={open}
+          title={current.note}
           onClick={() => setOpen((was) => !was)}
         >
-          <span className={styles.kicker}>View</span>
-          <span className={styles.current}>
-            {current.id.toUpperCase()} · {current.name}
-          </span>
+          <span className={styles.kicker}>Diagram</span>
+          <span className={styles.current}>{current.name}</span>
           <span className={styles.count}>
             {index + 1}/{WIDE_VIEWS.length}
           </span>

@@ -13,7 +13,7 @@ import { ChevronDown } from "lucide-react";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { GenerationAuditPanel } from "~/components/generation-audit-panel";
 import { SponsorSlot } from "~/components/sponsor-slot";
-import { WideViewSwitcher } from "~/components/wide-view-switcher";
+import { useWideView, WideViewSwitcher } from "~/components/wide-view-switcher";
 import { cn } from "~/lib/utils";
 import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
@@ -92,6 +92,21 @@ export function RepositoryWorkspace({
   const videoId = useId();
   const videoVisible = Boolean(video) && toolbarVisible && showVideo;
   const workspace = useRef<HTMLElement>(null);
+  // How the page holds the diagram (?view=, the switcher pill).
+  const layout = useWideView();
+  // Edge to edge is the window's width, less any scrollbar (100vw is not).
+  useEffect(() => {
+    const element = workspace.current;
+    if (!element || layout !== "edge") return;
+    const measure = () =>
+      element.style.setProperty(
+        "--page-w",
+        `${document.documentElement.clientWidth}px`,
+      );
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [layout]);
   const slab = useRef<HTMLDivElement>(null);
   const work = useRef<HTMLDivElement>(null);
   const regenerate = useRef<HTMLButtonElement>(null);
@@ -186,6 +201,7 @@ export function RepositoryWorkspace({
       // steps aside once a new run starts on the page.
       data-opening={opening}
       data-live-run={state.startedAt !== undefined}
+      data-layout={layout}
     >
       {/* A run with nothing to carve yet sits on a lit slab. Otherwise the
           name and keys sit on the page, and the diagram, across the page,

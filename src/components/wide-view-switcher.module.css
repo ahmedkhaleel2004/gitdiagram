@@ -102,7 +102,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: 300px;
+  width: 340px;
   padding: 6px;
   border-radius: 18px;
   background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
@@ -201,7 +201,7 @@
   }
 
   .menu {
-    width: min(300px, calc(100vw - 32px));
+    width: min(340px, calc(100vw - 32px));
   }
 }
 

@@ -809,6 +809,50 @@
   margin-top: 28px;
 }
 
+/* ───── how the page holds the diagram (?view=, wide-views.ts) ─────
+   "card" is all of the above. With no card ("page", "screen") the diagram
+   sits straight on the page's lavender, its keys floating over it; "edge"
+   is a lit band from one side of the window to the other. */
+.workspace:is([data-layout="page"], [data-layout="screen"])
+  .chart:not([data-expanded]) {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.workspace:is([data-layout="page"], [data-layout="screen"])
+  .chart[data-zooming="true"]
+  [data-diagram-viewer] {
+  border-radius: 0;
+  clip-path: none;
+  --diagram-fade: var(--e6-table);
+}
+.workspace:is([data-layout="page"], [data-layout="screen"])
+  .chart[data-zooming="false"]:not([data-expanded]) {
+  padding: 4px 0 0;
+}
+.workspace[data-layout="edge"] .diagram {
+  margin-inline: calc((100% - var(--page-w, 100%)) / 2);
+}
+.workspace[data-layout="edge"] .chart:not([data-expanded]) {
+  border-radius: 0;
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    inset 0 -1px 0 rgba(var(--e6-shade), 0.05),
+    0 -1px 0 var(--e6-edge),
+    0 1px 0 var(--e6-edge),
+    0 10px 24px -14px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
+}
+.workspace[data-layout="edge"]
+  .chart[data-zooming="true"]
+  [data-diagram-viewer] {
+  border-radius: 0;
+  clip-path: none;
+}
+.workspace[data-layout="edge"]
+  .chart[data-zooming="false"]:not([data-expanded]) {
+  padding-inline: 16px;
+}
+
 /* ───── a run on the page: the repository, then what is happening ───── */
 .work {
   display: flex;
