@@ -26,7 +26,7 @@ export const DEFAULT_EXPLORE_EDGE: ExploreEdgeId = "card";
 
 const CHANGE = "gitdiagram:edge";
 
-export function isExploreEdge(value: unknown): value is ExploreEdgeId {
+function isExploreEdge(value: unknown): value is ExploreEdgeId {
   return EXPLORE_EDGES.some(({ id }) => id === value);
 }
 

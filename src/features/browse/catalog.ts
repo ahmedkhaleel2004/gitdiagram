@@ -83,7 +83,7 @@ export const RELEVANCE_ROTATION_POOL = 1_000;
  * share about 3 listings with the hour before, ~200 different repositories
  * lead some hour of a day, and 19 of every 20 still have 1,000+ stars.
  */
-export const RELEVANCE_ROTATION_SPREAD = 0.3;
+const RELEVANCE_ROTATION_SPREAD = 0.3;
 /** How old a draw an address may still ask for (`?rotation=`), in hours. */
 const RELEVANCE_ROTATION_KEPT = 48;
 
