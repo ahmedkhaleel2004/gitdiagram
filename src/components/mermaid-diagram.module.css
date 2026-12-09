@@ -1,10 +1,10 @@
 /* ───── the viewer in the page (a mouse or trackpad) ─────
-   As tall as the diagram at its opening size (mermaid-diagram.tsx): about
-   the window under the page's header and the diagram's keys (FRAME_CHROME),
-   a little more when that opens the whole diagram readable. A plain wheel
-   scrolls the page, so the frame never traps it. */
+   As tall as the whole diagram fitted across the page (mermaid-diagram.tsx):
+   within the window under the page's header and the repository's keys, or
+   taller for a diagram that would read too small that way (the page
+   scrolls on). A plain wheel scrolls the page, so the frame never traps it. */
 .frame {
-  height: min(var(--frame-h, 70vh), max(26rem, calc(100svh - 30px)));
+  height: var(--frame-h, 70vh);
 }
 
 /* Beside the zoom keys: how to use the viewer, or the file of the key
@@ -92,7 +92,7 @@
   z-index: 9;
   pointer-events: none;
   --fade: 36px;
-  --fade-ink: var(--e6-pocket);
+  --fade-ink: var(--diagram-fade, var(--e6-pocket));
   background:
     linear-gradient(to right, var(--fade-ink), transparent) left / var(--fade)
       100% no-repeat,
@@ -336,13 +336,15 @@
 }
 
 .explore {
-  /* The page's purple key (.e6-key): exploring is what a phone does here. */
+  /* A quiet key (the page's purple one is Video); the drawing over it opens
+     the same view. */
   justify-content: flex-start;
   gap: 9px;
   width: 100%;
   min-height: 48px;
   margin-top: 14px;
   padding: 0 16px;
+  border-radius: 12px;
   font-size: 15px;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
@@ -352,6 +354,7 @@
 
 .explore svg {
   flex-shrink: 0;
+  color: var(--e6-accent);
 }
 
 .explore small {
@@ -361,7 +364,7 @@
   font-weight: 500;
   font-variation-settings: "wdth" 100;
   text-overflow: ellipsis;
-  color: color-mix(in srgb, var(--e6-key-ink) 68%, transparent);
+  color: var(--e6-muted);
 }
 
 .explore:focus-visible {

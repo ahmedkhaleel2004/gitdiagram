@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowDown,
   Check,
@@ -24,6 +24,7 @@ export function GenerationActivity({
   live = false,
   onSeeConnections,
   generated,
+  facts,
 }: {
   state: DiagramStreamState;
   /** "owner/repo", to link each connection's evidence on GitHub. */
@@ -36,6 +37,8 @@ export function GenerationActivity({
   onSeeConnections?: () => void;
   /** When the diagram was made, shown under its counts. */
   generated?: Date;
+  /** What made it and what it cost (InfoFacts), under the counts. */
+  facts?: ReactNode;
 }) {
   const step = generationStep(state.status);
   const streaming = [
@@ -68,13 +71,14 @@ export function GenerationActivity({
           {generated && <GeneratedTime date={generated} dateOnly />}
         </p>
       )}
+      {!live && facts}
       <div className={styles.activityFacts}>
-        {state.sourceFileCount !== undefined && (
+        {live && state.sourceFileCount !== undefined && (
           <div className={styles.detailRow}>
             <FileCode2 size={14} aria-hidden="true" />
             {state.sourceFileCount} source{" "}
             {state.sourceFileCount === 1 ? "file" : "files"} read
-            {live && <Check size={13} aria-hidden="true" />}
+            <Check size={13} aria-hidden="true" />
           </div>
         )}
         {live && step >= 2 && state.explanation && (

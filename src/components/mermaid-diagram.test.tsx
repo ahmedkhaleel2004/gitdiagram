@@ -811,7 +811,7 @@ describe("MermaidChart", () => {
       expect(screen.queryByTestId("carved")).toBeNull();
     });
 
-    it("pans and zooms the carved canvas, opening readable on its first key", async () => {
+    it("pans and zooms the carved canvas, opening on the whole diagram", async () => {
       extractLayoutMock.mockImplementation(() =>
         carvedLayout(
           Array.from({ length: 8 }, (_, index) => ({
@@ -826,32 +826,30 @@ describe("MermaidChart", () => {
       );
       const zoomIn = screen.getByLabelText("Zoom in");
       await waitFor(() => expect(zoomIn).toBeEnabled());
-      const mermaid = container.querySelector(".mermaid") as HTMLDivElement;
       const canvas = container.querySelector(
         "[data-diagram-canvas]",
       ) as HTMLElement;
       expect(Number(canvas.dataset.width)).toBeGreaterThan(0);
-      // A tall stack of keys: fitted whole its 12.5px names would be too
-      // small, so it opens at its own size, on its first key.
-      expect(mermaid.style.transform).toContain("scale(1)");
-      expect(mermaid.style.transform).toContain(", 64px, 0px)");
-      expect(readout()).toHaveTextContent(/^100%$/);
-      // Part of it is out of view: the overview map shows the whole.
+      // The page opens on all of it (its frame is sized for that): no map.
       const map = container.querySelector("[data-shown]") as HTMLElement;
-      expect(map.dataset.shown).toBe("true");
-
-      fireEvent.click(screen.getByRole("button", { name: /fit/i }));
-      await waitFor(() => expect(readout()).not.toHaveTextContent(/^100%$/));
-      // All of it in view: no map.
       await waitFor(() => expect(map.dataset.shown).toBe("false"));
-      // The zoom keys step along round stops (and the opening zoom).
-      fireEvent.click(zoomIn);
-      await waitFor(() =>
-        expect(readout()).toHaveTextContent(/^(25|33|50|67|80|100)%$/),
-      );
-      // 100%: back to its own size.
+      const opened = readout()?.textContent ?? "";
+      expect(opened).toMatch(/^\d+%$/);
+      expect(opened).not.toBe("100%");
+
+      // 100%: its own size, on its first key; the map shows the whole.
       fireEvent.click(screen.getByRole("button", { name: /^100%/ }));
       await waitFor(() => expect(readout()).toHaveTextContent(/^100%$/));
+      await waitFor(() => expect(map.dataset.shown).toBe("true"));
+      // The zoom keys step along round stops.
+      fireEvent.click(screen.getByLabelText("Zoom out"));
+      await waitFor(() =>
+        expect(readout()).toHaveTextContent(/^(25|33|50|67|80)%$/),
+      );
+      // Fit: the whole again.
+      fireEvent.click(screen.getByRole("button", { name: /fit/i }));
+      await waitFor(() => expect(readout()).toHaveTextContent(opened));
+      await waitFor(() => expect(map.dataset.shown).toBe("false"));
     });
 
     it("offers full screen for the diagram read in the page", async () => {
@@ -876,15 +874,13 @@ describe("MermaidChart", () => {
       const offer = await screen.findByRole("button", {
         name: "Explore the diagram full screen",
       });
-      // The page shows a few of its keys, readable (88%), not the whole
-      // drawing shrunk to its width; Explore offers the rest.
+      // The page shows the whole drawing across its width (no part left
+      // out); Explore opens it full screen to read.
       const canvas = container.querySelector(
         "[data-diagram-canvas]",
       ) as HTMLElement;
-      expect(canvas.style.transform).toMatch(
-        /^translate\(-?[\d.]+px, -?[\d.]+px\) scale\(0\.88\)$/,
-      );
-      expect(offer).toHaveTextContent("All 12 parts");
+      expect(canvas.querySelector("[data-ghost]")).toBeNull();
+      expect(offer).toHaveTextContent("Pinch, pan, open files");
       fireEvent.click(offer);
       expect(onExpand).toHaveBeenCalledTimes(1);
     });

@@ -249,29 +249,101 @@ a.tile {
   white-space: normal;
 }
 
+/* ───── colour ─────
+   The compiler colours keys by group (one tone per group, in order). Each
+   tone is a hue; a key's face, its side and its ring are the plain key's,
+   tinted with it, and its group's pocket and name take the same hue, so a
+   subsystem reads as one colour at a glance. */
 .toneBlue {
-  --tile-top: var(--e6-t-blue-top);
-  --tile-bot: var(--e6-t-blue-bot);
+  --hue: #4d7ff0;
 }
 .toneAmber {
-  --tile-top: var(--e6-t-amber-top);
-  --tile-bot: var(--e6-t-amber-bot);
+  --hue: #e59a24;
 }
 .toneMint {
-  --tile-top: var(--e6-t-mint-top);
-  --tile-bot: var(--e6-t-mint-bot);
+  --hue: #23a86e;
 }
 .toneRose {
-  --tile-top: var(--e6-t-rose-top);
-  --tile-bot: var(--e6-t-rose-bot);
+  --hue: #e2517c;
 }
 .toneIndigo {
-  --tile-top: var(--e6-t-indigo-top);
-  --tile-bot: var(--e6-t-indigo-bot);
+  --hue: #7a5cf2;
 }
 .toneTeal {
-  --tile-top: var(--e6-t-teal-top);
-  --tile-bot: var(--e6-t-teal-bot);
+  --hue: #13a0a6;
+}
+:global(.dark) .toneBlue {
+  --hue: #7ea4ff;
+}
+:global(.dark) .toneAmber {
+  --hue: #f2b54e;
+}
+:global(.dark) .toneMint {
+  --hue: #4cc98f;
+}
+:global(.dark) .toneRose {
+  --hue: #f27a9d;
+}
+:global(.dark) .toneIndigo {
+  --hue: #a28bff;
+}
+:global(.dark) .toneTeal {
+  --hue: #3cc4c9;
+}
+/* A tinted pocket starts from a near-white floor in light mode: lavender
+   under green or amber turns to mud. */
+.plane {
+  --tone-face: 10%;
+  --tone-base: 19%;
+  --tone-floor: #f7f4fb;
+  --tone-pocket: 17%;
+}
+:global(.dark) .plane {
+  --tone-face: 21%;
+  --tone-base: 17%;
+  --tone-floor: var(--e6-pocket);
+  --tone-pocket: 13%;
+}
+.tile:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal) {
+  --tile-top: color-mix(
+    in oklab,
+    var(--e6-tile-top),
+    var(--hue) var(--tone-face)
+  );
+  --tile-bot: color-mix(
+    in oklab,
+    var(--e6-tile-bot),
+    var(--hue) var(--tone-base)
+  );
+  --tile-side: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--e6-tile-bot), var(--hue) 34%),
+    rgb(var(--e6-shade)) 16%
+  );
+  --ring: color-mix(in oklab, var(--e6-edge), var(--hue) 22%);
+}
+.tile:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal)
+  small {
+  color: color-mix(in oklab, var(--e6-muted), var(--hue) 30%);
+}
+.pocket:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal),
+.label[data-surface="pocket"]:is(
+    .toneBlue,
+    .toneAmber,
+    .toneMint,
+    .toneRose,
+    .toneIndigo,
+    .toneTeal
+  ) {
+  background: color-mix(
+    in oklab,
+    var(--tone-floor),
+    var(--hue) var(--tone-pocket)
+  );
+}
+.pocket:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal)
+  .groupName {
+  color: color-mix(in oklab, var(--e6-ink-2), var(--hue) 62%);
 }
 
 /* Keys start flush with the slab and rise into place, nearest the entry

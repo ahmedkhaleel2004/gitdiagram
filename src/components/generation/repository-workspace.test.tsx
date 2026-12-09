@@ -126,7 +126,7 @@ describe("repository generation workspace", () => {
     expect(activity).toHaveAttribute("aria-expanded", "true");
     expect(
       document.getElementById(activity.getAttribute("aria-controls")!),
-    ).toHaveTextContent("12 source files read");
+    ).toHaveTextContent("Source files12");
     // No hidden zoom mode: a touch screen reads the diagram in the page and
     // explores it full screen.
     expect(
@@ -208,16 +208,14 @@ describe("repository generation workspace", () => {
         state={{ ...cached, costSummary: cost }}
       />,
     );
-    expect(
-      screen.queryByText("Generation cost: $0.0076 USD"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("$0.0076")).not.toBeInTheDocument();
     finish("old");
     expect(
       screen.queryByRole("region", { name: "Info" }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Info" }));
     expect(screen.getByRole("region", { name: "Info" })).toHaveTextContent(
-      "Generation cost: $0.0076 USD",
+      "Cost$0.0076",
     );
     expect(document.querySelector("time")).toHaveAttribute(
       "dateTime",
@@ -227,10 +225,8 @@ describe("repository generation workspace", () => {
       "aria-expanded",
       "true",
     );
-    // Kept, closed under Details at the foot of Info.
-    expect(
-      screen.getByText("Generation cost: $0.0076 USD").closest("details"),
-    ).not.toHaveAttribute("open");
+    // In plain view, not under a disclosure.
+    expect(screen.getByText("$0.0076").closest("details")).toBeNull();
     rerender(
       <RepositoryWorkspace
         {...props}
@@ -242,12 +238,8 @@ describe("repository generation workspace", () => {
         }}
       />,
     );
-    expect(
-      screen.getByText("Generation cost: $0.0076 USD"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("Generation cost: $0.9999 USD"),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("$0.0076")).toBeInTheDocument();
+    expect(screen.queryByText("$0.9999")).not.toBeInTheDocument();
   });
   it("uses a quiet loading state during a repository lookup", () => {
     render(

@@ -44,6 +44,31 @@ function parseColor(value: string): Rgba | null {
 const css = ([r, g, b, a]: Rgba) =>
   `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a})`;
 
+/**
+ * Any CSS colour (oklab, color(), a mix) as rgba(), by painting a pixel;
+ * as given where there is no canvas to paint on.
+ */
+function plainColor(): (value: string) => string {
+  const pixel = document.createElement("canvas");
+  pixel.width = 1;
+  pixel.height = 1;
+  let context: CanvasRenderingContext2D | null = null;
+  try {
+    context = pixel.getContext("2d", { willReadFrequently: true });
+  } catch {
+    context = null;
+  }
+  return (value) => {
+    if (!context || !value) return value;
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = "#000";
+    context.fillStyle = value;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+    return css([r!, g!, b!, Math.round((a! / 255) * 1000) / 1000]);
+  };
+}
+
 /** color-mix(in srgb, a, b share) for opaque colours. */
 const mix = (a: Rgba, b: Rgba, share: number): Rgba => [
   a[0] + (b[0] - a[0]) * share,
@@ -92,7 +117,12 @@ interface Palette {
   grooveHi: string;
   shade: [number, number, number];
   shadeA: number;
-  tones: Record<string, { top: string; bot: string }>;
+  tones: Record<
+    string,
+    { top: string; bot: string; side?: string; file?: string }
+  >;
+  /** Each group's floor and name, as the page colours them (by id). */
+  pockets: Map<string, { fill: string; name: string }>;
   fonts: { title: string; file: string; label: string; group: string };
 }
 
@@ -110,14 +140,43 @@ function readPalette(canvasElement: Element): Palette {
   };
   const sans = token("--e6-font") || "sans-serif";
   const mono = token("--e6-mono") || "monospace";
+  // Colours as the page resolves them (tones are mixed in CSS): read off
+  // the drawn keys and groups, then made plain rgba for the canvas.
+  const plain = plainColor();
+  const resolved = (element: Element, name: string) => {
+    const probe = document.createElement("i");
+    probe.style.color = `var(${name})`;
+    element.appendChild(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return plain(value);
+  };
   const tones: Palette["tones"] = {
     toneNeutral: { top: token("--e6-tile-top"), bot: token("--e6-tile-bot") },
   };
   for (const tone of TONES) {
-    tones[`tone${tone[0]!.toUpperCase()}${tone.slice(1)}`] = {
-      top: token(`--e6-t-${tone}-top`),
-      bot: token(`--e6-t-${tone}-bot`),
-    };
+    const name = `tone${tone[0]!.toUpperCase()}${tone.slice(1)}`;
+    const tile = canvasElement.querySelector(`[data-tone="${name}"]`);
+    const file = tile?.querySelector("small");
+    tones[name] = tile
+      ? {
+          top: resolved(tile, "--tile-top"),
+          bot: resolved(tile, "--tile-bot"),
+          side: resolved(tile, "--tile-side"),
+          file: file ? plain(getComputedStyle(file).color) : undefined,
+        }
+      : {
+          top: token(`--e6-t-${tone}-top`),
+          bot: token(`--e6-t-${tone}-bot`),
+        };
+  }
+  const pockets: Palette["pockets"] = new Map();
+  for (const element of canvasElement.querySelectorAll("[data-pocket]")) {
+    const name = element.querySelector("span");
+    pockets.set(element.getAttribute("data-pocket") ?? "", {
+      fill: plain(getComputedStyle(element).backgroundColor),
+      name: plain(name ? getComputedStyle(name).color : token("--e6-muted")),
+    });
   }
   return {
     slab: token("--e6-slab") || "#f3e9fe",
@@ -135,6 +194,7 @@ function readPalette(canvasElement: Element): Palette {
         : [52, 22, 94],
     shadeA: Number(token("--e6-shade-a")) || 1,
     tones,
+    pockets,
     fonts: {
       title: font("a > b, div > b", sans),
       file: font("small", mono),
@@ -280,8 +340,9 @@ function paint(
   // ───── pockets ─────
   for (const pocket of geometry.pockets) {
     const shape = rounded(pocket, 20);
+    const paint = palette.pockets.get(pocket.id);
     castShadow(shape, LX * 0.6, LY, 0, palette.lip);
-    context.fillStyle = palette.pocket;
+    context.fillStyle = paint?.fill || palette.pocket;
     context.fill(shape);
     insetShadow(
       pocket,
@@ -317,7 +378,7 @@ function paint(
     const nameX = pocket.labelBox.x + 6;
     context.fillStyle = palette.lip;
     context.fillText(name, nameX, pocket.y + 12 + 7 + 1);
-    context.fillStyle = palette.muted;
+    context.fillStyle = paint?.name || palette.muted;
     context.fillText(name, nameX, pocket.y + 12 + 7);
   }
 
@@ -388,7 +449,7 @@ function paint(
     const radius = tile.round ? tile.w / 2 : 10;
     const tone = palette.tones[tile.tone] ?? palette.tones.toneNeutral!;
     const bottom = parseColor(tone.bot) ?? [243, 237, 251, 1];
-    const side = css(mix(bottom, shadeRgba, 0.13));
+    const side = tone.side || css(mix(bottom, shadeRgba, 0.13));
     const body = rounded(tile, radius);
 
     castShadow(
@@ -456,7 +517,7 @@ function paint(
       y += 4;
       context.font = `400 9.5px ${palette.fonts.file}`;
       setSpacing(context, "-0.095px");
-      context.fillStyle = palette.muted;
+      context.fillStyle = tone.file || palette.muted;
       for (const line of fileLines) {
         context.fillText(line, x, y + 6.5);
         y += 13;

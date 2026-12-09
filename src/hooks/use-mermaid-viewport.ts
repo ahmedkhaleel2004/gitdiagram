@@ -57,18 +57,8 @@ interface UseMermaidViewportOptions {
   onPlainWheel?: () => void;
   /** Room the viewer's keys take at its top or bottom: a fit avoids it. */
   toolbarInset?: Inset;
-  /** Read in the page (no viewer): this part of the carved drawing only. */
-  readingCrop?: () => ReadingCrop | null;
   /** Hears the first move the reader makes (a drag, a zoom, a key). */
   onFirstMove?: () => void;
-}
-
-/** A window on the carved canvas: where it sits, its zoom, its height. */
-export interface ReadingCrop {
-  x: number;
-  y: number;
-  scale: number;
-  height: number;
 }
 
 export interface ZoomReadout {
@@ -319,7 +309,6 @@ export function useMermaidViewport({
   inPage = false,
   onPlainWheel,
   toolbarInset = NO_INSET,
-  readingCrop,
   onFirstMove,
 }: UseMermaidViewportOptions) {
   const insetTop = zoomingEnabled ? toolbarInset.top : 0;
@@ -637,15 +626,6 @@ export function useMermaidViewport({
     if (!(containerElement instanceof HTMLDivElement)) return;
     if (!diagramElement || !content) return;
 
-    const crop = content.carved ? readingCrop?.() : null;
-    if (crop) {
-      const canvas = content.element as HTMLElement;
-      canvas.style.transform = `translate(${crop.x}px, ${crop.y}px) scale(${crop.scale})`;
-      canvas.style.transformOrigin = "0 0";
-      diagramElement.style.width = "100%";
-      diagramElement.style.height = `${crop.height}px`;
-      return;
-    }
     const containerWidth = getViewportBounds(containerElement).width;
     // The carved canvas is laid out for its own size: shrink it to fit,
     // never blow its text up past the size it was set in.
@@ -656,7 +636,7 @@ export function useMermaidViewport({
           contentWidth: content.width,
         });
     sizeForReading(diagramElement, content, scale);
-  }, [readingCrop]);
+  }, []);
 
   /** Tells marks added since the last move the zoom (see scaleMarks). */
   const syncViewMarks = useCallback(() => {

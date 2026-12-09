@@ -14,13 +14,11 @@ import dynamic from "next/dynamic";
 import {
   ArrowUpRight,
   ChevronDown,
-  Clapperboard,
   Ellipsis,
   Info,
   RotateCcw,
   X,
 } from "lucide-react";
-import { GitHubIcon } from "~/components/icons/github-icon";
 import type { GetExportableDiagram } from "./diagram-export";
 import { DiagramExport, ExportOptions } from "./diagram-export";
 import { EditInMermaid } from "./edit-in-mermaid";
@@ -84,23 +82,27 @@ export function RepositoryToolbar({
       Info <ChevronDown size={13} aria-hidden="true" />
     </button>
   );
-  // A key like the others: the diagram is what the page is for, and the
-  // header already says videos are new. Open, it stays pressed with a ✕
-  // (its width never changes, so the keys beside it never move).
+  // The page's one purple key: the explainer video is the other thing the
+  // page offers. A play disc sits in it; open, it holds a ✕ instead (its
+  // width never changes, so the keys beside it never move).
   const videoKey = video && (
     <button
       type="button"
-      className={`${styles.actionButton} ${styles.videoKey}`}
+      className={`${styles.actionButton} ${styles.primary} ${styles.videoKey}`}
       aria-expanded={video.open}
       aria-controls={video.id}
       aria-label={video.open ? "Hide video" : "Video"}
       onClick={video.toggle}
     >
-      {video.open ? (
-        <X size={15} aria-hidden="true" />
-      ) : (
-        <Clapperboard size={15} aria-hidden="true" />
-      )}
+      <span className={styles.playDisc} aria-hidden="true">
+        {video.open ? (
+          <X size={11} strokeWidth={3} />
+        ) : (
+          <svg viewBox="0 0 12 12" width="12" height="12">
+            <path d="M3.6 2.2v7.6a.6.6 0 0 0 .9.5l6.2-3.8a.6.6 0 0 0 0-1L4.5 1.7a.6.6 0 0 0-.9.5Z" />
+          </svg>
+        )}
+      </span>
       Video
     </button>
   );
@@ -111,10 +113,6 @@ export function RepositoryToolbar({
       data-narrow={narrow}
     >
       <div className={styles.identity}>
-        <p className={styles.kicker}>
-          <GitHubIcon width={12} height={12} aria-hidden="true" />
-          Architecture diagram
-        </p>
         <h1 className={styles.repositoryTitle}>
           <a
             href={`https://github.com/${repository}`}

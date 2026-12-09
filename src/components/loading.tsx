@@ -1,15 +1,17 @@
 import { ActivityMark } from "./generation/activity-mark";
 import styles from "./generation/workspace.module.css";
 
-/** The repository page while it loads: the empty slab, waiting to be carved. */
+/**
+ * The repository page while it loads: where the name will be, and the
+ * diagram's empty slab across the page, waiting to be carved.
+ */
 export default function Loading() {
   return (
     <section className={styles.workspace} aria-label="Loading repository">
-      <div className={`e6-slab ${styles.slab} ${styles.loadingSlab}`}>
-        <div className={styles.loadingHead} aria-hidden="true">
-          <span className={styles.loadingKicker} />
-          <span className={styles.loadingTitle} />
-        </div>
+      <div className={styles.loadingHead} aria-hidden="true">
+        <span className={styles.loadingTitle} />
+      </div>
+      <div className={`e6-slab ${styles.loadingSlab}`}>
         <div className={styles.loadingBody} aria-hidden="true">
           <ActivityMark />
           <span>Opening the diagram</span>

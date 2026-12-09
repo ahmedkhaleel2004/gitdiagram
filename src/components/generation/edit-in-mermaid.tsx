@@ -9,9 +9,8 @@ import styles from "./workspace.module.css";
 const DESTINATION = "Opens Mermaid Chart, which may ask you to sign in";
 
 /**
- * Saves the diagram into Mermaid Chart (the Mermaid Chart button test). Says
- * where it goes before the click: a key with a short note under it, or a
- * row in the phone's More menu with the words under its name.
+ * Saves the diagram into Mermaid Chart (the Mermaid Chart button test): a
+ * key, or a row in the phone's More menu with where it goes under its name.
  */
 export function EditInMermaid({
   repository,
@@ -83,8 +82,9 @@ export function EditInMermaid({
     );
   }
 
+  // Where it goes is said to a screen reader; the arrow says it leaves.
   return (
-    <span className={styles.editControl}>
+    <>
       <a
         {...props}
         className={`${styles.actionButton} ${styles.editInMermaid}`}
@@ -97,12 +97,9 @@ export function EditInMermaid({
           aria-hidden="true"
         />
       </a>
-      {/* Under the key, in the gap above the diagram: said before the
-          click, not only on hover. */}
-      <span id={descriptionId} className={styles.editNote}>
-        <span className="sr-only">{DESTINATION}.</span>
-        <span aria-hidden="true">May ask you to sign in</span>
+      <span id={descriptionId} className="sr-only">
+        {DESTINATION}.
       </span>
-    </span>
+    </>
   );
 }

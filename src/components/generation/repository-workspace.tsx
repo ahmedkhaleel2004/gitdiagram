@@ -17,7 +17,7 @@ import { cn } from "~/lib/utils";
 import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
 import { CONNECTIONS_ID } from "./readout-ids";
-import { InfoDetails } from "./diagram-metadata";
+import { InfoFacts } from "./diagram-metadata";
 import { GenerationFeedback } from "./generation-feedback";
 import { RepositorySource } from "./repository-source";
 import { RepositoryToolbar } from "./repository-toolbar";
@@ -100,6 +100,7 @@ export function RepositoryWorkspace({
   const historyId = useId();
   const historyVisible = toolbarVisible && showHistory;
   const storedOverviewBelow = overviewBelow && state.startedAt === undefined;
+  const runSlab = !presented && hasGeneration;
   // The stored diagram's connections are listed under the workspace: Info
   // points there (opening that list) instead of repeating it.
   const seeConnections = useCallback(() => {
@@ -123,8 +124,14 @@ export function RepositoryWorkspace({
         overview={!storedOverviewBelow}
         onSeeConnections={storedOverviewBelow ? seeConnections : undefined}
         generated={presented.lastGenerated}
+        facts={
+          <InfoFacts
+            cost={presented.state.costSummary}
+            audit={presented.state.latestSessionAudit}
+            sourceFiles={presented.state.sourceFileCount}
+          />
+        }
       />
-      <InfoDetails cost={presented.state.costSummary} />
     </>
   ) : null;
   // The PNG export draws what is on screen: the visible layer's carving.
@@ -179,10 +186,14 @@ export function RepositoryWorkspace({
       data-opening={opening}
       data-live-run={state.startedAt !== undefined}
     >
+      {/* A run with nothing to carve yet sits on a lit slab. Otherwise the
+          name and keys sit on the page, and the diagram, across the page,
+          is the slab (.chart; .diagram while a stored one is drawn). */}
       <div
         ref={slab}
-        className={cn("e6-slab", styles.slab)}
+        className={cn(runSlab && "e6-slab", styles.slab)}
         data-has-diagram={Boolean(presented)}
+        data-run-slab={runSlab}
       >
         <div
           className={`${styles.fold} ${styles.toolbarFold}`}
@@ -268,7 +279,7 @@ export function RepositoryWorkspace({
           {announcement}
         </span>
         <div
-          className={styles.diagram}
+          className={cn(styles.diagram, opening && "e6-slab")}
           data-expanded={expanded}
           data-opening={opening}
           aria-busy={(active || opening) && !presented}

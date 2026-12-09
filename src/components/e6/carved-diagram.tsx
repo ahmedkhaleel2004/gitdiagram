@@ -159,6 +159,9 @@ const LABEL_HALO = 2;
 const RISE_STEP_MS = 55;
 const RISE_START_MS = 40;
 
+const toneClass = (tone: string | undefined) =>
+  tone ? styles[tone] : undefined;
+
 export function CarvedDiagram({
   geometry,
   hidden,
@@ -302,18 +305,39 @@ export function CarvedDiagram({
   }, [geometry, lamp]);
 
   const isHidden = (id: string) => hidden?.has(id) ?? false;
-  // A name inside a group sits on the group's own colour.
-  const inPocket = (box: { x: number; y: number; w: number; h: number }) => {
+  // A group takes the colour its keys share (the compiler colours keys by
+  // group): the commonest tone among them, neutral when there is none.
+  const toneOf = new Map<string, string | undefined>();
+  const tileTone = new Map(tiles.map((tile) => [tile.id, tile.tone]));
+  for (const pocket of pockets) {
+    const counts = new Map<string, number>();
+    for (const id of pocket.members) {
+      const tone = tileTone.get(id);
+      if (tone && tone !== "toneNeutral")
+        counts.set(tone, (counts.get(tone) ?? 0) + 1);
+    }
+    let best: string | undefined;
+    for (const [tone, count] of counts)
+      if (!best || count > counts.get(best)!) best = tone;
+    toneOf.set(pocket.id, best);
+  }
+  // A name inside a group sits on the group's own colour: the innermost
+  // (smallest) group around it.
+  const pocketOf = (box: { x: number; y: number; w: number; h: number }) => {
     const cx = box.x + box.w / 2;
     const cy = box.y + box.h / 2;
-    return pockets.some(
-      (pocket) =>
+    let found: (typeof pockets)[number] | undefined;
+    for (const pocket of pockets)
+      if (
         !isHidden(pocket.id) &&
         cx > pocket.x &&
         cx < pocket.x + pocket.w &&
         cy > pocket.y &&
-        cy < pocket.y + pocket.h,
-    );
+        cy < pocket.y + pocket.h &&
+        (!found || pocket.w * pocket.h < found.w * found.h)
+      )
+        found = pocket;
+    return found;
   };
 
   return (
@@ -325,7 +349,8 @@ export function CarvedDiagram({
       {pockets.map((pocket) => (
         <div
           key={pocket.id}
-          className={styles.pocket}
+          className={cn(styles.pocket, toneClass(toneOf.get(pocket.id)))}
+          data-pocket={pocket.id}
           data-ghost={isHidden(pocket.id) || undefined}
           style={{
             left: pocket.x,
@@ -471,21 +496,27 @@ export function CarvedDiagram({
         </g>
       </svg>
 
-      {labels.map((label) => (
-        <span
-          key={label.id}
-          ref={(el) => {
-            if (el) labelEls.current.set(label.id, el);
-            else labelEls.current.delete(label.id);
-          }}
-          className={styles.label}
-          data-surface={inPocket(label) ? "pocket" : undefined}
-          data-ghost={isHidden(label.id) || undefined}
-          style={{ left: label.x, top: label.y, width: label.w }}
-        >
-          {label.text}
-        </span>
-      ))}
+      {labels.map((label) => {
+        const pocket = pocketOf(label);
+        return (
+          <span
+            key={label.id}
+            ref={(el) => {
+              if (el) labelEls.current.set(label.id, el);
+              else labelEls.current.delete(label.id);
+            }}
+            className={cn(
+              styles.label,
+              pocket && toneClass(toneOf.get(pocket.id)),
+            )}
+            data-surface={pocket ? "pocket" : undefined}
+            data-ghost={isHidden(label.id) || undefined}
+            style={{ left: label.x, top: label.y, width: label.w }}
+          >
+            {label.text}
+          </span>
+        );
+      })}
 
       {tiles.map((tile) => {
         const ghost = isHidden(tile.id);
@@ -520,6 +551,7 @@ export function CarvedDiagram({
               style={box}
               data-depth={tile.depth}
               data-shape={tile.shape}
+              data-tone={tile.tone}
               data-file-wrap={tile.fileWrap || undefined}
               data-ghost={ghost || undefined}
               onPointerEnter={() => light(tile.id, true)}
@@ -539,6 +571,7 @@ export function CarvedDiagram({
             style={box}
             data-depth={tile.depth}
             data-shape={tile.shape}
+            data-tone={tile.tone}
             data-file-wrap={tile.fileWrap || undefined}
             data-ghost={ghost || undefined}
             tabIndex={ghost ? -1 : undefined}
