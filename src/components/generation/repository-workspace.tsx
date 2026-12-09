@@ -14,6 +14,7 @@ import type { DiagramStreamState } from "~/features/diagram/types";
 import { GenerationAuditPanel } from "~/components/generation-audit-panel";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { useWideView, WideViewSwitcher } from "~/components/wide-view-switcher";
+import { wideViewLayout } from "~/features/diagram/wide-views";
 import { cn } from "~/lib/utils";
 import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
@@ -93,7 +94,7 @@ export function RepositoryWorkspace({
   const videoVisible = Boolean(video) && toolbarVisible && showVideo;
   const workspace = useRef<HTMLElement>(null);
   // How the page holds the diagram (?view=, the switcher pill).
-  const layout = useWideView();
+  const layout = wideViewLayout(useWideView());
   // Edge to edge is the window's width, less any scrollbar (100vw is not).
   useEffect(() => {
     const element = workspace.current;

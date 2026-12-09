@@ -1,7 +1,8 @@
 /**
- * How the repository page holds its diagram, on trial: the container (a
- * card, straight on the page, a band edge to edge, the whole first screen)
- * and, with it, how a diagram too wide to read across the page opens.
+ * How the repository page holds its diagram, on trial: the container
+ * (`layout`: a card, straight on the page, a band edge to edge, the whole
+ * first screen) and how a diagram too wide to read across the page opens
+ * (`reading`).
  * Picked with `?view=<id>` or the switcher pill (wide-view-switcher.tsx),
  * which shows on preview hosts or with the parameter. The first is what
  * every visitor gets until one is chosen. The workspace and the viewer
@@ -16,40 +17,73 @@
  */
 export const WIDE_VIEWS = [
   {
-    id: "card",
-    name: "In a card",
+    id: "a",
+    name: "In a card · whole width",
     note: "Today. The whole diagram shrinks to fit inside the card.",
+    layout: "card",
     reading: "whole",
+  },
+  {
+    id: "b",
+    name: "In a card · opens zoomed in",
+    note: "Too small to read whole? It opens zoomed in at the start, the sides cut off; drag for the rest.",
+    layout: "card",
+    reading: "zoom",
+  },
+  {
+    id: "c",
+    name: "In a card · compact layout",
+    note: "Laid out narrower and taller, so all of it fits bigger.",
+    layout: "card",
+    reading: "compact",
+  },
+  {
+    id: "d",
+    name: "In a card · compact, zooms if small",
+    note: "Laid out narrower; still too small? It opens zoomed in at the start.",
+    layout: "card",
+    reading: "compactZoom",
   },
   {
     id: "page",
     name: "On the page",
     note: "No card. Laid out narrower and taller, so all of it fits bigger.",
+    layout: "page",
     reading: "compact",
   },
   {
     id: "edge",
     name: "Edge to edge",
     note: "A band across the whole window, laid out narrower. Still too small? It opens zoomed in at the start; drag for the rest.",
+    layout: "edge",
     reading: "compactZoom",
   },
   {
     id: "screen",
     name: "Fills the screen",
     note: "Fills the first screen, like a map: opens zoomed in at the start, drag for the rest. The text starts below.",
+    layout: "screen",
     reading: "zoom",
   },
 ] as const;
 
 export type WideViewId = (typeof WIDE_VIEWS)[number]["id"];
 export type WideViewReading = (typeof WIDE_VIEWS)[number]["reading"];
+export type WideViewLayout = (typeof WIDE_VIEWS)[number]["layout"];
 
-export const DEFAULT_WIDE_VIEW: WideViewId = "card";
+export const DEFAULT_WIDE_VIEW: WideViewId = "a";
 export const PICKED_WIDE_VIEW: WideViewId = "page";
+
+const view = (id: WideViewId) => WIDE_VIEWS.find((each) => each.id === id)!;
 
 /** How the view on show opens a wide diagram. */
 export function wideViewReading(id: WideViewId): WideViewReading {
-  return WIDE_VIEWS.find((view) => view.id === id)!.reading;
+  return view(id).reading;
+}
+
+/** What holds the diagram in the view on show. */
+export function wideViewLayout(id: WideViewId): WideViewLayout {
+  return view(id).layout;
 }
 
 const CHANGE = "gitdiagram:view";
@@ -61,6 +95,8 @@ function isWideView(value: unknown): value is WideViewId {
 /** The one on show: the address's `?view=`, else the default. */
 export function currentWideView(): WideViewId {
   const asked = new URLSearchParams(location.search).get("view");
+  // "card" was the first name of "a".
+  if (asked === "card") return "a";
   return isWideView(asked) ? asked : DEFAULT_WIDE_VIEW;
 }
 

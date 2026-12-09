@@ -30,7 +30,7 @@ import {
 } from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
 import { useWideView } from "~/components/wide-view-switcher";
-import { wideViewReading } from "~/features/diagram/wide-views";
+import { wideViewLayout, wideViewReading } from "~/features/diagram/wide-views";
 import {
   createHiddenRenderTarget,
   withDomNodesSerializingSafely,
@@ -268,8 +268,9 @@ const MermaidChart = ({
   // card around it, it may come closer to the page's own gutter.
   const wideView = useWideView();
   const reading = wideViewReading(wideView);
+  const holder = wideViewLayout(wideView);
   const fitPadding = viewing
-    ? inPage && wideView !== "card"
+    ? inPage && holder !== "card"
       ? BARE_FIT_PADDING
       : INTERACTIVE_FIT_PADDING
     : fitToContainer
@@ -367,7 +368,7 @@ const MermaidChart = ({
   const floored =
     (reading === "compactZoom" || reading === "zoom") && roomHeight !== null;
   // The first screen, like a map: the frame is the window's room.
-  const screenFrame = reading === "zoom";
+  const screenFrame = holder === "screen";
   const compactCarving = useMemo(
     () =>
       compact && layout && measure && width > 0
