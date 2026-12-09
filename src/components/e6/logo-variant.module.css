@@ -1,0 +1,42 @@
+/* A trial logo in the header (see logo-variant.tsx). */
+.mark {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+}
+
+.mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* The outline and drawn edges follow the page: each mark names its colour
+   for a light page and a dark one. */
+.rim {
+  stroke: var(--rim-light);
+}
+
+.edge {
+  stroke: var(--edge-light);
+}
+
+:global(.dark) .rim {
+  stroke: var(--rim-dark);
+}
+
+:global(.dark) .edge {
+  stroke: var(--edge-dark);
+}
+
+.word {
+  position: relative;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.tone {
+  color: var(--e6-accent);
+}

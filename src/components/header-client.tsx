@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { BrandMark } from "~/components/e6/brand-mark";
+import { LogoLockup, LogoTrial } from "~/components/e6/logo-lockup";
 import { useScrimKey } from "~/components/e6/scrim";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import { useScrollLock } from "~/components/ui/scroll-lock";
@@ -110,9 +110,9 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
   return (
     <header className={styles.nav}>
       <Link href="/" className={cn(styles.brand, "e6-focus")}>
-        <BrandMark className={styles.mark} />
-        GitDiagram
+        <LogoLockup markClassName={styles.mark} />
       </Link>
+      <LogoTrial />
 
       <nav className={styles.links} aria-label="Site">
         <Link

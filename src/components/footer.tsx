@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { BrandMark } from "~/components/e6/brand-mark";
+import { LogoMark } from "~/components/e6/logo-lockup";
 import { cn } from "~/lib/utils";
 
 import styles from "./footer.module.css";
@@ -16,7 +16,7 @@ export function Footer() {
   return (
     <footer className={styles.footer}>
       <span className={styles.made}>
-        <BrandMark className={styles.mark} />
+        <LogoMark className={styles.mark} />
         Made by{" "}
         <Link
           href="https://ahmedkhaleel.com"

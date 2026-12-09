@@ -1,0 +1,10 @@
+/* Today's logo, or a trial one: the slot's parts sit in the header link's own
+   row. While a trial lockup loads, today's is held back so it never flashes
+   before the pick. */
+.slot {
+  display: contents;
+}
+
+:global(html[data-logo]) .slot:not([data-drawn]) {
+  visibility: hidden;
+}
