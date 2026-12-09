@@ -136,10 +136,49 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   );
   const [error, setError] = useState(false);
   const pages = useRef(new Map<string, VideoPage>());
+  const inFlightPages = useRef(new Map<string, Promise<VideoPage>>());
   // The same pages, for drawing: a page's neighbours fill and trim it.
   const [pageCache, setPageCache] = useState<Record<string, VideoPage>>({});
   const settledSearch = useRef("");
   const topRef = useRef<HTMLDivElement>(null);
+
+  const fetchCachedVideoPage = (
+    targetKey: string,
+    signal?: AbortSignal,
+  ): Promise<VideoPage> => {
+    const known = pages.current.get(targetKey);
+    if (known) return Promise.resolve(known);
+    const pending = inFlightPages.current.get(targetKey);
+    if (pending) return pending;
+    const request = loadVideoPage(
+      targetKey,
+      signal ?? new AbortController().signal,
+    )
+      .then((page) => {
+        pages.current.set(targetKey, page);
+        setPageCache((cache) => ({ ...cache, [targetKey]: page }));
+        return page;
+      })
+      .finally(() => {
+        if (inFlightPages.current.get(targetKey) === request) {
+          inFlightPages.current.delete(targetKey);
+        }
+      });
+    inFlightPages.current.set(targetKey, request);
+    return request;
+  };
+
+  const prefetchVideoQuery = (target: VideoQuery) => {
+    const targetKey = queryKey(target);
+    if (
+      !targetKey ||
+      pages.current.has(targetKey) ||
+      inFlightPages.current.has(targetKey)
+    ) {
+      return;
+    }
+    fetchCachedVideoPage(targetKey).catch(() => undefined);
+  };
 
   // The page is statically rendered, so the URL is read after hydration.
   useEffect(() => {
@@ -162,18 +201,25 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     const controller = new AbortController();
     // Typing a search waits for a pause; paging and filters go at once.
     const delay = query.q === settledSearch.current ? 0 : SEARCH_DEBOUNCE_MS;
-    const timer = window.setTimeout(() => {
+    const run = () => {
       settledSearch.current = query.q;
-      loadVideoPage(key, controller.signal)
+      const pending = inFlightPages.current.get(key);
+      const promise = pending
+        ? pending
+        : loadVideoPage(key, controller.signal).then((page) => {
+            pages.current.set(key, page);
+            setPageCache((cache) => ({ ...cache, [key]: page }));
+            return page;
+          });
+      promise
         .then((page) => {
-          pages.current.set(key, page);
-          setPageCache((cache) => ({ ...cache, [key]: page }));
-          setLoaded({ key, page });
+          if (!controller.signal.aborted) setLoaded({ key, page });
         })
         .catch(() => {
           if (!controller.signal.aborted) setError(true);
         });
-    }, delay);
+    };
+    const timer = window.setTimeout(run, delay);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -197,7 +243,11 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     const stateKey = queryKey(state);
     return stateKey ? pageCache[stateKey] : initial;
   };
-  const current = result.page === query.page;
+  const current =
+    result.page === query.page &&
+    result.q === query.q.trim() &&
+    result.sort === query.sort &&
+    result.minStars === query.minStars;
   const previousPage =
     current && query.page > 1 ? cached(neighbour(-1)) : undefined;
   const nextKey = queryKey(neighbour(1));
@@ -245,6 +295,14 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     // closest names first).
     if (!nextQuery.sortChosen) nextQuery.sort = DEFAULT_BROWSE_SORT;
     setQuery(nextQuery);
+    if (nextQuery.q === settledSearch.current) {
+      const nextKey = queryKey(nextQuery);
+      const known = nextKey ? pages.current.get(nextKey) : undefined;
+      if (known) {
+        setError(false);
+        setLoaded({ key: nextKey, page: known });
+      }
+    }
     const href = buildBrowseStateHref(nextQuery, "/videos");
     if (historyMode === "push") window.history.pushState(null, "", href);
     else window.history.replaceState(null, "", href);
@@ -278,6 +336,24 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     pageSize: result.pageSize,
   });
 
+  const handlePrefetchCommonSorts = () => {
+    if (query.q.trim() !== "" || query.minStars !== 0) return;
+    for (const candidate of [
+      "relevance",
+      "stars_desc",
+      "recent_desc",
+    ] as const) {
+      if (candidate !== query.sort) {
+        prefetchVideoQuery({
+          ...query,
+          page: 1,
+          sort: candidate,
+          sortChosen: true,
+        });
+      }
+    }
+  };
+
   return (
     <div ref={topRef} aria-busy={loading}>
       <BrowseCatalogControls
@@ -285,6 +361,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
         onMinStarsChange={(value) =>
           updateQuery({ minStars: value, page: 1 }, "replace")
         }
+        onPrefetchSorts={handlePrefetchCommonSorts}
         onSearchChange={(value) =>
           updateQuery({ page: 1, q: value }, "replace")
         }
@@ -334,6 +411,14 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
             </span>
             {loading ? <span className={styles.updating}>Loading…</span> : null}
             <BrowseSortSwitch
+              onPrefetchSort={(targetSort) =>
+                prefetchVideoQuery({
+                  ...query,
+                  page: 1,
+                  sort: targetSort,
+                  sortChosen: true,
+                })
+              }
               onSortChange={handleSortChange}
               searching={query.q.trim() !== ""}
               sort={query.sort}
@@ -343,6 +428,9 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
           <VideoGrid cards={shown} />
           <BrowseCatalogPagination
             onPageChange={handlePageChange}
+            onPrefetchPage={(nextPage) =>
+              prefetchVideoQuery({ ...query, page: nextPage })
+            }
             page={result.page}
             totalPages={result.totalPages}
           />

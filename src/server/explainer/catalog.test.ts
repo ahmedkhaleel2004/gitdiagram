@@ -35,6 +35,7 @@ import {
   getVideoPage,
   listVideoCards,
   resetVideoCatalogForTests,
+  warmVideoCatalogFromIndex,
 } from "./catalog";
 import { indexVideo, videoCard } from "./video-index";
 
@@ -281,5 +282,33 @@ describe("gallery pages", () => {
     mocks.upstashCommand.mockRejectedValue(new Error("down"));
     mocks.listStoredVideos.mockRejectedValue(new Error("R2 down"));
     await expect(getVideoPage({})).rejects.toThrow("R2 down");
+  });
+
+  it("warmVideoCatalogFromIndex never falls back to scanning R2 when Redis fails or is not ready", async () => {
+    storeVideos(5);
+    // Redis failure: rejects honestly without scanning R2.
+    mocks.upstashCommand.mockRejectedValue(new Error("Redis timeout"));
+    await expect(warmVideoCatalogFromIndex()).rejects.toThrow("Redis timeout");
+    expect(mocks.listStoredVideos).not.toHaveBeenCalled();
+    expect(mocks.readVideoArtifact).not.toHaveBeenCalled();
+
+    // Redis returns ready=false: reports unready without scanning R2.
+    redis({ ready: false, cards: cards.slice(0, 2) });
+    await expect(warmVideoCatalogFromIndex()).resolves.toEqual({
+      warmed: false,
+      ready: false,
+      total: 2,
+    });
+    expect(mocks.listStoredVideos).not.toHaveBeenCalled();
+    expect(mocks.readVideoArtifact).not.toHaveBeenCalled();
+
+    // Redis returns ready=true: warms in-memory catalog cheaply.
+    redis({ ready: true, cards: cards.slice(0, 3) });
+    await expect(warmVideoCatalogFromIndex()).resolves.toEqual({
+      warmed: true,
+      ready: true,
+      total: 3,
+    });
+    expect(mocks.listStoredVideos).not.toHaveBeenCalled();
   });
 });

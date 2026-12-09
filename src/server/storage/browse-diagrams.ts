@@ -79,6 +79,7 @@ interface StoredBrowseIndex {
   activeSnapshotKey: string | null;
   retainedSnapshotKeys: string[];
   manifestEtag: string | null;
+  hasPrecomputedLists?: boolean;
 }
 
 type PutGzipJsonObjectFn = typeof putGzipJsonObject;
@@ -265,7 +266,24 @@ async function readStoredBrowseIndex(): Promise<StoredBrowseIndex | null> {
   );
 }
 
-export async function readBrowseIndex(): Promise<BrowseIndexEntry[] | null> {
+const manifestSnapshotHints = new WeakMap<
+  RecentBrowseIndex,
+  { snapshotKey: string; generation: string }
+>();
+
+export async function readBrowseIndex(
+  recentHint?: RecentBrowseIndex | null,
+): Promise<BrowseIndexEntry[] | null> {
+  const hint = recentHint ? manifestSnapshotHints.get(recentHint) : undefined;
+  if (hint) {
+    const snapshot = await getGzipJsonObject<BrowseIndexSnapshotPayload>(
+      getPublicBucket(),
+      hint.snapshotKey,
+    );
+    if (snapshot?.version === 3 && snapshot.generation === hint.generation) {
+      return snapshot.entries ?? [];
+    }
+  }
   return (await readStoredBrowseIndex())?.entries ?? null;
 }
 
@@ -279,7 +297,7 @@ export async function readRecentBrowseIndex(): Promise<RecentBrowseIndex | null>
     typeof manifest.generation === "string" &&
     isBrowseSnapshotKey(manifest.snapshotKey)
   ) {
-    return {
+    const recent: RecentBrowseIndex = {
       entries: manifest.entries ?? [],
       total: manifest.total ?? 0,
       ...(Array.isArray(manifest.starred) && { starred: manifest.starred }),
@@ -287,6 +305,11 @@ export async function readRecentBrowseIndex(): Promise<RecentBrowseIndex | null>
         relevant: manifest.relevant,
       }),
     };
+    manifestSnapshotHints.set(recent, {
+      snapshotKey: manifest.snapshotKey,
+      generation: manifest.generation,
+    });
+    return recent;
   }
 
   const stored = await getGzipJsonObject<RecentBrowseIndexPayload>(
@@ -349,6 +372,8 @@ async function readStoredBrowseIndexWith(
           ...(manifest.retainedSnapshotKeys ?? []).filter(isBrowseSnapshotKey),
         ].filter((key, index, keys) => keys.indexOf(key) === index),
         manifestEtag: manifestResult!.etag,
+        hasPrecomputedLists:
+          Array.isArray(manifest.starred) && Array.isArray(manifest.relevant),
       };
     }
 
@@ -471,6 +496,7 @@ async function writeBrowseIndex(
 async function materializePendingBrowseIndex(params: {
   generation: string;
   requireExistingIndex?: boolean;
+  ensurePrecomputedLists?: boolean;
 }): Promise<BrowseIndexEntry[]> {
   const [stored, pending] = await Promise.all([
     readStoredBrowseIndex(),
@@ -488,8 +514,10 @@ async function materializePendingBrowseIndex(params: {
     changed = applyBrowseIndexEntry(entries, pendingEntry.entry) || changed;
   }
 
+  const needsPrecomputedUpgrade =
+    params.ensurePrecomputedLists === true && !stored?.hasPrecomputedLists;
   const materializedEntries =
-    !stored?.activeSnapshotKey || changed
+    !stored?.activeSnapshotKey || changed || needsPrecomputedUpgrade
       ? await writeBrowseIndex(
           {
             entries,
@@ -633,6 +661,7 @@ export async function drainPendingBrowseIndex(): Promise<number> {
           materializePendingBrowseIndex({
             generation: randomUUID(),
             requireExistingIndex: true,
+            ensurePrecomputedLists: true,
           }),
       });
       return entries.length;

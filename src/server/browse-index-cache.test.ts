@@ -190,4 +190,43 @@ describe("browse data cache", () => {
     await expect(data.getCachedBrowseIndex()).resolves.toBe(freshEntries);
     expect(mocks.readBrowseIndex).toHaveBeenCalledTimes(2);
   });
+
+  it("caps full-index expiry to the reused recent manifest's own expiry", async () => {
+    vi.useFakeTimers();
+    try {
+      const manifestAtZero = {
+        entries: Array.from({ length: 20 }, (_, index) => ({
+          username: "recent",
+          repo: `repo-${index}`,
+          lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+          stargazerCount: 1,
+        })),
+        total: 100,
+      };
+      mocks.readRecentBrowseIndex.mockResolvedValue(manifestAtZero);
+      mocks.readBrowseIndex
+        .mockResolvedValueOnce(oldEntries)
+        .mockResolvedValueOnce(freshEntries);
+      const data = await import("~/server/browse-index-cache");
+
+      // t = 0:00 — cache recent manifest (expires at t = 5:00).
+      await data.getCachedBrowsePage({ sort: "recent_desc" });
+      expect(mocks.readRecentBrowseIndex).toHaveBeenCalledTimes(1);
+
+      // t = 4:59 — first full-index search reuses the manifest's snapshot hint.
+      await vi.advanceTimersByTimeAsync(4 * 60 * 1000 + 59 * 1000);
+      await expect(data.getCachedBrowseIndex()).resolves.toBe(oldEntries);
+      expect(mocks.readBrowseIndex).toHaveBeenCalledTimes(1);
+      expect(mocks.readBrowseIndex).toHaveBeenLastCalledWith(manifestAtZero);
+
+      // t = 5:01 — past the manifest's 5-minute lifetime: full index must NOT
+      // stay cached until 9:59; it must re-read from storage without the expired hint.
+      await vi.advanceTimersByTimeAsync(2 * 1000);
+      await expect(data.getCachedBrowseIndex()).resolves.toBe(freshEntries);
+      expect(mocks.readBrowseIndex).toHaveBeenCalledTimes(2);
+      expect(mocks.readBrowseIndex).toHaveBeenLastCalledWith();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

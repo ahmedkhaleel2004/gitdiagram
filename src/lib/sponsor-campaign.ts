@@ -177,6 +177,28 @@ export function renderedSponsorSchedule(now = Date.now()) {
 }
 
 /**
+ * The current paid sponsor slot: a key naming the hourly rotation and active
+ * campaigns, plus the exact timestamp when the slot ends (next hour boundary
+ * or next campaign start/end, whichever is sooner). Cached HTML must never
+ * outlive this slot.
+ */
+export function sponsorRotationSlot(now = Date.now()): {
+  key: string;
+  endsAt: number;
+} {
+  const rotation = Math.floor(now / SPONSOR_ROTATION_MS);
+  const campaigns = activeSponsorCampaigns(now);
+  const nextHour = (rotation + 1) * SPONSOR_ROTATION_MS;
+  const transition = nextSponsorTransition(now);
+  const endsAt =
+    transition !== undefined ? Math.min(nextHour, transition) : nextHour;
+  return {
+    key: `${rotation}:${campaigns.map(({ id }) => id).join(",")}`,
+    endsAt,
+  };
+}
+
+/**
  * The one ad a page view shows. With two shared campaigns each page takes one
  * per hour: a hash of its path says which one it starts on, and it takes turns
  * from there. The server-rendered HTML and the browser pick the same ad (no

@@ -19,6 +19,7 @@ import { handleImageRequest } from "../.open-next/cloudflare/images.js";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 // next.config.js headers for every path (scripts/cf-asset-headers.mjs).
+import build from "../.open-next/build.json";
 import siteHeaders from "../.open-next/site-headers.json";
 import { agentFetchCommands } from "../src/lib/agent-families";
 import {
@@ -433,7 +434,16 @@ async function respond(
   const forwarded = asVercelRequest(request);
   return (
     answeredHere(forwarded, env, url) ??
-    withEdgeAnswers(request, url, ctx, () => handler.fetch(forwarded, env, ctx))
+    withEdgeAnswers(
+      request,
+      url,
+      ctx,
+      {
+        buildId: build.buildId,
+        sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
+      },
+      () => handler.fetch(forwarded, env, ctx),
+    )
   );
 }
 

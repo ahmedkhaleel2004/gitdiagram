@@ -1,6 +1,10 @@
-import { normalizeBrowseQuery } from "../features/browse/catalog";
+import {
+  buildBrowseSearchParams,
+  normalizeBrowseQuery,
+} from "../features/browse/catalog";
 import { isUnknownComparePath } from "../features/compare/slugs";
 import { isUnknownGuidePath } from "../features/situations/slugs";
+import { sponsorRotationSlot } from "./sponsor-campaign";
 
 // Pure helpers for the Cloudflare Worker entry (cloudflare/worker.ts). They
 // make a request on Cloudflare look to the app like one on Vercel, so the
@@ -149,6 +153,9 @@ export function containerRefusal(
 
 /** The internal route each cron schedule in wrangler.jsonc calls. */
 export const CRON_ROUTES: Record<string, string> = {
+  // Keeps placed `gitdiagram-server` warm and refreshes its tiny in-memory
+  // browse manifest and /videos catalog (~$0.21/mo in credits).
+  "* * * * *": "/api/internal/warm",
   "*/5 * * * *": "/api/internal/browse-index/drain",
   "*/15 * * * *": "/api/internal/video-payments/sweep",
   "0 13 * * *": "/api/internal/ai-visibility",
@@ -355,6 +362,98 @@ export function isSharedCacheRequest(
   );
 }
 
+// Matches Next.js's HTML-limited bots (which receive blocking <head> metadata
+// rather than streamed metadata), search crawlers, and link-preview bots so
+// they never share a streamed browser HTML cache entry.
+const HTML_LIMITED_OR_BOT_UA_RE =
+  /[\w-]-Google|Google-[\w-]|Googlebot(?!-)|Googlebot$|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|\b(?:bot|crawler|spider|preview|unfurl|curl|wget|python-requests|go-http-client|oai-searchbot|chatgpt-user|claudebot|claude-user|perplexitybot|amazonbot|bytespider|telegrambot|embedly|outbrain|pinterest|meta-externalagent)\b/i;
+
+/**
+ * Whether a request is a plain HTML visit to `/browse` whose rendered page can
+ * be kept in `EDGE_ANSWERS_CACHE` per Cloudflare location: only browser visits
+ * to exact canonical unfiltered URLs up to page 50 (no extra/tracking query
+ * params, no aliases, no bots/crawlers that need Next's blocking head metadata,
+ * no RSC/prefetch headers, no auth/preview bypass), because Next.js embeds the
+ * request URL into hydration payloads and varies metadata streaming by UA.
+ */
+export function isEdgeCachedBrowsePage(
+  method: string,
+  url: URL,
+  headers: Headers,
+): boolean {
+  if (method !== "GET") return false;
+  if (url.pathname !== "/browse") return false;
+  const userAgent = headers.get("user-agent") ?? "";
+  if (!userAgent.trim() || HTML_LIMITED_OR_BOT_UA_RE.test(userAgent))
+    return false;
+  if (
+    headers.has("rsc") ||
+    headers.has("next-action") ||
+    headers.has("next-router-state-tree") ||
+    headers.has("next-router-prefetch") ||
+    headers.has("next-router-segment-prefetch") ||
+    headers.has("x-prerender-revalidate") ||
+    headers.has("authorization") ||
+    headers.has("range")
+  )
+    return false;
+  const cookie = headers.get("cookie") ?? "";
+  if (
+    cookie.includes("__prerender_bypass") ||
+    cookie.includes("__next_preview_data")
+  )
+    return false;
+  const query = normalizeBrowseQuery({
+    q: url.searchParams.get("q"),
+    sort: url.searchParams.get("sort"),
+    minStars: url.searchParams.get("minStars"),
+    page: url.searchParams.get("page"),
+  });
+  if (query.q !== "" || query.page > 50) return false;
+  const canonicalSearch = buildBrowseSearchParams(query).toString();
+  const actualSearch = url.search.startsWith("?") ? url.search.slice(1) : "";
+  return actualSearch === canonicalSearch;
+}
+
+/**
+ * Cache key for a plain `/browse` HTML page, scoped by build id (so a deploy
+ * never serves the previous release's HTML/hydration) and paid sponsor rotation
+ * slot (so cached HTML never outlives its sponsor slot).
+ */
+export function browsePageEdgeKey(
+  url: URL,
+  options: { buildId: string; now?: number; sponsorSlot?: string },
+): string {
+  const query = normalizeBrowseQuery({
+    q: url.searchParams.get("q"),
+    sort: url.searchParams.get("sort"),
+    minStars: url.searchParams.get("minStars"),
+    page: url.searchParams.get("page"),
+  });
+  const params = buildBrowseSearchParams(query).toString();
+  const slot =
+    options.sponsorSlot ?? sponsorRotationSlot(options.now ?? Date.now()).key;
+  return `http://edge-answers.local/${url.host}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(slot)}/browse${params ? `?${params}` : ""}`;
+}
+
+/**
+ * Whether `gitdiagram-edge` may bypass `gitdiagram` (the site Worker) and go
+ * straight to `gitdiagram-server` on a page-cache miss. Edge-cached `/browse`
+ * pages (including newest-first pages 1–50) always go through the site Worker
+ * on a miss so `withEdgeAnswers` populates `EDGE_ANSWERS_CACHE`.
+ */
+export function edgeMayGoDirectToServer(
+  method: string,
+  url: URL,
+  headers: Headers,
+): boolean {
+  return (
+    isPagePath(url.pathname) &&
+    !runsWhereTheVisitorIs(method, url) &&
+    !isEdgeCachedBrowsePage(method, url, headers)
+  );
+}
+
 /**
  * The address an answer is kept under: the host, the path and the query with
  * its parameters in order (so `?a=1&b=2` and `?b=2&a=1` share a copy).
@@ -425,6 +524,7 @@ export function matchesEtag(
 export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (path === "/api/generate/stream") return method === "POST";
+  if (path === "/api/internal/warm") return false;
   if (path.startsWith("/api/internal/")) return true;
   if (path === "/mcp" || /^\/sitemap[/-]/.test(path)) return true;
   if (path === "/browse" || path === "/api/browse-index") {

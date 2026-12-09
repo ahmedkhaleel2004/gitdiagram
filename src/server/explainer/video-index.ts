@@ -105,6 +105,8 @@ export async function readVideoIndex(): Promise<{
   ready: boolean;
   cards: VideoCard[];
 }> {
+  // READY_KEY is written after fillVideoIndex finishes writing every card:
+  // read it strictly before HVALS so an in-progress fill cannot appear complete.
   const ready =
     (await upstashCommand<string | null>(["GET", READY_KEY])) === "1";
   const values = await upstashCommand<string[]>(["HVALS", INDEX_KEY]);

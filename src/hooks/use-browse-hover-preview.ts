@@ -16,10 +16,13 @@ import {
   HOVER_PREVIEW_MEDIA_QUERY,
   HOVER_PREVIEW_OPEN_DELAY_MS,
   HOVER_PREVIEW_WARM_MS,
+  HOVER_PREVIEW_WIDTH_PX,
+  hoverPreviewBodyHeight,
   type HoverPreviewState,
   type HoverPreviewStatus,
   type PreviewRowBounds,
 } from "~/components/browse-catalog-shared";
+import { useDiagramMedia } from "~/hooks/use-diagram-media";
 
 function preloadBrowseDiagramPreviewChart() {
   void import("~/components/browse-diagram-preview").then((module) =>
@@ -38,7 +41,15 @@ function carveAhead(diagram: string) {
  * its diagram is fetched and carved from here, while the preview still
  * waits out the rest of its hover intent.
  */
-const PREVIEW_PREFETCH_DWELL_MS = 60;
+const PREVIEW_PREFETCH_DWELL_MS = 25;
+/**
+ * When warm (moving between rows), an already-cached row opens at once; an
+ * uncached row waits this beat so sweeping across intermediate rows does not
+ * kick off wasted fetches and main-thread Mermaid renders.
+ */
+const WARM_UNCACHED_OPEN_DELAY_MS = 35;
+/** Brief pause before fetching nearby rows' diagrams while a preview rests open. */
+const NEARBY_FETCH_DELAY_MS = 80;
 
 type PreviewItem = Pick<
   BrowseIndexEntry,
@@ -119,8 +130,10 @@ function visibleBoxes(row: Element): DOMRect[] {
 }
 
 /** Where a listing's words end and its facts begin, as the preview sees it. */
-function measureRow(row: Element): PreviewRowBounds {
-  const rect = row.getBoundingClientRect();
+function measureRow(
+  row: Element,
+  rect = row.getBoundingClientRect(),
+): PreviewRowBounds {
   if (row.hasAttribute("aria-label")) {
     // The ad row: whatever it shows on the left and on the right.
     const middle = (rect.left + rect.right) / 2;
@@ -155,20 +168,38 @@ function measureRow(row: Element): PreviewRowBounds {
   };
 }
 
+const MAX_PREVIEW_HEIGHT_PX =
+  hoverPreviewBodyHeight(HOVER_PREVIEW_WIDTH_PX) + 46;
+
 /** The preview's place beside a row, read when it opens. */
 function anchorBesideRow(row: HTMLElement) {
   const tray = row.closest("[data-browse-tray]");
-  const trayRect = tray?.getBoundingClientRect() ?? row.getBoundingClientRect();
+  const hoveredRect = row.getBoundingClientRect();
+  const trayRect = tray?.getBoundingClientRect() ?? hoveredRect;
   const guardRect = document
     .querySelector("[data-browse-controls]")
     ?.getBoundingClientRect();
-  const rows = tray
-    ? Array.from(tray.querySelectorAll("tbody > tr"), measureRow)
-    : [];
+  // Only rows within one preview height of the hovered row (or the sponsor row)
+  // can ever be spanned by `getHoverPreviewAnchor`; skip TreeWalker on the rest.
+  const bandTop = hoveredRect.top - MAX_PREVIEW_HEIGHT_PX - 24;
+  const bandBottom = hoveredRect.bottom + MAX_PREVIEW_HEIGHT_PX + 24;
+  const rows: PreviewRowBounds[] = [];
+  if (tray) {
+    for (const candidate of tray.querySelectorAll("tbody > tr")) {
+      const rect = candidate.getBoundingClientRect();
+      if (
+        candidate === row ||
+        candidate.hasAttribute("aria-label") ||
+        (rect.bottom > bandTop && rect.top < bandBottom)
+      ) {
+        rows.push(measureRow(candidate, rect));
+      }
+    }
+  }
 
   return getHoverPreviewAnchor({
     guardBottom: guardRect?.bottom ?? 0,
-    hovered: measureRow(row),
+    hovered: measureRow(row, hoveredRect),
     rows,
     trayLeft: trayRect.left,
     trayRight: trayRect.right,
@@ -180,7 +211,7 @@ function anchorBesideRow(row: HTMLElement) {
 export function useBrowseHoverPreview({
   initialPreviewDiagrams,
 }: UseBrowseHoverPreviewParams) {
-  const [desktopHoverEnabled, setDesktopHoverEnabled] = useState(false);
+  const desktopHoverEnabled = useDiagramMedia(HOVER_PREVIEW_MEDIA_QUERY);
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewState | null>(
     null,
   );
@@ -217,11 +248,11 @@ export function useBrowseHoverPreview({
     pointerKeyRef.current = null;
     if (activeHoverPreviewKeyRef.current !== null) {
       lastClosedAtRef.current = performance.now();
+      activeHoverPreviewKeyRef.current = null;
+      setHoverPreview(null);
+      setHoverPreviewDiagram(null);
+      setHoverPreviewStatus("idle");
     }
-    activeHoverPreviewKeyRef.current = null;
-    setHoverPreview(null);
-    setHoverPreviewDiagram(null);
-    setHoverPreviewStatus("idle");
   }, [clearHoverIntentTimeout]);
 
   useEffect(() => {
@@ -233,27 +264,6 @@ export function useBrowseHoverPreview({
       cacheDiagramPreview(key, diagram);
     }
   }, [initialPreviewDiagrams]);
-
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function"
-    ) {
-      return;
-    }
-
-    const mediaQuery = window.matchMedia(HOVER_PREVIEW_MEDIA_QUERY);
-    const updateDesktopHoverState = () => {
-      setDesktopHoverEnabled(mediaQuery.matches);
-    };
-
-    updateDesktopHoverState();
-    mediaQuery.addEventListener?.("change", updateDesktopHoverState);
-
-    return () => {
-      mediaQuery.removeEventListener?.("change", updateDesktopHoverState);
-    };
-  }, []);
 
   useEffect(() => {
     if (desktopHoverEnabled) {
@@ -310,7 +320,8 @@ export function useBrowseHoverPreview({
           if (activeHoverPreviewKeyRef.current === key) next();
         });
     };
-    cancelIdleWorkRef.current = whenIdle(next);
+    const handle = window.setTimeout(next, NEARBY_FETCH_DELAY_MS);
+    cancelIdleWorkRef.current = () => window.clearTimeout(handle);
   }, []);
 
   const handleRepoHoverStart = useCallback(
@@ -326,57 +337,63 @@ export function useBrowseHoverPreview({
       pointerKeyRef.current = key;
       const warm =
         performance.now() - lastClosedAtRef.current < HOVER_PREVIEW_WARM_MS;
+      const alreadyCachedDiagram =
+        getCachedDiagramPreview(key) ?? getCachedDiagramPreview(repoLabel);
+      const openDelay = warm
+        ? alreadyCachedDiagram
+          ? 0
+          : WARM_UNCACHED_OPEN_DELAY_MS
+        : HOVER_PREVIEW_OPEN_DELAY_MS;
 
       // Fetch and carve once the pointer rests, ahead of the intent.
-      prefetchTimeoutRef.current = window.setTimeout(() => {
-        prefetchTimeoutRef.current = null;
-        requestPreviewDiagram(item)
-          .then((diagram) => {
-            if (pointerKeyRef.current === key) carveAhead(diagram);
-          })
-          .catch(() => {
-            // The preview's own request reports it, if it opens.
-          });
-      }, PREVIEW_PREFETCH_DWELL_MS);
-
-      hoverIntentTimeoutRef.current = window.setTimeout(
-        () => {
-          hoverIntentTimeoutRef.current = null;
-          const anchor = anchorBesideRow(row);
-          if (!anchor) {
-            return;
-          }
-          activeHoverPreviewKeyRef.current = key;
-          setHoverPreview({ instant: warm, key, repoLabel, ...anchor });
-
-          const cachedDiagram =
-            getCachedDiagramPreview(key) ?? getCachedDiagramPreview(repoLabel);
-          if (cachedDiagram) {
-            setHoverPreviewDiagram(cachedDiagram);
-            setHoverPreviewStatus("ready");
-            prepareNearby(key, nearby);
-            return;
-          }
-
-          setHoverPreviewDiagram(null);
-          setHoverPreviewStatus("loading");
+      if (!alreadyCachedDiagram && openDelay > PREVIEW_PREFETCH_DWELL_MS) {
+        prefetchTimeoutRef.current = window.setTimeout(() => {
+          prefetchTimeoutRef.current = null;
           requestPreviewDiagram(item)
             .then((diagram) => {
-              if (activeHoverPreviewKeyRef.current !== key) return;
-              startTransition(() => {
-                setHoverPreviewDiagram(diagram);
-                setHoverPreviewStatus("ready");
-              });
-              prepareNearby(key, nearby);
+              if (pointerKeyRef.current === key) carveAhead(diagram);
             })
             .catch(() => {
-              if (activeHoverPreviewKeyRef.current !== key) return;
-              setHoverPreviewDiagram(null);
-              setHoverPreviewStatus("error");
+              // The preview's own request reports it, if it opens.
             });
-        },
-        warm ? 0 : HOVER_PREVIEW_OPEN_DELAY_MS,
-      );
+        }, PREVIEW_PREFETCH_DWELL_MS);
+      }
+
+      hoverIntentTimeoutRef.current = window.setTimeout(() => {
+        hoverIntentTimeoutRef.current = null;
+        const anchor = anchorBesideRow(row);
+        if (!anchor) {
+          return;
+        }
+        activeHoverPreviewKeyRef.current = key;
+        setHoverPreview({ instant: warm, key, repoLabel, ...anchor });
+
+        const cachedDiagram =
+          getCachedDiagramPreview(key) ?? getCachedDiagramPreview(repoLabel);
+        if (cachedDiagram) {
+          setHoverPreviewDiagram(cachedDiagram);
+          setHoverPreviewStatus("ready");
+          prepareNearby(key, nearby);
+          return;
+        }
+
+        setHoverPreviewDiagram(null);
+        setHoverPreviewStatus("loading");
+        requestPreviewDiagram(item)
+          .then((diagram) => {
+            if (activeHoverPreviewKeyRef.current !== key) return;
+            startTransition(() => {
+              setHoverPreviewDiagram(diagram);
+              setHoverPreviewStatus("ready");
+            });
+            prepareNearby(key, nearby);
+          })
+          .catch(() => {
+            if (activeHoverPreviewKeyRef.current !== key) return;
+            setHoverPreviewDiagram(null);
+            setHoverPreviewStatus("error");
+          });
+      }, openDelay);
     },
     [clearHoverIntentTimeout, desktopHoverEnabled, prepareNearby],
   );

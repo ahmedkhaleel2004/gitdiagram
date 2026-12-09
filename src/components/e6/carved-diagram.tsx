@@ -4,6 +4,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -36,6 +37,91 @@ import styles from "./carved-diagram.module.css";
  * (src/features/diagram/extract-layout.ts).
  */
 
+const MAX_SHARED_MEASURE_CACHE = 4_000;
+/** One shared measurer per text size (`--carve-text`), made once per visit. */
+const sharedMeasures = new Map<number, Measure>();
+const sharedMeasurePromises = new Map<number, Promise<Measure>>();
+
+function createSharedMeasure(size = 1): Promise<Measure> {
+  const ready = sharedMeasures.get(size);
+  if (ready) return Promise.resolve(ready);
+  const pending = sharedMeasurePromises.get(size);
+  if (pending) return pending;
+
+  const host = document.createElement("div");
+  host.className = cn(styles.measure, styles.plane);
+  host.style.setProperty("--carve-text", String(size));
+  host.setAttribute("aria-hidden", "true");
+  host.style.contain = "layout style";
+  document.body.appendChild(host);
+
+  // Each probe sits where the real text does (a key's name and file line,
+  // a label, a group name), so it inherits the same font settings.
+  const probe = (kind: MeasureKind) => {
+    const wrapper = document.createElement("div");
+    const element = document.createElement(
+      kind === "title" ? "b" : kind === "file" ? "small" : "span",
+    );
+    if (kind === "title" || kind === "file") wrapper.className = styles.tile!;
+    else
+      element.className = (kind === "label" ? styles.label : styles.groupName)!;
+    wrapper.style.cssText = "position:static;display:block;padding:0";
+    element.style.cssText =
+      "position:static;display:inline-block;padding:0;overflow:visible";
+    wrapper.appendChild(element);
+    host.appendChild(wrapper);
+    return element;
+  };
+  const probes: Record<MeasureKind, HTMLElement> = {
+    title: probe("title"),
+    file: probe("file"),
+    label: probe("label"),
+    group: probe("group"),
+  };
+
+  const fontPromises: Promise<unknown>[] = [];
+  if (typeof document.fonts?.load === "function") {
+    for (const p of Object.values(probes)) {
+      fontPromises.push(document.fonts.load(getComputedStyle(p).font));
+    }
+    if (document.fonts.ready) fontPromises.push(document.fonts.ready);
+  }
+
+  const promise = Promise.allSettled(fontPromises).then(() => {
+    const cache = new Map<string, number>();
+    const fn: Measure = (text: string, kind: MeasureKind) => {
+      if (!host.isConnected) document.body.appendChild(host);
+      const key = `${kind}\u0000${text}`;
+      let width = cache.get(key);
+      if (width === undefined) {
+        const probeEl = probes[kind];
+        probeEl.textContent = text;
+        width = probeEl.getBoundingClientRect().width;
+        if (cache.size >= MAX_SHARED_MEASURE_CACHE) {
+          const oldest = cache.keys().next().value;
+          if (oldest !== undefined) cache.delete(oldest);
+        }
+        cache.set(key, width);
+      }
+      return width;
+    };
+    fn.size = size;
+    sharedMeasures.set(size, fn);
+    return fn;
+  });
+  sharedMeasurePromises.set(size, promise);
+  return promise;
+}
+
+/**
+ * Shared text measurer for carved diagrams at the standard size, made once
+ * per page visit once fonts are loaded. Avoids creating DOM probes and
+ * awaiting font promises on every hover preview or diagram mount.
+ */
+export function getSharedTextMeasure(): Promise<Measure> {
+  return createSharedMeasure(1);
+}
+
 /**
  * Text widths from the real fonts and styles, measured once per string;
  * null until the fonts are in (and on the server). Pass it to carveLayout
@@ -43,65 +129,21 @@ import styles from "./carved-diagram.module.css";
  * bigger than the standard (1); the carving and the drawing follow it.
  */
 export function useTextMeasure(size = 1): Measure | null {
-  const [measure, setMeasure] = useState<Measure | null>(null);
+  const [measure, setMeasure] = useState<Measure | null>(() =>
+    typeof document !== "undefined" ? (sharedMeasures.get(size) ?? null) : null,
+  );
   useEffect(() => {
+    const ready = sharedMeasures.get(size);
+    if (ready) {
+      setMeasure(() => ready);
+      return;
+    }
     let cancelled = false;
-    const host = document.createElement("div");
-    host.className = cn(styles.measure, styles.plane);
-    host.style.setProperty("--carve-text", String(size));
-    host.setAttribute("aria-hidden", "true");
-    document.body.appendChild(host);
-    // Each probe sits where the real text does (a key's name and file line,
-    // a label, a group name), so it inherits the same font settings.
-    const probe = (kind: MeasureKind) => {
-      const wrapper = document.createElement("div");
-      const element = document.createElement(
-        kind === "title" ? "b" : kind === "file" ? "small" : "span",
-      );
-      if (kind === "title" || kind === "file") wrapper.className = styles.tile!;
-      else
-        element.className = (
-          kind === "label" ? styles.label : styles.groupName
-        )!;
-      wrapper.style.cssText = "position:static;display:block;padding:0";
-      element.style.cssText =
-        "position:static;display:inline-block;padding:0;overflow:visible";
-      wrapper.appendChild(element);
-      host.appendChild(wrapper);
-      return element;
-    };
-    const probes: Record<MeasureKind, HTMLElement> = {
-      title: probe("title"),
-      file: probe("file"),
-      label: probe("label"),
-      group: probe("group"),
-    };
-    const fonts = [
-      ...Object.values(probes).map((probe) =>
-        document.fonts.load(getComputedStyle(probe).font),
-      ),
-      document.fonts.ready,
-    ];
-    void Promise.allSettled(fonts).then(() => {
-      if (cancelled) return;
-      const cache = new Map<string, number>();
-      const next: Measure = (text: string, kind: MeasureKind) => {
-        const key = `${kind}\u0000${text}`;
-        let width = cache.get(key);
-        if (width === undefined) {
-          const probe = probes[kind];
-          probe.textContent = text;
-          width = probe.getBoundingClientRect().width;
-          cache.set(key, width);
-        }
-        return width;
-      };
-      next.size = size;
-      setMeasure(() => next);
+    void createSharedMeasure(size).then((fn) => {
+      if (!cancelled) setMeasure(() => fn);
     });
     return () => {
       cancelled = true;
-      host.remove();
     };
   }, [size]);
   return measure;
@@ -116,13 +158,10 @@ export function useCarvedGeometry(
   scale: number,
 ): CarvedGeometry | null {
   const measure = useTextMeasure();
-  const [geometry, setGeometry] = useState<CarvedGeometry | null>(null);
-  useEffect(() => {
-    setGeometry(
-      layout && measure ? carveLayout(layout, { scale, measure }) : null,
-    );
-  }, [layout, measure, scale]);
-  return geometry;
+  return useMemo(
+    () => (layout && measure ? carveLayout(layout, { scale, measure }) : null),
+    [layout, measure, scale],
+  );
 }
 
 interface CarvedDiagramProps {

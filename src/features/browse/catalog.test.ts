@@ -75,6 +75,214 @@ describe("prepared browse index", () => {
 
     expect(index.sortedEntries.get("name_asc")).toBe(preparedNameSort);
   });
+
+  it("matches full sort parity on large indexes (> 4,000 entries) across sorts, searches, filters, and deep pages", () => {
+    const large: BrowseIndexEntry[] = Array.from({ length: 4_500 }, (_, i) => ({
+      username: i % 17 === 0 ? "vercel" : `owner${i % 31}`,
+      repo: i % 23 === 0 ? `react-app-${i}` : `project-${i}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + ((i * 7919) % 500) * 3_600_000,
+      ).toISOString(),
+      stargazerCount: i % 13 === 0 ? null : (i * 104_729) % 50_000,
+    }));
+
+    const prepared = prepareBrowseIndex(large, "recent_desc");
+
+    // Reference order via direct full sort on a small copy helper
+    const reference = (
+      query: Parameters<typeof getBrowsePageFromPreparedIndex>[1],
+    ) => {
+      const normalized = normalizeBrowseQuery(query);
+      const q = normalized.q.toLowerCase();
+      const filtered = large.filter((e) => {
+        const key = `${e.username}/${e.repo}`.toLowerCase();
+        return (
+          (!q || key.includes(q)) &&
+          (normalized.minStars === 0 ||
+            (e.stargazerCount ?? -1) >= normalized.minStars)
+        );
+      });
+      filtered.sort((a, b) => {
+        let diff = 0;
+        if (normalized.sort === "relevance") {
+          diff =
+            browseRelevance(b.stargazerCount, Date.parse(b.lastSuccessfulAt)) -
+            browseRelevance(a.stargazerCount, Date.parse(a.lastSuccessfulAt));
+        } else if (normalized.sort === "stars_desc") {
+          if (a.stargazerCount === null && b.stargazerCount === null) diff = 0;
+          else if (a.stargazerCount === null) diff = 1;
+          else if (b.stargazerCount === null) diff = -1;
+          else diff = b.stargazerCount - a.stargazerCount;
+        } else if (normalized.sort === "recent_asc") {
+          diff =
+            Date.parse(a.lastSuccessfulAt) - Date.parse(b.lastSuccessfulAt);
+        } else {
+          diff =
+            Date.parse(b.lastSuccessfulAt) - Date.parse(a.lastSuccessfulAt);
+        }
+        return (
+          diff ||
+          `${a.username}/${a.repo}`.localeCompare(`${b.username}/${b.repo}`)
+        );
+      });
+      const start = (normalized.page - 1) * 20;
+      return {
+        total: filtered.length,
+        items: filtered.slice(start, start + 20),
+      };
+    };
+
+    for (const query of [
+      { sort: "relevance", page: 1 },
+      { sort: "relevance", page: 5 },
+      { sort: "stars_desc", page: 1 },
+      { sort: "stars_desc", page: 51 },
+      { q: "react", sort: "relevance" },
+      { q: "vercel/", sort: "stars_desc", minStars: 1000 },
+      { minStars: 1000, sort: "relevance", page: 2 },
+      { q: "a", sort: "recent_asc", page: 1 },
+    ]) {
+      const actual = getBrowsePageFromPreparedIndex(prepared, query);
+      const expected = reference(query);
+      expect(actual.total).toBe(expected.total);
+      expect(actual.items).toEqual(expected.items);
+    }
+  });
+
+  it("does not retain search haystacks or score arrays on PreparedBrowseIndex during large newest-first searches", () => {
+    const large: BrowseIndexEntry[] = Array.from({ length: 4_500 }, (_, i) => ({
+      username: `owner${i % 20}`,
+      repo: i % 50 === 0 ? `react-${i}` : `repo-${i}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + (4_500 - i) * 1_000,
+      ).toISOString(),
+      stargazerCount: i,
+    }));
+
+    const prepared = prepareBrowseIndex(large, "recent_desc");
+    const page = getBrowsePageFromPreparedIndex(prepared, {
+      q: "react",
+      sort: "recent_desc",
+    });
+
+    expect(page.total).toBe(90);
+    // No extra packed search haystack or retained Float64Array properties exist on the index.
+    expect(Object.keys(prepared).sort()).toEqual([
+      "preparedEntries",
+      "sortedEntries",
+    ]);
+    expect(prepared.sortedEntries.size).toBe(1);
+    expect(Object.keys(prepared.preparedEntries[0]!).sort()).toEqual([
+      "entry",
+      "lastSuccessfulAtTimestamp",
+      "repoKey",
+    ]);
+  });
+
+  it("does not match a newline query across adjacent repository names", () => {
+    const large: BrowseIndexEntry[] = Array.from({ length: 4_100 }, (_, i) => ({
+      username: i === 10 ? "owner" : i === 11 ? "bar" : `u${i}`,
+      repo: i === 10 ? "foo" : i === 11 ? "baz" : `r${i}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + (4_100 - i) * 1_000,
+      ).toISOString(),
+      stargazerCount: 10,
+    }));
+
+    const prepared = prepareBrowseIndex(large, "recent_desc");
+    const crossMatch = getBrowsePageFromPreparedIndex(prepared, {
+      q: "foo\nbar",
+      sort: "recent_desc",
+    });
+
+    expect(crossMatch.total).toBe(0);
+    expect(crossMatch.items).toEqual([]);
+  });
+
+  it("preserves supplied newest-first tie order on narrow searches over large indexes", () => {
+    const tiedAt = "2026-09-24T12:00:00.000Z";
+    const large: BrowseIndexEntry[] = Array.from({ length: 4_200 }, (_, i) => ({
+      username: `u${i}`,
+      repo: `other-${i}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + (4_200 - i) * 1_000,
+      ).toISOString(),
+      stargazerCount: 1,
+    }));
+    // Insert three equal-timestamp entries in deliberate non-alphabetical supplied order.
+    large.splice(
+      5,
+      0,
+      {
+        username: "zeta",
+        repo: "needle-one",
+        lastSuccessfulAt: tiedAt,
+        stargazerCount: 5,
+      },
+      {
+        username: "alpha",
+        repo: "needle-two",
+        lastSuccessfulAt: tiedAt,
+        stargazerCount: 5,
+      },
+      {
+        username: "middle",
+        repo: "needle-three",
+        lastSuccessfulAt: tiedAt,
+        stargazerCount: 5,
+      },
+    );
+
+    const prepared = prepareBrowseIndex(large, "recent_desc");
+    const narrow = getBrowsePageFromPreparedIndex(prepared, {
+      q: "needle",
+      sort: "recent_desc",
+    });
+
+    expect(
+      narrow.items.map((entry) => `${entry.username}/${entry.repo}`),
+    ).toEqual(["zeta/needle-one", "alpha/needle-two", "middle/needle-three"]);
+  });
+
+  it("matches Date.parse identically for valid, leap-year, ancient, and malformed timestamps", () => {
+    const timestamps = [
+      // Standard valid 24-char and 20-char ISO-8601 UTC
+      "2026-03-29T12:34:56.789Z",
+      "2026-03-29T12:34:56Z",
+      "2024-02-29T23:59:59.999Z", // leap day
+      "2000-02-29T00:00:00.000Z", // 400-year leap day
+      // Year < 100 (Date.UTC adds 1900, Date.parse does not)
+      "0050-01-01T00:00:00Z",
+      // Malformed / overflowing calendar values that Date.UTC would silently roll over
+      "2026-13-01T00:00:00Z",
+      "2026-00-01T00:00:00Z",
+      "2026-01-00T00:00:00Z",
+      "2026-02-29T00:00:00Z", // non-leap year
+      "2026-02-30T00:00:00.000Z",
+      "2026-04-31T00:00:00Z",
+      "1900-02-29T00:00:00Z", // century non-leap year
+      "2026-01-01T24:00:00Z",
+      "2026-01-01T25:00:00Z",
+      "2026-01-01T00:60:00Z",
+      "2026-01-01T00:00:60Z",
+      "2026-1a-01T00:00:00Z",
+      "2026-01-01T00:00:00x00Z",
+      "not-a-date",
+    ];
+    const testEntries: BrowseIndexEntry[] = timestamps.map((ts, i) => ({
+      username: "o",
+      repo: `r-${i}`,
+      lastSuccessfulAt: ts,
+      stargazerCount: 0,
+    }));
+
+    const prepared = prepareBrowseIndex(testEntries);
+    for (let i = 0; i < timestamps.length; i++) {
+      const actual = prepared.preparedEntries[i]!.lastSuccessfulAtTimestamp;
+      const expected = Date.parse(timestamps[i]!);
+      expect(Object.is(actual, expected)).toBe(true);
+    }
+  });
 });
 
 describe("recent browse shard", () => {

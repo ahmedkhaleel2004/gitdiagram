@@ -29,6 +29,31 @@ const BLANK_INK_SHARE = 0.006;
 const SAMPLE = { width: 96, height: 54 };
 
 /**
+ * Exact blank-still check on sampled RGBA bytes: computes each pixel's exact
+ * floating-point luma into a Float64Array (sorted natively without copying)
+ * and checks whether fewer than BLANK_INK_SHARE pixels differ by > 40 from the
+ * median paper shade.
+ */
+export function looksBlankFromRgba(data: Uint8ClampedArray): boolean {
+  const totalPixels = data.length >>> 2;
+  if (totalPixels === 0) return true;
+  const shades = new Float64Array(totalPixels);
+  for (let pixel = 0, index = 0; index < data.length; pixel++, index += 4) {
+    shades[pixel] =
+      0.299 * data[index]! +
+      0.587 * data[index + 1]! +
+      0.114 * data[index + 2]!;
+  }
+  shades.sort();
+  const paper = shades[totalPixels >> 1]!;
+  let ink = 0;
+  for (let pixel = 0; pixel < totalPixels; pixel++) {
+    if (Math.abs(shades[pixel]! - paper) > 40) ink += 1;
+  }
+  return ink / totalPixels < BLANK_INK_SHARE;
+}
+
+/**
  * Whether a still is all background: a film whose first frame had not drawn
  * yet. Measured on a small copy: the share of pixels far from the paper's
  * own shade. A still that cannot be read is taken as it is.
@@ -42,16 +67,7 @@ function looksBlank(image: HTMLImageElement): boolean {
     if (!context) return false;
     context.drawImage(image, 0, 0, SAMPLE.width, SAMPLE.height);
     const { data } = context.getImageData(0, 0, SAMPLE.width, SAMPLE.height);
-    const shades: number[] = [];
-    for (let index = 0; index < data.length; index += 4)
-      shades.push(
-        0.299 * data[index]! +
-          0.587 * data[index + 1]! +
-          0.114 * data[index + 2]!,
-      );
-    const paper = [...shades].sort((a, b) => a - b)[shades.length >> 1]!;
-    const ink = shades.filter((shade) => Math.abs(shade - paper) > 40).length;
-    return ink / shades.length < BLANK_INK_SHARE;
+    return looksBlankFromRgba(data);
   } catch {
     return false;
   }
@@ -78,8 +94,8 @@ function TitlePoster({ card }: { card: VideoCard }) {
   );
 }
 
-/** How far below the window stills start loading: a couple of rows ahead. */
-const AHEAD = "0px 0px 1400px 0px";
+/** How far below the window stills start loading: about two rows ahead. */
+const AHEAD = "0px 0px 600px 0px";
 
 /** Whether `element` is on screen or within a couple of rows of it. */
 function useNear(element: React.RefObject<HTMLElement | null>, eager: boolean) {

@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CRON_ROUTES,
+  browsePageEdgeKey,
   containerRefusal,
   edgeAnswerKey,
   edgeDecision,
+  edgeMayGoDirectToServer,
+  isEdgeCachedBrowsePage,
   runsWhereTheVisitorIs,
   isPagePath,
   isSharedCacheRequest,
@@ -387,6 +390,133 @@ describe("edgeAnswerKey", () => {
   });
 });
 
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+describe("isEdgeCachedBrowsePage, browsePageEdgeKey, and edgeMayGoDirectToServer", () => {
+  const canCache = (
+    path: string,
+    headers: Record<string, string> = { "user-agent": BROWSER_UA },
+    method = "GET",
+  ) =>
+    isEdgeCachedBrowsePage(
+      method,
+      new URL(path, "https://gitdiagram.com"),
+      new Headers(
+        "user-agent" in headers
+          ? headers
+          : { "user-agent": BROWSER_UA, ...headers },
+      ),
+    );
+  const key = (
+    path: string,
+    options: { buildId?: string; now?: number; sponsorSlot?: string } = {},
+  ) =>
+    browsePageEdgeKey(new URL(path, "https://gitdiagram.com"), {
+      buildId: options.buildId ?? "build-1",
+      now: options.now ?? Date.parse("2026-12-01T14:30:00.000Z"),
+      sponsorSlot: options.sponsorSlot,
+    });
+
+  it("caches only exact canonical unfiltered /browse HTML URLs up to page 50", () => {
+    expect(canCache("/browse")).toBe(true);
+    expect(canCache("/browse?page=2")).toBe(true);
+    expect(canCache("/browse?sort=recent_desc")).toBe(true);
+    expect(canCache("/browse?sort=recent_desc&page=50")).toBe(true);
+    expect(canCache("/browse?sort=stars_desc&minStars=100&page=50")).toBe(true);
+  });
+
+  it("rejects extra query params, aliases, redundant defaults, wrong param order, and trailing slashes", () => {
+    expect(canCache("/browse?utm_source=x")).toBe(false);
+    expect(canCache("/browse?page=2&fbclid=abc")).toBe(false);
+    expect(canCache("/browse?sort=newest")).toBe(false);
+    expect(canCache("/browse?sort=relevance")).toBe(false);
+    expect(canCache("/browse?page=1")).toBe(false);
+    expect(canCache("/browse?page=2&sort=stars_desc")).toBe(false);
+    expect(canCache("/browse/")).toBe(false);
+  });
+
+  it("skips HTML caching for search crawlers, link-preview bots, and missing User-Agent", () => {
+    for (const ua of [
+      "",
+      "Twitterbot/1.0",
+      "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+      "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+      "LinkedInBot/1.0",
+      "facebookexternalhit/1.1",
+      "WhatsApp/2.23.20.0",
+      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      "Mediapartners-Google",
+      "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+      "Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+      "curl/8.5.0",
+    ]) {
+      expect(
+        isEdgeCachedBrowsePage(
+          "GET",
+          new URL("https://gitdiagram.com/browse"),
+          ua ? new Headers({ "user-agent": ua }) : new Headers(),
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("skips searches, deep pages, RSC requests, auth, and non-GET", () => {
+    expect(canCache("/browse?q=react")).toBe(false);
+    expect(canCache("/browse?page=51")).toBe(false);
+    expect(canCache("/browse", { rsc: "1" })).toBe(false);
+    expect(canCache("/browse", { "next-router-prefetch": "1" })).toBe(false);
+    expect(canCache("/browse", { authorization: "Bearer x" })).toBe(false);
+    expect(canCache("/browse", { cookie: "__prerender_bypass=1" })).toBe(false);
+    expect(canCache("/browse", {}, "POST")).toBe(false);
+    expect(canCache("/videos")).toBe(false);
+  });
+
+  it("includes buildId in browsePageEdgeKey so deploys do not reuse previous release HTML", () => {
+    const t = Date.parse("2026-12-01T14:30:00.000Z");
+    const first = key("/browse", { buildId: "build-a", now: t });
+    const second = key("/browse", { buildId: "build-b", now: t });
+    expect(first).not.toBe(second);
+    expect(first).toContain("/build-a/");
+    expect(second).toContain("/build-b/");
+  });
+
+  it("scopes browsePageEdgeKey by paid sponsor rotation slot and campaign transitions", () => {
+    const beforeHour = Date.parse("2026-12-01T14:59:59.999Z");
+    const afterHour = Date.parse("2026-12-01T15:00:00.000Z");
+    expect(key("/browse", { now: beforeHour })).not.toBe(
+      key("/browse", { now: afterHour }),
+    );
+    // Same hour keeps the same key.
+    expect(
+      key("/browse", { now: Date.parse("2026-12-01T14:00:00.000Z") }),
+    ).toBe(key("/browse", { now: beforeHour }));
+    // Campaign rollover (nango/meteorops -> sentry/temporal at 2026-12-19T05:00:00Z).
+    const beforeRollover = Date.parse("2026-12-19T04:59:59.999Z");
+    const atRollover = Date.parse("2026-12-19T05:00:00.000Z");
+    expect(key("/browse", { now: beforeRollover })).not.toBe(
+      key("/browse", { now: atRollover }),
+    );
+  });
+
+  it("routes unfiltered newest-first /browse pages 1-50 through SITE on a miss so edge HTML warms", () => {
+    const direct = (path: string, headers: Record<string, string> = {}) =>
+      edgeMayGoDirectToServer(
+        "GET",
+        new URL(path, "https://gitdiagram.com"),
+        new Headers({ "user-agent": BROWSER_UA, ...headers }),
+      );
+    expect(direct("/browse")).toBe(false);
+    expect(direct("/browse?sort=recent_desc")).toBe(false);
+    expect(direct("/browse?sort=recent_desc&page=2")).toBe(false);
+    expect(direct("/browse?sort=recent_desc&page=50")).toBe(false);
+    // Uncached RSC/non-canonical newest-first or ordinary pages still go direct.
+    expect(direct("/browse?sort=recent_desc", { rsc: "1" })).toBe(true);
+    expect(direct("/")).toBe(true);
+    expect(direct("/acme/demo")).toBe(true);
+  });
+});
+
 describe("matchesEtag", () => {
   it("compares weakly, across a list", () => {
     expect(matchesEtag('"abc"', '"abc"')).toBe(true);
@@ -441,6 +571,7 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("GET", "/acme/demo")).toBe(false);
     expect(local("POST", "/api/diagram-state")).toBe(false);
     expect(local("GET", "/api/video?username=a&repo=b")).toBe(false);
+    expect(local("GET", "/api/internal/warm")).toBe(false);
     expect(local("GET", "/sitemap.xml")).toBe(false);
     expect(local("GET", "/mcp-app/diagram-view.js")).toBe(false);
   });
