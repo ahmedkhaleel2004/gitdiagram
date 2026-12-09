@@ -31,7 +31,7 @@ export const PICKED_WIDE_VIEW: WideViewId = "d";
 
 const CHANGE = "gitdiagram:view";
 
-export function isWideView(value: unknown): value is WideViewId {
+function isWideView(value: unknown): value is WideViewId {
   return WIDE_VIEWS.some(({ id }) => id === value);
 }
 
