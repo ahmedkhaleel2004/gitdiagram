@@ -52,6 +52,14 @@
       "binding": "NEXT_INC_CACHE_R2_BUCKET",
       "bucket_name": "gitdiagram-next-cache",
     },
+    {
+      "binding": "R2_PUBLIC",
+      "bucket_name": "gitdiagram-public-cache-8a4f309f",
+    },
+    {
+      "binding": "R2_PRIVATE",
+      "bucket_name": "gitdiagram-private-cache-8a4f309f",
+    },
   ],
   // The Durable Objects live in the site's Worker. A class must exist there
   // before this Worker can bind it, and the deploy uploads this Worker first:

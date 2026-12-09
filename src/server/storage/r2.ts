@@ -21,6 +21,82 @@ const R2_MAX_ATTEMPTS = 3;
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
 
+interface WorkersR2Object {
+  key: string;
+  uploaded?: Date;
+  httpEtag?: string;
+  etag?: string;
+}
+
+interface WorkersR2ObjectBody extends WorkersR2Object {
+  arrayBuffer(): Promise<ArrayBuffer>;
+  text(): Promise<string>;
+}
+
+interface WorkersR2Bucket {
+  get(key: string): Promise<WorkersR2ObjectBody | null>;
+  head(key: string): Promise<WorkersR2Object | null>;
+  put(
+    key: string,
+    value: string | ArrayBuffer | ArrayBufferView,
+    options?: {
+      httpMetadata?: { contentType?: string; contentEncoding?: string };
+      onlyIf?: { etagMatches?: string; etagDoesNotMatch?: string };
+    },
+  ): Promise<WorkersR2Object | null>;
+  delete(key: string): Promise<void>;
+  list(options?: { prefix?: string; cursor?: string }): Promise<{
+    objects: WorkersR2Object[];
+    truncated: boolean;
+    cursor?: string;
+  }>;
+}
+
+function isWorkersR2Bucket(value: unknown): value is WorkersR2Bucket {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as WorkersR2Bucket).get === "function" &&
+    typeof (value as WorkersR2Bucket).put === "function" &&
+    typeof (value as WorkersR2Bucket).head === "function" &&
+    typeof (value as WorkersR2Bucket).delete === "function" &&
+    typeof (value as WorkersR2Bucket).list === "function"
+  );
+}
+
+/**
+ * Native Cloudflare Workers R2 binding for this bucket when running inside a
+ * Worker that binds `R2_PUBLIC` / `R2_PRIVATE`. Avoids SigV4 signing, AWS SDK
+ * initialization, and per-call HTTPS connections (`keepAlive: false`). Falls
+ * back to the S3 SDK on Node/containers, tests, or unknown buckets.
+ */
+function nativeBucket(bucket: string): WorkersR2Bucket | null {
+  assertLiveStorageAllowedForTests("R2");
+  const env = cloudflareContext()?.env;
+  if (!env || !bucket) return null;
+  const publicBucket = process.env.R2_PUBLIC_BUCKET?.trim();
+  if (
+    publicBucket &&
+    bucket === publicBucket &&
+    isWorkersR2Bucket(env.R2_PUBLIC)
+  )
+    return env.R2_PUBLIC;
+  const privateBucket = process.env.R2_PRIVATE_BUCKET?.trim();
+  if (
+    privateBucket &&
+    bucket === privateBucket &&
+    isWorkersR2Bucket(env.R2_PRIVATE)
+  )
+    return env.R2_PRIVATE;
+  return null;
+}
+
+function preconditionFailedError(key: string): Error {
+  return Object.assign(new Error(`R2 precondition failed for ${key}.`), {
+    name: "PreconditionFailed",
+  });
+}
+
 /**
  * The JSON bytes of an object stored gzipped with `Content-Encoding: gzip`.
  * Node's handler returns it as stored. A Worker's `fetch` has already
@@ -119,6 +195,13 @@ export async function getJsonObject<T>(
   bucket: string,
   key: string,
 ): Promise<T | null> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const object = await r2.get(key);
+    if (!object) return null;
+    const body = await object.text();
+    return body ? (JSON.parse(body) as T) : null;
+  }
   try {
     const { client: storageClient, s3 } = await getClient();
     const response = await storageClient.send(
@@ -148,6 +231,13 @@ export async function putJsonObject(
   key: string,
   payload: unknown,
 ): Promise<void> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    await r2.put(key, JSON.stringify(payload), {
+      httpMetadata: { contentType: "application/json" },
+    });
+    return;
+  }
   const { client: storageClient, s3 } = await getClient();
   await storageClient.send(
     new s3.PutObjectCommand({
@@ -164,6 +254,12 @@ export async function getBinaryObject(
   bucket: string,
   key: string,
 ): Promise<Buffer | null> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const object = await r2.get(key);
+    if (!object) return null;
+    return Buffer.from(await object.arrayBuffer());
+  }
   try {
     const { client: storageClient, s3 } = await getClient();
     const response = await storageClient.send(
@@ -188,6 +284,16 @@ export async function putBinaryObject(
   // { ifNoneMatch: true } writes only a new object, never over one.
   condition?: { ifNoneMatch: true },
 ): Promise<void> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const stored = await r2.put(key, body, {
+      httpMetadata: { contentType },
+      ...(condition?.ifNoneMatch ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
+    });
+    if (condition?.ifNoneMatch && stored === null)
+      throw preconditionFailedError(key);
+    return;
+  }
   const { client: storageClient, s3 } = await getClient();
   await storageClient.send(
     new s3.PutObjectCommand({
@@ -206,6 +312,24 @@ export async function listObjects(
   bucket: string,
   prefix: string,
 ): Promise<Array<{ key: string; lastModified: Date | null }>> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const objects: Array<{ key: string; lastModified: Date | null }> = [];
+    let cursor: string | undefined;
+    do {
+      const page = await r2.list({ prefix, cursor });
+      for (const item of page.objects) {
+        if (item.key) {
+          objects.push({
+            key: item.key,
+            lastModified: item.uploaded ?? null,
+          });
+        }
+      }
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    return objects;
+  }
   const { client: storageClient, s3 } = await getClient();
   const objects: Array<{ key: string; lastModified: Date | null }> = [];
   let token: string | undefined;
@@ -234,6 +358,11 @@ export async function getObjectInfo(
   bucket: string,
   key: string,
 ): Promise<{ lastModified: Date | null } | null> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const head = await r2.head(key);
+    return head ? { lastModified: head.uploaded ?? null } : null;
+  }
   try {
     const { client: storageClient, s3 } = await getClient();
     const response = await storageClient.send(
@@ -276,6 +405,15 @@ export async function getGzipJsonObject<T>(
   bucket: string,
   key: string,
 ): Promise<T | null> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const object = await r2.get(key);
+    if (!object) return null;
+    const body = new Uint8Array(await object.arrayBuffer());
+    if (!body.byteLength) return null;
+    const decompressed = await gunzipStored(body);
+    return JSON.parse(decompressed.toString("utf8")) as T;
+  }
   try {
     const { client: storageClient, s3 } = await getClient();
     const response = await storageClient.send(
@@ -305,6 +443,22 @@ export async function getGzipJsonObjectWithEtag<T>(
   bucket: string,
   key: string,
 ): Promise<ObjectReadResult<T> | null> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const object = await r2.get(key);
+    if (!object) return null;
+    const body = new Uint8Array(await object.arrayBuffer());
+    if (!body.byteLength) return null;
+    const etag = object.httpEtag ?? (object.etag ? `"${object.etag}"` : "");
+    if (!etag) {
+      throw new Error(`R2 object ${key} did not include an ETag.`);
+    }
+    const decompressed = await gunzipStored(body);
+    return {
+      value: JSON.parse(decompressed.toString("utf8")) as T,
+      etag,
+    };
+  }
   try {
     const { client: storageClient, s3 } = await getClient();
     const response = await storageClient.send(
@@ -342,6 +496,23 @@ export async function putGzipJsonObject(
   payload: unknown,
   condition?: ObjectWriteCondition,
 ): Promise<void> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const body = await gzipAsync(JSON.stringify(payload));
+    const stored = await r2.put(key, body, {
+      httpMetadata: {
+        contentEncoding: "gzip",
+        contentType: "application/json",
+      },
+      ...(condition && "ifMatch" in condition
+        ? { onlyIf: { etagMatches: condition.ifMatch } }
+        : condition && "ifNoneMatch" in condition
+          ? { onlyIf: { etagDoesNotMatch: "*" } }
+          : {}),
+    });
+    if (condition && stored === null) throw preconditionFailedError(key);
+    return;
+  }
   const [body, { client: storageClient, s3 }] = await Promise.all([
     gzipAsync(JSON.stringify(payload)),
     getClient(),
@@ -364,6 +535,11 @@ export async function putGzipJsonObject(
 }
 
 export async function deleteObject(bucket: string, key: string): Promise<void> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    await r2.delete(key);
+    return;
+  }
   const { client: storageClient, s3 } = await getClient();
   await storageClient.send(
     new s3.DeleteObjectCommand({
