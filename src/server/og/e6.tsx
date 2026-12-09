@@ -144,41 +144,50 @@ export function Slab({
   );
 }
 
-/** GitDiagram's mark: a commit and its branch running into a purple key. */
+/** The faces of GitDiagram's mark, painted back to front. */
+const MARK_FACES = [
+  ["32,4 56.25,18 32,32 7.75,18", "#d2a4fe"],
+  ["7.75,18 32,32 32,60 7.75,46", "#a060f1"],
+  ["32,32 56.25,18 56.25,46 32,60", "#6e22c9"],
+  ["19.88,25 32,18 32,32 19.88,39", "#d6bdf7"],
+  ["44.12,25 32,18 32,32 44.12,39", "#f0e4ff"],
+  ["32,46 19.88,39 32,32 44.12,39", "#ffffff"],
+] as const;
+
+/**
+ * GitDiagram's mark: a purple block with its front corner cut away, lit
+ * inside. The drawing is src/components/e6/brand-mark.tsx.
+ */
 function BrandMark({ size }: { size: number }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        width: size,
-        height: size,
-        borderRadius: size * 0.27,
-        backgroundImage: "linear-gradient(180deg, #2c2139, #150e1d)",
-        boxShadow: `inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(10, 4, 18, 0.9), 0 3px 6px -1px ${shade(0.22)}`,
-      }}
-    >
-      <svg width={size} height={size} viewBox="0 0 26 26">
-        <path
-          d="M8.5 8.5v4.2q0 2.3 2.3 2.3h6.7"
-          fill="none"
-          stroke="#eadcff"
+    <svg width={size} height={size} viewBox="2 2 60 60">
+      {MARK_FACES.map(([points, fill]) => (
+        <polygon
+          key={points}
+          points={points}
+          fill={fill}
+          stroke={fill}
           strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeOpacity=".85"
+          strokeLinejoin="round"
         />
-        <circle cx="8.5" cy="8" r="2.4" fill="#eadcff" />
-        <rect
-          x="15.6"
-          y="12.6"
-          width="5"
-          height="5"
-          rx="1.4"
-          fill={E6.key}
-          stroke="#1b0f2a"
-          strokeWidth=".9"
-        />
-      </svg>
-    </div>
+      ))}
+      <path
+        d="M7.75 18 32 4l24.25 14"
+        fill="none"
+        stroke="#ffffff"
+        strokeOpacity=".75"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="32,4 56.25,18 56.25,46 32,60 7.75,46 7.75,18"
+        fill="none"
+        stroke="rgba(76, 29, 149, 0.5)"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 

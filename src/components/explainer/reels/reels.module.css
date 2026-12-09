@@ -315,10 +315,10 @@
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
-/* GitDiagram's own keycap beside the word: quiet, but there. */
+/* GitDiagram's mark beside the word: quiet, but there. */
 .brand {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
 }
 
