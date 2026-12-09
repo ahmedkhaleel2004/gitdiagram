@@ -15,7 +15,7 @@ import Link from "next/link";
 
 import { CarvedDiagram, useTextMeasure } from "~/components/e6/carved-diagram";
 import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
-import { HeroSwitcher, useHeroVariant } from "~/components/home-hero-switcher";
+import { useHeroVariant } from "~/components/home-hero-switcher";
 import MainCard from "~/components/main-card";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
@@ -74,8 +74,6 @@ const DESK_FRAME_EDGE = 40;
 /** Hovering across the pills swaps the diagram only where the pointer rests. */
 const PREVIEW_DELAY_MS = 90;
 
-/** The layout on trial that is offered to the owner in the switcher. */
-const PICKED_HERO: HeroVariantId = "open";
 /** Open slab and close-up on wide screens: the diagram starts this far
  *  from the words and runs off the slab's right and bottom edges. Whole
  *  groups are framed this far in from those edges; the rest bleeds. */
@@ -944,7 +942,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
           )}
         </div>
       </section>
-      <HeroSwitcher picked={PICKED_HERO} />
     </>
   );
 }
