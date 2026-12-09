@@ -833,9 +833,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
           {plane}
         </div>
       </section>
-      {/* A phone shows the sponsor under the slab, not as a card inside it
-          (impressions count once per page view, so the two never double). */}
-      <SponsorSlot surface="home" className={styles.sponsorBelow} />
     </>
   );
 }
