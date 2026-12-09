@@ -235,6 +235,22 @@ const NUMBER = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
  * the route turns. Absolute commands only, which is what Mermaid writes.
  */
 export function pathCorners(d: string): Point[] {
+  // The viewer's carvings read the same few paths thousands of times (35
+  // carvings, each spread over up to 24 rounds): parse each once. Callers
+  // get their own copy, so one that moves a point changes nothing here.
+  let corners = parsedCorners.get(d);
+  if (!corners) {
+    corners = parseCorners(d);
+    if (parsedCorners.size >= MAX_PARSED_CORNERS) parsedCorners.clear();
+    parsedCorners.set(d, corners);
+  }
+  return corners.map(([x, y]): Point => [x, y]);
+}
+
+const MAX_PARSED_CORNERS = 4096;
+const parsedCorners = new Map<string, readonly Point[]>();
+
+function parseCorners(d: string): Point[] {
   const out: Point[] = [];
   const commands = d.match(/[MLHVQCSTAZ][^MLHVQCSTAZ]*/gi) ?? [];
   let current: Point = [0, 0];

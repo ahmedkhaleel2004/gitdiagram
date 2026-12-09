@@ -364,6 +364,59 @@ export function carveLayout(
   const text = measure.size ?? 1;
   const L = (value: number) => value * scale;
   const T = (value: number) => value * text;
+  const { tiles, pockets } = carveKeys(layout, options);
+  const grooves = carveChannels(layout, tiles, scale);
+
+  // Edge labels are stamped flat, only where they clear every key, group
+  // name and earlier label.
+  const taken: Rect[] = pockets.map((pocket) => pocket.labelBox);
+  const labels: CarvedEdgeLabel[] = [];
+  for (const label of layout.labels) {
+    const w = measure(label.text, "label") + T(LABEL_PAD);
+    const box = {
+      x: L(label.x + label.w / 2) - w / 2,
+      y: L(label.y + label.h / 2) - T(LABEL_H) / 2,
+      w,
+      h: T(LABEL_H),
+    };
+    if (tiles.some((tile) => overlaps(box, tile))) continue;
+    if (taken.some((other) => overlaps(box, other))) continue;
+    taken.push(box);
+    labels.push({ id: label.id, text: label.text, ...box });
+  }
+
+  const boxes: Rect[] = [...tiles, ...pockets, ...labels];
+  const bounds = {
+    x0: Math.min(...boxes.map((box) => box.x)),
+    y0: Math.min(...boxes.map((box) => box.y)),
+    x1: Math.max(...boxes.map((box) => box.x + box.w)),
+    y1: Math.max(...boxes.map((box) => box.y + box.h)),
+  };
+  for (const groove of grooves) {
+    for (const [x, y] of pathCorners(groove.d)) {
+      bounds.x0 = Math.min(bounds.x0, x);
+      bounds.y0 = Math.min(bounds.y0, y);
+      bounds.x1 = Math.max(bounds.x1, x);
+      bounds.y1 = Math.max(bounds.y1, y);
+    }
+  }
+
+  return { scale, text, tiles, pockets, grooves, labels, bounds };
+}
+
+/**
+ * A carving's keys and the groups' pockets around them, before its
+ * channels, labels and bounds: what carveLayout starts from, and all the
+ * viewer's spreading needs to check most rounds.
+ */
+export function carveKeys(
+  layout: CarvedLayout,
+  options: { scale: number; measure: Measure },
+): Pick<CarvedGeometry, "tiles" | "pockets"> {
+  const { scale, measure } = options;
+  const text = measure.size ?? 1;
+  const L = (value: number) => value * scale;
+  const T = (value: number) => value * text;
   const depth = depthFromEntry(layout);
   const deepest = Math.max(0, ...depth.values());
 
@@ -448,6 +501,17 @@ export function carveLayout(
     pocket.labelBox = { ...pocket.labelBox, x: pocket.x + 10, y: pocket.y + 8 };
   }
 
+  return { tiles, pockets };
+}
+
+/** A carving's channels, ending just short of the (carved) keys they reach. */
+export function carveChannels(
+  layout: CarvedLayout,
+  tiles: readonly CarvedTile[],
+  scale: number,
+): CarvedGroove[] {
+  const L = (value: number) => value * scale;
+  const tileById = new Map(tiles.map((tile) => [tile.id, tile]));
   const grooves: CarvedGroove[] = [];
   for (const edge of layout.edges) {
     const scaled = pathCorners(edge.d).map(([x, y]): Point => [L(x), L(y)]);
@@ -468,40 +532,5 @@ export function carveLayout(
       },
     });
   }
-
-  // Edge labels are stamped flat, only where they clear every key, group
-  // name and earlier label.
-  const taken: Rect[] = pockets.map((pocket) => pocket.labelBox);
-  const labels: CarvedEdgeLabel[] = [];
-  for (const label of layout.labels) {
-    const w = measure(label.text, "label") + T(LABEL_PAD);
-    const box = {
-      x: L(label.x + label.w / 2) - w / 2,
-      y: L(label.y + label.h / 2) - T(LABEL_H) / 2,
-      w,
-      h: T(LABEL_H),
-    };
-    if (tiles.some((tile) => overlaps(box, tile))) continue;
-    if (taken.some((other) => overlaps(box, other))) continue;
-    taken.push(box);
-    labels.push({ id: label.id, text: label.text, ...box });
-  }
-
-  const boxes: Rect[] = [...tiles, ...pockets, ...labels];
-  const bounds = {
-    x0: Math.min(...boxes.map((box) => box.x)),
-    y0: Math.min(...boxes.map((box) => box.y)),
-    x1: Math.max(...boxes.map((box) => box.x + box.w)),
-    y1: Math.max(...boxes.map((box) => box.y + box.h)),
-  };
-  for (const groove of grooves) {
-    for (const [x, y] of pathCorners(groove.d)) {
-      bounds.x0 = Math.min(bounds.x0, x);
-      bounds.y0 = Math.min(bounds.y0, y);
-      bounds.x1 = Math.max(bounds.x1, x);
-      bounds.y1 = Math.max(bounds.y1, y);
-    }
-  }
-
-  return { scale, text, tiles, pockets, grooves, labels, bounds };
+  return grooves;
 }

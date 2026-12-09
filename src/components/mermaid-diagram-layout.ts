@@ -1,4 +1,6 @@
 import {
+  carveChannels,
+  carveKeys,
   carveLayout,
   roundedPath,
   type CarvedGeometry,
@@ -478,10 +480,10 @@ function roomForFiles(
   layout: CarvedLayout,
   scale: number,
   measure: Measure,
+  carved: Pick<CarvedGeometry, "tiles" | "pockets" | "grooves">,
 ): { at: number; by: number }[] {
   const lines = new Map<number, number>();
   const text = measure.size ?? 1;
-  const carved = carveLayout(layout, { scale, measure });
   const sideways = new Set<string>();
   for (const groove of carved.grooves) {
     const points = pathCorners(groove.d);
@@ -613,7 +615,10 @@ function spreadGroups(
     inner.x + inner.w <= outer.x + outer.w + 1 &&
     inner.y + inner.h <= outer.y + outer.h + 1;
   for (let round = 0; round < SPREAD_ROUNDS; round++) {
-    const { pockets } = carveLayout(current, { scale, measure });
+    // One carving of the keys per round serves every check below (it is
+    // pure); only the file check needs the channels too.
+    const carved = carveKeys(current, { scale, measure });
+    const { pockets } = carved;
     let fix: { axis: 0 | 1; at: number; by: number } | null = null;
     for (let i = 0; i < pockets.length && !fix; i++) {
       for (let j = 0; j < pockets.length && !fix; j++) {
@@ -635,7 +640,6 @@ function spreadGroups(
     // A key that is not a group's runs across its edge: the same, between
     // the key and the group.
     if (!fix) {
-      const carved = carveLayout(current, { scale, measure });
       for (let i = 0; i < carved.pockets.length && !fix; i++) {
         const group = current.groups[i]!;
         const pocket = carved.pockets[i]!;
@@ -659,7 +663,10 @@ function spreadGroups(
     // it and what is in the way (a key level with it, its group's edge).
     if (!fix) {
       // Every key at once: the lines, rightmost first, keep their places.
-      const lines = roomForFiles(current, scale, measure);
+      const lines = roomForFiles(current, scale, measure, {
+        ...carved,
+        grooves: carveChannels(current, carved.tiles, scale),
+      });
       if (!lines.length) return current;
       for (const line of lines.sort((a, b) => b.at - a.at))
         current = insertGap(current, 0, line.at, line.by);
