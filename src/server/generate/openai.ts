@@ -112,10 +112,20 @@ function resolveApiKey(provider: AIProvider, overrideApiKey?: string): string {
   return apiKey;
 }
 
+// Half of an emoji (a lone UTF-16 surrogate) cut out of a repository file.
+// Meta's API rejects the whole request over one ("unexpected end of hex
+// escape"), so every prompt goes out with them replaced by U+FFFD.
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+export function wellFormedText(text: string): string {
+  return text.replace(LONE_SURROGATE, "\uFFFD");
+}
+
 function buildMessages(systemPrompt: string, userPrompt: string) {
   return [
-    { role: "system" as const, content: systemPrompt },
-    { role: "user" as const, content: userPrompt },
+    { role: "system" as const, content: wellFormedText(systemPrompt) },
+    { role: "user" as const, content: wellFormedText(userPrompt) },
   ];
 }
 
@@ -388,10 +398,7 @@ export async function countInputTokens({
     .count(
       {
         model,
-        input: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
+        input: buildMessages(systemPrompt, userPrompt),
         ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
       },
       buildRequestOptions({ provider, signal, clientRequestId }),
