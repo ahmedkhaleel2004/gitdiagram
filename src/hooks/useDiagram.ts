@@ -9,6 +9,12 @@ import {
   DiagramStreamHttpError,
   getDiagramState,
 } from "~/features/diagram/api";
+import {
+  type DiagramVersion,
+  pushDiagramVersion,
+  readDiagramHistory,
+  writeDiagramHistory,
+} from "~/features/diagram/history";
 import type {
   DiagramStateResponse,
   DiagramStreamState,
@@ -104,6 +110,7 @@ export function useDiagram(
   initialState?: DiagramStateResponse | null,
   initialStateIsAuthoritative = false,
 ) {
+  const repository = `${username}/${repo}`;
   const [loading, setLoading] = useState<boolean>(
     !Boolean(initialState?.diagram),
   );
@@ -111,6 +118,24 @@ export function useDiagram(
     initialState?.lastSuccessfulAt
       ? new Date(initialState.lastSuccessfulAt)
       : undefined,
+  );
+  const [versions, setVersions] = useState<DiagramVersion[]>(() => {
+    const saved = readDiagramHistory(repository);
+    if (!initialState?.diagram) return saved;
+    return pushDiagramVersion(saved, {
+      diagram: initialState.diagram,
+      explanation: initialState.explanation ?? undefined,
+      graph: initialState.graph ?? undefined,
+      latestSessionAudit: initialState.latestSessionAudit ?? undefined,
+      costSummary:
+        initialState.latestSessionAudit?.finalCost ??
+        initialState.latestSessionAudit?.estimatedCost,
+      createdAt: initialState.lastSuccessfulAt ?? new Date().toISOString(),
+      source: "stored",
+    }).versions;
+  });
+  const [activeVersionId, setActiveVersionId] = useState<string | undefined>(
+    () => versions[0]?.id,
   );
   const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
   const foregroundOperationRef = useRef<{
@@ -122,6 +147,18 @@ export function useDiagram(
   });
   const backgroundSyncRevisionRef = useRef(0);
 
+  const recordVersion = useCallback(
+    (incoming: Omit<DiagramVersion, "id">) => {
+      setVersions((prev) => {
+        const { versions: next, activeId } = pushDiagramVersion(prev, incoming);
+        if (activeId) setActiveVersionId(activeId);
+        if (next !== prev) writeDiagramHistory(repository, next);
+        return next;
+      });
+    },
+    [repository],
+  );
+
   const onStreamComplete = useCallback(
     async (result: {
       diagram: string;
@@ -130,11 +167,23 @@ export function useDiagram(
       latestSessionAudit: DiagramStreamState["latestSessionAudit"];
       generatedAt?: string;
     }) => {
+      const createdAt = result.generatedAt ?? new Date().toISOString();
       if (result.generatedAt) {
         setLastGenerated(new Date(result.generatedAt));
       }
+      recordVersion({
+        diagram: result.diagram,
+        explanation: result.explanation,
+        graph: result.graph,
+        latestSessionAudit: result.latestSessionAudit,
+        costSummary:
+          result.latestSessionAudit?.finalCost ??
+          result.latestSessionAudit?.estimatedCost,
+        createdAt,
+        source: "generated",
+      });
     },
-    [],
+    [recordVersion],
   );
 
   const beginForegroundOperation = useCallback(() => {
@@ -189,7 +238,6 @@ export function useDiagram(
     },
   );
 
-  const repository = `${username}/${repo}`;
   const analyticsRef = useRef<RepositoryAnalytics>({
     repository,
     viewed: false,
@@ -298,6 +346,18 @@ export function useDiagram(
         return false;
       }
 
+      if (storedDiagram) {
+        recordVersion({
+          diagram: storedDiagram,
+          explanation: stateRecord.explanation ?? undefined,
+          graph: stateRecord.graph ?? latestAudit?.graph ?? undefined,
+          latestSessionAudit: latestAudit ?? undefined,
+          costSummary: latestAudit?.finalCost ?? latestAudit?.estimatedCost,
+          createdAt: stateRecord.lastSuccessfulAt ?? new Date().toISOString(),
+          source: "stored",
+        });
+      }
+
       setState((prev) => ({
         ...prev,
         status: storedDiagram
@@ -329,7 +389,7 @@ export function useDiagram(
 
       return Boolean(storedDiagram);
     },
-    [repositoryAnalytics, setState],
+    [recordVersion, repositoryAnalytics, setState],
   );
 
   const syncDiagramState = useCallback(
@@ -587,11 +647,36 @@ export function useDiagram(
     [repository, repositoryAnalytics, setState, state.diagram],
   );
 
+  const handleRevertVersion = useCallback(
+    (versionId: string) => {
+      const target = versions.find((item) => item.id === versionId);
+      if (!target) return;
+
+      foregroundOperationRef.current.activeId = null;
+      backgroundSyncRevisionRef.current += 1;
+      setLoading(false);
+      setActiveVersionId(target.id);
+      setLastGenerated(new Date(target.createdAt));
+      setState({
+        status: "complete",
+        diagram: target.diagram,
+        explanation: target.explanation,
+        graph: target.graph,
+        latestSessionAudit: target.latestSessionAudit,
+        costSummary: target.costSummary,
+      });
+    },
+    [setState, versions],
+  );
+
   return {
     diagram,
     error,
     loading,
     lastGenerated,
+    versions,
+    activeVersionId,
+    handleRevertVersion,
     showApiKeyDialog,
     handleApiKeySaved,
     handleCloseApiKeyDialog,

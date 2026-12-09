@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
+import type { DiagramVersion } from "~/features/diagram/history";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { GenerationAuditPanel } from "~/components/generation-audit-panel";
 import { SponsorSlot } from "~/components/sponsor-slot";
@@ -36,6 +37,9 @@ export function RepositoryWorkspace({
   video,
   info,
   readme,
+  versions,
+  activeVersionId,
+  onRevertVersion,
 }: {
   repository: string;
   state: DiagramStreamState;
@@ -52,6 +56,9 @@ export function RepositoryWorkspace({
   info?: ReactNode;
   /** A stored public diagram, which the Export menu offers for READMEs. */
   readme?: { owner: string; repo: string };
+  versions?: DiagramVersion[];
+  activeVersionId?: string;
+  onRevertVersion?: (versionId: string) => void;
 }) {
   const {
     presented,
@@ -149,6 +156,9 @@ export function RepositoryWorkspace({
             getSvg={getSvg}
             pending={!presented}
             readme={readme}
+            versions={versions}
+            activeVersionId={activeVersionId}
+            onRevertVersion={onRevertVersion}
             video={
               video
                 ? {

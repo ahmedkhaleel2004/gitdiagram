@@ -70,6 +70,9 @@ export default function RepoPageClient({
     error,
     loading,
     lastGenerated,
+    versions,
+    activeVersionId,
+    handleRevertVersion,
     showApiKeyDialog,
     handleApiKeySaved,
     handleCloseApiKeyDialog,
@@ -133,6 +136,9 @@ export default function RepoPageClient({
           onRenderError={handleDiagramRenderError}
           regenerateDisabled={isExampleRepo(normalizedUsername, normalizedRepo)}
           readme={publicDiagram ?? undefined}
+          versions={versions}
+          activeVersionId={activeVersionId}
+          onRevertVersion={handleRevertVersion}
           video={
             VIDEOS_ENABLED ? (
               <ExplainerVideo
