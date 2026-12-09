@@ -204,7 +204,28 @@ export function hiddenAt(
     )
       hidden.add(groove.id);
   }
+  hideLoose(geometry, hidden);
   return hidden;
+}
+
+/** A key in no group whose channels are all hidden would float alone,
+ *  joined to nothing: it goes too. (One with no channel at all is left to
+ *  the carving.) */
+export function hideLoose(geometry: CarvedGeometry, hidden: Set<string>) {
+  const grouped = new Set(geometry.pockets.flatMap((p) => p.members));
+  const joined = new Set(
+    geometry.grooves
+      .filter((groove) => !hidden.has(groove.id))
+      .flatMap((groove) => [groove.from, groove.to]),
+  );
+  const anyChannel = connected(geometry);
+  for (const tile of geometry.tiles)
+    if (
+      anyChannel.has(tile.id) &&
+      !grouped.has(tile.id) &&
+      !joined.has(tile.id)
+    )
+      hidden.add(tile.id);
 }
 
 /** The keys with any channel at all (one with none can't be explained). */

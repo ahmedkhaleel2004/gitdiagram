@@ -22,6 +22,7 @@ import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
   frameDiagram,
   hiddenAt,
+  hideLoose,
   shownBox,
   type FrameArea,
   type ScoredFrame,
@@ -189,6 +190,7 @@ function bleed(
       label.y + label.h + ty > seen.bottom - 8
     )
       hidden.add(label.id);
+  hideLoose(geometry, hidden);
   return { ...carving, frame: { ...carving.frame, tx, ty, hidden } };
 }
 

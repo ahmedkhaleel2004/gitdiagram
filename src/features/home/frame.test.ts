@@ -7,7 +7,13 @@ import type {
   CarvedTile,
 } from "~/components/e6/carved-geometry";
 
-import { frameDiagram, frameFew, hiddenAt, widenCutKeys } from "./frame";
+import {
+  frameDiagram,
+  frameFew,
+  hiddenAt,
+  hideLoose,
+  widenCutKeys,
+} from "./frame";
 
 const tile = (
   id: string,
@@ -188,6 +194,31 @@ describe("stray channels", () => {
     const hidden = hiddenAt(g, { tx: 300, ty: 0 }, area);
     expect(hidden.has(up.id)).toBe(true);
     expect(hidden.has(down.id)).toBe(false);
+  });
+});
+
+describe("hideLoose", () => {
+  it("hides a key in no group once none of its channels show", () => {
+    const a = tile("a", 0, 0);
+    const b = tile("b", 0, 100);
+    const c = tile("c", 200, 100);
+    const d = tile("d", 400, 0);
+    const g: CarvedGeometry = {
+      scale: 1,
+      tiles: [a, b, c, d],
+      pockets: [pocket("p", 180, 80, 140, ["c"])],
+      grooves: [groove(a, b), groove(a, c)],
+      labels: [],
+      bounds: { x0: 0, y0: 0, x1: 320, y1: 280 },
+    };
+    const hidden = new Set([groove(a, b).id, groove(a, c).id]);
+    hideLoose(g, hidden);
+    // a and b float alone; c still reads as part of its group, and a key
+    // that never had a channel is left be.
+    expect([...hidden].filter((id) => !id.startsWith("L_")).sort()).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });
 
