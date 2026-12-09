@@ -154,6 +154,21 @@ export function tipSize(reading: boolean) {
 }
 
 /**
+ * How far each of a channel's strokes stops short of the arrow's point:
+ * the line just under the head's base (its round cap tucked in), the floor
+ * and the lit lip (wider, the lip drawn shifted down-right) so their caps
+ * end at the base too, and none of them shows through the head.
+ */
+export function channelTrims(reading: boolean) {
+  const { length } = tipSize(reading);
+  return {
+    line: length - 0.5,
+    floor: length + (reading ? 2.5 : 2),
+    lip: length + (reading ? 1 : 0.8) + 1.7,
+  };
+}
+
+/**
  * A channel that stops `by` short of its end, so its line ends at the
  * arrowhead's base instead of running on under it (a line seen through the
  * head, and a cap past its point, is what blurred the arrow's end).

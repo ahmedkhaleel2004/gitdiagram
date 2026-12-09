@@ -16,6 +16,7 @@ import { cn } from "~/lib/utils";
 
 import {
   carveLayout,
+  channelTrims,
   shaftPath,
   tipSize,
   type CarvedGeometry,
@@ -232,17 +233,20 @@ export function CarvedDiagram({
   const { tiles, pockets, grooves, labels, bounds } = geometry;
   const tip = tipSize(reading);
   const tipPath = `M0,0 L${-tip.length},${-tip.half} L${-tip.length},${tip.half} Z`;
-  // Each line stops at its head's base (its round cap tucked under it).
-  const shafts = useMemo(
-    () =>
-      new Map(
-        grooves.map((groove) => [
-          groove.id,
-          shaftPath(groove.d, tip.length - 0.5),
-        ]),
-      ),
-    [grooves, tip.length],
-  );
+  // Each stroke stops at its head's base (channelTrims).
+  const shafts = useMemo(() => {
+    const trims = channelTrims(reading);
+    return new Map(
+      grooves.map((groove) => [
+        groove.id,
+        {
+          line: shaftPath(groove.d, trims.line),
+          floor: shaftPath(groove.d, trims.floor),
+          lip: shaftPath(groove.d, trims.lip),
+        },
+      ]),
+    );
+  }, [grooves, reading]);
   // The unlit head sits in the line's layer, which is drawn shifted up and
   // left (the cut): undo that, so the head stays on the line's true end.
   const tipAt = (groove: CarvedGroove) =>
@@ -502,7 +506,7 @@ export function CarvedDiagram({
             {grooves.map((groove) => (
               <path
                 key={groove.id}
-                d={shafts.get(groove.id)}
+                d={shafts.get(groove.id)?.lip}
                 className={styles.grooveHi}
                 data-ghost={isHidden(groove.id) || undefined}
                 fill="none"
@@ -516,7 +520,7 @@ export function CarvedDiagram({
             {grooves.map((groove) => (
               <path
                 key={groove.id}
-                d={shafts.get(groove.id)}
+                d={shafts.get(groove.id)?.floor}
                 className={styles.grooveFloor}
                 data-ghost={isHidden(groove.id) || undefined}
                 fill="none"
@@ -530,7 +534,7 @@ export function CarvedDiagram({
             {grooves.map((groove) => (
               <path
                 key={groove.id}
-                d={shafts.get(groove.id)}
+                d={shafts.get(groove.id)?.line}
                 className={styles.groove}
                 data-ghost={isHidden(groove.id) || undefined}
                 fill="none"
@@ -562,7 +566,7 @@ export function CarvedDiagram({
                   if (el) inlays.current.set(groove.id, el);
                   else inlays.current.delete(groove.id);
                 }}
-                d={shafts.get(groove.id)}
+                d={shafts.get(groove.id)?.line}
                 className={styles.inlay}
                 data-ghost={isHidden(groove.id) || undefined}
                 fill="none"

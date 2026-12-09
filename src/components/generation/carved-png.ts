@@ -1,4 +1,5 @@
 import {
+  channelTrims,
   shaftPath,
   tipSize,
   type CarvedGeometry,
@@ -433,16 +434,17 @@ function paint(
   context.lineJoin = "round";
   const strong = palette.strong;
   const { length: tipLength, half: tipHalf } = tipSize(strong);
-  // Each line stops at its head's base, as on the page.
-  const shafts = geometry.grooves.map(
-    (groove) => new Path2D(shaftPath(groove.d, tipLength - 0.5)),
-  );
+  // Each stroke stops at its head's base, as on the page.
+  const trims = channelTrims(strong);
+  const shaftsBy = (by: number) =>
+    geometry.grooves.map((groove) => new Path2D(shaftPath(groove.d, by)));
   const stroke = (
     target: CanvasRenderingContext2D,
     color: string,
     width: number,
     dx: number,
     dy: number,
+    shafts: Path2D[],
   ) => {
     target.save();
     target.translate(dx, dy);
@@ -456,8 +458,22 @@ function paint(
     });
     target.restore();
   };
-  stroke(context, palette.grooveHi, strong ? 2 : 1.6, 0.9, 1.7);
-  stroke(context, palette.grooveFloor, strong ? 5 : 4, 0, 0);
+  stroke(
+    context,
+    palette.grooveHi,
+    strong ? 2 : 1.6,
+    0.9,
+    1.7,
+    shaftsBy(trims.lip),
+  );
+  stroke(
+    context,
+    palette.grooveFloor,
+    strong ? 5 : 4,
+    0,
+    0,
+    shaftsBy(trims.floor),
+  );
   // The line and its head in one ink, laid down together at the line's
   // alpha (as the page does in one layer), so the head never doubles over
   // the line's end.
@@ -472,7 +488,7 @@ function paint(
   }
   const color =
     lines && ink ? css([ink[0], ink[1], ink[2], 1]) : palette.groove;
-  stroke(target, color, strong ? 1.75 : 1.3, -0.5, -0.9);
+  stroke(target, color, strong ? 1.75 : 1.3, -0.5, -0.9, shaftsBy(trims.line));
   target.setLineDash([]);
   target.fillStyle = color;
   for (const { tip } of geometry.grooves) {
