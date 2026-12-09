@@ -85,6 +85,15 @@ const config = {
   // (scripts/cf-build.sh), instead of in each of its two Next builds.
   typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === "1" },
   transpilePackages: ["@aws-sdk/client-s3"],
+  turbopack: {
+    resolveAlias: {
+      // Mermaid's ELK runs in a Web Worker in the browser, off the page's
+      // own thread (src/features/diagram/elk-in-worker.ts).
+      "elkjs/lib/elk.bundled.js": {
+        browser: "./src/features/diagram/elk-in-worker.ts",
+      },
+    },
+  },
   async redirects() {
     return [
       // Crawlers and people guess /sitemap.xml; the index is at its own name.

@@ -20,7 +20,10 @@ describe("loadDiagramRenderer", () => {
     expect(asked).toHaveLength(2);
     // Mermaid's entry imports the flowchart; its layout registry, ELK. A
     // Mermaid upgrade renames both: copy the new names from these files.
-    const entry = readFileSync(path.join(mermaidDist, "mermaid.core.mjs"), "utf8");
+    const entry = readFileSync(
+      path.join(mermaidDist, "mermaid.core.mjs"),
+      "utf8",
+    );
     expect(entry).toContain(`import("./chunks/mermaid.core/${flowchart}")`);
     const chunks = path.join(mermaidDist, "chunks/mermaid.core");
     const loadsElk = readdirSync(chunks)
