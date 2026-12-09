@@ -121,16 +121,11 @@
     100% var(--b);
 }
 
-/* Opened readable and wider than the frame: its sides fade out further,
-   so the cut reads as "more this way", not as an edge. */
-[data-cropped] > .edges {
-  --side-fade: 104px;
-}
 [data-more~="l"] > .edges {
-  --l: var(--side-fade, var(--fade));
+  --l: var(--fade);
 }
 [data-more~="r"] > .edges {
-  --r: var(--side-fade, var(--fade));
+  --r: var(--fade);
 }
 [data-more~="t"] > .edges {
   --t: var(--fade);

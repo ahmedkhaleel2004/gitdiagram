@@ -34,8 +34,6 @@ import {
   ExploreEdgeSwitcher,
   useExploreEdge,
 } from "~/components/explore-edge-switcher";
-import { useWideView } from "~/components/wide-view-switcher";
-import { wideViewLayout, wideViewReading } from "~/features/diagram/wide-views";
 import {
   createHiddenRenderTarget,
   withDomNodesSerializingSafely,
@@ -100,8 +98,6 @@ interface MermaidChartProps {
 }
 
 const INTERACTIVE_FIT_PADDING = 24;
-// With no card around the diagram (every layout but "In a card").
-const BARE_FIT_PADDING = 8;
 // The in-page viewer opens on the whole diagram, fitted across the page.
 // One that fits in the window under the page's header and the
 // repository's keys (FRAME_CHROME; the keys stack under the name below
@@ -118,13 +114,6 @@ const FRAME_CHROME = 236;
 const STACKED_KEYS = 56;
 const WHOLE_READABLE = 0.72;
 const READING_SCALE = 0.82;
-// How a wide diagram opens (features/diagram/wide-views.ts, `reading`):
-// "zoom" and "compactZoom" never open under READABLE_FLOOR (names about
-// 11.5px): too big for that, it opens on its entry with the rest past the
-// frame; "compact" and "compactZoom" carve it narrower and taller first
-// (pickCompactCarving).
-const READABLE_FLOOR = 0.82;
-const FLOOR_SLACK = 0.04;
 // The viewer's keys take this much room at its top (in the page) or its
 // bottom (full screen), past the fit padding: a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
@@ -350,8 +339,6 @@ const MermaidChart = ({
     return () => window.removeEventListener("orientationchange", read);
   }, [zoomingEnabled]);
   const reportedRenderErrorRef = useRef<string | null>(null);
-  const openFloorRef = useRef(0);
-  const readOpenFloor = useCallback(() => openFloorRef.current, []);
   const [renderMessage, setRenderMessage] = useState<string | null>(null);
   const [renderVersion, setRenderVersion] = useState(0);
   const [layout, setLayout] = useState<CarvedLayout | null>(null);
@@ -367,15 +354,8 @@ const MermaidChart = ({
   // The carved diagram takes its colours from the page, so a theme change
   // never needs a new Mermaid render.
   const isDark = !carved && resolvedTheme === "dark";
-  // How the page holds the diagram (?view=, the switcher pill): with no
-  // card around it, it may come closer to the page's own gutter.
-  const wideView = useWideView();
-  const reading = wideViewReading(wideView);
-  const holder = wideViewLayout(wideView);
   const fitPadding = viewing
-    ? inPage && holder !== "card"
-      ? BARE_FIT_PADDING
-      : INTERACTIVE_FIT_PADDING
+    ? INTERACTIVE_FIT_PADDING
     : fitToContainer
       ? PREVIEW_FIT_PADDING
       : 0;
@@ -438,7 +418,6 @@ const MermaidChart = ({
     // shows the whole map.
     openWhole: zoomingEnabled && (expanded || carved),
     openingSize: expanded ? 0.88 : 1,
-    openFloor: readOpenFloor,
     inPage,
     onPlainWheel: showWheelHint,
     toolbarInset: fade
@@ -493,12 +472,9 @@ const MermaidChart = ({
   }, [carved, inPage, interactionLayerRef, viewing]);
 
   const measure = useTextMeasure(VIEWER_TEXT);
-  const compact =
-    (reading === "compact" || reading === "compactZoom") && roomHeight !== null;
-  const floored =
-    (reading === "compactZoom" || reading === "zoom") && roomHeight !== null;
-  // The first screen, like a map: the frame is the window's room.
-  const screenFrame = holder === "screen";
+  // In the page, a diagram too wide to read across it is carved narrower
+  // and taller first (pickCompactCarving), so all of it fits bigger.
+  const compact = roomHeight !== null;
   const compactCarving = useMemo(
     () =>
       compact && layout && measure && width > 0
@@ -539,61 +515,21 @@ const MermaidChart = ({
   // page, in the room the window leaves, or past it (at READING_SCALE)
   // when that would draw its names too small. Shorter diagrams take only
   // their own height.
-  const { frameHeight, openFloor } = useMemo(() => {
-    if (!geometry || !(width > 0) || roomHeight === null)
-      return { frameHeight: null, openFloor: 0 };
+  const frameHeight = useMemo(() => {
+    if (!geometry || !(width > 0) || roomHeight === null) return null;
     const size = canvasSize(geometry);
     const pads = fitPadding * 2 + TOP_KEYS.top;
     const across = Math.min(1, (width - fitPadding * 2) / size.width);
     const inRoom = Math.min(across, (roomHeight - pads) / size.height);
-    // Filling the first screen: the window's room, opened at the floor on
-    // its entry whenever the whole would draw its names small.
-    if (screenFrame)
-      return {
-        frameHeight: Math.round(roomHeight),
-        openFloor: inRoom < READABLE_FLOOR - FLOOR_SLACK ? READABLE_FLOOR : 0,
-      };
-    // Too wide to read across the page: open at the floor, on its entry,
-    // the frame as tall as the drawing is at that zoom.
-    // (A fit that reads nearly as well is left whole: no crop for a hair.)
-    const wide = floored && across < READABLE_FLOOR - FLOOR_SLACK;
-    const scale = wide
-      ? READABLE_FLOOR
-      : inRoom >= WHOLE_READABLE
-        ? inRoom
-        : Math.min(across, READING_SCALE);
-    return {
-      frameHeight: Math.round(
-        Math.min(
-          MAX_FRAME_HEIGHT,
-          Math.max(MIN_FRAME_HEIGHT, size.height * scale + pads),
-        ),
+    const scale =
+      inRoom >= WHOLE_READABLE ? inRoom : Math.min(across, READING_SCALE);
+    return Math.round(
+      Math.min(
+        MAX_FRAME_HEIGHT,
+        Math.max(MIN_FRAME_HEIGHT, size.height * scale + pads),
       ),
-      openFloor: wide ? READABLE_FLOOR : 0,
-    };
-  }, [fitPadding, floored, geometry, roomHeight, screenFrame, width]);
-  // Read by the viewer when it opens (it is set up before the carving).
-  useLayoutEffect(() => {
-    openFloorRef.current = expanded ? 0 : openFloor;
-  }, [expanded, openFloor]);
-  // A view switched in place: once its frame has its new height, the
-  // diagram opens afresh in it.
-  const shownView = useRef(wideView);
-  const refitForView = useEffectEvent(() => {
-    if (isPanZoomReady && inPage) fitDiagram();
-  });
-  useEffect(() => {
-    if (shownView.current === wideView) return;
-    shownView.current = wideView;
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(refitForView);
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [wideView, frameHeight, geometry]);
+    );
+  }, [fitPadding, geometry, roomHeight, width]);
   // On a touch screen the page shows the whole drawing across its width,
   // and Explore opens it full screen to read. Laid out again whenever it is
   // carved again.
@@ -1081,12 +1017,6 @@ const MermaidChart = ({
                 <code>{tip.path}</code>
                 <ArrowUpRight size={13} strokeWidth={2.2} />
               </>
-            ) : inPage && openFloor > 0 && !moved ? (
-              // Opened zoomed in to read, the rest past the frame.
-              <span>
-                <b>Zoomed in to read</b> · drag for the rest, or <b>Fit</b> to
-                see all of it
-              </span>
             ) : (
               <span>
                 Click a part to open its file · drag to move ·{" "}
@@ -1140,7 +1070,6 @@ const MermaidChart = ({
       <div
         ref={interactionLayerRef}
         {...(viewing ? INTERACTIVE_VIEWER_PROPS : {})}
-        data-cropped={(inPage && openFloor > 0) || undefined}
         onKeyDown={handleKeyDown}
         className={cn(
           "relative h-full",
