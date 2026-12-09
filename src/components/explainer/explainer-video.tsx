@@ -501,33 +501,35 @@ export function ExplainerVideo({
   const paused = !failed && !state.canGenerate;
   const price = paused && state.kind === "empty" ? state.priceCents : null;
   return (
-    <div className={`${styles.feedback} ${styles.enter}`}>
-      <div className={styles.statusLine}>
-        {failed ? (
-          <CircleAlert size={17} aria-hidden="true" />
-        ) : (
-          <Clapperboard size={17} aria-hidden="true" />
-        )}
-        {failed ? (
-          // The alert wraps the heading so it keeps its heading role.
-          <div role="alert">
-            <h2 className={styles.statusTitle}>{state.message}</h2>
-          </div>
-        ) : (
-          <h2 className={styles.statusTitle}>
-            There&apos;s no video of {repo} yet
-          </h2>
+    <div className={`${styles.feedback} ${styles.notice} ${styles.enter}`}>
+      <div className={styles.noticeText}>
+        <div className={styles.statusLine}>
+          {failed ? (
+            <CircleAlert size={17} aria-hidden="true" />
+          ) : (
+            <Clapperboard size={17} aria-hidden="true" />
+          )}
+          {failed ? (
+            // The alert wraps the heading so it keeps its heading role.
+            <div role="alert">
+              <h2 className={styles.statusTitle}>{state.message}</h2>
+            </div>
+          ) : (
+            <h2 className={styles.statusTitle}>
+              There&apos;s no video of {repo} yet
+            </h2>
+          )}
+        </div>
+        {!failed && (
+          <p className={styles.description}>
+            {paused
+              ? price !== null
+                ? `${PAYABLE[state.paused ?? "limit"]} You can still have this one made for ${formatPrice(price)}, and it will be free for everyone to watch.`
+                : PAUSED[state.paused ?? "limit"]
+              : "A narrated 90-second tour: what the project does, how its parts fit together, and a few of the decisions inside."}
+          </p>
         )}
       </div>
-      {!failed && (
-        <p className={styles.description}>
-          {paused
-            ? price !== null
-              ? `${PAYABLE[state.paused ?? "limit"]} You can still have this one made for ${formatPrice(price)}, and it will be free for everyone to watch.`
-              : PAUSED[state.paused ?? "limit"]
-            : "A narrated 90-second tour: what the project does, how its parts fit together, and a few of the decisions inside."}
-        </p>
-      )}
       <div className={styles.cta}>
         {paused && price !== null && (
           <button

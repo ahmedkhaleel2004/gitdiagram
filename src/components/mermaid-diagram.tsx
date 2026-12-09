@@ -31,10 +31,6 @@ import {
 } from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
 import {
-  ExploreEdgeSwitcher,
-  useExploreEdge,
-} from "~/components/explore-edge-switcher";
-import {
   createHiddenRenderTarget,
   withDomNodesSerializingSafely,
 } from "~/components/mermaid-diagram-helpers";
@@ -118,7 +114,7 @@ const READING_SCALE = 0.82;
 // bottom (full screen), past the fit padding: a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
 const BOTTOM_KEYS = { top: 0, bottom: 44 };
-// Full screen on a phone with the drawing the whole height (?edge=fade):
+// Full screen on a phone, where the drawing runs the whole height:
 // the title's bar over its top and the keys over its bottom, past the
 // screen's safe areas (keep in step with mermaid-diagram.module.css).
 const FADE_BAR = 58;
@@ -319,9 +315,8 @@ const MermaidChart = ({
   const inPage = zoomingEnabled && !expanded;
   // Full screen on a touch screen: the keys at the bottom, under the thumb.
   const touchSheet = expanded && !zoomingEnabled;
-  // How it meets the screen's edges there (?edge=, on trial).
-  const edge = useExploreEdge();
-  const fade = touchSheet && edge === "fade";
+  // There the drawing runs the whole height, under the title and the keys.
+  const fade = touchSheet;
   // Read on a touch screen before the viewer opens: it fits the drawing
   // clear of them from its first frame.
   const [safe, setSafe] = useState({ top: 0, bottom: 0 });
@@ -1052,7 +1047,7 @@ const MermaidChart = ({
       data-zooming={viewing}
       data-fullscreen={expanded || undefined}
       data-pinch-opened={(expanded && pinchOpened) || undefined}
-      data-edge={touchSheet ? edge : undefined}
+      data-full-height={touchSheet || undefined}
       {...(expanded
         ? {
             role: "dialog",
@@ -1227,7 +1222,6 @@ const MermaidChart = ({
           </button>
         </div>
       )}
-      {touchSheet && <ExploreEdgeSwitcher />}
       {/* The way in, over the drawing's start (on a touch screen). */}
       {canExplore && (
         <button

@@ -1092,6 +1092,24 @@
   font-size: 13px;
   line-height: 1.5;
 }
+/* No video yet (or a failed one): one slim row, the words on the left and
+   the key on the right, as wide as the player it stands in for. */
+.notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 32px;
+  width: min(100%, 1040px);
+  padding: 20px 22px 20px 24px;
+}
+.notice .cta {
+  margin: 0;
+  padding-bottom: 0;
+  flex-wrap: nowrap;
+}
+.notice > [role="alert"] {
+  grid-column: 1 / -1;
+}
 .statusLine {
   display: flex;
   align-items: center;
@@ -1384,6 +1402,13 @@
   .cta {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+  }
+  .notice {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px 16px 16px;
+  }
+  .notice .cta {
+    margin-top: 18px;
   }
 }
 
