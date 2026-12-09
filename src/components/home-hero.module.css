@@ -113,12 +113,6 @@
   color: var(--e6-ink-2);
 }
 
-/* The form and the sponsor: part of the words' column, unless a layout
-   sets them on a panel of their own. */
-.form {
-  display: contents;
-}
-
 /* The sponsor tile sits at the foot of the words' column, as wide as the
    field above it, over the relief (the diagram runs beside it). */
 .sponsor {
@@ -133,68 +127,15 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  /* The height of the frame's address bar (FRAME_BAR in home-hero.tsx). */
-  --frame-bar: 44px;
 }
 
-/* The example's window: a fine rim engraved into the slab with a milled
-   bar along its top carrying the repository's address, the keys on the
-   slab inside, as on a repository's page. home-hero.tsx places it
-   (--frame-*); stacked, it is as tall as what it shows. */
-.sample {
-  position: absolute;
-  z-index: 0;
-  left: var(--frame-left, 0);
-  top: var(--frame-top, 0);
-  width: var(--frame-w, 0);
-  height: var(--frame-h, 0);
-  border-radius: 22px;
-  background: linear-gradient(
-    180deg,
-    var(--e6-pocket) 0,
-    var(--e6-pocket) var(--frame-bar),
-    transparent var(--frame-bar)
-  );
-  box-shadow:
-    inset 0 1px 2px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.09),
-    0 1px 0 var(--e6-lip);
-}
-
-/* The bar's lower edge: a hairline with a lit lip under it. */
-.sample::after {
-  content: "";
-  position: absolute;
-  left: 1px;
-  right: 1px;
-  top: calc(var(--frame-bar) - 1px);
-  height: 2px;
-  background: linear-gradient(
-    180deg,
-    rgba(var(--e6-shade), 0.09) 50%,
-    var(--e6-lip-soft) 50%
-  );
-}
-
-:global(.dark) .sample::after {
-  background: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.45) 50%,
-    rgba(255, 255, 255, 0.04) 50%
-  );
-}
-
-/* The diagram shows only inside the frame. */
+/* The plane of keys, carved straight into the slab: on wide screens it
+   runs off the slab's right and bottom edges; stacked, it shows only
+   inside its frame (--frame-*, set by home-hero.tsx). */
 .window {
   position: absolute;
   z-index: 1;
   inset: 0;
-  clip-path: inset(
-    calc(var(--frame-top, 0px) + 1px)
-      calc(100% - var(--frame-left, 0px) - var(--frame-w, 0px) + 1px)
-      calc(100% - var(--frame-top, 0px) - var(--frame-h, 0px) + 1px)
-      calc(var(--frame-left, 0px) + 1px) round 21px
-  );
 }
 
 /* A new example settles in, so pointing at another pill reads as a
@@ -219,7 +160,7 @@
    it fades (as long as LEAVE_MS in home-hero.tsx), then the next rises from a little
    below, slower, its keys lifting into place behind it. Only opacity and
    translate move, on the plane's own layer. */
-.window[data-leaving] .zoom {
+.window[data-leaving] .plane {
   opacity: 0;
   translate: 0 -6px;
   transition:
@@ -251,8 +192,7 @@
    and the words, never washing out their names. It rests up to the
    right; useLampPool moves it after a mouse by its transform alone, so
    it is a layer of its own (a small one, never the full frame). */
-.pool,
-.panelPool {
+.pool {
   position: absolute;
   z-index: 0;
   left: 72%;
@@ -273,8 +213,7 @@
   will-change: transform;
 }
 
-:global(.dark) .pool,
-:global(.dark) .panelPool {
+:global(.dark) .pool {
   background: radial-gradient(
     closest-side,
     rgba(214, 176, 254, 0.09),
@@ -283,107 +222,6 @@
     rgba(214, 176, 254, 0.006) 84%,
     transparent
   );
-}
-
-/* The panel layout's own slab has its own pool. */
-.panelPool {
-  display: none;
-  z-index: -1;
-  left: 60%;
-  top: 10%;
-  width: 640px;
-  height: 640px;
-}
-
-/* The frame's top row: a lit LED, the page's address, and the hint at the
-   far end. */
-.caption {
-  position: absolute;
-  z-index: 2;
-  left: calc(var(--frame-left, 0px) + 18px);
-  top: calc(var(--frame-top, 0px) + 13px);
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: calc(var(--frame-w, 0px) - 36px);
-  margin: 0;
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  line-height: 18px;
-  letter-spacing: 0.005em;
-  white-space: nowrap;
-  color: var(--e6-muted);
-  text-shadow: 0 1px 0 var(--e6-lip);
-  animation: caption-in 240ms var(--ease-out) both;
-}
-
-/* The address stays whole; the hint gives way to it. */
-.captionRepo {
-  flex-shrink: 0;
-  border-radius: 3px;
-  font-weight: 500;
-  color: var(--e6-ink);
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  transition:
-    color 150ms ease,
-    text-decoration-color 150ms ease;
-}
-
-.captionHost {
-  font-weight: 400;
-  color: var(--e6-muted);
-}
-
-.captionRepo:focus-visible {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: 3px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .captionRepo:hover {
-    color: var(--e6-accent);
-    text-decoration-color: currentColor;
-  }
-}
-
-.captionHint {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-align: right;
-  text-overflow: ellipsis;
-  color: var(--e6-faint);
-}
-
-:global(.dark) .captionHint {
-  color: var(--e6-muted);
-}
-
-.caption[data-short="true"] .captionHint {
-  display: none;
-}
-
-.touchWord {
-  display: none;
-}
-
-@media (hover: none) {
-  .pointerWord {
-    display: none;
-  }
-
-  .touchWord {
-    display: inline;
-  }
-}
-
-@keyframes caption-in {
-  from {
-    opacity: 0;
-  }
 }
 
 /* Smaller laptops: a narrower column leaves the diagram room for whole
@@ -510,6 +348,15 @@
     margin-top: 32px;
   }
 
+  .window {
+    clip-path: inset(
+      calc(var(--frame-top, 0px) + 1px)
+        calc(100% - var(--frame-left, 0px) - var(--frame-w, 0px) + 1px)
+        calc(100% - var(--frame-top, 0px) - var(--frame-h, 0px) + 1px)
+        calc(var(--frame-left, 0px) + 1px) round 21px
+    );
+  }
+
   /* No mouse to follow on most of these screens: the slab keeps its
      even light. */
   .pool {
@@ -623,562 +470,15 @@
     transition: none;
   }
 
-  .caption,
   .planeHost,
   .window[data-arrival="auto"] .planeHost {
     animation: none;
   }
 }
 
-/* The plane's scale: 1, except in the close-up. */
-.zoom {
+/* What fades out as the slab moves on (.window[data-leaving]). */
+.plane {
   position: absolute;
   left: 0;
   top: 0;
-  transform-origin: 0 0;
-}
-
-/* ═════════ hero layouts on trial (?hero=, hero-variants.ts) ═════════ */
-
-/* ───── open slab: no frame; the diagram is carved straight into the
-   slab beside the words and runs off its right and bottom edges ───── */
-/* No address or hint over it: the example picker under the form already
-   says which repository is on show. */
-:global(html:not([data-home-hero])) .caption {
-  display: none;
-}
-
-@media (min-width: 1081px) {
-  :global(html:not([data-home-hero])) .sample,
-  :global(html[data-home-hero="closeup"]) .sample {
-    display: none;
-  }
-
-  :global(html:not([data-home-hero])) .window,
-  :global(html[data-home-hero="closeup"]) .window {
-    clip-path: none;
-  }
-
-  /* The address, quiet, over the first group. */
-  :global(html:not([data-home-hero])) .caption,
-  :global(html[data-home-hero="closeup"]) .caption {
-    left: var(--frame-left, 0px);
-    top: calc(var(--frame-top, 0px) + 6px);
-    width: calc(var(--frame-w, 0px) - 56px);
-    text-shadow: 0 1px 0 var(--e6-lip);
-  }
-
-  /* The close-up melts into the slab at its edges, as if out of the
-     lamp's reach: faintly by the words and the address, more at the
-     slab's far edges. */
-  :global(html[data-home-hero="closeup"]) .window {
-    clip-path: inset(
-      calc(var(--frame-top, 0px) + 30px) 0 0 var(--frame-left, 0px)
-    );
-    mask-image:
-      linear-gradient(
-        90deg,
-        transparent var(--frame-left, 0px),
-        #000 calc(var(--frame-left, 0px) + 56px),
-        #000 calc(100% - 220px),
-        transparent 100%
-      ),
-      linear-gradient(
-        180deg,
-        transparent calc(var(--frame-top, 0px) + 30px),
-        #000 calc(var(--frame-top, 0px) + 72px),
-        #000 calc(100% - 200px),
-        transparent 100%
-      );
-    mask-composite: intersect;
-  }
-}
-
-/* Stacked, open and close-up keep the window's size but drop its rim. */
-@media (max-width: 1080px) {
-  :global(html:not([data-home-hero])) .sample,
-  :global(html[data-home-hero="closeup"]) .sample {
-    background: none;
-    box-shadow: none;
-  }
-
-  :global(html:not([data-home-hero])) .sample::after,
-  :global(html[data-home-hero="closeup"]) .sample::after {
-    display: none;
-  }
-
-  :global(html:not([data-home-hero])) .caption,
-  :global(html[data-home-hero="closeup"]) .caption {
-    left: var(--frame-left, 0px);
-    width: var(--frame-w, 0px);
-  }
-}
-
-/* ───── crop marks: four engraved corners mark the example's area, the
-   address inside the top pair ───── */
-:global(html[data-home-hero="marks"]) .sample {
-  background: none;
-  box-shadow: none;
-}
-
-:global(html[data-home-hero="marks"]) .sample::after {
-  display: none;
-}
-
-:global(html[data-home-hero="marks"]) .window {
-  clip-path: inset(
-    var(--frame-top, 0px)
-      calc(100% - var(--frame-left, 0px) - var(--frame-w, 0px))
-      calc(100% - var(--frame-top, 0px) - var(--frame-h, 0px))
-      var(--frame-left, 0px)
-  );
-}
-
-/* A corner: two short channels cut into the slab, a lit lip under each. */
-.corner {
-  position: absolute;
-  width: 26px;
-  height: 26px;
-  --cut: rgba(var(--e6-shade), 0.3);
-  --cut-lip: var(--e6-lip);
-}
-
-:global(.dark) .corner {
-  --cut: rgba(206, 190, 232, 0.34);
-  --cut-lip: rgba(0, 0, 0, 0.5);
-}
-
-.corner::before,
-.corner::after {
-  content: "";
-  position: absolute;
-  border-radius: 2px;
-  background: var(--cut);
-}
-
-.corner::before {
-  width: 100%;
-  height: 2px;
-  box-shadow: 0 1px 0 var(--cut-lip);
-}
-
-.corner::after {
-  width: 2px;
-  height: 100%;
-  box-shadow: 1px 0 0 var(--cut-lip);
-}
-
-.corner[data-at="tl"] {
-  left: 0;
-  top: 0;
-}
-
-.corner[data-at="tr"] {
-  right: 0;
-  top: 0;
-}
-
-.corner[data-at="tr"]::after {
-  right: 0;
-}
-
-.corner[data-at="bl"] {
-  left: 0;
-  bottom: 0;
-}
-
-.corner[data-at="bl"]::before {
-  bottom: 0;
-}
-
-.corner[data-at="br"] {
-  right: 0;
-  bottom: 0;
-}
-
-.corner[data-at="br"]::before {
-  bottom: 0;
-}
-
-.corner[data-at="br"]::after {
-  right: 0;
-}
-
-:global(html[data-home-hero="marks"]) .caption {
-  left: calc(var(--frame-left, 0px) + 26px);
-  top: calc(var(--frame-top, 0px) + 18px);
-  width: calc(var(--frame-w, 0px) - 52px);
-}
-
-@media (max-width: 760px) {
-  .corner {
-    width: 20px;
-    height: 20px;
-  }
-
-  :global(html[data-home-hero="marks"]) .caption {
-    left: calc(var(--frame-left, 0px) + 14px);
-    top: calc(var(--frame-top, 0px) + 14px);
-    width: calc(var(--frame-w, 0px) - 28px);
-  }
-}
-
-/* ───── tabs: the frame's top row holds the three examples; the one on
-   show is a raised tab joined to the window ───── */
-.tabs {
-  position: absolute;
-  z-index: 2;
-  left: calc(var(--frame-left, 0px) + 10px);
-  top: var(--frame-top, 0px);
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  width: calc(var(--frame-w, 0px) - 24px);
-  height: var(--frame-bar);
-  animation: caption-in 240ms var(--ease-out) both;
-}
-
-.tab {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 14px 1px 12px;
-  border-radius: 11px 11px 0 0;
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  letter-spacing: 0.005em;
-  white-space: nowrap;
-  color: var(--e6-muted);
-  text-decoration: none;
-  text-shadow: 0 1px 0 var(--e6-lip);
-  transition:
-    color 150ms ease,
-    background-color 150ms ease;
-}
-
-/* The tab on show: the slab's own surface, rising out of the window
-   below over the bar's lower edge. */
-.tab[data-active] {
-  height: 37px;
-  margin-bottom: -2px;
-  color: var(--e6-ink);
-  font-weight: 500;
-  background: linear-gradient(180deg, var(--e6-slab-hi), var(--e6-slab));
-  box-shadow:
-    inset 0 1px 0 var(--e6-lip),
-    0 0 0 1px rgba(var(--e6-shade), 0.09);
-  clip-path: inset(-2px -2px 0 -2px);
-}
-
-:global(.dark) .tab[data-active] {
-  background: linear-gradient(180deg, var(--e6-slab-hi), var(--e6-slab));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 0 0 1px rgba(0, 0, 0, 0.5);
-}
-
-.tab:focus-visible {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: -2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .tab:not([data-active]):hover {
-    color: var(--e6-ink-2);
-    background: rgba(var(--e6-shade), 0.04);
-  }
-}
-
-.tabNarrow {
-  display: none;
-}
-
-/* Narrow frames name the examples, as the pills do. */
-@media (max-width: 1399px) {
-  .tabWide {
-    display: none;
-  }
-
-  .tabNarrow {
-    display: inline;
-  }
-}
-
-@media (max-width: 760px) {
-  .tabs {
-    left: calc(var(--frame-left, 0px) + 6px);
-    width: calc(var(--frame-w, 0px) - 12px);
-    gap: 2px;
-  }
-
-  .tab {
-    gap: 6px;
-    padding: 0 10px 1px 9px;
-    font-size: 10.5px;
-  }
-}
-
-/* ───── centred: no diagram; one centred column on the slab, the title
-   on one line ───── */
-:global(html[data-home-hero="centred"]) .relief,
-:global(html[data-home-hero="panel"]) .relief {
-  display: none;
-}
-
-:global(html[data-home-hero="centred"]) .slab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  --e6-glow-x: 50%;
-}
-
-:global(html[data-home-hero="centred"]) .copy {
-  align-items: center;
-  width: 100%;
-  max-width: 1120px;
-  padding: 72px 48px 64px;
-  text-align: center;
-}
-
-:global(html[data-home-hero="centred"]) .plate {
-  align-self: center;
-  margin: 0 0 34px;
-}
-
-:global(html[data-home-hero="centred"]) .title {
-  max-width: none;
-  font-size: 92px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-:global(html[data-home-hero="centred"]) .lede {
-  max-width: 640px;
-  margin: 26px 0 44px;
-  font-size: 18px;
-}
-
-:global(html[data-home-hero="centred"]) .form,
-:global(html[data-home-hero="panel"]) .form {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 640px;
-  text-align: left;
-}
-
-/* The examples and the tip centre under the field. */
-:global(html[data-home-hero="centred"]) .form [role="group"],
-:global(html[data-home-hero="panel"]) .form [role="group"] {
-  justify-content: center;
-}
-
-:global(html[data-home-hero="centred"]) .form p,
-:global(html[data-home-hero="panel"]) .form p {
-  text-align: center;
-}
-
-:global(html[data-home-hero="centred"]) .sponsor {
-  margin-top: 40px;
-}
-
-/* The lamp rests over the title. */
-:global(html[data-home-hero="centred"]) .pool {
-  left: 50%;
-  top: 14%;
-}
-
-@media (min-width: 1081px) and (max-width: 1399px) {
-  :global(html[data-home-hero="centred"]) .title {
-    font-size: 82px;
-  }
-}
-
-@media (min-width: 1081px) and (max-height: 860px) {
-  :global(html[data-home-hero="centred"]) .copy {
-    padding: 48px 48px 44px;
-  }
-
-  :global(html[data-home-hero="centred"]) .plate {
-    margin-bottom: 26px;
-  }
-
-  :global(html[data-home-hero="centred"]) .title {
-    font-size: 78px;
-  }
-
-  :global(html[data-home-hero="centred"]) .lede {
-    margin: 18px 0 32px;
-  }
-
-  :global(html[data-home-hero="centred"]) .sponsor {
-    margin-top: 28px;
-  }
-}
-
-/* ───── panel: no diagram and no big slab; the title on the table, the
-   form and the sponsor on a slab of their own, as the old page was ───── */
-:global(html[data-home-hero="panel"]) .slab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  overflow: visible;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-
-:global(html[data-home-hero="panel"]) .copy {
-  align-items: center;
-  width: 100%;
-  max-width: 1000px;
-  padding: 40px 24px 48px;
-  text-align: center;
-}
-
-:global(html[data-home-hero="panel"]) .plate {
-  align-self: center;
-  margin: 0 0 30px;
-}
-
-:global(html[data-home-hero="panel"]) .title {
-  max-width: none;
-  font-size: 84px;
-  line-height: 0.98;
-}
-
-:global(html[data-home-hero="panel"]) .lede {
-  max-width: 640px;
-  margin: 24px 0 40px;
-  font-size: 18px;
-}
-
-/* The panel: the lit slab, sized to the form, its own pool of light
-   under what it holds. */
-:global(html[data-home-hero="panel"]) .form {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  max-width: 720px;
-  padding: 34px 40px 36px;
-  border-radius: 28px;
-  background:
-    radial-gradient(700px 400px at 30% 0%, var(--e6-slab-hi), transparent 70%),
-    var(--e6-grain), linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
-  box-shadow:
-    inset 0 1px 0 var(--e6-lip),
-    inset 0 -2px 0 rgba(var(--e6-shade), 0.04),
-    0 0 0 1px var(--e6-edge),
-    0 6px 0 0 var(--e6-slab-side),
-    0 6px 0 1px var(--e6-edge),
-    0 7px 2px rgba(var(--e6-shade), 0.12),
-    0 12px 16px -4px rgba(var(--e6-shade), 0.16),
-    0 28px 60px -18px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
-}
-
-:global(html[data-home-hero="panel"]) .sponsor {
-  margin-top: 30px;
-}
-
-:global(html[data-home-hero="panel"]) .pool {
-  display: none;
-}
-
-:global(html[data-home-hero="panel"]) .panelPool {
-  display: block;
-}
-
-@media (min-width: 1081px) and (max-height: 860px) {
-  :global(html[data-home-hero="panel"]) .copy {
-    padding: 24px 24px 36px;
-  }
-
-  :global(html[data-home-hero="panel"]) .plate {
-    margin-bottom: 22px;
-  }
-
-  :global(html[data-home-hero="panel"]) .title {
-    font-size: 74px;
-  }
-
-  :global(html[data-home-hero="panel"]) .lede {
-    margin: 18px 0 30px;
-  }
-
-  :global(html[data-home-hero="panel"]) .form {
-    padding: 28px 36px 30px;
-  }
-
-  :global(html[data-home-hero="panel"]) .sponsor {
-    margin-top: 24px;
-  }
-}
-
-/* The plain layouts stacked: centred words, the form full width. */
-@media (max-width: 1080px) {
-  :global(html[data-home-hero="centred"]) .slab {
-    justify-content: flex-start;
-  }
-
-  :global(html[data-home-hero="centred"]) .copy {
-    max-width: 700px;
-    padding: 72px 40px 48px;
-  }
-
-  :global(html[data-home-hero="centred"]) .title,
-  :global(html[data-home-hero="panel"]) .title {
-    font-size: 70px;
-    white-space: normal;
-  }
-
-  :global(html[data-home-hero="panel"]) .copy {
-    max-width: 760px;
-    padding: 40px 0 32px;
-  }
-}
-
-@media (max-width: 760px) {
-  :global(html[data-home-hero="centred"]) .copy {
-    padding: 36px 20px 28px;
-  }
-
-  :global(html[data-home-hero="centred"]) .plate,
-  :global(html[data-home-hero="panel"]) .plate {
-    margin: 0 0 22px;
-  }
-
-  :global(html[data-home-hero="centred"]) .title,
-  :global(html[data-home-hero="panel"]) .title {
-    font-size: 46px;
-    line-height: 1;
-  }
-
-  :global(html[data-home-hero="centred"]) .lede,
-  :global(html[data-home-hero="panel"]) .lede {
-    max-width: 340px;
-    margin: 16px 0 26px;
-    font-size: 16px;
-  }
-
-  :global(html[data-home-hero="centred"]) .sponsor {
-    margin-top: 26px;
-  }
-
-  :global(html[data-home-hero="panel"]) .copy {
-    padding: 22px 0 20px;
-  }
-
-  :global(html[data-home-hero="panel"]) .form {
-    padding: 22px 18px 22px;
-    border-radius: 26px;
-  }
-
-  :global(html[data-home-hero="panel"]) .sponsor {
-    margin-top: 22px;
-  }
 }
