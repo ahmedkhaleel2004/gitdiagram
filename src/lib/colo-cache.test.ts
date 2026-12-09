@@ -12,10 +12,15 @@ import {
   FULL_PATH_HEADER,
   answerFromCopy,
   answerFromEntry,
+  edgePageRequest,
   entryResponse,
+  extractEarlyHintsLink,
   keepEntryFromServer,
   plainPageKey,
+  resolveRouteCacheEntry,
+  setRouteCache,
   type RequestContext,
+  type RouteCacheManifest,
   setRequestContext,
   takeWantedEntry,
   withBackgroundSend,
@@ -119,6 +124,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  setRouteCache(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -709,8 +715,8 @@ describe("answerFromCopy", () => {
   it("is kept in step with the entry: replaced, dropped, or removed with it", async () => {
     const cache = withColoCache(fakeStore({}));
     await cache.set("/acme/demo", appPage() as never);
-    // The entry (for OpenNext) and the finished page (for the edge Worker).
-    expect(held.size).toBe(2);
+    // The entry (for OpenNext) and the ready HTML + RSC forms (for the edge Worker).
+    expect(held.size).toBe(3);
     expect(await ask("/acme/demo")).not.toBeNull();
 
     // The page now renders an error: nothing finished is kept for it.
@@ -746,8 +752,8 @@ describe("answerFromCopy", () => {
       "x-opennext-cache": "HIT",
     });
     await Promise.all(waiting);
-    // Both forms are here now: the next request is answered locally.
-    expect(held.size).toBe(2);
+    // All forms (entry, HTML, RSC) are here now: the next request is answered locally.
+    expect(held.size).toBe(3);
     expect(await ask("/acme/demo")).not.toBeNull();
   });
 
@@ -923,5 +929,175 @@ describe("plainPageKey", () => {
     expect(key("/api/video")).toBeNull();
     expect(key("/sitemap/0.xml")).toBeNull();
     expect(key("/sitemap-12.xml")).toBeNull();
+  });
+});
+
+describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
+  const manifest: RouteCacheManifest = {
+    staticRoutes: {
+      "/": {
+        key: "/route-cache/APP_PAGE/homehash/$/index",
+        revalidate: 300,
+      },
+      "/videos": {
+        key: "/route-cache/APP_PAGE/videoshash/$/videos",
+        revalidate: 300,
+      },
+      "/compare/deepwiki": {
+        key: "/route-cache/APP_PAGE/comparehash/$/compare/deepwiki",
+        revalidate: 21600,
+      },
+    },
+    nonPrerenderedStatic: ["/browse", "/admin"],
+    dynamicRoutes: [
+      { regex: "^/out/([^/]+?)(?:/)?$", prefix: null },
+      { regex: "^/compare/([^/]+?)(?:/)?$", prefix: null },
+      {
+        regex: "^/([^/]+?)/([^/]+?)(?:/)?$",
+        prefix: "/route-cache/APP_PAGE/repohash/$",
+      },
+      {
+        regex: "^/([^/]+?)/([^/]+?)/video(?:/)?$",
+        prefix: "/route-cache/APP_PAGE/watchhash/$",
+      },
+    ],
+  };
+
+  it("resolves OpenNext 1.20+ route-cache keys and blocks non-ISR routes from matching catch-alls", () => {
+    expect(resolveRouteCacheEntry("/", manifest)).toEqual({
+      key: "/route-cache/APP_PAGE/homehash/$/index",
+      revalidate: 300,
+    });
+    expect(resolveRouteCacheEntry("/pallets/flask", manifest)).toEqual({
+      key: "/route-cache/APP_PAGE/repohash/$/pallets/flask",
+    });
+    expect(resolveRouteCacheEntry("/pallets/flask/video/", manifest)).toEqual({
+      key: "/route-cache/APP_PAGE/watchhash/$/pallets/flask/video",
+    });
+    // Non-prerendered static and non-ISR dynamic routes never fall through to /[username]/[repo].
+    expect(resolveRouteCacheEntry("/browse", manifest)).toBeNull();
+    expect(resolveRouteCacheEntry("/out/sent", manifest)).toBeNull();
+    expect(resolveRouteCacheEntry("/compare/unknown", manifest)).toBeNull();
+    expect(resolveRouteCacheEntry("/compare/deepwiki", manifest)).toEqual({
+      key: "/route-cache/APP_PAGE/comparehash/$/compare/deepwiki",
+      revalidate: 21600,
+    });
+  });
+
+  it("serves prerendered pages with revalidate:undefined, RSC payloads, segment prefetches, and Early Hints Link headers", async () => {
+    setRouteCache(manifest);
+    const html =
+      '<!DOCTYPE html><html><head><link rel="preload" href="/_next/static/media/archivo.woff2" as="font" crossorigin="" type="font/woff2"/><link rel="stylesheet" href="/_next/static/chunks/app.css"/><link rel="stylesheet" href="https://evil.example/x.css"/></head><body>hi</body></html>';
+    const cache = withColoCache(fakeStore({}));
+    await cache.set("/route-cache/APP_PAGE/homehash/$/index", {
+      type: "app",
+      html,
+      rsc: '0:["$","html"]',
+      segmentData: { "/_tree": "0:tree", "/__PAGE__": "0:page" },
+      meta: { headers: { "x-next-cache-tags": "_N_T_/,_N_T_/index" } },
+    } as never);
+
+    const ctx = { waitUntil: () => undefined };
+    const env = {
+      CRON_SECRET: "s3cret",
+      SITE_ORIGIN: "https://gitdiagram.com",
+    };
+
+    // HTML request gets Early Hints Link header (only safe /_next/static URLs).
+    const homeUrl = new URL("https://gitdiagram.com/");
+    const htmlRes = await answerFromCopy(
+      new Request(homeUrl),
+      homeUrl,
+      env,
+      ctx,
+      "no-build-id",
+      undefined,
+      { routeCache: manifest, allowRsc: true },
+    );
+    expect(htmlRes?.status).toBe(200);
+    expect(htmlRes?.headers.get("content-type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(htmlRes?.headers.get("link")).toBe(
+      "</_next/static/media/archivo.woff2>; rel=preload; as=font; crossorigin; type=font/woff2, </_next/static/chunks/app.css>; rel=preload; as=style",
+    );
+
+    // RSC navigation served directly from edge cache without Link header.
+    const rscRes = await answerFromCopy(
+      new Request(homeUrl, { headers: { rsc: "1" } }),
+      homeUrl,
+      env,
+      ctx,
+      "no-build-id",
+      undefined,
+      { routeCache: manifest, allowRsc: true },
+    );
+    expect(rscRes?.status).toBe(200);
+    expect(rscRes?.headers.get("content-type")).toBe("text/x-component");
+    expect(rscRes?.headers.get("link")).toBeNull();
+    expect(await rscRes?.text()).toBe('0:["$","html"]');
+
+    // Segment prefetch served directly from edge cache with Next prerender headers.
+    const segRes = await answerFromCopy(
+      new Request(homeUrl, {
+        headers: { rsc: "1", "next-router-segment-prefetch": "/_tree" },
+      }),
+      homeUrl,
+      env,
+      ctx,
+      "no-build-id",
+      undefined,
+      { routeCache: manifest, allowRsc: true },
+    );
+    expect(segRes?.status).toBe(200);
+    expect(segRes?.headers.get("content-type")).toBe("text/x-component");
+    expect(segRes?.headers.get("x-nextjs-prerender")).toBe("1");
+    expect(segRes?.headers.get("x-nextjs-postponed")).toBe("2");
+    expect(await segRes?.text()).toBe("0:tree");
+
+    // Missing segment falls through to routing layer.
+    const missingSeg = await answerFromCopy(
+      new Request(homeUrl, {
+        headers: { rsc: "1", "next-router-segment-prefetch": "/_missing" },
+      }),
+      homeUrl,
+      env,
+      ctx,
+      "no-build-id",
+      undefined,
+      { routeCache: manifest, allowRsc: true },
+    );
+    expect(missingSeg).toBeNull();
+
+    // revalidatePath drops the route-scoped key and all ready copies.
+    const innerTagCache = {
+      name: "fake",
+      getLastRevalidated: async () => 0,
+      writeTags: async () => undefined,
+      hasBeenRevalidated: async () => false,
+      isStale: async () => false,
+    } as unknown as NextModeTagCache;
+    const purged = withColoPurge(innerTagCache);
+    await purged.writeTags(["_N_T_/"]);
+    expect(held.size).toBe(0);
+  });
+
+  it("extracts safe font and stylesheet links only", () => {
+    expect(
+      extractEarlyHintsLink("<html><body>no head</body></html>"),
+    ).toBeNull();
+    expect(
+      edgePageRequest(
+        new Request("https://gitdiagram.com/pallets/flask", {
+          headers: { rsc: "1" },
+        }),
+        new URL("https://gitdiagram.com/pallets/flask"),
+        manifest,
+      ),
+    ).toEqual({
+      key: "/route-cache/APP_PAGE/repohash/$/pallets/flask",
+      kind: "rsc",
+      fallbackRevalidate: undefined,
+    });
   });
 });

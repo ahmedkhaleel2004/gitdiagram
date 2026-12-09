@@ -10,6 +10,7 @@
 // wrangler.server.jsonc), so it is also where a Cloudflare location without
 // a copy of a cached page gets one (CACHE_ENTRY_PATH, src/lib/colo-cache.ts).
 
+import build from "../.open-next/build.json";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 import { handler } from "../.open-next/server-functions/default/handler.mjs";
@@ -18,9 +19,16 @@ import {
   ENTRY_WANTED,
   UNROUTED,
   entryResponse,
+  setRouteCache,
   type EntrySource,
+  type RouteCacheManifest,
 } from "../src/lib/colo-cache";
 import "./outgoing-fetch";
+
+setRouteCache(
+  (build as { buildId: string; routeCache?: RouteCacheManifest | null })
+    .routeCache,
+);
 
 interface Env {
   CRON_SECRET?: string;

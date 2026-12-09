@@ -12,6 +12,7 @@ import {
   isSharedCacheRequest,
   sharedLifetime,
 } from "../src/lib/cloudflare-edge";
+import { extractEarlyHintsLink } from "../src/lib/colo-cache";
 import {
   isProductionSponsorHost,
   sponsorRotationSlot,
@@ -103,6 +104,10 @@ async function keepBrowsePage(
   headers.set(FRESH_FOR, String(fresh));
   headers.set(EXPIRES_AT, String(expiresAt));
   headers.set("cache-control", `max-age=${totalSeconds}`);
+  const earlyHints = extractEarlyHintsLink(html);
+  if (earlyHints) {
+    headers.set("link", earlyHints);
+  }
   headers.delete("content-length");
   headers.delete("content-encoding");
   const cache = await answers();

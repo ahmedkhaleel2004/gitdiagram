@@ -46,7 +46,9 @@ import {
   UNROUTED,
   answerFromCopy,
   answerFromEntry,
-  plainPageKey,
+  edgePageRequest,
+  warmCopyFromServer,
+  type RouteCacheManifest,
 } from "../src/lib/colo-cache";
 import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
 import { entersProxy, proxyDecision } from "../src/lib/proxy-rules";
@@ -319,8 +321,12 @@ async function ownAnswer(
       return cachedAnswer;
     }
   }
-  const key = plainPageKey(request, url);
-  if (!key) return null;
+  const routeCache = (
+    build as { buildId: string; routeCache?: RouteCacheManifest | null }
+  ).routeCache;
+  const target = edgePageRequest(request, url, routeCache);
+  if (!target) return null;
+  const { key } = target;
   // A page past its lifetime is answered as it is; the site's Worker gets
   // the request afterwards and queues the re-render, as it always has.
   const held = await answerFromCopy(
@@ -339,6 +345,7 @@ async function ownAnswer(
       );
       await answer.body?.cancel();
     },
+    { routeCache, allowRsc: true, target },
   );
   // The page is here; the firewall still has its say (a blocked crawler, the
   // per-address limit on repository pages), and counts the request once.
@@ -388,13 +395,34 @@ async function ownAnswer(
     return null;
   }
   counted();
-  // Rendered (or redirected, or refused) by the server.
+  // Rendered (or redirected, or refused) by the server. When the server
+  // rendered a cacheable 200 page, pull its freshly stored cache entry into
+  // this location in the background so the very next visit hits locally.
   if (!answer.headers.has(ENTRY_ENCODING)) {
     serverTrips.set(request, `render;dur=${Date.now() - askedAt}`);
+    if (
+      answer.status === 200 &&
+      !answer.headers.has("set-cookie") &&
+      (answer.headers.get("content-type")?.startsWith("text/html") ||
+        answer.headers.get("content-type")?.startsWith("text/x-component"))
+    ) {
+      ctx.waitUntil(
+        warmCopyFromServer(
+          key,
+          env,
+          build.buildId,
+          target.fallbackRevalidate,
+        ).catch(() => undefined),
+      );
+    }
     return answer;
   }
   // The server had the page: it is kept here and answered from.
-  const page = await answerFromEntry(key, answer, env, ctx, build.buildId);
+  const page = await answerFromEntry(key, answer, env, ctx, build.buildId, {
+    kind: target.kind,
+    segment: target.segment,
+    fallbackRevalidate: target.fallbackRevalidate,
+  });
   serverTrips.set(request, `origin;dur=${Date.now() - askedAt}`);
   return page;
 }

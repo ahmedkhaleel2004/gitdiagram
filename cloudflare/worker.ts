@@ -48,7 +48,9 @@ import {
   cacheTimings,
   keepEntryFromServer,
   markTiming,
+  setRouteCache,
   takeWantedEntry,
+  type RouteCacheManifest,
 } from "../src/lib/colo-cache";
 import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
 import { entersProxy, proxyDecision } from "../src/lib/proxy-rules";
@@ -68,6 +70,10 @@ import "./outgoing-fetch";
 (
   globalThis as { __GITDIAGRAM_ROUTING_WORKER__?: boolean }
 ).__GITDIAGRAM_ROUTING_WORKER__ = true;
+setRouteCache(
+  (build as { buildId: string; routeCache?: RouteCacheManifest | null })
+    .routeCache,
+);
 
 // OpenNext's Durable Objects: the revalidation queue and the tag cache. They
 // live in this Worker so that waking one loads the small script.
