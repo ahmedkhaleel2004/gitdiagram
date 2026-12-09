@@ -93,6 +93,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - who may start one is set live in the dashboard. the limits are per person (a browser cookie), never per IP as the main limit, and a limit message never says "network". only the operator may regenerate a video.
 - paid videos: every failure refunds. don't change refund or claim logic without tests.
 - **with any change under `public/video-engine`, bump `ENGINE_VERSION` and every `?v=` in `stage.html` and `engine.css` together** (a test enforces it).
+- MP4s, posters and stills are named by the engine that drew them (`poster.e24.jpg`). after an engine ships, `bun run video:posters --origin <a server on it> --apply` adds its stills for every video (additive, never overwrites); until then pages show the older ones. any server writing production storage with another engine (a branch preview) runs with `VIDEO_PRUNE=off`.
 - in the live frame keep `gsap.config({ force3D: false })`, and no `will-change`, 3d transforms or live svg filters on full-frame elements: webkit gives every such layer a full-size buffer and iphone safari crashes.
 - `/api/video/render` and `/api/video/generate` must not trace the chromium launcher (`check:video-tracing`). keep `segmentSignature` in step with `sign` in `segments.ts`.
 - the bun dev server can't load the render externals: run `next dev` under node to test renders.
