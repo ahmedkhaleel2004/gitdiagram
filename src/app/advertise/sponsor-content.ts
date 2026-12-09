@@ -245,8 +245,8 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       description:
         "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site.",
       preview: {
-        src: "/sponsor-previews/diagram.png",
-        darkSrc: "/sponsor-previews/diagram-dark.png",
+        src: "/sponsor-previews/diagram.webp",
+        darkSrc: "/sponsor-previews/diagram-dark.webp",
         card: {
           src: "/sponsor-previews/diagram-card.webp",
           darkSrc: "/sponsor-previews/diagram-dark-card.webp",
@@ -255,8 +255,8 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         height: 1800,
         highlight: { x: 36, y: 1460, width: 2808, height: 232 },
         phone: {
-          src: "/sponsor-previews/diagram-phone.png",
-          darkSrc: "/sponsor-previews/diagram-phone-dark.png",
+          src: "/sponsor-previews/diagram-phone.webp",
+          darkSrc: "/sponsor-previews/diagram-phone-dark.webp",
           width: 804,
           height: 734,
           highlight: { x: 12, y: 207, width: 780, height: 318 },
@@ -271,8 +271,8 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       description:
         "Your product appears below the repository lookup controls, where developers start turning codebases into diagrams.",
       preview: {
-        src: "/sponsor-previews/home.png",
-        darkSrc: "/sponsor-previews/home-dark.png",
+        src: "/sponsor-previews/home.webp",
+        darkSrc: "/sponsor-previews/home-dark.webp",
         card: {
           src: "/sponsor-previews/home-card.webp",
           darkSrc: "/sponsor-previews/home-dark-card.webp",
@@ -281,8 +281,8 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         height: 1800,
         highlight: { x: 164, y: 1303, width: 1176, height: 272 },
         phone: {
-          src: "/sponsor-previews/home-phone.png",
-          darkSrc: "/sponsor-previews/home-phone-dark.png",
+          src: "/sponsor-previews/home-phone.webp",
+          darkSrc: "/sponsor-previews/home-phone-dark.webp",
           width: 804,
           height: 668,
           highlight: { x: 48, y: 208, width: 708, height: 252 },
@@ -297,8 +297,8 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       description:
         "A dedicated ad row among the public repository listings, with your logo, description, and link.",
       preview: {
-        src: "/sponsor-previews/browse.png",
-        darkSrc: "/sponsor-previews/browse-dark.png",
+        src: "/sponsor-previews/browse.webp",
+        darkSrc: "/sponsor-previews/browse-dark.webp",
         card: {
           src: "/sponsor-previews/browse-card.webp",
           darkSrc: "/sponsor-previews/browse-dark-card.webp",
@@ -307,8 +307,8 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         height: 1800,
         highlight: { x: 280, y: 828, width: 2320, height: 154 },
         phone: {
-          src: "/sponsor-previews/browse-phone.png",
-          darkSrc: "/sponsor-previews/browse-phone-dark.png",
+          src: "/sponsor-previews/browse-phone.webp",
+          darkSrc: "/sponsor-previews/browse-phone-dark.webp",
           width: 804,
           height: 636,
           highlight: { x: 60, y: 208, width: 684, height: 220 },
@@ -323,8 +323,8 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       description:
         "Included in the exclusive package: an ad near the top of GitDiagram’s GitHub README, linking directly to your product.",
       preview: {
-        src: "/sponsor-previews/readme.png",
-        darkSrc: "/sponsor-previews/readme-dark.png",
+        src: "/sponsor-previews/readme.webp",
+        darkSrc: "/sponsor-previews/readme-dark.webp",
         card: {
           src: "/sponsor-previews/readme-card.webp",
           darkSrc: "/sponsor-previews/readme-dark-card.webp",
@@ -333,8 +333,8 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         height: 1136,
         highlight: { x: 36, y: 338, width: 1746, height: 170 },
         phone: {
-          src: "/sponsor-previews/readme-phone.png",
-          darkSrc: "/sponsor-previews/readme-phone-dark.png",
+          src: "/sponsor-previews/readme-phone.webp",
+          darkSrc: "/sponsor-previews/readme-phone-dark.webp",
           width: 736,
           height: 586,
           highlight: { x: 20, y: 184, width: 696, height: 218 },

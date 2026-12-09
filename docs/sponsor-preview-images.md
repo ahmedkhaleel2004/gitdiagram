@@ -2,14 +2,16 @@
 
 The images in `public/sponsor-previews` show each sponsor slot in place, as the
 advertise page's cards and lightbox show them. Every placement has four
-pictures, all at 2x pixel density:
+pictures, all at 2x pixel density, saved as lossless WebP (the same pixels
+as a PNG, about half the bytes), plus the small `-card.webp` the cards show
+on wider screens:
 
-| Image                   | What it shows                                              |
-| ----------------------- | ---------------------------------------------------------- |
-| `<name>.png`            | The whole page at 1440 x 900 (light), the slot outlined    |
-| `<name>-dark.png`       | The same in dark mode (shown when the site is dark)        |
-| `<name>-phone.png`      | A 402 px wide phone crop around the slot (shown on phones) |
-| `<name>-phone-dark.png` | The same in dark mode                                      |
+| Image                    | What it shows                                              |
+| ------------------------ | ---------------------------------------------------------- |
+| `<name>.webp`            | The whole page at 1440 x 900 (light), the slot outlined    |
+| `<name>-dark.webp`       | The same in dark mode (shown when the site is dark)        |
+| `<name>-phone.webp`      | A 402 px wide phone crop around the slot (shown on phones) |
+| `<name>-phone-dark.webp` | The same in dark mode                                      |
 
 | Placement | Source                                                                | Framing                                                   |
 | --------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -22,7 +24,9 @@ The site pictures show whichever sponsor the rotation served at capture time.
 No branding or page content was substituted. The README pictures are GitHub's
 own rendering of that commit, in GitHub's light and dark themes.
 
-Refresh these when a placement or the page around it changes. Keep personal
+Refresh these when a placement or the page around it changes. Capture as
+PNG, then save lossless (Pillow: `save(out, "WEBP", lossless=True,
+method=6, exact=True)`; check the decoded pixels match the PNG). Keep personal
 browser chrome and development controls out of the crop. Each picture's
 `highlight` rectangle in `src/app/advertise/sponsor-content.ts` is in that
 picture's own pixels (light and dark share one; the phone crop has its own).
