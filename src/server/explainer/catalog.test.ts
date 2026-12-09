@@ -234,7 +234,7 @@ describe("gallery pages", () => {
     ),
   );
 
-  it("sends one page of cards at a time, most-starred first by default", async () => {
+  it("sends one page of cards at a time, by relevance by default", async () => {
     redis({ ready: true, cards });
     const first = await getFirstVideoPage();
     expect(first.cards).toHaveLength(VIDEO_PAGE_SIZE);
@@ -244,7 +244,7 @@ describe("gallery pages", () => {
       page: 1,
       pageSize: VIDEO_PAGE_SIZE,
       totalPages: 3,
-      sort: "stars_desc",
+      sort: "relevance",
     });
     expect(first).not.toHaveProperty("items");
   });

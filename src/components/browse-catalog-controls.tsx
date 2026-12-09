@@ -12,6 +12,7 @@ import styles from "./browse-catalog.module.css";
 const BEST_MATCH = "best";
 
 const sortOptions: Array<{ value: BrowseSort; label: string }> = [
+  { value: "relevance", label: "Relevance" },
   { value: "stars_desc", label: "Most stars" },
   { value: "recent_desc", label: "Newest" },
   { value: "recent_asc", label: "Oldest" },
@@ -24,6 +25,7 @@ const SHORT_PLACEHOLDER_QUERY = "(max-width: 390px)";
 
 /** Short names for the switch (phones), by order. */
 const switchLabels: Record<BrowseSort, string> = {
+  relevance: "Relevance",
   stars_desc: "Most stars",
   recent_desc: "Newest",
   recent_asc: "Oldest",
@@ -179,10 +181,11 @@ export function BrowseCatalogControls({
 }
 
 /**
- * The phone's one order control, above the listings: Most stars and Newest
- * side by side (with Best match first during a search, where the labels
- * shorten to fit). An order only the address can pick (Oldest, A–Z) shows as
- * a third key while it is in effect. Wide screens use the Sort select.
+ * The phone's one order control, above the listings: Relevance, Most stars
+ * and Newest side by side (during a search Best match takes Relevance's
+ * place and the labels shorten to fit). An order only the address can pick
+ * (Oldest, A–Z) shows as one more key while it is in effect. Wide screens
+ * use the Sort select.
  */
 export function BrowseSortSwitch({
   onSortChange,
@@ -196,12 +199,18 @@ export function BrowseSortSwitch({
   sortChosen?: boolean;
 }) {
   const bestMatch = searching && !sortChosen;
-  const options: Array<{ value: BrowseSort | null; label: string }> = [
-    ...(searching ? [{ value: null, label: "Best" }] : []),
-    { value: "stars_desc", label: searching ? "Stars" : "Most stars" },
-    { value: "recent_desc", label: "Newest" },
-  ];
-  if (!bestMatch && sort !== "stars_desc" && sort !== "recent_desc")
+  const options: Array<{ value: BrowseSort | null; label: string }> = searching
+    ? [
+        { value: null, label: "Best" },
+        { value: "stars_desc", label: "Stars" },
+        { value: "recent_desc", label: "Newest" },
+      ]
+    : [
+        { value: "relevance", label: "Relevance" },
+        { value: "stars_desc", label: "Most stars" },
+        { value: "recent_desc", label: "Newest" },
+      ];
+  if (!bestMatch && !options.some((option) => option.value === sort))
     options.push({ value: sort, label: switchLabels[sort] });
   const pressed = (value: BrowseSort | null) =>
     value === null ? bestMatch : !bestMatch && sort === value;

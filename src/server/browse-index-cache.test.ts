@@ -16,6 +16,7 @@ vi.mock("next/cache", () => {
 vi.mock("~/server/storage/browse-diagrams", () => ({
   RECENT_BROWSE_INDEX_SIZE: 2_000,
   STARRED_BROWSE_INDEX_SIZE: 1_000,
+  RELEVANT_BROWSE_INDEX_SIZE: 1_000,
   readBrowseIndex: mocks.readBrowseIndex,
   readRecentBrowseIndex: mocks.readRecentBrowseIndex,
 }));
@@ -71,21 +72,32 @@ describe("browse data cache", () => {
     expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
   });
 
-  it("serves the default most-starred pages from the manifest's own list", async () => {
-    const starred = Array.from({ length: 20 }, (_, index) => ({
-      username: "starred",
-      repo: `repo-${index}`,
-      lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
-      stargazerCount: 1_000 - index,
-    }));
+  it("serves the default and most-starred pages from the manifest's own lists", async () => {
+    const list = (name: string) =>
+      Array.from({ length: 20 }, (_, index) => ({
+        username: name,
+        repo: `repo-${index}`,
+        lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+        stargazerCount: 1_000 - index,
+      }));
+    const starred = list("starred");
+    const relevant = list("relevant");
     mocks.readRecentBrowseIndex.mockResolvedValue({
       entries: [],
       total: 81_178,
       starred,
+      relevant,
     });
     const data = await import("~/server/browse-index-cache");
 
     await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
+      items: relevant,
+      total: 81_178,
+      sort: "relevance",
+    });
+    await expect(
+      data.getCachedBrowsePage({ sort: "stars_desc" }),
+    ).resolves.toMatchObject({
       items: starred,
       total: 81_178,
       sort: "stars_desc",

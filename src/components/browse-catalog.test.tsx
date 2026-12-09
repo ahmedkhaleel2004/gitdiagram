@@ -43,6 +43,8 @@ vi.mock("~/components/browse-diagram-preview", () => ({
     <div data-testid="mermaid-preview">{repoLabel}</div>
   ),
   preloadCarvedPreview: () => {},
+  carvePreviewAhead: () => {},
+  warmPreviewCarver: () => {},
 }));
 
 /** A repository name as a listing shows it: owner and name on one line. */
@@ -215,8 +217,8 @@ describe("BrowseCatalog", () => {
     mockFetch((url) => {
       requests.push(url);
       const q = url.searchParams.get("q") ?? "";
-      const sort = (url.searchParams.get("sort") ?? "stars_desc") as
-        "recent_desc" | "stars_desc";
+      const sort = (url.searchParams.get("sort") ?? "relevance") as
+        "recent_desc" | "stars_desc" | "relevance";
       return createBrowseResult(
         q
           ? [
@@ -232,7 +234,7 @@ describe("BrowseCatalog", () => {
     expect(
       await screen.findByText(repoName("vercel/next.js")),
     ).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Most stars")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Relevance")).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "react" },
@@ -240,7 +242,7 @@ describe("BrowseCatalog", () => {
     expect(
       await screen.findByText(repoName("facebook/react")),
     ).toBeInTheDocument();
-    // The default order (most stars) goes unwritten to the server too.
+    // The default order (relevance) goes unwritten to the server too.
     expect(requests.at(-1)?.searchParams.get("sort")).toBeNull();
     // The address stays the plain search, so it opens the same way.
     expect(window.location.search).toBe("?q=react");
@@ -261,12 +263,12 @@ describe("BrowseCatalog", () => {
     );
   });
 
-  it("lists the most-starred first, with Newest one tap away", async () => {
+  it("lists by relevance, with Most stars and Newest one tap away", async () => {
     const requests: URL[] = [];
     mockFetch((url) => {
       requests.push(url);
-      const sort = (url.searchParams.get("sort") ?? "stars_desc") as
-        "recent_desc" | "stars_desc";
+      const sort = (url.searchParams.get("sort") ?? "relevance") as
+        "recent_desc" | "stars_desc" | "relevance";
       return createBrowseResult([createEntry("next.js")], { sort });
     });
 
@@ -275,7 +277,7 @@ describe("BrowseCatalog", () => {
     expect(requests.at(-1)?.searchParams.get("sort")).toBeNull();
     const switchGroup = screen.getByRole("group", { name: "Order" });
     expect(
-      within(switchGroup).getByRole("button", { name: "Most stars" }),
+      within(switchGroup).getByRole("button", { name: "Relevance" }),
     ).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(
@@ -288,6 +290,13 @@ describe("BrowseCatalog", () => {
 
     fireEvent.click(
       within(switchGroup).getByRole("button", { name: "Most stars" }),
+    );
+    await waitFor(() =>
+      expect(window.location.search).toBe("?sort=stars_desc"),
+    );
+
+    fireEvent.click(
+      within(switchGroup).getByRole("button", { name: "Relevance" }),
     );
     await waitFor(() => expect(window.location.search).toBe(""));
   });
@@ -649,7 +658,7 @@ describe("BrowseCatalog", () => {
 
     await act(async () => {
       fireEvent.mouseEnter(repoRow!);
-      // The preview waits ~180 ms of hover intent; leave headroom for a busy run.
+      // The preview waits ~150 ms of hover intent; leave headroom for a busy run.
       await vi.advanceTimersByTimeAsync(600);
     });
     await Promise.resolve();
@@ -659,11 +668,7 @@ describe("BrowseCatalog", () => {
       "vercel/next.js",
     );
     expect(previewRequestInits[0]).toEqual(
-      expect.objectContaining({
-        credentials: "omit",
-        method: "GET",
-        signal: expect.any(AbortSignal),
-      }),
+      expect.objectContaining({ credentials: "omit", method: "GET" }),
     );
 
     fireEvent.mouseLeave(repoRow!);
@@ -671,7 +676,7 @@ describe("BrowseCatalog", () => {
 
     await act(async () => {
       fireEvent.mouseEnter(repoRow!);
-      // The preview waits ~180 ms of hover intent; leave headroom for a busy run.
+      // The preview waits ~150 ms of hover intent; leave headroom for a busy run.
       await vi.advanceTimersByTimeAsync(600);
     });
     await Promise.resolve();

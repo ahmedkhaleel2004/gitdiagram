@@ -17,6 +17,7 @@ import {
   readBrowseIndex,
   readRecentBrowseIndex,
   RECENT_BROWSE_INDEX_SIZE,
+  RELEVANT_BROWSE_INDEX_SIZE,
   STARRED_BROWSE_INDEX_SIZE,
 } from "~/server/storage/browse-diagrams";
 
@@ -109,14 +110,17 @@ export async function getCachedBrowsePage(
 ): Promise<BrowsePageResult | null> {
   const normalizedQuery = normalizeBrowseQuery(query);
   const requestedStart = (normalizedQuery.page - 1) * BROWSE_PAGE_SIZE;
-  // The plain list's first pages, newest or most-starred, come from the
-  // small manifest; anything else reads the whole index.
+  // The plain list's first pages, in the default order, newest or
+  // most-starred, come from the small manifest; anything else reads the
+  // whole index.
   const fromManifest =
     normalizedQuery.sort === "recent_desc"
       ? RECENT_BROWSE_INDEX_SIZE
       : normalizedQuery.sort === "stars_desc"
         ? STARRED_BROWSE_INDEX_SIZE
-        : 0;
+        : normalizedQuery.sort === "relevance"
+          ? RELEVANT_BROWSE_INDEX_SIZE
+          : 0;
   if (
     !normalizedQuery.q &&
     normalizedQuery.minStars === 0 &&

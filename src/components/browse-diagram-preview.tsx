@@ -13,6 +13,13 @@ import {
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import styles from "./browse-catalog.module.css";
 
+/**
+ * How long a preview whose diagram is still on its way stays out of sight
+ * after its hover intent; past this the card shows, its light blinking, and
+ * the diagram fades in when carved. Most arrive before it.
+ */
+const PREVIEW_WAIT_FRAME_MS = 140;
+
 /** Room kept around the diagram inside its tray. */
 const PREVIEW_PADDING = 16;
 /** Below this the keys turn to specks: show part of the diagram instead. */
@@ -21,6 +28,8 @@ const MIN_PREVIEW_SCALE = 0.16;
 /** Layouts already carved this visit, by diagram source (most recent last). */
 const MAX_CACHED_LAYOUTS = 40;
 const layoutCache = new Map<string, CarvedLayout>();
+/** Carvings under way, so a row carved ahead is not carved twice. */
+const carvings = new Map<string, Promise<CarvedLayout>>();
 
 /** Loads what a carving needs, ahead of the first hover. */
 export function preloadCarvedPreview() {
@@ -28,14 +37,50 @@ export function preloadCarvedPreview() {
   void import("dompurify");
 }
 
+/** A diagram small enough to carve in a moment, to warm the carver with. */
+const WARM_UP_CHART = 'flowchart TD\n  a["a"] --> b["b"]';
+let warmedUp = false;
+
+/**
+ * Gets the carver ready before the first hover: Mermaid's first drawing
+ * also loads the flowchart and its layout engine, which made the first
+ * preview of a visit take about a second longer than the rest.
+ */
+export function warmPreviewCarver() {
+  if (warmedUp) return;
+  warmedUp = true;
+  carveSource(WARM_UP_CHART).catch((error: unknown) => {
+    // The real preview reports its own failure; this only primes the carver.
+    console.warn("Browse preview warm-up failed:", error);
+  });
+}
+
+/**
+ * Carves a diagram before its preview is asked for (the row under the
+ * pointer while the hover intent runs, the rows beside an open preview).
+ */
+export function carvePreviewAhead(chart: string) {
+  carveSource(chart).catch(() => {
+    // The preview that shows it carves again and reports a failure itself.
+  });
+}
+
 /**
  * Renders the diagram with Mermaid off screen, as the repository page does,
  * then reads its layout for the carved renderer: the same parts, groups and
  * connections, in the site's own material.
  */
-async function carveSource(chart: string): Promise<CarvedLayout> {
+function carveSource(chart: string): Promise<CarvedLayout> {
   const known = layoutCache.get(chart);
-  if (known) return known;
+  if (known) return Promise.resolve(known);
+  const pending = carvings.get(chart);
+  if (pending) return pending;
+  const carving = carveNow(chart).finally(() => carvings.delete(chart));
+  carvings.set(chart, carving);
+  return carving;
+}
+
+async function carveNow(chart: string): Promise<CarvedLayout> {
   const [
     { default: mermaid },
     { default: DOMPurify },
@@ -175,9 +220,10 @@ interface BrowseDiagramPreviewProps {
 }
 
 /**
- * The card beside a hovered listing. It stays out of sight until its
- * diagram is carved (the row's own highlight answers the pointer at once),
- * and never shows at all when the diagram cannot be had.
+ * The card beside a hovered listing. It stays out of sight while its
+ * diagram is carved (the row's own highlight answers the pointer at once);
+ * a diagram that takes longer than a moment gets the card first, with a
+ * blinking light. It never shows when the diagram cannot be had.
  */
 export function BrowseDiagramPreview({
   chart,
@@ -187,6 +233,7 @@ export function BrowseDiagramPreview({
 }: BrowseDiagramPreviewProps) {
   const [failedChart, setFailedChart] = useState<string | null>(null);
   const [readyChart, setReadyChart] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const slash = repoLabel.indexOf("/");
   const unavailable =
     status === "error" ||
@@ -195,12 +242,24 @@ export function BrowseDiagramPreview({
   const body = { width: width - 16, height: hoverPreviewBodyHeight(width) };
   const handleReady = useCallback(() => setReadyChart(chart), [chart]);
   const handleFailed = useCallback(() => setFailedChart(chart), [chart]);
+  // One card per row (its key): the wait is counted from when it opened,
+  // and ends unseen if the diagram is carved first.
+  useEffect(() => {
+    if (shown) return;
+    const timeout = window.setTimeout(
+      () => setWaiting(true),
+      PREVIEW_WAIT_FRAME_MS,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [shown]);
 
   return (
     <div
       aria-hidden="true"
       data-testid="mermaid-preview"
       data-ready={shown || undefined}
+      data-waiting={(!shown && !unavailable && waiting) || undefined}
+      data-waited={(shown && waiting) || undefined}
       className={styles.preview}
     >
       <div className={styles.previewHead}>

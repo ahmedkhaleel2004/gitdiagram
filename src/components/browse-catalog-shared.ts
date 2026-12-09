@@ -7,8 +7,8 @@ import type { BrowseQuery, BrowseSort } from "~/features/browse/catalog";
 
 /**
  * What the catalog shows. `sort` is the order in effect; `sortChosen` says
- * whether the visitor picked it. Unpicked, the list is most-starred first
- * and a search lists the best matches (most stars, closest names first).
+ * whether the visitor picked it. Unpicked, the list is by relevance and a
+ * search lists the best matches (closest names first, then by relevance).
  */
 export interface BrowseCatalogState {
   page: number;
@@ -40,9 +40,9 @@ export function browseStateFromSearchParams(
 
 /**
  * The address for a state. The sort is written only when the visitor picked
- * it (and it is not the plain list's own most-starred first), so a shared
- * search opens in the same order it was in ("Most stars" and "Best match"
- * stay apart).
+ * it (and it is not the plain list's own Relevance), so a shared search
+ * opens in the same order it was in ("Relevance" and "Best match" stay
+ * apart).
  */
 export function buildBrowseStateHref(
   state: Omit<BrowseCatalogState, "sortChosen"> & { sortChosen?: boolean },
@@ -135,7 +135,7 @@ const HOVER_PREVIEW_FACTS_GAP_PX = 16;
 /** Room between the row and a preview just below or above it. */
 const HOVER_PREVIEW_ROW_GAP_PX = 8;
 /** A short rest before the first preview, so passing over rows shows none. */
-export const HOVER_PREVIEW_OPEN_DELAY_MS = 180;
+export const HOVER_PREVIEW_OPEN_DELAY_MS = 150;
 /** Once one is open, the next row's preview follows at once. */
 export const HOVER_PREVIEW_WARM_MS = 400;
 

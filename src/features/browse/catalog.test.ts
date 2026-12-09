@@ -7,6 +7,9 @@ import {
   rankByName,
   getBrowsePageFromRecentIndex,
   mostStarredBrowseEntries,
+  mostRelevantBrowseEntries,
+  browseRelevance,
+  RELEVANCE_DECADE_MS,
   normalizeBrowseQuery,
   prepareBrowseIndex,
   type BrowseIndexEntry,
@@ -92,17 +95,50 @@ describe("recent browse shard", () => {
     });
   });
 
-  it("serves the default most-starred pages from the manifest's own list", () => {
+  it("serves the most-starred pages from the manifest's own list", () => {
     const starred = mostStarredBrowseEntries(entries, 2);
     expect(starred.map((entry) => entry.repo)).toEqual(["next.js", "swr"]);
+    const stars = { sort: "stars_desc" };
     expect(
-      getBrowsePageFromRecentIndex({ entries, total: 2, starred }, {}),
+      getBrowsePageFromRecentIndex({ entries, total: 2, starred }, stars),
     ).toMatchObject({ items: starred, total: 2, sort: "stars_desc" });
     // A manifest written before the list existed: read the whole index.
+    expect(
+      getBrowsePageFromRecentIndex({ entries, total: 3 }, stars),
+    ).toBeNull();
+  });
+
+  it("serves the default pages from the manifest's relevance list", () => {
+    const relevant = mostRelevantBrowseEntries(entries, 2);
+    expect(relevant.map((entry) => entry.repo)).toEqual(["next.js", "swr"]);
+    expect(
+      getBrowsePageFromRecentIndex({ entries, total: 2, relevant }, {}),
+    ).toMatchObject({ items: relevant, total: 2, sort: "relevance" });
     expect(getBrowsePageFromRecentIndex({ entries, total: 3 }, {})).toBeNull();
   });
 
+  it("chooses the same first entries as sorting the whole index", () => {
+    const many = Array.from({ length: 200 }, (_, index) => ({
+      username: `owner${index % 7}`,
+      repo: `repo${index}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + ((index * 7919) % 400) * 86_400_000,
+      ).toISOString(),
+      stargazerCount: index % 11 === 0 ? null : (index * 104_729) % 90_000,
+    }));
+    const index = prepareBrowseIndex(many);
+    for (const sort of ["relevance", "stars_desc"] as const) {
+      const whole = getBrowsePageFromPreparedIndex(index, { sort }, 200).items;
+      const top =
+        sort === "relevance"
+          ? mostRelevantBrowseEntries(many, 30)
+          : mostStarredBrowseEntries(many, 30);
+      expect(top).toEqual(whole.slice(0, 30));
+    }
+  });
+
   it("keeps the full order's ties when choosing the most-starred", () => {
+    const starsOrder = { sort: "stars_desc" };
     const tied = [
       { ...entries[0]!, repo: "b", stargazerCount: 5 },
       { ...entries[0]!, repo: "a", stargazerCount: 5 },
@@ -112,7 +148,7 @@ describe("recent browse shard", () => {
     expect(
       mostStarredBrowseEntries(tied, 2).map((entry) => entry.repo),
     ).toEqual(
-      getBrowsePageFromPreparedIndex(prepareBrowseIndex(tied), {})
+      getBrowsePageFromPreparedIndex(prepareBrowseIndex(tied), starsOrder)
         .items.slice(0, 2)
         .map((entry) => entry.repo),
     );
@@ -140,11 +176,80 @@ describe("recent browse shard", () => {
   });
 });
 
+describe("relevance", () => {
+  const day = 86_400_000;
+  const now = Date.UTC(2026, 11, 8);
+  const at = (daysAgo: number) => new Date(now - daysAgo * day).toISOString();
+  const entry = (
+    repo: string,
+    stargazerCount: number | null,
+    daysAgo: number,
+  ): BrowseIndexEntry => ({
+    username: "o",
+    repo,
+    stargazerCount,
+    lastSuccessfulAt: at(daysAgo),
+  });
+  const order = (list: BrowseIndexEntry[]) =>
+    getBrowsePageFromPreparedIndex(prepareBrowseIndex(list), {}).items.map(
+      (item) => item.repo,
+    );
+
+  it("puts famous projects diagrammed lately first", () => {
+    expect(
+      order([
+        entry("ancient-giant", 400_000, 365),
+        entry("small-today", 40, 0),
+        entry("famous-this-week", 150_000, 3),
+        entry("known-today", 9_000, 0),
+        entry("famous-last-month", 200_000, 30),
+      ]),
+    ).toEqual([
+      "famous-this-week",
+      "famous-last-month",
+      "known-today",
+      // A year is twelve tenfolds of stars: the old giant sinks below.
+      "small-today",
+      "ancient-giant",
+    ]);
+  });
+
+  it("trades a tenfold of stars for a set stretch of time", () => {
+    const decade = RELEVANCE_DECADE_MS;
+    expect(browseRelevance(9_999, now) - browseRelevance(999, now)).toBeCloseTo(
+      1,
+      3,
+    );
+    expect(
+      browseRelevance(1_000, now) - browseRelevance(1_000, now - decade),
+    ).toBeCloseTo(1, 9);
+    // No stars counts as none; a date that cannot be read counts as oldest.
+    expect(browseRelevance(null, now)).toBe(browseRelevance(0, now));
+    expect(browseRelevance(5, Number.NaN)).toBeLessThan(
+      browseRelevance(5, 0) + 1e-9,
+    );
+  });
+
+  it("keeps its order as time passes, so it can be worked out ahead", () => {
+    const list = [entry("a", 100, 2), entry("b", 5_000, 40), entry("c", 20, 0)];
+    const later = list.map((item) => ({
+      ...item,
+      lastSuccessfulAt: new Date(
+        Date.parse(item.lastSuccessfulAt) + 90 * day,
+      ).toISOString(),
+    }));
+    expect(order(later)).toEqual(order(list));
+  });
+});
+
 describe("search order", () => {
-  it("lists the most-starred first unless an order is picked", () => {
-    expect(DEFAULT_BROWSE_SORT).toBe("stars_desc");
-    expect(normalizeBrowseQuery({}).sort).toBe("stars_desc");
-    expect(normalizeBrowseQuery({ sort: "bogus" }).sort).toBe("stars_desc");
+  it("lists by relevance unless an order is picked", () => {
+    expect(DEFAULT_BROWSE_SORT).toBe("relevance");
+    expect(normalizeBrowseQuery({}).sort).toBe("relevance");
+    expect(normalizeBrowseQuery({ sort: "bogus" }).sort).toBe("relevance");
+    expect(normalizeBrowseQuery({ sort: "stars_desc" }).sort).toBe(
+      "stars_desc",
+    );
     expect(normalizeBrowseQuery({ sort: "recent_desc" }).sort).toBe(
       "recent_desc",
     );
@@ -154,6 +259,7 @@ describe("search order", () => {
     expect(pickedBrowseSort("newest")).toBe("recent_desc");
     expect(pickedBrowseSort("Newest")).toBe("recent_desc");
     expect(pickedBrowseSort("stars")).toBe("stars_desc");
+    expect(pickedBrowseSort("relevance")).toBe("relevance");
     expect(pickedBrowseSort("name_asc")).toBe("name_asc");
     expect(pickedBrowseSort("bogus")).toBeNull();
     expect(pickedBrowseSort(null)).toBeNull();

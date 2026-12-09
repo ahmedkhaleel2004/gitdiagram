@@ -1,6 +1,7 @@
 export const BROWSE_PAGE_SIZE = 20;
 const MIN_STAR_FILTER_VALUES = [0, 10, 100, 1000] as const;
 const BROWSE_SORTS = [
+  "relevance",
   "recent_desc",
   "recent_asc",
   "stars_desc",
@@ -11,16 +12,41 @@ const BROWSE_SORTS = [
 export type BrowseSort = (typeof BROWSE_SORTS)[number];
 
 /**
- * The order a listing takes when nobody picked one: the most-starred first.
- * Search engines find new diagrams through the sitemaps, so the plain list
- * leads with the projects people know; Newest is one choice away. A search
- * nobody sorted also puts the closest names first (`rankByName`, offered as
- * "Best match").
+ * The order a listing takes when nobody picked one: Relevance, well-known
+ * projects diagrammed lately first (`browseRelevance`). Most stars and Newest
+ * are one choice away. A search nobody sorted puts the closest names first
+ * and keeps this order within them (`rankByName`, offered as "Best match").
  */
-export const DEFAULT_BROWSE_SORT: BrowseSort = "stars_desc";
+export const DEFAULT_BROWSE_SORT: BrowseSort = "relevance";
+
+/**
+ * How long it takes for a diagram's age to cost as much as a tenfold
+ * difference in stars: a repository with ten times the stars ranks level
+ * with one diagrammed this much later.
+ */
+export const RELEVANCE_DECADE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * A listing's place in the Relevance order: stars on a log scale, minus the
+ * diagram's age at the same exchange rate (one tenfold of stars per
+ * `RELEVANCE_DECADE_MS`). The age is counted from a fixed zero rather than
+ * from now, so the order never drifts with the clock and can be worked out
+ * once, when the index is written. A missing star count counts as none.
+ */
+export function browseRelevance(
+  stargazerCount: number | null,
+  lastSuccessfulAtTimestamp: number,
+): number {
+  const stars = Math.log10(Math.max(0, stargazerCount ?? 0) + 1);
+  const time = Number.isFinite(lastSuccessfulAtTimestamp)
+    ? lastSuccessfulAtTimestamp
+    : 0;
+  return stars + time / RELEVANCE_DECADE_MS;
+}
 
 /** Short names a shared address may use for an order (`?sort=newest`). */
 const BROWSE_SORT_ALIASES: Record<string, BrowseSort> = {
+  relevant: "relevance",
   newest: "recent_desc",
   oldest: "recent_asc",
   stars: "stars_desc",
@@ -63,11 +89,16 @@ export interface RecentBrowseIndex {
   entries: BrowseIndexEntry[];
   total: number;
   /**
-   * The most-starred diagrams in the default order (`stars_desc`), so the
-   * plain list's first pages never read the whole index. Missing from a
-   * manifest written before it was added.
+   * The most-starred diagrams (`stars_desc`), so that list's first pages
+   * never read the whole index. Missing from a manifest written before it
+   * was added.
    */
   starred?: BrowseIndexEntry[];
+  /**
+   * The first diagrams of the default order (`relevance`), for the same
+   * reason. Missing from a manifest written before it was added.
+   */
+  relevant?: BrowseIndexEntry[];
 }
 
 interface NormalizedBrowseQuery {
@@ -81,6 +112,16 @@ interface PreparedBrowseEntry<T extends BrowseIndexEntry = BrowseIndexEntry> {
   entry: T;
   lastSuccessfulAtTimestamp: number;
   repoKey: string;
+  /** `browseRelevance`, worked out the first time the order is asked for. */
+  relevance?: number;
+}
+
+function relevanceOf(prepared: PreparedBrowseEntry): number {
+  prepared.relevance ??= browseRelevance(
+    prepared.entry.stargazerCount,
+    prepared.lastSuccessfulAtTimestamp,
+  );
+  return prepared.relevance;
 }
 
 export interface PreparedBrowseIndex<
@@ -137,7 +178,7 @@ export function pickedBrowseSort(sort: unknown): BrowseSort | null {
 /**
  * A page of search results with the closest names first: the repository or
  * owner/repo the visitor typed exactly, then names that start with it, then
- * the rest. Each group keeps the order it came in (most stars first).
+ * the rest. Each group keeps the order it came in.
  */
 export function rankByName<T>(
   items: T[],
@@ -233,6 +274,9 @@ function getSortedPreparedEntries<T extends BrowseIndexEntry>(
     let result = 0;
 
     switch (sort) {
+      case "relevance":
+        result = relevanceOf(right) - relevanceOf(left);
+        break;
       case "recent_asc":
         result =
           left.lastSuccessfulAtTimestamp - right.lastSuccessfulAtTimestamp;
@@ -322,22 +366,53 @@ export function getBrowsePageFromEntries<T extends BrowseIndexEntry>(
 }
 
 /**
- * The `limit` most-starred entries in the default order (`stars_desc`, ties
- * by name), without sorting the whole index by name: only the entries with
- * at least the cut-off's stars are fully sorted.
+ * The first `limit` entries of an order (`stars_desc` or `relevance`, ties by
+ * name), without sorting the whole index: only the entries that score at
+ * least as well as the cut-off are fully sorted.
  */
+function topBrowseEntries<T extends BrowseIndexEntry>(
+  entries: T[],
+  sort: "stars_desc" | "relevance",
+  limit: number,
+): T[] {
+  if (limit <= 0 || entries.length === 0) return [];
+  const scores = Float64Array.from(entries, (entry) =>
+    sort === "relevance"
+      ? browseRelevance(
+          entry.stargazerCount,
+          Date.parse(entry.lastSuccessfulAt),
+        )
+      : (entry.stargazerCount ?? -1),
+  );
+  // A typed array sorts numbers ascending without a comparator: the cut-off
+  // is the `limit`-th best score.
+  const ascending = scores.slice().sort();
+  const cutOff = ascending[Math.max(0, ascending.length - limit)]!;
+  const candidates = prepareBrowseIndex(
+    entries.filter((_, index) => scores[index]! >= cutOff),
+  ).preparedEntries;
+  return getSortedPreparedEntries(
+    { preparedEntries: candidates, sortedEntries: new Map() },
+    sort,
+  )
+    .slice(0, limit)
+    .map(({ entry }) => entry);
+}
+
+/** The `limit` most-starred entries in the `stars_desc` order. */
 export function mostStarredBrowseEntries<T extends BrowseIndexEntry>(
   entries: T[],
   limit: number,
 ): T[] {
-  if (limit <= 0 || entries.length === 0) return [];
-  const stars = (entry: T) => entry.stargazerCount ?? -1;
-  const counts = entries.map(stars).sort((left, right) => right - left);
-  const cutOff = counts[Math.min(limit, counts.length) - 1] ?? -1;
-  const candidates = entries.filter((entry) => stars(entry) >= cutOff);
-  return getSortedPreparedEntries(prepareBrowseIndex(candidates), "stars_desc")
-    .slice(0, limit)
-    .map(({ entry }) => entry);
+  return topBrowseEntries(entries, "stars_desc", limit);
+}
+
+/** The first `limit` entries of the default order (`relevance`). */
+export function mostRelevantBrowseEntries<T extends BrowseIndexEntry>(
+  entries: T[],
+  limit: number,
+): T[] {
+  return topBrowseEntries(entries, "relevance", limit);
 }
 
 export function getBrowsePageFromRecentIndex(
@@ -350,7 +425,9 @@ export function getBrowsePageFromRecentIndex(
       ? index.entries
       : normalized.sort === "stars_desc"
         ? index.starred
-        : undefined;
+        : normalized.sort === "relevance"
+          ? index.relevant
+          : undefined;
   if (normalized.q || normalized.minStars !== 0 || !entries) {
     return null;
   }

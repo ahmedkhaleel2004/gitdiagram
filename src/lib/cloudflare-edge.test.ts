@@ -424,7 +424,7 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("GET", "/sitemap-0.xml")).toBe(true);
     expect(local("GET", "/browse?q=next")).toBe(true);
     expect(local("GET", "/browse?sort=stars_desc")).toBe(true);
-    // The default order is the most-starred list.
+    // The default order (Relevance) reads its own list or the whole index.
     expect(local("GET", "/browse")).toBe(true);
     expect(local("GET", "/api/browse-index")).toBe(true);
     expect(local("GET", "/browse?minStars=100")).toBe(true);

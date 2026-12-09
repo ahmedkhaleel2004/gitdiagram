@@ -33,7 +33,12 @@ interface BrowseCatalogResultsProps {
   countAside?: ReactNode;
   desktopHoverEnabled: boolean;
   handlePageChange: (nextPage: number) => void;
-  handleRepoHoverStart: (item: BrowseIndexEntry, row: HTMLElement) => void;
+  /** `nearby`: the listings above and below, made ready while it is open. */
+  handleRepoHoverStart: (
+    item: BrowseIndexEntry,
+    row: HTMLElement,
+    nearby?: BrowseIndexEntry[],
+  ) => void;
   hoverPreview: HoverPreviewState | null;
   hoverPreviewDiagram: string | null;
   hoverPreviewStatus: HoverPreviewStatus;
@@ -146,7 +151,12 @@ export function BrowseCatalogResults({
                   key={label}
                   className={styles.row}
                   onMouseEnter={(event) =>
-                    handleRepoHoverStart(item, event.currentTarget)
+                    handleRepoHoverStart(item, event.currentTarget, [
+                      ...(listings[index + 1]
+                        ? [listings[index + 1]!.item]
+                        : []),
+                      ...(index > 0 ? [listings[index - 1]!.item] : []),
+                    ])
                   }
                   onMouseLeave={closeHoverPreview}
                 >

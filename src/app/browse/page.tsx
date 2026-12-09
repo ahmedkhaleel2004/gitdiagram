@@ -18,10 +18,10 @@ type BrowsePageProps = {
 };
 
 const DESCRIPTION =
-  "Browse all public repositories with stored diagrams, most-starred first or newest.";
+  "Browse every public repository with a diagram: well-known projects diagrammed lately first, or by stars or newest.";
 
 /**
- * Plain pages of the default list (`?page=2`, most-starred first) are their
+ * Plain pages of the default list (`?page=2`, by relevance) are their
  * own canonical; their Previous and Next are links. Searches, filters and
  * other sorts point at /browse. New diagrams reach search engines through
  * the sitemaps.
@@ -78,6 +78,7 @@ function BrowseCatalogStreamingFallback() {
         <Skeleton className={styles.controlsSkeleton} />
       </div>
       <div className={styles.count}>
+        <Skeleton className={styles.switchSkeleton} />
         <Skeleton className={styles.skeletonWhen} />
       </div>
       <div className={`e6-pocket ${styles.tray} ${styles.fallbackRows}`}>
@@ -94,7 +95,7 @@ async function BrowseCatalogWithInitialData({
 }: {
   initialQuery: BrowseQuery;
 }) {
-  // Nobody picked an order: the most-starred first (`normalizeBrowseQuery`).
+  // Nobody picked an order: Relevance (`normalizeBrowseQuery`).
   const initialResult = await getCachedBrowsePage(initialQuery).catch(
     () => null,
   );

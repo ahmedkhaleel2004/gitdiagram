@@ -186,7 +186,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
 
   // A search in its default order: the closest names lead the page.
   const ranked = (page: VideoPage) =>
-    !query.sortChosen && page.q && page.sort === "stars_desc"
+    !query.sortChosen && page.q && page.sort === DEFAULT_BROWSE_SORT
       ? rankByName(page.cards, page.q, nameOf)
       : page.cards;
   const neighbour = (offset: number): VideoQuery => ({
@@ -241,8 +241,8 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     historyMode: "push" | "replace",
   ) => {
     const nextQuery = { ...query, ...patch };
-    // Unpicked, the order is the default: most-starred first (a search then
-    // puts the closest names first).
+    // Unpicked, the order is the default, Relevance (a search then puts the
+    // closest names first).
     if (!nextQuery.sortChosen) nextQuery.sort = DEFAULT_BROWSE_SORT;
     setQuery(nextQuery);
     const href = buildBrowseStateHref(nextQuery, "/videos");

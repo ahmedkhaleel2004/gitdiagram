@@ -228,9 +228,11 @@
   color: var(--e6-accent);
 }
 
-/* Phones: Most stars and Newest side by side above the listings (the full
-   Sort select folds behind Filter there). */
-.sortSwitch {
+/* Phones: Relevance, Most stars and Newest side by side, a full-width row
+   over the count and the listings (the full Sort select folds behind Filter
+   there). */
+.sortSwitch,
+.switchSkeleton {
   display: none;
 }
 
@@ -239,10 +241,26 @@
     display: none;
   }
 
+  .count:has(.sortSwitch, .switchSkeleton) {
+    flex-wrap: wrap;
+    row-gap: 14px;
+  }
+
+  .sortSwitch,
+  .switchSkeleton {
+    display: flex;
+    order: -1;
+    /* The count's own 4px inset undone: edge to edge with the tray. */
+    flex: 1 0 calc(100% + 4px);
+    margin-left: -4px;
+  }
+
+  .switchSkeleton {
+    height: 50px;
+    border-radius: 12px;
+  }
+
   .sortSwitch {
-    display: inline-flex;
-    flex-shrink: 0;
-    margin-left: auto;
     padding: 3px;
     gap: 2px;
     border-radius: 12px;
@@ -253,13 +271,12 @@
       0 1px 0 var(--e6-lip);
   }
 
-  .updating + .sortSwitch {
-    margin-left: 0;
-  }
-
   .sortSwitchKey {
-    min-height: 36px;
-    padding: 0 12px;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 10px;
+    white-space: nowrap;
     border: 0;
     border-radius: 9px;
     background: transparent;
@@ -819,10 +836,38 @@
   --preview-from: translateX(-6px);
 }
 
-/* Out of sight until its diagram is carved: never an empty card. */
-.preview:not([data-ready]) {
+/* Out of sight while its diagram is carved; a slow one shows the card
+   first, its light blinking, and the diagram fades in. */
+.preview:not([data-ready]):not([data-waiting]) {
   visibility: hidden;
   animation: none;
+}
+
+.preview[data-waiting] .previewHead :global(.e6-led) {
+  animation: preview-led 900ms ease-in-out infinite alternate;
+}
+
+@keyframes preview-led {
+  to {
+    opacity: 0.35;
+  }
+}
+
+.preview[data-waited] .previewCarved {
+  animation: preview-carved-in 200ms var(--ease-out) both;
+}
+
+@keyframes preview-carved-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview[data-waiting] .previewHead :global(.e6-led),
+  .preview[data-waited] .previewCarved {
+    animation: none;
+  }
 }
 
 /* Clear of the row, it grows from the edge nearest the row. */

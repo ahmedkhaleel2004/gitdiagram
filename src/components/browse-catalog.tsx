@@ -274,8 +274,8 @@ export function BrowseCatalog({
       ...query,
       ...patch,
     };
-    // Unpicked, the order is the default: most-starred first (a search then
-    // puts the closest names first).
+    // Unpicked, the order is the default, Relevance (a search then puts the
+    // closest names first).
     if (!nextQuery.sortChosen) nextQuery.sort = DEFAULT_BROWSE_SORT;
     setQuery(nextQuery);
     syncBrowseUrl(
@@ -382,7 +382,7 @@ export function BrowseCatalog({
       : null;
   // A search in its default order: the closest names lead the page.
   const shownResult =
-    !sortChosen && result.q && result.sort === "stars_desc"
+    !sortChosen && result.q && result.sort === DEFAULT_BROWSE_SORT
       ? { ...result, items: rankByName(result.items, result.q, (item) => item) }
       : result;
 

@@ -15,6 +15,7 @@ export function BrowseCatalogLoadingState(props: BrowseCatalogControlsProps) {
       <BrowseCatalogControls {...props} />
 
       <div className={styles.count}>
+        <Skeleton className={styles.switchSkeleton} />
         <Skeleton className={styles.skeletonWhen} />
       </div>
 
