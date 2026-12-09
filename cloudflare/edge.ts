@@ -31,11 +31,14 @@ import siteHeaders from "../.open-next/site-headers.json";
 import { agentFetchCommands } from "../src/lib/agent-families";
 import {
   analyticsContext,
+  anonymousCredentialStatusAnswer,
   edgeDecision,
   edgeMayGoDirectToServer,
   isPlatformResponseHeader,
+  isSharedCacheRequest,
   matchesEtag,
   platformHeaders,
+  runsWhereTheVisitorIs,
   visitorCacheControl,
   type CloudflareGeo,
   type EdgeRateLimit,
@@ -56,7 +59,7 @@ import {
   SPONSOR_ANSWER_HEADERS,
   sponsorAnswer,
 } from "../src/lib/sponsor-campaign";
-import { matchEdgeAnswer } from "./edge-answers";
+import { matchEdgeAnswer, withEdgeAnswers } from "./edge-answers";
 
 interface Fetcher {
   fetch(request: Request): Promise<Response>;
@@ -247,8 +250,11 @@ async function ownAnswer(
   ctx: Context,
   url: URL,
 ): Promise<Response | null> {
-  if (request.method !== "GET" || url.hostname === `www.${SITE_HOSTNAME}`)
-    return null;
+  if (url.hostname === `www.${SITE_HOSTNAME}`) return null;
+  if (request.method === "POST") {
+    return anonymousCredentialStatusAnswer(request, url);
+  }
+  if (request.method !== "GET") return null;
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/api/sponsor")
     return Response.json(
@@ -286,9 +292,11 @@ async function ownAnswer(
   };
   const cf = (request as Request & { cf?: CloudflareGeo }).cf;
   // Cached API answers (`/api/browse-index`, `/api/diagram-preview`,
-  // `/api/video/catalog`, `/api/video/file`) and plain `/browse` HTML pages
-  // already in this location's Cache API are answered directly here without
-  // waking the heavier `gitdiagram` Worker. Rate-limited routes stay on SITE.
+  // `/api/video/catalog`, `/api/video/file`, `/api/video/audio`, `/api/video`)
+  // and plain `/browse` HTML pages are answered directly here without waking
+  // the heavier `gitdiagram` Worker. On a cacheable placed-server API miss,
+  // fetch straight from `env.SERVER` and populate this location's Cache API
+  // directly so the 0.3 MB `gitdiagram` Worker never has to cold-start.
   if (
     edgeDecision(
       url.pathname,
@@ -299,14 +307,59 @@ async function ownAnswer(
       ),
     ) === null
   ) {
+    const edgeOptions = {
+      buildId: build.buildId,
+      sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
+    };
+    if (
+      env.SERVER &&
+      isSharedCacheRequest(request.method, url.pathname, request.headers) &&
+      !runsWhereTheVisitorIs(request.method, url)
+    ) {
+      const apiAnswer = await withEdgeAnswers(
+        request,
+        url,
+        ctx,
+        edgeOptions,
+        async () => {
+          const headers = platformHeaders(request.headers, cf, url);
+          headers.set(UNROUTED, "1");
+          if (env.SERVER_VERSION_OVERRIDE) {
+            headers.set(
+              "Cloudflare-Workers-Version-Overrides",
+              env.SERVER_VERSION_OVERRIDE,
+            );
+          }
+          try {
+            const response = await env.SERVER!.fetch(
+              new Request(request, {
+                headers,
+                redirect: "manual",
+                cf,
+              } as RequestInit),
+            );
+            if (response.status !== 503) return response;
+            void response.body?.cancel();
+          } catch {
+            // Fall back to SITE, which retries once on isolate crash.
+          }
+          return env.SITE.fetch(
+            new Request(request.url, {
+              headers: request.headers,
+              redirect: "manual",
+              cf,
+            } as RequestInit),
+          );
+        },
+      );
+      counted();
+      return apiAnswer;
+    }
     const cachedAnswer = await matchEdgeAnswer(
       request,
       url,
       ctx,
-      {
-        buildId: build.buildId,
-        sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
-      },
+      edgeOptions,
       () =>
         env.SITE.fetch(
           new Request(request.url, {

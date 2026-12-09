@@ -328,4 +328,62 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     expect(botRes.headers.get("x-edge-cache")).toBeNull();
     expect(await botRes.text()).toContain("bot-blocking-head");
   });
+
+  it("subtracts upstream tier age and skips storing upstream STALE API responses", async () => {
+    vi.setSystemTime(new Date("2026-12-01T14:10:00.000Z"));
+    const fake = createFakeCaches();
+    vi.stubGlobal("caches", fake.caches);
+    const { withEdgeAnswers } = await import("../../cloudflare/edge-answers");
+
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+    const options = { buildId: "build-1" };
+
+    // Upstream STALE response should be served but not cached locally.
+    const staleUrl = new URL("https://gitdiagram.com/api/video/catalog?p=1");
+    await withEdgeAnswers(
+      browserRequest(staleUrl),
+      staleUrl,
+      ctx,
+      options,
+      async () =>
+        new Response('{"stale":true}', {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "cdn-cache-control":
+              "public, max-age=60, stale-while-revalidate=600",
+            "x-edge-cache": "STALE",
+            age: "120",
+          },
+        }),
+    );
+    await Promise.all(pending.splice(0));
+    expect(fake.store.size).toBe(0);
+
+    // Upstream HIT with age=40 leaves only 20s fresh at edge tier.
+    const agedUrl = new URL("https://gitdiagram.com/api/video/catalog?p=2");
+    await withEdgeAnswers(
+      browserRequest(agedUrl),
+      agedUrl,
+      ctx,
+      options,
+      async () =>
+        new Response('{"aged":true}', {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "cdn-cache-control":
+              "public, max-age=60, stale-while-revalidate=600",
+            "x-edge-cache": "HIT",
+            age: "40",
+          },
+        }),
+    );
+    await Promise.all(pending.splice(0));
+    expect(fake.store.size).toBe(1);
+    const stored = [...fake.store.values()][0]!;
+    expect(stored.headers.get("x-edge-fresh-for")).toBe("20");
+    expect(stored.headers.get("cache-control")).toBe("max-age=620");
+  });
 });

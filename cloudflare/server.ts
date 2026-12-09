@@ -14,6 +14,7 @@ import build from "../.open-next/build.json";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 import { handler } from "../.open-next/server-functions/default/handler.mjs";
+import { isSharedCacheRequest } from "../src/lib/cloudflare-edge";
 import {
   CACHE_ENTRY_PATH,
   ENTRY_WANTED,
@@ -23,6 +24,7 @@ import {
   type EntrySource,
   type RouteCacheManifest,
 } from "../src/lib/colo-cache";
+import { withEdgeAnswers } from "./edge-answers";
 import "./outgoing-fetch";
 
 setRouteCache(
@@ -32,6 +34,10 @@ setRouteCache(
 
 interface Env {
   CRON_SECRET?: string;
+}
+
+interface Context {
+  waitUntil(promise: Promise<unknown>): void;
 }
 
 const sameText = (given: string, wanted: string): boolean => {
@@ -89,7 +95,7 @@ const entries = () =>
   (globalThis as { incrementalCache?: Partial<EntrySource> }).incrementalCache;
 
 const server = {
-  fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
+  fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     return runWithCloudflareRequestContext(request, env, ctx, async () => {
       const url = new URL(request.url);
       if (url.pathname === CACHE_ENTRY_PATH)
@@ -104,15 +110,32 @@ const server = {
           .catch(() => null);
         if (entry) return entryResponse(entry);
       }
-      // Straight from the edge Worker (a page it had no copy of): OpenNext's
-      // routing layer has not seen the request yet, so it runs here, as it
-      // does in a one-Worker OpenNext deployment.
-      if (request.headers.has(UNROUTED)) {
-        const routed = await routingLayer(request, env, ctx);
-        if (routed instanceof Response) return routed;
-        return handler(routed, env, ctx, request.signal);
+      const execute = async (): Promise<Response> => {
+        // Straight from the edge Worker (a page or API it had no copy of):
+        // OpenNext's routing layer has not seen the request yet, so it runs
+        // here, as it does in a one-Worker OpenNext deployment.
+        if (request.headers.has(UNROUTED)) {
+          const routed = await routingLayer(request, env, ctx);
+          if (routed instanceof Response) return routed;
+          return handler(routed, env, ctx, request.signal);
+        }
+        return handler(request, env, ctx, request.signal);
+      };
+      // Origin-tier shared API cache (placed in aws:ca-central-1): when any
+      // global edge location misses a public cacheable API read (video
+      // posters/audio, diagram previews, catalog, browse index), this single
+      // origin location answers from its Cache API in ~2 ms instead of
+      // repeating R2/Redis reads for every PoP.
+      if (isSharedCacheRequest(request.method, url.pathname, request.headers)) {
+        return withEdgeAnswers(
+          request,
+          url,
+          ctx,
+          { buildId: build.buildId },
+          execute,
+        );
       }
-      return handler(request, env, ctx, request.signal);
+      return execute();
     });
   },
 };

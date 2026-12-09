@@ -56,18 +56,30 @@ const BROWSE_PAGE_FRESH_SECONDS = 120;
 const BROWSE_PAGE_STALE_SECONDS = 180;
 
 async function keep(key: string, response: Response): Promise<void> {
+  // Never store an already-stale response from an upstream cache tier as fresh.
+  if (response.headers.get(EDGE_CACHE_HEADER) === "STALE") return;
   const lifetime = sharedLifetime(response.status, response.headers);
   if (!lifetime) return;
   if (response.headers.has("vercel-cache-tag")) {
     lifetime.fresh = Math.min(lifetime.fresh, TAGGED_FRESH_SECONDS);
     lifetime.stale = Math.min(lifetime.stale, TAGGED_STALE_SECONDS);
   }
+  // If an upstream tier (placed server Cache API) already aged this copy,
+  // subtract that age so total freshness across both tiers stays bounded.
+  const upstreamAge = Math.max(
+    0,
+    Number(response.headers.get("age") ?? 0) || 0,
+  );
+  const fresh = Math.max(0, lifetime.fresh - upstreamAge);
+  if (fresh === 0 && lifetime.stale === 0) return;
   const headers = new Headers(response.headers);
+  headers.delete(EDGE_CACHE_HEADER);
+  headers.delete("age");
   headers.set(VISITOR_CACHE_CONTROL, headers.get("cache-control") ?? "");
   headers.set(STORED_AT, String(Date.now()));
-  headers.set(FRESH_FOR, String(lifetime.fresh));
+  headers.set(FRESH_FOR, String(fresh));
   // The Cache API's own lifetime for the copy: fresh, then stale.
-  headers.set("cache-control", `max-age=${lifetime.fresh + lifetime.stale}`);
+  headers.set("cache-control", `max-age=${fresh + lifetime.stale}`);
   const cache = await answers();
   await cache.put(key, new Response(response.body, { status: 200, headers }));
 }

@@ -487,6 +487,78 @@ export function analyticsContext(headers: {
   };
 }
 
+const CREDENTIAL_COOKIE_NAMES = [
+  "gitdiagram_openai_api_key",
+  "gitdiagram_github_pat",
+  "gitdiagram_github_connection",
+] as const;
+
+const ANONYMOUS_CREDENTIAL_STATUS = {
+  ok: true,
+  credentials: {
+    openaiApiKeyConfigured: false,
+    githubPatConfigured: false,
+    githubAppConnected: false,
+    githubLogin: null,
+  },
+} as const;
+
+/**
+ * Fast edge answer for anonymous `POST /api/credentials` (`{"action":"status"}`),
+ * which every repository page calls on mount. When the caller has none of the
+ * credential cookies, passes the same-origin check, and asks strictly for
+ * status, answer at the visitor's edge instead of crossing to the placed
+ * server. Anything else (cookies present, set/clear actions, cross-origin,
+ * invalid body) returns null so the origin route handles it untouched.
+ */
+export async function anonymousCredentialStatusAnswer(
+  request: Request,
+  url: URL,
+): Promise<Response | null> {
+  if (request.method !== "POST") return null;
+  if (url.pathname.replace(/\/+$/, "") !== "/api/credentials") return null;
+  const cookie = request.headers.get("cookie") ?? "";
+  for (const name of CREDENTIAL_COOKIE_NAMES) {
+    if (cookie.includes(name)) return null;
+  }
+  const origin = request.headers.get("origin");
+  if (!origin) return null;
+  try {
+    if (new URL(origin).origin !== url.origin) return null;
+  } catch {
+    return null;
+  }
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin") return null;
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > 4096) return null;
+  let text: string;
+  try {
+    text = await request.clone().text();
+  } catch {
+    return null;
+  }
+  if (!text || text.length > 4096) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    Object.keys(parsed).length !== 1 ||
+    (parsed as { action?: unknown }).action !== "status"
+  ) {
+    return null;
+  }
+  return Response.json(ANONYMOUS_CREDENTIAL_STATUS, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 /**
  * Whether a response with this `ETag` is what the caller already holds, by
  * its `If-None-Match` (weak comparison, as conditional GETs use: the CDN

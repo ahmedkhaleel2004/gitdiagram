@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CRON_ROUTES,
+  anonymousCredentialStatusAnswer,
   browsePageEdgeKey,
   containerRefusal,
   edgeAnswerKey,
@@ -643,4 +644,88 @@ describe("isPagePath", () => {
     "/acme/demo/tree/main",
     "/sitemap/0.xml/x/y",
   ])("%s is not", (path) => expect(isPagePath(path)).toBe(false));
+});
+
+describe("anonymousCredentialStatusAnswer", () => {
+  const url = new URL("https://gitdiagram.com/api/credentials");
+  const statusReq = (
+    headers: Record<string, string> = {},
+    body = JSON.stringify({ action: "status" }),
+    method = "POST",
+  ) =>
+    new Request(url, {
+      method,
+      headers: {
+        origin: "https://gitdiagram.com",
+        "content-type": "application/json",
+        ...headers,
+      },
+      body: method === "POST" ? body : undefined,
+    });
+
+  it("answers anonymous same-origin status checks at the edge", async () => {
+    const res = await anonymousCredentialStatusAnswer(statusReq(), url);
+    expect(res?.status).toBe(200);
+    expect(res?.headers.get("cache-control")).toBe("no-store");
+    expect(await res?.json()).toEqual({
+      ok: true,
+      credentials: {
+        openaiApiKeyConfigured: false,
+        githubPatConfigured: false,
+        githubAppConnected: false,
+        githubLogin: null,
+      },
+    });
+  });
+
+  it("passes through when any credential cookie, cross-origin, or non-status action is present", async () => {
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gitdiagram_openai_api_key=sk-1" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gitdiagram_github_pat=ghp_1" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gitdiagram_github_connection=sealed" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ origin: "https://evil.example" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ "sec-fetch-site": "cross-site" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq(
+          {},
+          JSON.stringify({ action: "clear", credential: "github_pat" }),
+        ),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({}, JSON.stringify({ action: "status", extra: 1 })),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(statusReq({}, "", "GET"), url),
+    ).toBeNull();
+  });
 });
