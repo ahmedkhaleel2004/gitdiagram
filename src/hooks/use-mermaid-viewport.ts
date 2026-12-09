@@ -57,10 +57,9 @@ interface UseMermaidViewportOptions {
    * past the frame (Fit still shows all of it).
    */
   openFloor?: () => number;
-  /** In the page: a plain wheel scrolls it, fingers scroll it. */
+  /** In the page: the wheel scrolls it until the reader takes the wheel
+   *  (use-diagram-wheel-gestures.ts); fingers scroll it. */
   inPage?: boolean;
-  /** Hears a plain wheel the viewer let through to the page. */
-  onPlainWheel?: () => void;
   /** Room the viewer's keys take at its top or bottom: a fit avoids it. */
   toolbarInset?: Inset;
   /** Hears the first move the reader makes (a drag, a zoom, a key). */
@@ -314,7 +313,6 @@ export function useMermaidViewport({
   openingSize = 1,
   openFloor,
   inPage = false,
-  onPlainWheel,
   toolbarInset = NO_INSET,
   onFirstMove,
 }: UseMermaidViewportOptions) {
@@ -736,6 +734,31 @@ export function useMermaidViewport({
     [markMoved, scheduleViewState],
   );
 
+  /** The zoom factor that would show the whole diagram (Fit, never past
+   *  its own size); 1 or more when it is in view already. */
+  const zoomRoom = useCallback(() => {
+    const view = viewStateRef.current;
+    return view ? Math.min(view.fitScale, 1) / view.scale : 1;
+  }, []);
+
+  /** Whether a pan by (x, y) would move the view at all. */
+  const canPan = useCallback((deltaX: number, deltaY: number) => {
+    const view = viewStateRef.current;
+    const containerElement = interactionLayerRef.current;
+    if (!view || !(containerElement instanceof HTMLDivElement)) return false;
+    const bounds = getViewportBounds(containerElement);
+    const clamped = clampViewState({
+      containerHeight: bounds.height,
+      containerWidth: bounds.width,
+      contentHeight: view.height,
+      contentWidth: view.width,
+      nextScale: view.scale,
+      nextX: view.x + deltaX,
+      nextY: view.y + deltaY,
+    });
+    return Math.abs(clamped.x - view.x) + Math.abs(clamped.y - view.y) > 0.5;
+  }, []);
+
   const pinchTo = useCallback(
     (
       baseView: ViewState,
@@ -1026,7 +1049,8 @@ export function useMermaidViewport({
     panBy,
     zoomAroundPoint,
     scrollsPage: inPage,
-    onPlainWheel,
+    zoomRoom,
+    canPan,
   });
 
   const resetViewportInteraction = useEffectEvent(() => {

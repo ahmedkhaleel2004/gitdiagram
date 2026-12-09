@@ -295,34 +295,6 @@
   }
 }
 
-/* ───── "Hold ⌘ and scroll to zoom": when a plain wheel passes over ───── */
-.wheelHint {
-  position: absolute;
-  bottom: 16px;
-  left: 50%;
-  z-index: 11;
-  padding: 8px 14px;
-  border-radius: 999px;
-  font-size: 13.5px;
-  font-weight: 560;
-  white-space: nowrap;
-  color: var(--e6-slab);
-  background: color-mix(in srgb, var(--e6-ink) 88%, transparent);
-  box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
-  opacity: 0;
-  transform: translate(-50%, 4px);
-  pointer-events: none;
-  transition:
-    opacity 200ms ease,
-    transform 200ms var(--ease-out);
-}
-
-.wheelHint[data-visible="true"] {
-  opacity: 1;
-  transform: translate(-50%, 0);
-  transition-duration: 150ms;
-}
-
 /* ───── a phone: a key under the diagram, and the drawing itself, open
    it full screen ───── */
 .exploreArea {
@@ -448,10 +420,6 @@
   .pickedRing,
   .pickedOffer {
     animation: none;
-  }
-
-  .wheelHint {
-    transition: none;
   }
 }
 

@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -122,8 +121,6 @@ const TOOLTIP_DELAY_MS = 120;
 const TOUCH_HINT_MS = 5000;
 // Said once a visit: the hint full screen on a phone.
 let touchHintSaid = false;
-const WHEEL_HINT_MS = 1400;
-const WHEEL_HINT_REST_MS = 30_000;
 const PREVIEW_FIT_PADDING = 16;
 const INTERACTIVE_VIEWER_PROPS = {
   "aria-label": "Interactive diagram viewer",
@@ -185,16 +182,6 @@ function repositoryPath(href: string): string | null {
 interface PathTip {
   title: string;
   path: string;
-}
-
-const noSubscription = () => () => {};
-/** ⌘ on Apple keyboards, Ctrl elsewhere (and on the server). */
-function useZoomModifier() {
-  return useSyncExternalStore(
-    noSubscription,
-    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"),
-    () => "Ctrl",
-  );
 }
 
 /**
@@ -267,10 +254,7 @@ const MermaidChart = ({
   const [renderVersion, setRenderVersion] = useState(0);
   const [layout, setLayout] = useState<CarvedLayout | null>(null);
   const [width, setWidth] = useState(0);
-  const [wheelHint, setWheelHint] = useState(false);
-  const zoomModifier = useZoomModifier();
-  const wheelHintTimer = useRef<number | null>(null);
-  // "Click a part… · drag to move · Ctrl + scroll": until the first move.
+  // "Click a part… · drag to move · scroll to zoom": until the first move.
   const [moved, setMoved] = useState(false);
   // Full screen on a phone: "Tap a part to select · pinch to zoom".
   const [touchHint, setTouchHint] = useState(false);
@@ -283,28 +267,6 @@ const MermaidChart = ({
     : fitToContainer
       ? PREVIEW_FIT_PADDING
       : 0;
-  // Said on the first plain wheel over the drawing (it scrolls the page),
-  // then not again for a while: scrolling past it is not a question.
-  const wheelHintHiddenAt = useRef(Number.NEGATIVE_INFINITY);
-  const showWheelHint = useCallback(() => {
-    const showing = wheelHintTimer.current !== null;
-    if (!showing && Date.now() - wheelHintHiddenAt.current < WHEEL_HINT_REST_MS)
-      return;
-    setWheelHint(true);
-    if (showing) window.clearTimeout(wheelHintTimer.current!);
-    wheelHintTimer.current = window.setTimeout(() => {
-      wheelHintTimer.current = null;
-      wheelHintHiddenAt.current = Date.now();
-      setWheelHint(false);
-    }, WHEEL_HINT_MS);
-  }, []);
-  useEffect(
-    () => () => {
-      if (wheelHintTimer.current !== null)
-        window.clearTimeout(wheelHintTimer.current);
-    },
-    [],
-  );
   const {
     actualSize,
     adoptPointers,
@@ -344,7 +306,6 @@ const MermaidChart = ({
     openingSize: expanded ? 0.88 : 1,
     openFloor: readOpenFloor,
     inPage,
-    onPlainWheel: showWheelHint,
     toolbarInset: touchSheet ? BOTTOM_KEYS : TOP_KEYS,
     onFirstMove: () => {
       setMoved(true);
@@ -1049,8 +1010,8 @@ const MermaidChart = ({
                     </span>
                   ) : (
                     <span>
-                      Click a part to open its file · drag to move ·{" "}
-                      <kbd>{zoomModifier}</kbd> + scroll to zoom
+                      Click a part to open its file · drag to move · scroll or
+                      pinch to zoom
                     </span>
                   )}
                 </p>
@@ -1116,15 +1077,6 @@ const MermaidChart = ({
               <X size={14} strokeWidth={2.3} aria-hidden="true" />
             </button>
           </p>
-        )}
-        {inPage && (
-          <span
-            className={styles.wheelHint}
-            data-visible={wheelHint}
-            aria-hidden="true"
-          >
-            Hold {zoomModifier} and scroll to zoom
-          </span>
         )}
         {explorable && (
           // The whole drawing is a target too: a tap on a part too small to
