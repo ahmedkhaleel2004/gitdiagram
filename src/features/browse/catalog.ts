@@ -21,23 +21,35 @@ export const DEFAULT_BROWSE_SORT: BrowseSort = "relevance";
 
 /**
  * How long it takes for a diagram's age to cost as much as a tenfold
- * difference in stars: a repository with ten times the stars ranks level
- * with one diagrammed this much later.
+ * difference in stars (below `RELEVANCE_STAR_KNEE`): a repository with ten
+ * times the stars ranks level with one diagrammed this much later.
  */
-export const RELEVANCE_DECADE_MS = 30 * 24 * 60 * 60 * 1000;
+export const RELEVANCE_DECADE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * A listing's place in the Relevance order: stars on a log scale, minus the
- * diagram's age at the same exchange rate (one tenfold of stars per
- * `RELEVANCE_DECADE_MS`). The age is counted from a fixed zero rather than
- * from now, so the order never drifts with the clock and can be worked out
- * once, when the index is written. A missing star count counts as none.
+ * Past this many stars, more stars barely count (`RELEVANCE_PAST_KNEE` of a
+ * tenfold each). The biggest projects are diagrammed again every few hours,
+ * so without it they fill the whole first page and a well-known 20k-star
+ * repository made a moment ago never shows.
+ */
+export const RELEVANCE_STAR_KNEE = 10_000;
+export const RELEVANCE_PAST_KNEE = 0.15;
+
+/**
+ * A listing's place in the Relevance order: stars on a log scale (flattened
+ * past `RELEVANCE_STAR_KNEE`), minus the diagram's age at one tenfold of
+ * stars per `RELEVANCE_DECADE_MS`. The age is counted from a fixed zero
+ * rather than from now, so the order never drifts with the clock and can be
+ * worked out once, when the index is written. A missing star count counts as
+ * none.
  */
 export function browseRelevance(
   stargazerCount: number | null,
   lastSuccessfulAtTimestamp: number,
 ): number {
-  const stars = Math.log10(Math.max(0, stargazerCount ?? 0) + 1);
+  const log = Math.log10(Math.max(0, stargazerCount ?? 0) + 1);
+  const knee = Math.log10(RELEVANCE_STAR_KNEE + 1);
+  const stars = log <= knee ? log : knee + RELEVANCE_PAST_KNEE * (log - knee);
   const time = Number.isFinite(lastSuccessfulAtTimestamp)
     ? lastSuccessfulAtTimestamp
     : 0;

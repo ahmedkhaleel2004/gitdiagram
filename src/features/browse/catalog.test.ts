@@ -10,6 +10,8 @@ import {
   mostRelevantBrowseEntries,
   browseRelevance,
   RELEVANCE_DECADE_MS,
+  RELEVANCE_PAST_KNEE,
+  RELEVANCE_STAR_KNEE,
   normalizeBrowseQuery,
   prepareBrowseIndex,
   type BrowseIndexEntry,
@@ -195,23 +197,34 @@ describe("relevance", () => {
       (item) => item.repo,
     );
 
-  it("puts famous projects diagrammed lately first", () => {
+  it("puts well-known projects diagrammed lately first", () => {
     expect(
       order([
         entry("ancient-giant", 400_000, 365),
         entry("small-today", 40, 0),
-        entry("famous-this-week", 150_000, 3),
-        entry("known-today", 9_000, 0),
+        entry("giant-this-hour", 300_000, 0.04),
+        entry("known-this-hour", 20_000, 0.01),
+        entry("giant-yesterday", 300_000, 1),
         entry("famous-last-month", 200_000, 30),
       ]),
     ).toEqual([
-      "famous-this-week",
-      "famous-last-month",
-      "known-today",
-      // A year is twelve tenfolds of stars: the old giant sinks below.
+      "giant-this-hour",
+      // Past 10k stars, stars barely count: fifteen times the stars is
+      // worth about four hours, and a day costs the giant a tenfold.
+      "known-this-hour",
+      "giant-yesterday",
       "small-today",
+      "famous-last-month",
       "ancient-giant",
     ]);
+  });
+
+  it("barely counts stars past the knee", () => {
+    const now = Date.parse("2026-12-01T00:00:00Z");
+    const tenfold = (from: number) =>
+      browseRelevance(from * 10, now) - browseRelevance(from, now);
+    expect(tenfold(10_000)).toBeCloseTo(RELEVANCE_PAST_KNEE, 3);
+    expect(tenfold(RELEVANCE_STAR_KNEE / 100)).toBeCloseTo(1, 2);
   });
 
   it("trades a tenfold of stars for a set stretch of time", () => {
