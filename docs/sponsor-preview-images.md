@@ -13,7 +13,7 @@ pictures, all at 2x pixel density:
 
 | Placement | Source                                                                | Framing                                                   |
 | --------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
-| `home`    | `/` on the site                                                       | Homepage hero, lookup panel and the sponsor line          |
+| `home`    | `/` on the site                                                       | Homepage hero, lookup panel and the sponsor tile          |
 | `diagram` | `/fastapi/fastapi` on the site                                        | Lower part of the diagram and the sponsor slot beneath it |
 | `browse`  | `/browse?sort=stars_desc` on the site                                 | Catalog controls, first listings and the sponsor row      |
 | `readme`  | GitHub's README view at commit `0bc19a7` (when Sent's block was live) | README introduction, the sponsor block, and Features      |
