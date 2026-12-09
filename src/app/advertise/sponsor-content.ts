@@ -288,7 +288,7 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
           highlight: { x: 48, y: 277, width: 708, height: 150 },
         },
         alt: "GitDiagram’s homepage with the ad space below the repository input and example repositories.",
-        caption: "Inside the repository lookup panel, below the examples.",
+        caption: "A tile under the repository field and the examples.",
       },
     },
     {

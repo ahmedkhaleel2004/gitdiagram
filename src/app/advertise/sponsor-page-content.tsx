@@ -46,26 +46,26 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
     <main className={styles.page}>
       <div className={`e6-slab ${styles.slab}`}>
         <section className={styles.hero}>
-          <p className={`e6-kicker ${styles.kicker}`}>
-            <span className="e6-led" data-on="true" aria-hidden="true" />
-            Advertise on GitDiagram
-          </p>
           <h1 className="e6-display">
             <span>Bring developers</span> <span>to your product.</span>
           </h1>
           <p className={styles.introduction}>
-            {content.audience && (
-              <>
-                GitDiagram had{" "}
-                <strong>
-                  {content.audience.monthlyVisitors} unique visitors
-                </strong>{" "}
-                in the last 30 days.{" "}
-              </>
-            )}
             Reach developers as they explore GitHub repositories, with
             placements that link directly to your website.
           </p>
+          {content.audience && (
+            <p className={styles.heroStat}>
+              <span className={styles.heroStatValue}>
+                {content.audience.monthlyVisitors}
+              </span>
+              <span className={styles.heroStatLabel}>
+                <span>unique visitors</span>{" "}
+                <span className={styles.heroStatWindow}>
+                  in the last 30 days
+                </span>
+              </span>
+            </p>
+          )}
           <div className={styles.offerRow}>
             <p className={styles.offerSummary}>
               <span>
@@ -217,13 +217,13 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                 <div className={styles.placementHeading}>
                   <h3>{surface.name}</h3>
                   {surface.metric && (
-                    <p>
-                      <span
-                        className="e6-led"
-                        data-on="true"
-                        aria-hidden="true"
-                      />
-                      <span>{surface.metric.value}</span> {surface.metric.label}
+                    <p className={styles.placementFigure}>
+                      <span className={styles.placementValue}>
+                        {surface.metric.value}
+                      </span>{" "}
+                      <span className={styles.placementLabel}>
+                        {surface.metric.label}
+                      </span>
                     </p>
                   )}
                 </div>

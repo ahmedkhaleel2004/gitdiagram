@@ -29,6 +29,12 @@ export const sponsorCreatives: Record<SponsorCampaignId, SponsorCreative> = {
   "sent-2026-09": {
     name: "Sent",
     message: "SMS, WhatsApp, and RCS through one API.",
+    // Sent's own vector logo (from sent.dm): the PNG goes soft this small.
+    advertiserRow: {
+      src: "/sponsors/sent-wordmark.svg",
+      darkSrc: "/sponsors/sent-wordmark-white.svg",
+      scale: 0.92,
+    },
     action: "Try Sent",
     logo: {
       src: "/sponsors/sent-logo.png",
@@ -42,6 +48,13 @@ export const sponsorCreatives: Record<SponsorCampaignId, SponsorCreative> = {
   "coderabbit-2026-10": {
     name: "CodeRabbit",
     message: "AI code reviews for your pull requests.",
+    // The white wordmark recoloured in ink, so the light page draws it
+    // without a filter (which can soften it).
+    advertiserRow: {
+      src: "/sponsors/coderabbit-wordmark-ink.svg",
+      darkSrc: "/sponsors/coderabbit-wordmark-white.svg",
+      scale: 1,
+    },
     action: "Try CodeRabbit",
     logo: {
       src: "/sponsors/coderabbit-wordmark.svg",

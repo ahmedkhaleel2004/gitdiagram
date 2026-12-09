@@ -32,13 +32,6 @@
   text-align: center;
 }
 
-.kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 20px;
-}
-
 .hero h1 {
   margin: 0;
   font-size: 76px;
@@ -68,6 +61,56 @@
 .introduction strong {
   font-weight: 640;
   color: var(--e6-ink);
+}
+
+/* The headline figure: the live 30-day reach, set as a number, not a
+   phrase. Tabular figures, so a new count never shifts the line. */
+.heroStat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 30px 0 0;
+}
+
+.heroStatValue {
+  font-size: 76px;
+  font-weight: 680;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-variation-settings: "wdth" 112;
+  color: var(--e6-ink);
+  text-shadow: 0 1px 0 var(--e6-lip);
+}
+
+.heroStatLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0 4px 18px;
+  border-left: 1px solid rgba(var(--e6-shade), 0.14);
+  box-shadow: inset 1px 0 0 var(--e6-lip-soft);
+  text-align: left;
+  font-size: 19px;
+  font-weight: 620;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  color: var(--e6-ink);
+}
+
+:global(.dark) .heroStatLabel {
+  border-left-color: rgba(0, 0, 0, 0.5);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+.heroStatWindow {
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
 }
 
 /* The offer and the next opening, side by side: two pills milled into the
@@ -373,12 +416,12 @@
 .metricValue {
   grid-area: value;
   margin: 0;
-  font-size: 32px;
-  font-weight: 640;
+  font-size: 42px;
+  font-weight: 660;
   line-height: 1;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  font-variation-settings: "wdth" 104;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-variation-settings: "wdth" 110;
   color: var(--e6-ink);
 }
 
@@ -478,11 +521,14 @@
 
 .placementHeading {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
 }
 
 .placementHeading h3 {
   margin: 0;
+  padding-top: 4px;
   font-size: 18px;
   font-weight: 640;
   line-height: 1.25;
@@ -491,27 +537,32 @@
   color: var(--e6-ink);
 }
 
-.placementHeading > p {
-  display: inline-flex;
-  align-items: center;
-  align-self: start;
-  justify-self: start;
-  gap: 8px;
+/* The placement's own 30-day count, a figure at the card's top right. */
+.placementFigure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
   margin: 0;
-  padding: 5px 11px 5px 9px;
-  border-radius: 999px;
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  color: var(--e6-muted);
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0 1px 2px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
-    0 1px 0 var(--e6-lip);
+  text-align: right;
 }
 
-.placementHeading > p > span + span {
-  font-weight: 500;
+.placementValue {
+  font-size: 34px;
+  font-weight: 660;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-variation-settings: "wdth" 110;
   color: var(--e6-ink);
+}
+
+.placementLabel {
+  font-family: var(--e6-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
 }
 
 .placements article > p {
@@ -788,7 +839,11 @@
   }
 
   .metricValue {
-    font-size: 28px;
+    font-size: 36px;
+  }
+
+  .heroStatValue {
+    font-size: 66px;
   }
 }
 
@@ -822,10 +877,6 @@
 
   .hero {
     text-align: left;
-  }
-
-  .kicker {
-    margin-bottom: 18px;
   }
 
   /* As large as fits "Bring developers" on one line, up to 44px. */
@@ -953,7 +1004,42 @@
   }
 
   .metricValue {
-    font-size: 25px;
+    font-size: 30px;
+  }
+
+  /* The figure on its own line, what it counts under it. */
+  .heroStat {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 26px;
+  }
+
+  .heroStatValue {
+    font-size: min(64px, calc((100vw - 60px) * 0.19));
+  }
+
+  .heroStatLabel {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    font-size: 16px;
+  }
+
+  :global(.dark) .heroStatLabel {
+    box-shadow: none;
+  }
+
+  .heroStatWindow {
+    font-size: 10.5px;
+  }
+
+  .placementValue {
+    font-size: 30px;
   }
 
   .metrics dt {
