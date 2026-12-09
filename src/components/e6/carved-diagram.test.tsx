@@ -110,6 +110,17 @@ describe("CarvedDiagram", () => {
     expect(label).toHaveAttribute("data-on", "false");
   });
 
+  it("does not light channels on touch pointer enter (pan/pinch stay static)", () => {
+    const { container } = render(
+      <CarvedDiagram geometry={geometry} rise={false} />,
+    );
+    const label = screen.getByText("documents");
+    const app = screen.getByRole("link", { name: /App/ });
+    fireEvent.pointerEnter(app, { pointerType: "touch" });
+    expect(label).not.toHaveAttribute("data-on", "true");
+    expect(container.querySelector('path[data-on="true"]')).toBeNull();
+  });
+
   it("takes hidden parts out of view and out of the tab order", () => {
     render(
       <CarvedDiagram

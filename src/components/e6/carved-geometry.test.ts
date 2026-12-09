@@ -5,7 +5,12 @@ import type {
   CarvedNode,
 } from "~/features/diagram/carved-layout";
 
-import { carveLayout, depthFromEntry, roundedPath } from "./carved-geometry";
+import {
+  carveLayout,
+  cutPathAroundBoxes,
+  depthFromEntry,
+  roundedPath,
+} from "./carved-geometry";
 
 // 7px per character for names, 6 for mono text: close enough to the fonts.
 const measure = (text: string, kind: string) =>
@@ -180,5 +185,34 @@ describe("a bigger text size", () => {
       standard.pockets[0]!.labelBox.h * 1.2,
       5,
     );
+  });
+});
+
+describe("cutPathAroundBoxes", () => {
+  it("leaves paths that clear every cutout box untouched", () => {
+    const d = "M0.0,0.0L0.0,100.0";
+    expect(cutPathAroundBoxes(d, [{ x: 50, y: 20, w: 60, h: 20, rx: 7 }])).toBe(
+      d,
+    );
+  });
+
+  it("cuts a vertical channel cleanly around a label box with padding and offset", () => {
+    const cut = cutPathAroundBoxes(
+      "M100.0,0.0L100.0,200.0",
+      [{ x: 60, y: 80, w: 80, h: 20, rx: 7 }],
+      0,
+      0,
+      2,
+    );
+    expect(cut).toBe("M100.0,0.0L100.0,78.0M100.0,102.0L100.0,200.0");
+  });
+
+  it("respects rounded corners when a channel skims a box edge", () => {
+    // Box [0..100] x [0..20] with rx=10: at y=0, x=2 is outside the top-left arc.
+    const cut = cutPathAroundBoxes("M2.0,-10.0L2.0,30.0", [
+      { x: 0, y: 0, w: 100, h: 20, rx: 10 },
+    ]);
+    // Circle at (10,10) r=10: at x=2, dx=-8 => dy = sqrt(100-64) = 6 => y in [4, 16].
+    expect(cut).toBe("M2.0,-10.0L2.0,4.0M2.0,16.0L2.0,30.0");
   });
 });

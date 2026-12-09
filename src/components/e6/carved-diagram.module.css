@@ -420,6 +420,12 @@ a.tile {
     opacity: 1;
     transform: none;
   }
+
+  a.tile:active {
+    --e6-h: 0.25 !important;
+    transform: translateY(1.5px) !important;
+    transition: --e6-h 80ms ease;
+  }
 }
 
 a.tile:focus-visible {
@@ -431,12 +437,6 @@ a.tile:focus-visible {
 a.tile:focus-visible small svg {
   opacity: 1;
   transform: none;
-}
-
-a.tile:active {
-  --e6-h: 0.25 !important;
-  transform: translateY(1.5px) !important;
-  transition: --e6-h 80ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

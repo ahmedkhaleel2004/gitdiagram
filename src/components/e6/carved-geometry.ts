@@ -31,6 +31,10 @@ export interface Rect {
   h: number;
 }
 
+export interface CutoutBox extends Rect {
+  rx: number;
+}
+
 export interface CarvedTile extends Rect {
   id: string;
   title: string;
@@ -193,6 +197,335 @@ export function shaftPath(d: string, by: number): string {
   const end = d.lastIndexOf("L");
   const f = (n: number) => n.toFixed(1);
   return `${d.slice(0, end)}L${f(b[0] - ((b[0] - a[0]) / run) * cut)},${f(b[1] - ((b[1] - a[1]) / run) * cut)}`;
+}
+
+function clipSegmentToAABB(
+  x0: number,
+  y0: number,
+  dx: number,
+  dy: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+  t0 = 0,
+  t1 = 1,
+): [number, number] | null {
+  let lo = t0;
+  let hi = t1;
+  const clip = (p: number, q: number) => {
+    if (p === 0) return q >= 0;
+    const r = q / p;
+    if (p < 0) {
+      if (r > hi) return false;
+      if (r > lo) lo = r;
+    } else {
+      if (r < lo) return false;
+      if (r < hi) hi = r;
+    }
+    return true;
+  };
+  if (
+    !clip(-dx, x0 - minX) ||
+    !clip(dx, maxX - x0) ||
+    !clip(-dy, y0 - minY) ||
+    !clip(dy, maxY - y0)
+  )
+    return null;
+  return hi > lo ? [lo, hi] : null;
+}
+
+function insideRoundedBox(px: number, py: number, box: CutoutBox): boolean {
+  if (
+    px < box.x - 1e-6 ||
+    px > box.x + box.w + 1e-6 ||
+    py < box.y - 1e-6 ||
+    py > box.y + box.h + 1e-6
+  )
+    return false;
+  const r = Math.min(box.rx, box.w / 2, box.h / 2);
+  if (r <= 0) return true;
+  const dx = Math.abs(px - (box.x + box.w / 2)) - (box.w / 2 - r);
+  const dy = Math.abs(py - (box.y + box.h / 2)) - (box.h / 2 - r);
+  if (dx <= 0 || dy <= 0) return true;
+  return dx * dx + dy * dy <= r * r + 1e-6;
+}
+
+/** Exact [t0, t1] portion of segment (x0,y0)->(x0+dx,y0+dy) inside a rounded box. */
+function segmentInRoundedBox(
+  x0: number,
+  y0: number,
+  dx: number,
+  dy: number,
+  box: CutoutBox,
+): [number, number] | null {
+  const aabb = clipSegmentToAABB(
+    x0,
+    y0,
+    dx,
+    dy,
+    box.x,
+    box.y,
+    box.x + box.w,
+    box.y + box.h,
+  );
+  if (!aabb) return null;
+  let [t0, t1] = aabb;
+  const r = Math.min(box.rx, box.w / 2, box.h / 2);
+  if (r <= 0) return [t0, t1];
+  if (
+    insideRoundedBox(x0 + dx * t0, y0 + dy * t0, box) &&
+    insideRoundedBox(x0 + dx * t1, y0 + dy * t1, box)
+  )
+    return [t0, t1];
+
+  const corners: readonly [number, number, number, number, number, number][] = [
+    [box.x, box.y, box.x + r, box.y + r, box.x + r, box.y + r],
+    [
+      box.x + box.w - r,
+      box.y,
+      box.x + box.w,
+      box.y + r,
+      box.x + box.w - r,
+      box.y + r,
+    ],
+    [
+      box.x,
+      box.y + box.h - r,
+      box.x + r,
+      box.y + box.h,
+      box.x + r,
+      box.y + box.h - r,
+    ],
+    [
+      box.x + box.w - r,
+      box.y + box.h - r,
+      box.x + box.w,
+      box.y + box.h,
+      box.x + box.w - r,
+      box.y + box.h - r,
+    ],
+  ];
+  const a = dx * dx + dy * dy;
+  if (a === 0) return insideRoundedBox(x0, y0, box) ? [t0, t1] : null;
+  for (const [minX, minY, maxX, maxY, cx, cy] of corners) {
+    const cornerHit = clipSegmentToAABB(
+      x0,
+      y0,
+      dx,
+      dy,
+      minX,
+      minY,
+      maxX,
+      maxY,
+      t0,
+      t1,
+    );
+    if (!cornerHit) continue;
+    const [u0, u1] = cornerHit;
+    const ox = x0 - cx;
+    const oy = y0 - cy;
+    const b = 2 * (ox * dx + oy * dy);
+    const c = ox * ox + oy * oy - r * r;
+    const disc = b * b - 4 * a * c;
+    if (disc <= 0) {
+      if (u0 <= t0 + 1e-6) t0 = u1;
+      if (u1 >= t1 - 1e-6) t1 = u0;
+    } else {
+      const root = Math.sqrt(disc);
+      const s0 = (-b - root) / (2 * a);
+      const s1 = (-b + root) / (2 * a);
+      if (u0 <= t0 + 1e-6 && s0 > t0) t0 = Math.min(u1, s0);
+      if (u1 >= t1 - 1e-6 && s1 < t1) t1 = Math.max(u0, s1);
+    }
+    if (t1 <= t0) return null;
+  }
+  return t1 > t0 ? [t0, t1] : null;
+}
+
+/**
+ * Cuts rounded-rect holes (connection labels, group names) directly out of
+ * a channel path (`M`/`L`/`Q` commands), so the SVG needs no full-canvas
+ * `<mask>` surface to rasterize on every pan or zoom tile.
+ */
+export function cutPathAroundBoxes(
+  d: string,
+  boxes: readonly CutoutBox[],
+  offsetX = 0,
+  offsetY = 0,
+  pad = 0,
+): string {
+  if (!d || !boxes.length) return d;
+  const shifted: CutoutBox[] = boxes.map((box) => ({
+    x: box.x + offsetX - pad,
+    y: box.y + offsetY - pad,
+    w: box.w + pad * 2,
+    h: box.h + pad * 2,
+    rx: box.rx + pad,
+  }));
+
+  const cmds: (
+    | { type: "M"; x: number; y: number }
+    | { type: "L"; x: number; y: number }
+    | { type: "Q"; cx: number; cy: number; x: number; y: number }
+  )[] = [];
+  const token = /([MLQ])([^MLQ]*)/g;
+  let match: RegExpExecArray | null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const track = (x: number, y: number) => {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  };
+  while ((match = token.exec(d)) !== null) {
+    const type = match[1]!;
+    const nums = match[2]!
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    if (type === "M" || type === "L") {
+      const x = nums[0]!;
+      const y = nums[1]!;
+      track(x, y);
+      cmds.push({ type, x, y });
+    } else if (type === "Q") {
+      const cx = nums[0]!;
+      const cy = nums[1]!;
+      const x = nums[2]!;
+      const y = nums[3]!;
+      track(cx, cy);
+      track(x, y);
+      cmds.push({ type: "Q", cx, cy, x, y });
+    }
+  }
+
+  const relevant = shifted.filter(
+    (b) => !(b.x + b.w < minX || b.x > maxX || b.y + b.h < minY || b.y > maxY),
+  );
+  if (!relevant.length) return d;
+
+  const f = (n: number) => n.toFixed(1);
+  let out = "";
+  let penX = 0;
+  let penY = 0;
+  let open = false;
+  let lastX = Number.NaN;
+  let lastY = Number.NaN;
+
+  const emitLine = (x0: number, y0: number, x1: number, y1: number) => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const segMinX = Math.min(x0, x1);
+    const segMaxX = Math.max(x0, x1);
+    const segMinY = Math.min(y0, y1);
+    const segMaxY = Math.max(y0, y1);
+    const cuts: [number, number][] = [];
+    for (const box of relevant) {
+      if (
+        box.x + box.w < segMinX ||
+        box.x > segMaxX ||
+        box.y + box.h < segMinY ||
+        box.y > segMaxY
+      )
+        continue;
+      const hit = segmentInRoundedBox(x0, y0, dx, dy, box);
+      if (hit) cuts.push(hit);
+    }
+    if (!cuts.length) {
+      if (!open || Math.hypot(x0 - lastX, y0 - lastY) > 0.05) {
+        out += `M${f(x0)},${f(y0)}`;
+      }
+      out += `L${f(x1)},${f(y1)}`;
+      open = true;
+      lastX = x1;
+      lastY = y1;
+      return;
+    }
+    cuts.sort((a, b) => a[0] - b[0]);
+    let cursor = 0;
+    for (const [c0, c1] of cuts) {
+      if (c0 > cursor + 1e-4) {
+        const sx = x0 + dx * cursor;
+        const sy = y0 + dy * cursor;
+        const ex = x0 + dx * c0;
+        const ey = y0 + dy * c0;
+        if (!open || Math.hypot(sx - lastX, sy - lastY) > 0.05) {
+          out += `M${f(sx)},${f(sy)}`;
+        }
+        out += `L${f(ex)},${f(ey)}`;
+        open = true;
+        lastX = ex;
+        lastY = ey;
+      }
+      if (c1 > cursor) {
+        cursor = c1;
+        open = false;
+      }
+    }
+    if (cursor < 1 - 1e-4) {
+      const sx = x0 + dx * cursor;
+      const sy = y0 + dy * cursor;
+      out += `M${f(sx)},${f(sy)}L${f(x1)},${f(y1)}`;
+      open = true;
+      lastX = x1;
+      lastY = y1;
+    }
+  };
+
+  for (const cmd of cmds) {
+    if (cmd.type === "M") {
+      penX = cmd.x;
+      penY = cmd.y;
+      open = false;
+    } else if (cmd.type === "L") {
+      emitLine(penX, penY, cmd.x, cmd.y);
+      penX = cmd.x;
+      penY = cmd.y;
+    } else {
+      const qMinX = Math.min(penX, cmd.cx, cmd.x);
+      const qMaxX = Math.max(penX, cmd.cx, cmd.x);
+      const qMinY = Math.min(penY, cmd.cy, cmd.y);
+      const qMaxY = Math.max(penY, cmd.cy, cmd.y);
+      const touches = relevant.some(
+        (b) =>
+          !(
+            b.x + b.w < qMinX ||
+            b.x > qMaxX ||
+            b.y + b.h < qMinY ||
+            b.y > qMaxY
+          ),
+      );
+      if (!touches) {
+        if (!open || Math.hypot(penX - lastX, penY - lastY) > 0.05) {
+          out += `M${f(penX)},${f(penY)}`;
+        }
+        out += `Q${f(cmd.cx)},${f(cmd.cy)} ${f(cmd.x)},${f(cmd.y)}`;
+        open = true;
+        lastX = cmd.x;
+        lastY = cmd.y;
+      } else {
+        const steps = 8;
+        let px = penX;
+        let py = penY;
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const u = 1 - t;
+          const nx = u * u * penX + 2 * u * t * cmd.cx + t * t * cmd.x;
+          const ny = u * u * penY + 2 * u * t * cmd.cy + t * t * cmd.y;
+          emitLine(px, py, nx, ny);
+          px = nx;
+          py = ny;
+        }
+      }
+      penX = cmd.x;
+      penY = cmd.y;
+    }
+  }
+  return out;
 }
 
 /** Steps from the entry points (circles, else parts nothing points to). */

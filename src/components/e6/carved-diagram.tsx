@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -17,10 +16,12 @@ import { cn } from "~/lib/utils";
 import {
   carveLayout,
   channelTrims,
+  cutPathAroundBoxes,
   shaftPath,
   tipSize,
   type CarvedGeometry,
   type CarvedGroove,
+  type CutoutBox,
   type Measure,
   type MeasureKind,
 } from "./carved-geometry";
@@ -229,24 +230,60 @@ export function CarvedDiagram({
   const inlays = useRef(new Map<string, SVGPathElement>());
   const tips = useRef(new Map<string, SVGPathElement>());
   const labelEls = useRef(new Map<string, HTMLSpanElement>());
-  const maskId = `${useId().replace(/:/g, "")}-cuts`;
   const { tiles, pockets, grooves, labels, bounds } = geometry;
   const tip = tipSize(reading);
   const tipPath = `M0,0 L${-tip.length},${-tip.half} L${-tip.length},${tip.half} Z`;
-  // Each stroke stops at its head's base (channelTrims).
+  // Each stroke stops at its head's base (channelTrims) and cuts cleanly
+  // around stamped labels and group names (no full-canvas SVG <mask>).
   const shafts = useMemo(() => {
     const trims = channelTrims(reading);
+    const cutouts: CutoutBox[] = [
+      ...labels.map((box) => ({
+        x: box.x - LABEL_HALO,
+        y: box.y - LABEL_HALO + 1,
+        w: box.w + LABEL_HALO * 2,
+        h: box.h + LABEL_HALO * 2 - 2,
+        rx: 7,
+      })),
+      ...pockets.map(({ labelBox: box }) => ({
+        x: box.x,
+        y: box.y + 1,
+        w: box.w,
+        h: box.h - 2,
+        rx: 5,
+      })),
+    ];
+    const lipPad = reading ? 1 : 0.8;
+    const floorPad = reading ? 2.5 : 2;
+    const linePad = reading ? 0.875 : 0.65;
+    const inlayPad = reading ? 1.3 : 1.1;
     return new Map(
-      grooves.map((groove) => [
-        groove.id,
-        {
-          line: shaftPath(groove.d, trims.line),
-          floor: shaftPath(groove.d, trims.floor),
-          lip: shaftPath(groove.d, trims.lip),
-        },
-      ]),
+      grooves.map((groove) => {
+        const lineShaft = shaftPath(groove.d, trims.line);
+        return [
+          groove.id,
+          {
+            line: cutPathAroundBoxes(lineShaft, cutouts, 0.5, 0.9, linePad),
+            inlay: cutPathAroundBoxes(lineShaft, cutouts, 0, 0, inlayPad),
+            floor: cutPathAroundBoxes(
+              shaftPath(groove.d, trims.floor),
+              cutouts,
+              0,
+              0,
+              floorPad,
+            ),
+            lip: cutPathAroundBoxes(
+              shaftPath(groove.d, trims.lip),
+              cutouts,
+              -0.9,
+              -1.7,
+              lipPad,
+            ),
+          },
+        ];
+      }),
     );
-  }, [grooves, reading]);
+  }, [grooves, labels, pockets, reading]);
   // The unlit head sits in the line's layer, which is drawn shifted up and
   // left (the cut): undo that, so the head stays on the line's true end.
   const tipAt = (groove: CarvedGroove) =>
@@ -264,7 +301,14 @@ export function CarvedDiagram({
 
   const light = (tileId: string, on: boolean) => {
     const still = matches("(prefers-reduced-motion: reduce)");
-    for (const groove of byTile.get(tileId) ?? []) {
+    const touching = byTile.get(tileId);
+    if (!touching?.length) return;
+    const pour: {
+      inlay: SVGPathElement;
+      tip: SVGPathElement;
+      ms: number;
+    }[] = [];
+    for (const groove of touching) {
       const inlay = inlays.current.get(groove.id);
       const tip = tips.current.get(groove.id);
       if (!inlay || !tip) continue;
@@ -277,10 +321,7 @@ export function CarvedDiagram({
         inlay.style.transition = "none";
         inlay.style.strokeDasharray = `${length} ${length}`;
         inlay.style.strokeDashoffset = wasOn ? "0" : String(length);
-        inlay.getBoundingClientRect();
-        inlay.style.transition = `stroke-dashoffset ${ms}ms cubic-bezier(0.33, 1, 0.68, 1), opacity 100ms ease`;
-        inlay.style.strokeDashoffset = "0";
-        tip.style.transitionDelay = `${Math.round(ms * 0.55)}ms`;
+        pour.push({ inlay, tip, ms });
       } else if (!on) {
         inlay.style.transition = "opacity 200ms ease";
         tip.style.transitionDelay = "0ms";
@@ -289,6 +330,15 @@ export function CarvedDiagram({
       tip.dataset.on = String(on);
       const label = labelEls.current.get(groove.id);
       if (label) label.dataset.on = String(on);
+    }
+    if (pour.length) {
+      // One reflow for the whole batch instead of one per channel.
+      void planeRef.current?.offsetWidth;
+      for (const { inlay, tip, ms } of pour) {
+        inlay.style.transition = `stroke-dashoffset ${ms}ms cubic-bezier(0.33, 1, 0.68, 1), opacity 100ms ease`;
+        inlay.style.strokeDashoffset = "0";
+        tip.style.transitionDelay = `${Math.round(ms * 0.55)}ms`;
+      }
     }
   };
 
@@ -460,138 +510,95 @@ export function CarvedDiagram({
         height={bounds.y1 + 16}
         aria-hidden="true"
       >
-        {/* The cut stops where a label or group name is stamped. */}
-        <mask
-          id={maskId}
-          maskUnits="userSpaceOnUse"
-          x={-50}
-          y={-50}
-          width={bounds.x1 + 100}
-          height={bounds.y1 + 100}
-        >
-          <rect
-            x={-50}
-            y={-50}
-            width={bounds.x1 + 100}
-            height={bounds.y1 + 100}
-            fill="#fff"
-          />
-          {/* A name's cut runs a little past its plate, so a channel
-              visibly stops short of the words instead of touching them. */}
-          {labels.map((box) => (
-            <rect
-              key={box.id}
-              x={box.x - LABEL_HALO}
-              y={box.y - LABEL_HALO + 1}
-              width={box.w + LABEL_HALO * 2}
-              height={box.h + LABEL_HALO * 2 - 2}
-              rx={7}
-              fill="#000"
+        <g className={styles.layerHi} transform="translate(0.9 1.7)">
+          {grooves.map((groove) => (
+            <path
+              key={groove.id}
+              d={shafts.get(groove.id)?.lip}
+              className={styles.grooveHi}
+              data-ghost={isHidden(groove.id) || undefined}
+              fill="none"
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              strokeDasharray={groove.dashed ? "2 7" : undefined}
             />
           ))}
-          {pockets.map(({ id, labelBox: box }) => (
-            <rect
-              key={id}
-              x={box.x}
-              y={box.y + 1}
-              width={box.w}
-              height={box.h - 2}
-              rx={5}
-              fill="#000"
+        </g>
+        <g className={styles.layerFloor}>
+          {grooves.map((groove) => (
+            <path
+              key={groove.id}
+              d={shafts.get(groove.id)?.floor}
+              className={styles.grooveFloor}
+              data-ghost={isHidden(groove.id) || undefined}
+              fill="none"
+              strokeWidth={4}
+              strokeLinecap="round"
+              strokeDasharray={groove.dashed ? "2 7" : undefined}
             />
           ))}
-        </mask>
-        <g mask={`url(#${maskId})`}>
-          <g className={styles.layerHi} transform="translate(0.9 1.7)">
-            {grooves.map((groove) => (
-              <path
-                key={groove.id}
-                d={shafts.get(groove.id)?.lip}
-                className={styles.grooveHi}
-                data-ghost={isHidden(groove.id) || undefined}
-                fill="none"
-                strokeWidth={1.6}
-                strokeLinecap="round"
-                strokeDasharray={groove.dashed ? "2 7" : undefined}
-              />
-            ))}
-          </g>
-          <g className={styles.layerFloor}>
-            {grooves.map((groove) => (
-              <path
-                key={groove.id}
-                d={shafts.get(groove.id)?.floor}
-                className={styles.grooveFloor}
-                data-ghost={isHidden(groove.id) || undefined}
-                fill="none"
-                strokeWidth={4}
-                strokeLinecap="round"
-                strokeDasharray={groove.dashed ? "2 7" : undefined}
-              />
-            ))}
-          </g>
-          <g className={styles.layerGroove} transform="translate(-0.5 -0.9)">
-            {grooves.map((groove) => (
-              <path
-                key={groove.id}
-                d={shafts.get(groove.id)?.line}
-                className={styles.groove}
-                data-ghost={isHidden(groove.id) || undefined}
-                fill="none"
-                strokeWidth={1.3}
-                strokeLinecap="round"
-                strokeDasharray={groove.dashed ? "2 7" : undefined}
-              />
-            ))}
-            {/* The heads, in the same layer as their lines: the layer's
-              one opacity covers both, so a head never doubles over its
-              line's end. */}
-            {grooves.map((groove) => (
-              <path
-                key={groove.id}
-                d={tipPath}
-                className={styles.head}
-                data-ghost={
-                  isHidden(groove.to) || isHidden(groove.id) || undefined
-                }
-                transform={tipAt(groove)}
-              />
-            ))}
-          </g>
-          <g>
-            {grooves.map((groove) => (
-              <path
-                key={groove.id}
-                ref={(el) => {
-                  if (el) inlays.current.set(groove.id, el);
-                  else inlays.current.delete(groove.id);
-                }}
-                d={shafts.get(groove.id)?.line}
-                className={styles.inlay}
-                data-ghost={isHidden(groove.id) || undefined}
-                fill="none"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-              />
-            ))}
-          </g>
-          <g>
-            {grooves.map((groove) => (
-              <path
-                key={groove.id}
-                ref={(el) => {
-                  if (el) tips.current.set(groove.id, el);
-                  else tips.current.delete(groove.id);
-                }}
-                d={tipPath}
-                className={styles.tip}
-                data-ghost={
-                  isHidden(groove.to) || isHidden(groove.id) || undefined
-                }
-                transform={`translate(${groove.tip.x.toFixed(1)} ${groove.tip.y.toFixed(1)}) rotate(${groove.tip.angle.toFixed(1)})`}
-              />
-            ))}
-          </g>
+        </g>
+        <g className={styles.layerGroove} transform="translate(-0.5 -0.9)">
+          {grooves.map((groove) => (
+            <path
+              key={groove.id}
+              d={shafts.get(groove.id)?.line}
+              className={styles.groove}
+              data-ghost={isHidden(groove.id) || undefined}
+              fill="none"
+              strokeWidth={1.3}
+              strokeLinecap="round"
+              strokeDasharray={groove.dashed ? "2 7" : undefined}
+            />
+          ))}
+          {/* The heads, in the same layer as their lines: the layer's
+            one opacity covers both, so a head never doubles over its
+            line's end. */}
+          {grooves.map((groove) => (
+            <path
+              key={groove.id}
+              d={tipPath}
+              className={styles.head}
+              data-ghost={
+                isHidden(groove.to) || isHidden(groove.id) || undefined
+              }
+              transform={tipAt(groove)}
+            />
+          ))}
+        </g>
+        <g>
+          {grooves.map((groove) => (
+            <path
+              key={groove.id}
+              ref={(el) => {
+                if (el) inlays.current.set(groove.id, el);
+                else inlays.current.delete(groove.id);
+              }}
+              d={shafts.get(groove.id)?.inlay}
+              className={styles.inlay}
+              data-ghost={isHidden(groove.id) || undefined}
+              fill="none"
+              strokeWidth={2.2}
+              strokeLinecap="round"
+            />
+          ))}
+        </g>
+        <g>
+          {grooves.map((groove) => (
+            <path
+              key={groove.id}
+              ref={(el) => {
+                if (el) tips.current.set(groove.id, el);
+                else tips.current.delete(groove.id);
+              }}
+              d={tipPath}
+              className={styles.tip}
+              data-ghost={
+                isHidden(groove.to) || isHidden(groove.id) || undefined
+              }
+              transform={`translate(${groove.tip.x.toFixed(1)} ${groove.tip.y.toFixed(1)}) rotate(${groove.tip.angle.toFixed(1)})`}
+            />
+          ))}
         </g>
       </svg>
 
@@ -662,8 +669,12 @@ export function CarvedDiagram({
               data-tone={tile.tone}
               data-file-wrap={tile.fileWrap || undefined}
               data-ghost={ghost || undefined}
-              onPointerEnter={() => light(tile.id, true)}
-              onPointerLeave={() => light(tile.id, false)}
+              onPointerEnter={(event) => {
+                if (event.pointerType !== "touch") light(tile.id, true);
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType !== "touch") light(tile.id, false);
+              }}
             >
               {body}
             </div>
@@ -689,8 +700,12 @@ export function CarvedDiagram({
                 ? `${tile.title}, open ${tile.file} on GitHub`
                 : `${tile.title}, open on GitHub`
             }
-            onPointerEnter={() => light(tile.id, true)}
-            onPointerLeave={() => light(tile.id, false)}
+            onPointerEnter={(event) => {
+              if (event.pointerType !== "touch") light(tile.id, true);
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType !== "touch") light(tile.id, false);
+            }}
             onFocus={() => light(tile.id, true)}
             onBlur={() => light(tile.id, false)}
           >
