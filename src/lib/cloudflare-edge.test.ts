@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  BROWSE_NEEDS_FULL_INDEX_HEADER,
-  BROWSE_NEEDS_FULL_INDEX_PATH,
   CRON_ROUTES,
   browsePageEdgeKey,
   containerRefusal,
@@ -10,8 +8,6 @@ import {
   edgeDecision,
   edgeMayGoDirectToServer,
   isEdgeCachedBrowsePage,
-  isNeedsFullIndexResponse,
-  prefersPlacedManifestServer,
   runsWhereTheVisitorIs,
   isPagePath,
   isSharedCacheRequest,
@@ -394,16 +390,23 @@ describe("edgeAnswerKey", () => {
   });
 });
 
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
 describe("isEdgeCachedBrowsePage, browsePageEdgeKey, and edgeMayGoDirectToServer", () => {
   const canCache = (
     path: string,
-    headers: Record<string, string> = {},
+    headers: Record<string, string> = { "user-agent": BROWSER_UA },
     method = "GET",
   ) =>
     isEdgeCachedBrowsePage(
       method,
       new URL(path, "https://gitdiagram.com"),
-      new Headers(headers),
+      new Headers(
+        "user-agent" in headers
+          ? headers
+          : { "user-agent": BROWSER_UA, ...headers },
+      ),
     );
   const key = (
     path: string,
@@ -431,6 +434,31 @@ describe("isEdgeCachedBrowsePage, browsePageEdgeKey, and edgeMayGoDirectToServer
     expect(canCache("/browse?page=1")).toBe(false);
     expect(canCache("/browse?page=2&sort=stars_desc")).toBe(false);
     expect(canCache("/browse/")).toBe(false);
+  });
+
+  it("skips HTML caching for search crawlers, link-preview bots, and missing User-Agent", () => {
+    for (const ua of [
+      "",
+      "Twitterbot/1.0",
+      "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+      "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+      "LinkedInBot/1.0",
+      "facebookexternalhit/1.1",
+      "WhatsApp/2.23.20.0",
+      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      "Mediapartners-Google",
+      "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+      "Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+      "curl/8.5.0",
+    ]) {
+      expect(
+        isEdgeCachedBrowsePage(
+          "GET",
+          new URL("https://gitdiagram.com/browse"),
+          ua ? new Headers({ "user-agent": ua }) : new Headers(),
+        ),
+      ).toBe(false);
+    }
   });
 
   it("skips searches, deep pages, RSC requests, auth, and non-GET", () => {
@@ -476,7 +504,7 @@ describe("isEdgeCachedBrowsePage, browsePageEdgeKey, and edgeMayGoDirectToServer
       edgeMayGoDirectToServer(
         "GET",
         new URL(path, "https://gitdiagram.com"),
-        new Headers(headers),
+        new Headers({ "user-agent": BROWSER_UA, ...headers }),
       );
     expect(direct("/browse")).toBe(false);
     expect(direct("/browse?sort=recent_desc")).toBe(false);
@@ -546,47 +574,6 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("GET", "/api/internal/warm")).toBe(false);
     expect(local("GET", "/sitemap.xml")).toBe(false);
     expect(local("GET", "/mcp-app/diagram-view.js")).toBe(false);
-  });
-
-  it("prefers the warm placed server in manifest-only mode for unfiltered Relevance and Most stars pages 1-50", () => {
-    const prefers = (path: string, method = "GET") =>
-      prefersPlacedManifestServer(
-        method,
-        new URL(path, "https://gitdiagram.com"),
-      );
-    expect(prefers("/browse")).toBe(true);
-    expect(prefers("/browse?page=2")).toBe(true);
-    expect(prefers("/browse?utm_source=hn")).toBe(true);
-    expect(prefers("/browse?sort=stars_desc&page=50")).toBe(true);
-    expect(prefers("/api/browse-index")).toBe(true);
-    expect(prefers("/api/browse-index?sort=stars_desc")).toBe(true);
-
-    expect(prefers("/browse?q=react")).toBe(false);
-    expect(prefers("/browse?minStars=100")).toBe(false);
-    expect(prefers("/browse?page=51")).toBe(false);
-    expect(prefers("/browse?sort=recent_desc")).toBe(false);
-    expect(prefers("/browse?sort=name_asc")).toBe(false);
-    expect(prefers("/browse", "POST")).toBe(false);
-
-    expect(
-      isNeedsFullIndexResponse(
-        new Response(null, {
-          status: 503,
-          headers: { [BROWSE_NEEDS_FULL_INDEX_HEADER]: "1" },
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      isNeedsFullIndexResponse(
-        new Response(null, {
-          status: 307,
-          headers: { location: BROWSE_NEEDS_FULL_INDEX_PATH },
-        }),
-      ),
-    ).toBe(true);
-    expect(isNeedsFullIndexResponse(new Response("ok", { status: 200 }))).toBe(
-      false,
-    );
   });
 });
 

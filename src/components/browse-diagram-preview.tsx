@@ -71,7 +71,12 @@ let reusableRenderTarget: HTMLDivElement | null = null;
 let renderTargetBusy = false;
 
 function loadPreviewDeps(): Promise<PreviewDeps> {
-  previewDepsPromise ??= importPreviewDeps();
+  if (!previewDepsPromise) {
+    previewDepsPromise = importPreviewDeps().catch((error: unknown) => {
+      previewDepsPromise = null;
+      throw error;
+    });
+  }
   return previewDepsPromise;
 }
 

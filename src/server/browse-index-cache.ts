@@ -121,7 +121,6 @@ export async function getCachedBrowseIndexTotal(): Promise<number | null> {
 
 export async function getCachedBrowsePage(
   query: BrowseQuery,
-  options?: { manifestOnly?: boolean },
 ): Promise<BrowsePageResult | null> {
   const normalizedQuery = normalizeBrowseQuery(query);
   const requestedStart = (normalizedQuery.page - 1) * BROWSE_PAGE_SIZE;
@@ -148,10 +147,6 @@ export async function getCachedBrowsePage(
         return recentPage;
       }
     }
-  }
-
-  if (options?.manifestOnly) {
-    return null;
   }
 
   const entries = await getCachedBrowseIndex();

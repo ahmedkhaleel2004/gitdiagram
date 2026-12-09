@@ -173,4 +173,60 @@ describe("BrowseDiagramPreview", () => {
     );
     expect(previewMocks.initialize).toHaveBeenLastCalledWith(expectedConfig);
   });
+
+  it("retries loading preview dependencies after a transient import failure", async () => {
+    vi.resetModules();
+    let failOnce = true;
+    vi.doMock("mermaid", () => {
+      if (failOnce) {
+        failOnce = false;
+        return Promise.reject(new Error("ChunkLoadError: transient failure"));
+      }
+      return {
+        default: {
+          initialize: previewMocks.initialize,
+          render: previewMocks.mermaidRender,
+        },
+      };
+    });
+
+    const consoleSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const { BrowseDiagramPreview: FreshPreview } =
+        await import("~/components/browse-diagram-preview");
+      const { rerender } = render(
+        <FreshPreview
+          chart={'flowchart TD\n  x["First"] --> y["Fail"]'}
+          repoLabel="acme/retry-first"
+          status="ready"
+        />,
+      );
+
+      // First carve fails transiently when the dynamic import rejects.
+      await waitFor(() => expect(consoleSpy).toHaveBeenCalled());
+      expect(screen.getByTestId("mermaid-preview")).not.toHaveAttribute(
+        "data-ready",
+      );
+
+      // Next hover retries loading deps and succeeds instead of staying dead for the tab.
+      rerender(
+        <FreshPreview
+          chart={'flowchart TD\n  x["Second"] --> y["Recover"]'}
+          repoLabel="acme/retry-second"
+          status="ready"
+        />,
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+          "data-ready",
+          "true",
+        ),
+      );
+    } finally {
+      consoleSpy.mockRestore();
+      vi.doUnmock("mermaid");
+    }
+  });
 });

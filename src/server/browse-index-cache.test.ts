@@ -229,20 +229,4 @@ describe("browse data cache", () => {
       vi.useRealTimers();
     }
   });
-
-  it("never loads the full 280k index when manifestOnly is set and the manifest lacks a sort", async () => {
-    mocks.readRecentBrowseIndex.mockResolvedValue({
-      entries: freshEntries,
-      total: 280_000,
-    });
-    const data = await import("~/server/browse-index-cache");
-
-    await expect(
-      data.getCachedBrowsePage({ sort: "relevance" }, { manifestOnly: true }),
-    ).resolves.toBeNull();
-    await expect(
-      data.getCachedBrowsePage({ sort: "stars_desc" }, { manifestOnly: true }),
-    ).resolves.toBeNull();
-    expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
-  });
 });

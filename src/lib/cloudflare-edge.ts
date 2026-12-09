@@ -362,12 +362,19 @@ export function isSharedCacheRequest(
   );
 }
 
+// Matches Next.js's HTML-limited bots (which receive blocking <head> metadata
+// rather than streamed metadata), search crawlers, and link-preview bots so
+// they never share a streamed browser HTML cache entry.
+const HTML_LIMITED_OR_BOT_UA_RE =
+  /[\w-]-Google|Google-[\w-]|Googlebot(?!-)|Googlebot$|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|\b(?:bot|crawler|spider|preview|unfurl|curl|wget|python-requests|go-http-client|oai-searchbot|chatgpt-user|claudebot|claude-user|perplexitybot|amazonbot|bytespider|telegrambot|embedly|outbrain|pinterest|meta-externalagent)\b/i;
+
 /**
  * Whether a request is a plain HTML visit to `/browse` whose rendered page can
- * be kept in `EDGE_ANSWERS_CACHE` per Cloudflare location: only exact canonical
- * unfiltered URLs up to page 50 (no extra/tracking query params, no aliases,
+ * be kept in `EDGE_ANSWERS_CACHE` per Cloudflare location: only browser visits
+ * to exact canonical unfiltered URLs up to page 50 (no extra/tracking query
+ * params, no aliases, no bots/crawlers that need Next's blocking head metadata,
  * no RSC/prefetch headers, no auth/preview bypass), because Next.js embeds the
- * request URL into hydration payloads.
+ * request URL into hydration payloads and varies metadata streaming by UA.
  */
 export function isEdgeCachedBrowsePage(
   method: string,
@@ -376,6 +383,9 @@ export function isEdgeCachedBrowsePage(
 ): boolean {
   if (method !== "GET") return false;
   if (url.pathname !== "/browse") return false;
+  const userAgent = headers.get("user-agent") ?? "";
+  if (!userAgent.trim() || HTML_LIMITED_OR_BOT_UA_RE.test(userAgent))
+    return false;
   if (
     headers.has("rsc") ||
     headers.has("next-action") ||
@@ -511,58 +521,6 @@ export function matchesEtag(
  * Each location's isolates of the local copy run one or two requests at a
  * time, as the whole site did before it was split.
  */
-/** Internal header asking placed `gitdiagram-server` to serve only from the tiny manifest. */
-export const BROWSE_MANIFEST_ONLY_HEADER = "x-gitdiagram-manifest-only";
-/** Internal response header from `/api/browse-index` when the manifest lacks the requested sort. */
-export const BROWSE_NEEDS_FULL_INDEX_HEADER = "x-gitdiagram-needs-full-index";
-/** Internal redirect target from `/browse` when the manifest lacks the requested sort. */
-export const BROWSE_NEEDS_FULL_INDEX_PATH = "/__gitdiagram/needs-full-index";
-
-/**
- * Whether `cloudflare/worker.ts` should try the warm placed server (`SERVER`)
- * in manifest-only mode first before falling back to `SERVER_LOCAL`: unfiltered
- * Relevance and Most stars pages 1–50 on `/browse` and `/api/browse-index`.
- * Once the v3 manifest holds those lists, this avoids `SERVER_LOCAL`'s 1–2.6 s
- * cold starts without ever risking a 280k full-index load on `SERVER`.
- */
-export function prefersPlacedManifestServer(method: string, url: URL): boolean {
-  if (method !== "GET") return false;
-  const path = url.pathname.replace(/\/+$/, "") || "/";
-  if (path !== "/browse" && path !== "/api/browse-index") return false;
-  const query = normalizeBrowseQuery({
-    q: url.searchParams.get("q"),
-    sort: url.searchParams.get("sort"),
-    minStars: url.searchParams.get("minStars"),
-    page: url.searchParams.get("page"),
-  });
-  return (
-    query.q === "" &&
-    query.minStars === 0 &&
-    query.page <= 50 &&
-    (query.sort === "relevance" || query.sort === "stars_desc")
-  );
-}
-
-/** Whether a manifest-only try on `SERVER` asked to fall back to `SERVER_LOCAL`. */
-export function isNeedsFullIndexResponse(
-  response: Pick<Response, "status" | "headers">,
-): boolean {
-  if (response.headers.get(BROWSE_NEEDS_FULL_INDEX_HEADER) === "1") return true;
-  if (response.status >= 300 && response.status < 400) {
-    const location = response.headers.get("location");
-    if (!location) return false;
-    try {
-      return (
-        new URL(location, "https://gitdiagram.com").pathname ===
-        BROWSE_NEEDS_FULL_INDEX_PATH
-      );
-    } catch {
-      return location === BROWSE_NEEDS_FULL_INDEX_PATH;
-    }
-  }
-  return false;
-}
-
 export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (path === "/api/generate/stream") return method === "POST";

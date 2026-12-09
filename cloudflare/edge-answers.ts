@@ -30,6 +30,7 @@ export interface EdgeAnswerOptions {
 
 const STORED_AT = "x-edge-stored-at";
 const FRESH_FOR = "x-edge-fresh-for";
+const EXPIRES_AT = "x-edge-expires-at";
 const VISITOR_CACHE_CONTROL = "x-edge-cache-control";
 /** Says how an answer was served: HIT, STALE (refreshing) or MISS (kept now). */
 export const EDGE_CACHE_HEADER = "x-edge-cache";
@@ -47,10 +48,11 @@ const TAGGED_FRESH_SECONDS = 60;
 const TAGGED_STALE_SECONDS = 600;
 
 // Plain `/browse` HTML pages stay fresh for two minutes at the edge and serve
-// stale up to one hour while refreshing in the background, always capped to
-// the end of the current paid sponsor rotation slot.
+// stale for at most three more minutes (5 minutes total, matching the browse
+// index freshness bound so owner-deleted repos never linger longer), always
+// capped to the end of the current paid sponsor rotation slot.
 const BROWSE_PAGE_FRESH_SECONDS = 120;
-const BROWSE_PAGE_STALE_SECONDS = 3600;
+const BROWSE_PAGE_STALE_SECONDS = 180;
 
 async function keep(key: string, response: Response): Promise<void> {
   const lifetime = sharedLifetime(response.status, response.headers);
@@ -85,18 +87,22 @@ async function keepBrowsePage(
   ) {
     return;
   }
-  const remainingSeconds = Math.floor((slotEndsAt - Date.now()) / 1000);
+  const now = Date.now();
+  const remainingSeconds = Math.floor((slotEndsAt - now) / 1000);
   if (remainingSeconds <= 1) return;
   const fresh = Math.min(BROWSE_PAGE_FRESH_SECONDS, remainingSeconds);
   const stale = Math.min(
     BROWSE_PAGE_STALE_SECONDS,
     Math.max(0, remainingSeconds - fresh),
   );
+  const totalSeconds = fresh + stale;
+  const expiresAt = Math.min(now + totalSeconds * 1000, slotEndsAt);
   const headers = new Headers(response.headers);
   headers.set(VISITOR_CACHE_CONTROL, "public, max-age=0, must-revalidate");
-  headers.set(STORED_AT, String(Date.now()));
+  headers.set(STORED_AT, String(now));
   headers.set(FRESH_FOR, String(fresh));
-  headers.set("cache-control", `max-age=${fresh + stale}`);
+  headers.set(EXPIRES_AT, String(expiresAt));
+  headers.set("cache-control", `max-age=${totalSeconds}`);
   headers.delete("content-length");
   headers.delete("content-encoding");
   const cache = await answers();
@@ -108,11 +114,20 @@ function answerFromHeld(
   held: Response,
   ctx: Context,
   onStale: () => Promise<unknown>,
-): Response {
+): Response | null {
   const headers = new Headers(held.headers);
+  const now = Date.now();
+  const expiresAtHeader = headers.get(EXPIRES_AT);
+  if (expiresAtHeader !== null) {
+    const expiresAt = Number(expiresAtHeader);
+    if (!Number.isFinite(expiresAt) || now >= expiresAt) {
+      void held.body?.cancel();
+      return null;
+    }
+  }
   const storedAt = Number(headers.get(STORED_AT));
   const freshFor = Number(headers.get(FRESH_FOR));
-  const age = Math.max(0, Math.floor((Date.now() - storedAt) / 1000));
+  const age = Math.max(0, Math.floor((now - storedAt) / 1000));
   const stale = !(age <= freshFor);
   if (stale && !refreshing.has(key)) {
     refreshing.add(key);
@@ -123,7 +138,13 @@ function answerFromHeld(
     );
   }
   headers.set("cache-control", headers.get(VISITOR_CACHE_CONTROL) ?? "");
-  for (const name of [STORED_AT, FRESH_FOR, VISITOR_CACHE_CONTROL, "cache-tag"])
+  for (const name of [
+    STORED_AT,
+    FRESH_FOR,
+    EXPIRES_AT,
+    VISITOR_CACHE_CONTROL,
+    "cache-tag",
+  ])
     headers.delete(name);
   headers.set("age", String(age));
   headers.set(EDGE_CACHE_HEADER, stale ? "STALE" : "HIT");
@@ -255,7 +276,8 @@ export async function withEdgeAnswers(
   };
   if (!held) return fetchAndKeep();
 
-  return answerFromHeld(key, held, ctx, () =>
+  const answered = answerFromHeld(key, held, ctx, () =>
     fetchAndKeep().then((response) => response.body?.cancel()),
   );
+  return answered ?? fetchAndKeep();
 }

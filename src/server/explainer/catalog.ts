@@ -174,6 +174,40 @@ export async function getVideoPage(query: BrowseQuery): Promise<VideoPage> {
 }
 
 /**
+ * Refreshes this isolate's in-memory video catalog from the cheap Redis index
+ * only — never triggers a full R2 scan on a Redis outage or unready index, so
+ * the keep-warm cron stays cheap and reports failures honestly.
+ */
+export async function warmVideoCatalogFromIndex(): Promise<{
+  warmed: boolean;
+  ready: boolean;
+  total: number;
+}> {
+  if (videoStoreBackend() !== "r2") {
+    const index = await cachedCatalog();
+    return {
+      warmed: true,
+      ready: true,
+      total: index.preparedEntries.length,
+    };
+  }
+  if (catalog && catalog.expiresAt > Date.now()) {
+    return {
+      warmed: true,
+      ready: true,
+      total: catalog.index.preparedEntries.length,
+    };
+  }
+  const indexed = await readVideoIndex();
+  if (!indexed.ready) {
+    return { warmed: false, ready: false, total: indexed.cards.length };
+  }
+  const index = prepareCatalog(newestFirst(indexed.cards));
+  catalog = { index, expiresAt: Date.now() + CATALOG_TTL_MS };
+  return { warmed: true, ready: true, total: indexed.cards.length };
+}
+
+/**
  * The gallery's first page in the default order (Relevance), for
  * the statically rendered /videos. Read fresh, and dropped with
  * VIDEO_CATALOG_TAG when a video is stored. Only one page is cached, so the

@@ -243,6 +243,46 @@ describe("prepared browse index", () => {
       narrow.items.map((entry) => `${entry.username}/${entry.repo}`),
     ).toEqual(["zeta/needle-one", "alpha/needle-two", "middle/needle-three"]);
   });
+
+  it("matches Date.parse identically for valid, leap-year, ancient, and malformed timestamps", () => {
+    const timestamps = [
+      // Standard valid 24-char and 20-char ISO-8601 UTC
+      "2026-03-29T12:34:56.789Z",
+      "2026-03-29T12:34:56Z",
+      "2024-02-29T23:59:59.999Z", // leap day
+      "2000-02-29T00:00:00.000Z", // 400-year leap day
+      // Year < 100 (Date.UTC adds 1900, Date.parse does not)
+      "0050-01-01T00:00:00Z",
+      // Malformed / overflowing calendar values that Date.UTC would silently roll over
+      "2026-13-01T00:00:00Z",
+      "2026-00-01T00:00:00Z",
+      "2026-01-00T00:00:00Z",
+      "2026-02-29T00:00:00Z", // non-leap year
+      "2026-02-30T00:00:00.000Z",
+      "2026-04-31T00:00:00Z",
+      "1900-02-29T00:00:00Z", // century non-leap year
+      "2026-01-01T24:00:00Z",
+      "2026-01-01T25:00:00Z",
+      "2026-01-01T00:60:00Z",
+      "2026-01-01T00:00:60Z",
+      "2026-1a-01T00:00:00Z",
+      "2026-01-01T00:00:00x00Z",
+      "not-a-date",
+    ];
+    const testEntries: BrowseIndexEntry[] = timestamps.map((ts, i) => ({
+      username: "o",
+      repo: `r-${i}`,
+      lastSuccessfulAt: ts,
+      stargazerCount: 0,
+    }));
+
+    const prepared = prepareBrowseIndex(testEntries);
+    for (let i = 0; i < timestamps.length; i++) {
+      const actual = prepared.preparedEntries[i]!.lastSuccessfulAtTimestamp;
+      const expected = Date.parse(timestamps[i]!);
+      expect(Object.is(actual, expected)).toBe(true);
+    }
+  });
 });
 
 describe("recent browse shard", () => {
