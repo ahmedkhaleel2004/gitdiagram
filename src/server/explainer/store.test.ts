@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("~/features/explainer/engine", () => ({ ENGINE_VERSION: "15" }));
+vi.mock("~/features/explainer/engine", () => ({ ENGINE_VERSION: "25" }));
 vi.mock("~/server/visibility/indexnow", () => ({
   notifyIndexNow: vi.fn(async (urls: string[]) => {
     mocks.calls.push(`indexnow ${urls.join(" ")}`);
@@ -43,7 +43,15 @@ vi.mock("~/server/storage/r2", () => ({
 }));
 
 import type { VideoArtifact } from "~/features/explainer/types";
-import { staleVideoKeys, videoVersion, writeVideo } from "./store";
+import {
+  readRender,
+  renderFiles,
+  renderStamp,
+  staleVideoKeys,
+  videoVersion,
+  writeRender,
+  writeVideo,
+} from "./store";
 
 const artifact = {
   createdAt: "2026-09-24T08:06:45.297Z",
@@ -73,32 +81,46 @@ describe("explainer video storage", () => {
       `${current}/beat-00.mp3`,
       `${current}/poster.jpg`,
       `${current}/still.jpg`,
-      `${current}/landscape.e15.mp4`,
-      `${current}/landscape.e14.mp4`,
+      `${current}/landscape.e25.mp4`,
+      `${current}/landscape.e24.mp4`,
       `${current}/vertical.e9.mp4`,
       `${current}/poster.e13.jpg`,
       `${root}/1790000000000/beat-00.mp3`,
-      `${root}/1790000000000/landscape.e15.mp4`,
+      `${root}/1790000000000/landscape.e25.mp4`,
       `${root}/1780000000000/beat-00.mp3`,
       `${root}/1780000000000/beat-01.mp3`,
-      `${root}/1770000000000/landscape.e15.mp4`,
+      `${root}/1770000000000/landscape.e25.mp4`,
     ];
     expect(staleVideoKeys(keys, artifact, "1790000000000")).toEqual([
-      `${current}/landscape.e14.mp4`,
+      `${current}/landscape.e24.mp4`,
       `${current}/vertical.e9.mp4`,
       `${current}/poster.e13.jpg`,
       `${root}/1780000000000/beat-00.mp3`,
       `${root}/1780000000000/beat-01.mp3`,
-      `${root}/1770000000000/landscape.e15.mp4`,
+      `${root}/1770000000000/landscape.e25.mp4`,
     ]);
     // Without knowing what it replaced, only the renders go.
     expect(staleVideoKeys(keys, artifact)).toEqual([
-      `${current}/landscape.e14.mp4`,
+      `${current}/landscape.e24.mp4`,
       `${current}/vertical.e9.mp4`,
       `${current}/poster.e13.jpg`,
     ]);
   });
 
+  it("keeps an older poster or still until the current engine has drawn its own", () => {
+    const older = [
+      `${current}/poster.jpg`,
+      `${current}/still.jpg`,
+      `${current}/poster.e24.jpg`,
+      `${current}/still.e24.jpg`,
+    ];
+    expect(staleVideoKeys(older, artifact, null)).toEqual([]);
+    // The current poster replaces the older one; the still has no new one
+    // yet, and the unversioned fallbacks always stay.
+    expect(
+      staleVideoKeys([...older, `${current}/poster.e25.jpg`], artifact, null),
+    ).toEqual([`${current}/poster.e24.jpg`]);
+  });
   it("keeps the published version it replaced, not a newer failed upload", () => {
     // Published A, then B's upload failed before its artifact was written,
     // then C was published: A is what open tabs show, B was never seen.
@@ -119,8 +141,8 @@ describe("explainer video storage", () => {
   it("never names newer files, or another repository's", () => {
     const keys = [
       `${root}/1799999999999/beat-00.mp3`,
-      `${current}/landscape.e16.mp4`,
-      `${current}/poster.e16.jpg`,
+      `${current}/landscape.e26.mp4`,
+      `${current}/poster.e26.jpg`,
       "video/v1/acme/widget-two/1780000000000/beat-00.mp3",
       "video/v1/acme/widget-two/1770000000000/beat-00.mp3",
       "video/v1/acme/widgetx/artifact.json",
@@ -146,6 +168,30 @@ describe("explainer video storage", () => {
       "list",
       `delete ${root}/1780000000000/beat-00.mp3`,
     ]);
+  });
+
+  it("names posters and stills by engine, falling back to older names", () => {
+    expect(renderFiles("landscape.mp4")).toEqual(["landscape.e25.mp4"]);
+    expect(renderFiles("poster.jpg")).toEqual([
+      "poster.e25.jpg",
+      "poster.e24.jpg",
+      "poster.jpg",
+    ]);
+    expect(renderFiles("still.jpg")[0]).toBe("still.e25.jpg");
+  });
+
+  it("deletes nothing with VIDEO_PRUNE=off", async () => {
+    process.env.VIDEO_STORE = "r2";
+    process.env.R2_PUBLIC_BUCKET = "bucket";
+    process.env.VIDEO_PRUNE = "off";
+    mocks.keys.push(
+      `${root}/1780000000000/beat-00.mp3`,
+      `${current}/landscape.e24.mp4`,
+    );
+    await writeVideo(artifact, [Buffer.from("clip")]);
+    await writeRender(artifact, "landscape.mp4", Buffer.from("mp4"));
+    expect(mocks.calls.filter((call) => call.startsWith("delete"))).toEqual([]);
+    expect(mocks.calls).toContain(`put ${current}/landscape.e25.mp4`);
   });
 
   it("prunes no older version when the published one cannot be read", async () => {
@@ -207,6 +253,36 @@ describe("local video storage", () => {
       String(Date.parse(c)),
       `${Date.parse(c)}/beat-00.mp3`,
       "artifact.json",
+    ]);
+  });
+
+  it("reads the current engine's poster, else an older one, else the unversioned one", async () => {
+    const folder = join(dir, ".video-cache", current);
+    await mkdir(folder, { recursive: true });
+    expect(await readRender(artifact, "poster.jpg")).toBeNull();
+    expect(await renderStamp(artifact, "poster.jpg")).toBeNull();
+    await writeFile(join(folder, "poster.jpg"), "legacy");
+    expect(await readRender(artifact, "poster.jpg")).toEqual({
+      body: Buffer.from("legacy"),
+      current: false,
+    });
+    expect(await renderStamp(artifact, "poster.jpg")).toEqual(
+      expect.any(Number),
+    );
+    await writeFile(join(folder, "poster.e24.jpg"), "e24");
+    expect((await readRender(artifact, "poster.jpg"))?.body.toString()).toBe(
+      "e24",
+    );
+    await writeRender(artifact, "poster.jpg", Buffer.from("e25"));
+    expect(await readRender(artifact, "poster.jpg")).toEqual({
+      body: Buffer.from("e25"),
+      current: true,
+    });
+    // Writing a poster never touches the older files.
+    expect((await readdir(folder)).sort()).toEqual([
+      "poster.e24.jpg",
+      "poster.e25.jpg",
+      "poster.jpg",
     ]);
   });
 });

@@ -27,6 +27,7 @@ vi.mock("~/server/explainer/config", () => ({
 }));
 vi.mock("./video-watch-page-client", () => ({ default: () => null }));
 
+import { ENGINE_VERSION } from "~/features/explainer/engine";
 import VideoWatchPage, { generateMetadata } from "./page";
 
 const params = Promise.resolve({ username: "acme", repo: "demo" });
@@ -85,7 +86,7 @@ describe("video watch page with a video", () => {
       type: "video.other",
       images: [
         {
-          url: "https://gitdiagram.com/api/video/file?username=acme&repo=demo&format=poster&v=2026-09-24T00%3A00%3A00.000Z&p=1234",
+          url: `https://gitdiagram.com/api/video/file?username=acme&repo=demo&format=poster&v=2026-09-24T00%3A00%3A00.000Z&e=${ENGINE_VERSION}&p=1234`,
         },
       ],
       videos: [

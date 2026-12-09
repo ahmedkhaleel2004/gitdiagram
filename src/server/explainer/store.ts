@@ -49,13 +49,32 @@ const pictureName = (id: string) => `picture-${id}`;
 export type RenderName =
   "landscape.mp4" | "vertical.mp4" | "poster.jpg" | "still.jpg";
 
-// MP4s are drawn by the scene engine, so an engine change makes new ones: the
-// engine version is part of their file names. Posters keep one name, since a
-// slightly older still beats a missing link preview.
-const renderFile = (name: RenderName) =>
-  name.endsWith(".mp4")
-    ? name.replace(/\.mp4$/, `.e${ENGINE_VERSION}.mp4`)
-    : name;
+// Every render is drawn by the scene engine, so an engine change makes new
+// ones: the engine version is part of their file names (`landscape.e24.mp4`,
+// `poster.e24.jpg`). A poster or still the current engine has not drawn yet
+// falls back to the newest older one, and then to the unversioned name posters
+// had before engine 24, since a slightly older still beats a missing link
+// preview. Those fallbacks are never pruned while a newer one is missing.
+const engineFile = (name: RenderName, engine: number) =>
+  name.replace(/\.(mp4|jpg)$/, `.e${engine}.$1`);
+
+/** The first engine whose posters carry its version. */
+const VERSIONED_POSTER_ENGINE = 24;
+
+/**
+ * The stored names a render may have, best first: the current engine's, then
+ * (posters and stills only) older engines' and the legacy unversioned name.
+ */
+export function renderFiles(name: RenderName): string[] {
+  const engine = Number(ENGINE_VERSION);
+  if (name.endsWith(".mp4")) return [engineFile(name, engine)];
+  const files: string[] = [];
+  for (let e = engine; e >= VERSIONED_POSTER_ENGINE; e--)
+    files.push(engineFile(name, e));
+  return [...files, name];
+}
+
+const renderFile = (name: RenderName) => renderFiles(name)[0]!;
 
 /** A video's version is its creation time; it names the folder its files live in. */
 export function videoVersion(createdAt: string): string | null {
@@ -209,14 +228,23 @@ export async function writeVideo(
   await pruneVideoFiles(artifact, replaced);
 }
 
+/**
+ * A stored render, or null. `current` says whether the current engine drew it
+ * (false for a poster or still read from an older fallback name).
+ */
 export async function readRender(
   artifact: VideoArtifact,
   name: RenderName,
-): Promise<Buffer | null> {
+): Promise<{ body: Buffer; current: boolean } | null> {
   const { owner, repo } = artifact.meta;
-  return readObject(
-    versionedKey(owner, repo, artifact.createdAt, renderFile(name)),
-  );
+  const files = renderFiles(name);
+  for (const [index, file] of files.entries()) {
+    const body = await readObject(
+      versionedKey(owner, repo, artifact.createdAt, file),
+    );
+    if (body) return { body, current: index === 0 };
+  }
+  return null;
 }
 
 export async function hasRender(
@@ -246,14 +274,18 @@ export async function renderStamp(
   name: RenderName,
 ): Promise<number | null> {
   const { owner, repo } = artifact.meta;
-  const key = versionedKey(owner, repo, artifact.createdAt, renderFile(name));
-  if (videoStoreBackend() === "local") {
-    const info = await stat(localPath(key)).catch(() => null);
-    return info ? Math.round(info.mtimeMs) : null;
+  for (const file of renderFiles(name)) {
+    const key = versionedKey(owner, repo, artifact.createdAt, file);
+    if (videoStoreBackend() === "local") {
+      const info = await stat(localPath(key)).catch(() => null);
+      if (info) return Math.round(info.mtimeMs);
+      continue;
+    }
+    const info = await getObjectInfo(bucket(), key);
+    if (info)
+      return info.lastModified?.getTime() ?? Date.parse(artifact.createdAt);
   }
-  const info = await getObjectInfo(bucket(), key);
-  if (!info) return null;
-  return info.lastModified?.getTime() ?? Date.parse(artifact.createdAt);
+  return null;
 }
 
 export async function writeRender(
@@ -276,7 +308,8 @@ export async function writeRender(
 }
 
 /**
- * Files a video no longer needs: current renders drawn by an older engine,
+ * Files a video no longer needs: current MP4s drawn by an older engine, older
+ * posters and stills once the current engine has drawn theirs,
  * and, given `replaced` (the published version this one replaced, or null if
  * none), every older version's folder but that one's. The replaced version
  * stays so tabs still showing it keep working until the next regeneration;
@@ -299,6 +332,9 @@ export function staleVideoKeys(
     if (!name || rest.length > 0 || !/^\d+$/.test(folder!)) return [];
     return [{ key, folder: folder!, name }];
   });
+  const names = new Set(
+    files.filter((file) => file.folder === version).map((file) => file.name),
+  );
   return files
     .filter(({ folder, name }) => {
       if (folder !== version)
@@ -307,12 +343,17 @@ export function staleVideoKeys(
           Number(folder) < Number(version) &&
           folder !== replaced
         );
-      const drawn = /\.e(\d+)\.(mp4|jpg)$/.exec(name);
+      // Unversioned posters (from before engine 24) are a fallback: kept.
+      const drawn = /^(.+)\.e(\d+)\.(mp4|jpg)$/.exec(name);
       if (!drawn) return false;
-      // Posters no longer carry an engine version, so any that does is left over.
-      return drawn[2] === "jpg"
-        ? Number(drawn[1]) <= engine
-        : Number(drawn[1]) < engine;
+      const drawnBy = Number(drawn[2]);
+      if (drawn[3] === "mp4") return drawnBy < engine;
+      // Versioned posters from before engine 24 were never read again. A later
+      // older one is a fallback until the current engine's has been made.
+      if (drawnBy < VERSIONED_POSTER_ENGINE) return true;
+      return (
+        drawnBy < engine && names.has(`${drawn[1]}.e${engine}.${drawn[3]}`)
+      );
     })
     .map(({ key }) => key);
 }
@@ -334,6 +375,9 @@ async function pruneVideoFiles(
   artifact: VideoArtifact,
   replaced?: string | null,
 ): Promise<number> {
+  // VIDEO_PRUNE=off keeps every file: a preview that writes to production
+  // storage with a newer engine must not delete what production still serves.
+  if (process.env.VIDEO_PRUNE?.trim().toLowerCase() === "off") return 0;
   try {
     const root = `${prefix(artifact.meta.owner, artifact.meta.repo)}/`;
     const stale = staleVideoKeys(await listVideoKeys(root), artifact, replaced);

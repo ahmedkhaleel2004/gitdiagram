@@ -39,6 +39,11 @@ const querySchema = z.object({
     .string()
     .regex(/^\d{1,16}$/)
     .optional(),
+  // The engine that drew a poster or still: a new engine gets new URLs.
+  e: z
+    .string()
+    .regex(/^\d{1,4}$/)
+    .optional(),
 });
 
 const FILES: Record<"landscape" | "vertical" | "poster" | "still", RenderName> =
@@ -103,8 +108,9 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
   }
-  const body = await readRender(version, name);
-  if (!body) return missing();
+  const stored = await readRender(version, name);
+  if (!stored) return missing();
+  const { body, current } = stored;
   return new Response(new Uint8Array(body), {
     headers: {
       "Content-Type": mp4 ? "video/mp4" : "image/jpeg",
@@ -118,11 +124,12 @@ export async function GET(request: Request): Promise<Response> {
         : latest
           ? // Whichever video is current; a new one purges the CDN's copy.
             "public, max-age=3600, s-maxage=86400"
-          : p
+          : p && current
             ? // The URL names the video version and when the poster was made,
               // so its bytes never change.
               "public, max-age=31536000, s-maxage=31536000, immutable"
-            : // Without a stamp a remade poster would reuse this URL.
+            : // Without a stamp a remade poster would reuse this URL, and an
+              // older engine's poster is replaced once the current one is drawn.
               "public, max-age=3600, s-maxage=86400",
       ...(latest
         ? { "Vercel-Cache-Tag": videoResponseTag(username, repo) }

@@ -62,7 +62,10 @@ describe("GET /api/video/file", () => {
   });
 
   it("caches a poster forever only when its URL names when it was made", async () => {
-    mocks.readRender.mockResolvedValue(Buffer.from("jpg"));
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("jpg"),
+      current: true,
+    });
     const stamped = await get({ format: "poster", p: "1790237205297" });
     expect(stamped.headers.get("cache-control")).toContain("immutable");
     const bare = await get({ format: "still" });
@@ -70,8 +73,25 @@ describe("GET /api/video/file", () => {
     expect(bare.headers.get("cache-control")).not.toContain("immutable");
   });
 
+  it("never caches an older engine's poster forever, since the current one replaces it", async () => {
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("jpg"),
+      current: false,
+    });
+    const fallback = await get({
+      format: "still",
+      p: "1790237205297",
+      e: "24",
+    });
+    expect(fallback.status).toBe(200);
+    expect(fallback.headers.get("cache-control")).not.toContain("immutable");
+  });
+
   it("serves the latest video's poster without a version, and nothing else", async () => {
-    mocks.readRender.mockResolvedValue(Buffer.from("jpg"));
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("jpg"),
+      current: true,
+    });
     const latest = await get({ format: "poster", v: "" });
     expect(latest.status).toBe(400);
     const request = (format: string) =>
@@ -111,7 +131,10 @@ describe("GET /api/video/file", () => {
 
   it("never caches an MP4 streamed from local storage", async () => {
     mocks.renderDownloadUrl.mockResolvedValue(null);
-    mocks.readRender.mockResolvedValue(Buffer.from("mp4"));
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("mp4"),
+      current: true,
+    });
     const response = await get({ format: "vertical" });
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("content-disposition")).toContain(

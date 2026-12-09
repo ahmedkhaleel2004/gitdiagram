@@ -1,3 +1,5 @@
+import { ENGINE_VERSION } from "./engine";
+
 /** A stored file of a repository's video, as served by /api/video/file. */
 export type VideoFileFormat = "landscape" | "vertical" | "poster" | "still";
 
@@ -25,7 +27,10 @@ export function videoFileUrl(
     format,
     v: video.createdAt,
   });
-  if ((format === "poster" || format === "still") && video.posterAt)
-    params.set("p", String(video.posterAt));
+  if (format === "poster" || format === "still") {
+    // Each engine draws its own posters, so a new engine gets new URLs.
+    params.set("e", ENGINE_VERSION);
+    if (video.posterAt) params.set("p", String(video.posterAt));
+  }
   return `${origin}/api/video/file?${params.toString()}`;
 }

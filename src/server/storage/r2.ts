@@ -185,6 +185,8 @@ export async function putBinaryObject(
   key: string,
   body: Buffer,
   contentType: string,
+  // { ifNoneMatch: true } writes only a new object, never over one.
+  condition?: { ifNoneMatch: true },
 ): Promise<void> {
   const { client: storageClient, s3 } = await getClient();
   await storageClient.send(
@@ -193,6 +195,7 @@ export async function putBinaryObject(
       Key: key,
       Body: body,
       ContentType: contentType,
+      ...(condition?.ifNoneMatch ? { IfNoneMatch: "*" } : {}),
     }),
     requestOptions(body.byteLength),
   );
