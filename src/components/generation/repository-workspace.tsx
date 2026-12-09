@@ -16,7 +16,6 @@ import { SponsorSlot } from "~/components/sponsor-slot";
 import { useWideView } from "~/components/wide-view-switcher";
 import { wideViewLayout } from "~/features/diagram/wide-views";
 import { cn } from "~/lib/utils";
-import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
 import { CONNECTIONS_ID } from "./readout-ids";
 import { InfoFacts } from "./diagram-metadata";
@@ -31,7 +30,12 @@ import {
 } from "~/hooks/use-diagram-media";
 import styles from "./workspace.module.css";
 
-const MermaidChart = dynamic(loadDiagramRenderer, { loading: () => null });
+// The import is written out here (not loadDiagramRenderer) so Next can see
+// it: the server then puts the viewer's code in the page as preloads, and a
+// phone starts fetching it with the page's own code instead of after it.
+const MermaidChart = dynamic(() => import("~/components/mermaid-diagram"), {
+  loading: () => null,
+});
 
 export function RepositoryWorkspace({
   repository,
