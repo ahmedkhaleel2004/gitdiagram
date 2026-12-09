@@ -1,4 +1,7 @@
+import { startElkWorker } from "~/features/diagram/elk-in-worker";
+
 export const loadDiagramRenderer = () => {
+  startElkWorker();
   void loadMermaidFlowchartEngine();
   return import("~/components/mermaid-diagram");
 };

@@ -29,9 +29,13 @@ function engine(): ElkEngine {
   return shared;
 }
 
-// The worker (and its download) starts as soon as Mermaid's ELK piece
-// loads, which the viewer asks for ahead of drawing.
-if (typeof window !== "undefined" && typeof Worker !== "undefined") engine();
+/**
+ * Starts the worker (and the download of ELK's code into it) ahead of the
+ * first layout: the diagram viewer calls it when it asks for its code.
+ */
+export function startElkWorker(): void {
+  if (typeof Worker !== "undefined") engine();
+}
 
 /**
  * What a worker can be sent: the graph's data without what it cannot copy
