@@ -88,6 +88,10 @@ const MARKS_HEAD = 40;
 /** Close-up: the plane drawn this much larger, so a few keys read big. */
 const CLOSEUP_ZOOM = 1.34;
 
+/** Open slab shows no address over the diagram (its css hides it), so
+ *  the diagram takes that row. */
+const captioned = (variant: HeroVariantId) => variant !== "open";
+
 /** Whether the variant lets the diagram run off the slab's edges. */
 const bleeds = (variant: HeroVariantId, stacked: boolean) =>
   !stacked && (variant === "open" || variant === "closeup");
@@ -125,7 +129,8 @@ function measureFrame(
       left: side,
       right: width - side,
       top: 0,
-      bottom: FRAME_HEAD + tallest + FRAME_PAD,
+      bottom:
+        (captioned(variant) ? FRAME_HEAD : FRAME_PAD) + tallest + FRAME_PAD,
     };
   }
   // Level with the videos pill at the top and the sponsor at the foot,
@@ -167,7 +172,7 @@ function areaIn(
     const area = {
       left: frame.left,
       right: frame.right - OPEN_EDGE,
-      top: frame.top + OPEN_HEAD,
+      top: frame.top + (captioned(variant) ? OPEN_HEAD : 0),
       bottom: frame.bottom - OPEN_EDGE,
     };
     if (variant !== "closeup") return area;
@@ -189,7 +194,7 @@ function areaIn(
   return {
     left: frame.left + FRAME_PAD,
     right: frame.right - FRAME_PAD,
-    top: frame.top + FRAME_HEAD,
+    top: frame.top + (captioned(variant) ? FRAME_HEAD : FRAME_PAD),
     bottom: frame.bottom - FRAME_PAD,
   };
 }
