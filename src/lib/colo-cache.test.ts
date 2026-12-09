@@ -23,6 +23,7 @@ import {
   type RouteCacheManifest,
   setRequestContext,
   takeWantedEntry,
+  warmCopyFromServer,
   withBackgroundSend,
   withColoCache,
   withColoPurge,
@@ -1099,5 +1100,48 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
       kind: "rsc",
       fallbackRevalidate: undefined,
     });
+  });
+
+  it("warms the local colo copy from the placed server after a cold render", async () => {
+    const key = "/route-cache/APP_PAGE/homehash/$/index";
+    const storedEntry = {
+      value: {
+        type: "app",
+        html: "<!doctype html><html><body>warmed</body></html>",
+        rsc: '0:["warmed"]',
+        meta: { status: 200, headers: { "x-nextjs-cache": "HIT" } },
+        revalidate: undefined,
+      } as never,
+      lastModified: Date.now(),
+    };
+    const serverEnv = {
+      CRON_SECRET: "s3cret",
+      SITE_ORIGIN: "https://gitdiagram.com",
+      SERVER: {
+        fetch: vi.fn(async () => entryResponse(storedEntry)),
+      },
+    };
+    const waiting: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (work: Promise<unknown>) => void waiting.push(work),
+    };
+
+    await warmCopyFromServer(key, serverEnv, "no-build-id", 300);
+    expect(serverEnv.SERVER.fetch).toHaveBeenCalledTimes(1);
+
+    const homeUrl = new URL("https://gitdiagram.com/");
+    const res = await answerFromCopy(
+      new Request(homeUrl),
+      homeUrl,
+      serverEnv,
+      ctx,
+      "no-build-id",
+      undefined,
+      { routeCache: manifest },
+    );
+    expect(res?.status).toBe(200);
+    expect(await res?.text()).toBe(
+      "<!doctype html><html><body>warmed</body></html>",
+    );
   });
 });
