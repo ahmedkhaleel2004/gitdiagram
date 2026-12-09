@@ -23,6 +23,7 @@ import {
   BrowseSortSwitch,
 } from "~/components/browse-catalog-controls";
 import { BrowseCatalogLoadingState } from "~/components/browse-catalog-loading-state";
+import { warmDiagramRenderer } from "~/components/generation/load-diagram-renderer";
 import { BrowseCatalogResults } from "~/components/browse-catalog-results";
 import {
   browseStateFromQuery,
@@ -85,6 +86,8 @@ export function BrowseCatalog({
       seedBrowsePageCache(initialQuery, initialResult);
     }
   }, [initialQuery, initialResult]);
+  // Every listing opens a diagram: have its code ready by then.
+  useEffect(() => warmDiagramRenderer(), []);
   const {
     closeHoverPreview,
     desktopHoverEnabled,

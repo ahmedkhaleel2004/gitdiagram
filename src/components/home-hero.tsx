@@ -36,6 +36,7 @@ import { carveShowcase } from "~/features/home/showcase";
 import { cn } from "~/lib/utils";
 
 import styles from "./home-hero.module.css";
+import { warmDiagramRenderer } from "~/components/generation/load-diagram-renderer";
 
 const MemoMainCard = memo(MainCard);
 const MemoCarvedDiagram = memo(CarvedDiagram);
@@ -630,6 +631,8 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   const [measured, setMeasured] = useState<Measured | null>(null);
   const variant = useHeroVariant();
   const plain = PLAIN_HEROES.has(variant);
+  // The form and the examples open diagrams: have their code ready by then.
+  useEffect(() => warmDiagramRenderer(), []);
 
   // Phones show no diagram: the words, the form and the sponsor are the
   // whole slab there, and no pill is marked as on show.
