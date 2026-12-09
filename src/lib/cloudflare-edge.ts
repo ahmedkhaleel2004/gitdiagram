@@ -487,11 +487,13 @@ export function analyticsContext(headers: {
   };
 }
 
-const CREDENTIAL_COOKIE_NAMES = [
-  "gitdiagram_openai_api_key",
-  "gitdiagram_github_pat",
-  "gitdiagram_github_connection",
-] as const;
+/**
+ * Every credential cookie is named `gitdiagram_…` (a pasted OpenAI key or
+ * GitHub token, a GitHub sign-in; src/server/http/request-credentials.ts):
+ * a caller holding any such cookie is never answered here, including one
+ * added later.
+ */
+const CREDENTIAL_COOKIE_PREFIX = "gitdiagram_";
 
 const ANONYMOUS_CREDENTIAL_STATUS = {
   ok: true,
@@ -518,9 +520,12 @@ export async function anonymousCredentialStatusAnswer(
   if (request.method !== "POST") return null;
   if (url.pathname.replace(/\/+$/, "") !== "/api/credentials") return null;
   const cookie = request.headers.get("cookie") ?? "";
-  for (const name of CREDENTIAL_COOKIE_NAMES) {
-    if (cookie.includes(name)) return null;
-  }
+  if (
+    cookie
+      .split(";")
+      .some((pair) => pair.trim().startsWith(CREDENTIAL_COOKIE_PREFIX))
+  )
+    return null;
   const origin = request.headers.get("origin");
   if (!origin) return null;
   try {
@@ -530,6 +535,12 @@ export async function anonymousCredentialStatusAnswer(
   }
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin") return null;
+  // As the route itself requires (parseSameOriginJsonRequest).
+  const contentType = request.headers.get("content-type");
+  if (
+    contentType?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json"
+  )
+    return null;
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (Number.isFinite(contentLength) && contentLength > 4096) return null;
   let text: string;

@@ -664,7 +664,11 @@ describe("anonymousCredentialStatusAnswer", () => {
     });
 
   it("answers anonymous same-origin status checks at the edge", async () => {
-    const res = await anonymousCredentialStatusAnswer(statusReq(), url);
+    // Cookies that hold no credential (the visitor's id) don't count.
+    const res = await anonymousCredentialStatusAnswer(
+      statusReq({ cookie: "gd_visitor=v1; gd_sponsor_visitor=s1" }),
+      url,
+    );
     expect(res?.status).toBe(200);
     expect(res?.headers.get("cache-control")).toBe("no-store");
     expect(await res?.json()).toEqual({
@@ -694,6 +698,25 @@ describe("anonymousCredentialStatusAnswer", () => {
     expect(
       await anonymousCredentialStatusAnswer(
         statusReq({ cookie: "gitdiagram_github_connection=sealed" }),
+        url,
+      ),
+    ).toBeNull();
+    // Any `gitdiagram_` cookie, wherever it sits, including ones added later.
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gd_visitor=v1; gitdiagram_github_pat=ghp_1" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gitdiagram_some_new_credential=1" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ "content-type": "text/plain" }),
         url,
       ),
     ).toBeNull();
