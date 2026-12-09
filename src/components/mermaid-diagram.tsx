@@ -97,6 +97,7 @@ const INTERACTIVE_FIT_PADDING = 24;
 const MIN_FRAME_HEIGHT = 360;
 const MAX_FRAME_HEIGHT = 2600;
 const MIN_ROOM_HEIGHT = 420;
+const MAX_ROOM_HEIGHT = 1100;
 const FRAME_CHROME = 236;
 const STACKED_KEYS = 56;
 const WHOLE_READABLE = 0.72;
@@ -359,7 +360,7 @@ const MermaidChart = ({
           (current) =>
             current ??
             Math.min(
-              1100,
+              MAX_ROOM_HEIGHT,
               Math.max(
                 MIN_ROOM_HEIGHT,
                 window.innerHeight -
