@@ -140,7 +140,9 @@ function Poster({ card, eager }: { card: VideoCard; eager: boolean }) {
           src={src}
           alt=""
           decoding="async"
-          fetchPriority={eager ? "high" : "auto"}
+          // No "high": on a slow phone six stills at high priority held
+          // back the page's own CSS and fonts (first paint). Those in view
+          // are raised by the browser once laid out.
           // An image that settled before hydration never fires its events.
           ref={(image) => {
             if (image?.complete && state === "loading") settle(image);
