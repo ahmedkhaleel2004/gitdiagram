@@ -258,10 +258,11 @@ function splitFile(
   while (end > 1 && context.measureText(text.slice(0, end)).width > width)
     end--;
   if (end >= text.length) return [text];
+  // Broken only after a / _ . or -, as the page breaks it (wrapFiles).
   const soft = Math.max(
     ...["-", "_", ".", "/"].map((mark) => text.lastIndexOf(mark, end - 1)),
   );
-  if (soft >= end * 0.6) end = soft + 1;
+  if (soft >= 0) end = soft + 1;
   return [text.slice(0, end), fit(context, text.slice(end), width)];
 }
 

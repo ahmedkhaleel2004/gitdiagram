@@ -7,6 +7,7 @@ import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import {
   carveForViewer,
+  carvingFlaws,
   stretchRows,
 } from "~/components/mermaid-diagram-layout";
 
@@ -56,9 +57,11 @@ export function canvasSize(geometry: CarvedGeometry) {
  * `height`, the viewer's room, when given), and of equals (all at their own
  * size) the widest spacing.
  */
-/** What a carving costs a reader: labels kept, names folded, files cut. */
+/** What a carving costs a reader: labels kept, names folded, files cut,
+ *  and anything that runs into something else (carvingFlaws). */
 function carvingCost(geometry: CarvedGeometry, measure: Measure) {
   return {
+    flaws: carvingFlaws(geometry),
     labels: geometry.labels.length,
     folds: geometry.tiles.filter((tile) => tile.wrap).length,
     cuts: geometry.tiles.filter(
@@ -93,11 +96,15 @@ export function pickCarveScale(
       ),
     };
   });
-  const labels = Math.max(...carvings.map((carving) => carving.labels));
-  const folds = Math.min(...carvings.map((carving) => carving.folds));
-  const cuts = Math.min(...carvings.map((carving) => carving.cuts));
+  // Nothing may run into anything: of the carvings with the fewest flaws
+  // (none, as a rule), the rest of the rules choose.
+  const flaws = Math.min(...carvings.map((carving) => carving.flaws));
+  const clean = carvings.filter((carving) => carving.flaws === flaws);
+  const labels = Math.max(...clean.map((carving) => carving.labels));
+  const folds = Math.min(...clean.map((carving) => carving.folds));
+  const cuts = Math.min(...clean.map((carving) => carving.cuts));
   let best: (typeof carvings)[number] | null = null;
-  for (const carving of carvings) {
+  for (const carving of clean) {
     if (
       carving.labels < labels ||
       carving.cuts > cuts ||
@@ -106,7 +113,7 @@ export function pickCarveScale(
       continue;
     if (!best || carving.zoom > best.zoom + 0.001) best = carving;
   }
-  return (best ?? carvings[0]!).scale;
+  return (best ?? clean[0]!).scale;
 }
 
 // A compact carving (see pickCompactCarving): tighter spacings, and rows
@@ -146,15 +153,27 @@ export function pickCompactCarving(
       };
     });
   });
-  const labels = Math.max(...carvings.map((carving) => carving.labels));
-  const cuts = Math.min(...carvings.map((carving) => carving.cuts));
+  // Nothing may run into anything: of the carvings with the fewest flaws
+  // (none, as a rule), the rest of the rules choose.
+  const flaws = Math.min(...carvings.map((carving) => carving.flaws));
+  const labels = Math.max(
+    ...carvings.filter((c) => c.flaws === flaws).map((c) => c.labels),
+  );
+  const cuts = Math.min(
+    ...carvings.filter((c) => c.flaws === flaws).map((c) => c.cuts),
+  );
   // Bigger until names read (COMPACT_TARGET); past that, the fewest
   // folded names, then the least stretched.
   const reach = (carving: (typeof carvings)[number]) =>
     Math.min(carving.zoom, COMPACT_TARGET);
   let best: (typeof carvings)[number] | null = null;
   for (const carving of carvings) {
-    if (carving.tall || carving.labels < labels || carving.cuts > cuts)
+    if (
+      carving.flaws > flaws ||
+      carving.tall ||
+      carving.labels < labels ||
+      carving.cuts > cuts
+    )
       continue;
     if (
       !best ||

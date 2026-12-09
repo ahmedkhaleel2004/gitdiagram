@@ -429,7 +429,9 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
-  overflow-wrap: anywhere;
+  /* Only where wrapFiles allows: after a / _ . or - (a <wbr> each). */
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 /* ───── the overview map: the whole diagram, in the corner ─────

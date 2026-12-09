@@ -4,8 +4,8 @@
  * first screen) and how a diagram too wide to read across the page opens
  * (`reading`).
  * Picked with `?view=<id>` or the switcher pill (wide-view-switcher.tsx),
- * which shows on preview hosts or with the parameter. The first is what
- * every visitor gets until one is chosen. The workspace and the viewer
+ * which shows on preview hosts or with the parameter. DEFAULT_WIDE_VIEW
+ * is what every visitor gets. The workspace and the viewer
  * (repository-workspace.tsx, mermaid-diagram.tsx) read the one on show and
  * re-lay themselves out live.
  *
@@ -19,7 +19,7 @@ export const WIDE_VIEWS = [
   {
     id: "a",
     name: "In a card · whole width",
-    note: "Today. The whole diagram shrinks to fit inside the card.",
+    note: "Before: the whole diagram shrinks to fit inside the card.",
     layout: "card",
     reading: "whole",
   },
@@ -33,7 +33,7 @@ export const WIDE_VIEWS = [
   {
     id: "c",
     name: "In a card · compact layout",
-    note: "Laid out narrower and taller, so all of it fits bigger.",
+    note: "Today. Laid out narrower and taller, so all of it fits bigger; nothing overlaps.",
     layout: "card",
     reading: "compact",
   },
@@ -71,8 +71,9 @@ export type WideViewId = (typeof WIDE_VIEWS)[number]["id"];
 export type WideViewReading = (typeof WIDE_VIEWS)[number]["reading"];
 export type WideViewLayout = (typeof WIDE_VIEWS)[number]["layout"];
 
-export const DEFAULT_WIDE_VIEW: WideViewId = "a";
-export const PICKED_WIDE_VIEW: WideViewId = "page";
+// The owner's pick: in a card, laid out compact.
+export const DEFAULT_WIDE_VIEW: WideViewId = "c";
+export const PICKED_WIDE_VIEW: WideViewId = "c";
 
 const view = (id: WideViewId) => WIDE_VIEWS.find((each) => each.id === id)!;
 

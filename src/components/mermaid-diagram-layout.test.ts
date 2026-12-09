@@ -13,10 +13,13 @@ import type {
 import {
   alignRows,
   bundledLength,
+  carveForViewer,
+  carvingFlaws,
   clearGroupNames,
   liftStrayLabels,
   openingWindow,
   restoreLabels,
+  fileLines,
   wrapFiles,
 } from "./mermaid-diagram-layout";
 
@@ -185,7 +188,7 @@ describe("the viewer's layout corrections", () => {
   });
 
   it("runs a long file name onto a second line where the key can grow", () => {
-    const file = "useSyncExternalStoreShimClient.js";
+    const file = "store-shim-client/index.js";
     const layout: CarvedLayout = {
       viewBox: { x: 0, y: 0, w: 400, h: 600 },
       groups: [],
@@ -211,6 +214,55 @@ describe("the viewer's layout corrections", () => {
     expect(wrapped.grooves[0]!.tip.y).toBeCloseTo(
       carved.grooves[0]!.tip.y + 13,
     );
+  });
+
+  it("breaks a file name only after / _ . or -, and leaves one it cannot", () => {
+    expect(fileLines("artifact-store.ts", 60, measure)).toEqual([
+      "artifact-",
+      "store.ts",
+    ]);
+    // Each line must fit: no break holds "useSyncExternal" in 60px.
+    expect(fileLines("useSyncExternalStore.js", 60, measure)).toBeNull();
+    const layout: CarvedLayout = {
+      viewBox: { x: 0, y: 0, w: 400, h: 600 },
+      groups: [],
+      nodes: [
+        node("a", 0, 0, {
+          title: "Hook",
+          file: "useSyncExternalStoreShim.js",
+          w: 160,
+        }),
+        node("c", 170, 0),
+        node("b", 0, 300),
+      ],
+      edges: [edge("b", "a", "M50,300L50,60")],
+      labels: [],
+    };
+    const carved = carveLayout(layout, { scale: 1, measure });
+    const kept = wrapFiles(carved, measure).tiles[0]!;
+    expect(kept.fileWrap).toBeFalsy();
+    expect(kept.w).toBe(carved.tiles[0]!.w);
+  });
+
+  it("widens a key to hold its file name where the room beside it is free", () => {
+    const file = "use-sync-external-store-shim-client-x.js";
+    const layout: CarvedLayout = {
+      viewBox: { x: 0, y: 0, w: 800, h: 600 },
+      groups: [],
+      nodes: [
+        node("a", 300, 0, { title: "Hook", file, w: 120 }),
+        node("b", 300, 300),
+      ],
+      edges: [edge("b", "a", "M360,300L360,60")],
+      labels: [],
+    };
+    const carved = carveLayout(layout, { scale: 1, measure });
+    const before = carved.tiles[0]!;
+    const after = wrapFiles(carved, measure).tiles[0]!;
+    expect(after.fileWrap).toBeFalsy();
+    expect(after.w).toBeGreaterThan(before.w);
+    // Still centred on its channel.
+    expect(after.x + after.w / 2).toBeCloseTo(before.x + before.w / 2);
   });
 });
 
@@ -315,5 +367,38 @@ describe("liftStrayLabels", () => {
   it("lifts a label that sits off its own channel", () => {
     const stray = { ...geometry, labels: [{ ...label(150, 40) }] };
     expect(liftStrayLabels(stray).geometry.labels).toEqual([]);
+  });
+});
+
+describe("groups never run into each other", () => {
+  it("opens room between groups that a tight carving would overlap", () => {
+    const layout: CarvedLayout = {
+      viewBox: { x: 0, y: 0, w: 420, h: 200 },
+      groups: [
+        { id: "g1", label: "Sponsorship", x: 0, y: 0, w: 200, h: 120 },
+        {
+          id: "g2",
+          label: "Repository browsing",
+          x: 205,
+          y: 0,
+          w: 200,
+          h: 120,
+        },
+      ],
+      nodes: [
+        node("a", 40, 40, { title: "Sponsor click tracking" }),
+        node("b", 245, 40, { title: "Browse index API route" }),
+      ],
+      edges: [],
+      labels: [],
+    };
+    // Carved tight, the keys keep their size and the groups collide.
+    expect(
+      carvingFlaws(carveLayout(layout, { scale: 0.5, measure })),
+    ).toBeGreaterThan(0);
+    const spread = carveForViewer(layout, 0.5, measure);
+    expect(carvingFlaws(spread)).toBe(0);
+    const [left, right] = spread.pockets;
+    expect(right!.x).toBeGreaterThanOrEqual(left!.x + left!.w + 6);
   });
 });

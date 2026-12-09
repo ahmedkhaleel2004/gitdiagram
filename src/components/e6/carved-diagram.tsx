@@ -603,7 +603,16 @@ export function CarvedDiagram({
             <b>{tile.title}</b>
             {tile.file && (
               <small>
-                <span>{tile.file}</span>
+                <span>
+                  {tile.fileWrap
+                    ? // Broken only after a / _ . or - (wrapFiles).
+                      tile.file
+                        .split(/(?<=[/_.-])/)
+                        .flatMap((part, index) =>
+                          index ? [<wbr key={index} />, part] : [part],
+                        )
+                    : tile.file}
+                </span>
                 {tile.href && ARROW_ICON}
               </small>
             )}

@@ -359,6 +359,47 @@ export function carveLayout(
     };
   });
 
+  // A group holds the groups inside it (with room for its own name over
+  // theirs), smallest first, and is wide enough for its name.
+  const area = (group: CarvedLayout["groups"][number]) => group.w * group.h;
+  const order = layout.groups
+    .map((group, index) => ({ group, index }))
+    .sort((a, b) => area(a.group) - area(b.group));
+  for (const { group, index } of order) {
+    const pocket = pockets[index]!;
+    for (const { group: other, index: inner } of order) {
+      if (
+        other === group ||
+        area(other) >= area(group) ||
+        other.x < group.x - 1 ||
+        other.y < group.y - 1 ||
+        other.x + other.w > group.x + group.w + 1 ||
+        other.y + other.h > group.y + group.h + 1
+      )
+        continue;
+      const child = pockets[inner]!;
+      const x0 = Math.min(pocket.x, child.x - T(POCKET_PAD));
+      const y0 = Math.min(pocket.y, child.y - T(GROUP_NAME_H) - 14);
+      const x1 = Math.max(
+        pocket.x + pocket.w,
+        child.x + child.w + T(POCKET_PAD),
+      );
+      const y1 = Math.max(
+        pocket.y + pocket.h,
+        child.y + child.h + T(POCKET_PAD),
+      );
+      Object.assign(pocket, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    }
+    // Its name's plate starts 10px in; its letters end 6px before the
+    // plate does; keep 8px past them.
+    const short = pocket.labelBox.w + 10 - 6 + 8 - pocket.w;
+    if (short > 0) {
+      pocket.x -= short / 2;
+      pocket.w += short;
+    }
+    pocket.labelBox = { ...pocket.labelBox, x: pocket.x + 10, y: pocket.y + 8 };
+  }
+
   const grooves: CarvedGroove[] = [];
   for (const edge of layout.edges) {
     const scaled = pathCorners(edge.d).map(([x, y]): Point => [L(x), L(y)]);
