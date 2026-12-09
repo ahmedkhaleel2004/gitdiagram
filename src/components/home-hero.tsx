@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import Link from "next/link";
 
@@ -21,8 +20,6 @@ import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
   frameDiagram,
   frameFew,
-  captionGroup,
-  hiddenAt,
   shownBox,
   type FrameArea,
   type ScoredFrame,
@@ -50,26 +47,39 @@ const STRETCH_COST = 30;
  *  buy about three keys; on a phone, where only a few show, about one. */
 const SHRINK_COST = 600;
 const PHONE_SHRINK_COST = 200;
-/** A phone shows its crop in a framed sample: the frame's side margin,
- *  where its keys start (under the caption) and its foot below them. */
-const PHONE_FRAME_SIDE = 14;
-const PHONE_FRAME_TOP = 44;
-const PHONE_FRAME_FOOT = 28;
+/** The example shows in a framed window on every screen: a milled frame
+ *  with the repository's address in its top row. The keys sit this far in
+ *  from its sides and foot, and this far below its top edge. */
+const FRAME_PAD = 14;
+/** The address bar (--frame-bar in the css) and the air under it. */
+const FRAME_HEAD = 44 + 16;
+/** Where the frame sits in the relief: on a phone and a tablet it runs
+ *  the slab's width under the words (as tall as what it shows, up to the
+ *  window); on wide screens it fills the slab beside them. */
+const PHONE_FRAME_SIDE = 20;
 const PHONE_WINDOW = 340;
+const TABLET_FRAME_SIDE = 40;
 const TABLET_WINDOW = 620;
-const TABLET_FOOT = 30;
+/** Below a stacked frame, before the slab's foot. */
+const STACKED_FOOT = 12;
+const DESK_FRAME_GAP = 36;
+const DESK_FRAME_EDGE = 40;
 /** Hovering across the pills swaps the diagram only where the pointer rests. */
 const PREVIEW_DELAY_MS = 90;
 
 interface Measured {
+  /** The window's frame, in the relief's pixels. */
+  frame: FrameArea;
+  /** Where keys may show: the frame, less its top row and margins. */
   area: FrameArea;
   stacked: boolean;
   phone: boolean;
 }
 
-/** The usable strip of the relief: clear of the words, the caption, the
- *  sponsor line and the slab's rounded corners. Nothing shows outside it. */
-function measureArea(
+/** The example's frame in the relief: clear of the words and the slab's
+ *  rounded corners. A stacked frame's foot is its tallest; it then fits to
+ *  what shows. */
+function measureFrame(
   relief: HTMLElement,
   copy: HTMLElement,
   sponsor: HTMLElement | null,
@@ -78,33 +88,44 @@ function measureArea(
 ): FrameArea {
   const width = relief.clientWidth;
   const height = relief.clientHeight;
-  if (phone) {
-    // Inside the sample's frame, under its caption; the relief then
-    // grows to what shows (PHONE_FRAME_*).
+  if (stacked) {
+    const side = phone ? PHONE_FRAME_SIDE : TABLET_FRAME_SIDE;
+    const tallest = phone ? PHONE_WINDOW : TABLET_WINDOW;
     return {
-      left: PHONE_FRAME_SIDE + 14,
-      right: width - PHONE_FRAME_SIDE - 14,
-      top: PHONE_FRAME_TOP,
-      bottom: PHONE_FRAME_TOP + PHONE_WINDOW,
+      left: side,
+      right: width - side,
+      top: 0,
+      bottom: FRAME_HEAD + tallest + FRAME_PAD,
     };
   }
-  if (stacked) {
-    // Tablets: as tall as the diagram needs, up to a point (the relief
-    // then fits to what shows).
-    return { left: 16, right: width - 16, top: 50, bottom: 50 + TABLET_WINDOW };
-  }
+  // Level with the videos pill at the top and the sponsor at the foot,
+  // when they are there, so the two columns share their edges.
   const copyRight = copy.offsetLeft + copy.offsetWidth;
-  // The caption rides in a group's header row, so the strip runs nearly
-  // to the slab's top; the slab's rounded corners keep a margin.
-  // Above the sponsor line, which runs the slab's width.
-  const floor = sponsor ? sponsor.offsetTop - 8 : height - 40;
+  const first = copy.firstElementChild as HTMLElement | null;
+  const top =
+    first && first.tagName === "A"
+      ? copy.offsetTop + first.offsetTop
+      : DESK_FRAME_EDGE;
+  const foot = sponsor ? sponsor.offsetTop + sponsor.offsetHeight : 0;
   return {
-    left: copyRight + 40,
-    right: width - 32,
-    top: 40,
-    bottom: Math.min(height - 40, floor),
+    left: copyRight + DESK_FRAME_GAP,
+    right: width - DESK_FRAME_EDGE,
+    top,
+    bottom: foot > top + 360 ? foot : height - DESK_FRAME_EDGE,
   };
 }
+
+/** The sponsor beside the relief, when a campaign is on. */
+const sponsorOf = (relief: HTMLElement) =>
+  relief.parentElement?.querySelector<HTMLElement>(`.${styles.sponsor}`) ??
+  null;
+
+const areaIn = (frame: FrameArea): FrameArea => ({
+  left: frame.left + FRAME_PAD,
+  right: frame.right - FRAME_PAD,
+  top: frame.top + FRAME_HEAD,
+  bottom: frame.bottom - FRAME_PAD,
+});
 
 interface Carving {
   geometry: CarvedGeometry;
@@ -235,14 +256,18 @@ function carvingFor(
   return CARVINGS.get(key) ?? null;
 }
 
-/** The line to the explainer videos, above the title on every screen: a
- *  lit play mark and a few words. */
+/** The pill to the explainer videos, above the title on every screen: a
+ *  small purple play key and a few words. */
 function VideosPlate() {
   return (
-    <Link href="/videos" className={styles.plate}>
-      <svg className={styles.platePlay} viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M5.5 3.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L6.4 3.3a.6.6 0 0 0-.9.5Z" />
-      </svg>
+    <Link href="/videos" className={cn("e6-key-quiet", styles.plate)}>
+      <span className={styles.platePlay} aria-hidden="true">
+        {/* The triangle's centroid sits a touch right of the key's centre,
+            where the eye reads a play mark as centred. */}
+        <svg viewBox="0 0 24 24">
+          <path d="M9.1 7.4v9.2a1 1 0 0 0 1.5.86l7.4-4.6a1 1 0 0 0 0-1.72l-7.4-4.6a1 1 0 0 0-1.5.86Z" />
+        </svg>
+      </span>
       <span className={styles.plateWide}>
         Watch any repo explained in a minute
       </span>
@@ -265,7 +290,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   const slabRef = useRef<HTMLElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
   const reliefRef = useRef<HTMLDivElement>(null);
-  const sponsorRef = useRef<HTMLDivElement>(null);
   const [example, setExample] = useState<HomeExamplePath | null>(null);
   const [measured, setMeasured] = useState<Measured | null>(null);
 
@@ -286,19 +310,22 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     const update = () => {
       const stacked = matchMedia(STACKED).matches;
       const phone = matchMedia(PHONE).matches;
-      const next = {
-        area: measureArea(relief, copy, sponsorRef.current, stacked, phone),
+      const frame = measureFrame(
+        relief,
+        copy,
+        sponsorOf(relief),
         stacked,
         phone,
-      };
+      );
+      const next = { frame, area: areaIn(frame), stacked, phone };
       setMeasured((previous) =>
         previous &&
         previous.stacked === next.stacked &&
         previous.phone === next.phone &&
-        Math.abs(previous.area.left - next.area.left) < 1 &&
-        Math.abs(previous.area.right - next.area.right) < 1 &&
-        Math.abs(previous.area.bottom - next.area.bottom) < 1 &&
-        Math.abs(previous.area.top - next.area.top) < 1
+        Math.abs(previous.frame.left - next.frame.left) < 1 &&
+        Math.abs(previous.frame.right - next.frame.right) < 1 &&
+        Math.abs(previous.frame.bottom - next.frame.bottom) < 1 &&
+        Math.abs(previous.frame.top - next.frame.top) < 1
           ? previous
           : next,
       );
@@ -307,7 +334,8 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     const observer = new ResizeObserver(update);
     observer.observe(relief);
     observer.observe(copy);
-    if (sponsorRef.current) observer.observe(sponsorRef.current);
+    const sponsor = sponsorOf(relief);
+    if (sponsor) observer.observe(sponsor);
     return () => observer.disconnect();
   }, []);
 
@@ -343,131 +371,59 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   }, [carved, measure, measured]);
   const geometry = carved?.geometry ?? null;
   const frame = carved?.frame ?? null;
+  const hidden = frame?.hidden;
 
-  // Dragging moves the plate; a new frame starts it back where it belongs.
-  const [pan, setPan] = useState<{
-    of: typeof frame;
-    dx: number;
-    dy: number;
-  } | null>(null);
-  const offset = pan && pan.of === frame ? pan : { dx: 0, dy: 0 };
-  const tx = (frame?.tx ?? 0) + offset.dx;
-  const ty = (frame?.ty ?? 0) + offset.dy;
-  // Rebuilt only when its contents change, so dragging re-renders the
-  // diagram only as parts go out of view or come back.
-  const moved = offset.dx !== 0 || offset.dy !== 0;
-  const hiddenKey = useMemo(() => {
-    if (!geometry || !measured || !frame) return "";
-    const ids = moved
-      ? hiddenAt(geometry, { tx, ty }, measured.area)
-      : frame.hidden;
-    return [...ids].sort().join("\n");
-  }, [geometry, measured, frame, moved, tx, ty]);
-  const hidden = useMemo(
-    () => new Set(hiddenKey.split("\n").filter(Boolean)),
-    [hiddenKey],
-  );
-  // Wide screens put the caption in the header row of a group on show (the
-  // example's own group, else the widest), beside the group's name; with
-  // no group on show, or once panned out of view, it sits above the strip.
-  // It takes the widest clear run of that row (no channel crossing it).
-  const captionPocket =
-    carved && measured && !measured.stacked
-      ? captionGroup(
-          carved.geometry,
-          carved.frame.hidden,
-          HOME_EXAMPLES.find(({ path }) => path === example)?.focus,
-        )
-      : null;
-  const captionKey = captionPocket
-    ? `${captionPocket.id}:${Math.round(captionPocket.slot.right - captionPocket.slot.left)}`
-    : "";
-  const inPocket = captionPocket && !hidden.has(captionPocket.id);
-  // A narrow group keeps the repository's name and drops the hint.
-  const captionRef = useRef<HTMLParagraphElement>(null);
-  const [captionShort, setCaptionShort] = useState("");
-  useLayoutEffect(() => {
-    const caption = captionRef.current;
-    if (!caption || !captionKey) return;
-    // The hint gives way first (it would cut itself short with an "…").
-    const hint = caption.lastElementChild as HTMLElement | null;
-    if (hint && hint.scrollWidth > hint.clientWidth + 0.5)
-      setCaptionShort(captionKey);
-  }, [captionKey]);
-
-  // A phone's few keys are framed as a set: they don't pan.
-  const pannable = measured ? !measured.phone : false;
-  // On a phone the sample is as tall as what it shows.
+  // A stacked frame is as tall as what it shows.
   const stackedBox =
     measured?.stacked && geometry && frame
       ? shownBox(geometry, frame.hidden)
       : null;
-  const reliefStyle = stackedBox
+  const frameBox = measured
+    ? {
+        ...measured.frame,
+        bottom: stackedBox
+          ? Math.ceil(measured.area.top + stackedBox.h + FRAME_PAD)
+          : measured.frame.bottom,
+      }
+    : null;
+  const reliefStyle = frameBox
     ? ({
-        "--relief-h": `${Math.ceil(
-          stackedBox.h +
-            (measured!.phone
-              ? PHONE_FRAME_TOP + PHONE_FRAME_FOOT
-              : measured!.area.top + TABLET_FOOT),
-        )}px`,
+        "--frame-left": `${frameBox.left}px`,
+        "--frame-top": `${frameBox.top}px`,
+        "--frame-w": `${frameBox.right - frameBox.left}px`,
+        "--frame-h": `${frameBox.bottom - frameBox.top}px`,
+        ...(measured?.stacked && stackedBox
+          ? { "--relief-h": `${frameBox.bottom + STACKED_FOOT}px` }
+          : {}),
       } as CSSProperties)
     : undefined;
 
-  const drag = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    dx: number;
-    dy: number;
-    moved: boolean;
-    mouse: boolean;
-  } | null>(null);
-  const onPointerDown = (event: ReactPointerEvent) => {
-    if (event.button !== 0 || !frame || !pannable) return;
-    drag.current = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      dx: offset.dx,
-      dy: offset.dy,
-      moved: false,
-      mouse: event.pointerType === "mouse",
+  // A narrow frame keeps the repository's address and drops the hint.
+  const captionRef = useRef<HTMLParagraphElement>(null);
+  const captionKey = frameBox
+    ? `${example}:${Math.round(frameBox.right - frameBox.left)}`
+    : "";
+  const [captionShort, setCaptionShort] = useState("");
+  useLayoutEffect(() => {
+    const caption = captionRef.current;
+    if (!caption || !captionKey) return;
+    // The hint gives way first (it would cut itself short with an "…"),
+    // measured again once the mono face has loaded.
+    const check = () => {
+      const hint = caption.lastElementChild as HTMLElement | null;
+      if (hint && hint.scrollWidth > hint.clientWidth + 0.5)
+        setCaptionShort(captionKey);
     };
-  };
-  const onPointerMove = (event: ReactPointerEvent) => {
-    const current = drag.current;
-    if (!current || event.pointerId !== current.id) return;
-    const dx = event.clientX - current.x;
-    const dy = event.clientY - current.y;
-    if (!current.moved) {
-      if (Math.hypot(dx, dy) < 5) return;
-      current.moved = true;
-      reliefRef.current?.setPointerCapture(event.pointerId);
-      reliefRef.current?.setAttribute("data-dragging", "true");
-    }
-    setPan({
-      of: frame,
-      dx: current.dx + dx,
-      // Touch pans sideways only, so the page still scrolls.
-      dy: current.mouse ? current.dy + dy : current.dy,
+    check();
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) check();
     });
-  };
-  const onPointerEnd = (event: ReactPointerEvent) => {
-    const current = drag.current;
-    if (!current || event.pointerId !== current.id) return;
-    drag.current = null;
-    if (!current.moved) return;
-    reliefRef.current?.removeAttribute("data-dragging");
-    // The press that ended a drag is not a click on the key under it.
-    reliefRef.current?.addEventListener(
-      "click",
-      (click) => {
-        click.preventDefault();
-        click.stopPropagation();
-      },
-      { capture: true, once: true },
-    );
-  };
+    return () => {
+      live = false;
+    };
+    // Again once the caption is on show (it waits for the first carving).
+  }, [captionKey, geometry]);
 
   const previewTimer = useRef(0);
   const onExamplePreview = useCallback((path: string) => {
@@ -479,38 +435,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   useEffect(() => () => window.clearTimeout(previewTimer.current), []);
 
   const repoName = example?.slice(1) ?? "";
-  const caption = (style: CSSProperties | undefined, docked = false) => (
-    <p
-      ref={docked ? captionRef : undefined}
-      className={styles.caption}
-      data-docked={docked || undefined}
-      data-short={(docked && captionShort === captionKey) || undefined}
-      style={style}
-    >
-      <span className="e6-led" data-on="true" aria-hidden="true" />
-      <Link href={example ?? "/"} className={styles.captionRepo}>
-        {repoName}
-      </Link>
-      <span className={styles.captionHint}>
-        <span aria-hidden="true">· </span>
-        <span className={styles.pointerWord}>
-          press a part to open its file
-        </span>
-        <span className={styles.touchWord}>tap a part to open it</span>
-      </span>
-    </p>
-  );
-  // The window the diagram shows through: exactly the usable strip, plus
-  // room for the keys' shadows.
-  const windowStyle = measured
-    ? ({
-        "--area-left": `${measured.area.left}px`,
-        "--area-right": `${measured.area.right}px`,
-        "--area-top": `${measured.area.top}px`,
-        "--area-bottom": `${measured.area.bottom}px`,
-      } as CSSProperties)
-    : undefined;
-
   return (
     <section
       ref={slabRef}
@@ -520,72 +444,67 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
       <div ref={copyRef} className={styles.copy}>
         {videosEnabled && <VideosPlate />}
         <h1 className={cn("e6-display", styles.title)}>
-          Get a feel for any <em className="e6-accent">codebase.</em>
+          Repository to <em className="e6-accent">diagram.</em>
         </h1>
         <p className={styles.lede}>
-          Paste a GitHub repo and get its architecture as an interactive diagram
-          in seconds. Press any part to open the real file. Free and open
-          source.
+          {videosEnabled
+            ? "Turn any GitHub repository into an interactive diagram or explainer video."
+            : "Turn any GitHub repository into an interactive diagram."}
         </p>
         <MemoMainCard
           sponsor={false}
+          label={false}
           activeExample={example}
           onExamplePreview={onExamplePreview}
         />
       </div>
 
-      <div
-        ref={reliefRef}
-        className={styles.relief}
-        style={reliefStyle}
-        data-pannable={pannable || undefined}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-      >
+      {/* Under the words on desktop, between the examples and the diagram
+          on narrow screens. */}
+      <SponsorSlot surface="home" className={styles.sponsor} />
+
+      <div ref={reliefRef} className={styles.relief} style={reliefStyle}>
         <div className={styles.lightpool} aria-hidden="true" />
-        {/* Phones: the crop sits in a light frame, a live sample. */}
+        {/* The example in a milled frame, its address in the top row:
+            what a repository's page shows. */}
         <div className={styles.sample} aria-hidden="true" />
-        {geometry && frame && (
+        {geometry && frame && hidden && (
           <>
-            {!inPocket &&
-              caption(
-                measured && !measured.stacked
-                  ? { left: measured.area.left, top: 20 }
-                  : undefined,
-              )}
-            <div className={styles.window} style={windowStyle}>
+            <p
+              ref={captionRef}
+              key={example}
+              className={styles.caption}
+              data-short={captionShort === captionKey || undefined}
+            >
+              <span className="e6-led" data-on="true" aria-hidden="true" />
+              <Link href={example ?? "/"} className={styles.captionRepo}>
+                <span className={styles.captionHost}>gitdiagram.com/</span>
+                {repoName}
+              </Link>
+              <span className={styles.captionHint}>
+                <span className={styles.pointerWord}>
+                  Press a part to open its file
+                </span>
+                <span className={styles.touchWord}>Tap a part to open it</span>
+              </span>
+            </p>
+            <div className={styles.window}>
               <div
+                key={example}
                 className={styles.planeHost}
-                style={{ transform: `translate3d(${tx}px, ${ty}px, 0)` }}
+                style={{
+                  transform: `translate3d(${frame.tx}px, ${frame.ty}px, 0)`,
+                }}
               >
                 <MemoCarvedDiagram
                   geometry={geometry}
                   hidden={hidden}
                   lamp={slabRef}
                 />
-                {inPocket &&
-                  caption(
-                    {
-                      left: captionPocket.slot.right,
-                      top:
-                        captionPocket.labelBox.y +
-                        captionPocket.labelBox.h / 2 +
-                        1,
-                      maxWidth:
-                        captionPocket.slot.right - captionPocket.slot.left,
-                    },
-                    true,
-                  )}
               </div>
             </div>
           </>
         )}
-      </div>
-
-      <div ref={sponsorRef} className={styles.sponsor}>
-        <SponsorSlot surface="home" variant="line" />
       </div>
     </section>
   );

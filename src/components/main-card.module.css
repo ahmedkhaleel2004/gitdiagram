@@ -46,21 +46,12 @@
   color: var(--e6-muted);
 }
 
+/* The swapped letters are only a shade darker than the line: there to be
+   found, not to shout. */
 .hint em {
   font-style: normal;
   font-weight: 500;
-  color: var(--e6-ink);
-  --mark: color-mix(in srgb, var(--e6-key) 45%, transparent);
-  background: linear-gradient(
-    transparent 58%,
-    var(--mark) 58%,
-    var(--mark) 92%,
-    transparent 92%
-  );
-}
-
-:global(.dark) .hint em {
-  --mark: color-mix(in srgb, var(--e6-key) 28%, transparent);
+  color: var(--e6-ink-2);
 }
 
 .error {

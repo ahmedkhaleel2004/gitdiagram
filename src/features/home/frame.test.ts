@@ -7,13 +7,7 @@ import type {
   CarvedTile,
 } from "~/components/e6/carved-geometry";
 
-import {
-  frameDiagram,
-  frameFew,
-  headerRowSlot,
-  hiddenAt,
-  widenCutKeys,
-} from "./frame";
+import { frameDiagram, frameFew, hiddenAt, widenCutKeys } from "./frame";
 
 const tile = (
   id: string,
@@ -194,29 +188,6 @@ describe("stray channels", () => {
     const hidden = hiddenAt(g, { tx: 300, ty: 0 }, area);
     expect(hidden.has(up.id)).toBe(true);
     expect(hidden.has(down.id)).toBe(false);
-  });
-});
-
-describe("headerRowSlot", () => {
-  it("finds the clear run of a group's header row, right of its name", () => {
-    const group = pocket("group_b", 400, 70, 260, ["b1"]);
-    const across: CarvedGroove = {
-      id: "L_x",
-      from: "entry",
-      to: "b1",
-      d: "M600,40L600,110",
-      dashed: false,
-      tip: { x: 600, y: 110, angle: 90 },
-    };
-    const g: CarvedGeometry = { ...geometry, grooves: [across] };
-    const slot = headerRowSlot(g, new Set(), group, 50);
-    // From after the name (x 450 + 16) to the channel at 600, less a gap.
-    expect(slot).toEqual({ left: 466, right: 590 });
-    expect(headerRowSlot(g, new Set(), group, 150)).toBeNull();
-    expect(headerRowSlot(g, new Set(["L_x"]), group, 150)).toEqual({
-      left: 466,
-      right: 644,
-    });
   });
 });
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { BrandMark } from "~/components/e6/brand-mark";
+import { cn } from "~/lib/utils";
 
 import styles from "./footer.module.css";
 
@@ -9,7 +10,6 @@ const LINKS = [
   ["/support", "Support"],
   ["/privacy", "Privacy"],
   ["/terms", "Terms"],
-  ["/advertise", "Advertise"],
 ] as const;
 
 export function Footer() {
@@ -25,6 +25,18 @@ export function Footer() {
           className="e6-link"
         >
           Ahmed Khaleel
+        </Link>
+        {/* Sponsors find the slots from here: beside the maker, not in the
+            list of small print. */}
+        <Link
+          href="/advertise"
+          prefetch={false}
+          className={cn("e6-key-quiet", styles.advertise)}
+        >
+          Advertise here
+          <span aria-hidden="true" className={styles.advertiseArrow}>
+            →
+          </span>
         </Link>
       </span>
       <nav className={styles.links} aria-label="Footer">

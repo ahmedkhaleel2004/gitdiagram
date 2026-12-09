@@ -65,6 +65,9 @@ interface MainCardProps {
   onExamplePreview?: (path: string) => void;
   /** The "change github to gitdiagram" tip under the field. */
   hint?: boolean;
+  /** The field's name over it. Pages whose placeholder and words already
+   *  say what goes in (the home page) keep it for screen readers only. */
+  label?: boolean;
 }
 
 /**
@@ -77,6 +80,7 @@ export default function MainCard({
   activeExample = null,
   onExamplePreview,
   hint = true,
+  label = true,
 }: MainCardProps) {
   const [repoUrl, setRepoUrl] = useState("");
   const recent = useRecentDiagrams();
@@ -124,7 +128,7 @@ export default function MainCard({
       <form onSubmit={handleSubmit}>
         <label
           htmlFor="repository-input"
-          className={cn("e6-kicker", styles.label)}
+          className={label ? cn("e6-kicker", styles.label) : "sr-only"}
         >
           GitHub repository
         </label>

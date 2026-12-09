@@ -1,6 +1,6 @@
 /* The home slab. Desktop: words in a 640px column on the left, the diagram
    carved into the slab beside them (shown only through the strip there).
-   Narrow screens: words, then the diagram, then the sponsor line. */
+   Narrow screens: words, then the sponsor, then the diagram. */
 
 /* The table around the slab: one screen tall on desktop, with the footer
    line under it still on the screen. */
@@ -13,7 +13,9 @@
 .slab {
   display: grid;
   grid-template-columns: 640px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  /* The words, then the sponsor right under them; the slab grows rather
+     than clip either. */
+  grid-template-rows: auto 1fr;
   height: 100%;
   overflow: hidden;
   --e6-glow-x: var(--e6-lamp-x, 22%);
@@ -35,36 +37,46 @@
   pointer-events: auto;
 }
 
+/* A raised pill to the videos: a small purple play key and a few words,
+   the one thing above the title. */
 .plate {
-  display: inline-flex;
-  align-items: center;
   align-self: flex-start;
+  height: 38px;
   gap: 10px;
-  margin: -42px 0 25px;
-  border-radius: 8px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--e6-ink-2);
-  transition: color 150ms ease;
+  margin: -54px 0 26px;
+  padding: 0 15px 0 5px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  color: var(--e6-ink);
 }
 
-/* A small lit play mark in a carved round well, on every screen. */
-
 .platePlay {
+  display: grid;
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  padding: 5px 4px 5px 6px;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  fill: var(--e6-accent);
-  background: var(--e6-well);
+  background: linear-gradient(180deg, var(--e6-key-top), var(--e6-key) 72%);
   box-shadow:
-    inset 0 1px 2px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a))),
-    0 1px 0 var(--e6-lip);
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(var(--e6-key-shade), 0.16),
+    0 0 0 1px var(--e6-key-rim),
+    0 1.5px 0 0 var(--e6-key-side),
+    0 1.5px 0 1px var(--e6-key-rim);
+}
+
+.platePlay svg {
+  width: 24px;
+  height: 24px;
+  fill: var(--e6-key-ink);
 }
 
 .plateArrow {
   display: inline-block;
+  color: var(--e6-muted);
   transition: transform 200ms var(--ease-out);
 }
 
@@ -74,10 +86,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .plate:hover {
-    color: var(--e6-ink);
-  }
-
   .plate:hover .plateArrow {
     transform: translateX(3px);
   }
@@ -100,18 +108,20 @@
   font-size: 17px;
   line-height: 1.5;
   letter-spacing: -0.003em;
+  text-wrap: balance;
   color: var(--e6-ink-2);
 }
 
-/* The sponsor line runs the slab's whole width under the words and the
-   diagram, so a long creative always keeps to one row. */
+/* The sponsor tile sits at the foot of the words' column, as wide as the
+   field above it, over the relief (the diagram runs beside it). */
 .sponsor {
   position: relative;
   z-index: 3;
-  grid-column: 1 / -1;
+  grid-column: 1;
   grid-row: 2;
+  align-self: start;
   min-width: 0;
-  padding: 0 64px 34px;
+  margin: 10px 0 40px 64px;
 }
 
 /* ───── the relief ───── */
@@ -119,35 +129,86 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  touch-action: pan-y;
+  /* The height of the frame's address bar (FRAME_BAR in home-hero.tsx). */
+  --frame-bar: 44px;
 }
 
-.relief[data-pannable="true"] {
-  cursor: grab;
+/* The example's window: a fine rim engraved into the slab with a milled
+   bar along its top carrying the repository's address, the keys on the
+   slab inside, as on a repository's page. home-hero.tsx places it
+   (--frame-*); stacked, it is as tall as what it shows. */
+.sample {
+  position: absolute;
+  z-index: 0;
+  left: var(--frame-left, 0);
+  top: var(--frame-top, 0);
+  width: var(--frame-w, 0);
+  height: var(--frame-h, 0);
+  border-radius: 22px;
+  background: linear-gradient(
+    180deg,
+    var(--e6-pocket) 0,
+    var(--e6-pocket) var(--frame-bar),
+    transparent var(--frame-bar)
+  );
+  box-shadow:
+    inset 0 1px 2px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.09),
+    0 1px 0 var(--e6-lip);
 }
 
-.relief[data-dragging="true"] {
-  cursor: grabbing;
+/* The bar's lower edge: a hairline with a lit lip under it. */
+.sample::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: calc(var(--frame-bar) - 1px);
+  height: 2px;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--e6-shade), 0.09) 50%,
+    var(--e6-lip-soft) 50%
+  );
 }
 
-/* The diagram shows only through the usable strip (with room for the keys'
-   shadows): never under the words, never down into the sponsor line. */
+:global(.dark) .sample::after {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.45) 50%,
+    rgba(255, 255, 255, 0.04) 50%
+  );
+}
+
+/* The diagram shows only inside the frame. */
 .window {
   position: absolute;
   z-index: 1;
   inset: 0;
   clip-path: inset(
-    calc(var(--area-top, 72px) - 14px)
-      calc(100% - var(--area-right, 100%) - 14px)
-      calc(100% - var(--area-bottom, 100%) - 18px)
-      calc(var(--area-left, 700px) - 14px) round 18px
+    calc(var(--frame-top, 0px) + 1px)
+      calc(100% - var(--frame-left, 0px) - var(--frame-w, 0px) + 1px)
+      calc(100% - var(--frame-top, 0px) - var(--frame-h, 0px) + 1px)
+      calc(var(--frame-left, 0px) + 1px) round 21px
   );
 }
 
+/* A new example settles in, so pointing at another pill reads as a
+   switch. */
 .planeHost {
   position: absolute;
   left: 0;
   top: 0;
+  animation: plane-in 220ms var(--ease-out) both;
+}
+
+/* From a faint start, not from nothing: a quick switch never blinks the
+   window empty. */
+@keyframes plane-in {
+  from {
+    opacity: 0.3;
+    translate: 0 5px;
+  }
 }
 
 /* A soft pool of light where the lamp is: under the keys, so it lights the
@@ -172,66 +233,75 @@
   );
 }
 
+/* The frame's top row: a lit LED, the page's address, and the hint at the
+   far end. */
 .caption {
   position: absolute;
-  z-index: 4;
-  top: 26px;
+  z-index: 2;
+  left: calc(var(--frame-left, 0px) + 18px);
+  top: calc(var(--frame-top, 0px) + 13px);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  width: calc(var(--frame-w, 0px) - 36px);
   margin: 0;
   font-family: var(--e6-mono);
-  font-size: 10.5px;
-  line-height: 16px;
-  letter-spacing: 0.01em;
+  font-size: 11px;
+  line-height: 18px;
+  letter-spacing: 0.005em;
   white-space: nowrap;
   color: var(--e6-muted);
   text-shadow: 0 1px 0 var(--e6-lip);
-  animation: caption-in 300ms var(--ease-out) both;
+  animation: caption-in 240ms var(--ease-out) both;
 }
 
-.captionHint {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* In a group's header row, level with the group's name, ending at its
-   right inner edge. */
-.caption[data-docked="true"] {
-  z-index: 2;
-  justify-content: flex-end;
-  translate: -100% -50%;
-}
-
-.caption[data-short="true"] .captionHint {
-  display: none;
-}
-
+/* The address stays whole; the hint gives way to it. */
 .captionRepo {
-  color: var(--e6-ink-2);
+  flex-shrink: 0;
+  border-radius: 3px;
   font-weight: 500;
-  border-bottom: 1px solid rgba(var(--e6-shade), 0.2);
+  color: var(--e6-ink);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
   transition:
     color 150ms ease,
-    border-color 150ms ease;
+    text-decoration-color 150ms ease;
 }
 
-:global(.dark) .captionRepo {
-  border-bottom-color: rgba(255, 255, 255, 0.18);
+.captionHost {
+  font-weight: 400;
+  color: var(--e6-muted);
 }
 
 .captionRepo:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
-  border-radius: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .captionRepo:hover {
     color: var(--e6-accent);
-    border-bottom-color: currentColor;
+    text-decoration-color: currentColor;
   }
+}
+
+.captionHint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  color: var(--e6-faint);
+}
+
+:global(.dark) .captionHint {
+  color: var(--e6-muted);
+}
+
+.caption[data-short="true"] .captionHint {
+  display: none;
 }
 
 .touchWord {
@@ -276,12 +346,12 @@
   }
 
   .sponsor {
-    padding: 0 48px 30px;
+    margin: 10px 0 34px 48px;
   }
 }
 
 /* With a row of recent diagrams under the examples, the words sit a
-   little higher and closer so the sponsor line keeps its air. */
+   little higher and closer so the sponsor keeps its air. */
 @media (min-width: 1081px) {
   .copy:has([data-recent]) {
     padding-top: 84px;
@@ -297,23 +367,24 @@
    fold. */
 @media (min-width: 1081px) and (max-height: 860px) {
   .stage {
-    min-height: 600px;
+    --stage-floor: 600px;
   }
 
   .copy {
-    padding-top: 70px;
+    padding-top: 66px;
+    padding-bottom: 12px;
   }
 
   .plate {
-    margin-bottom: 20px;
+    margin: -38px 0 16px;
   }
 
   .lede {
-    margin: 18px 0 26px;
+    margin: 14px 0 22px;
   }
 
   .sponsor {
-    padding-bottom: 26px;
+    margin-bottom: 28px;
   }
 
   .copy:has([data-recent]) {
@@ -321,11 +392,27 @@
   }
 
   .copy:has([data-recent]) .plate {
-    margin-bottom: 14px;
+    margin: -26px 0 14px;
   }
 
   .copy:has([data-recent]) .lede {
     margin: 16px 0 18px;
+  }
+}
+
+/* Desktop: one screen tall, or taller when the words and the sponsor
+   need it (the footer line then follows below the fold). */
+@media (min-width: 1081px) {
+  .stage {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: max(var(--stage-floor, 700px), calc(100dvh - 72px - 76px));
+  }
+
+  .slab {
+    flex: 1 0 auto;
+    height: auto;
   }
 }
 
@@ -350,7 +437,7 @@
   }
 
   .plate {
-    margin: -26px 0 22px;
+    margin: -30px 0 24px;
   }
 
   .relief {
@@ -358,24 +445,21 @@
     inset: auto;
     flex: none;
     height: var(--relief-h, 460px);
-    margin-top: 28px;
-    border-top: 1px solid rgba(var(--e6-shade), 0.08);
-    box-shadow: inset 0 1px 0 var(--e6-lip-soft);
+    margin-top: 32px;
   }
 
-  :global(.dark) .relief {
-    border-top-color: rgba(255, 255, 255, 0.05);
-    box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.3);
+  /* The relief is a band here: its pool of light would show its edges. */
+  .lightpool {
+    display: none;
   }
 
-  .caption {
-    left: 20px;
-    right: 20px;
-    top: 16px;
-  }
-
+  /* Full width of the column: the tile sizes to its container, so it
+     must never shrink to fit (it has no width of its own). */
   .sponsor {
-    padding: 0 40px 30px;
+    align-self: stretch;
+    width: auto;
+    max-width: 620px;
+    margin: 30px 40px 0;
   }
 }
 
@@ -393,13 +477,26 @@
     padding: 30px 20px 0;
   }
 
-  /* A slim line to the videos above the title, as on desktop: its tap
-     area runs taller than the line it draws. */
+  /* The pill to the videos, as on desktop: its tap area runs taller than
+     the pill it draws. */
   .plate {
-    gap: 8px;
-    min-height: 40px;
-    margin: -16px 0 6px;
-    font-size: 13px;
+    position: relative;
+    height: 36px;
+    gap: 9px;
+    margin: -10px 0 18px;
+    padding: 0 13px 0 4px;
+    font-size: 13.5px;
+  }
+
+  .plate::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  .platePlay {
+    width: 28px;
+    height: 28px;
   }
 
   .title {
@@ -413,54 +510,29 @@
     line-height: 1.45;
   }
 
-  /* The crop, framed as a live sample: a light milled frame as tall as
-     what it shows, its caption in the frame's top row. */
   .relief {
-    flex: none;
     height: var(--relief-h, 300px);
     min-height: 0;
     margin-top: 14px;
-    border-top: 0;
-    box-shadow: none;
-    --e6-label-surface: var(--e6-pocket);
   }
 
-  :global(.dark) .relief {
-    box-shadow: none;
-  }
-
-  .relief > .sample {
-    position: absolute;
-    inset: 0 14px 12px;
-    z-index: 0;
-    display: block;
+  .sample {
     border-radius: 20px;
-    background: var(--e6-pocket);
-    box-shadow:
-      inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-      inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
-      0 1px 0 var(--e6-lip);
   }
 
   .caption {
-    left: 30px;
-    right: 30px;
-    top: 14px;
-    gap: 8px;
-    font-size: 9.5px;
+    left: calc(var(--frame-left, 0px) + 14px);
+    width: calc(var(--frame-w, 0px) - 28px);
+    gap: 7px;
+    font-size: 10px;
   }
 
   .sponsor {
-    padding: 0 20px 20px;
+    margin: 22px 20px 0;
   }
 }
 
 .plateNarrow {
-  display: none;
-}
-
-/* Only phones show the sample's frame. */
-.sample {
   display: none;
 }
 
@@ -492,10 +564,6 @@
   .relief {
     margin-top: 10px;
   }
-
-  .caption {
-    top: 12px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -503,7 +571,8 @@
     transition: none;
   }
 
-  .caption {
+  .caption,
+  .planeHost {
     animation: none;
   }
 }
