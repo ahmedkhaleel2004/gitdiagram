@@ -1,7 +1,7 @@
 /**
  * The home hero's layouts on trial, picked with `?hero=<id>` (and the
  * switcher pill that shows on preview hosts or with the parameter). The
- * first is what every visitor gets until one is chosen.
+ * default (`DEFAULT_HERO`, drawn when <html> has no hero attribute) is what every visitor gets.
  */
 export const HERO_VARIANTS = [
   {

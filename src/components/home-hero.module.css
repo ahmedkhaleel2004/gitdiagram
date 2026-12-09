@@ -630,18 +630,18 @@
 /* ───── open slab: no frame; the diagram is carved straight into the
    slab beside the words and runs off its right and bottom edges ───── */
 @media (min-width: 1081px) {
-  :global(html[data-home-hero="open"]) .sample,
+  :global(html:not([data-home-hero])) .sample,
   :global(html[data-home-hero="closeup"]) .sample {
     display: none;
   }
 
-  :global(html[data-home-hero="open"]) .window,
+  :global(html:not([data-home-hero])) .window,
   :global(html[data-home-hero="closeup"]) .window {
     clip-path: none;
   }
 
   /* The address, quiet, over the first group. */
-  :global(html[data-home-hero="open"]) .caption,
+  :global(html:not([data-home-hero])) .caption,
   :global(html[data-home-hero="closeup"]) .caption {
     left: var(--frame-left, 0px);
     top: calc(var(--frame-top, 0px) + 6px);
@@ -677,18 +677,18 @@
 
 /* Stacked, open and close-up keep the window's size but drop its rim. */
 @media (max-width: 1080px) {
-  :global(html[data-home-hero="open"]) .sample,
+  :global(html:not([data-home-hero])) .sample,
   :global(html[data-home-hero="closeup"]) .sample {
     background: none;
     box-shadow: none;
   }
 
-  :global(html[data-home-hero="open"]) .sample::after,
+  :global(html:not([data-home-hero])) .sample::after,
   :global(html[data-home-hero="closeup"]) .sample::after {
     display: none;
   }
 
-  :global(html[data-home-hero="open"]) .caption,
+  :global(html:not([data-home-hero])) .caption,
   :global(html[data-home-hero="closeup"]) .caption {
     left: var(--frame-left, 0px);
     width: var(--frame-w, 0px);
