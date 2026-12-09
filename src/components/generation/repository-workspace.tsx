@@ -319,13 +319,7 @@ export function RepositoryWorkspace({
             <GenerationAuditPanel audit={state.latestSessionAudit} />
           </details>
         )}
-        {ready && (
-          <SponsorSlot
-            surface="diagram"
-            variant="line"
-            className={styles.sponsor}
-          />
-        )}
+        {ready && <SponsorSlot surface="diagram" className={styles.sponsor} />}
       </div>
     </section>
   );
