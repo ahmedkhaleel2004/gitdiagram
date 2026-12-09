@@ -215,6 +215,29 @@
   }
 }
 
+/* The slab moving on by itself: the example on show drifts up a touch as
+   it fades (as long as LEAVE_MS in home-hero.tsx), then the next rises from a little
+   below, slower, its keys lifting into place behind it. Only opacity and
+   translate move, on the plane's own layer. */
+.window[data-leaving] .zoom {
+  opacity: 0;
+  translate: 0 -6px;
+  transition:
+    opacity 260ms cubic-bezier(0.33, 0, 0.67, 1),
+    translate 260ms cubic-bezier(0.33, 0, 0.67, 1);
+}
+
+.window[data-arrival="auto"] .planeHost {
+  animation: plane-arrive 560ms var(--ease-out) both;
+}
+
+@keyframes plane-arrive {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
 /* The lamp's box: where the diagram's shadows take the lamp's position
    from (home-hero.tsx writes nothing else here). */
 .lampBox {
@@ -550,21 +573,14 @@
     line-height: 1.45;
   }
 
+  /* A phone shows no example diagram: a few keys this narrow read as a
+     mock-up. The words, the form and the sponsor are the slab. */
   .relief {
-    height: var(--relief-h, 300px);
-    min-height: 0;
-    margin-top: 14px;
+    display: none;
   }
 
-  .sample {
-    border-radius: 20px;
-  }
-
-  .caption {
-    left: calc(var(--frame-left, 0px) + 14px);
-    width: calc(var(--frame-w, 0px) - 28px);
-    gap: 7px;
-    font-size: 10px;
+  .copy {
+    padding-bottom: 20px;
   }
 
   .sponsor {
@@ -600,10 +616,6 @@
   .copy {
     padding-top: 24px;
   }
-
-  .relief {
-    margin-top: 10px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -612,7 +624,8 @@
   }
 
   .caption,
-  .planeHost {
+  .planeHost,
+  .window[data-arrival="auto"] .planeHost {
     animation: none;
   }
 }

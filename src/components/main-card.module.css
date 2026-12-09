@@ -255,10 +255,17 @@
     min-width: 0;
   }
 
+  /* The four examples two by two, each name whole, its arrow at the
+     pill's far end. */
+  .row:not(.recent) .chips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .row:not(.recent) .chip {
-    flex: 1 1 auto;
+    justify-content: space-between;
     height: 44px;
-    padding: 0 10px;
+    padding: 0 14px 0 15px;
     gap: 7px;
   }
 

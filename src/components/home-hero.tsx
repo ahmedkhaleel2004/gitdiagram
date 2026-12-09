@@ -16,12 +16,12 @@ import Link from "next/link";
 import { CarvedDiagram, useTextMeasure } from "~/components/e6/carved-diagram";
 import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
 import { useHeroVariant } from "~/components/home-hero-switcher";
+import { useDiagramMedia } from "~/hooks/use-diagram-media";
 import MainCard from "~/components/main-card";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
   frameDiagram,
-  frameFew,
   hiddenAt,
   shownBox,
   type FrameArea,
@@ -32,7 +32,7 @@ import {
   type HeroVariantId,
 } from "~/features/home/hero-variants";
 import { HOME_LAYOUTS } from "~/features/home/layouts";
-import { carveShowcase, straightenChain } from "~/features/home/showcase";
+import { carveShowcase } from "~/features/home/showcase";
 import { cn } from "~/lib/utils";
 
 import styles from "./home-hero.module.css";
@@ -44,27 +44,23 @@ const MemoCarvedDiagram = memo(CarvedDiagram);
 const STACKED = "(max-width: 1080px)";
 const PHONE = "(max-width: 760px)";
 const DESK_SCALES = [0.6, 0.55, 0.5, 0.45];
-const PHONE_SCALES = [0.52, 0.48];
 /** How far apart the rows may be pulled to make room for channel names. */
 const STRETCHES = [1, 1.2];
 /** Score given up per unit of stretch: a little air is fine, a lot of it
  *  costs keys. */
 const STRETCH_COST = 30;
-/** Score given up per unit of scale: on wide screens shrinking by 0.05 must
- *  buy about three keys; on a phone, where only a few show, about one. */
+/** Score given up per unit of scale: shrinking by 0.05 must buy about
+ *  three keys. */
 const SHRINK_COST = 600;
-const PHONE_SHRINK_COST = 200;
 /** The example shows in a framed window on every screen: a milled frame
  *  with the repository's address in its top row. The keys sit this far in
  *  from its sides and foot, and this far below its top edge. */
 const FRAME_PAD = 14;
 /** The address bar (--frame-bar in the css) and the air under it. */
 const FRAME_HEAD = 44 + 16;
-/** Where the frame sits in the relief: on a phone and a tablet it runs
- *  the slab's width under the words (as tall as what it shows, up to the
- *  window); on wide screens it fills the slab beside them. */
-const PHONE_FRAME_SIDE = 20;
-const PHONE_WINDOW = 340;
+/** Where the frame sits in the relief: on a tablet it runs the slab's
+ *  width under the words (as tall as what it shows, up to the window); on
+ *  wide screens it fills the slab beside them. Phones show no diagram. */
 const TABLET_FRAME_SIDE = 40;
 const TABLET_WINDOW = 620;
 /** Below a stacked frame, before the slab's foot. */
@@ -73,6 +69,13 @@ const DESK_FRAME_GAP = 36;
 const DESK_FRAME_EDGE = 40;
 /** Hovering across the pills swaps the diagram only where the pointer rests. */
 const PREVIEW_DELAY_MS = 90;
+/** Left alone, the slab moves on to the next example this often. */
+const ADVANCE_MS = 10_000;
+/** How long the outgoing example takes to fade before the next rises
+ *  (the .window[data-leaving] transition in the css). */
+const LEAVE_MS = 260;
+/** The pointer counts as on the diagram this far left of its frame. */
+const DIAGRAM_ZONE_SLACK = 24;
 
 /** Open slab and close-up on wide screens: the diagram starts this far
  *  from the words and runs off the slab's right and bottom edges. Whole
@@ -100,7 +103,6 @@ interface Measured {
   /** Where keys may show: the frame, less its top row and margins. */
   area: FrameArea;
   stacked: boolean;
-  phone: boolean;
   variant: HeroVariantId;
   /** The relief's size, for what bleeds past the frame. */
   width: number;
@@ -115,20 +117,19 @@ function measureFrame(
   copy: HTMLElement,
   sponsor: HTMLElement | null,
   stacked: boolean,
-  phone: boolean,
   variant: HeroVariantId,
 ): FrameArea {
   const width = relief.clientWidth;
   const height = relief.clientHeight;
   if (stacked) {
-    const side = phone ? PHONE_FRAME_SIDE : TABLET_FRAME_SIDE;
-    const tallest = phone ? PHONE_WINDOW : TABLET_WINDOW;
     return {
-      left: side,
-      right: width - side,
+      left: TABLET_FRAME_SIDE,
+      right: width - TABLET_FRAME_SIDE,
       top: 0,
       bottom:
-        (captioned(variant) ? FRAME_HEAD : FRAME_PAD) + tallest + FRAME_PAD,
+        (captioned(variant) ? FRAME_HEAD : FRAME_PAD) +
+        TABLET_WINDOW +
+        FRAME_PAD,
     };
   }
   // Level with the videos pill at the top and the sponsor at the foot,
@@ -409,7 +410,7 @@ function carveBest(
   measured: Measured,
   measure: Measure,
 ): Carving | null {
-  const scales = measured.phone ? PHONE_SCALES : DESK_SCALES;
+  const scales = DESK_SCALES;
   let best: Carving | null = null;
   const focusGroup = HOME_EXAMPLES.find(({ path }) => path === example)?.focus;
   for (const scale of scales) {
@@ -420,17 +421,13 @@ function carveBest(
         stretch,
         measure,
       });
-      // A phone shows a few connected keys, centred; wider screens show
-      // whole groups.
-      const framed = (measured.phone ? frameFew : frameDiagram)(
-        geometry,
-        measured.area,
-        { focusGroup, measure },
-      );
+      const framed = frameDiagram(geometry, measured.area, {
+        focusGroup,
+        measure,
+      });
       const score =
         framed.score -
-        (scales[0]! - scale) *
-          (measured.phone ? PHONE_SHRINK_COST : SHRINK_COST) -
+        (scales[0]! - scale) * SHRINK_COST -
         (stretch - 1) * STRETCH_COST;
       if (!best || score > best.score)
         best = {
@@ -444,7 +441,7 @@ function carveBest(
   }
   // Carved again with only the channels between the keys on show, so
   // channels running off the crop don't crowd the names of those in it.
-  if (best && !measured.phone && !bleeds(measured.variant, measured.stacked)) {
+  if (best && !bleeds(measured.variant, measured.stacked)) {
     const keys = new Set(
       best.geometry.tiles
         .filter((tile) => !best!.frame.hidden.has(tile.id))
@@ -464,7 +461,7 @@ function carveBest(
     if (score >= best.score) best = { ...best, geometry, frame, score };
   }
   // A tablet's relief fits to what shows: set it at the top.
-  if (best && measured.stacked && !measured.phone) {
+  if (best && measured.stacked) {
     const box = shownBox(best.geometry, best.frame.hidden);
     if (box)
       best = {
@@ -473,21 +470,6 @@ function carveBest(
           ...best.frame,
           ty: Math.round(measured.area.top - box.y),
         },
-      };
-  }
-  // A phone's chain of keys reads best as one straight, centred column.
-  if (best && measured.phone) {
-    const column = straightenChain(
-      best.geometry,
-      best.frame.hidden,
-      HOME_LAYOUTS[example],
-      measure,
-    );
-    if (column)
-      best = {
-        ...best,
-        geometry: column,
-        frame: frameFew(column, measured.area, { measure }),
       };
   }
   if (best && bleeds(measured.variant, measured.stacked))
@@ -501,7 +483,6 @@ const CARVINGS = new Map<string, Carving | null>();
 const carvingKey = (path: HomeExamplePath, at: Measured) =>
   [
     path,
-    at.phone,
     at.variant,
     ...[at.area.left, at.area.right, at.area.top, at.area.bottom].map(
       Math.round,
@@ -650,40 +631,36 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   const variant = useHeroVariant();
   const plain = PLAIN_HEROES.has(variant);
 
-  // The first example depends on the screen: Monkeytype's frontend fills a
-  // wide slab, FastAPI's request path reads top to bottom on a phone.
+  // Phones show no diagram: the words, the form and the sponsor are the
+  // whole slab there, and no pill is marked as on show.
+  const phone = useDiagramMedia(PHONE);
+  const reduceMotion = useDiagramMedia("(prefers-reduced-motion: reduce)");
+  // Monkeytype's frontend fills a wide slab first.
   useEffect(() => {
-    setExample(
-      matchMedia(PHONE).matches
-        ? "/fastapi/fastapi"
-        : "/monkeytypegame/monkeytype",
-    );
+    setExample("/monkeytypegame/monkeytype");
   }, []);
 
   useLayoutEffect(() => {
     const relief = reliefRef.current;
     const copy = copyRef.current;
     if (!relief || !copy) return;
-    if (plain) {
+    if (plain || phone) {
       setMeasured(null);
       return;
     }
     const update = () => {
       const stacked = matchMedia(STACKED).matches;
-      const phone = matchMedia(PHONE).matches;
       const frame = measureFrame(
         relief,
         copy,
         sponsorOf(relief),
         stacked,
-        phone,
         variant,
       );
       const next = {
         frame,
         area: areaIn(frame, variant, stacked),
         stacked,
-        phone,
         variant,
         // Only a bleeding layout reaches past its frame (a stacked
         // relief's height follows what it shows).
@@ -696,7 +673,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
         previous.width === next.width &&
         previous.height === next.height &&
         previous.stacked === next.stacked &&
-        previous.phone === next.phone &&
         Math.abs(previous.frame.left - next.frame.left) < 1 &&
         Math.abs(previous.frame.right - next.frame.right) < 1 &&
         Math.abs(previous.frame.bottom - next.frame.bottom) < 1 &&
@@ -712,7 +688,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     const sponsor = sponsorOf(relief);
     if (sponsor) observer.observe(sponsor);
     return () => observer.disconnect();
-  }, [plain, variant]);
+  }, [phone, plain, variant]);
 
   // Carve the example at a few scales (text keeps its size; only the
   // spacing shrinks) and keep the one that frames best in this slab.
@@ -800,14 +776,148 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     // Again once the caption is on show (it waits for the first carving).
   }, [captionKey, geometry]);
 
+  // The pill marked as on show runs ahead of the diagram while the slab
+  // moves on by itself: it lights first, then the diagram follows it.
+  const [picked, setPicked] = useState<HomeExamplePath | null>(null);
+  // How the example on show arrived: a hover swaps it quickly, the slab
+  // moving on by itself fades it in slowly.
+  const [arrival, setArrival] = useState<"hover" | "auto">("hover");
+  const windowRef = useRef<HTMLDivElement>(null);
+  const landTimer = useRef(0);
+  // An example landed: the window shows again (the new plane fades itself
+  // in from the same frame, so the two never blink).
+  useLayoutEffect(() => {
+    delete windowRef.current?.dataset.leaving;
+  }, [example]);
+
   const previewTimer = useRef(0);
   const onExamplePreview = useCallback((path: string) => {
     window.clearTimeout(previewTimer.current);
     previewTimer.current = window.setTimeout(() => {
+      // A hover wins over a switch the slab had under way.
+      window.clearTimeout(landTimer.current);
+      delete windowRef.current?.dataset.leaving;
+      setPicked(null);
+      setArrival("hover");
       setExample(path as HomeExamplePath);
     }, PREVIEW_DELAY_MS);
   }, []);
-  useEffect(() => () => window.clearTimeout(previewTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(previewTimer.current);
+      window.clearTimeout(landTimer.current);
+    },
+    [],
+  );
+
+  // Left alone, the slab moves on to the next example every ADVANCE_MS: the
+  // one on show fades out, the next rises in. It waits while the pointer
+  // is on the diagram or the examples (or they have focus), and starts its
+  // count again when it leaves; nothing while the tab is hidden or the
+  // slab is scrolled away, and never with reduced motion.
+  const exampleRef = useRef(example);
+  const measuredRef = useRef(measured);
+  useLayoutEffect(() => {
+    exampleRef.current = example;
+    measuredRef.current = measured;
+  });
+  const live = measured !== null && !reduceMotion;
+  useEffect(() => {
+    const slab = slabRef.current;
+    const relief = reliefRef.current;
+    if (!live || !slab || !relief) return;
+    let timer = 0;
+    let pointing = false;
+    let focused = false;
+    let onScreen = true;
+    const advance = () => {
+      const from = HOME_EXAMPLES.findIndex(
+        ({ path }) => path === exampleRef.current,
+      );
+      const next = HOME_EXAMPLES[(from + 1) % HOME_EXAMPLES.length]!.path;
+      setPicked(next);
+      const win = windowRef.current;
+      if (win) win.dataset.leaving = "true";
+      window.clearTimeout(landTimer.current);
+      landTimer.current = window.setTimeout(
+        () => {
+          setArrival("auto");
+          setPicked(null);
+          setExample(next);
+        },
+        win ? LEAVE_MS : 0,
+      );
+      schedule();
+    };
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (pointing || focused || !onScreen || document.hidden) return;
+      timer = window.setTimeout(advance, ADVANCE_MS);
+    };
+    const examples = (target: EventTarget | null) =>
+      target instanceof Element &&
+      target.closest('[role="group"][aria-label="Examples"]') !== null;
+    // On the diagram: beside the words (under them, when stacked), or on
+    // the example pills.
+    const onDiagram = (event: PointerEvent) => {
+      if (examples(event.target)) return true;
+      const at = measuredRef.current;
+      if (!at) return false;
+      const box = relief.getBoundingClientRect();
+      if (at.stacked) return event.clientY >= box.top;
+      return event.clientX >= box.left + at.frame.left - DIAGRAM_ZONE_SLACK;
+    };
+    const setPointing = (next: boolean) => {
+      if (next === pointing) return;
+      pointing = next;
+      schedule();
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") setPointing(onDiagram(event));
+    };
+    const onLeave = () => setPointing(false);
+    const onFocus = (event: FocusEvent) => {
+      const next =
+        examples(event.target) ||
+        (event.target instanceof Node && relief.contains(event.target));
+      if (next === focused) return;
+      focused = next;
+      schedule();
+    };
+    const onBlur = (event: FocusEvent) => {
+      if (event.relatedTarget && slab.contains(event.relatedTarget as Node))
+        return;
+      focused = false;
+      schedule();
+    };
+    const seen = new IntersectionObserver(
+      ([entry]) => {
+        onScreen = entry?.isIntersecting ?? true;
+        schedule();
+      },
+      { threshold: 0.3 },
+    );
+    seen.observe(relief);
+    slab.addEventListener("pointermove", onMove, { passive: true });
+    slab.addEventListener("pointerleave", onLeave);
+    slab.addEventListener("focusin", onFocus);
+    slab.addEventListener("focusout", onBlur);
+    document.addEventListener("visibilitychange", schedule);
+    schedule();
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(landTimer.current);
+      // The window of the moment, whatever example it shows.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      delete windowRef.current?.dataset.leaving;
+      seen.disconnect();
+      slab.removeEventListener("pointermove", onMove);
+      slab.removeEventListener("pointerleave", onLeave);
+      slab.removeEventListener("focusin", onFocus);
+      slab.removeEventListener("focusout", onBlur);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [live]);
 
   const repoName = example?.slice(1) ?? "";
   const zoom =
@@ -815,7 +925,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
       ? CLOSEUP_ZOOM
       : 1;
   const plane = geometry && frame && hidden && (
-    <div className={styles.window}>
+    <div ref={windowRef} className={styles.window} data-arrival={arrival}>
       <div
         className={styles.zoom}
         style={zoom === 1 ? undefined : { transform: `scale(${zoom})` }}
@@ -831,6 +941,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
             geometry={geometry}
             hidden={hidden}
             lamp={lampRef}
+            reading
           />
         </div>
       </div>
@@ -872,8 +983,8 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
             <MemoMainCard
               sponsor={false}
               label={false}
-              activeExample={plain ? null : example}
-              onExamplePreview={plain ? undefined : onExamplePreview}
+              activeExample={plain || phone ? null : (picked ?? example)}
+              onExamplePreview={plain || phone ? undefined : onExamplePreview}
             />
             <SponsorSlot surface="home" className={styles.sponsor} />
           </div>

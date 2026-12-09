@@ -158,6 +158,72 @@ function stretchRows(layout: CarvedLayout, factor: number): CarvedLayout {
   };
 }
 
+/** Two groups side by side keep at least this much slab between their
+ *  pockets (in the carving's pixels). */
+const POCKET_GAP = 18;
+
+/** The layout pulled apart sideways at each cut (keys and names keep their
+ *  size; channels stretch across the cuts). */
+function spreadColumns(
+  layout: CarvedLayout,
+  cuts: readonly { at: number; by: number }[],
+): CarvedLayout {
+  if (!cuts.length) return layout;
+  const x = (value: number) =>
+    value + cuts.reduce((sum, cut) => sum + (value >= cut.at ? cut.by : 0), 0);
+  return {
+    ...layout,
+    nodes: layout.nodes.map((node) => ({
+      ...node,
+      x: x(node.x + node.w / 2) - node.w / 2,
+    })),
+    groups: layout.groups.map((group) => ({
+      ...group,
+      x: x(group.x),
+      w: x(group.x + group.w) - x(group.x),
+    })),
+    edges: layout.edges.map((edge) => ({
+      ...edge,
+      d: pathCorners(edge.d)
+        .map(([px, py], i) => `${i ? "L" : "M"}${x(px)},${py}`)
+        .join(""),
+    })),
+    labels: layout.labels.map((label) => ({
+      ...label,
+      x: x(label.x + label.w / 2) - label.w / 2,
+    })),
+  };
+}
+
+/**
+ * Where two groups that sit side by side in the layout came out of the
+ * carving too close (their keys widened to fit their names), the cuts that
+ * pull the layout's columns apart enough to leave POCKET_GAP between them.
+ */
+function crowdedColumns(
+  geometry: CarvedGeometry,
+  layout: CarvedLayout,
+): { at: number; by: number }[] {
+  const groups = new Map(layout.groups.map((group) => [group.id, group]));
+  const cuts = new Map<number, number>();
+  for (const p of geometry.pockets)
+    for (const q of geometry.pockets) {
+      const left = groups.get(p.id);
+      const right = groups.get(q.id);
+      if (!left || !right || p === q) continue;
+      // Side by side in the layout: q starts right of p's end, their rows
+      // overlap, and neither holds the other.
+      if (right.x < left.x + left.w) continue;
+      if (q.y >= p.y + p.h || p.y >= q.y + q.h) continue;
+      const gap = q.x - (p.x + p.w);
+      if (gap >= POCKET_GAP) continue;
+      const at = (left.x + left.w + right.x) / 2;
+      const by = (POCKET_GAP - gap) / geometry.scale;
+      cuts.set(at, Math.max(cuts.get(at) ?? 0, by));
+    }
+  return [...cuts].map(([at, by]) => ({ at, by }));
+}
+
 /**
  * Every channel's name on a run of its own channel: where the carving put
  * it if that spot is clear, else the clear spot nearest the middle of its
@@ -373,9 +439,6 @@ export function untangle(geometry: CarvedGeometry): CarvedGeometry {
 const SPLIT = 16;
 /** A landing this close to straight under its sender becomes straight. */
 const STRAIGHT_PULL = 24;
-/** The drop between two keys of a phone's straightened chain: room for a
- *  name on the line with the line showing either side. */
-const CHAIN_STEP = 50;
 const TIP_GAP = 3;
 
 /**
@@ -486,11 +549,18 @@ export function carveShowcase(
   },
 ): CarvedGeometry {
   const { scale, stretch, measure, keys } = options;
-  const stretched = stretchRows(layout, stretch);
-  const geometry = widenCutKeys(
-    carveLayout(stretched, { scale, measure }),
-    measure,
-  );
+  let stretched = stretchRows(layout, stretch);
+  const carve = () =>
+    widenCutKeys(carveLayout(stretched, { scale, measure }), measure);
+  let geometry = carve();
+  // Groups side by side whose pockets met once their keys took their
+  // names' width: pull those columns apart and carve again.
+  for (let round = 0; round < 3; round++) {
+    const cuts = crowdedColumns(geometry, stretched);
+    if (!cuts.length) break;
+    stretched = spreadColumns(stretched, cuts);
+    geometry = carve();
+  }
   let routed = dropClimbs(treeFans(geometry));
   if (keys)
     routed = {
@@ -716,79 +786,5 @@ function openGap(
       y: down(label.y + label.h / 2) - label.h / 2,
     })),
     bounds: { ...geometry.bounds, y1: geometry.bounds.y1 + delta },
-  };
-}
-
-/**
- * A phone's handful of keys, when each stands on a row of its own (a chain
- * down the flow): set in one centred column with straight drops between
- * them, named again, instead of a zig-zag. Everything else is left out.
- * Returns null when the keys don't form such a chain.
- */
-export function straightenChain(
-  geometry: CarvedGeometry,
-  hidden: ReadonlySet<string>,
-  layout: CarvedLayout,
-  measure: Measure,
-): CarvedGeometry | null {
-  const keys = geometry.tiles
-    .filter((tile) => !hidden.has(tile.id))
-    .sort((p, q) => p.y - q.y);
-  if (keys.length < 2) return null;
-  for (let i = 1; i < keys.length; i++)
-    if (keys[i]!.y < keys[i - 1]!.y + keys[i - 1]!.h + 24) return null;
-  const shown = new Set(keys.map((tile) => tile.id));
-  const order = new Map(keys.map((tile, i) => [tile.id, i]));
-  const grooves = geometry.grooves.filter(
-    (groove) =>
-      !hidden.has(groove.id) &&
-      shown.has(groove.from) &&
-      shown.has(groove.to) &&
-      order.get(groove.to) === order.get(groove.from)! + 1,
-  );
-  // A chain: one channel down from each key to the next.
-  if (grooves.length !== keys.length - 1) return null;
-  const x = Math.round(
-    keys.reduce((sum, tile) => sum + tile.x + tile.w / 2, 0) / keys.length,
-  );
-  // Even steps down, each long enough for its name on the line.
-  let y = keys[0]!.y;
-  const tiles = keys.map((tile) => {
-    const placed = { ...tile, x: x - tile.w / 2, y };
-    y += tile.h + CHAIN_STEP;
-    return placed;
-  });
-  const byId = new Map(tiles.map((tile) => [tile.id, tile]));
-  const straight = grooves.map((groove) => {
-    const from = byId.get(groove.from)!;
-    const to = byId.get(groove.to)!;
-    const end = to.y - TIP_GAP;
-    return {
-      ...groove,
-      d: roundedPath([
-        [x, from.y + from.h],
-        [x, end],
-      ]),
-      tip: { x, y: end, angle: 90 },
-    };
-  });
-  const bare: CarvedGeometry = {
-    ...geometry,
-    tiles,
-    pockets: [],
-    grooves: straight,
-    labels: [],
-  };
-  const named = untangle(placeNames(bare, layout, measure));
-  if (named.grooves.length !== straight.length) return null;
-  const boxes: Rect[] = [...named.tiles, ...named.labels];
-  return {
-    ...named,
-    bounds: {
-      x0: Math.min(...boxes.map((box) => box.x)),
-      y0: Math.min(...boxes.map((box) => box.y)),
-      x1: Math.max(...boxes.map((box) => box.x + box.w)),
-      y1: Math.max(...boxes.map((box) => box.y + box.h)),
-    },
   };
 }

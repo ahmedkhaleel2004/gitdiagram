@@ -11,6 +11,11 @@ export const HOME_EXAMPLES = [
     path: "/monkeytypegame/monkeytype",
     focus: "group_frontend",
   },
+  {
+    name: "GitDiagram",
+    path: "/ahmedkhaleel2004/gitdiagram",
+    focus: "group_diagram",
+  },
 ] as const;
 
 export type HomeExamplePath = (typeof HOME_EXAMPLES)[number]["path"];
