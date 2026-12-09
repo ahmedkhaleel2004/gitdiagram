@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, Star } from "lucide-react";
+import { RepoName } from "~/components/e6/repo-name";
+import type { FoldedItem } from "~/features/browse/renames";
 import type { VideoCard } from "~/features/explainer/catalog-types";
 import { videoFileUrl } from "~/features/explainer/file-url";
 import { formatCompact } from "~/lib/format";
@@ -55,12 +57,20 @@ function looksBlank(image: HTMLImageElement): boolean {
   }
 }
 
-/** The repository's own title card, for a still that is missing or blank. */
+/** The repository's own title card: under every still, and for one that is missing or blank. */
 function TitlePoster({ card }: { card: VideoCard }) {
   return (
     <div className={styles.titlePoster} aria-hidden="true">
       <span className={styles.titleOwner}>{card.owner}/</span>
-      <span className={styles.titleRepo}>{card.repo}</span>
+      <span className={styles.titleRepo}>
+        {/* A long name breaks after its own separators, not mid-word. */}
+        {card.repo.split(/(?<=[-_.])/).map((part, index) => (
+          <Fragment key={index}>
+            {index > 0 && <wbr />}
+            {part}
+          </Fragment>
+        ))}
+      </span>
       {card.language && (
         <span className={styles.titleLanguage}>{card.language}</span>
       )}
@@ -68,28 +78,53 @@ function TitlePoster({ card }: { card: VideoCard }) {
   );
 }
 
-function Poster({ card }: { card: VideoCard }) {
+/** How far below the window stills start loading: a couple of rows ahead. */
+const AHEAD = "0px 0px 1400px 0px";
+
+/** Whether `element` is on screen or within a couple of rows of it. */
+function useNear(element: React.RefObject<HTMLElement | null>, eager: boolean) {
+  const [near, setNear] = useState(eager);
+  useEffect(() => {
+    const target = element.current;
+    if (near || !target) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+      },
+      { rootMargin: AHEAD },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [element, near]);
+  return near;
+}
+
+/**
+ * A video's still over its own title card: the card shows at once and
+ * stays when the still is missing or blank; the still fades in over it once
+ * it has loaded, fetched a couple of rows before it scrolls into view.
+ */
+function Poster({ card, eager }: { card: VideoCard; eager: boolean }) {
   const [state, setState] = useState<"loading" | "shown" | "title">("loading");
+  const box = useRef<HTMLDivElement>(null);
+  const near = useNear(box, eager);
   const src = videoFileUrl(card, "still");
   const settle = (image: HTMLImageElement) =>
     setState(image.naturalWidth === 0 || looksBlank(image) ? "title" : "shown");
   return (
-    <div className={styles.poster} data-state={state}>
-      {/* While the still loads: the repository's name on the film's paper. */}
-      {state === "loading" && (
-        <span className={styles.posterName} aria-hidden="true">
-          <span>{card.repo}</span>
-        </span>
-      )}
-      {state === "title" ? (
-        <TitlePoster card={card} />
-      ) : (
+    <div ref={box} className={styles.poster} data-state={state}>
+      <TitlePoster card={card} />
+      {near && state !== "title" && (
         // eslint-disable-next-line @next/next/no-img-element -- posters are stored renders, already sized
         <img
           src={src}
           alt=""
-          loading="lazy"
           decoding="async"
+          fetchPriority={eager ? "high" : "auto"}
           // An image that settled before hydration never fires its events.
           ref={(image) => {
             if (image?.complete && state === "loading") settle(image);
@@ -107,8 +142,21 @@ function Poster({ card }: { card: VideoCard }) {
   );
 }
 
-/** Poster cards for every stored explainer video. */
-export function VideoGrid({ cards }: { cards: VideoCard[] }) {
+/** Stills fetched at once (the first rows); the rest as they come near. */
+const EAGER_POSTERS = 6;
+
+/**
+ * Poster cards for stored explainer videos: a grid on wide screens, compact
+ * rows (still beside name, hook and length) on phones. `strip` is the watch
+ * page's row of three.
+ */
+export function VideoGrid({
+  cards,
+  strip = false,
+}: {
+  cards: Array<VideoCard | FoldedItem<VideoCard>>;
+  strip?: boolean;
+}) {
   if (!cards.length)
     return (
       <p className={styles.empty}>
@@ -116,47 +164,67 @@ export function VideoGrid({ cards }: { cards: VideoCard[] }) {
       </p>
     );
   return (
-    <ul className={styles.grid}>
-      {cards.map((card, index) => (
-        <li
-          key={`${card.owner}/${card.repo}`}
-          style={{ animationDelay: `${Math.min(index, 9) * 35}ms` }}
-          className={styles.item}
-        >
-          <Link
-            href={`/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}/video`}
-            className={`e6-card ${styles.card}`}
+    <ul className={styles.grid} data-strip={strip || undefined}>
+      {cards.map((entry, index) => {
+        const { item: card, formerly } =
+          "item" in entry ? entry : { item: entry, formerly: undefined };
+        return (
+          <li
+            key={`${card.owner}/${card.repo}`}
+            style={{ animationDelay: `${Math.min(index, 9) * 35}ms` }}
+            className={styles.item}
           >
-            <Poster card={card} />
-            <div className={styles.body}>
-              <div className={styles.repo} title={`${card.owner}/${card.repo}`}>
-                <span className={styles.owner}>{card.owner}/</span>
-                <strong>{card.repo}</strong>
-              </div>
-              {card.opening && (
-                <p className={styles.opening} title={card.opening.trim()}>
-                  {teaserText(card.opening)}
-                </p>
-              )}
-              <div className={styles.facts}>
-                {/* The length here, not over the poster's own words. */}
-                <span className={styles.length}>
-                  <Play aria-hidden="true" fill="currentColor" />
-                  <span className="sr-only">Play, </span>
-                  {formatDuration(card.durationSeconds)}
-                </span>
-                {card.stars > 0 && (
-                  <span>
-                    <Star size={12} aria-hidden="true" />
-                    {formatCompact(card.stars).toLowerCase()}
+            <Link
+              href={`/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}/video`}
+              className={`e6-card ${styles.card}`}
+              title={
+                formerly
+                  ? `${card.owner}/${card.repo} (formerly ${formerly.username}/${formerly.repo})`
+                  : `${card.owner}/${card.repo}`
+              }
+            >
+              <Poster card={card} eager={!strip && index < EAGER_POSTERS} />
+              <div className={styles.body}>
+                <RepoName
+                  owner={card.owner}
+                  repo={card.repo}
+                  title={false}
+                  className={styles.repo}
+                  ownerClassName={styles.owner}
+                  repoClassName={styles.repoName}
+                />
+                {formerly && (
+                  <span className={styles.formerly}>
+                    formerly {formerly.username}/{formerly.repo}
                   </span>
                 )}
-                {card.language && <span>{card.language}</span>}
+                {card.opening && (
+                  <p className={styles.opening} title={card.opening.trim()}>
+                    {teaserText(card.opening)}
+                  </p>
+                )}
+                <div className={styles.facts}>
+                  {/* The length here, not over the poster's own words. */}
+                  <span className={styles.length}>
+                    <Play aria-hidden="true" fill="currentColor" />
+                    <span className="sr-only">Play, </span>
+                    {formatDuration(card.durationSeconds)}
+                  </span>
+                  {card.stars > 0 && (
+                    <span>
+                      <Star size={12} aria-hidden="true" />
+                      {formatCompact(card.stars).toLowerCase()}
+                    </span>
+                  )}
+                  {card.language && (
+                    <span className={styles.language}>{card.language}</span>
+                  )}
+                </div>
               </div>
-            </div>
-          </Link>
-        </li>
-      ))}
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }

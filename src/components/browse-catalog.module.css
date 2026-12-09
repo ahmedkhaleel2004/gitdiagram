@@ -317,7 +317,11 @@
 
 .table tr {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 132px 96px 132px 92px;
+  /* The name's column ends where long names do; the facts share the rest,
+     with air between the stars and when the diagram was made. */
+  grid-template-columns:
+    minmax(0, 5fr) minmax(0, 1.9fr) minmax(0, 1.3fr)
+    minmax(0, 1.9fr) 92px;
   align-items: center;
   column-gap: 16px;
 }
@@ -333,6 +337,14 @@
 
 .table th.num {
   text-align: right;
+}
+
+/* Wide screens: the date stands apart from the star count before it. */
+@media (min-width: 1024px) {
+  .whenCell,
+  .table th:nth-child(4) {
+    padding-left: 28px !important;
+  }
 }
 
 .table td {
@@ -413,7 +425,9 @@
 
 .nameLink {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
   min-height: 60px;
   padding: 0 0 0 20px;
   outline: 0;
@@ -429,47 +443,43 @@
   border-radius: inherit;
 }
 
-/* One line. A long name gives up its owner first: the repository's own
-   name is the part people look for. */
+/* One line (RepoName cuts it: the owner first, then the name's tail). */
 .name {
-  display: flex;
-  min-width: 0;
   font-family: var(--e6-mono);
   font-size: 14px;
   letter-spacing: -0.02em;
   line-height: 1.35;
-  white-space: nowrap;
   color: var(--e6-ink);
-  overflow: hidden;
 }
 
 .owner {
-  flex: 0 1 auto;
-  min-width: 2.5ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--e6-muted);
 }
 
 .slash {
-  flex-shrink: 0;
   color: var(--e6-faint);
 }
 
-/* It gives way only once the owner is down to its last few letters (and
-   never pushes an "old name" tag out of the row). */
 .repo {
-  flex: 0 0.001 auto;
+  font-weight: 600;
+}
+
+/* The old name folded into this listing, quietly under it. */
+.formerly {
   min-width: 0;
   overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
   text-overflow: ellipsis;
-  font-weight: 600;
+  color: var(--e6-muted);
 }
 
 /* An old name GitHub now redirects: said quietly, so a second listing of
    the same project reads as what it is. */
 .renamed {
-  flex-shrink: 0;
   align-self: center;
   margin-left: 10px;
   padding: 2px 7px;
@@ -687,6 +697,28 @@
   font-size: 14px;
 }
 
+.noticeKey svg {
+  width: 16px;
+  height: 16px;
+}
+
+.noticeKeys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 10px;
+  max-width: 100%;
+}
+
+/* A long owner/repo on the key wraps rather than running out of the tray. */
+.noticeKeys .noticeKey {
+  max-width: 100%;
+  height: auto;
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 /* ───── guides ───── */
 /* The links sit side by side and wrap as whole links on narrow screens. */
 .guides {
@@ -866,7 +898,9 @@
   }
 
   .table tr {
-    grid-template-columns: minmax(0, 1fr) 116px 88px 124px 88px;
+    grid-template-columns:
+      minmax(0, 4.6fr) minmax(0, 1.8fr) minmax(0, 1.3fr)
+      minmax(0, 1.9fr) 88px;
     column-gap: 12px;
   }
 }
@@ -1231,10 +1265,15 @@
     display: none;
   }
 
+  /* The order is the switch above the listings here. */
+  .sortField {
+    display: none;
+  }
+
   .filterFields[data-open] {
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     margin-top: 6px;
     animation: filters-in 180ms var(--ease-out);

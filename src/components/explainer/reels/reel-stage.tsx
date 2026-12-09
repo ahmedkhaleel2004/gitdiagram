@@ -29,18 +29,23 @@ export interface ReelInsets {
   right: number;
 }
 
+/** How far into a reel its first scene has drawn enough to replace the still. */
+const PAINTED_AFTER_S = 0.45;
+
 /**
  * One reel: the scene engine in its tall layout, with the narration mixed
  * into the feed's shared output. Plays while `playing`, loops at the end, and
- * goes back to its start once it leaves the screen. Until the feed starts it
- * shows its opening scene built; after that only while `shown` (the feed
- * shows a title card for reels waiting their turn).
+ * goes back to its start once it leaves the screen. Without sound (`audible`
+ * false: the feed has not been tapped yet) it plays silently on the page's
+ * own clock; with sound the picture follows the narration's clock, from the
+ * same moment. The stage stays hidden over the reel's still until its first
+ * scene has drawn, so a reel never shows an empty frame.
  */
 export function ReelStage({
   video,
   active,
   playing,
-  shown,
+  audible,
   captions,
   insets,
   onProgress,
@@ -49,8 +54,9 @@ export function ReelStage({
   video: VideoArtifact;
   active: boolean;
   playing: boolean;
-  shown: boolean;
-  /** The spoken words on the film: off until the feed is started. */
+  /** The feed's sound is on (unlocked by a tap): the narration sets the clock. */
+  audible: boolean;
+  /** The spoken words on the film. */
   captions: boolean;
   insets: () => ReelInsets;
   /** How far through the reel is (0 to 1), every frame while it plays. */
@@ -64,16 +70,37 @@ export function ReelStage({
   const watch = useRef<WatchTracker | null>(null);
   const [drawn, setDrawn] = useState(false);
   const [ready, setReady] = useState(false);
+  // Whether the frame on the stage has its first scene drawn (or is paused
+  // on the built opening): until then the still shows instead.
+  const [painted, setPainted] = useState(false);
   const duration = video.timing.DURATION;
-  // Until it plays, a reel shows its opening scene built, not an empty frame.
+  // Where the reel is, whichever clock moves it.
+  const position = useRef(0);
+  // Showing the built opening while paused at the start: play begins at 0.
+  const resting = useRef(false);
+  /** Where a play starts: on from where the reel is, or over from the top. */
+  const playFrom = useEffectEvent(() => {
+    const at = resting.current ? 0 : position.current;
+    resting.current = false;
+    return at >= duration - 0.05 ? 0 : at;
+  });
+  // A reel paused before it starts shows its opening scene built.
   const opening = Math.max(0, (video.timing.beats[0]?.end ?? 4) - 0.2);
+  const paintedAt = (video.timing.beats[0]?.start ?? 0) + PAINTED_AFTER_S;
 
-  const show = useCallback((time: number) => {
-    frame.current?.contentWindow?.postMessage(
-      { type: "seek", time },
-      window.location.origin,
-    );
-  }, []);
+  const show = useCallback(
+    (time: number) => {
+      position.current = time;
+      frame.current?.contentWindow?.postMessage(
+        { type: "seek", time },
+        window.location.origin,
+      );
+      // Once drawn it stays shown (a loop back to the start included)
+      // until the reel leaves the screen.
+      if (time >= paintedAt) setPainted(true);
+    },
+    [paintedAt],
+  );
 
   const setProgress = useEffectEvent((time: number) =>
     onProgress(Math.min(1, time / duration)),
@@ -110,7 +137,7 @@ export function ReelStage({
           window.location.origin,
         );
       } else if (message.type === "ready") {
-        show(opening);
+        show(0);
         setDrawn(true);
         watch.current = new WatchTracker(video.timing.DURATION, (name, extra) =>
           captureVideoEvent(name, video, { ...extra, surface: "reels" }),
@@ -135,14 +162,37 @@ export function ReelStage({
       mixer.current?.dispose();
       mixer.current = null;
     };
-  }, [video, opening, show]);
+  }, [video, show]);
 
-  // Playing: the picture follows the sound's clock every frame, and the
-  // reel starts over at its end.
+  // Playing without sound (or while the narration still loads): the page's
+  // own clock moves the picture, from where the reel is, starting over at
+  // its end.
+  useEffect(() => {
+    if (!drawn || !playing || (audible && ready)) return;
+    let from = playFrom();
+    let startedAt = performance.now();
+    let frameId = 0;
+    const loop = (now: number) => {
+      let time = from + (now - startedAt) / 1000;
+      if (time >= duration - 0.05) {
+        from = 0;
+        startedAt = now;
+        time = 0;
+      }
+      show(time);
+      setProgress(time);
+      frameId = requestAnimationFrame(loop);
+    };
+    frameId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frameId);
+  }, [drawn, playing, audible, ready, duration, show]);
+
+  // Playing with sound: the picture follows the sound's clock every frame,
+  // and the reel starts over at its end.
   useEffect(() => {
     const audio = mixer.current;
     const tracker = watch.current;
-    if (!ready || !audio || !playing) return;
+    if (!ready || !audio || !playing || !audible) return;
     let stopped = false;
     let restarting = false;
     let frameId = 0;
@@ -178,8 +228,10 @@ export function ReelStage({
       }
       frameId = requestAnimationFrame(loop);
     };
-    const from = audio.currentTime();
-    start(from >= duration - 0.05 ? 0 : from);
+    // On from wherever the silent clock (or the last play) left it.
+    const from = playFrom();
+    audio.seek(from);
+    start(from);
     frameId = requestAnimationFrame(loop);
     return () => {
       stopped = true;
@@ -187,7 +239,7 @@ export function ReelStage({
       audio.pause();
       tracker?.pause();
     };
-  }, [ready, playing, duration, show]);
+  }, [ready, playing, audible, duration, show]);
 
   // Captions come on with the sound (a stage still building takes them in
   // its load message).
@@ -198,19 +250,28 @@ export function ReelStage({
     );
   }, [captions]);
 
-  // Off screen, a reel waits at its start for the next time it comes round.
+  // Off screen, a reel waits at its start for the next time it comes round
+  // (its still shows meanwhile). On screen but paused at its very start, it
+  // shows its opening scene built.
   useEffect(() => {
-    if (active || !ready) return;
-    mixer.current?.seek(0);
-    show(0);
-    setProgress(0);
-  }, [active, ready, show]);
+    if (!drawn || playing) return;
+    if (!active) {
+      mixer.current?.seek(0);
+      resting.current = false;
+      show(0);
+      setPainted(false);
+      setProgress(0);
+    } else if (position.current === 0) {
+      show(opening);
+      resting.current = true;
+    }
+  }, [active, drawn, playing, opening, show]);
 
   return (
     <iframe
       ref={frame}
       className={styles.stage}
-      data-shown={drawn && shown ? "true" : undefined}
+      data-shown={drawn && painted ? "true" : undefined}
       src={STAGE_PATH}
       title={`${video.meta.owner}/${video.meta.repo} explained`}
       // Same-origin by design; the stage's own CSP (script files only, no

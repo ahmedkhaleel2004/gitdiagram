@@ -36,7 +36,13 @@ function visibleBoxes(row: Element): DOMRect[] {
   const boxes: DOMRect[] = [];
   const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+  // (A DOM without layout, as in tests, measures no text.)
+  const measurable = typeof range.getBoundingClientRect === "function";
+  for (
+    let node = walker.nextNode();
+    node && measurable;
+    node = walker.nextNode()
+  ) {
     if (!node.textContent?.trim()) continue;
     range.selectNodeContents(node);
     boxes.push(range.getBoundingClientRect());
@@ -67,12 +73,18 @@ function measureRow(row: Element): PreviewRowBounds {
       sponsor: true,
     };
   }
-  const name = row.querySelector("[data-repo-name]")?.getBoundingClientRect();
+  // The name's own words (and an "old name" or "formerly" line), not the
+  // width of the column they sit in.
+  const name = row.querySelector("[data-repo-name]");
+  const nameCell = name?.closest("td");
+  const words = nameCell ? visibleBoxes(nameCell) : [];
   const facts = row.querySelector("[data-row-facts]")?.getBoundingClientRect();
   return {
     top: rect.top,
     bottom: rect.bottom,
-    leftEnd: name?.right ?? rect.left,
+    leftEnd: words.length
+      ? Math.max(...words.map((box) => box.right))
+      : (name?.getBoundingClientRect().right ?? rect.left),
     rightStart: facts?.left,
   };
 }

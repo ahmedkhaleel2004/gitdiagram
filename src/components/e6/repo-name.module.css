@@ -1,0 +1,49 @@
+/* owner/repo on one line: the face, sizes and colours come from the
+   caller; this is only the order in which the two parts give way. */
+.name {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.owner,
+.slash,
+.repo {
+  min-width: 0;
+}
+
+/* Before the script has measured (and without it): the owner shrinks
+   first, down to about eight letters, then the name's tail. */
+.owner {
+  flex: 0 1000 auto;
+  /* Its own length up to eight letters (the callers' faces are spaced
+     -0.02em), set by the component. */
+  min-width: calc(var(--owner-chars, 8) * (1ch - 0.02em));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slash {
+  flex: none;
+}
+
+.repo {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Measured: every part is already cut to whole letters and fits. */
+.name[data-fitted] > .owner,
+.name[data-fitted] > .repo {
+  flex: none;
+  min-width: 0;
+  overflow: visible;
+}
+
+/* A tag after the name keeps its own room. */
+.name > :nth-child(n + 4) {
+  flex: none;
+}

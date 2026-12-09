@@ -585,14 +585,13 @@
   .player {
     border-radius: 12px;
   }
-  /* The play key steps into the frame's bottom corner as a small pill
-     with the film's length, off the picture's middle (a scene's cards sit
-     in the middle and reach the top corners; the frame's own badge is top
-     left). */
+  /* The play key steps into the frame's top right corner as a small pill
+     with the film's length, off the picture's middle and clear of the
+     captions along the bottom (the frame's own badge is top left). */
   .shell:not([data-expanded]):not(:fullscreen) .bigPlay {
     position: absolute;
+    top: 10px;
     right: 10px;
-    bottom: 10px;
     gap: 6px;
     width: auto;
     height: 34px;
@@ -733,10 +732,11 @@
   max-width: 960px;
   margin: 0 auto;
 }
-/* Desktop: the film and its bar fit the window below the title. */
+/* Desktop: the film and its bar fit the window below the title, never so
+   narrow that the five ways to keep it break onto a second row. */
 @media (min-width: 1024px) {
   .watchInner {
-    max-width: clamp(640px, calc((100dvh - 420px) * 16 / 9), 960px);
+    max-width: clamp(720px, calc((100dvh - 420px) * 16 / 9), 960px);
   }
 }
 .watchBack {
@@ -855,6 +855,172 @@
   order: 1;
   margin-top: 22px;
 }
+/* The scene list sits under the ways to keep the film; more videos close
+   the page, after the facts line. */
+.watch .moreVideos {
+  order: 2;
+}
+
+/* ───── the watch page's scene list ───── */
+.chapters {
+  margin-top: 30px;
+}
+.chaptersTitle {
+  margin: 0 0 10px 4px;
+}
+.chapterList {
+  display: grid;
+  margin: 0;
+  padding: 6px;
+  border-radius: 18px;
+  list-style: none;
+}
+.chapterList li + li {
+  position: relative;
+}
+/* The engraved line between scenes. */
+.chapterList li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: rgba(var(--e6-shade), calc(0.075 * var(--e6-shade-a)));
+  box-shadow: 0 1px 0 var(--e6-lip-soft);
+  pointer-events: none;
+}
+.chapter {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--e6-ink-2);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 120ms var(--ease-out);
+}
+.chapter:active {
+  transform: scale(0.99);
+}
+.chapter:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
+.chapterTime {
+  flex-shrink: 0;
+  min-width: 4ch;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--e6-muted);
+}
+.chapterLine {
+  min-width: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+/* The scene on screen: lit, with a small purple LED before its time. */
+.chapter[aria-current="true"] {
+  color: var(--e6-ink);
+}
+.chapter[aria-current="true"] .chapterTime {
+  color: var(--e6-accent);
+}
+.chapter[aria-current="true"] .chapterTime::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 1px -13px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--e6-key);
+  box-shadow:
+    0 0 0 1px var(--e6-key-rim),
+    0 0 6px rgba(192, 132, 252, 0.7);
+}
+@media (hover: hover) and (pointer: fine) {
+  .chapter:hover {
+    color: var(--e6-ink);
+    background: rgba(var(--e6-shade), calc(0.05 * var(--e6-shade-a)));
+  }
+}
+
+/* ───── more videos, at the foot of the watch page ───── */
+.moreVideos {
+  margin-top: 40px;
+}
+.moreVideosHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 4px 14px;
+}
+.moreVideosTitle {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.15;
+}
+.moreVideosAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--e6-muted);
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+.moreVideosAll svg {
+  transition: transform 200ms var(--ease-out);
+}
+.moreVideosAll:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .moreVideosAll:hover {
+    color: var(--e6-ink);
+  }
+  .moreVideosAll:hover svg {
+    transform: translateX(2px);
+  }
+}
+@media (max-width: 640px) {
+  .chapters {
+    margin-top: 26px;
+  }
+  .chapter {
+    gap: 12px;
+    padding: 10px 12px;
+  }
+  .chapterLine {
+    font-size: 14px;
+  }
+  .moreVideos {
+    margin-top: 34px;
+  }
+  .moreVideosTitle {
+    font-size: 20px;
+  }
+}
+
 /* On its own page a state lines up with the title above it. */
 .watch .feedback {
   width: 100%;

@@ -3,20 +3,14 @@
 import Link from "next/link";
 import { ArrowRight, Star } from "lucide-react";
 import { createPortal } from "react-dom";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
 import {
   buildBrowseHref,
   type BrowsePageResult,
   type BrowseIndexEntry,
 } from "~/features/browse/catalog";
+import { foldBrowseEntries } from "~/features/browse/renames";
 import { BrowseCatalogPagination } from "~/components/browse-catalog-pagination";
 import { BrowseDiagramPreview } from "~/components/browse-diagram-preview";
 import {
@@ -27,6 +21,7 @@ import {
   type HoverPreviewState,
   type HoverPreviewStatus,
 } from "~/components/browse-catalog-shared";
+import { RepoName } from "~/components/e6/repo-name";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import { SponsorCatalogRow } from "~/components/sponsor-slot";
 import { useHydrated } from "~/hooks/use-hydrated";
@@ -61,57 +56,6 @@ function useMinuteClock() {
     return () => window.clearInterval(id);
   }, []);
   return now;
-}
-
-/** The width of a "…" in the same type as this element. */
-function ellipsisWidth(like: HTMLElement) {
-  const probe = document.createElement("span");
-  probe.className = like.className;
-  probe.textContent = "…";
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;min-width:0;max-width:none";
-  like.parentElement?.append(probe);
-  const width = probe.getBoundingClientRect().width;
-  probe.remove();
-  return width;
-}
-
-/**
- * A cut owner name ends right at its "…": its box is trimmed to whole
- * (monospaced) letters plus the "…", so no sliver of space opens between
- * the "…" and the slash after it.
- */
-function useWholeLetterOwners(tray: RefObject<HTMLElement | null>) {
-  useLayoutEffect(() => {
-    const element = tray.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const trim = () => {
-      let ellipsis: number | null = null;
-      for (const owner of element.querySelectorAll<HTMLElement>(
-        "[data-owner]",
-      )) {
-        owner.style.maxWidth = "";
-        const letters = owner.textContent?.length ?? 0;
-        if (!letters || owner.scrollWidth <= owner.clientWidth + 0.5) continue;
-        const letter = owner.scrollWidth / letters;
-        ellipsis ??= ellipsisWidth(owner);
-        const kept = Math.floor((owner.clientWidth - ellipsis) / letter);
-        // A hair over, so rounding never drops the last letter.
-        owner.style.maxWidth = `${Math.max(0, kept) * letter + ellipsis + 0.25}px`;
-      }
-    };
-    const observer = new ResizeObserver(trim);
-    observer.observe(element);
-    // The names' own font changes every width once it arrives.
-    let live = true;
-    void document.fonts?.ready.then(() => {
-      if (live) trim();
-    });
-    return () => {
-      live = false;
-      observer.disconnect();
-    };
-  });
 }
 
 /**
@@ -154,8 +98,9 @@ export function BrowseCatalogResults({
   updating = false,
 }: BrowseCatalogResultsProps) {
   const now = useMinuteClock();
-  const trayRef = useRef<HTMLDivElement>(null);
-  useWholeLetterOwners(trayRef);
+  const listings = foldBrowseEntries(result.items, {
+    searching: result.q.trim() !== "",
+  });
   const showingStart =
     result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const showingEnd = Math.min(result.total, result.page * result.pageSize);
@@ -176,11 +121,7 @@ export function BrowseCatalogResults({
         {countAside}
       </p>
 
-      <div
-        ref={trayRef}
-        className={`e6-pocket ${styles.tray}`}
-        data-browse-tray
-      >
+      <div className={`e6-pocket ${styles.tray}`} data-browse-tray>
         <table className={styles.table}>
           <caption className="sr-only">Public repository diagrams</caption>
           <thead>
@@ -195,7 +136,7 @@ export function BrowseCatalogResults({
             </tr>
           </thead>
           <tbody>
-            {result.items.flatMap((item, index) => {
+            {listings.flatMap(({ item, formerly, oldName }, index) => {
               const label = `${item.username}/${item.repo}`;
               const diagramPath = `/${encodeURIComponent(item.username)}/${encodeURIComponent(item.repo)}`;
               const githubPath = `https://github.com/${item.username}/${item.repo}`;
@@ -214,24 +155,37 @@ export function BrowseCatalogResults({
                     <Link
                       href={diagramPath}
                       prefetch={false}
-                      title={label}
+                      title={
+                        formerly
+                          ? `${label} (formerly ${formerly.username}/${formerly.repo})`
+                          : label
+                      }
                       className={styles.nameLink}
                     >
-                      <span className={styles.name} data-repo-name>
-                        <span className={styles.owner} data-owner>
-                          {item.username}
+                      <RepoName
+                        owner={item.username}
+                        repo={item.repo}
+                        title={false}
+                        className={styles.name}
+                        ownerClassName={styles.owner}
+                        slashClassName={styles.slash}
+                        repoClassName={styles.repo}
+                        after={
+                          oldName ? (
+                            <span
+                              className={styles.renamed}
+                              title="GitHub knows this repository under a newer name now"
+                            >
+                              old name
+                            </span>
+                          ) : undefined
+                        }
+                      />
+                      {formerly && (
+                        <span className={styles.formerly}>
+                          formerly {formerly.username}/{formerly.repo}
                         </span>
-                        <span className={styles.slash}>/</span>
-                        <span className={styles.repo}>{item.repo}</span>
-                        {item.renamed && (
-                          <span
-                            className={styles.renamed}
-                            title="GitHub knows this repository under a newer name now"
-                          >
-                            old name
-                          </span>
-                        )}
-                      </span>
+                      )}
                     </Link>
                   </td>
                   <td className={styles.languageCell}>

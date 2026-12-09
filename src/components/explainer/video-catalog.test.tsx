@@ -8,7 +8,8 @@ import {
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { VideoCatalog } from "~/components/explainer/video-catalog";
+import { pageCards, VideoCatalog } from "~/components/explainer/video-catalog";
+import { pickMoreVideos } from "~/components/explainer/more-videos";
 import { teaserText } from "~/components/explainer/video-grid";
 import { getBrowsePageFromEntries } from "~/features/browse/catalog";
 import {
@@ -226,5 +227,93 @@ describe("video teasers", () => {
     ).toBe("Most AI agents forget you the moment the chat closes.");
     expect(teaserText("Is this the one?")).toBe("Is this the one?");
     expect(teaserText("A list of tools —")).toBe("A list of tools…");
+  });
+});
+
+describe("a gallery page's cards", () => {
+  const named = (owner: string, repo: string, stars: number) =>
+    card(owner, repo, stars, "2026-09-24T12:00:00.000Z");
+  const keys = (items: Array<{ item: VideoCard }>) =>
+    items.map(({ item }) => `${item.owner}/${item.repo}`);
+
+  it("shows one card per repository, under its current name once known", () => {
+    const shown = pageCards({
+      current: [
+        named("react", "react", 250_828),
+        named("facebook", "react", 250_741),
+        named("vercel", "next.js", 130_000),
+      ],
+      isOldName: (each) => each.owner === "facebook",
+      featuredOnly: false,
+      pageSize: 3,
+    });
+    expect(keys(shown)).toEqual(["react/react", "vercel/next.js"]);
+    expect(shown[0]?.formerly).toEqual({ username: "facebook", repo: "react" });
+  });
+
+  it("keeps tools never featured off the default first page and fills from the next", () => {
+    const shown = pageCards({
+      current: [
+        named("massgravel", "microsoft-activation-scripts", 192_000),
+        named("vercel", "next.js", 130_000),
+      ],
+      next: [named("vercel", "swr", 32_000), named("acme", "tiny", 5)],
+      isOldName: () => undefined,
+      featuredOnly: true,
+      pageSize: 2,
+    });
+    expect(keys(shown)).toEqual(["vercel/next.js", "vercel/swr"]);
+  });
+
+  it("does not show again what the previous page borrowed", () => {
+    const shown = pageCards({
+      previous: [
+        named("massgravel", "microsoft-activation-scripts", 192_000),
+        named("vercel", "next.js", 130_000),
+      ],
+      current: [named("vercel", "swr", 32_000), named("acme", "tiny", 5)],
+      isOldName: () => undefined,
+      featuredOnly: false,
+      previousFeaturedOnly: true,
+      pageSize: 2,
+    });
+    expect(keys(shown)).toEqual(["acme/tiny"]);
+  });
+});
+
+describe("more videos", () => {
+  const named = (
+    owner: string,
+    repo: string,
+    stars: number,
+    language = "TypeScript",
+  ) => ({
+    ...card(owner, repo, stars, "2026-09-24T12:00:00.000Z"),
+    language,
+  });
+
+  it("picks the same language first, never this one by either name, never a tool left out", () => {
+    const current = named("react", "react", 250_828, "JavaScript");
+    const picked = pickMoreVideos(
+      [
+        named("react", "react", 250_828, "JavaScript"),
+        named("facebook", "react", 250_741, "JavaScript"),
+        named(
+          "massgravel",
+          "microsoft-activation-scripts",
+          192_000,
+          "Batchfile",
+        ),
+        named("vercel", "next.js", 130_000),
+        named("expressjs", "express", 60_000, "JavaScript"),
+        named("vercel", "swr", 32_000),
+      ],
+      current,
+    );
+    expect(picked.map((each) => `${each.owner}/${each.repo}`)).toEqual([
+      "expressjs/express",
+      "vercel/next.js",
+      "vercel/swr",
+    ]);
   });
 });

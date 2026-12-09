@@ -21,6 +21,11 @@
   animation: rise 360ms var(--ease-out) both;
 }
 
+/* The poster's still and the words beside it are part of the link. */
+.card {
+  -webkit-touch-callout: none;
+}
+
 .card {
   display: flex;
   flex-direction: column;
@@ -47,6 +52,8 @@
   background: var(--e6-pocket);
   /* The window's rim, drawn over the picture. */
   isolation: isolate;
+  /* The title card sizes its words to the window. */
+  container-type: inline-size;
 }
 
 .poster::after {
@@ -62,6 +69,10 @@
 }
 
 .poster img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
   display: block;
   width: 100%;
   height: auto;
@@ -70,39 +81,9 @@
   transform-origin: center top;
 }
 
-/* While the still loads: the repository's name, quiet, on dotted paper. */
-.posterName {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 10%;
-  overflow: hidden;
-  background-image: radial-gradient(
-    circle,
-    rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))) 1px,
-    transparent 1.4px
-  );
-  background-size: 14px 14px;
-  font-family: var(--e6-font);
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  font-variation-settings: "wdth" 106;
-  white-space: nowrap;
-  color: var(--e6-faint);
-}
-
-.posterName > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Until it is measured, the still waits unseen on the film's paper. */
+/* Until it is loaded and measured, the still waits unseen over its title
+   card; then it fades in over it. */
 .poster[data-state="loading"] img {
-  position: absolute;
   opacity: 0;
 }
 
@@ -116,16 +97,16 @@
   }
 }
 
-/* A still that is missing or blank: the repository's own title card, set
-   on the film's dotted paper. */
+/* The repository's own title card on the film's dotted paper: what every
+   poster shows first, and keeps when its still is missing or blank. */
 .titlePoster {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 6px;
+  gap: 1.8cqi;
   height: 100%;
-  padding: 0 9% 4px;
+  padding: 0 9% 1cqi;
   background-color: #f2e8ff;
   background-image:
     radial-gradient(
@@ -144,7 +125,7 @@
   max-width: 100%;
   overflow: hidden;
   font-family: var(--e6-mono);
-  font-size: 13px;
+  font-size: clamp(9px, 4cqi, 13px);
   letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -158,17 +139,17 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   font-family: var(--e6-font);
-  font-size: clamp(24px, 2.4vw, 32px);
+  font-size: clamp(14px, 9.5cqi, 32px);
   font-weight: 680;
   line-height: 1.04;
   letter-spacing: -0.035em;
   font-variation-settings: "wdth" 108;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .titleLanguage {
-  margin-top: 8px;
-  padding: 3px 9px;
+  margin-top: 2cqi;
+  padding: 0.3em 0.85em;
   border-radius: 999px;
   background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
   box-shadow:
@@ -177,7 +158,7 @@
     0 1.5px 0 0 #a670ec,
     0 1.5px 0 1px rgba(91, 33, 182, 0.42);
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: clamp(8.5px, 3.4cqi, 11px);
   font-weight: 600;
   color: #12081d;
 }
@@ -244,32 +225,30 @@
   padding: 14px 10px 9px;
 }
 
-/* One line; a long name gives up its owner first. */
+/* One line, cut by RepoName: the owner first, then the name's tail. */
 .repo {
-  display: flex;
-  min-width: 0;
   font-family: var(--e6-mono);
   font-size: 13.5px;
   letter-spacing: -0.02em;
   line-height: 1.35;
-  white-space: nowrap;
   color: var(--e6-muted);
 }
 
-.owner {
-  flex: 0 1 auto;
-  min-width: 3ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.repo strong {
-  flex: 0 0 auto;
-  max-width: calc(100% - 3ch);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.repoName {
   font-weight: 600;
   color: var(--e6-ink);
+}
+
+/* The old name folded into this card. */
+.formerly {
+  margin-top: -4px;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-muted);
 }
 
 .opening {
@@ -335,10 +314,63 @@
   transition-duration: 100ms;
 }
 
+/* The watch page's row of three. */
+.grid[data-strip] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* Phones: compact rows, the still beside the name, the hook and the
+   length, so a page of videos is a short scroll. */
 @media (max-width: 760px) {
-  .grid {
+  .grid,
+  .grid[data-strip] {
     grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
+    gap: 10px;
+  }
+
+  .card {
+    display: grid;
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    border-radius: 16px;
+    padding: 6px;
+  }
+
+  .poster {
+    border-radius: 10px;
+  }
+
+  .body {
+    align-self: stretch;
+    gap: 4px;
+    padding: 3px 4px 2px 0;
+  }
+
+  .repo {
+    font-size: 12.5px;
+  }
+
+  .formerly {
+    margin-top: -2px;
+    font-size: 10.5px;
+  }
+
+  .opening {
+    font-size: 13px;
+    line-height: 1.38;
+  }
+
+  .facts {
+    gap: 10px;
+    padding-top: 0;
+    font-size: 11px;
+  }
+
+  /* Room is short: the length and stars say enough. */
+  .facts .language {
+    display: none;
   }
 }
 
@@ -361,14 +393,6 @@
 /* The title card dims with the stills. */
 :global(.dark) .titlePoster {
   filter: brightness(0.76) saturate(0.88);
-}
-
-:global(.dark) .posterName {
-  background-image: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.06) 1px,
-    transparent 1.4px
-  );
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -4,8 +4,10 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useRef,
   useState,
+  type Ref,
 } from "react";
 import {
   CircleAlert,
@@ -100,13 +102,21 @@ function saveCaptionsPreference(on: boolean) {
  * audio mixes in this page, and every frame seeks the scene timeline to the
  * audio clock so picture and sound cannot drift.
  */
+/** What the page around the player may ask of it (a scene list). */
+export interface ExplainerPlayerHandle {
+  /** Play from `time` (seconds), once the video is ready. */
+  playFrom: (time: number) => void;
+}
+
 export function ExplainerPlayer({
   artifact,
   onTime,
+  handle,
 }: {
   artifact: VideoArtifact;
   /** Told the time on screen whenever it moves (feedback reads it). */
   onTime?: (time: number) => void;
+  handle?: Ref<ExplainerPlayerHandle>;
 }) {
   const shell = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -540,6 +550,23 @@ export function ExplainerPlayer({
       seekStage(time);
     }
   };
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      playFrom: (time: number) => {
+        const mixer = audio.current;
+        if (!mixer || !ready) return;
+        const to = Math.min(duration, Math.max(0, time));
+        setEnded(false);
+        watch().pause();
+        mixer.seek(to);
+        seekStage(to);
+        void play(to);
+      },
+    }),
+    [duration, play, ready, seekStage, watch],
+  );
 
   // Arrow keys move a few seconds, not a range input's tiny step.
   const onScrubberKey = (event: React.KeyboardEvent<HTMLInputElement>) => {

@@ -5,6 +5,10 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import styles from "~/components/explainer/explainer-video.module.css";
+import type { ExplainerVideoExtras } from "~/components/explainer/explainer-video";
+import { MoreVideos } from "~/components/explainer/more-videos";
+import { VideoChapters } from "~/components/explainer/video-chapters";
+import { cardOf } from "~/features/explainer/video-names";
 
 const ExplainerVideo = dynamic(
   () =>
@@ -59,6 +63,16 @@ function WaysOnward({
   );
 }
 
+/** Under the film on its own page: its scenes, then more videos. */
+function WatchExtras({ video, onTime, playFrom }: ExplainerVideoExtras) {
+  return (
+    <>
+      <VideoChapters video={video} onTime={onTime} playFrom={playFrom} />
+      <MoreVideos current={cardOf(video)} />
+    </>
+  );
+}
+
 /**
  * The shareable page for a repository's video: the player, the ways to pass it
  * on, and the way into the full interactive diagram. It never starts a diagram
@@ -102,6 +116,7 @@ export default function VideoWatchPageClient({
           <ExplainerVideo
             username={username}
             repo={repo}
+            extras={WatchExtras}
             afterPlayer={
               <WaysOnward
                 username={username}

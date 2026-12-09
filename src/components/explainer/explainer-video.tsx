@@ -5,6 +5,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentType,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -24,12 +25,18 @@ import {
   useVideoRun,
   type VideoRun,
 } from "~/features/explainer/runs";
-import type { VideoGenerationStage } from "~/features/explainer/types";
+import type {
+  VideoArtifact,
+  VideoGenerationStage,
+} from "~/features/explainer/types";
 import { useAdminTools } from "~/features/admin/tools";
 import { modelLabel, modelLabels } from "~/features/explainer/model-label";
 import { ActivityMark } from "~/components/generation/activity-mark";
 import { useGenerationClock } from "~/components/generation/generation-status";
-import { ExplainerPlayer } from "./explainer-player";
+import {
+  ExplainerPlayer,
+  type ExplainerPlayerHandle,
+} from "./explainer-player";
 import { GenerationRows, ScriptPreview } from "./explainer-progress";
 import { ExplainerShare } from "./explainer-share";
 import styles from "./explainer-video.module.css";
@@ -182,15 +189,27 @@ function PlayerSkeleton() {
   );
 }
 
+/** What a page may add under a ready video: its scenes, more videos. */
+export interface ExplainerVideoExtras {
+  video: VideoArtifact;
+  /** Play the film from a moment (seconds). */
+  playFrom: (time: number) => void;
+  /** Hear where the film is (seconds) whenever it moves; returns the undo. */
+  onTime: (listener: (time: number) => void) => () => void;
+}
+
 export function ExplainerVideo({
   username,
   repo,
   afterPlayer,
+  extras: Extras,
 }: {
   username: string;
   repo: string;
   /** Shown right under the player's bar (the watch page's ways onward). */
   afterPlayer?: ReactNode;
+  /** Shown at the foot of a ready video (the watch page's scenes and more). */
+  extras?: ComponentType<ExplainerVideoExtras>;
 }) {
   const [lookedUpState, setState] = useState<PanelState>({ kind: "loading" });
   const [lookup, setLookup] = useState(0);
@@ -208,8 +227,21 @@ export function ExplainerVideo({
   }>({ opening: false });
   // The time on screen, so feedback can say which moment it is about.
   const position = useRef(0);
+  const player = useRef<ExplainerPlayerHandle>(null);
+  // What the page beside the film follows (a scene list).
+  const timeListeners = useRef(new Set<(time: number) => void>());
   const onTime = useCallback((time: number) => {
     position.current = time;
+    for (const listener of timeListeners.current) listener(time);
+  }, []);
+  const playFrom = useCallback(
+    (time: number) => player.current?.playFrom(time),
+    [],
+  );
+  const listenToTime = useCallback((listener: (time: number) => void) => {
+    const listeners = timeListeners.current;
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
   }, []);
 
   useEffect(() => {
@@ -342,6 +374,7 @@ export function ExplainerVideo({
           key={video.createdAt}
           artifact={video}
           onTime={onTime}
+          handle={player}
         />
         {afterPlayer}
         <div className={styles.meta}>
@@ -383,6 +416,9 @@ export function ExplainerVideo({
             ))}
         </div>
         <ExplainerShare video={video} position={() => position.current} />
+        {Extras && (
+          <Extras video={video} onTime={listenToTime} playFrom={playFrom} />
+        )}
       </div>
     );
   }

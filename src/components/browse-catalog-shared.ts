@@ -123,7 +123,7 @@ export const HOVER_PREVIEW_MEDIA_QUERY =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
 export const HOVER_PREVIEW_WIDTH_PX = 460;
 /** Narrower than this the diagram turns to specks: no preview instead. */
-const HOVER_PREVIEW_MIN_WIDTH_PX = 340;
+const HOVER_PREVIEW_MIN_WIDTH_PX = 300;
 /** The card's head (name, LED) and the tray's lip under its diagram. */
 const HOVER_PREVIEW_CHROME_PX = 46;
 /** The diagram area's shape (444 × 290 at the full width). */

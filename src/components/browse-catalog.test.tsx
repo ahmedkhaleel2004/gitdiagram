@@ -430,6 +430,49 @@ describe("BrowseCatalog", () => {
     expect(screen.queryByText("Open Diagram")).not.toBeInTheDocument();
   });
 
+  it("offers to make the diagram when a search for one repository finds none", async () => {
+    mockFetch((url) =>
+      createBrowseResult([], { total: 0, q: url.searchParams.get("q") ?? "" }),
+    );
+    window.history.replaceState(null, "", "/browse?q=acme/rocket");
+
+    render(<BrowseCatalog initialQuery={{ q: "acme/rocket" }} />);
+
+    const link = await screen.findByRole("link", {
+      name: "Make a diagram for acme/rocket",
+    });
+    // A link to its page: nothing starts until the visitor acts there.
+    expect(link.getAttribute("href")).toBe("/acme/rocket");
+  });
+
+  it("folds an old name into the repository's current listing", async () => {
+    mockFetch(() =>
+      createBrowseResult([
+        {
+          ...createEntry("fastapi", {
+            username: "tiangolo",
+            stargazerCount: 105_341,
+          }),
+          renamed: true,
+        },
+        createEntry("fastapi", {
+          username: "fastapi",
+          stargazerCount: 102_536,
+        }),
+      ]),
+    );
+
+    render(<BrowseCatalog initialQuery={{}} />);
+
+    expect(
+      await screen.findByText(repoName("fastapi/fastapi")),
+    ).toBeInTheDocument();
+    expect(screen.getByText("formerly tiangolo/fastapi")).toBeInTheDocument();
+    expect(
+      screen.queryByText(repoName("tiangolo/fastapi")),
+    ).not.toBeInTheDocument();
+  });
+
   it("fetches server search results as the user types and removes apply/reset controls", async () => {
     const acmeEntry = createEntry("demo", {
       username: "acme",

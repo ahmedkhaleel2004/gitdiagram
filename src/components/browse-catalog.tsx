@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { DEFAULT_BROWSE_SORT, rankByName } from "~/features/browse/catalog";
+import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
 import type {
   BrowsePageResult,
   BrowseQuery,
@@ -371,6 +374,12 @@ export function BrowseCatalog({
   }
 
   const updating = showSlowResultsIndicator && !isLoaded;
+  // A search that names one repository (owner/repo or a GitHub link) with
+  // no star filter: nothing found means it has no diagram yet.
+  const wantedRepo =
+    result.q.includes("/") && result.minStars === 0
+      ? parseGitHubRepoUrl(result.q)
+      : null;
   // A search in its default order: the closest names lead the page.
   const shownResult =
     !sortChosen && result.q && result.sort === "stars_desc"
@@ -392,23 +401,46 @@ export function BrowseCatalog({
               </span>
             )}
           </p>
-          <div className={`e6-pocket ${styles.notice}`}>
-            <h2 className={`e6-display ${styles.noticeTitle}`}>
-              No diagrams match these filters
-            </h2>
-            <p className={styles.noticeText}>
-              Try a broader search or lower the minimum star filter.
-            </p>
-            <button
-              type="button"
-              className={`e6-key-quiet ${styles.noticeKey}`}
-              onClick={() =>
-                updateQuery({ minStars: 0, page: 1, q: "" }, "replace")
-              }
-            >
-              Clear the search and filters
-            </button>
-          </div>
+          {wantedRepo ? (
+            // A search for one repository that has no diagram yet: the way to
+            // make one (nothing starts until the visitor acts on its page).
+            <div className={`e6-pocket ${styles.notice}`}>
+              <h2 className={`e6-display ${styles.noticeTitle}`}>
+                No diagram of {wantedRepo.username}/{wantedRepo.repo} yet
+              </h2>
+              <p className={styles.noticeText}>
+                Open its page to make one. It takes about a minute.
+              </p>
+              <div className={styles.noticeKeys}>
+                <Link
+                  href={`/${encodeURIComponent(wantedRepo.username)}/${encodeURIComponent(wantedRepo.repo)}`}
+                  prefetch={false}
+                  className={`e6-key ${styles.noticeKey}`}
+                >
+                  Make a diagram for {wantedRepo.username}/{wantedRepo.repo}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className={`e6-pocket ${styles.notice}`}>
+              <h2 className={`e6-display ${styles.noticeTitle}`}>
+                No diagrams match these filters
+              </h2>
+              <p className={styles.noticeText}>
+                Try a broader search or lower the minimum star filter.
+              </p>
+              <button
+                type="button"
+                className={`e6-key-quiet ${styles.noticeKey}`}
+                onClick={() =>
+                  updateQuery({ minStars: 0, page: 1, q: "" }, "replace")
+                }
+              >
+                Clear the search and filters
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <BrowseCatalogResults
@@ -418,6 +450,7 @@ export function BrowseCatalog({
               onSortChange={handleSortChange}
               searching={searchInput.trim() !== ""}
               sort={sort}
+              sortChosen={sortChosen}
             />
           }
           desktopHoverEnabled={desktopHoverEnabled}

@@ -22,6 +22,15 @@ const sortOptions: Array<{ value: BrowseSort; label: string }> = [
 /** Where the search field's longer hint no longer fits beside Filter. */
 const SHORT_PLACEHOLDER_QUERY = "(max-width: 390px)";
 
+/** Short names for the switch (phones), by order. */
+const switchLabels: Record<BrowseSort, string> = {
+  stars_desc: "Most stars",
+  recent_desc: "Newest",
+  recent_asc: "Oldest",
+  stars_asc: "Fewest stars",
+  name_asc: "A–Z",
+};
+
 const minStarOptions = [
   { value: 0, label: "Any" },
   { value: 10, label: "10+" },
@@ -42,13 +51,12 @@ export interface BrowseCatalogControlsProps {
    * best matches first; the select offers that as "Best match".
    */
   sortChosen?: boolean;
-  /** The order the catalog takes when none is picked and nothing is searched. */
-  defaultSort?: BrowseSort;
 }
 
 /**
- * The search field and the two filters. On phones the search stays in view
- * and the sort and star filter fold behind one Filter key beside it.
+ * The search field and the two filters. On phones the search stays in view,
+ * the order is the switch above the listings (BrowseSortSwitch), and the
+ * star filter folds behind one Filter key beside the search.
  */
 export function BrowseCatalogControls({
   minStars,
@@ -58,15 +66,14 @@ export function BrowseCatalogControls({
   searchInput,
   sort,
   sortChosen = true,
-  defaultSort = DEFAULT_BROWSE_SORT,
 }: BrowseCatalogControlsProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const shortPlaceholder = useDiagramMedia(SHORT_PLACEHOLDER_QUERY);
   const filtersId = useId();
   const searching = searchInput.trim() !== "";
   const bestMatch = searching && !sortChosen;
-  const sortChanged = sortChosen && sort !== defaultSort;
-  const activeFilters = (sortChanged ? 1 : 0) + (minStars > 0 ? 1 : 0);
+  // The Filter key (phones) holds only the star filter.
+  const activeFilters = minStars > 0 ? 1 : 0;
 
   return (
     <div
@@ -118,7 +125,8 @@ export function BrowseCatalogControls({
         className={styles.filterFields}
         data-open={filtersOpen || undefined}
       >
-        <label className={styles.field}>
+        {/* Phones order with the switch above the listings instead. */}
+        <label className={`${styles.field} ${styles.sortField}`}>
           <span className={`e6-kicker ${styles.fieldLabel}`}>Sort</span>
           <span className={`e6-key-quiet ${styles.select}`}>
             <select
@@ -171,34 +179,46 @@ export function BrowseCatalogControls({
 }
 
 /**
- * The two orders people want, side by side above the listings on phones,
- * where the full Sort select folds behind Filter: Newest is one tap away.
- * Not shown during a search (its own order, Best match, is in the select).
+ * The phone's one order control, above the listings: Most stars and Newest
+ * side by side (with Best match first during a search, where the labels
+ * shorten to fit). An order only the address can pick (Oldest, A–Z) shows as
+ * a third key while it is in effect. Wide screens use the Sort select.
  */
 export function BrowseSortSwitch({
   onSortChange,
   searching,
   sort,
+  sortChosen = true,
 }: {
   onSortChange: (value: BrowseSort | null) => void;
   searching: boolean;
   sort: BrowseSort;
+  sortChosen?: boolean;
 }) {
-  if (searching) return null;
-  const options: Array<{ value: BrowseSort; label: string }> = [
-    { value: "stars_desc", label: "Most stars" },
+  const bestMatch = searching && !sortChosen;
+  const options: Array<{ value: BrowseSort | null; label: string }> = [
+    ...(searching ? [{ value: null, label: "Best" }] : []),
+    { value: "stars_desc", label: searching ? "Stars" : "Most stars" },
     { value: "recent_desc", label: "Newest" },
   ];
+  if (!bestMatch && sort !== "stars_desc" && sort !== "recent_desc")
+    options.push({ value: sort, label: switchLabels[sort] });
+  const pressed = (value: BrowseSort | null) =>
+    value === null ? bestMatch : !bestMatch && sort === value;
   return (
     <span role="group" aria-label="Order" className={styles.sortSwitch}>
       {options.map((option) => (
         <button
-          key={option.value}
+          key={option.value ?? "best"}
           type="button"
-          aria-pressed={sort === option.value}
+          aria-pressed={pressed(option.value)}
+          aria-label={option.value === null ? "Best match" : undefined}
           onClick={() =>
             onSortChange(
-              option.value === DEFAULT_BROWSE_SORT ? null : option.value,
+              option.value === null ||
+                (!searching && option.value === DEFAULT_BROWSE_SORT)
+                ? null
+                : option.value,
             )
           }
           className={styles.sortSwitchKey}

@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowLeft,
   ChevronDown,
@@ -34,6 +40,7 @@ import { useCanSendFeedback } from "~/features/explainer/feedback";
 import { captureVideoEvent } from "~/features/explainer/watch-analytics";
 import { formatCompact } from "~/lib/format";
 import { BrandMark } from "~/components/e6/brand-mark";
+import { RepoName } from "~/components/e6/repo-name";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import { VideoFeedbackForm } from "../video-feedback";
 import { ReelStage, type ReelInsets } from "./reel-stage";
@@ -52,10 +59,19 @@ const STILL_AROUND = 2;
 /** Room kept between the captions and the reel's own title and buttons. */
 const CAPTION_SAFE_PX = 20;
 
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
+  );
+}
+
 /**
  * The reels feed: every stored video, one tall screen each, played in the
- * engine's reel layout. The first tap unlocks the sound; from then on the
- * reel on screen plays and the rest wait at their start.
+ * engine's reel layout. The reel on screen plays at once without sound
+ * (with its captions); the first tap, or the sound key, turns the sound on,
+ * and from then on a tap pauses and plays. The rest wait at their start.
+ * With reduced motion nothing plays until it is tapped.
  */
 export function ReelsFeed({ initial }: { initial: VideoPage }) {
   const [cards, setCards] = useState(initial.cards);
@@ -64,7 +80,8 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
   );
   const [failed, setFailed] = useState<Record<string, true>>({});
   const [active, setActive] = useState(0);
-  const [started, setStarted] = useState(false);
+  // The sound has been turned on by a tap (the browser allows it no sooner).
+  const [soundOn, setSoundOn] = useState(false);
   const [paused, setPaused] = useState(false);
   // Each tap that pauses or plays a started reel, for a brief sign of it.
   const [tapped, setTapped] = useState<{
@@ -88,6 +105,11 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     total: initial.totalPages,
     loading: false,
   });
+
+  // Reduced motion: no reel plays until it is tapped.
+  useEffect(() => {
+    if (prefersReducedMotion()) setPaused(true);
+  }, []);
 
   // The page behind the feed must not scroll.
   useEffect(() => {
@@ -166,7 +188,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       if (index === activeRef.current) return;
       activeRef.current = index;
       setActive(index);
-      setPaused(false);
+      setPaused(prefersReducedMotion());
     };
     const onScroll = () => {
       window.clearTimeout(timer);
@@ -233,18 +255,27 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
 
   // A call or another app took the sound: show the reel paused.
   useEffect(() => {
-    if (!started) return;
+    if (!soundOn) return;
     const { context } = reelOutput();
     const onChange = () => {
       if (context.state !== "running") setPaused(true);
     };
     context.addEventListener("statechange", onChange);
     return () => context.removeEventListener("statechange", onChange);
-  }, [started]);
+  }, [soundOn]);
 
   useEffect(() => {
-    if (started) reelOutput().destination.gain.value = muted ? 0 : 1;
-  }, [muted, started]);
+    if (soundOn) reelOutput().destination.gain.value = muted ? 0 : 1;
+  }, [muted, soundOn]);
+
+  // Another tab or app in front: the silent reel stops too.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) setPaused(true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 
   /** Sound may only start inside a tap: resume the shared output there. */
   const unlock = () => {
@@ -259,13 +290,22 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       });
   };
 
-  const onTap = () => {
+  /** Sound on, from this tap (the reel plays on with it). */
+  const turnSoundOn = () => {
     unlock();
-    if (!started) {
-      setStarted(true);
-      setPaused(false);
+    setSoundOn(true);
+    setMuted(false);
+    setPaused(false);
+  };
+
+  const onTap = () => {
+    // The first tap on a silent reel brings its sound, as the chip says.
+    if (!soundOn && !paused) {
+      turnSoundOn();
       return;
     }
+    unlock();
+    if (!soundOn) setSoundOn(true);
     const next = !paused;
     setPaused(next);
     setTapped((last) => ({ count: (last?.count ?? 0) + 1, paused: next }));
@@ -280,6 +320,11 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     });
   }, []);
 
+  const toggleSound = useEffectEvent(() => {
+    if (!soundOn) turnSoundOn();
+    else setMuted((value) => !value);
+  });
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -291,7 +336,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       } else if (event.key === "ArrowUp" || event.key === "k") {
         event.preventDefault();
         goTo(activeRef.current - 1);
-      } else if (event.key === "m") setMuted((value) => !value);
+      } else if (event.key === "m") toggleSound();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -313,7 +358,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     );
 
   return (
-    <div className={styles.shell} data-waiting={!started || undefined}>
+    <div className={styles.shell} data-silent={!soundOn || undefined}>
       <AllVideosLink />
       <div className={styles.column}>
         <div ref={scroller} className={styles.scroller}>
@@ -329,13 +374,12 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
                 still={Math.abs(index - active) <= STILL_AROUND}
                 tapped={index === active ? tapped : null}
                 active={index === active}
-                playing={index === active && started && !paused}
-                shown={index === active || !started}
-                showPaused={index === active && started && paused}
-                waiting={!started}
-                muted={muted}
+                playing={index === active && !paused}
+                showPaused={index === active && paused}
+                silent={!soundOn}
                 topInset={topInset}
                 onTap={onTap}
+                onSoundOn={turnSoundOn}
                 onFeedback={
                   canFeedback
                     ? (at) => {
@@ -364,18 +408,22 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
             <span className="sr-only">GitDiagram </span>
             Reels
           </h1>
-          {/* Silent until the first tap turns the sound on, then the mute key. */}
+          {/* The sound key: silent until it (or a tap on the reel) turns
+              the sound on, then mute and unmute. */}
           <button
             type="button"
             className={`e6-key-quiet ${styles.iconButton}`}
             onClick={() => {
-              unlock();
-              setMuted((value) => !value);
+              if (!soundOn) turnSoundOn();
+              else {
+                unlock();
+                setMuted((value) => !value);
+              }
             }}
-            aria-pressed={muted}
-            aria-label={muted ? "Unmute" : "Mute"}
+            aria-pressed={!soundOn || muted}
+            aria-label={!soundOn || muted ? "Unmute" : "Mute"}
           >
-            {muted || !started ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            {muted || !soundOn ? <VolumeX size={20} /> : <Volume2 size={20} />}
           </button>
         </div>
         {feedback && (
@@ -440,12 +488,11 @@ function ReelSlide({
   tapped,
   active,
   playing,
-  shown,
   showPaused,
-  waiting,
-  muted,
+  silent,
   topInset,
   onTap,
+  onSoundOn,
   onFeedback,
   onFailed,
 }: {
@@ -459,13 +506,12 @@ function ReelSlide({
   tapped: { count: number; paused: boolean } | null;
   active: boolean;
   playing: boolean;
-  shown: boolean;
   showPaused: boolean;
-  /** The feed has not been started: sound needs one tap. */
-  waiting: boolean;
-  muted: boolean;
+  /** The sound is not on yet: the reel plays silently, and one tap brings it. */
+  silent: boolean;
   topInset: () => number;
   onTap: () => void;
+  onSoundOn: () => void;
   /** Open feedback on this reel, at the moment on screen. */
   onFeedback?: (at?: number) => void;
   onFailed: () => void;
@@ -531,8 +577,8 @@ function ReelSlide({
           video={video}
           active={active}
           playing={playing}
-          shown={shown}
-          captions={!waiting}
+          audible={!silent}
+          captions
           insets={insets}
           onProgress={(played) => {
             fraction.current = played;
@@ -549,24 +595,13 @@ function ReelSlide({
         className={styles.tap}
         onClick={onTap}
         aria-label={
-          waiting && active
-            ? "Watch with sound"
+          silent && playing
+            ? `Turn on the sound for ${name}`
             : playing
               ? `Pause ${name}`
               : `Play ${name}`
         }
       >
-        {/* Before the first tap: one small chip under the top bar, clear
-            of the film's own picture. */}
-        {waiting && !failed && (
-          <span className={styles.startLabel} aria-hidden="true">
-            <Play size={12} fill="currentColor" />
-            {/* "Tap" on a touch screen, "Click" with a mouse. */}
-            <span className={styles.tapWord}>Tap</span>
-            <span className={styles.clickWord}>Click</span> to watch
-            {!muted && " with sound"}
-          </span>
-        )}
         {showPaused && (
           <span className={styles.pausedIcon} aria-hidden="true">
             <Play size={26} fill="currentColor" />
@@ -588,12 +623,34 @@ function ReelSlide({
           </span>
         )}
       </button>
+      {/* Silent until asked: one small key under the top bar, clear of
+          the film's own picture, that turns the sound on. */}
+      {silent && active && !failed && (
+        <button
+          type="button"
+          className={styles.soundChip}
+          onClick={onSoundOn}
+          aria-label="Turn on the sound"
+        >
+          <VolumeX size={14} aria-hidden="true" />
+          {/* "Tap" on a touch screen, "Click" with a mouse. */}
+          <span aria-hidden="true">
+            <span className={styles.tapWord}>Tap</span>
+            <span className={styles.clickWord}>Click</span> for sound
+          </span>
+        </button>
+      )}
       <div ref={info} className={styles.info}>
         <p className={styles.repo}>
           <span className={styles.avatar} aria-hidden="true">
             {card.owner.charAt(0).toUpperCase()}
           </span>
-          <span className={styles.repoName}>{name}</span>
+          <RepoName
+            owner={card.owner}
+            repo={card.repo}
+            className={styles.repoName}
+            ownerClassName={styles.repoOwner}
+          />
         </p>
         <p className={styles.title}>{card.title}</p>
         <p className={styles.meta}>

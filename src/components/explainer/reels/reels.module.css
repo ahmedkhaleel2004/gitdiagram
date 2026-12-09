@@ -368,16 +368,21 @@
   font-weight: 600;
   text-transform: uppercase;
 }
+.repo > .repoName {
+  flex: 1 1 auto;
+  width: auto;
+}
 .repoName {
-  overflow: hidden;
   font-family: var(--e6-mono);
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.repoOwner {
+  font-weight: 500;
+  color: var(--ink-2);
 }
 
 .title {
@@ -528,17 +533,19 @@
     display: inline;
   }
 }
-/* Before the first tap: a small chip under the top bar, off the film's
-   picture. The whole reel is still the key. */
-.startLabel {
+/* Until the sound is on: a small key under the top bar, off the film's
+   picture, that turns it on (a tap anywhere on the reel does too). */
+.soundChip {
   position: absolute;
   top: calc(64px + env(safe-area-inset-top));
   left: 50%;
+  z-index: 3;
   display: inline-flex;
-  gap: 0.28em;
+  gap: 7px;
   align-items: center;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 14px 0 12px;
+  border: 0;
   border-radius: 999px;
   white-space: nowrap;
   translate: -50% 0;
@@ -549,17 +556,39 @@
     0 2px 0 0 #dcd3e8,
     0 2px 0 1px rgba(58, 26, 100, 0.14),
     0 8px 14px -5px rgba(52, 22, 94, 0.22);
+  font-family: var(--e6-font);
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 140ms var(--ease-out);
+  animation: chip-in 220ms var(--ease-out) both;
 }
-.startLabel svg {
-  margin-right: 0.25em;
+/* A full finger's target around the small key. */
+.soundChip::after {
+  position: absolute;
+  inset: -6px -4px;
+  content: "";
+}
+.soundChip svg {
   color: var(--purple-deep);
 }
-.tap:active .startLabel {
+.soundChip:active {
   transform: translateY(1.5px) scale(0.98);
+}
+.soundChip:focus-visible {
+  outline: 2px solid #9333ea;
+  outline-offset: 2px;
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 .empty {
@@ -599,14 +628,15 @@
 @keyframes pop {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    transform: scale(0.85);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .stage,
   .still,
-  .pausedIcon {
+  .pausedIcon,
+  .soundChip {
     transition: none;
     animation: none;
   }
@@ -742,8 +772,16 @@
   border-radius: 6px;
   background: rgba(14, 10, 20, 0.8);
 }
-:global(.dark) .stillFrame {
-  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5);
+/* A still sits on the film's own light paper, so the live film takes over
+   from it without a flash (the dark card shows only until a still loads). */
+:global(.dark) .still {
+  background-color: #f2e8ff;
+  background-image: radial-gradient(
+    circle,
+    rgba(23, 17, 31, 0.14) 1px,
+    transparent 1.4px
+  );
+  background-size: 15px 15px;
 }
 :global(.dark) .wordmark,
 :global(.dark) .repoName,
@@ -752,7 +790,7 @@
   text-shadow: none;
 }
 :global(.dark) .railIcon,
-:global(.dark) .startLabel,
+:global(.dark) .soundChip,
 :global(.dark) .unavailable {
   color: var(--ink);
   background: linear-gradient(180deg, #2e2a38, #26222f);

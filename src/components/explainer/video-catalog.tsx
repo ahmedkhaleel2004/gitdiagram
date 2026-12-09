@@ -20,12 +20,22 @@ import {
   rankByName,
 } from "~/features/browse/catalog";
 import type { BrowseSort } from "~/features/browse/catalog";
-import type { VideoPage } from "~/features/explainer/catalog-types";
+import { useOldNames } from "~/features/browse/old-names";
+import { foldRenames, type FoldedItem } from "~/features/browse/renames";
+import type { VideoCard, VideoPage } from "~/features/explainer/catalog-types";
+import { isAliasOf, isFeaturable } from "~/features/explainer/video-names";
 import styles from "~/components/browse-catalog.module.css";
 
 type VideoQuery = BrowseCatalogState;
 
 const SEARCH_DEBOUNCE_MS = 150;
+
+/** The gallery's default first page (it leaves out what is never featured). */
+const featuredOnly = (state: BrowseCatalogState) =>
+  !state.q.trim() &&
+  state.page === 1 &&
+  !state.sortChosen &&
+  state.minStars === 0;
 const totalCountFormatter = new Intl.NumberFormat("en");
 
 function readUrlQuery() {
@@ -50,6 +60,68 @@ async function loadVideoPage(
   return (await response.json()) as VideoPage;
 }
 
+const nameOf = (card: VideoCard) => ({ username: card.owner, repo: card.repo });
+
+/** The names in `cards` that have a double (an old or new name) beside them. */
+function doubledNames(cards: readonly VideoCard[]) {
+  return cards
+    .filter((card, index) =>
+      cards.some((other, at) => at !== index && isAliasOf(card, other)),
+    )
+    .map(nameOf);
+}
+
+/**
+ * The cards a page shows: one per repository (an old name folds into the
+ * current one), and on the gallery's default first page nothing that is
+ * never featured (piracy tools; the same list the reels keep out of their
+ * opening). Room left that way is filled from the next page when it is
+ * here, and what the previous page took from this one is not shown again.
+ */
+export function pageCards({
+  previous,
+  current,
+  next,
+  isOldName,
+  featuredOnly,
+  previousFeaturedOnly = false,
+  pageSize,
+}: {
+  previous?: readonly VideoCard[];
+  current: readonly VideoCard[];
+  next?: readonly VideoCard[];
+  isOldName: (card: VideoCard) => boolean | undefined;
+  featuredOnly: boolean;
+  previousFeaturedOnly?: boolean;
+  pageSize: number;
+}): FoldedItem<VideoCard>[] {
+  const clean = (cards: readonly VideoCard[], featured: boolean) =>
+    foldRenames(cards, {
+      nameOf,
+      sameRepository: isAliasOf,
+      isOldName,
+    }).filter(({ item }) => !featured || isFeaturable(item));
+  const topUp = (own: FoldedItem<VideoCard>[], from: FoldedItem<VideoCard>[]) =>
+    from
+      .filter(({ item }) => !own.some((kept) => isAliasOf(kept.item, item)))
+      .slice(0, Math.max(0, pageSize - own.length));
+
+  let mine = current;
+  if (previous) {
+    const before = clean(previous, previousFeaturedOnly);
+    if (before.length < pageSize) {
+      const taken = topUp(before, clean(current, false)).map(
+        ({ item }) => item,
+      );
+      mine = current.filter((card) => !taken.includes(card));
+    }
+  }
+  const own = clean(mine, featuredOnly);
+  return next && own.length < pageSize
+    ? [...own, ...topUp(own, clean(next, false))]
+    : own;
+}
+
 /**
  * The /videos gallery with the same search, sort and star filter as /browse.
  * The page arrives with its first page of videos; every other page is asked
@@ -64,6 +136,8 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   );
   const [error, setError] = useState(false);
   const pages = useRef(new Map<string, VideoPage>());
+  // The same pages, for drawing: a page's neighbours fill and trim it.
+  const [pageCache, setPageCache] = useState<Record<string, VideoPage>>({});
   const settledSearch = useRef("");
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -93,6 +167,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
       loadVideoPage(key, controller.signal)
         .then((page) => {
           pages.current.set(key, page);
+          setPageCache((cache) => ({ ...cache, [key]: page }));
           setLoaded({ key, page });
         })
         .catch(() => {
@@ -105,11 +180,61 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     };
   }, [key, query.q]);
 
-  if (!initial.total) return <VideoGrid cards={[]} />;
-
   // What to show: this query's page once it is here, else the last one.
   const result = !key ? initial : (loaded?.page ?? initial);
   const loading = Boolean(key) && loaded?.key !== key && !error;
+
+  // A search in its default order: the closest names lead the page.
+  const ranked = (page: VideoPage) =>
+    !query.sortChosen && page.q && page.sort === "stars_desc"
+      ? rankByName(page.cards, page.q, nameOf)
+      : page.cards;
+  const neighbour = (offset: number): VideoQuery => ({
+    ...query,
+    page: query.page + offset,
+  });
+  const cached = (state: VideoQuery) => {
+    const stateKey = queryKey(state);
+    return stateKey ? pageCache[stateKey] : initial;
+  };
+  const current = result.page === query.page;
+  const previousPage =
+    current && query.page > 1 ? cached(neighbour(-1)) : undefined;
+  const nextKey = queryKey(neighbour(1));
+  const nextPage =
+    current && result.page < result.totalPages ? pageCache[nextKey] : undefined;
+  const featured = featuredOnly(query);
+  const currentCards = ranked(result);
+  // A page that loses a card (a double, a tool never featured) borrows from
+  // the next one, asked for once.
+  const needsNext =
+    current &&
+    !error &&
+    result.page < result.totalPages &&
+    (doubledNames(currentCards).length > 0 ||
+      (featured && !currentCards.every(isFeaturable)));
+  const isOldName = useOldNames(
+    doubledNames([
+      ...(previousPage?.cards ?? []),
+      ...currentCards,
+      ...(nextPage?.cards ?? []),
+    ]),
+  );
+
+  useEffect(() => {
+    if (!needsNext || pages.current.has(nextKey)) return;
+    const controller = new AbortController();
+    loadVideoPage(nextKey, controller.signal)
+      .then((page) => {
+        pages.current.set(nextKey, page);
+        setPageCache((cache) => ({ ...cache, [nextKey]: page }));
+      })
+      // Without it the page shows a card or two fewer.
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [needsNext, nextKey]);
+
+  if (!initial.total) return <VideoGrid cards={[]} />;
 
   const updateQuery = (
     patch: Partial<VideoQuery>,
@@ -143,14 +268,15 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const showingEnd = Math.min(result.total, result.page * result.pageSize);
 
-  // A search in its default order: the closest names lead the page.
-  const cards =
-    !query.sortChosen && result.q && result.sort === "stars_desc"
-      ? rankByName(result.cards, result.q, (card) => ({
-          username: card.owner,
-          repo: card.repo,
-        }))
-      : result.cards;
+  const shown = pageCards({
+    previous: previousPage ? ranked(previousPage) : undefined,
+    current: currentCards,
+    next: nextPage ? ranked(nextPage) : undefined,
+    isOldName: (card) => isOldName(nameOf(card)),
+    featuredOnly: featured,
+    previousFeaturedOnly: featuredOnly(neighbour(-1)),
+    pageSize: result.pageSize,
+  });
 
   return (
     <div ref={topRef} aria-busy={loading}>
@@ -203,17 +329,18 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
               <strong>
                 {showingStart}–{showingEnd}
               </strong>{" "}
-              of <strong>{totalCountFormatter.format(result.total)}</strong>{" "}
-              videos
+              of <strong>{totalCountFormatter.format(result.total)}</strong>
+              <span className={styles.countNoun}> videos</span>
             </span>
             {loading ? <span className={styles.updating}>Loading…</span> : null}
             <BrowseSortSwitch
               onSortChange={handleSortChange}
               searching={query.q.trim() !== ""}
               sort={query.sort}
+              sortChosen={query.sortChosen}
             />
           </p>
-          <VideoGrid cards={cards} />
+          <VideoGrid cards={shown} />
           <BrowseCatalogPagination
             onPageChange={handlePageChange}
             page={result.page}
