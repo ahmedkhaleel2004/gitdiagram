@@ -105,9 +105,11 @@ export async function readVideoIndex(): Promise<{
   ready: boolean;
   cards: VideoCard[];
 }> {
-  const ready =
-    (await upstashCommand<string | null>(["GET", READY_KEY])) === "1";
-  const values = await upstashCommand<string[]>(["HVALS", INDEX_KEY]);
+  const [readyFlag, values] = await Promise.all([
+    upstashCommand<string | null>(["GET", READY_KEY]),
+    upstashCommand<string[]>(["HVALS", INDEX_KEY]),
+  ]);
+  const ready = readyFlag === "1";
   const cards = values.flatMap((value) => {
     try {
       return [JSON.parse(value) as VideoCard];

@@ -61,7 +61,14 @@ const sharedRecentBrowseIndexRead = sharedRead(() => {
 
 const sharedBrowseIndexRead = sharedRead(() => {
   const readGeneration = browseIndexCacheGeneration;
-  return readBrowseIndex().then((entries) => {
+  const freshRecent =
+    cachedRecentBrowseIndex && cachedRecentBrowseIndex.expiresAt > Date.now()
+      ? cachedRecentBrowseIndex.index
+      : null;
+  const readPromise = freshRecent
+    ? readBrowseIndex(freshRecent)
+    : readBrowseIndex();
+  return readPromise.then((entries) => {
     if (readGeneration === browseIndexCacheGeneration) {
       cachedBrowseIndex = {
         entries,

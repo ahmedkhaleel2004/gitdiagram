@@ -105,14 +105,14 @@ describe("VideoCatalog", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the first page it was given, most-starred first, without asking again", () => {
+  it("shows the first page it was given, by relevance, without asking again", () => {
     const fetchMock = serve(cards);
     render(<VideoCatalog initial={first(cards)} />);
 
     expect(shownRepos()).toEqual([
-      "/vercel/next.js/video",
       "/vercel/swr/video",
       "/acme/tiny/video",
+      "/vercel/next.js/video",
     ]);
     expect(document.body.textContent).toMatch(/1–3 of 3 videos/);
     expect(fetchMock).not.toHaveBeenCalled();

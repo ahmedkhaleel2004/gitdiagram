@@ -233,7 +233,9 @@ export async function writeVideo(
  * (false for a poster or still read from an older fallback name).
  */
 export async function readRender(
-  artifact: VideoArtifact,
+  artifact: Pick<VideoArtifact, "createdAt"> & {
+    meta: Pick<VideoArtifact["meta"], "owner" | "repo">;
+  },
   name: RenderName,
 ): Promise<{ body: Buffer; current: boolean } | null> {
   const { owner, repo } = artifact.meta;

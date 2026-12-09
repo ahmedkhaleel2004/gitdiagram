@@ -69,6 +69,35 @@ export function getBrowsePageUrl(query: BrowseQuery) {
   return queryString ? `/api/browse-index?${queryString}` : "/api/browse-index";
 }
 
+/** Synchronously reads a fresh cached browse page, or undefined on a miss. */
+export function peekCachedBrowsePage(
+  query: BrowseQuery,
+): BrowsePageResult | null | undefined {
+  return getCachedBrowsePage(getBrowsePageUrl(query));
+}
+
+/** Seeds the client cache with a page already rendered on the server. */
+export function seedBrowsePageCache(
+  query: BrowseQuery,
+  page: BrowsePageResult,
+) {
+  const url = getBrowsePageUrl(query);
+  if (getCachedBrowsePage(url) === undefined) {
+    cacheBrowsePage(url, page);
+  }
+}
+
+/** Warms the client cache for an upcoming page or sort without throwing. */
+export function prefetchBrowsePage(query: BrowseQuery) {
+  const url = getBrowsePageUrl(query);
+  if (getCachedBrowsePage(url) !== undefined || browsePagePromises.has(url)) {
+    return;
+  }
+  loadBrowsePage(query).catch(() => {
+    // The real navigation runs its own request and handles errors.
+  });
+}
+
 async function fetchBrowsePage(
   query: BrowseQuery,
   signal: AbortSignal,

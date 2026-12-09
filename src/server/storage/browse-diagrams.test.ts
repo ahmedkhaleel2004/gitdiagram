@@ -257,6 +257,16 @@ describe("browse diagram storage", () => {
       starred: entries,
       relevant: entries,
     });
+
+    // Passing the manifest read as a hint to readBrowseIndex skips fetching
+    // the manifest a second time and goes straight to the snapshot object.
+    storageMocks.getGzipJsonObject.mockClear();
+    storageMocks.getGzipJsonObjectWithEtag.mockClear();
+    const recentHint = await readRecentBrowseIndex();
+    expect(storageMocks.getGzipJsonObject).toHaveBeenCalledTimes(1);
+    await expect(readBrowseIndex(recentHint)).resolves.toEqual(entries);
+    expect(storageMocks.getGzipJsonObjectWithEtag).not.toHaveBeenCalled();
+    expect(storageMocks.getGzipJsonObject).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a language a newer entry lacks, and learns one an older entry has", async () => {

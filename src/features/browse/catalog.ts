@@ -48,8 +48,11 @@ export function browseRelevance(
   lastSuccessfulAtTimestamp: number,
 ): number {
   const log = Math.log10(Math.max(0, stargazerCount ?? 0) + 1);
-  const knee = Math.log10(RELEVANCE_STAR_KNEE + 1);
-  const stars = log <= knee ? log : knee + RELEVANCE_PAST_KNEE * (log - knee);
+  const stars =
+    log <= RELEVANCE_STAR_KNEE_LOG
+      ? log
+      : RELEVANCE_STAR_KNEE_LOG +
+        RELEVANCE_PAST_KNEE * (log - RELEVANCE_STAR_KNEE_LOG);
   const time = Number.isFinite(lastSuccessfulAtTimestamp)
     ? lastSuccessfulAtTimestamp
     : 0;
@@ -124,8 +127,52 @@ interface PreparedBrowseEntry<T extends BrowseIndexEntry = BrowseIndexEntry> {
   entry: T;
   lastSuccessfulAtTimestamp: number;
   repoKey: string;
+  /** Position in `PreparedBrowseIndex.preparedEntries`. */
+  index: number;
   /** `browseRelevance`, worked out the first time the order is asked for. */
   relevance?: number;
+}
+
+const RELEVANCE_STAR_KNEE_LOG = Math.log10(RELEVANCE_STAR_KNEE + 1);
+
+/**
+ * Fast ISO-8601 UTC timestamp parser for the standard `YYYY-MM-DDTHH:MM:SS(.sss)?Z`
+ * shape stored in the browse index, falling back to `Date.parse` for any other format.
+ */
+function parseTimestampMs(value: string): number {
+  const len = value.length;
+  if (
+    (len === 24 || len === 20) &&
+    value.charCodeAt(4) === 45 &&
+    value.charCodeAt(7) === 45 &&
+    value.charCodeAt(10) === 84 &&
+    value.charCodeAt(13) === 58 &&
+    value.charCodeAt(16) === 58 &&
+    value.charCodeAt(len - 1) === 90
+  ) {
+    const year =
+      (value.charCodeAt(0) - 48) * 1000 +
+      (value.charCodeAt(1) - 48) * 100 +
+      (value.charCodeAt(2) - 48) * 10 +
+      (value.charCodeAt(3) - 48);
+    const month =
+      (value.charCodeAt(5) - 48) * 10 + (value.charCodeAt(6) - 48) - 1;
+    const day = (value.charCodeAt(8) - 48) * 10 + (value.charCodeAt(9) - 48);
+    const hour = (value.charCodeAt(11) - 48) * 10 + (value.charCodeAt(12) - 48);
+    const minute =
+      (value.charCodeAt(14) - 48) * 10 + (value.charCodeAt(15) - 48);
+    const second =
+      (value.charCodeAt(17) - 48) * 10 + (value.charCodeAt(18) - 48);
+    const ms =
+      len === 24 && value.charCodeAt(19) === 46
+        ? (value.charCodeAt(20) - 48) * 100 +
+          (value.charCodeAt(21) - 48) * 10 +
+          (value.charCodeAt(22) - 48)
+        : 0;
+    const time = Date.UTC(year, month, day, hour, minute, second, ms);
+    if (Number.isFinite(time)) return time;
+  }
+  return Date.parse(value);
 }
 
 function relevanceOf(prepared: PreparedBrowseEntry): number {
@@ -136,15 +183,42 @@ function relevanceOf(prepared: PreparedBrowseEntry): number {
   return prepared.relevance;
 }
 
+interface SearchHaystack {
+  text: string;
+  lineStarts: Int32Array;
+}
+
+/**
+ * Indexes with more than this many entries use lazy top-K selection for early
+ * pages, filter-before-sort for searches/filters, and a packed search string.
+ */
+const LARGE_INDEX_THRESHOLD = 4_000;
+/** How many leading entries top-K caches for unfiltered relevance / stars_desc. */
+const TOP_UNFILTERED_CACHE_SIZE = 1_000;
+
 export interface PreparedBrowseIndex<
   T extends BrowseIndexEntry = BrowseIndexEntry,
 > {
   preparedEntries: PreparedBrowseEntry<T>[];
   sortedEntries: Map<BrowseSort, PreparedBrowseEntry<T>[]>;
+  /** Packed `\n`-delimited lowercase repoKeys for SIMD substring search. */
+  haystack?: SearchHaystack;
+  /** Precomputed relevance scores, indexed by `PreparedBrowseEntry.index`. */
+  relevanceScores?: Float64Array;
+  /** Leading entries for unfiltered early pages when a full sort is not cached. */
+  topEntries?: Map<BrowseSort, PreparedBrowseEntry<T>[]>;
 }
 
+const UPPER_OR_EDGE_SPACE = /[A-Z]|^\s|\s$/;
+
 export function toRepoKey(entry: Pick<BrowseIndexEntry, "username" | "repo">) {
-  return `${entry.username.trim().toLowerCase()}/${entry.repo.trim().toLowerCase()}`;
+  const username = UPPER_OR_EDGE_SPACE.test(entry.username)
+    ? entry.username.trim().toLowerCase()
+    : entry.username;
+  const repo = UPPER_OR_EDGE_SPACE.test(entry.repo)
+    ? entry.repo.trim().toLowerCase()
+    : entry.repo;
+  return `${username}/${repo}`;
 }
 
 function comparePreparedNamesAscending(
@@ -259,11 +333,17 @@ export function prepareBrowseIndex<T extends BrowseIndexEntry>(
   entries: T[],
   initialSort?: BrowseSort,
 ): PreparedBrowseIndex<T> {
-  const preparedEntries = entries.map((entry) => ({
-    entry,
-    lastSuccessfulAtTimestamp: Date.parse(entry.lastSuccessfulAt),
-    repoKey: toRepoKey(entry),
-  }));
+  const count = entries.length;
+  const preparedEntries = new Array<PreparedBrowseEntry<T>>(count);
+  for (let index = 0; index < count; index++) {
+    const entry = entries[index]!;
+    preparedEntries[index] = {
+      entry,
+      lastSuccessfulAtTimestamp: parseTimestampMs(entry.lastSuccessfulAt),
+      repoKey: toRepoKey(entry),
+      index,
+    };
+  }
 
   return {
     preparedEntries,
@@ -273,16 +353,96 @@ export function prepareBrowseIndex<T extends BrowseIndexEntry>(
   };
 }
 
-function getSortedPreparedEntries<T extends BrowseIndexEntry>(
+function getRelevanceScores<T extends BrowseIndexEntry>(
   index: PreparedBrowseIndex<T>,
-  sort: BrowseSort,
-): PreparedBrowseEntry<T>[] {
-  const cachedEntries = index.sortedEntries.get(sort);
-  if (cachedEntries) {
-    return cachedEntries;
+): Float64Array {
+  if (index.relevanceScores) return index.relevanceScores;
+  const prepared = index.preparedEntries;
+  const scores = new Float64Array(prepared.length);
+  for (let i = 0; i < prepared.length; i++) {
+    const item = prepared[i]!;
+    scores[i] = browseRelevance(
+      item.entry.stargazerCount,
+      item.lastSuccessfulAtTimestamp,
+    );
   }
+  index.relevanceScores = scores;
+  return scores;
+}
 
-  const sortedEntries = [...index.preparedEntries].sort((left, right) => {
+function getSearchHaystack<T extends BrowseIndexEntry>(
+  index: PreparedBrowseIndex<T>,
+): SearchHaystack {
+  if (index.haystack) return index.haystack;
+  const prepared = index.preparedEntries;
+  const count = prepared.length;
+  const keys = new Array<string>(count);
+  const lineStarts = new Int32Array(count + 1);
+  let offset = 1;
+  for (let i = 0; i < count; i++) {
+    const key = prepared[i]!.repoKey;
+    keys[i] = key;
+    lineStarts[i] = offset;
+    offset += key.length + 1;
+  }
+  lineStarts[count] = offset;
+  const haystack: SearchHaystack = {
+    text: `\n${keys.join("\n")}\n`,
+    lineStarts,
+  };
+  index.haystack = haystack;
+  return haystack;
+}
+
+function findMatchingPreparedEntries<T extends BrowseIndexEntry>(
+  index: PreparedBrowseIndex<T>,
+  normalizedQuery: string,
+  minStars: number,
+): PreparedBrowseEntry<T>[] {
+  const { text, lineStarts } = getSearchHaystack(index);
+  const prepared = index.preparedEntries;
+  const count = prepared.length;
+  const matches: PreparedBrowseEntry<T>[] = [];
+  let idx = 0;
+  let found = text.indexOf(normalizedQuery, 1);
+  while (found !== -1) {
+    if (lineStarts[idx + 1]! <= found) {
+      let step = 1;
+      while (idx + step < count && lineStarts[idx + step]! <= found) {
+        idx += step;
+        step <<= 1;
+      }
+      let lo = idx;
+      let hi = Math.min(idx + step, count);
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (lineStarts[mid]! <= found) lo = mid;
+        else hi = mid;
+      }
+      idx = lo;
+    }
+    const candidate = prepared[idx]!;
+    if (minStars === 0 || (candidate.entry.stargazerCount ?? -1) >= minStars) {
+      matches.push(candidate);
+    }
+    found = text.indexOf(normalizedQuery, lineStarts[idx + 1]!);
+  }
+  return matches;
+}
+
+function sortPreparedList<T extends BrowseIndexEntry>(
+  list: PreparedBrowseEntry<T>[],
+  sort: BrowseSort,
+  relevanceScores?: Float64Array,
+): PreparedBrowseEntry<T>[] {
+  if (sort === "relevance" && relevanceScores) {
+    return list.sort(
+      (left, right) =>
+        relevanceScores[right.index]! - relevanceScores[left.index]! ||
+        comparePreparedNamesAscending(left, right),
+    );
+  }
+  return list.sort((left, right) => {
     let result = 0;
 
     switch (sort) {
@@ -318,9 +478,69 @@ function getSortedPreparedEntries<T extends BrowseIndexEntry>(
 
     return result || comparePreparedNamesAscending(left, right);
   });
+}
+
+function getSortedPreparedEntries<T extends BrowseIndexEntry>(
+  index: PreparedBrowseIndex<T>,
+  sort: BrowseSort,
+): PreparedBrowseEntry<T>[] {
+  const cachedEntries = index.sortedEntries.get(sort);
+  if (cachedEntries) {
+    return cachedEntries;
+  }
+
+  const relevanceScores =
+    sort === "relevance" ? getRelevanceScores(index) : undefined;
+  const sortedEntries = sortPreparedList(
+    index.preparedEntries.slice(),
+    sort,
+    relevanceScores,
+  );
 
   index.sortedEntries.set(sort, sortedEntries);
   return sortedEntries;
+}
+
+function getTopPreparedEntries<T extends BrowseIndexEntry>(
+  index: PreparedBrowseIndex<T>,
+  sort: "relevance" | "stars_desc",
+  limit: number,
+): PreparedBrowseEntry<T>[] {
+  const cached = index.topEntries?.get(sort);
+  if (cached && cached.length >= limit) {
+    return cached;
+  }
+
+  const prepared = index.preparedEntries;
+  const count = prepared.length;
+  const scores =
+    sort === "relevance"
+      ? getRelevanceScores(index)
+      : (() => {
+          const arr = new Float64Array(count);
+          for (let i = 0; i < count; i++) {
+            arr[i] = prepared[i]!.entry.stargazerCount ?? -1;
+          }
+          return arr;
+        })();
+
+  const ascending = scores.slice().sort();
+  const cutOff = ascending[Math.max(0, ascending.length - limit)]!;
+  const candidates: PreparedBrowseEntry<T>[] = [];
+  for (let i = 0; i < count; i++) {
+    if (scores[i]! >= cutOff) {
+      candidates.push(prepared[i]!);
+    }
+  }
+  const top = sortPreparedList(
+    candidates,
+    sort,
+    sort === "relevance" ? scores : undefined,
+  ).slice(0, limit);
+
+  index.topEntries ??= new Map();
+  index.topEntries.set(sort, top);
+  return top;
 }
 
 export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
@@ -335,16 +555,108 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
     page: requestedPage,
   } = normalizeBrowseQuery(query);
   const normalizedQuery = q.toLowerCase();
-  const filteredEntries = getSortedPreparedEntries(index, sort).filter(
-    ({ entry, repoKey }) => {
-      const matchesQuery = normalizedQuery
-        ? repoKey.includes(normalizedQuery)
-        : true;
-      const matchesStarFilter =
-        minStars === 0 ? true : (entry.stargazerCount ?? -1) >= minStars;
-      return matchesQuery && matchesStarFilter;
-    },
-  );
+  const totalUnfiltered = index.preparedEntries.length;
+
+  // Unfiltered queries skip `.filter()` entirely; on large indexes, early pages
+  // of relevance / stars_desc also avoid sorting all 280k entries via top-K.
+  if (!normalizedQuery && minStars === 0) {
+    const totalPages = Math.max(1, Math.ceil(totalUnfiltered / pageSize));
+    const page = Math.min(requestedPage, totalPages);
+    const startIndex = (page - 1) * pageSize;
+    const endIndex = Math.min(startIndex + pageSize, totalUnfiltered);
+
+    const cachedFull = index.sortedEntries.get(sort);
+    let sliceSource: PreparedBrowseEntry<T>[];
+    if (cachedFull) {
+      sliceSource = cachedFull;
+    } else if (
+      totalUnfiltered > LARGE_INDEX_THRESHOLD &&
+      (sort === "relevance" || sort === "stars_desc") &&
+      endIndex <= TOP_UNFILTERED_CACHE_SIZE
+    ) {
+      sliceSource = getTopPreparedEntries(
+        index,
+        sort,
+        Math.min(TOP_UNFILTERED_CACHE_SIZE, totalUnfiltered),
+      );
+    } else {
+      sliceSource = getSortedPreparedEntries(index, sort);
+    }
+
+    return {
+      items: sliceSource
+        .slice(startIndex, startIndex + pageSize)
+        .map(({ entry }) => entry),
+      total: totalUnfiltered,
+      page,
+      pageSize,
+      totalPages,
+      sort,
+      q,
+      minStars,
+    };
+  }
+
+  let filteredEntries: PreparedBrowseEntry<T>[];
+  const cachedFull = index.sortedEntries.get(sort);
+  if (totalUnfiltered > LARGE_INDEX_THRESHOLD) {
+    if (normalizedQuery) {
+      // Substring search via packed haystack + SIMD indexOf, then sort only hits.
+      const matches = findMatchingPreparedEntries(
+        index,
+        normalizedQuery,
+        minStars,
+      );
+      if (cachedFull && matches.length > totalUnfiltered / 2) {
+        filteredEntries = cachedFull.filter(
+          ({ entry, repoKey }) =>
+            repoKey.includes(normalizedQuery) &&
+            (minStars === 0 || (entry.stargazerCount ?? -1) >= minStars),
+        );
+      } else {
+        filteredEntries = sortPreparedList(
+          matches,
+          sort,
+          sort === "relevance" ? getRelevanceScores(index) : undefined,
+        );
+      }
+    } else if (cachedFull) {
+      filteredEntries = [];
+      for (let i = 0; i < cachedFull.length; i++) {
+        const item = cachedFull[i]!;
+        if ((item.entry.stargazerCount ?? -1) >= minStars) {
+          filteredEntries.push(item);
+        }
+      }
+    } else {
+      // Filter by minStars before sorting so cold filtered queries skip sorting
+      // hundreds of thousands of low-star repositories.
+      const matches: PreparedBrowseEntry<T>[] = [];
+      const prepared = index.preparedEntries;
+      for (let i = 0; i < prepared.length; i++) {
+        const item = prepared[i]!;
+        if ((item.entry.stargazerCount ?? -1) >= minStars) {
+          matches.push(item);
+        }
+      }
+      filteredEntries = sortPreparedList(
+        matches,
+        sort,
+        sort === "relevance" ? getRelevanceScores(index) : undefined,
+      );
+    }
+  } else {
+    filteredEntries = getSortedPreparedEntries(index, sort).filter(
+      ({ entry, repoKey }) => {
+        const matchesQuery = normalizedQuery
+          ? repoKey.includes(normalizedQuery)
+          : true;
+        const matchesStarFilter =
+          minStars === 0 ? true : (entry.stargazerCount ?? -1) >= minStars;
+        return matchesQuery && matchesStarFilter;
+      },
+    );
+  }
 
   const total = filteredEntries.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -392,7 +704,7 @@ function topBrowseEntries<T extends BrowseIndexEntry>(
     sort === "relevance"
       ? browseRelevance(
           entry.stargazerCount,
-          Date.parse(entry.lastSuccessfulAt),
+          parseTimestampMs(entry.lastSuccessfulAt),
         )
       : (entry.stargazerCount ?? -1),
   );

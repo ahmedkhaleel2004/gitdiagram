@@ -1,4 +1,7 @@
-import { normalizeBrowseQuery } from "../features/browse/catalog";
+import {
+  buildBrowseSearchParams,
+  normalizeBrowseQuery,
+} from "../features/browse/catalog";
 import { isUnknownComparePath } from "../features/compare/slugs";
 import { isUnknownGuidePath } from "../features/situations/slugs";
 
@@ -353,6 +356,61 @@ export function isSharedCacheRequest(
     !headers.has("authorization") &&
     !headers.has("range")
   );
+}
+
+/**
+ * Whether a request is a plain HTML visit to `/browse` whose rendered page can
+ * be kept in `EDGE_ANSWERS_CACHE` per Cloudflare location: unfiltered default
+ * / sort / minStars pages up to page 50 (never RSC navigations, searches, or
+ * preview bypasses).
+ */
+export function isEdgeCachedBrowsePage(
+  method: string,
+  url: URL,
+  headers: Headers,
+): boolean {
+  if (method !== "GET") return false;
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (path !== "/browse") return false;
+  if (
+    headers.has("rsc") ||
+    headers.has("next-action") ||
+    headers.has("next-router-state-tree") ||
+    headers.has("next-router-prefetch") ||
+    headers.has("next-router-segment-prefetch") ||
+    headers.has("x-prerender-revalidate") ||
+    headers.has("authorization") ||
+    headers.has("range")
+  )
+    return false;
+  const cookie = headers.get("cookie") ?? "";
+  if (
+    cookie.includes("__prerender_bypass") ||
+    cookie.includes("__next_preview_data")
+  )
+    return false;
+  const query = normalizeBrowseQuery({
+    q: url.searchParams.get("q"),
+    sort: url.searchParams.get("sort"),
+    minStars: url.searchParams.get("minStars"),
+    page: url.searchParams.get("page"),
+  });
+  return query.q === "" && query.page <= 50;
+}
+
+/**
+ * Canonical cache key for a plain `/browse` HTML page: ignores unrelated query
+ * parameters (e.g. `utm_*`) and normalizes aliases (`sort=newest` -> `recent_desc`).
+ */
+export function browsePageEdgeKey(url: URL): string {
+  const query = normalizeBrowseQuery({
+    q: url.searchParams.get("q"),
+    sort: url.searchParams.get("sort"),
+    minStars: url.searchParams.get("minStars"),
+    page: url.searchParams.get("page"),
+  });
+  const params = buildBrowseSearchParams(query).toString();
+  return `http://edge-answers.local/${url.host}/browse${params ? `?${params}` : ""}`;
 }
 
 /**

@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CRON_ROUTES,
+  browsePageEdgeKey,
   containerRefusal,
   edgeAnswerKey,
   edgeDecision,
+  isEdgeCachedBrowsePage,
   runsWhereTheVisitorIs,
   isPagePath,
   isSharedCacheRequest,
@@ -383,6 +385,49 @@ describe("edgeAnswerKey", () => {
     );
     expect(key("https://gitdiagram.com/api/video/catalog")).toBe(
       "http://edge-answers.local/gitdiagram.com/api/video/catalog",
+    );
+  });
+});
+
+describe("isEdgeCachedBrowsePage and browsePageEdgeKey", () => {
+  const canCache = (
+    path: string,
+    headers: Record<string, string> = {},
+    method = "GET",
+  ) =>
+    isEdgeCachedBrowsePage(
+      method,
+      new URL(path, "https://gitdiagram.com"),
+      new Headers(headers),
+    );
+  const key = (path: string) =>
+    browsePageEdgeKey(new URL(path, "https://gitdiagram.com"));
+
+  it("caches plain unfiltered /browse HTML pages up to page 50", () => {
+    expect(canCache("/browse")).toBe(true);
+    expect(canCache("/browse/")).toBe(true);
+    expect(canCache("/browse?page=2")).toBe(true);
+    expect(canCache("/browse?sort=stars_desc&minStars=100&page=50")).toBe(true);
+    expect(canCache("/browse?utm_source=x")).toBe(true);
+  });
+
+  it("skips searches, deep pages, RSC requests, auth, and non-GET", () => {
+    expect(canCache("/browse?q=react")).toBe(false);
+    expect(canCache("/browse?page=51")).toBe(false);
+    expect(canCache("/browse", { rsc: "1" })).toBe(false);
+    expect(canCache("/browse", { "next-router-prefetch": "1" })).toBe(false);
+    expect(canCache("/browse", { authorization: "Bearer x" })).toBe(false);
+    expect(canCache("/browse", { cookie: "__prerender_bypass=1" })).toBe(false);
+    expect(canCache("/browse", {}, "POST")).toBe(false);
+    expect(canCache("/videos")).toBe(false);
+  });
+
+  it("canonicalizes aliases and strips tracking parameters from the key", () => {
+    expect(key("/browse?utm_source=hn&sort=relevance&page=1")).toBe(
+      "http://edge-answers.local/gitdiagram.com/browse",
+    );
+    expect(key("/browse?sort=newest&page=2&ref=nav")).toBe(
+      "http://edge-answers.local/gitdiagram.com/browse?sort=recent_desc&page=2",
     );
   });
 });

@@ -42,16 +42,31 @@ function looksBlank(image: HTMLImageElement): boolean {
     if (!context) return false;
     context.drawImage(image, 0, 0, SAMPLE.width, SAMPLE.height);
     const { data } = context.getImageData(0, 0, SAMPLE.width, SAMPLE.height);
-    const shades: number[] = [];
-    for (let index = 0; index < data.length; index += 4)
-      shades.push(
+    const totalPixels = data.length >>> 2;
+    const histogram = new Uint32Array(256);
+    for (let index = 0; index < data.length; index += 4) {
+      const shade = Math.round(
         0.299 * data[index]! +
           0.587 * data[index + 1]! +
           0.114 * data[index + 2]!,
       );
-    const paper = [...shades].sort((a, b) => a - b)[shades.length >> 1]!;
-    const ink = shades.filter((shade) => Math.abs(shade - paper) > 40).length;
-    return ink / shades.length < BLANK_INK_SHARE;
+      histogram[shade]! += 1;
+    }
+    const half = totalPixels >> 1;
+    let seen = 0;
+    let paper = 0;
+    for (let bucket = 0; bucket < 256; bucket++) {
+      seen += histogram[bucket]!;
+      if (seen > half) {
+        paper = bucket;
+        break;
+      }
+    }
+    let ink = 0;
+    for (let bucket = 0; bucket < 256; bucket++) {
+      if (Math.abs(bucket - paper) > 40) ink += histogram[bucket]!;
+    }
+    return ink / totalPixels < BLANK_INK_SHARE;
   } catch {
     return false;
   }
@@ -78,8 +93,8 @@ function TitlePoster({ card }: { card: VideoCard }) {
   );
 }
 
-/** How far below the window stills start loading: a couple of rows ahead. */
-const AHEAD = "0px 0px 1400px 0px";
+/** How far below the window stills start loading: about two rows ahead. */
+const AHEAD = "0px 0px 600px 0px";
 
 /** Whether `element` is on screen or within a couple of rows of it. */
 function useNear(element: React.RefObject<HTMLElement | null>, eager: boolean) {

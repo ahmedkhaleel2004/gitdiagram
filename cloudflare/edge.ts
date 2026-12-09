@@ -55,6 +55,7 @@ import {
   SPONSOR_ANSWER_HEADERS,
   sponsorAnswer,
 } from "../src/lib/sponsor-campaign";
+import { matchEdgeAnswer } from "./edge-answers";
 
 interface Fetcher {
   fetch(request: Request): Promise<Response>;
@@ -282,11 +283,39 @@ async function ownAnswer(
     if (crawled !== null)
       countAgentFetch(env, ctx, request.headers.get("user-agent"), crawled);
   };
+  const cf = (request as Request & { cf?: CloudflareGeo }).cf;
+  // Cached API answers (`/api/browse-index`, `/api/diagram-preview`,
+  // `/api/video/catalog`, `/api/video/file`) and plain `/browse` HTML pages
+  // already in this location's Cache API are answered directly here without
+  // waking the heavier `gitdiagram` Worker. Rate-limited routes stay on SITE.
+  if (
+    edgeDecision(
+      url.pathname,
+      request.headers.get("user-agent"),
+      Boolean(
+        (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
+          ?.verifiedBotCategory,
+      ),
+    ) === null
+  ) {
+    const cachedAnswer = await matchEdgeAnswer(request, url, ctx, () =>
+      env.SITE.fetch(
+        new Request(request.url, {
+          headers: request.headers,
+          redirect: "manual",
+          cf,
+        } as RequestInit),
+      ),
+    );
+    if (cachedAnswer) {
+      counted();
+      return cachedAnswer;
+    }
+  }
   const key = plainPageKey(request, url);
   if (!key) return null;
   // A page past its lifetime is answered as it is; the site's Worker gets
   // the request afterwards and queues the re-render, as it always has.
-  const cf = (request as Request & { cf?: CloudflareGeo }).cf;
   const held = await answerFromCopy(
     request,
     url,

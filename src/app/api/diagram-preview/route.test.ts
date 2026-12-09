@@ -106,9 +106,25 @@ describe("GET /api/diagram-preview", () => {
       "https://gitdiagram.com/api/diagram-preview?username=acme&repo=demo&lastSuccessfulAt=2026-07-16T07%3A00%3A00.000Z",
     );
 
-    await GET(request);
+    const response = await GET(request);
 
     expect(mocks.after).not.toHaveBeenCalled();
     expect(mocks.writePreview).not.toHaveBeenCalled();
+    expect(response.headers.get("Cache-Control")).toContain("s-maxage=86400");
+  });
+
+  it("keeps shorter cache lifetime when lastSuccessfulAt is omitted", async () => {
+    mocks.getPreview.mockResolvedValue({
+      diagram: "flowchart TD",
+      lastSuccessfulAt: "2026-07-16T07:00:00.000Z",
+      source: "artifact",
+    });
+    const request = new NextRequest(
+      "https://gitdiagram.com/api/diagram-preview?username=acme&repo=demo",
+    );
+
+    const response = await GET(request);
+
+    expect(response.headers.get("Cache-Control")).toContain("s-maxage=300");
   });
 });

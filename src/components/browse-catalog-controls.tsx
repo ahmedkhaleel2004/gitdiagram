@@ -43,6 +43,8 @@ const minStarOptions = [
 export interface BrowseCatalogControlsProps {
   minStars: number;
   onMinStarsChange: (value: number) => void;
+  /** Called on hover or focus of the Sort control to warm common sort orders. */
+  onPrefetchSorts?: () => void;
   onSearchChange: (value: string) => void;
   /** A picked order, or null to go back to the default for a search. */
   onSortChange: (value: BrowseSort | null) => void;
@@ -63,6 +65,7 @@ export interface BrowseCatalogControlsProps {
 export function BrowseCatalogControls({
   minStars,
   onMinStarsChange,
+  onPrefetchSorts,
   onSearchChange,
   onSortChange,
   searchInput,
@@ -134,6 +137,8 @@ export function BrowseCatalogControls({
             <select
               aria-label="Sort"
               value={bestMatch ? BEST_MATCH : sort}
+              onMouseEnter={onPrefetchSorts}
+              onFocus={onPrefetchSorts}
               onChange={(event) =>
                 onSortChange(
                   event.target.value === BEST_MATCH
@@ -188,11 +193,13 @@ export function BrowseCatalogControls({
  * use the Sort select.
  */
 export function BrowseSortSwitch({
+  onPrefetchSort,
   onSortChange,
   searching,
   sort,
   sortChosen = true,
 }: {
+  onPrefetchSort?: (value: BrowseSort) => void;
   onSortChange: (value: BrowseSort | null) => void;
   searching: boolean;
   sort: BrowseSort;
@@ -222,6 +229,16 @@ export function BrowseSortSwitch({
           type="button"
           aria-pressed={pressed(option.value)}
           aria-label={option.value === null ? "Best match" : undefined}
+          onMouseEnter={
+            onPrefetchSort
+              ? () => onPrefetchSort(option.value ?? DEFAULT_BROWSE_SORT)
+              : undefined
+          }
+          onFocus={
+            onPrefetchSort
+              ? () => onPrefetchSort(option.value ?? DEFAULT_BROWSE_SORT)
+              : undefined
+          }
           onClick={() =>
             onSortChange(
               option.value === null ||

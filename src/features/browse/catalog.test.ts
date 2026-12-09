@@ -75,6 +75,79 @@ describe("prepared browse index", () => {
 
     expect(index.sortedEntries.get("name_asc")).toBe(preparedNameSort);
   });
+
+  it("matches full sort parity on large indexes (> 4,000 entries) across sorts, searches, filters, and deep pages", () => {
+    const large: BrowseIndexEntry[] = Array.from({ length: 4_500 }, (_, i) => ({
+      username: i % 17 === 0 ? "vercel" : `owner${i % 31}`,
+      repo: i % 23 === 0 ? `react-app-${i}` : `project-${i}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + ((i * 7919) % 500) * 3_600_000,
+      ).toISOString(),
+      stargazerCount: i % 13 === 0 ? null : (i * 104_729) % 50_000,
+    }));
+
+    const prepared = prepareBrowseIndex(large, "recent_desc");
+
+    // Reference order via direct full sort on a small copy helper
+    const reference = (
+      query: Parameters<typeof getBrowsePageFromPreparedIndex>[1],
+    ) => {
+      const normalized = normalizeBrowseQuery(query);
+      const q = normalized.q.toLowerCase();
+      const filtered = large.filter((e) => {
+        const key = `${e.username}/${e.repo}`.toLowerCase();
+        return (
+          (!q || key.includes(q)) &&
+          (normalized.minStars === 0 ||
+            (e.stargazerCount ?? -1) >= normalized.minStars)
+        );
+      });
+      filtered.sort((a, b) => {
+        let diff = 0;
+        if (normalized.sort === "relevance") {
+          diff =
+            browseRelevance(b.stargazerCount, Date.parse(b.lastSuccessfulAt)) -
+            browseRelevance(a.stargazerCount, Date.parse(a.lastSuccessfulAt));
+        } else if (normalized.sort === "stars_desc") {
+          if (a.stargazerCount === null && b.stargazerCount === null) diff = 0;
+          else if (a.stargazerCount === null) diff = 1;
+          else if (b.stargazerCount === null) diff = -1;
+          else diff = b.stargazerCount - a.stargazerCount;
+        } else if (normalized.sort === "recent_asc") {
+          diff =
+            Date.parse(a.lastSuccessfulAt) - Date.parse(b.lastSuccessfulAt);
+        } else {
+          diff =
+            Date.parse(b.lastSuccessfulAt) - Date.parse(a.lastSuccessfulAt);
+        }
+        return (
+          diff ||
+          `${a.username}/${a.repo}`.localeCompare(`${b.username}/${b.repo}`)
+        );
+      });
+      const start = (normalized.page - 1) * 20;
+      return {
+        total: filtered.length,
+        items: filtered.slice(start, start + 20),
+      };
+    };
+
+    for (const query of [
+      { sort: "relevance", page: 1 },
+      { sort: "relevance", page: 5 },
+      { sort: "stars_desc", page: 1 },
+      { sort: "stars_desc", page: 51 },
+      { q: "react", sort: "relevance" },
+      { q: "vercel/", sort: "stars_desc", minStars: 1000 },
+      { minStars: 1000, sort: "relevance", page: 2 },
+      { q: "a", sort: "recent_asc", page: 1 },
+    ]) {
+      const actual = getBrowsePageFromPreparedIndex(prepared, query);
+      const expected = reference(query);
+      expect(actual.total).toBe(expected.total);
+      expect(actual.items).toEqual(expected.items);
+    }
+  });
 });
 
 describe("recent browse shard", () => {

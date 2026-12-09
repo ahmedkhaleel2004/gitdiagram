@@ -4,13 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   CarvedDiagram,
-  useCarvedGeometry,
+  getSharedTextMeasure,
 } from "~/components/e6/carved-diagram";
+import {
+  carveLayout,
+  type CarvedGeometry,
+} from "~/components/e6/carved-geometry";
 import {
   HOVER_PREVIEW_WIDTH_PX,
   hoverPreviewBodyHeight,
 } from "~/components/browse-catalog-shared";
-import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import styles from "./browse-catalog.module.css";
 
 /**
@@ -25,16 +28,72 @@ const PREVIEW_PADDING = 16;
 /** Below this the keys turn to specks: show part of the diagram instead. */
 const MIN_PREVIEW_SCALE = 0.16;
 
-/** Layouts already carved this visit, by diagram source (most recent last). */
-const MAX_CACHED_LAYOUTS = 40;
-const layoutCache = new Map<string, CarvedLayout>();
+/** Geometries already carved this visit, by diagram source (most recent last). */
+const MAX_CACHED_GEOMETRIES = 40;
+const geometryCache = new Map<string, CarvedGeometry>();
 /** Carvings under way, so a row carved ahead is not carved twice. */
-const carvings = new Map<string, Promise<CarvedLayout>>();
+const carvings = new Map<string, Promise<CarvedGeometry>>();
+
+function importPreviewDeps() {
+  return Promise.all([
+    import("mermaid"),
+    import("dompurify"),
+    import("~/features/diagram/mermaid-config"),
+    import("~/features/diagram/mermaid-security"),
+    import("~/components/mermaid-diagram-helpers"),
+    import("~/features/diagram/extract-layout"),
+  ]).then(
+    ([
+      { default: mermaid },
+      { default: DOMPurify },
+      { buildMermaidConfig, MERMAID_SVG_SANITIZE_OPTIONS },
+      { enforceSafeMermaidLinks, sanitizeMermaidSourceForRender },
+      { createHiddenRenderTarget, withDomNodesSerializingSafely },
+      { extractLayout },
+    ]) => ({
+      mermaid,
+      DOMPurify,
+      buildMermaidConfig,
+      MERMAID_SVG_SANITIZE_OPTIONS,
+      enforceSafeMermaidLinks,
+      sanitizeMermaidSourceForRender,
+      createHiddenRenderTarget,
+      withDomNodesSerializingSafely,
+      extractLayout,
+    }),
+  );
+}
+
+type PreviewDeps = Awaited<ReturnType<typeof importPreviewDeps>>;
+
+let previewDepsPromise: Promise<PreviewDeps> | null = null;
+let mermaidInitialized = false;
+let reusableRenderTarget: HTMLDivElement | null = null;
+let renderTargetBusy = false;
+
+function loadPreviewDeps(): Promise<PreviewDeps> {
+  previewDepsPromise ??= importPreviewDeps();
+  return previewDepsPromise;
+}
+
+/** Synchronously returns cached carved geometry if already ready this visit. */
+export function getCachedPreviewGeometry(
+  chart: string | null,
+): CarvedGeometry | null {
+  if (!chart) return null;
+  const cached = geometryCache.get(chart);
+  if (!cached) return null;
+  geometryCache.delete(chart);
+  geometryCache.set(chart, cached);
+  return cached;
+}
 
 /** Loads what a carving needs, ahead of the first hover. */
 export function preloadCarvedPreview() {
-  void import("mermaid");
-  void import("dompurify");
+  void loadPreviewDeps();
+  if (typeof document !== "undefined") {
+    void getSharedTextMeasure();
+  }
 }
 
 /** A diagram small enough to carve in a moment, to warm the carver with. */
@@ -49,6 +108,9 @@ let warmedUp = false;
 export function warmPreviewCarver() {
   if (warmedUp) return;
   warmedUp = true;
+  if (typeof document !== "undefined") {
+    void getSharedTextMeasure();
+  }
   carveSource(WARM_UP_CHART).catch((error: unknown) => {
     // The real preview reports its own failure; this only primes the carver.
     console.warn("Browse preview warm-up failed:", error);
@@ -67,11 +129,10 @@ export function carvePreviewAhead(chart: string) {
 
 /**
  * Renders the diagram with Mermaid off screen, as the repository page does,
- * then reads its layout for the carved renderer: the same parts, groups and
- * connections, in the site's own material.
+ * then extracts and carves its geometry once for the preview renderer.
  */
-function carveSource(chart: string): Promise<CarvedLayout> {
-  const known = layoutCache.get(chart);
+function carveSource(chart: string): Promise<CarvedGeometry> {
+  const known = getCachedPreviewGeometry(chart);
   if (known) return Promise.resolve(known);
   const pending = carvings.get(chart);
   if (pending) return pending;
@@ -80,24 +141,42 @@ function carveSource(chart: string): Promise<CarvedLayout> {
   return carving;
 }
 
-async function carveNow(chart: string): Promise<CarvedLayout> {
-  const [
-    { default: mermaid },
-    { default: DOMPurify },
-    { buildMermaidConfig, MERMAID_SVG_SANITIZE_OPTIONS },
-    { enforceSafeMermaidLinks, sanitizeMermaidSourceForRender },
-    { createHiddenRenderTarget, withDomNodesSerializingSafely },
-    { extractLayout },
-  ] = await Promise.all([
-    import("mermaid"),
-    import("dompurify"),
-    import("~/features/diagram/mermaid-config"),
-    import("~/features/diagram/mermaid-security"),
-    import("~/components/mermaid-diagram-helpers"),
-    import("~/features/diagram/extract-layout"),
+async function carveNow(chart: string): Promise<CarvedGeometry> {
+  const [deps, measure] = await Promise.all([
+    loadPreviewDeps(),
+    getSharedTextMeasure(),
   ]);
-  mermaid.initialize(buildMermaidConfig({ isDark: false }));
-  const target = createHiddenRenderTarget(1200);
+  const {
+    mermaid,
+    DOMPurify,
+    buildMermaidConfig,
+    MERMAID_SVG_SANITIZE_OPTIONS,
+    enforceSafeMermaidLinks,
+    sanitizeMermaidSourceForRender,
+    createHiddenRenderTarget,
+    withDomNodesSerializingSafely,
+    extractLayout,
+  } = deps;
+  if (!mermaidInitialized) {
+    mermaid.initialize(buildMermaidConfig({ isDark: false }));
+    mermaidInitialized = true;
+  }
+
+  let target: HTMLDivElement;
+  let ownsTarget = false;
+  if (!renderTargetBusy) {
+    renderTargetBusy = true;
+    if (!reusableRenderTarget?.isConnected) {
+      reusableRenderTarget = createHiddenRenderTarget(1200);
+      reusableRenderTarget.style.contain = "layout style";
+    }
+    target = reusableRenderTarget;
+  } else {
+    ownsTarget = true;
+    target = createHiddenRenderTarget(1200);
+    target.style.contain = "layout style";
+  }
+
   try {
     const { svg } = await withDomNodesSerializingSafely(() =>
       mermaid.render(
@@ -112,44 +191,56 @@ async function carveNow(chart: string): Promise<CarvedLayout> {
     if (!element) throw new Error("The preview render has no diagram.");
     const layout = extractLayout(element, { source: chart });
     if (!layout.nodes.length) throw new Error("The preview has no parts.");
-    layoutCache.set(chart, layout);
-    while (layoutCache.size > MAX_CACHED_LAYOUTS) {
-      const oldest = layoutCache.keys().next().value;
+    const geometry = carveLayout(layout, { scale: 1, measure });
+    geometryCache.delete(chart);
+    geometryCache.set(chart, geometry);
+    while (geometryCache.size > MAX_CACHED_GEOMETRIES) {
+      const oldest = geometryCache.keys().next().value;
       if (oldest === undefined) break;
-      layoutCache.delete(oldest);
+      geometryCache.delete(oldest);
     }
-    return layout;
+    return geometry;
   } finally {
-    target.remove();
+    if (ownsTarget) {
+      target.remove();
+    } else {
+      target.innerHTML = "";
+      renderTargetBusy = false;
+    }
   }
 }
 
 type Carving =
-  { chart: string; layout: CarvedLayout } | { chart: string; error: true };
+  { chart: string; geometry: CarvedGeometry } | { chart: string; error: true };
 
 function CarvedPreview({
   body,
   chart,
+  initialGeometry,
   onFailed,
   onReady,
 }: {
   /** The diagram area: the card's width less the tray's 8px sides. */
   body: { width: number; height: number };
   chart: string;
+  initialGeometry: CarvedGeometry | null;
   onFailed: () => void;
   onReady: () => void;
 }) {
-  const [carving, setCarving] = useState<Carving | null>(() => {
-    const layout = layoutCache.get(chart);
-    return layout ? { chart, layout } : null;
-  });
-  const current = carving?.chart === chart ? carving : null;
+  const [carving, setCarving] = useState<Carving | null>(() =>
+    initialGeometry ? { chart, geometry: initialGeometry } : null,
+  );
+  const resolved = carving?.chart === chart ? carving : null;
+  const current =
+    resolved ?? (initialGeometry ? { chart, geometry: initialGeometry } : null);
+  const alreadyResolved = current !== null;
 
   useEffect(() => {
+    if (alreadyResolved) return;
     let cancelled = false;
     carveSource(chart)
-      .then((layout) => {
-        if (!cancelled) setCarving({ chart, layout });
+      .then((geometry) => {
+        if (!cancelled) setCarving({ chart, geometry });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -159,17 +250,14 @@ function CarvedPreview({
     return () => {
       cancelled = true;
     };
-  }, [chart]);
+  }, [alreadyResolved, chart]);
 
   const failed = current !== null && "error" in current;
   useEffect(() => {
     if (failed) onFailed();
   }, [failed, onFailed]);
 
-  const geometry = useCarvedGeometry(
-    current && "layout" in current ? current.layout : null,
-    1,
-  );
+  const geometry = current && "geometry" in current ? current.geometry : null;
   const ready = geometry !== null;
   useEffect(() => {
     if (ready) onReady();
@@ -235,10 +323,15 @@ export function BrowseDiagramPreview({
   const [readyChart, setReadyChart] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const slash = repoLabel.indexOf("/");
+  const cachedGeometry =
+    status === "ready" && chart ? getCachedPreviewGeometry(chart) : null;
   const unavailable =
     status === "error" ||
     (status === "ready" && (!chart || failedChart === chart));
-  const shown = !unavailable && chart !== null && readyChart === chart;
+  const shown =
+    !unavailable &&
+    chart !== null &&
+    (cachedGeometry !== null || readyChart === chart);
   const body = { width: width - 16, height: hoverPreviewBodyHeight(width) };
   const handleReady = useCallback(() => setReadyChart(chart), [chart]);
   const handleFailed = useCallback(() => setFailedChart(chart), [chart]);
@@ -279,6 +372,7 @@ export function BrowseDiagramPreview({
           <CarvedPreview
             body={body}
             chart={chart}
+            initialGeometry={cachedGeometry}
             onFailed={handleFailed}
             onReady={handleReady}
           />

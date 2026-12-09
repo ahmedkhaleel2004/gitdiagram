@@ -88,15 +88,42 @@ export async function GET(request: Request): Promise<Response> {
       },
     });
   }
-  const artifact = await readVideoArtifact(username, repo);
-  if (!artifact) return jsonErrorResponse("This video does not exist.", 404);
-  const version = { ...artifact, createdAt: v ?? artifact.createdAt };
   const name = FILES[format];
-  const filename = `${artifact.meta.owner}-${artifact.meta.repo}-explained${format === "vertical" ? "-vertical" : ""}.mp4`;
+  const mp4 = format === "landscape" || format === "vertical";
   const missing = () =>
     jsonErrorResponse("This file has not been made yet.", 404);
 
-  const mp4 = format === "landscape" || format === "vertical";
+  // Versioned stills and posters already carry the exact folder timestamp `v`
+  // in their URL, so reading the full artifact JSON first is an extra R2 round
+  // trip on every uncached gallery thumbnail.
+  if (!mp4 && v) {
+    const stored = await readRender(
+      { createdAt: v, meta: { owner: username, repo } },
+      name,
+    );
+    if (!stored) return missing();
+    const { body, current } = stored;
+    return new Response(new Uint8Array(body), {
+      headers: {
+        "Content-Type": "image/jpeg",
+        "Cache-Control":
+          p && current
+            ? // The URL names the video version and when the poster was made,
+              // so its bytes never change.
+              "public, max-age=31536000, s-maxage=31536000, immutable"
+            : // Without a stamp a remade poster would reuse this URL, and an
+              // older engine's poster is replaced once the current one is drawn.
+              "public, max-age=3600, s-maxage=86400",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
+  const artifact = await readVideoArtifact(username, repo);
+  if (!artifact) return jsonErrorResponse("This video does not exist.", 404);
+  const version = { ...artifact, createdAt: v ?? artifact.createdAt };
+  const filename = `${artifact.meta.owner}-${artifact.meta.repo}-explained${format === "vertical" ? "-vertical" : ""}.mp4`;
+
   if (mp4) {
     const signed = await renderDownloadUrl(version, name, filename);
     if (signed) {

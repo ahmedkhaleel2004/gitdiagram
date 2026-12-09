@@ -44,6 +44,7 @@ interface BrowseCatalogResultsProps {
   hoverPreviewStatus: HoverPreviewStatus;
   /** Where Previous and Next point (the address keeps the visitor's order). */
   hrefForPage?: (page: number) => string;
+  onPrefetchPage?: (page: number) => void;
   result: BrowsePageResult;
   /** The count line, where focus lands after Previous or Next. */
   resultsStartRef?: RefObject<HTMLParagraphElement | null>;
@@ -98,6 +99,7 @@ export function BrowseCatalogResults({
   hoverPreviewDiagram,
   hoverPreviewStatus,
   hrefForPage,
+  onPrefetchPage,
   result,
   resultsStartRef,
   updating = false,
@@ -156,6 +158,9 @@ export function BrowseCatalogResults({
                         ? [listings[index + 1]!.item]
                         : []),
                       ...(index > 0 ? [listings[index - 1]!.item] : []),
+                      ...(listings[index + 2]
+                        ? [listings[index + 2]!.item]
+                        : []),
                     ])
                   }
                   onMouseLeave={closeHoverPreview}
@@ -248,6 +253,7 @@ export function BrowseCatalogResults({
           hrefForPage ?? ((page) => buildBrowseHref({ ...result, page }))
         }
         onPageChange={handlePageChange}
+        onPrefetchPage={onPrefetchPage}
         page={result.page}
         totalPages={result.totalPages}
       />

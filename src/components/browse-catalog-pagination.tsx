@@ -13,6 +13,8 @@ interface BrowseCatalogPaginationProps {
    */
   hrefForPage?: (page: number) => string;
   onPageChange: (nextPage: number) => void;
+  /** Called on hover or focus so the target page is warm before the click. */
+  onPrefetchPage?: (nextPage: number) => void;
   page: number;
   totalPages: number;
 }
@@ -43,16 +45,24 @@ function PageLink({
   href,
   label,
   onNavigate,
+  onPrefetch,
 }: {
   className: string;
   href: string | undefined;
   label: "Previous" | "Next";
   onNavigate: () => void;
+  onPrefetch?: () => void;
 }) {
   const content = <PageLabel label={label} />;
   if (!href)
     return (
-      <button type="button" onClick={onNavigate} className={className}>
+      <button
+        type="button"
+        onClick={onNavigate}
+        onMouseEnter={onPrefetch}
+        onFocus={onPrefetch}
+        className={className}
+      >
         {content}
       </button>
     );
@@ -69,7 +79,13 @@ function PageLink({
     onNavigate();
   };
   return (
-    <a href={href} onClick={handleClick} className={className}>
+    <a
+      href={href}
+      onClick={handleClick}
+      onMouseEnter={onPrefetch}
+      onFocus={onPrefetch}
+      className={className}
+    >
       {content}
     </a>
   );
@@ -78,6 +94,7 @@ function PageLink({
 export function BrowseCatalogPagination({
   hrefForPage,
   onPageChange,
+  onPrefetchPage,
   page,
   totalPages,
 }: BrowseCatalogPaginationProps) {
@@ -96,6 +113,9 @@ export function BrowseCatalogPagination({
           <PageLink
             href={hrefForPage?.(page - 1)}
             onNavigate={() => onPageChange(page - 1)}
+            onPrefetch={
+              onPrefetchPage ? () => onPrefetchPage(page - 1) : undefined
+            }
             className={previousClass}
             label="Previous"
           />
@@ -108,6 +128,9 @@ export function BrowseCatalogPagination({
           <PageLink
             href={hrefForPage?.(page + 1)}
             onNavigate={() => onPageChange(page + 1)}
+            onPrefetch={
+              onPrefetchPage ? () => onPrefetchPage(page + 1) : undefined
+            }
             className={nextClass}
             label="Next"
           />

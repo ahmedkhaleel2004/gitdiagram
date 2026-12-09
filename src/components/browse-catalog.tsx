@@ -14,6 +14,9 @@ import type {
 import {
   getBrowsePageUrl,
   loadBrowsePage,
+  peekCachedBrowsePage,
+  prefetchBrowsePage,
+  seedBrowsePageCache,
 } from "~/features/browse/index-client";
 import {
   BrowseCatalogControls,
@@ -77,6 +80,11 @@ export function BrowseCatalog({
   const loadedQueryKeyRef = useRef<string | null>(
     initialResult ? getBrowsePageUrl(normalizedInitialQuery) : null,
   );
+  useEffect(() => {
+    if (initialResult) {
+      seedBrowsePageCache(initialQuery, initialResult);
+    }
+  }, [initialQuery, initialResult]);
   const {
     closeHoverPreview,
     desktopHoverEnabled,
@@ -163,7 +171,7 @@ export function BrowseCatalog({
     let slowIndicatorTimeoutId: number | null = null;
     const debounceDelay =
       searchInput === settledSearchRef.current ? 0 : SEARCH_DEBOUNCE_MS;
-    const requestTimeoutId = window.setTimeout(() => {
+    const runRequest = () => {
       settledSearchRef.current = searchInput;
       const requestQuery = {
         page,
@@ -180,6 +188,18 @@ export function BrowseCatalog({
           isLoaded: true,
           showSlowIndicator: false,
         }));
+        return;
+      }
+
+      const cachedResult = peekCachedBrowsePage(requestQuery);
+      if (cachedResult !== undefined) {
+        loadedQueryKeyRef.current = queryKey;
+        setLoadState({
+          error: null,
+          isLoaded: true,
+          result: cachedResult,
+          showSlowIndicator: false,
+        });
         return;
       }
 
@@ -240,10 +260,18 @@ export function BrowseCatalog({
             showSlowIndicator: false,
           }));
         });
-    }, debounceDelay);
+    };
+
+    const requestTimeoutId =
+      debounceDelay > 0 ? window.setTimeout(runRequest, debounceDelay) : null;
+    if (requestTimeoutId === null) {
+      runRequest();
+    }
 
     return () => {
-      window.clearTimeout(requestTimeoutId);
+      if (requestTimeoutId !== null) {
+        window.clearTimeout(requestTimeoutId);
+      }
       if (slowIndicatorTimeoutId !== null) {
         window.clearTimeout(slowIndicatorTimeoutId);
       }
@@ -285,6 +313,27 @@ export function BrowseCatalog({
       },
       historyMode,
     );
+    // Apply a cached page/sort in the same React batch instead of waiting for
+    // the post-paint effect (one render instead of two).
+    if (nextQuery.q === settledSearchRef.current) {
+      const requestQuery = {
+        page: nextQuery.page,
+        q: nextQuery.q,
+        sort: nextQuery.sort,
+        minStars: nextQuery.minStars,
+      };
+      const cachedResult = peekCachedBrowsePage(requestQuery);
+      if (cachedResult !== undefined) {
+        activeRequestId.current += 1;
+        loadedQueryKeyRef.current = getBrowsePageUrl(requestQuery);
+        setLoadState({
+          error: null,
+          isLoaded: true,
+          result: cachedResult,
+          showSlowIndicator: false,
+        });
+      }
+    }
   };
 
   const handleSearchChange = (value: string) => {
@@ -310,10 +359,45 @@ export function BrowseCatalog({
     updateQuery({ page: nextPage }, "push");
   };
 
+  const handlePrefetchPage = (nextPage: number) => {
+    prefetchBrowsePage({
+      page: nextPage,
+      q: searchInput,
+      sort,
+      minStars,
+    });
+  };
+
+  const handlePrefetchSort = (targetSort: BrowseSort) => {
+    if (targetSort === sort) return;
+    prefetchBrowsePage({
+      page: 1,
+      q: searchInput,
+      sort: targetSort,
+      minStars,
+    });
+  };
+
+  // On desktop hover/focus of the Sort select, warm the two other manifest-backed
+  // orders when no search or star filter is active (tiny edge-cached payloads).
+  const handlePrefetchCommonSorts = () => {
+    if (searchInput.trim() !== "" || minStars !== 0) return;
+    for (const candidate of [
+      "relevance",
+      "stars_desc",
+      "recent_desc",
+    ] as const) {
+      if (candidate !== sort) {
+        prefetchBrowsePage({ page: 1, q: "", sort: candidate, minStars: 0 });
+      }
+    }
+  };
+
   const controls = (
     <BrowseCatalogControls
       minStars={minStars}
       onMinStarsChange={handleMinStarsChange}
+      onPrefetchSorts={handlePrefetchCommonSorts}
       onSearchChange={handleSearchChange}
       onSortChange={handleSortChange}
       searchInput={searchInput}
@@ -447,6 +531,7 @@ export function BrowseCatalog({
           closeHoverPreview={closeHoverPreview}
           countAside={
             <BrowseSortSwitch
+              onPrefetchSort={handlePrefetchSort}
               onSortChange={handleSortChange}
               searching={searchInput.trim() !== ""}
               sort={sort}
@@ -468,6 +553,7 @@ export function BrowseCatalog({
               page: nextPage,
             })
           }
+          onPrefetchPage={handlePrefetchPage}
           resultsStartRef={resultsStartRef}
           result={shownResult}
           updating={updating}

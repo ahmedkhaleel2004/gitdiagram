@@ -68,9 +68,12 @@ describe("GET /api/video/file", () => {
     });
     const stamped = await get({ format: "poster", p: "1790237205297" });
     expect(stamped.headers.get("cache-control")).toContain("immutable");
+    // Versioned stills and posters read the render directly without an extra artifact GET.
+    expect(mocks.readVideoArtifact).not.toHaveBeenCalled();
     const bare = await get({ format: "still" });
     expect(bare.status).toBe(200);
     expect(bare.headers.get("cache-control")).not.toContain("immutable");
+    expect(mocks.readVideoArtifact).not.toHaveBeenCalled();
   });
 
   it("never caches an older engine's poster forever, since the current one replaces it", async () => {
