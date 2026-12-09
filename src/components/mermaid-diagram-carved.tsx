@@ -64,6 +64,7 @@ function carvingCost(geometry: CarvedGeometry, measure: Measure) {
     flaws: carvingFlaws(geometry),
     labels: geometry.labels.length,
     folds: geometry.tiles.filter((tile) => tile.wrap).length,
+    wraps: geometry.tiles.filter((tile) => tile.fileWrap).length,
     cuts: geometry.tiles.filter(
       (tile) =>
         tile.file &&
@@ -122,14 +123,23 @@ const COMPACT_SCALES = [0.8, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42];
 const ROW_STRETCHES = [1, 1.25, 1.5, 1.8, 2.2];
 // The zoom at which the page's names read (14px names at about 11.5px).
 const COMPACT_TARGET = 0.82;
+// Up to this much smaller, a carving with fewer names broken onto two
+// lines wins.
+const COMPACT_SLACK = 0.05;
+// A diagram with ten labels or more may leave one out to read bigger.
+const LABEL_SLACK = (labels: number) => (labels >= 10 ? 1 : 0);
+// …and cut a couple more file names short (whole on hover) than it must.
+const CUT_SLACK = 2;
 
 /**
  * A wide diagram carved to read bigger across `width`: its spacing
  * tightened across and its rows pulled apart, so it grows taller instead
- * of wider, never past `maxHeight` on screen. Every label it can keep and
- * no more cut files than it must; names may fold onto two lines (a folded
- * name that reads beats one line that does not). Of those, the biggest up
- * to a readable zoom, then the fewest folded names.
+ * of wider, never past `maxHeight` on screen. Every label it can keep (one
+ * fewer, of ten or more: LABEL_SLACK) and at most CUT_SLACK more file
+ * names cut short than it must; names may fold onto two lines (a folded
+ * name that reads beats one line that does not). Of those, within
+ * COMPACT_SLACK of the biggest (up to a readable zoom), the fewest names
+ * and file names broken onto two lines or cut short.
  */
 export function pickCompactCarving(
   layout: CarvedLayout,
@@ -162,24 +172,28 @@ export function pickCompactCarving(
   const cuts = Math.min(
     ...carvings.filter((c) => c.flaws === flaws).map((c) => c.cuts),
   );
-  // Bigger until names read (COMPACT_TARGET); past that, the fewest
-  // folded names, then the least stretched.
+  // Bigger counts up to a readable zoom (COMPACT_TARGET).
   const reach = (carving: (typeof carvings)[number]) =>
     Math.min(carving.zoom, COMPACT_TARGET);
+  const fit = carvings.filter(
+    (carving) =>
+      carving.flaws <= flaws &&
+      !carving.tall &&
+      carving.labels >= labels - LABEL_SLACK(labels) &&
+      carving.cuts <= cuts + CUT_SLACK,
+  );
+  // Within COMPACT_SLACK of the biggest, the fewest names broken onto more
+  // lines (folded titles, wrapped file names), then the biggest.
+  const most = Math.max(...fit.map(reach));
+  const broken = (carving: (typeof carvings)[number]) =>
+    carving.folds + carving.wraps + carving.cuts * 2;
   let best: (typeof carvings)[number] | null = null;
-  for (const carving of carvings) {
-    if (
-      carving.flaws > flaws ||
-      carving.tall ||
-      carving.labels < labels ||
-      carving.cuts > cuts
-    )
-      continue;
+  for (const carving of fit) {
+    if (reach(carving) < most - COMPACT_SLACK) continue;
     if (
       !best ||
-      reach(carving) > reach(best) + 0.01 ||
-      (Math.abs(reach(carving) - reach(best)) <= 0.01 &&
-        carving.folds < best.folds)
+      broken(carving) < broken(best) ||
+      (broken(carving) === broken(best) && reach(carving) > reach(best) + 0.01)
     )
       best = carving;
   }

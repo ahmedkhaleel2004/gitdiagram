@@ -422,7 +422,7 @@ export function carveForViewer(
 }
 
 // How many times groups that run into each other are pulled apart.
-const SPREAD_ROUNDS = 12;
+const SPREAD_ROUNDS = 24;
 
 /**
  * The layout with more room on one line through it: everything past `at`
@@ -467,11 +467,134 @@ function insertGap(
   };
 }
 
+type Box = { x: number; y: number; w: number; h: number };
+
+// A key's file needs, past the name itself: its sides and the ↗ beside a
+// linked one (as wrapFiles counts them), and room kept from what is
+// beside it.
+const FILE_ROOM_GAP = 14;
+
+function roomForFile(
+  layout: CarvedLayout,
+  scale: number,
+  measure: Measure,
+): { axis: 0 | 1; at: number; by: number } | null {
+  const text = measure.size ?? 1;
+  const carved = carveLayout(layout, { scale, measure });
+  const sideways = new Set<string>();
+  for (const groove of carved.grooves) {
+    const points = pathCorners(groove.d);
+    const level = (a?: Point, b?: Point) =>
+      a && b && Math.abs(a[1] - b[1]) < 0.5 && Math.abs(a[0] - b[0]) > 0.5;
+    if (level(points[points.length - 2], points[points.length - 1]))
+      sideways.add(groove.to);
+    if (level(points[0], points[1])) sideways.add(groove.from);
+  }
+  for (const [k, tile] of carved.tiles.entries()) {
+    if (tile.round || !tile.file || sideways.has(tile.id)) continue;
+    const icon = tile.href && !tile.wrap ? FILE_ICON * text : 0;
+    const room = tile.w - KEY_SIDES * text - icon;
+    const need = Math.min(
+      measure(tile.file, "file"),
+      twoLineRoom(tile.file, measure),
+    );
+    if (need <= room + 0.5 || !(need < Infinity)) continue;
+    const half = (need - room + 1) / 2;
+    const node = layout.nodes[k]!;
+    // What is in the way on each side: the nearest key level with it, or
+    // the edge of the innermost group around it.
+    const level = carved.tiles.filter(
+      (other) =>
+        other !== tile &&
+        other.y < tile.y + tile.h &&
+        tile.y < other.y + other.h,
+    );
+    const around = carved.pockets
+      .map((pocket, index) => ({ pocket, group: layout.groups[index]! }))
+      .filter(({ pocket }) => pocket.members.includes(tile.id))
+      .sort((a, b) => a.pocket.w - b.pocket.w)[0];
+    const pad = POCKET_PAD * text;
+    for (const side of [1, -1] as const) {
+      const edge = side > 0 ? tile.x + tile.w : tile.x;
+      const nodeEdge = side > 0 ? node.x + node.w : node.x;
+      let room = Infinity;
+      let at: number | null = null;
+      for (const other of level) {
+        const otherEdge = side > 0 ? other.x : other.x + other.w;
+        const gap = (otherEdge - edge) * side;
+        if (gap < 0 || gap >= room) continue;
+        const otherNode = layout.nodes[carved.tiles.indexOf(other)]!;
+        room = gap - FILE_ROOM_GAP * text;
+        at =
+          (nodeEdge + (side > 0 ? otherNode.x : otherNode.x + otherNode.w)) / 2;
+      }
+      if (around) {
+        const wall =
+          side > 0
+            ? around.pocket.x + around.pocket.w - pad
+            : around.pocket.x + pad;
+        const gap = (wall - edge) * side;
+        if (gap < room) {
+          room = gap;
+          const groupEdge =
+            side > 0 ? around.group.x + around.group.w : around.group.x;
+          at = (nodeEdge + groupEdge) / 2;
+        }
+      }
+      if (at !== null && room < half)
+        return { axis: 0, at, by: (half - room) / scale };
+    }
+  }
+  return null;
+}
+
+/**
+ * The room to open between two things that run into each other once
+ * carved (`pa`, `pb`), on the line between them in the layout (`a`, `b`):
+ * across or down, whichever needs less; null when they overlap in the
+ * layout too.
+ */
+function gapBetween(
+  a: Box,
+  b: Box,
+  pa: Box,
+  pb: Box,
+  scale: number,
+): { axis: 0 | 1; at: number; by: number } | null {
+  const options: { axis: 0 | 1; at: number; by: number }[] = [];
+  for (const [first, second, carvedFirst, carvedSecond] of [
+    [a, b, pa, pb],
+    [b, a, pb, pa],
+  ] as const) {
+    if (first.x + first.w <= second.x)
+      options.push({
+        axis: 0,
+        at: (first.x + first.w + second.x) / 2,
+        by:
+          (carvedFirst.x + carvedFirst.w + GROUP_GAP + 2 - carvedSecond.x) /
+          scale,
+      });
+    if (first.y + first.h <= second.y)
+      options.push({
+        axis: 1,
+        at: (first.y + first.h + second.y) / 2,
+        by:
+          (carvedFirst.y + carvedFirst.h + GROUP_GAP + 2 - carvedSecond.y) /
+          scale,
+      });
+  }
+  return (
+    options.filter((option) => option.by > 0).sort((p, q) => p.by - q.by)[0] ??
+    null
+  );
+}
+
 /**
  * Keys keep their text's size at any spacing, so carved tight, groups that
- * sit side by side (or one over the other) can grow into each other. Where
- * they would, the layout gets more room on the line between them, until
- * every pair keeps GROUP_GAP apart (or SPREAD_ROUNDS run out).
+ * sit side by side (or one over the other) can grow into each other, and
+ * into keys beside them. Where they would, the layout gets more room on
+ * the line between them, until every pair keeps GROUP_GAP apart (or
+ * SPREAD_ROUNDS run out).
  */
 function spreadGroups(
   layout: CarvedLayout,
@@ -493,35 +616,43 @@ function spreadGroups(
         const a = current.groups[i]!;
         const b = current.groups[j]!;
         if (nested(a, b) || nested(b, a)) continue;
-        const pa = pockets[i]!;
-        const pb = pockets[j]!;
+        const pa: Rect = pockets[i]!;
+        const pb: Rect = pockets[j]!;
         const meets =
           pa.x < pb.x + pb.w + GROUP_GAP &&
           pb.x < pa.x + pa.w + GROUP_GAP &&
           pa.y < pb.y + pb.h + GROUP_GAP &&
           pb.y < pa.y + pa.h + GROUP_GAP;
         if (!meets) continue;
-        // `a` before `b` in the layout, across or down: open the line
-        // between them by what the carving lacks (the smaller, if both).
-        const options: { axis: 0 | 1; at: number; by: number }[] = [];
-        if (a.x + a.w <= b.x)
-          options.push({
-            axis: 0,
-            at: (a.x + a.w + b.x) / 2,
-            by: (pa.x + pa.w + GROUP_GAP + 2 - pb.x) / scale,
-          });
-        if (a.y + a.h <= b.y)
-          options.push({
-            axis: 1,
-            at: (a.y + a.h + b.y) / 2,
-            by: (pa.y + pa.h + GROUP_GAP + 2 - pb.y) / scale,
-          });
-        fix =
-          options
-            .filter((option) => option.by > 0)
-            .sort((p, q) => p.by - q.by)[0] ?? null;
+        fix = gapBetween(a, b, pa, pb, scale);
       }
     }
+    // A key that is not a group's runs across its edge: the same, between
+    // the key and the group.
+    if (!fix) {
+      const carved = carveLayout(current, { scale, measure });
+      for (let i = 0; i < carved.pockets.length && !fix; i++) {
+        const group = current.groups[i]!;
+        const pocket = carved.pockets[i]!;
+        for (let k = 0; k < carved.tiles.length && !fix; k++) {
+          const tile = carved.tiles[k]!;
+          if (pocket.members.includes(tile.id)) continue;
+          const node = current.nodes[k]!;
+          if (!(
+            tile.x < pocket.x + pocket.w + GROUP_GAP &&
+            pocket.x < tile.x + tile.w + GROUP_GAP &&
+            tile.y < pocket.y + pocket.h + GROUP_GAP &&
+            pocket.y < tile.y + tile.h + GROUP_GAP
+          ))
+            continue;
+          fix = gapBetween(group, node, pocket, tile, scale);
+        }
+      }
+    }
+    // A key too narrow for its file name, even broken after a / _ . or -,
+    // with no free room beside it: the room it lacks, on the line between
+    // it and what is in the way (a key level with it, its group's edge).
+    if (!fix) fix = roomForFile(current, scale, measure);
     if (!fix || !(fix.by > 0)) return current;
     current = insertGap(current, fix.axis, fix.at, fix.by);
   }
@@ -743,12 +874,32 @@ export function fileLines(
   return measure(rest, "file") <= room + 0.5 ? [first, rest] : null;
 }
 
+/** The least room a file name needs on two lines broken after a `/`,
+ *  `_`, `.` or `-` (Infinity when it has no such break). */
+function twoLineRoom(file: string, measure: Measure): number {
+  const parts = file.split(FILE_BREAK);
+  let best = Infinity;
+  let first = "";
+  for (let i = 0; i < parts.length - 1; i++) {
+    first += parts[i];
+    best = Math.min(
+      best,
+      Math.max(
+        measure(first, "file"),
+        measure(file.slice(first.length), "file"),
+      ),
+    );
+  }
+  return best;
+}
+
 /**
  * A file name too long for its key: the key widens to hold it on one line
  * where the room beside it is free (no key, label, group edge or name in
  * the way, and its channels meeting it from above or below); otherwise it
  * runs onto a second line, broken only after a `/`, `_`, `.` or `-`, where
- * the key can grow down into free room. Channels arriving from below meet
+ * the key can grow down into free room (widening a little first, where it
+ * can, for its best break). Channels arriving from below meet
  * the key's new edge; its group grows to keep it. A name with neither
  * stays on one line, cut short.
  */
@@ -806,7 +957,19 @@ export function wrapFiles(
       Object.assign(tile, { x: wider.x, w: wider.w });
       continue;
     }
-    if (!fileLines(tile.file, room, measure)) continue;
+    if (!fileLines(tile.file, room, measure)) {
+      // Not on two lines as it is: a little wider, for its best break.
+      const short = twoLineRoom(tile.file, measure) - room + 1;
+      if (!(short < Infinity) || sideways.has(tile.id)) continue;
+      const roomier = {
+        x: tile.x - short / 2,
+        y: tile.y,
+        w: tile.w + short,
+        h: tile.h,
+      };
+      if (!free(roomier, tile)) continue;
+      Object.assign(tile, { x: roomier.x, w: roomier.w });
+    }
     const below = {
       x: tile.x,
       y: tile.y + tile.h,
