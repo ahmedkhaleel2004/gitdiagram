@@ -79,6 +79,7 @@ interface StoredBrowseIndex {
   activeSnapshotKey: string | null;
   retainedSnapshotKeys: string[];
   manifestEtag: string | null;
+  hasPrecomputedLists?: boolean;
 }
 
 type PutGzipJsonObjectFn = typeof putGzipJsonObject;
@@ -371,6 +372,8 @@ async function readStoredBrowseIndexWith(
           ...(manifest.retainedSnapshotKeys ?? []).filter(isBrowseSnapshotKey),
         ].filter((key, index, keys) => keys.indexOf(key) === index),
         manifestEtag: manifestResult!.etag,
+        hasPrecomputedLists:
+          Array.isArray(manifest.starred) && Array.isArray(manifest.relevant),
       };
     }
 
@@ -493,6 +496,7 @@ async function writeBrowseIndex(
 async function materializePendingBrowseIndex(params: {
   generation: string;
   requireExistingIndex?: boolean;
+  ensurePrecomputedLists?: boolean;
 }): Promise<BrowseIndexEntry[]> {
   const [stored, pending] = await Promise.all([
     readStoredBrowseIndex(),
@@ -510,8 +514,10 @@ async function materializePendingBrowseIndex(params: {
     changed = applyBrowseIndexEntry(entries, pendingEntry.entry) || changed;
   }
 
+  const needsPrecomputedUpgrade =
+    params.ensurePrecomputedLists === true && !stored?.hasPrecomputedLists;
   const materializedEntries =
-    !stored?.activeSnapshotKey || changed
+    !stored?.activeSnapshotKey || changed || needsPrecomputedUpgrade
       ? await writeBrowseIndex(
           {
             entries,
@@ -655,6 +661,7 @@ export async function drainPendingBrowseIndex(): Promise<number> {
           materializePendingBrowseIndex({
             generation: randomUUID(),
             requireExistingIndex: true,
+            ensurePrecomputedLists: true,
           }),
       });
       return entries.length;

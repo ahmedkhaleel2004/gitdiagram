@@ -96,7 +96,7 @@ describe("GET /api/diagram-preview", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  it("does not rewrite a matching sidecar", async () => {
+  it("does not rewrite a matching sidecar and restores 5-minute fresh + 10-minute stale cache lifetime", async () => {
     mocks.getPreview.mockResolvedValue({
       diagram: "flowchart TD",
       lastSuccessfulAt: "2026-07-16T07:00:00.000Z",
@@ -110,10 +110,12 @@ describe("GET /api/diagram-preview", () => {
 
     expect(mocks.after).not.toHaveBeenCalled();
     expect(mocks.writePreview).not.toHaveBeenCalled();
-    expect(response.headers.get("Cache-Control")).toContain("s-maxage=86400");
+    expect(response.headers.get("Cache-Control")).toBe(
+      "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
+    );
   });
 
-  it("keeps shorter cache lifetime when lastSuccessfulAt is omitted", async () => {
+  it("keeps the same 5-minute fresh + 10-minute stale lifetime when lastSuccessfulAt is omitted", async () => {
     mocks.getPreview.mockResolvedValue({
       diagram: "flowchart TD",
       lastSuccessfulAt: "2026-07-16T07:00:00.000Z",
@@ -125,6 +127,8 @@ describe("GET /api/diagram-preview", () => {
 
     const response = await GET(request);
 
-    expect(response.headers.get("Cache-Control")).toContain("s-maxage=300");
+    expect(response.headers.get("Cache-Control")).toBe(
+      "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
+    );
   });
 });

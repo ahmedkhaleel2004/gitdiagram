@@ -1,7 +1,7 @@
 // The shared cache for route answers (see "The shared cache" in
 // src/lib/cloudflare-edge.ts): what Vercel's CDN did for a route handler that
-// answers with `s-maxage` or `CDN-Cache-Control`, plus plain HTML `/browse`
-// pages (which read `searchParams` and therefore bypass Next's static cache).
+// answers with `s-maxage` or `CDN-Cache-Control`, plus exact canonical plain
+// HTML `/browse` pages (scoped by build id and paid sponsor rotation slot).
 // Kept per Cloudflare location in the Cache API; a stale copy is answered at
 // once and refreshed after the response.
 import {
@@ -12,9 +12,20 @@ import {
   isSharedCacheRequest,
   sharedLifetime,
 } from "../src/lib/cloudflare-edge";
+import {
+  isProductionSponsorHost,
+  sponsorRotationSlot,
+} from "../src/lib/sponsor-campaign";
 
 interface Context {
   waitUntil(promise: Promise<unknown>): void;
+}
+
+export interface EdgeAnswerOptions {
+  /** Current OpenNext build id, so cached HTML never survives a deploy. */
+  buildId: string;
+  /** Preview campaign override on non-production hosts (skips HTML caching). */
+  sponsorPreviewCampaign?: string;
 }
 
 const STORED_AT = "x-edge-stored-at";
@@ -35,9 +46,9 @@ const refreshing = new Set<string>();
 const TAGGED_FRESH_SECONDS = 60;
 const TAGGED_STALE_SECONDS = 600;
 
-// Plain `/browse` HTML pages stay fresh for two minutes at the edge (matching
-// the 5-minute index refresh cadence while staying snappy) and serve stale for
-// an hour while refreshing in the background.
+// Plain `/browse` HTML pages stay fresh for two minutes at the edge and serve
+// stale up to one hour while refreshing in the background, always capped to
+// the end of the current paid sponsor rotation slot.
 const BROWSE_PAGE_FRESH_SECONDS = 120;
 const BROWSE_PAGE_STALE_SECONDS = 3600;
 
@@ -58,7 +69,11 @@ async function keep(key: string, response: Response): Promise<void> {
   await cache.put(key, new Response(response.body, { status: 200, headers }));
 }
 
-async function keepBrowsePage(key: string, response: Response): Promise<void> {
+async function keepBrowsePage(
+  key: string,
+  response: Response,
+  slotEndsAt: number,
+): Promise<void> {
   if (response.status !== 200 || response.headers.has("set-cookie")) return;
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("text/html")) return;
@@ -70,14 +85,18 @@ async function keepBrowsePage(key: string, response: Response): Promise<void> {
   ) {
     return;
   }
+  const remainingSeconds = Math.floor((slotEndsAt - Date.now()) / 1000);
+  if (remainingSeconds <= 1) return;
+  const fresh = Math.min(BROWSE_PAGE_FRESH_SECONDS, remainingSeconds);
+  const stale = Math.min(
+    BROWSE_PAGE_STALE_SECONDS,
+    Math.max(0, remainingSeconds - fresh),
+  );
   const headers = new Headers(response.headers);
   headers.set(VISITOR_CACHE_CONTROL, "public, max-age=0, must-revalidate");
   headers.set(STORED_AT, String(Date.now()));
-  headers.set(FRESH_FOR, String(BROWSE_PAGE_FRESH_SECONDS));
-  headers.set(
-    "cache-control",
-    `max-age=${BROWSE_PAGE_FRESH_SECONDS + BROWSE_PAGE_STALE_SECONDS}`,
-  );
+  headers.set(FRESH_FOR, String(fresh));
+  headers.set("cache-control", `max-age=${fresh + stale}`);
   headers.delete("content-length");
   headers.delete("content-encoding");
   const cache = await answers();
@@ -111,6 +130,20 @@ function answerFromHeld(
   return new Response(held.body, { status: 200, headers });
 }
 
+function canCacheBrowseHtml(
+  request: Request,
+  url: URL,
+  options: EdgeAnswerOptions,
+): boolean {
+  if (
+    options.sponsorPreviewCampaign &&
+    !isProductionSponsorHost(url.hostname)
+  ) {
+    return false;
+  }
+  return isEdgeCachedBrowsePage(request.method, url, request.headers);
+}
+
 /**
  * Checks this location's Cache API directly (used by the tiny `gitdiagram-edge`
  * Worker to answer cached API and `/browse` hits without waking `gitdiagram`).
@@ -120,20 +153,19 @@ export async function matchEdgeAnswer(
   request: Request,
   url: URL,
   ctx: Context,
+  options: EdgeAnswerOptions,
   refresh: () => Promise<Response>,
 ): Promise<Response | null> {
-  const browsePage = isEdgeCachedBrowsePage(
-    request.method,
-    url,
-    request.headers,
-  );
+  const browsePage = canCacheBrowseHtml(request, url, options);
   if (
     !browsePage &&
     !isSharedCacheRequest(request.method, url.pathname, request.headers)
   ) {
     return null;
   }
-  const key = browsePage ? browsePageEdgeKey(url) : edgeAnswerKey(url);
+  const key = browsePage
+    ? browsePageEdgeKey(url, { buildId: options.buildId })
+    : edgeAnswerKey(url);
   let held: Response | undefined;
   try {
     held = await (await answers()).match(key);
@@ -156,19 +188,24 @@ export async function withEdgeAnswers(
   request: Request,
   url: URL,
   ctx: Context,
+  options: EdgeAnswerOptions,
   app: () => Promise<Response>,
 ): Promise<Response> {
-  const browsePage = isEdgeCachedBrowsePage(
-    request.method,
-    url,
-    request.headers,
-  );
+  const browsePage = canCacheBrowseHtml(request, url, options);
   if (
     !browsePage &&
     !isSharedCacheRequest(request.method, url.pathname, request.headers)
   )
     return app();
-  const key = browsePage ? browsePageEdgeKey(url) : edgeAnswerKey(url);
+  const startedAt = Date.now();
+  const slot = browsePage ? sponsorRotationSlot(startedAt) : null;
+  const key =
+    browsePage && slot
+      ? browsePageEdgeKey(url, {
+          buildId: options.buildId,
+          sponsorSlot: slot.key,
+        })
+      : edgeAnswerKey(url);
   let held: Response | undefined;
   try {
     held = await (await answers()).match(key);
@@ -177,7 +214,7 @@ export async function withEdgeAnswers(
   }
   const fetchAndKeep = async (): Promise<Response> => {
     const response = await app();
-    if (browsePage) {
+    if (browsePage && slot) {
       if (
         response.status !== 200 ||
         response.headers.has("set-cookie") ||
@@ -187,12 +224,18 @@ export async function withEdgeAnswers(
       ) {
         return response;
       }
+      // If the render crossed a sponsor slot boundary, skip caching this copy
+      // rather than risking storing HTML rendered in the previous slot under
+      // the new slot's key (or vice versa).
+      if (sponsorRotationSlot(Date.now()).key !== slot.key) {
+        return response;
+      }
       const [visitor, copy] = response.body
         ? response.body.tee()
         : [null, null];
       if (copy) {
         ctx.waitUntil(
-          keepBrowsePage(key, new Response(copy, response)).catch(
+          keepBrowsePage(key, new Response(copy, response), slot.endsAt).catch(
             () => undefined,
           ),
         );

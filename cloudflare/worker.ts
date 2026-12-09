@@ -19,6 +19,7 @@ import { handleImageRequest } from "../.open-next/cloudflare/images.js";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 // next.config.js headers for every path (scripts/cf-asset-headers.mjs).
+import build from "../.open-next/build.json";
 import siteHeaders from "../.open-next/site-headers.json";
 import { agentFetchCommands } from "../src/lib/agent-families";
 import {
@@ -26,11 +27,14 @@ import {
   sponsorAnswer,
 } from "../src/lib/sponsor-campaign";
 import {
+  BROWSE_MANIFEST_ONLY_HEADER,
   CRON_ROUTES,
   analyticsContext,
   containerRefusal,
   edgeDecision,
   isContainerPath,
+  isNeedsFullIndexResponse,
+  prefersPlacedManifestServer,
   runsWhereTheVisitorIs,
   isPlatformResponseHeader,
   matchesEtag,
@@ -248,8 +252,29 @@ const handler = {
         // Only this Worker says which entry it wants, never a visitor.
         if (entryWanted) forwarded.headers.set(ENTRY_WANTED, entryWanted);
         else forwarded.headers.delete(ENTRY_WANTED);
-        // Routed here; a visitor's own copy of this header means nothing.
+        // Routed here; a visitor's own copy of internal routing headers means nothing.
         forwarded.headers.delete(UNROUTED);
+        forwarded.headers.delete(BROWSE_MANIFEST_ONLY_HEADER);
+        // Unfiltered Relevance / Most stars pages 1–50: try the warm placed
+        // server first in manifest-only mode (<1 MB RAM), falling back to
+        // SERVER_LOCAL only if the manifest has not populated those lists yet.
+        if (
+          prefersPlacedManifestServer(request.method, url) &&
+          env.SERVER_LOCAL
+        ) {
+          const manifestAttempt = forwarded.clone();
+          manifestAttempt.headers.set(BROWSE_MANIFEST_ONLY_HEADER, "1");
+          try {
+            const answer = await env.SERVER.fetch(manifestAttempt);
+            if (!isNeedsFullIndexResponse(answer) && answer.status !== 503) {
+              return answer;
+            }
+            void answer.body?.cancel();
+          } catch {
+            // Fall through to SERVER_LOCAL.
+          }
+          return env.SERVER_LOCAL.fetch(forwarded);
+        }
         // Long or memory-heavy work stays out of the placed server.
         if (runsWhereTheVisitorIs(request.method, url))
           return (env.SERVER_LOCAL ?? env.SERVER).fetch(forwarded);
@@ -433,7 +458,16 @@ async function respond(
   const forwarded = asVercelRequest(request);
   return (
     answeredHere(forwarded, env, url) ??
-    withEdgeAnswers(request, url, ctx, () => handler.fetch(forwarded, env, ctx))
+    withEdgeAnswers(
+      request,
+      url,
+      ctx,
+      {
+        buildId: build.buildId,
+        sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
+      },
+      () => handler.fetch(forwarded, env, ctx),
+    )
   );
 }
 

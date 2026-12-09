@@ -148,6 +148,101 @@ describe("prepared browse index", () => {
       expect(actual.items).toEqual(expected.items);
     }
   });
+
+  it("does not retain search haystacks or score arrays on PreparedBrowseIndex during large newest-first searches", () => {
+    const large: BrowseIndexEntry[] = Array.from({ length: 4_500 }, (_, i) => ({
+      username: `owner${i % 20}`,
+      repo: i % 50 === 0 ? `react-${i}` : `repo-${i}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + (4_500 - i) * 1_000,
+      ).toISOString(),
+      stargazerCount: i,
+    }));
+
+    const prepared = prepareBrowseIndex(large, "recent_desc");
+    const page = getBrowsePageFromPreparedIndex(prepared, {
+      q: "react",
+      sort: "recent_desc",
+    });
+
+    expect(page.total).toBe(90);
+    // No extra packed search haystack or retained Float64Array properties exist on the index.
+    expect(Object.keys(prepared).sort()).toEqual([
+      "preparedEntries",
+      "sortedEntries",
+    ]);
+    expect(prepared.sortedEntries.size).toBe(1);
+    expect(Object.keys(prepared.preparedEntries[0]!).sort()).toEqual([
+      "entry",
+      "lastSuccessfulAtTimestamp",
+      "repoKey",
+    ]);
+  });
+
+  it("does not match a newline query across adjacent repository names", () => {
+    const large: BrowseIndexEntry[] = Array.from({ length: 4_100 }, (_, i) => ({
+      username: i === 10 ? "owner" : i === 11 ? "bar" : `u${i}`,
+      repo: i === 10 ? "foo" : i === 11 ? "baz" : `r${i}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + (4_100 - i) * 1_000,
+      ).toISOString(),
+      stargazerCount: 10,
+    }));
+
+    const prepared = prepareBrowseIndex(large, "recent_desc");
+    const crossMatch = getBrowsePageFromPreparedIndex(prepared, {
+      q: "foo\nbar",
+      sort: "recent_desc",
+    });
+
+    expect(crossMatch.total).toBe(0);
+    expect(crossMatch.items).toEqual([]);
+  });
+
+  it("preserves supplied newest-first tie order on narrow searches over large indexes", () => {
+    const tiedAt = "2026-09-24T12:00:00.000Z";
+    const large: BrowseIndexEntry[] = Array.from({ length: 4_200 }, (_, i) => ({
+      username: `u${i}`,
+      repo: `other-${i}`,
+      lastSuccessfulAt: new Date(
+        Date.UTC(2026, 0, 1) + (4_200 - i) * 1_000,
+      ).toISOString(),
+      stargazerCount: 1,
+    }));
+    // Insert three equal-timestamp entries in deliberate non-alphabetical supplied order.
+    large.splice(
+      5,
+      0,
+      {
+        username: "zeta",
+        repo: "needle-one",
+        lastSuccessfulAt: tiedAt,
+        stargazerCount: 5,
+      },
+      {
+        username: "alpha",
+        repo: "needle-two",
+        lastSuccessfulAt: tiedAt,
+        stargazerCount: 5,
+      },
+      {
+        username: "middle",
+        repo: "needle-three",
+        lastSuccessfulAt: tiedAt,
+        stargazerCount: 5,
+      },
+    );
+
+    const prepared = prepareBrowseIndex(large, "recent_desc");
+    const narrow = getBrowsePageFromPreparedIndex(prepared, {
+      q: "needle",
+      sort: "recent_desc",
+    });
+
+    expect(
+      narrow.items.map((entry) => `${entry.username}/${entry.repo}`),
+    ).toEqual(["zeta/needle-one", "alpha/needle-two", "middle/needle-three"]);
+  });
 });
 
 describe("recent browse shard", () => {

@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import {
+  BROWSE_MANIFEST_ONLY_HEADER,
+  BROWSE_NEEDS_FULL_INDEX_PATH,
+} from "~/lib/cloudflare-edge";
 import { getCachedBrowsePage } from "~/server/browse-index-cache";
 import { BrowseCatalog } from "~/components/browse-catalog";
 import { BrowseTabs } from "~/components/browse-tabs";
@@ -109,13 +115,23 @@ async function BrowseCatalogWithInitialData({
 }
 
 export default async function BrowsePage({ searchParams }: BrowsePageProps) {
-  const params = await searchParams;
+  const [params, requestHeaders] = await Promise.all([searchParams, headers()]);
   const initialQuery: BrowseQuery = {
     q: firstSearchParam(params.q),
     sort: firstSearchParam(params.sort),
     minStars: firstSearchParam(params.minStars),
     page: firstSearchParam(params.page),
   };
+  const manifestOnly = requestHeaders.get(BROWSE_MANIFEST_ONLY_HEADER) === "1";
+  let manifestResult = null;
+  if (manifestOnly) {
+    manifestResult = await getCachedBrowsePage(initialQuery, {
+      manifestOnly: true,
+    }).catch(() => null);
+    if (!manifestResult) {
+      redirect(BROWSE_NEEDS_FULL_INDEX_PATH);
+    }
+  }
   return (
     <main className={styles.stage}>
       <div className={`e6-slab ${styles.slab}`}>
@@ -130,9 +146,16 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
             </div>
           </section>
 
-          <Suspense fallback={<BrowseCatalogStreamingFallback />}>
-            <BrowseCatalogWithInitialData initialQuery={initialQuery} />
-          </Suspense>
+          {manifestResult ? (
+            <BrowseCatalog
+              initialQuery={initialQuery}
+              initialResult={manifestResult}
+            />
+          ) : (
+            <Suspense fallback={<BrowseCatalogStreamingFallback />}>
+              <BrowseCatalogWithInitialData initialQuery={initialQuery} />
+            </Suspense>
+          )}
 
           <p className={styles.guides}>
             Guides:{" "}

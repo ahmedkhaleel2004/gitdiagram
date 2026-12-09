@@ -34,6 +34,7 @@
   // in src/lib/cloudflare-edge.ts; a test keeps the two in step).
   "triggers": {
     "crons": [
+      "* * * * *",
       "*/5 * * * *",
       "*/15 * * * *",
       "0 13 * * *",

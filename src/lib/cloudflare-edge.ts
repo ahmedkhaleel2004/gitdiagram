@@ -4,6 +4,7 @@ import {
 } from "../features/browse/catalog";
 import { isUnknownComparePath } from "../features/compare/slugs";
 import { isUnknownGuidePath } from "../features/situations/slugs";
+import { sponsorRotationSlot } from "./sponsor-campaign";
 
 // Pure helpers for the Cloudflare Worker entry (cloudflare/worker.ts). They
 // make a request on Cloudflare look to the app like one on Vercel, so the
@@ -152,6 +153,9 @@ export function containerRefusal(
 
 /** The internal route each cron schedule in wrangler.jsonc calls. */
 export const CRON_ROUTES: Record<string, string> = {
+  // Keeps placed `gitdiagram-server` warm and refreshes its tiny in-memory
+  // browse manifest and /videos catalog (~$0.21/mo in credits).
+  "* * * * *": "/api/internal/warm",
   "*/5 * * * *": "/api/internal/browse-index/drain",
   "*/15 * * * *": "/api/internal/video-payments/sweep",
   "0 13 * * *": "/api/internal/ai-visibility",
@@ -360,9 +364,10 @@ export function isSharedCacheRequest(
 
 /**
  * Whether a request is a plain HTML visit to `/browse` whose rendered page can
- * be kept in `EDGE_ANSWERS_CACHE` per Cloudflare location: unfiltered default
- * / sort / minStars pages up to page 50 (never RSC navigations, searches, or
- * preview bypasses).
+ * be kept in `EDGE_ANSWERS_CACHE` per Cloudflare location: only exact canonical
+ * unfiltered URLs up to page 50 (no extra/tracking query params, no aliases,
+ * no RSC/prefetch headers, no auth/preview bypass), because Next.js embeds the
+ * request URL into hydration payloads.
  */
 export function isEdgeCachedBrowsePage(
   method: string,
@@ -370,8 +375,7 @@ export function isEdgeCachedBrowsePage(
   headers: Headers,
 ): boolean {
   if (method !== "GET") return false;
-  const path = url.pathname.replace(/\/+$/, "") || "/";
-  if (path !== "/browse") return false;
+  if (url.pathname !== "/browse") return false;
   if (
     headers.has("rsc") ||
     headers.has("next-action") ||
@@ -395,14 +399,21 @@ export function isEdgeCachedBrowsePage(
     minStars: url.searchParams.get("minStars"),
     page: url.searchParams.get("page"),
   });
-  return query.q === "" && query.page <= 50;
+  if (query.q !== "" || query.page > 50) return false;
+  const canonicalSearch = buildBrowseSearchParams(query).toString();
+  const actualSearch = url.search.startsWith("?") ? url.search.slice(1) : "";
+  return actualSearch === canonicalSearch;
 }
 
 /**
- * Canonical cache key for a plain `/browse` HTML page: ignores unrelated query
- * parameters (e.g. `utm_*`) and normalizes aliases (`sort=newest` -> `recent_desc`).
+ * Cache key for a plain `/browse` HTML page, scoped by build id (so a deploy
+ * never serves the previous release's HTML/hydration) and paid sponsor rotation
+ * slot (so cached HTML never outlives its sponsor slot).
  */
-export function browsePageEdgeKey(url: URL): string {
+export function browsePageEdgeKey(
+  url: URL,
+  options: { buildId: string; now?: number; sponsorSlot?: string },
+): string {
   const query = normalizeBrowseQuery({
     q: url.searchParams.get("q"),
     sort: url.searchParams.get("sort"),
@@ -410,7 +421,27 @@ export function browsePageEdgeKey(url: URL): string {
     page: url.searchParams.get("page"),
   });
   const params = buildBrowseSearchParams(query).toString();
-  return `http://edge-answers.local/${url.host}/browse${params ? `?${params}` : ""}`;
+  const slot =
+    options.sponsorSlot ?? sponsorRotationSlot(options.now ?? Date.now()).key;
+  return `http://edge-answers.local/${url.host}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(slot)}/browse${params ? `?${params}` : ""}`;
+}
+
+/**
+ * Whether `gitdiagram-edge` may bypass `gitdiagram` (the site Worker) and go
+ * straight to `gitdiagram-server` on a page-cache miss. Edge-cached `/browse`
+ * pages (including newest-first pages 1–50) always go through the site Worker
+ * on a miss so `withEdgeAnswers` populates `EDGE_ANSWERS_CACHE`.
+ */
+export function edgeMayGoDirectToServer(
+  method: string,
+  url: URL,
+  headers: Headers,
+): boolean {
+  return (
+    isPagePath(url.pathname) &&
+    !runsWhereTheVisitorIs(method, url) &&
+    !isEdgeCachedBrowsePage(method, url, headers)
+  );
 }
 
 /**
@@ -480,9 +511,62 @@ export function matchesEtag(
  * Each location's isolates of the local copy run one or two requests at a
  * time, as the whole site did before it was split.
  */
+/** Internal header asking placed `gitdiagram-server` to serve only from the tiny manifest. */
+export const BROWSE_MANIFEST_ONLY_HEADER = "x-gitdiagram-manifest-only";
+/** Internal response header from `/api/browse-index` when the manifest lacks the requested sort. */
+export const BROWSE_NEEDS_FULL_INDEX_HEADER = "x-gitdiagram-needs-full-index";
+/** Internal redirect target from `/browse` when the manifest lacks the requested sort. */
+export const BROWSE_NEEDS_FULL_INDEX_PATH = "/__gitdiagram/needs-full-index";
+
+/**
+ * Whether `cloudflare/worker.ts` should try the warm placed server (`SERVER`)
+ * in manifest-only mode first before falling back to `SERVER_LOCAL`: unfiltered
+ * Relevance and Most stars pages 1–50 on `/browse` and `/api/browse-index`.
+ * Once the v3 manifest holds those lists, this avoids `SERVER_LOCAL`'s 1–2.6 s
+ * cold starts without ever risking a 280k full-index load on `SERVER`.
+ */
+export function prefersPlacedManifestServer(method: string, url: URL): boolean {
+  if (method !== "GET") return false;
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (path !== "/browse" && path !== "/api/browse-index") return false;
+  const query = normalizeBrowseQuery({
+    q: url.searchParams.get("q"),
+    sort: url.searchParams.get("sort"),
+    minStars: url.searchParams.get("minStars"),
+    page: url.searchParams.get("page"),
+  });
+  return (
+    query.q === "" &&
+    query.minStars === 0 &&
+    query.page <= 50 &&
+    (query.sort === "relevance" || query.sort === "stars_desc")
+  );
+}
+
+/** Whether a manifest-only try on `SERVER` asked to fall back to `SERVER_LOCAL`. */
+export function isNeedsFullIndexResponse(
+  response: Pick<Response, "status" | "headers">,
+): boolean {
+  if (response.headers.get(BROWSE_NEEDS_FULL_INDEX_HEADER) === "1") return true;
+  if (response.status >= 300 && response.status < 400) {
+    const location = response.headers.get("location");
+    if (!location) return false;
+    try {
+      return (
+        new URL(location, "https://gitdiagram.com").pathname ===
+        BROWSE_NEEDS_FULL_INDEX_PATH
+      );
+    } catch {
+      return location === BROWSE_NEEDS_FULL_INDEX_PATH;
+    }
+  }
+  return false;
+}
+
 export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (path === "/api/generate/stream") return method === "POST";
+  if (path === "/api/internal/warm") return false;
   if (path.startsWith("/api/internal/")) return true;
   if (path === "/mcp" || /^\/sitemap[/-]/.test(path)) return true;
   if (path === "/browse" || path === "/api/browse-index") {

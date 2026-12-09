@@ -97,13 +97,6 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // When the URL pins the exact generation timestamp (`lastSuccessfulAt`) and
-  // storage confirms it matches, the diagram bytes for this URL never change
-  // (a regeneration changes `lastSuccessfulAt` in the browse index).
-  const isVersionPinned =
-    expectedLastSuccessfulAt !== undefined &&
-    expectedLastSuccessfulAt === servedPreview.lastSuccessfulAt;
-
   return NextResponse.json(
     {
       diagram: servedPreview.diagram,
@@ -111,9 +104,8 @@ export async function GET(request: NextRequest) {
     },
     {
       headers: {
-        "Cache-Control": isVersionPinned
-          ? "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
-          : "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
+        "Cache-Control":
+          "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
       },
     },
   );

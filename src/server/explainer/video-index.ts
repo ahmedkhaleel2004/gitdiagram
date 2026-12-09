@@ -105,11 +105,11 @@ export async function readVideoIndex(): Promise<{
   ready: boolean;
   cards: VideoCard[];
 }> {
-  const [readyFlag, values] = await Promise.all([
-    upstashCommand<string | null>(["GET", READY_KEY]),
-    upstashCommand<string[]>(["HVALS", INDEX_KEY]),
-  ]);
-  const ready = readyFlag === "1";
+  // READY_KEY is written after fillVideoIndex finishes writing every card:
+  // read it strictly before HVALS so an in-progress fill cannot appear complete.
+  const ready =
+    (await upstashCommand<string | null>(["GET", READY_KEY])) === "1";
+  const values = await upstashCommand<string[]>(["HVALS", INDEX_KEY]);
   const cards = values.flatMap((value) => {
     try {
       return [JSON.parse(value) as VideoCard];

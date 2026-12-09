@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pageCards, VideoCatalog } from "~/components/explainer/video-catalog";
 import { pickMoreVideos } from "~/components/explainer/more-videos";
-import { teaserText } from "~/components/explainer/video-grid";
+import {
+  looksBlankFromRgba,
+  teaserText,
+} from "~/components/explainer/video-grid";
 import { getBrowsePageFromEntries } from "~/features/browse/catalog";
 import {
   VIDEO_PAGE_SIZE,
@@ -227,6 +230,26 @@ describe("video teasers", () => {
     ).toBe("Most AI agents forget you the moment the chat closes.");
     expect(teaserText("Is this the one?")).toBe("Is this the one?");
     expect(teaserText("A list of tools —")).toBe("A list of tools…");
+  });
+
+  it("keeps exact floating-point blank-still luma threshold without rounding 40.288 down to 40", () => {
+    // 100 pixels: 99 black (luma 0 -> median paper = 0) and 1 pixel with
+    // exact luma 0.299*48 + 0.587*37 + 0.114*37 = 40.289 (> 40, but Math.round = 40).
+    // 1 / 100 = 0.01 >= BLANK_INK_SHARE (0.006), so the still is NOT blank.
+    const aboveThreshold = new Uint8ClampedArray(100 * 4);
+    aboveThreshold[0] = 48;
+    aboveThreshold[1] = 37;
+    aboveThreshold[2] = 37;
+    aboveThreshold[3] = 255;
+    expect(looksBlankFromRgba(aboveThreshold)).toBe(false);
+
+    // Exact luma 40.000 (r=40, g=40, b=40) is NOT > 40, so the still IS blank.
+    const atThreshold = new Uint8ClampedArray(100 * 4);
+    atThreshold[0] = 40;
+    atThreshold[1] = 40;
+    atThreshold[2] = 40;
+    atThreshold[3] = 255;
+    expect(looksBlankFromRgba(atThreshold)).toBe(true);
   });
 });
 

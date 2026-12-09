@@ -29,6 +29,31 @@ const BLANK_INK_SHARE = 0.006;
 const SAMPLE = { width: 96, height: 54 };
 
 /**
+ * Exact blank-still check on sampled RGBA bytes: computes each pixel's exact
+ * floating-point luma into a Float64Array (sorted natively without copying)
+ * and checks whether fewer than BLANK_INK_SHARE pixels differ by > 40 from the
+ * median paper shade.
+ */
+export function looksBlankFromRgba(data: Uint8ClampedArray): boolean {
+  const totalPixels = data.length >>> 2;
+  if (totalPixels === 0) return true;
+  const shades = new Float64Array(totalPixels);
+  for (let pixel = 0, index = 0; index < data.length; pixel++, index += 4) {
+    shades[pixel] =
+      0.299 * data[index]! +
+      0.587 * data[index + 1]! +
+      0.114 * data[index + 2]!;
+  }
+  shades.sort();
+  const paper = shades[totalPixels >> 1]!;
+  let ink = 0;
+  for (let pixel = 0; pixel < totalPixels; pixel++) {
+    if (Math.abs(shades[pixel]! - paper) > 40) ink += 1;
+  }
+  return ink / totalPixels < BLANK_INK_SHARE;
+}
+
+/**
  * Whether a still is all background: a film whose first frame had not drawn
  * yet. Measured on a small copy: the share of pixels far from the paper's
  * own shade. A still that cannot be read is taken as it is.
@@ -42,31 +67,7 @@ function looksBlank(image: HTMLImageElement): boolean {
     if (!context) return false;
     context.drawImage(image, 0, 0, SAMPLE.width, SAMPLE.height);
     const { data } = context.getImageData(0, 0, SAMPLE.width, SAMPLE.height);
-    const totalPixels = data.length >>> 2;
-    const histogram = new Uint32Array(256);
-    for (let index = 0; index < data.length; index += 4) {
-      const shade = Math.round(
-        0.299 * data[index]! +
-          0.587 * data[index + 1]! +
-          0.114 * data[index + 2]!,
-      );
-      histogram[shade]! += 1;
-    }
-    const half = totalPixels >> 1;
-    let seen = 0;
-    let paper = 0;
-    for (let bucket = 0; bucket < 256; bucket++) {
-      seen += histogram[bucket]!;
-      if (seen > half) {
-        paper = bucket;
-        break;
-      }
-    }
-    let ink = 0;
-    for (let bucket = 0; bucket < 256; bucket++) {
-      if (Math.abs(bucket - paper) > 40) ink += histogram[bucket]!;
-    }
-    return ink / totalPixels < BLANK_INK_SHARE;
+    return looksBlankFromRgba(data);
   } catch {
     return false;
   }

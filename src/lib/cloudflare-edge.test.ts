@@ -1,12 +1,17 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  BROWSE_NEEDS_FULL_INDEX_HEADER,
+  BROWSE_NEEDS_FULL_INDEX_PATH,
   CRON_ROUTES,
   browsePageEdgeKey,
   containerRefusal,
   edgeAnswerKey,
   edgeDecision,
+  edgeMayGoDirectToServer,
   isEdgeCachedBrowsePage,
+  isNeedsFullIndexResponse,
+  prefersPlacedManifestServer,
   runsWhereTheVisitorIs,
   isPagePath,
   isSharedCacheRequest,
@@ -389,7 +394,7 @@ describe("edgeAnswerKey", () => {
   });
 });
 
-describe("isEdgeCachedBrowsePage and browsePageEdgeKey", () => {
+describe("isEdgeCachedBrowsePage, browsePageEdgeKey, and edgeMayGoDirectToServer", () => {
   const canCache = (
     path: string,
     headers: Record<string, string> = {},
@@ -400,15 +405,32 @@ describe("isEdgeCachedBrowsePage and browsePageEdgeKey", () => {
       new URL(path, "https://gitdiagram.com"),
       new Headers(headers),
     );
-  const key = (path: string) =>
-    browsePageEdgeKey(new URL(path, "https://gitdiagram.com"));
+  const key = (
+    path: string,
+    options: { buildId?: string; now?: number; sponsorSlot?: string } = {},
+  ) =>
+    browsePageEdgeKey(new URL(path, "https://gitdiagram.com"), {
+      buildId: options.buildId ?? "build-1",
+      now: options.now ?? Date.parse("2026-12-01T14:30:00.000Z"),
+      sponsorSlot: options.sponsorSlot,
+    });
 
-  it("caches plain unfiltered /browse HTML pages up to page 50", () => {
+  it("caches only exact canonical unfiltered /browse HTML URLs up to page 50", () => {
     expect(canCache("/browse")).toBe(true);
-    expect(canCache("/browse/")).toBe(true);
     expect(canCache("/browse?page=2")).toBe(true);
+    expect(canCache("/browse?sort=recent_desc")).toBe(true);
+    expect(canCache("/browse?sort=recent_desc&page=50")).toBe(true);
     expect(canCache("/browse?sort=stars_desc&minStars=100&page=50")).toBe(true);
-    expect(canCache("/browse?utm_source=x")).toBe(true);
+  });
+
+  it("rejects extra query params, aliases, redundant defaults, wrong param order, and trailing slashes", () => {
+    expect(canCache("/browse?utm_source=x")).toBe(false);
+    expect(canCache("/browse?page=2&fbclid=abc")).toBe(false);
+    expect(canCache("/browse?sort=newest")).toBe(false);
+    expect(canCache("/browse?sort=relevance")).toBe(false);
+    expect(canCache("/browse?page=1")).toBe(false);
+    expect(canCache("/browse?page=2&sort=stars_desc")).toBe(false);
+    expect(canCache("/browse/")).toBe(false);
   });
 
   it("skips searches, deep pages, RSC requests, auth, and non-GET", () => {
@@ -422,13 +444,48 @@ describe("isEdgeCachedBrowsePage and browsePageEdgeKey", () => {
     expect(canCache("/videos")).toBe(false);
   });
 
-  it("canonicalizes aliases and strips tracking parameters from the key", () => {
-    expect(key("/browse?utm_source=hn&sort=relevance&page=1")).toBe(
-      "http://edge-answers.local/gitdiagram.com/browse",
+  it("includes buildId in browsePageEdgeKey so deploys do not reuse previous release HTML", () => {
+    const t = Date.parse("2026-12-01T14:30:00.000Z");
+    const first = key("/browse", { buildId: "build-a", now: t });
+    const second = key("/browse", { buildId: "build-b", now: t });
+    expect(first).not.toBe(second);
+    expect(first).toContain("/build-a/");
+    expect(second).toContain("/build-b/");
+  });
+
+  it("scopes browsePageEdgeKey by paid sponsor rotation slot and campaign transitions", () => {
+    const beforeHour = Date.parse("2026-12-01T14:59:59.999Z");
+    const afterHour = Date.parse("2026-12-01T15:00:00.000Z");
+    expect(key("/browse", { now: beforeHour })).not.toBe(
+      key("/browse", { now: afterHour }),
     );
-    expect(key("/browse?sort=newest&page=2&ref=nav")).toBe(
-      "http://edge-answers.local/gitdiagram.com/browse?sort=recent_desc&page=2",
+    // Same hour keeps the same key.
+    expect(
+      key("/browse", { now: Date.parse("2026-12-01T14:00:00.000Z") }),
+    ).toBe(key("/browse", { now: beforeHour }));
+    // Campaign rollover (nango/meteorops -> sentry/temporal at 2026-12-19T05:00:00Z).
+    const beforeRollover = Date.parse("2026-12-19T04:59:59.999Z");
+    const atRollover = Date.parse("2026-12-19T05:00:00.000Z");
+    expect(key("/browse", { now: beforeRollover })).not.toBe(
+      key("/browse", { now: atRollover }),
     );
+  });
+
+  it("routes unfiltered newest-first /browse pages 1-50 through SITE on a miss so edge HTML warms", () => {
+    const direct = (path: string, headers: Record<string, string> = {}) =>
+      edgeMayGoDirectToServer(
+        "GET",
+        new URL(path, "https://gitdiagram.com"),
+        new Headers(headers),
+      );
+    expect(direct("/browse")).toBe(false);
+    expect(direct("/browse?sort=recent_desc")).toBe(false);
+    expect(direct("/browse?sort=recent_desc&page=2")).toBe(false);
+    expect(direct("/browse?sort=recent_desc&page=50")).toBe(false);
+    // Uncached RSC/non-canonical newest-first or ordinary pages still go direct.
+    expect(direct("/browse?sort=recent_desc", { rsc: "1" })).toBe(true);
+    expect(direct("/")).toBe(true);
+    expect(direct("/acme/demo")).toBe(true);
   });
 });
 
@@ -486,8 +543,50 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("GET", "/acme/demo")).toBe(false);
     expect(local("POST", "/api/diagram-state")).toBe(false);
     expect(local("GET", "/api/video?username=a&repo=b")).toBe(false);
+    expect(local("GET", "/api/internal/warm")).toBe(false);
     expect(local("GET", "/sitemap.xml")).toBe(false);
     expect(local("GET", "/mcp-app/diagram-view.js")).toBe(false);
+  });
+
+  it("prefers the warm placed server in manifest-only mode for unfiltered Relevance and Most stars pages 1-50", () => {
+    const prefers = (path: string, method = "GET") =>
+      prefersPlacedManifestServer(
+        method,
+        new URL(path, "https://gitdiagram.com"),
+      );
+    expect(prefers("/browse")).toBe(true);
+    expect(prefers("/browse?page=2")).toBe(true);
+    expect(prefers("/browse?utm_source=hn")).toBe(true);
+    expect(prefers("/browse?sort=stars_desc&page=50")).toBe(true);
+    expect(prefers("/api/browse-index")).toBe(true);
+    expect(prefers("/api/browse-index?sort=stars_desc")).toBe(true);
+
+    expect(prefers("/browse?q=react")).toBe(false);
+    expect(prefers("/browse?minStars=100")).toBe(false);
+    expect(prefers("/browse?page=51")).toBe(false);
+    expect(prefers("/browse?sort=recent_desc")).toBe(false);
+    expect(prefers("/browse?sort=name_asc")).toBe(false);
+    expect(prefers("/browse", "POST")).toBe(false);
+
+    expect(
+      isNeedsFullIndexResponse(
+        new Response(null, {
+          status: 503,
+          headers: { [BROWSE_NEEDS_FULL_INDEX_HEADER]: "1" },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isNeedsFullIndexResponse(
+        new Response(null, {
+          status: 307,
+          headers: { location: BROWSE_NEEDS_FULL_INDEX_PATH },
+        }),
+      ),
+    ).toBe(true);
+    expect(isNeedsFullIndexResponse(new Response("ok", { status: 200 }))).toBe(
+      false,
+    );
   });
 });
 

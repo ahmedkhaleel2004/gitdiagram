@@ -63,16 +63,23 @@ const sharedBrowseIndexRead = sharedRead(() => {
   const readGeneration = browseIndexCacheGeneration;
   const freshRecent =
     cachedRecentBrowseIndex && cachedRecentBrowseIndex.expiresAt > Date.now()
-      ? cachedRecentBrowseIndex.index
+      ? cachedRecentBrowseIndex
       : null;
-  const readPromise = freshRecent
-    ? readBrowseIndex(freshRecent)
+  const readPromise = freshRecent?.index
+    ? readBrowseIndex(freshRecent.index)
     : readBrowseIndex();
   return readPromise.then((entries) => {
     if (readGeneration === browseIndexCacheGeneration) {
+      const defaultExpiresAt =
+        Date.now() + BROWSE_CACHE_REVALIDATE_SECONDS * 1000;
+      // When reusing a manifest's snapshot hint, never extend cache lifetime
+      // past that manifest's own expiry (keeps full-index staleness <= 5 min).
+      const expiresAt = freshRecent
+        ? Math.min(defaultExpiresAt, freshRecent.expiresAt)
+        : defaultExpiresAt;
       cachedBrowseIndex = {
         entries,
-        expiresAt: Date.now() + BROWSE_CACHE_REVALIDATE_SECONDS * 1000,
+        expiresAt,
         preparedIndex: entries
           ? prepareBrowseIndex(entries, "recent_desc")
           : null,
@@ -82,7 +89,7 @@ const sharedBrowseIndexRead = sharedRead(() => {
   });
 });
 
-async function getCachedRecentBrowseIndex(): Promise<RecentBrowseIndex | null> {
+export async function getCachedRecentBrowseIndex(): Promise<RecentBrowseIndex | null> {
   const now = Date.now();
   if (cachedRecentBrowseIndex && cachedRecentBrowseIndex.expiresAt > now) {
     return cachedRecentBrowseIndex.index;
@@ -114,6 +121,7 @@ export async function getCachedBrowseIndexTotal(): Promise<number | null> {
 
 export async function getCachedBrowsePage(
   query: BrowseQuery,
+  options?: { manifestOnly?: boolean },
 ): Promise<BrowsePageResult | null> {
   const normalizedQuery = normalizeBrowseQuery(query);
   const requestedStart = (normalizedQuery.page - 1) * BROWSE_PAGE_SIZE;
@@ -140,6 +148,10 @@ export async function getCachedBrowsePage(
         return recentPage;
       }
     }
+  }
+
+  if (options?.manifestOnly) {
+    return null;
   }
 
   const entries = await getCachedBrowseIndex();

@@ -11,6 +11,7 @@ import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { probePicture } from "~/server/explainer/readme-images";
 import {
   hasRender,
+  hasVideoArtifact,
   readPicture,
   readRender,
   readVideoArtifact,
@@ -94,13 +95,15 @@ export async function GET(request: Request): Promise<Response> {
     jsonErrorResponse("This file has not been made yet.", 404);
 
   // Versioned stills and posters already carry the exact folder timestamp `v`
-  // in their URL, so reading the full artifact JSON first is an extra R2 round
-  // trip on every uncached gallery thumbnail.
+  // in their URL: run an exact artifact existence check (HeadObject) in
+  // parallel with reading the render so deleted videos still 404 without
+  // paying a second sequential R2 round trip or downloading artifact JSON.
   if (!mp4 && v) {
-    const stored = await readRender(
-      { createdAt: v, meta: { owner: username, repo } },
-      name,
-    );
+    const [exists, stored] = await Promise.all([
+      hasVideoArtifact(username, repo),
+      readRender({ createdAt: v, meta: { owner: username, repo } }, name),
+    ]);
+    if (!exists) return jsonErrorResponse("This video does not exist.", 404);
     if (!stored) return missing();
     const { body, current } = stored;
     return new Response(new Uint8Array(body), {

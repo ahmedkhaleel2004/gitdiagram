@@ -32,11 +32,10 @@ import { agentFetchCommands } from "../src/lib/agent-families";
 import {
   analyticsContext,
   edgeDecision,
-  isPagePath,
+  edgeMayGoDirectToServer,
   isPlatformResponseHeader,
   matchesEtag,
   platformHeaders,
-  runsWhereTheVisitorIs,
   visitorCacheControl,
   type CloudflareGeo,
   type EdgeRateLimit,
@@ -298,14 +297,22 @@ async function ownAnswer(
       ),
     ) === null
   ) {
-    const cachedAnswer = await matchEdgeAnswer(request, url, ctx, () =>
-      env.SITE.fetch(
-        new Request(request.url, {
-          headers: request.headers,
-          redirect: "manual",
-          cf,
-        } as RequestInit),
-      ),
+    const cachedAnswer = await matchEdgeAnswer(
+      request,
+      url,
+      ctx,
+      {
+        buildId: build.buildId,
+        sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
+      },
+      () =>
+        env.SITE.fetch(
+          new Request(request.url, {
+            headers: request.headers,
+            redirect: "manual",
+            cf,
+          } as RequestInit),
+        ),
     );
     if (cachedAnswer) {
       counted();
@@ -346,12 +353,12 @@ async function ownAnswer(
   }
   // Not here. A page goes straight to the placed server, which answers with
   // its cache entry or renders: one hop, without the site's Worker (whose
-  // new isolates are slow) in between. What is not a page, or belongs to the
-  // unplaced copy of the server, is the site's Worker's.
+  // new isolates are slow) in between. What is not a page, belongs to the
+  // unplaced copy of the server, or warms EDGE_ANSWERS_CACHE (edge-cached
+  // `/browse` HTML) is the site's Worker's.
   if (
     !env.SERVER ||
-    !isPagePath(url.pathname) ||
-    runsWhereTheVisitorIs(request.method, url)
+    !edgeMayGoDirectToServer(request.method, url, request.headers)
   )
     return null;
   const refused = await firewall(request, env, url.pathname);

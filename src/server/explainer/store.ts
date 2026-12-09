@@ -145,6 +145,24 @@ export async function readVideoArtifact(
   return getJsonObject<VideoArtifact>(bucket(), key);
 }
 
+/** Whether a video's canonical artifact record exists (HeadObject on R2). */
+export async function hasVideoArtifact(
+  username: string,
+  repo: string,
+): Promise<boolean> {
+  const key = `${prefix(username, repo)}/artifact.json`;
+  if (videoStoreBackend() === "local") {
+    try {
+      await stat(localPath(key));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+  return hasObject(bucket(), key);
+}
+
 /**
  * A video as the site hands it to browsers: what it cost to make stays on
  * the server (videos are also sold, and the price is not the cost).

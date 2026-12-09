@@ -67,7 +67,6 @@ function importPreviewDeps() {
 type PreviewDeps = Awaited<ReturnType<typeof importPreviewDeps>>;
 
 let previewDepsPromise: Promise<PreviewDeps> | null = null;
-let mermaidInitialized = false;
 let reusableRenderTarget: HTMLDivElement | null = null;
 let renderTargetBusy = false;
 
@@ -77,9 +76,7 @@ function loadPreviewDeps(): Promise<PreviewDeps> {
 }
 
 /** Synchronously returns cached carved geometry if already ready this visit. */
-export function getCachedPreviewGeometry(
-  chart: string | null,
-): CarvedGeometry | null {
+function getCachedPreviewGeometry(chart: string | null): CarvedGeometry | null {
   if (!chart) return null;
   const cached = geometryCache.get(chart);
   if (!cached) return null;
@@ -157,10 +154,9 @@ async function carveNow(chart: string): Promise<CarvedGeometry> {
     withDomNodesSerializingSafely,
     extractLayout,
   } = deps;
-  if (!mermaidInitialized) {
-    mermaid.initialize(buildMermaidConfig({ isDark: false }));
-    mermaidInitialized = true;
-  }
+  // Always restore the preview's Mermaid config: the repository viewer shares
+  // the same Mermaid singleton and may switch dark theme or merged edges.
+  mermaid.initialize(buildMermaidConfig({ isDark: false }));
 
   let target: HTMLDivElement;
   let ownsTarget = false;
