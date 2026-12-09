@@ -884,12 +884,15 @@ const MermaidChart = ({
         const safeChart = sanitizeMermaidSourceForRender(chart);
         const source = { chart: safeChart, dark: isDark, width: targetWidth };
         // Laid out in this browser before: draw that, without Mermaid or ELK.
+        // Set up before anything else, the kept layout's path too: left at
+        // its defaults, Mermaid reads every `.mermaid` element on the page's
+        // load event as diagram text, this one's drawing included.
+        mermaid.initialize(baseConfig);
         const known = carved && keepsLayout ? readLayout(source) : null;
         if (known) {
           setLayout(withGitHubLinksOnly(known));
           return;
         }
-        mermaid.initialize(baseConfig);
         mermaidElement.removeAttribute("data-processed");
         const target = createHiddenRenderTarget(targetWidth);
         renderTarget = target;

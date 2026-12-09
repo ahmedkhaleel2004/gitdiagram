@@ -223,9 +223,10 @@
     calc(var(--lx) * 9px * var(--e6-h)) calc(var(--ly) * 13px * var(--e6-h))
       calc(18px * var(--e6-h)) calc(-4px * var(--e6-h))
       rgba(var(--e6-shade), calc(0.17 * var(--e6-shade-a)));
+  /* The lift's pixel or two moves at once, never in between: a part caught
+     half a pixel up mid-slide draws its words blurred. The shadow eases. */
   transition:
     --e6-h 500ms var(--ease-out),
-    transform 160ms var(--ease-out),
     color 150ms ease,
     opacity 250ms ease;
 }
@@ -435,9 +436,7 @@ a.tile:focus-visible small svg {
 a.tile:active {
   --e6-h: 0.25 !important;
   transform: translateY(1.5px) !important;
-  transition:
-    --e6-h 80ms ease,
-    transform 80ms ease;
+  transition: --e6-h 80ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
