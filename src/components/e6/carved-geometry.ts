@@ -147,6 +147,39 @@ export function roundedPath(points: readonly Point[], radius = BEND): string {
   return `${d}L${f(last[0])},${f(last[1])}`;
 }
 
+/** The arrowhead at a channel's end: its length and half its width. The
+ *  repository page draws it larger (its channels are cut wider). */
+export function tipSize(reading: boolean) {
+  return reading ? { length: 8.5, half: 4.8 } : { length: 7, half: 4 };
+}
+
+/**
+ * A channel that stops `by` short of its end, so its line ends at the
+ * arrowhead's base instead of running on under it (a line seen through the
+ * head, and a cap past its point, is what blurred the arrow's end).
+ */
+export function shaftPath(d: string, by: number): string {
+  const points = pathCorners(d);
+  if (points.length < 2) return d;
+  const a = points[points.length - 2]!;
+  const b = points[points.length - 1]!;
+  const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  // Only the last straight run shortens: the bend before it keeps its curve.
+  const before = points.length > 2 ? points[points.length - 3]! : null;
+  const bend = before
+    ? Math.min(
+        BEND,
+        Math.hypot(a[0] - before[0], a[1] - before[1]) / 2,
+        run / 2,
+      )
+    : 0;
+  const cut = Math.min(by, run - bend - 0.5);
+  if (cut <= 0) return d;
+  const end = d.lastIndexOf("L");
+  const f = (n: number) => n.toFixed(1);
+  return `${d.slice(0, end)}L${f(b[0] - ((b[0] - a[0]) / run) * cut)},${f(b[1] - ((b[1] - a[1]) / run) * cut)}`;
+}
+
 /** Steps from the entry points (circles, else parts nothing points to). */
 export function depthFromEntry(layout: CarvedLayout): Map<string, number> {
   const incoming = new Map(layout.nodes.map((node) => [node.id, 0]));

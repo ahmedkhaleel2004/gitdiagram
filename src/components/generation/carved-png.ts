@@ -1,4 +1,9 @@
-import type { CarvedGeometry, Rect } from "~/components/e6/carved-geometry";
+import {
+  shaftPath,
+  tipSize,
+  type CarvedGeometry,
+  type Rect,
+} from "~/components/e6/carved-geometry";
 import {
   CANVAS_PAD,
   canvasSize,
@@ -426,41 +431,67 @@ function paint(
   context.clip(clear, "evenodd");
   context.lineCap = "round";
   context.lineJoin = "round";
+  const strong = palette.strong;
+  const { length: tipLength, half: tipHalf } = tipSize(strong);
+  // Each line stops at its head's base, as on the page.
+  const shafts = geometry.grooves.map(
+    (groove) => new Path2D(shaftPath(groove.d, tipLength - 0.5)),
+  );
   const stroke = (
+    target: CanvasRenderingContext2D,
     color: string,
     width: number,
     dx: number,
     dy: number,
-    dashedToo: boolean,
   ) => {
-    context.save();
-    context.translate(dx, dy);
-    context.strokeStyle = color;
-    context.lineWidth = width;
-    for (const groove of geometry.grooves) {
-      context.setLineDash(groove.dashed && dashedToo ? [2, 7] : []);
-      context.stroke(new Path2D(groove.d));
-    }
-    context.restore();
+    target.save();
+    target.translate(dx, dy);
+    target.strokeStyle = color;
+    target.lineWidth = width;
+    target.lineCap = "round";
+    target.lineJoin = "round";
+    geometry.grooves.forEach((groove, at) => {
+      target.setLineDash(groove.dashed ? [2, 7] : []);
+      target.stroke(shafts[at]!);
+    });
+    target.restore();
   };
-  const strong = palette.strong;
-  stroke(palette.grooveHi, strong ? 2 : 1.6, 0.9, 1.7, true);
-  stroke(palette.grooveFloor, strong ? 5 : 4, 0, 0, true);
-  stroke(palette.groove, strong ? 1.75 : 1.3, -0.5, -0.9, true);
-  const tipLength = strong ? 8.5 : 7;
-  const tipHalf = strong ? 4.8 : 4;
-  context.setLineDash([]);
-  context.fillStyle = palette.groove;
+  stroke(context, palette.grooveHi, strong ? 2 : 1.6, 0.9, 1.7);
+  stroke(context, palette.grooveFloor, strong ? 5 : 4, 0, 0);
+  // The line and its head in one ink, laid down together at the line's
+  // alpha (as the page does in one layer), so the head never doubles over
+  // the line's end.
+  const ink = parseColor(palette.groove);
+  const layer = ink && ink[3] < 1 ? document.createElement("canvas") : null;
+  const lines = layer?.getContext("2d") ?? null;
+  const target = lines ?? context;
+  if (layer && lines) {
+    layer.width = context.canvas.width;
+    layer.height = context.canvas.height;
+    lines.setTransform(context.getTransform());
+  }
+  const color =
+    lines && ink ? css([ink[0], ink[1], ink[2], 1]) : palette.groove;
+  stroke(target, color, strong ? 1.75 : 1.3, -0.5, -0.9);
+  target.setLineDash([]);
+  target.fillStyle = color;
   for (const { tip } of geometry.grooves) {
+    target.save();
+    target.translate(tip.x, tip.y);
+    target.rotate((tip.angle * Math.PI) / 180);
+    target.beginPath();
+    target.moveTo(0, 0);
+    target.lineTo(-tipLength, -tipHalf);
+    target.lineTo(-tipLength, tipHalf);
+    target.closePath();
+    target.fill();
+    target.restore();
+  }
+  if (layer && lines && ink) {
     context.save();
-    context.translate(tip.x, tip.y);
-    context.rotate((tip.angle * Math.PI) / 180);
-    context.beginPath();
-    context.moveTo(0, 0);
-    context.lineTo(-tipLength, -tipHalf);
-    context.lineTo(-tipLength, tipHalf);
-    context.closePath();
-    context.fill();
+    context.resetTransform();
+    context.globalAlpha = ink[3];
+    context.drawImage(layer, 0, 0);
     context.restore();
   }
   context.restore();

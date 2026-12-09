@@ -103,15 +103,20 @@
   opacity: 1;
 }
 
+/* An arrow's head, unlit: the line's own ink, inside the line's layer. */
+.head {
+  fill: var(--e6-groove-ink);
+}
+
+/* The head lit as a pour arrives: laid over the unlit one. */
 .tip {
-  fill: var(--e6-groove);
-  transition:
-    fill 120ms ease,
-    opacity 200ms ease;
+  fill: var(--e6-inlay);
+  opacity: 0;
+  transition: opacity 120ms ease;
 }
 
 .tip[data-on="true"] {
-  fill: var(--e6-inlay);
+  opacity: 1;
 }
 
 /* Drawn for reading (the repository page): channels cut wider and deeper
@@ -153,13 +158,6 @@
     in oklab,
     color-mix(in oklab, var(--e6-muted), var(--e6-ink-2) 55%),
     var(--hue) 28%
-  );
-}
-.plane[data-reading="true"] .tip:not([data-on="true"]) {
-  fill: color-mix(
-    in srgb,
-    var(--e6-groove-ink) calc(var(--e6-groove-a) * var(--line-a) * 100%),
-    transparent
   );
 }
 
