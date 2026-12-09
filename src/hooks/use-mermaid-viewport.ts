@@ -268,23 +268,29 @@ function getViewportBounds(element: HTMLDivElement) {
 }
 
 /**
- * Like clampViewState, but a diagram smaller than the viewer may sit
- * anywhere inside it, so it stays under the fingers while they pinch; it
- * settles back to the centre when they lift.
+ * Where the drawing may be while fingers pinch it: it stays under them.
+ * Anywhere inside the viewer, or past its edge as long as it still reaches
+ * the viewer's middle; it settles back (settleView) when they lift.
+ * Clamped as usual instead, the drawing would jump away from the fingers
+ * (the viewer opened by a pinch on the page's drawing jumped as it opened).
  */
 function clampWithinViewer(view: Parameters<typeof clampViewState>[0]) {
-  const settled = clampViewState(view);
-  const width = view.contentWidth * view.nextScale;
-  const height = view.contentHeight * view.nextScale;
+  const along = (next: number, container: number, size: number) =>
+    Math.min(
+      Math.max(next, Math.min(0, container / 2 - size)),
+      Math.max(container - size, container / 2),
+    );
   return {
-    x:
-      width <= view.containerWidth
-        ? Math.min(Math.max(view.nextX, 0), view.containerWidth - width)
-        : settled.x,
-    y:
-      height <= view.containerHeight
-        ? Math.min(Math.max(view.nextY, 0), view.containerHeight - height)
-        : settled.y,
+    x: along(
+      view.nextX,
+      view.containerWidth,
+      view.contentWidth * view.nextScale,
+    ),
+    y: along(
+      view.nextY,
+      view.containerHeight,
+      view.contentHeight * view.nextScale,
+    ),
   };
 }
 

@@ -30,6 +30,10 @@ import {
   VIEWER_TEXT,
 } from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
+import {
+  ExploreEdgeSwitcher,
+  useExploreEdge,
+} from "~/components/explore-edge-switcher";
 import { useWideView } from "~/components/wide-view-switcher";
 import { wideViewLayout, wideViewReading } from "~/features/diagram/wide-views";
 import {
@@ -119,6 +123,11 @@ const FLOOR_SLACK = 0.04;
 // bottom (full screen), past the fit padding: a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
 const BOTTOM_KEYS = { top: 0, bottom: 44 };
+// Full screen on a phone with the drawing the whole height (?edge=fade):
+// the title's bar over its top and the keys over its bottom, past the
+// screen's safe areas (keep in step with mermaid-diagram.module.css).
+const FADE_BAR = 58;
+const FADE_KEYS = 60;
 const TOOLTIP_DELAY_MS = 120;
 // Full screen on a phone: how long its one-line hint stays.
 const TOUCH_HINT_MS = 5000;
@@ -184,6 +193,41 @@ function repositoryPath(href: string): string | null {
   }
 }
 
+/**
+ * Safari on an iPhone tints the bands behind its status bar and toolbar
+ * from a layer fixed to the screen's edges, and keeps that tint while the
+ * layer stays in the page, even once it is no longer fixed (the full-screen
+ * viewer is the page's own drawing, put back in place): flat bands over the
+ * page's texture. A fixed layer coming and going makes it look again; this
+ * one is all but clear and lasts two frames.
+ */
+function refreshSafariBars() {
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-hidden", "true");
+  layer.style.cssText =
+    "position:fixed;inset:0;z-index:2147483647;pointer-events:none;" +
+    "background-color:rgb(227 210 248 / 0.02)";
+  document.body.append(layer);
+  requestAnimationFrame(() => requestAnimationFrame(() => layer.remove()));
+}
+
+/** The screen's safe areas (the notch, the home bar), in px. */
+function readSafeInsets() {
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;visibility:hidden;pointer-events:none;" +
+    "padding-top:env(safe-area-inset-top,0px);" +
+    "padding-bottom:env(safe-area-inset-bottom,0px)";
+  document.body.append(probe);
+  const style = getComputedStyle(probe);
+  const insets = {
+    top: Number.parseFloat(style.paddingTop) || 0,
+    bottom: Number.parseFloat(style.paddingBottom) || 0,
+  };
+  probe.remove();
+  return insets;
+}
+
 interface PathTip {
   title: string;
   path: string;
@@ -241,6 +285,18 @@ function PickedKey({
   );
 }
 
+/** "owner/repo" as the page writes it: the owner muted, the name in ink. */
+function ExpandedTitle({ title }: { title: string }) {
+  const slash = title.indexOf("/");
+  if (slash < 0) return <strong>{title}</strong>;
+  return (
+    <strong>
+      <span>{title.slice(0, slash + 1)}</span>
+      {title.slice(slash + 1)}
+    </strong>
+  );
+}
+
 const MermaidChart = ({
   chart,
   zoomingEnabled = true,
@@ -262,6 +318,25 @@ const MermaidChart = ({
   const inPage = zoomingEnabled && !expanded;
   // Full screen on a touch screen: the keys at the bottom, under the thumb.
   const touchSheet = expanded && !zoomingEnabled;
+  // How it meets the screen's edges there (?edge=, on trial).
+  const edge = useExploreEdge();
+  const fade = touchSheet && edge === "fade";
+  // Read on a touch screen before the viewer opens: it fits the drawing
+  // clear of them from its first frame.
+  const [safe, setSafe] = useState({ top: 0, bottom: 0 });
+  useEffect(() => {
+    if (zoomingEnabled) return;
+    const read = () =>
+      setSafe((current) => {
+        const next = readSafeInsets();
+        return next.top === current.top && next.bottom === current.bottom
+          ? current
+          : next;
+      });
+    read();
+    window.addEventListener("orientationchange", read);
+    return () => window.removeEventListener("orientationchange", read);
+  }, [zoomingEnabled]);
   const reportedRenderErrorRef = useRef<string | null>(null);
   const openFloorRef = useRef(0);
   const readOpenFloor = useCallback(() => openFloorRef.current, []);
@@ -354,7 +429,11 @@ const MermaidChart = ({
     openFloor: readOpenFloor,
     inPage,
     onPlainWheel: showWheelHint,
-    toolbarInset: touchSheet ? BOTTOM_KEYS : TOP_KEYS,
+    toolbarInset: fade
+      ? { top: safe.top + FADE_BAR, bottom: safe.bottom + FADE_KEYS }
+      : touchSheet
+        ? BOTTOM_KEYS
+        : TOP_KEYS,
     onFirstMove: () => {
       setMoved(true);
       setTouchHint(false);
@@ -420,19 +499,20 @@ const MermaidChart = ({
         : null,
     [compact, fitPadding, layout, measure, width],
   );
+  // The room it is carved for, as plain numbers: opening or closing the
+  // viewer changes its padding but not this room, and must never carve the
+  // diagram again (five trial carvings: a visible hitch on a phone).
+  const carveWidth = width - (roomHeight === null ? 0 : fitPadding * 2);
+  const carveHeight =
+    roomHeight === null
+      ? undefined
+      : roomHeight - fitPadding * 2 - TOP_KEYS.top;
   const carveScale = useMemo(
     () =>
       layout && measure && width > 0 && !compact
-        ? pickCarveScale(
-            layout,
-            measure,
-            width - (roomHeight === null ? 0 : fitPadding * 2),
-            roomHeight === null
-              ? undefined
-              : roomHeight - fitPadding * 2 - TOP_KEYS.top,
-          )
+        ? pickCarveScale(layout, measure, carveWidth, carveHeight)
         : null,
-    [compact, fitPadding, layout, measure, roomHeight, width],
+    [carveHeight, carveWidth, compact, layout, measure, width],
   );
   const geometry = useMemo(
     () =>
@@ -517,6 +597,16 @@ const MermaidChart = ({
     !fitToContainer &&
     isPanZoomReady;
   const canExplore = explorable && !viewing;
+  // Full screen on a touch screen the page is not pinned under the sheet
+  // (pinning it lays the whole page out again going in and coming out: a
+  // hitch each way); the sheet holds every touch itself. The drawing's place
+  // in the page keeps its height meanwhile, so nothing under it moves and
+  // the page never scrolls back.
+  const heldHeight = useRef(0);
+  const expand = useCallback(() => {
+    heldHeight.current = containerRef.current?.offsetHeight ?? 0;
+    onExpand?.();
+  }, [containerRef, onExpand]);
 
   // Keys rise once per diagram: for its first carving, not again when a
   // resize re-carves it.
@@ -653,7 +743,7 @@ const MermaidChart = ({
     if (!canvas || !onExpand) return;
     handoff.current = canvas.getBoundingClientRect();
     setPinchOpened(true);
-    onExpand();
+    expand();
   };
   useEffect(() => {
     const rect = handoff.current;
@@ -693,7 +783,7 @@ const MermaidChart = ({
       );
       focusTile.current = tile?.id ?? null;
     }
-    onExpand?.();
+    expand();
   };
   useEffect(() => {
     const id = focusTile.current;
@@ -765,7 +855,16 @@ const MermaidChart = ({
   // The page holds still under the sheet. Pinning the body (not hiding
   // the root's overflow, which iOS Safari remembers: its bars stayed solid
   // after the sheet closed) and putting everything back on close.
-  useScrollLock(expanded);
+  useScrollLock(expanded && zoomingEnabled);
+  useLayoutEffect(() => {
+    const place = containerRef.current?.parentElement;
+    if (!touchSheet || !place || !(heldHeight.current > 0)) return;
+    place.style.setProperty("min-height", `${heldHeight.current}px`);
+    return () => {
+      place.style.removeProperty("min-height");
+      refreshSafariBars();
+    };
+  }, [containerRef, touchSheet]);
   useEffect(() => {
     if (!expanded) return;
     closeRef.current?.focus({ preventScroll: true });
@@ -922,6 +1021,62 @@ const MermaidChart = ({
     prepareForRender,
   ]);
 
+  // The viewer's keys. On a touch screen they come after the drawing:
+  // nothing new goes in ahead of its hundreds of parts as the viewer opens
+  // (the site's "a part after a part" rules would make the browser work
+  // all their styles out again). With a mouse they stay first, for the
+  // keyboard.
+  const toolbar = viewing ? (
+    <MermaidDiagramToolbar
+      zoom={zoom}
+      isPanZoomReady={isPanZoomReady}
+      placement={touchSheet ? "bottom" : "top"}
+      onFit={() => {
+        setMoved(true);
+        // The whole map: a picked part's offer would cover it.
+        setPicked(null);
+        fitDiagram(true, true);
+      }}
+      onActualSize={() => {
+        setMoved(true);
+        actualSize();
+      }}
+      onZoomIn={() => stepZoom(1)}
+      onZoomOut={() => stepZoom(-1)}
+      onExpand={!expanded && onExpand && carved ? expand : undefined}
+      expandRef={expandRef}
+      status={
+        zoomingEnabled && carved ? (
+          <p
+            className={styles.caption}
+            data-file={tip ? "" : undefined}
+            data-rest={(!tip && moved) || undefined}
+            aria-hidden="true"
+          >
+            {tip ? (
+              <>
+                {tip.title && <b>{tip.title}</b>}
+                <code>{tip.path}</code>
+                <ArrowUpRight size={13} strokeWidth={2.2} />
+              </>
+            ) : inPage && openFloor > 0 && !moved ? (
+              // Opened zoomed in to read, the rest past the frame.
+              <span>
+                <b>Zoomed in to read</b> · drag for the rest, or <b>Fit</b> to
+                see all of it
+              </span>
+            ) : (
+              <span>
+                Click a part to open its file · drag to move ·{" "}
+                <kbd>{zoomModifier}</kbd> + scroll to zoom
+              </span>
+            )}
+          </p>
+        ) : undefined
+      }
+    />
+  ) : null;
+
   return (
     <div
       ref={containerRef}
@@ -940,8 +1095,9 @@ const MermaidChart = ({
       }
       data-look={look}
       data-zooming={viewing}
-      data-expanded={expanded || undefined}
+      data-fullscreen={expanded || undefined}
       data-pinch-opened={(expanded && pinchOpened) || undefined}
+      data-edge={touchSheet ? edge : undefined}
       {...(expanded
         ? {
             role: "dialog",
@@ -951,23 +1107,6 @@ const MermaidChart = ({
         : {})}
       onKeyDown={trapFocus}
     >
-      {expanded && (
-        <div className={styles.expandedBar}>
-          <p className={styles.expandedTitle}>
-            <span>Architecture diagram</span>
-            {title && <strong>{title}</strong>}
-          </p>
-          <button
-            ref={closeRef}
-            type="button"
-            className={`e6-key-quiet ${styles.close}`}
-            onClick={onCollapse}
-          >
-            <X size={17} strokeWidth={2.2} aria-hidden="true" />
-            Close
-          </button>
-        </div>
-      )}
       {renderMessage && (
         <p
           className="mb-3 rounded-xl px-3.5 py-2.5 font-mono text-[12px] leading-5 text-[var(--e6-danger)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--e6-danger)_30%,transparent)]"
@@ -991,8 +1130,15 @@ const MermaidChart = ({
               ? "touch-pan-x touch-pan-y"
               : "touch-pan-x touch-pan-y touch-pinch-zoom",
           (viewing || fitToContainer) && "overflow-hidden",
+          // Never switched as a touch screen's viewer opens: a cursor (an
+          // inherited property) or a rule for every part changing there
+          // makes each of the drawing's hundreds of parts work its style
+          // out again, a hitch on the way in. The carved drawing is never
+          // selectable anyway.
           viewing &&
-            "cursor-grab select-none data-[dragging=true]:cursor-grabbing [&_*]:select-none",
+            zoomingEnabled &&
+            "cursor-grab data-[dragging=true]:cursor-grabbing",
+          (viewing || carved) && "select-none [&_*]:select-none",
           viewing &&
             !carved &&
             "rounded-xl border border-black/12 bg-white/30 dark:border-white/12 dark:bg-white/[0.03]",
@@ -1027,56 +1173,7 @@ const MermaidChart = ({
         onPointerLeave={viewing ? clearTip : undefined}
         onWheel={tip ? clearTip : undefined}
       >
-        {viewing && (
-          <MermaidDiagramToolbar
-            zoom={zoom}
-            isPanZoomReady={isPanZoomReady}
-            placement={touchSheet ? "bottom" : "top"}
-            onFit={() => {
-              setMoved(true);
-              // The whole map: a picked part's offer would cover it.
-              setPicked(null);
-              fitDiagram(true, true);
-            }}
-            onActualSize={() => {
-              setMoved(true);
-              actualSize();
-            }}
-            onZoomIn={() => stepZoom(1)}
-            onZoomOut={() => stepZoom(-1)}
-            onExpand={!expanded && onExpand && carved ? onExpand : undefined}
-            expandRef={expandRef}
-            status={
-              zoomingEnabled && carved ? (
-                <p
-                  className={styles.caption}
-                  data-file={tip ? "" : undefined}
-                  data-rest={(!tip && moved) || undefined}
-                  aria-hidden="true"
-                >
-                  {tip ? (
-                    <>
-                      {tip.title && <b>{tip.title}</b>}
-                      <code>{tip.path}</code>
-                      <ArrowUpRight size={13} strokeWidth={2.2} />
-                    </>
-                  ) : inPage && openFloor > 0 && !moved ? (
-                    // Opened zoomed in to read, the rest past the frame.
-                    <span>
-                      <b>Zoomed in to read</b> · drag for the rest, or{" "}
-                      <b>Fit</b> to see all of it
-                    </span>
-                  ) : (
-                    <span>
-                      Click a part to open its file · drag to move ·{" "}
-                      <kbd>{zoomModifier}</kbd> + scroll to zoom
-                    </span>
-                  )}
-                </p>
-              ) : undefined
-            }
-          />
-        )}
+        {!touchSheet && toolbar}
         <div
           ref={diagramRef}
           className={cn(
@@ -1157,7 +1254,27 @@ const MermaidChart = ({
             onClick={canExplore ? exploreAt : undefined}
           />
         )}
+        {touchSheet && toolbar}
       </div>
+      {/* After the drawing (see the toolbar), shown above it (CSS order). */}
+      {expanded && (
+        <div className={styles.expandedBar}>
+          <p className={styles.expandedTitle}>
+            {title && <ExpandedTitle title={title} />}
+          </p>
+          <button
+            ref={closeRef}
+            type="button"
+            className={`e6-key-quiet ${styles.close}`}
+            onClick={onCollapse}
+          >
+            <X size={17} strokeWidth={2.2} aria-hidden="true" />
+            Close
+          </button>
+        </div>
+      )}
+      {touchSheet && <ExploreEdgeSwitcher />}
+      {/* The way in, over the drawing's start (on a touch screen). */}
       {canExplore && (
         <button
           ref={exploreRef}
@@ -1165,7 +1282,7 @@ const MermaidChart = ({
           className={`e6-key-quiet ${styles.explore}`}
           data-explore-key=""
           aria-label="Explore the diagram full screen"
-          onClick={onExpand}
+          onClick={expand}
         >
           <Expand size={16} strokeWidth={2.3} aria-hidden="true" />
           <span>Explore diagram</span>

@@ -355,7 +355,9 @@
   color: var(--e6-ink-2);
   font-variant-numeric: tabular-nums;
 }
-.infoCounts > * + *::before {
+/* (Not "* + *": a rule like that makes the browser restyle whole subtrees
+   elsewhere on the page whenever anything is added, the diagram's too.) */
+.infoCounts > :not(:first-child)::before {
   content: "·";
   margin: 0 8px;
   color: var(--e6-faint);
@@ -474,7 +476,7 @@
   font-variant-numeric: tabular-nums;
 }
 /* The cost is kept, but it is the quietest line in Info. */
-.resultMetadata > span + span,
+.resultMetadata > span:not(:first-child),
 .infoPanel .resultMetadata {
   color: var(--e6-faint);
 }
@@ -671,6 +673,10 @@
 .menuRow[aria-expanded="true"] {
   background: rgba(var(--e6-shade), 0.06);
 }
+.menuRow:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
 /* Off, but readable: its reason is the point. */
 .menuRow[aria-disabled="true"] {
   cursor: not-allowed;
@@ -766,14 +772,21 @@
   opacity: 0;
   pointer-events: none;
 }
+/* What the frame's edges fade into. Set here, where it never changes: a
+   custom property switched on the viewer as it opens would make every
+   part of the drawing work its style out again. */
 .chart {
   width: 100%;
   padding: 0;
+  --diagram-fade: var(--e6-slab);
+}
+.workspace:is([data-layout="page"], [data-layout="screen"]) .chart {
+  --diagram-fade: var(--e6-table);
 }
 /* The diagram is the page's lit slab, as wide as the page. With a mouse it
    is explored there; nothing it draws reaches past the slab's rounded edge.
    On a touch screen it shows whole, with Explore under it. */
-.chart:not([data-expanded]) {
+.chart:not([data-fullscreen]) {
   border-radius: 26px;
   background:
     radial-gradient(
@@ -795,9 +808,8 @@
 .chart[data-zooming="true"] [data-diagram-viewer] {
   border-radius: 26px;
   clip-path: inset(0 round 26px);
-  --diagram-fade: var(--e6-slab);
 }
-.chart[data-zooming="false"]:not([data-expanded]) {
+.chart[data-zooming="false"]:not([data-fullscreen]) {
   padding: 16px 14px 14px;
   border-radius: 24px;
 }
@@ -814,7 +826,7 @@
    sits straight on the page's lavender, its keys floating over it; "edge"
    is a lit band from one side of the window to the other. */
 .workspace:is([data-layout="page"], [data-layout="screen"])
-  .chart:not([data-expanded]) {
+  .chart:not([data-fullscreen]) {
   border-radius: 0;
   background: none;
   box-shadow: none;
@@ -824,16 +836,15 @@
   [data-diagram-viewer] {
   border-radius: 0;
   clip-path: none;
-  --diagram-fade: var(--e6-table);
 }
 .workspace:is([data-layout="page"], [data-layout="screen"])
-  .chart[data-zooming="false"]:not([data-expanded]) {
+  .chart[data-zooming="false"]:not([data-fullscreen]) {
   padding: 4px 0 0;
 }
 .workspace[data-layout="edge"] .diagram {
   margin-inline: calc((100% - var(--page-w, 100%)) / 2);
 }
-.workspace[data-layout="edge"] .chart:not([data-expanded]) {
+.workspace[data-layout="edge"] .chart:not([data-fullscreen]) {
   border-radius: 0;
   box-shadow:
     inset 0 1px 0 var(--e6-lip),
@@ -849,7 +860,7 @@
   clip-path: none;
 }
 .workspace[data-layout="edge"]
-  .chart[data-zooming="false"]:not([data-expanded]) {
+  .chart[data-zooming="false"]:not([data-fullscreen]) {
   padding-inline: 16px;
 }
 
@@ -1347,6 +1358,9 @@
     grid-column: 1 / -1;
     width: auto;
     max-height: none;
+    /* The keys' own gap and this: as far under them as the diagram is
+       under it. */
+    margin-top: 6px;
     padding: 14px 16px 6px;
     display: none;
     transform: none;

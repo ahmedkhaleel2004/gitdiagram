@@ -273,7 +273,8 @@ ol.list > li::marker {
 :global(.dark) .notesBody {
   border-left-color: rgba(255, 255, 255, 0.1);
 }
-.notesBody > * + * {
+/* (Not "* + *": see .infoCounts in workspace.module.css.) */
+.notesBody > :not(:first-child) {
   margin-top: 10px;
 }
 .notesBody .heading {

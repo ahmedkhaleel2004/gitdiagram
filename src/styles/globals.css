@@ -1089,7 +1089,7 @@
 }
 
 /* The star reminder steps aside while the diagram is open full screen. */
-html:has([data-expanded][aria-modal="true"]) .star-reminder-toast {
+html:has([data-fullscreen][aria-modal="true"]) .star-reminder-toast {
   visibility: hidden;
 }
 

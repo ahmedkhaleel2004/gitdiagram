@@ -231,6 +231,19 @@ function useSheetDrag(
   };
 }
 
+/**
+ * Pins an in-page sheet (or its dim) to the part of the page on screen:
+ * the page cannot scroll while a dialog is open, so it stays there.
+ */
+function placeInPage(element: HTMLElement | null) {
+  if (!element) return;
+  const viewport = window.visualViewport;
+  const top = window.scrollY + (viewport?.offsetTop ?? 0);
+  const height = viewport?.height ?? window.innerHeight;
+  element.style.setProperty("--page-top", `${Math.round(top)}px`);
+  element.style.setProperty("--page-bottom", `${Math.round(top + height)}px`);
+}
+
 /** Marks the dialog scrolled (off its top) and with more below. */
 function markScroll(element: HTMLElement | null, body: HTMLElement) {
   if (!element) return;
@@ -244,10 +257,26 @@ function markScroll(element: HTMLElement | null, body: HTMLElement) {
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /**
+     * On a phone, the sheet and its dim sit in the page where it is on
+     * screen instead of being fixed to the screen: Safari then shows them
+     * under its bars as they are (the sheet's texture runs on under its
+     * toolbar), where a fixed one gets a flat band of colour there. For a
+     * sheet with no text fields (the keyboard would move the page).
+     */
+    inPage?: boolean;
+  }
 >(
   (
-    { className, children, onOpenAutoFocus, onCloseAutoFocus, ...props },
+    {
+      className,
+      children,
+      onOpenAutoFocus,
+      onCloseAutoFocus,
+      inPage = false,
+      ...props
+    },
     ref,
   ) => {
     const contentRef = React.useRef<HTMLDivElement | null>(null);
@@ -264,11 +293,34 @@ const DialogContent = React.forwardRef<
     const setContentRef = React.useCallback(
       (node: HTMLDivElement | null) => {
         contentRef.current = node;
+        if (inPage) placeInPage(node);
         if (typeof ref === "function") ref(node);
         else if (ref) ref.current = node;
       },
-      [ref],
+      [inPage, ref],
     );
+    const setOverlayRef = React.useCallback(
+      (node: HTMLDivElement | null) => {
+        overlayRef.current = node;
+        if (inPage) placeInPage(node);
+      },
+      [inPage],
+    );
+    // Still on screen if the page moves under it after all (focus landing
+    // in the sheet, the phone turned, the status bar tapped).
+    React.useEffect(() => {
+      if (!inPage) return;
+      const place = () => {
+        placeInPage(contentRef.current);
+        placeInPage(overlayRef.current);
+      };
+      window.addEventListener("resize", place);
+      window.addEventListener("scroll", place, { passive: true });
+      return () => {
+        window.removeEventListener("resize", place);
+        window.removeEventListener("scroll", place);
+      };
+    }, [inPage]);
 
     useVisibleViewport(contentRef, probeRef);
     const scrimKey = useScrimKey();
@@ -301,15 +353,20 @@ const DialogContent = React.forwardRef<
     return (
       <DialogPortal>
         {/* A theme flip draws a fresh scrim, so Safari re-reads its colour. */}
-        <DialogOverlay key={scrimKey} ref={overlayRef} />
+        <DialogOverlay
+          key={scrimKey}
+          ref={setOverlayRef}
+          data-in-page={inPage || undefined}
+        />
         <span ref={probeRef} className={styles.probe} aria-hidden="true" />
         {/* The phone sheet's colour on the bottom edge from the first frame,
             while the sheet itself is still rising: Safari on iPhone reads
             that edge once for the bar under its toolbar. */}
-        <span className={styles.foot} aria-hidden="true" />
+        {!inPage && <span className={styles.foot} aria-hidden="true" />}
         <DialogPrimitive.Content
           ref={setContentRef}
           className={cn(styles.content, className)}
+          data-in-page={inPage || undefined}
           onOpenAutoFocus={(event) => {
             // Runs before focus moves in, so this is still the opener.
             opened.current = {

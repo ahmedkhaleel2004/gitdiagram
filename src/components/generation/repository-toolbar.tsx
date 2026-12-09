@@ -244,6 +244,17 @@ function InfoPanel({
   });
   useEffect(() => {
     if (!open) return;
+    // Opened from More's sheet on a phone, the page may be scrolled past
+    // it: it comes into view, or it looks as if nothing happened.
+    const element = panel.current;
+    const box = element?.getBoundingClientRect();
+    if (element && box && (box.top < 0 || box.top > window.innerHeight - 80))
+      element.scrollIntoView({
+        block: "start",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+      });
     function outside(event: Event) {
       const target = event.target;
       if (!(target instanceof Node)) return;
@@ -259,10 +270,16 @@ function InfoPanel({
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape") close(true);
     }
-    document.addEventListener("pointerdown", press);
-    document.addEventListener("click", outside);
+    // Listening from the next task: React runs this before the press that
+    // opened it has finished, and that press (a row in More's sheet,
+    // outside the panel) must not close it again at once.
+    const listen = window.setTimeout(() => {
+      document.addEventListener("pointerdown", press);
+      document.addEventListener("click", outside);
+    });
     document.addEventListener("keydown", escape);
     return () => {
+      window.clearTimeout(listen);
       document.removeEventListener("pointerdown", press);
       document.removeEventListener("click", outside);
       document.removeEventListener("keydown", escape);
@@ -319,6 +336,19 @@ function MoreMenu({
   const open = opened && !disabled;
   // The phone's sheet stays mounted once opened, so it can animate closed.
   const [sheetWanted, setSheetWanted] = useState(false);
+  // On a phone its code is fetched once the page is idle, so the first
+  // press opens it at once (not after a round trip).
+  useEffect(() => {
+    if (desk || disabled) return;
+    if (typeof window.requestIdleCallback === "function") {
+      const idle = window.requestIdleCallback(() => void loadMoreSheet(), {
+        timeout: 4000,
+      });
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = window.setTimeout(() => void loadMoreSheet(), 1500);
+    return () => window.clearTimeout(timer);
+  }, [desk, disabled]);
   if (open && !desk && !sheetWanted) setSheetWanted(true);
   const container = useRef<HTMLDivElement>(null);
   const id = useId();

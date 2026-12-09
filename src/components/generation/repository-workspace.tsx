@@ -298,7 +298,7 @@ export function RepositoryWorkspace({
         </span>
         <div
           className={cn(styles.diagram, opening && "e6-slab")}
-          data-expanded={expanded}
+          data-fullscreen={expanded}
           data-opening={opening}
           aria-busy={(active || opening) && !presented}
         >

@@ -28,7 +28,7 @@ export function MoreSheet({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={styles.moreSheet}>
+      <DialogContent className={styles.moreSheet} inPage>
         <div className={styles.moreSheetHead}>
           <DialogTitle className={styles.moreSheetTitle}>More</DialogTitle>
           <DialogDescription className={styles.moreSheetRepo}>

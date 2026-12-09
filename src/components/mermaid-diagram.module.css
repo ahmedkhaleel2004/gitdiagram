@@ -1,3 +1,11 @@
+/* The diagram's holder lays its rows out the same way in the page and
+   full screen: switching its display when the viewer opens would make the
+   browser build the drawing's hundreds of parts again (a hitch). */
+.canvasHost {
+  display: flex;
+  flex-direction: column;
+}
+
 /* ───── the viewer in the page (a mouse or trackpad) ─────
    As tall as the whole diagram fitted across the page (mermaid-diagram.tsx):
    within the window under the page's header and the repository's keys, or
@@ -132,12 +140,10 @@
 }
 
 /* ───── full screen: the diagram on a sheet of its own ───── */
-.expanded[data-expanded] {
+.expanded[data-fullscreen] {
   position: fixed;
   inset: 0;
   z-index: 90;
-  display: flex;
-  flex-direction: column;
   gap: 10px;
   width: 100%;
   height: 100dvh;
@@ -153,7 +159,7 @@
      page's overflow lock for touches). */
   touch-action: none;
   overscroll-behavior: contain;
-  animation: sheet-in 220ms var(--ease-out);
+  animation: sheet-in 200ms var(--ease-out);
 }
 
 /* Opened by a pinch: the drawing never leaves the fingers; the page around
@@ -170,7 +176,7 @@
   }
 }
 
-.expanded[data-expanded] > [data-diagram-viewer] {
+.expanded[data-fullscreen] > [data-diagram-viewer] {
   flex: 1;
   min-height: 0;
   height: auto;
@@ -184,6 +190,8 @@
 }
 
 .expandedBar {
+  /* After the drawing in the page's order, first on screen. */
+  order: -2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -195,18 +203,10 @@
 .expandedTitle {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  margin: 0;
 }
 
-.expandedTitle span {
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  line-height: 13px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--e6-muted);
-}
-
+/* The repository, as the page writes it: the owner muted. */
 .expandedTitle strong {
   overflow: hidden;
   font-size: 17px;
@@ -216,6 +216,10 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--e6-ink);
+}
+
+.expandedTitle strong > span {
+  color: var(--e6-muted);
 }
 
 .close {
@@ -229,6 +233,90 @@
 .close:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
+}
+
+/* ───── full screen on a phone, the whole height (?edge=fade) ─────
+   The drawing runs under the title and the keys, from the top of the
+   screen to the bottom; they float on a soft blur that fades into it. */
+.expanded[data-edge="fade"] {
+  padding: 0;
+}
+
+.expanded[data-fullscreen][data-edge="fade"] > [data-diagram-viewer] {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border-radius: 0;
+  clip-path: none;
+}
+
+.expanded[data-edge="fade"] > .expandedBar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  padding: calc(10px + env(safe-area-inset-top, 0px))
+    calc(10px + env(safe-area-inset-right, 0px)) 0
+    calc(18px + env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+
+.expanded[data-edge="fade"] .expandedTitle,
+.expanded[data-edge="fade"] .close {
+  pointer-events: auto;
+}
+
+/* Only the sides fade where the drawing runs on: the top and bottom have
+   their bands. */
+.expanded[data-edge="fade"] .edges {
+  --fade: 18px;
+  --t: 0px !important;
+  --b: 0px !important;
+}
+
+.expanded[data-edge="fade"] .edges::before,
+.expanded[data-edge="fade"] .edges::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+
+/* The top: the slab's own colour under the title, clearing into the
+   drawing (FADE_BAR in mermaid-diagram.tsx is its solid part). */
+.expanded[data-edge="fade"] .edges::before {
+  top: 0;
+  height: calc(env(safe-area-inset-top, 0px) + 96px);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--e6-slab) 86%, transparent) 0%,
+    color-mix(in srgb, var(--e6-slab) 70%, transparent) 45%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent);
+  mask-image: linear-gradient(to bottom, #000 50%, transparent);
+}
+
+/* The bottom: the same under the zoom keys (FADE_KEYS). */
+.expanded[data-edge="fade"] .edges::after {
+  bottom: 0;
+  height: calc(env(safe-area-inset-bottom, 0px) + 92px);
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--e6-slab-lo) 86%, transparent) 0%,
+    color-mix(in srgb, var(--e6-slab-lo) 66%, transparent) 45%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+  mask-image: linear-gradient(to top, #000 45%, transparent);
+}
+
+/* The one-line hint sits under the title there. */
+.expanded[data-edge="fade"] .touchHint {
+  top: calc(env(safe-area-inset-top, 0px) + 66px);
 }
 
 @keyframes tip-in {
@@ -341,16 +429,18 @@
 }
 
 .explore {
-  /* A quiet key (the page's purple one is Video); the drawing over it opens
-     the same view. */
+  /* A quiet key over the drawing's start, the way in (the page's purple
+     one is Video); the drawing under it opens the same view. */
+  /* After the drawing in the page's order, over it on screen. */
+  order: -1;
   justify-content: flex-start;
   gap: 9px;
   width: 100%;
-  min-height: 48px;
-  margin-top: 14px;
+  min-height: 46px;
+  margin-bottom: 14px;
   padding: 0 16px;
   border-radius: 12px;
-  font-size: 16px;
+  font-size: 15.5px;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;

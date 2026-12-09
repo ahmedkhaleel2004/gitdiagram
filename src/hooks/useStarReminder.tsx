@@ -116,7 +116,7 @@ export function useStarReminder() {
       viewerWatch.observe(document.body, {
         subtree: true,
         attributes: true,
-        attributeFilter: ["data-expanded"],
+        attributeFilter: ["data-expanded", "data-fullscreen"],
         childList: true,
       });
     }

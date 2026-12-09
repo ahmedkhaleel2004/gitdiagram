@@ -1,0 +1,59 @@
+/* Explore's edge switcher (preview hosts only): a small raised pill in the
+   bottom left corner, just above the zoom keys. */
+.pill {
+  position: absolute;
+  z-index: 30;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  height: 36px;
+  gap: 2px;
+  padding: 0 3px 0 11px;
+  border-radius: 999px;
+  cursor: default;
+}
+
+.kicker {
+  margin-right: 4px;
+  font-family: var(--e6-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--e6-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+  transition:
+    background-color 120ms ease,
+    transform 120ms var(--ease-out);
+}
+
+.option[aria-checked="true"] {
+  background: rgba(var(--e6-shade), 0.07);
+  color: var(--e6-ink);
+}
+
+.option:active {
+  transform: scale(0.96);
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 2px;
+}

@@ -201,6 +201,29 @@
     padding: 30px 20px calc(22px + env(safe-area-inset-bottom));
   }
 
+  /* In the page (inPage, dialog.tsx): the dim and the sheet sit where the
+     page is on screen, not fixed to it, and run 240px on past the visible
+     area. Safari shows page content under its status bar and toolbar as it
+     is, so the dimmed page and the sheet's own texture carry on under them;
+     a layer fixed to the screen gets a flat band of its colour there. */
+  .overlay[data-in-page] {
+    position: absolute;
+    inset: auto -100px;
+    top: calc(var(--page-top, 0px) - 240px);
+    height: calc(100lvh + 480px);
+  }
+
+  .content[data-in-page] {
+    position: absolute;
+    top: var(--page-bottom, 100dvh);
+    bottom: auto;
+    max-height: calc(
+      min(85dvh, calc(var(--sheet-room, 100dvh) - 12px)) + 240px
+    );
+    padding-bottom: 240px;
+    translate: 0 calc(240px - 100%);
+  }
+
   /* A keyboard is up: Safari floats its address pill and the form bar
      over the bottom of the visible area, so the sheet keeps that much
      clear room under its last line and a field scrolled into view stops

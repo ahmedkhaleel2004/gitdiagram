@@ -190,6 +190,12 @@ describe("repository generation workspace", () => {
     ).toHaveAccessibleDescription("Featured examples stay as they are.");
     fireEvent.click(screen.getByRole("button", { name: /^Info/ }));
     expect(more).toHaveAttribute("aria-expanded", "false");
+    // More's row opens Info in the page.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("region", { name: "Info" })).toHaveAttribute(
+      "data-open",
+      "true",
+    );
   });
   it("keeps saved generation time and cost in Info, including after a cancelled replacement", () => {
     const savedAt = new Date("2026-09-18T08:32:40Z");

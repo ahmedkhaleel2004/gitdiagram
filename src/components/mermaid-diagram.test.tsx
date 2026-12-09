@@ -409,14 +409,36 @@ describe("MermaidChart", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
     const close = screen.getByRole("button", { name: "Close" });
     await waitFor(() => expect(close).toHaveFocus());
-    // The page holds still under it: the body is pinned (the root's
-    // overflow is left alone, which iOS Safari's bars depend on).
-    expect(document.body.style.position).toBe("fixed");
+    // On a touch screen the page holds still under it because the sheet
+    // keeps every touch: the body is never pinned (pinning lays the whole
+    // page out again, a hitch going in and out), nor the root's overflow
+    // hidden (iOS Safari's bars depend on it).
+    expect(document.body.style.position).toBe("");
     expect(document.documentElement.style.overflow).toBe("");
+    const move = new Event("touchmove", { bubbles: true, cancelable: true });
+    Object.defineProperty(move, "touches", { value: [{}] });
+    dialog.dispatchEvent(move);
+    expect(move.defaultPrevented).toBe(true);
     fireEvent.click(close);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onCollapse).toHaveBeenCalledTimes(2);
     expect(dialog.querySelector(".touch-none")).toBeInTheDocument();
+  });
+
+  it("pins the page under the full-screen viewer with a mouse", async () => {
+    const { unmount } = render(
+      <MermaidChart
+        chart="flowchart TD\nA-->B"
+        zoomingEnabled
+        expanded
+        title="acme/demo"
+      />,
+    );
+    await screen.findByRole("dialog", { name: "acme/demo diagram" });
+    // A wheel could scroll the page behind it otherwise.
+    expect(document.body.style.position).toBe("fixed");
+    unmount();
+    expect(document.body.style.position).toBe("");
   });
 
   it("does not recompile the chart when interactive zoom is toggled", async () => {
