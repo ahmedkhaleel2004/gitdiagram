@@ -682,7 +682,18 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     let pointing = false;
     let focused = false;
     let onScreen = true;
+    // A new example can land under a pointer that hasn't moved since: ask
+    // the page what it rests on, not only the last move.
+    const hovering = () =>
+      matchMedia("(hover: hover)").matches &&
+      (relief.querySelector("a:hover") !== null ||
+        slab.querySelector('[role="group"][aria-label="Examples"]:hover') !==
+          null);
     const advance = () => {
+      if (hovering()) {
+        schedule();
+        return;
+      }
       const from = HOME_EXAMPLES.findIndex(
         ({ path }) => path === exampleRef.current,
       );
