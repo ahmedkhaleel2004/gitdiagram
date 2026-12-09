@@ -43,7 +43,7 @@ export const HERO_VARIANTS = [
 
 export type HeroVariantId = (typeof HERO_VARIANTS)[number]["id"];
 
-export const DEFAULT_HERO: HeroVariantId = "framed";
+export const DEFAULT_HERO: HeroVariantId = "open";
 
 /** The layouts without the example diagram. */
 export const PLAIN_HEROES: ReadonlySet<HeroVariantId> = new Set([
