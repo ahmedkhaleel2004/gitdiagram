@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronUp,
+  FastForward,
   Link2,
   MessageSquareHeart,
   Network,
@@ -43,7 +44,7 @@ import { BrandMark } from "~/components/e6/brand-mark";
 import { RepoName } from "~/components/e6/repo-name";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import { VideoFeedbackForm } from "../video-feedback";
-import { ReelStage, type ReelInsets } from "./reel-stage";
+import { REEL_HOLD_SPEED, ReelStage, type ReelInsets } from "./reel-stage";
 import styles from "./reels.module.css";
 
 // Stages built either side of the one on screen, so a swipe lands on a
@@ -58,6 +59,10 @@ const SETTLE_MS = 120;
 const STILL_AROUND = 2;
 /** Room kept between the captions and the reel's own title and buttons. */
 const CAPTION_SAFE_PX = 20;
+// A press on either side of a playing reel held this long plays it at
+// `REEL_HOLD_SPEED` until let go; moving further than this first is a swipe.
+const HOLD_DELAY_MS = 300;
+const HOLD_SLOP_PX = 10;
 
 function prefersReducedMotion() {
   return (
@@ -89,6 +94,18 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     paused: boolean;
   } | null>(null);
   const [muted, setMuted] = useState(false);
+  // A press and hold on a side of the reel on screen: 2x while it lasts.
+  const [holding, setHolding] = useState(false);
+  // A press on a side began: the narration gets ready for a hold.
+  const [warmHold, setWarmHold] = useState(false);
+  const hold = useRef<{
+    timer: number;
+    x: number;
+    y: number;
+    /** The hold took: the click its release makes must not pause. */
+    took: boolean;
+  }>({ timer: 0, x: 0, y: 0, took: false });
+  const holdingRef = useRef(false);
   // Feedback on a reel (priority places only): which one, and at what moment.
   const canFeedback = useCanSendFeedback();
   const [feedback, setFeedback] = useState<{
@@ -187,6 +204,10 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       );
       if (index === activeRef.current) return;
       activeRef.current = index;
+      window.clearTimeout(hold.current.timer);
+      holdingRef.current = false;
+      setHolding(false);
+      setWarmHold(false);
       setActive(index);
       setPaused(prefersReducedMotion());
     };
@@ -298,7 +319,55 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     setPaused(false);
   };
 
-  const onTap = () => {
+  const startHold = (event: React.PointerEvent) => {
+    hold.current.took = false;
+    const side =
+      event.target instanceof HTMLElement ? event.target.dataset.side : null;
+    if (paused || !side || !event.isPrimary || event.button !== 0) return;
+    setWarmHold(true);
+    window.clearTimeout(hold.current.timer);
+    hold.current.x = event.clientX;
+    hold.current.y = event.clientY;
+    hold.current.timer = window.setTimeout(() => {
+      hold.current.took = true;
+      holdingRef.current = true;
+      setHolding(true);
+    }, HOLD_DELAY_MS);
+  };
+
+  // A press that moves before it takes is a swipe (a touch scroll cancels
+  // it anyway; a mouse drag does not).
+  const moveHold = (event: React.PointerEvent) => {
+    if (holdingRef.current) return;
+    const { x, y } = hold.current;
+    if (Math.hypot(event.clientX - x, event.clientY - y) > HOLD_SLOP_PX)
+      window.clearTimeout(hold.current.timer);
+  };
+
+  const endHold = () => {
+    window.clearTimeout(hold.current.timer);
+    holdingRef.current = false;
+    setHolding(false);
+  };
+
+  // While held, the finger may drift: the feed stays on this reel. The
+  // first move after a hold takes is still cancelable, as no scroll began.
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const onTouchMove = (event: TouchEvent) => {
+      if (holdingRef.current && event.cancelable) event.preventDefault();
+    };
+    element.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => element.removeEventListener("touchmove", onTouchMove);
+  }, []);
+
+  const onTap = (event: React.MouseEvent) => {
+    // The release of a hold is not a tap. Enter or Space (a click with no
+    // detail) always is.
+    const afterHold = hold.current.took;
+    hold.current.took = false;
+    if (afterHold && event.detail !== 0) return;
     // The first tap on a silent reel brings its sound, as the chip says.
     if (!soundOn && !paused) {
       turnSoundOn();
@@ -375,10 +444,15 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
                 tapped={index === active ? tapped : null}
                 active={index === active}
                 playing={index === active && !paused}
+                holding={index === active && holding && !paused}
+                warmHold={index === active && warmHold}
                 showPaused={index === active && paused}
                 silent={!soundOn}
                 topInset={topInset}
                 onTap={onTap}
+                onHoldStart={startHold}
+                onHoldMove={moveHold}
+                onHoldEnd={endHold}
                 onSoundOn={turnSoundOn}
                 onFeedback={
                   canFeedback
@@ -488,10 +562,15 @@ function ReelSlide({
   tapped,
   active,
   playing,
+  holding,
+  warmHold,
   showPaused,
   silent,
   topInset,
   onTap,
+  onHoldStart,
+  onHoldMove,
+  onHoldEnd,
   onSoundOn,
   onFeedback,
   onFailed,
@@ -506,11 +585,17 @@ function ReelSlide({
   tapped: { count: number; paused: boolean } | null;
   active: boolean;
   playing: boolean;
+  /** Pressed and held on a side: playing at `REEL_HOLD_SPEED`. */
+  holding: boolean;
+  warmHold: boolean;
   showPaused: boolean;
   /** The sound is not on yet: the reel plays silently, and one tap brings it. */
   silent: boolean;
   topInset: () => number;
-  onTap: () => void;
+  onTap: (event: React.MouseEvent) => void;
+  onHoldStart: (event: React.PointerEvent) => void;
+  onHoldMove: (event: React.PointerEvent) => void;
+  onHoldEnd: () => void;
   onSoundOn: () => void;
   /** Open feedback on this reel, at the moment on screen. */
   onFeedback?: (at?: number) => void;
@@ -577,6 +662,8 @@ function ReelSlide({
           video={video}
           active={active}
           playing={playing}
+          rate={holding ? REEL_HOLD_SPEED : 1}
+          warmHold={warmHold}
           audible={!silent}
           captions
           insets={insets}
@@ -594,6 +681,13 @@ function ReelSlide({
         type="button"
         className={styles.tap}
         onClick={onTap}
+        onPointerDown={onHoldStart}
+        onPointerMove={onHoldMove}
+        onPointerUp={onHoldEnd}
+        onPointerCancel={onHoldEnd}
+        onPointerLeave={onHoldEnd}
+        // A long press means 2x, not the browser's own menu.
+        onContextMenu={(event) => event.preventDefault()}
         aria-label={
           silent && playing
             ? `Turn on the sound for ${name}`
@@ -602,6 +696,8 @@ function ReelSlide({
               : `Play ${name}`
         }
       >
+        <span className={styles.holdZone} data-side="start" />
+        <span className={styles.holdZone} data-side="end" />
         {showPaused && (
           <span className={styles.pausedIcon} aria-hidden="true">
             <Play size={26} fill="currentColor" />
@@ -625,7 +721,13 @@ function ReelSlide({
       </button>
       {/* Silent until asked: one small key under the top bar, clear of
           the film's own picture, that turns the sound on. */}
-      {silent && active && !failed && (
+      {holding && (
+        <span className={styles.holdSign} aria-hidden="true">
+          <FastForward size={12} fill="currentColor" strokeWidth={0} />
+          {REEL_HOLD_SPEED}×
+        </span>
+      )}
+      {silent && active && !failed && !holding && (
         <button
           type="button"
           className={styles.soundChip}

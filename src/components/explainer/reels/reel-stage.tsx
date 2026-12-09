@@ -31,6 +31,8 @@ export interface ReelInsets {
 
 /** How far into a reel its first scene has drawn enough to replace the still. */
 const PAINTED_AFTER_S = 0.45;
+/** Pressing and holding a side of a reel plays it this fast. */
+export const REEL_HOLD_SPEED = 2;
 
 /**
  * One reel: the scene engine in its tall layout, with the narration mixed
@@ -45,6 +47,8 @@ export function ReelStage({
   video,
   active,
   playing,
+  rate,
+  warmHold,
   audible,
   captions,
   insets,
@@ -54,6 +58,14 @@ export function ReelStage({
   video: VideoArtifact;
   active: boolean;
   playing: boolean;
+  /** Video seconds per second: 1, or `REEL_HOLD_SPEED` while held. */
+  rate: number;
+  /**
+   * A press may be about to become a hold: the narration is re-timed for
+   * it now (in a worker), so the hold starts at once. Only a reel someone
+   * presses pays for it.
+   */
+  warmHold: boolean;
   /** The feed's sound is on (unlocked by a tap): the narration sets the clock. */
   audible: boolean;
   /** The spoken words on the film. */
@@ -69,6 +81,8 @@ export function ReelStage({
   // player, marked as seen in the feed.
   const watch = useRef<WatchTracker | null>(null);
   const [drawn, setDrawn] = useState(false);
+  // The speed the silent clock reads every frame.
+  const speed = useRef(rate);
   const [ready, setReady] = useState(false);
   // Whether the frame on the stage has its first scene drawn (or is paused
   // on the built opening): until then the still shows instead.
@@ -142,7 +156,12 @@ export function ReelStage({
         watch.current = new WatchTracker(video.timing.DURATION, (name, extra) =>
           captureVideoEvent(name, video, { ...extra, surface: "reels" }),
         );
-        const audio = new ExplainerAudio(video, message.sfx, 2, reelOutput());
+        const audio = new ExplainerAudio(
+          video,
+          message.sfx,
+          REEL_HOLD_SPEED,
+          reelOutput(),
+        );
         mixer.current = audio;
         audio
           .load()
@@ -164,21 +183,31 @@ export function ReelStage({
     };
   }, [video, show]);
 
+  useEffect(() => {
+    speed.current = rate;
+    if (ready) {
+      mixer.current?.setRate(rate).catch((error: unknown) => {
+        console.error("Reel speed change failed", error);
+      });
+    }
+  }, [rate, ready]);
+
+  useEffect(() => {
+    if (warmHold && ready) mixer.current?.prewarm(REEL_HOLD_SPEED);
+  }, [warmHold, ready]);
+
   // Playing without sound (or while the narration still loads): the page's
-  // own clock moves the picture, from where the reel is, starting over at
-  // its end.
+  // own clock moves the picture, from where the reel is, at its speed,
+  // starting over at its end.
   useEffect(() => {
     if (!drawn || !playing || (audible && ready)) return;
-    let from = playFrom();
-    let startedAt = performance.now();
+    let time = playFrom();
+    let last = performance.now();
     let frameId = 0;
     const loop = (now: number) => {
-      let time = from + (now - startedAt) / 1000;
-      if (time >= duration - 0.05) {
-        from = 0;
-        startedAt = now;
-        time = 0;
-      }
+      time += (Math.max(0, now - last) / 1000) * speed.current;
+      last = now;
+      if (time >= duration - 0.05) time = 0;
       show(time);
       setProgress(time);
       frameId = requestAnimationFrame(loop);

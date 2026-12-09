@@ -3,6 +3,7 @@
 import {
   buildBrowseSearchParams,
   normalizeBrowseQuery,
+  relevanceRotation,
   type BrowsePageResult,
   type BrowseQuery,
 } from "./catalog";
@@ -57,6 +58,30 @@ function cacheBrowsePage(url: string, page: BrowsePageResult | null) {
   }
 }
 
+/**
+ * The hour's draw of the Relevance order this visit opened on (the server's,
+ * from the first page it listed), so paging on keeps one order: a new draw
+ * every hour would repeat and skip listings between pages. A visit kept open
+ * for a day starts again on the current hour.
+ */
+let visitRotation: number | null = null;
+const VISIT_ROTATION_KEPT = 24;
+
+function keepVisitRotation(page: BrowsePageResult | null) {
+  if (page?.rotation !== undefined && visitRotation === null) {
+    visitRotation = page.rotation;
+  }
+}
+
+function rotationForRequest(): number {
+  const current = relevanceRotation();
+  if (visitRotation === null || current - visitRotation > VISIT_ROTATION_KEPT) {
+    visitRotation = null;
+    return current;
+  }
+  return visitRotation;
+}
+
 export function getBrowsePageUrl(query: BrowseQuery) {
   const normalizedQuery = normalizeBrowseQuery(query);
   const params = buildBrowseSearchParams({
@@ -65,6 +90,14 @@ export function getBrowsePageUrl(query: BrowseQuery) {
     minStars: normalizedQuery.minStars,
     page: normalizedQuery.page,
   });
+  // Unsearched Relevance pages name their hour's draw, so a page cached at
+  // the edge in one hour is never answered for another.
+  if (normalizedQuery.sort === "relevance" && !normalizedQuery.q) {
+    params.set(
+      "rotation",
+      String(normalizedQuery.rotation ?? rotationForRequest()),
+    );
+  }
   const queryString = params.toString();
   return queryString ? `/api/browse-index?${queryString}` : "/api/browse-index";
 }
@@ -81,6 +114,7 @@ export function seedBrowsePageCache(
   query: BrowseQuery,
   page: BrowsePageResult,
 ) {
+  if (page.rotation !== undefined) visitRotation = page.rotation;
   const url = getBrowsePageUrl(query);
   if (getCachedBrowsePage(url) === undefined) {
     cacheBrowsePage(url, page);
@@ -183,6 +217,7 @@ export async function loadBrowsePage(
   };
   const promise = fetchBrowsePage(query, controller.signal)
     .then((result) => {
+      keepVisitRotation(result);
       cacheBrowsePage(url, result);
       return result;
     })
@@ -200,6 +235,7 @@ export async function loadBrowsePage(
 }
 
 export function clearBrowsePageCacheForTest() {
+  visitRotation = null;
   browsePageCache.clear();
   for (const pending of browsePagePromises.values()) {
     pending.controller.abort();

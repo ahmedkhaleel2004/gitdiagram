@@ -5,6 +5,7 @@ import {
   getBrowsePageFromPreparedIndex,
   normalizeBrowseQuery,
   prepareBrowseIndex,
+  relevanceRotation,
   type PreparedBrowseIndex,
 } from "~/features/browse/catalog";
 import type {
@@ -120,8 +121,14 @@ export async function getCachedBrowseIndexTotal(): Promise<number | null> {
 }
 
 export async function getCachedBrowsePage(
-  query: BrowseQuery,
+  askedQuery: BrowseQuery,
 ): Promise<BrowsePageResult | null> {
+  // The default order is the current hour's draw unless the visitor is
+  // paging through an earlier one (`relevanceRotation`).
+  const query: BrowseQuery = {
+    ...askedQuery,
+    rotation: askedQuery.rotation ?? relevanceRotation(),
+  };
   const normalizedQuery = normalizeBrowseQuery(query);
   const requestedStart = (normalizedQuery.page - 1) * BROWSE_PAGE_SIZE;
   // The plain list's first pages, in the default order, newest or

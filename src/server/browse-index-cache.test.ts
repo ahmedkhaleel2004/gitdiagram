@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { BrowseIndexEntry } from "~/features/browse/catalog";
+import {
+  RELEVANCE_ROTATION_POOL,
+  relevanceRotation,
+  type BrowseIndexEntry,
+} from "~/features/browse/catalog";
 
 const mocks = vi.hoisted(() => ({
   readBrowseIndex: vi.fn(),
@@ -73,15 +77,16 @@ describe("browse data cache", () => {
   });
 
   it("serves the default and most-starred pages from the manifest's own lists", async () => {
-    const list = (name: string) =>
-      Array.from({ length: 20 }, (_, index) => ({
+    const list = (name: string, length: number) =>
+      Array.from({ length }, (_, index) => ({
         username: name,
         repo: `repo-${index}`,
         lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
         stargazerCount: 1_000 - index,
+        language: "Go",
       }));
-    const starred = list("starred");
-    const relevant = list("relevant");
+    const starred = list("starred", 20);
+    const relevant = list("relevant", RELEVANCE_ROTATION_POOL);
     mocks.readRecentBrowseIndex.mockResolvedValue({
       entries: [],
       total: 81_178,
@@ -90,11 +95,20 @@ describe("browse data cache", () => {
     });
     const data = await import("~/server/browse-index-cache");
 
-    await expect(data.getCachedBrowsePage({})).resolves.toMatchObject({
-      items: relevant,
-      total: 81_178,
-      sort: "relevance",
-    });
+    // The default order is this hour's draw of the manifest's whole pool:
+    // the same for every reader of the hour, another one the hour before.
+    const first = await data.getCachedBrowsePage({});
+    expect(first).toMatchObject({ total: 81_178, sort: "relevance" });
+    expect(first?.rotation).toBeGreaterThanOrEqual(relevanceRotation() - 1);
+    expect(first?.items).toHaveLength(20);
+    for (const item of first?.items ?? []) expect(relevant).toContain(item);
+    const hour = first!.rotation!;
+    expect((await data.getCachedBrowsePage({ rotation: hour }))?.items).toEqual(
+      first?.items,
+    );
+    const before = await data.getCachedBrowsePage({ rotation: hour - 1 });
+    expect(before?.rotation).toBe(hour - 1);
+    expect(before?.items).not.toEqual(first?.items);
     await expect(
       data.getCachedBrowsePage({ sort: "stars_desc" }),
     ).resolves.toMatchObject({

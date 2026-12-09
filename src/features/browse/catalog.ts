@@ -13,9 +13,11 @@ export type BrowseSort = (typeof BROWSE_SORTS)[number];
 
 /**
  * The order a listing takes when nobody picked one: Relevance, well-known
- * projects diagrammed lately first (`browseRelevance`). Most stars and Newest
- * are one choice away. A search nobody sorted puts the closest names first
- * and keeps this order within them (`rankByName`, offered as "Best match").
+ * projects diagrammed lately first (`browseRelevance`), with its first
+ * `RELEVANCE_ROTATION_POOL` drawn again every hour (`rotateRelevance`). Most
+ * stars and Newest are one choice away. A search nobody sorted puts the
+ * closest names first and keeps this order within them (`rankByName`,
+ * offered as "Best match").
  */
 export const DEFAULT_BROWSE_SORT: BrowseSort = "relevance";
 
@@ -36,16 +38,74 @@ export const RELEVANCE_STAR_KNEE = 10_000;
 export const RELEVANCE_PAST_KNEE = 0.15;
 
 /**
+ * What a list rather than a project costs (in tenfolds of stars): a
+ * repository with no code GitHub can name (no language, or Markdown) or
+ * named like a collection (`awesome-*`, roadmaps, interview questions,
+ * books, courses, cheat sheets, prompt and skill packs). Their stars run far
+ * ahead of what their diagrams show, and they are diagrammed again all day.
+ * A collection ranks level with a project with a thirtieth of its stars.
+ */
+export const RELEVANCE_COLLECTION_PENALTY = 1.5;
+
+// Whole words of the repository's name (split on - _ .), never one
+// project's name.
+const COLLECTION_NAME =
+  /(?:^|[-_.])(?:awesome|roadmaps?|interviews?|cheat-?sheets?|e?books?|resources?|lists?|curated|collections?|tutorials?|courses?|guides?|notes|tips|prompts?|skills|templates?|jobs|internships?|questions|papers|links|bookmarks|handbook|study|learn|learning|100-?days|system-design|build-your-own|public-apis|free)(?:$|[-_.])/i;
+
+/** Whether a repository reads as a list or collection rather than a project. */
+export function looksLikeCollection(
+  entry: Pick<BrowseIndexEntry, "repo" | "language">,
+): boolean {
+  return (
+    !entry.language ||
+    entry.language === "Markdown" ||
+    COLLECTION_NAME.test(entry.repo)
+  );
+}
+
+/**
+ * How long one draw of the default order's first pages lasts: an hour, the
+ * same hour the sponsor slot turns on (`sponsorRotationSlot`), so a page
+ * kept at the edge for one slot shows one draw.
+ */
+export const RELEVANCE_ROTATION_MS = 60 * 60 * 1000;
+/**
+ * How many of the Relevance order's first entries each hour's draw shuffles:
+ * its first 50 pages, which the index manifest carries
+ * (`RELEVANT_BROWSE_INDEX_SIZE`). Past them the order is the plain one, so
+ * paging on never repeats or skips a listing.
+ */
+export const RELEVANCE_ROTATION_POOL = 1_000;
+/**
+ * How far the draw reaches, in tenfolds of stars: each listing's place moves
+ * by a Gumbel draw this wide, so a listing comes first in proportion to
+ * `exp(relevance / spread)`. Measured on the real index (288k): the first 20
+ * share about 3 listings with the hour before, ~200 different repositories
+ * lead some hour of a day, and 19 of every 20 still have 1,000+ stars.
+ */
+export const RELEVANCE_ROTATION_SPREAD = 0.3;
+/** How old a draw an address may still ask for (`?rotation=`), in hours. */
+const RELEVANCE_ROTATION_KEPT = 48;
+
+/** The hour's draw of the default order at a moment. */
+export function relevanceRotation(now = Date.now()): number {
+  return Math.floor(now / RELEVANCE_ROTATION_MS);
+}
+
+/**
  * A listing's place in the Relevance order: stars on a log scale (flattened
  * past `RELEVANCE_STAR_KNEE`), minus the diagram's age at one tenfold of
  * stars per `RELEVANCE_DECADE_MS`. The age is counted from a fixed zero
  * rather than from now, so the order never drifts with the clock and can be
  * worked out once, when the index is written. A missing star count counts as
- * none.
+ * none. Given the repository, a list or collection ranks lower
+ * (`RELEVANCE_COLLECTION_PENALTY`).
  */
 export function browseRelevance(
   stargazerCount: number | null,
   lastSuccessfulAtTimestamp: number,
+  /** The repository, to tell a list from a project (`looksLikeCollection`). */
+  kind?: Pick<BrowseIndexEntry, "repo" | "language">,
 ): number {
   const log = Math.log10(Math.max(0, stargazerCount ?? 0) + 1);
   const stars =
@@ -56,7 +116,11 @@ export function browseRelevance(
   const time = Number.isFinite(lastSuccessfulAtTimestamp)
     ? lastSuccessfulAtTimestamp
     : 0;
-  return stars + time / RELEVANCE_DECADE_MS;
+  return (
+    stars +
+    time / RELEVANCE_DECADE_MS -
+    (kind && looksLikeCollection(kind) ? RELEVANCE_COLLECTION_PENALTY : 0)
+  );
 }
 
 /** Short names a shared address may use for an order (`?sort=newest`). */
@@ -84,6 +148,12 @@ export interface BrowseQuery {
   sort?: string | null;
   minStars?: string | number | null;
   page?: string | number | null;
+  /**
+   * The hour's draw of the Relevance order to list (`relevanceRotation`).
+   * Without it the order is the plain one; /browse asks for the current
+   * hour, and keeps asking for the one it opened on while paging.
+   */
+  rotation?: string | number | null;
 }
 
 export interface BrowsePageResult<
@@ -97,6 +167,8 @@ export interface BrowsePageResult<
   sort: BrowseSort;
   q: string;
   minStars: number;
+  /** The hour's draw this page was listed in, when it was drawn. */
+  rotation?: number;
 }
 
 export interface RecentBrowseIndex {
@@ -121,6 +193,11 @@ interface NormalizedBrowseQuery {
   sort: BrowseSort;
   q: string;
   minStars: number;
+  /**
+   * The hour's draw that orders this listing, or null for the plain order:
+   * none asked for, another sort, or a search (closest names first).
+   */
+  rotation: number | null;
 }
 
 interface PreparedBrowseEntry<T extends BrowseIndexEntry = BrowseIndexEntry> {
@@ -254,8 +331,95 @@ function relevanceOf(prepared: PreparedBrowseEntry): number {
   prepared.relevance ??= browseRelevance(
     prepared.entry.stargazerCount,
     prepared.lastSuccessfulAtTimestamp,
+    prepared.entry,
   );
   return prepared.relevance;
+}
+
+/** FNV-1a over the name, mixed with the hour (murmur3's finalizer): 0..1. */
+function hashUnit(text: string, seed: number): number {
+  let hash = (2166136261 ^ seed) >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b);
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0xc2b2ae35);
+  hash ^= hash >>> 16;
+  return ((hash >>> 0) + 0.5) / 4294967296;
+}
+
+/**
+ * A listing's Gumbel draw for one round (an hour of the Relevance order, a
+ * turn of the reels): the same for every reader of that round, a fresh one
+ * the next. Added to scores, scaled by a spread, and sorted, it puts a
+ * listing first in proportion to `exp(score / spread)`.
+ */
+export function roundDraw(key: string, round: number): number {
+  return -Math.log(-Math.log(hashUnit(key, round)));
+}
+
+/**
+ * The hour's draw of a list already in the plain Relevance order: its first
+ * `RELEVANCE_ROTATION_POOL` entries, each moved by a Gumbel draw seeded by
+ * its name and the hour (the same for every reader of that hour), sorted
+ * again; the rest stay where they are. Over the hours the first places go to
+ * listings in proportion to `exp(relevance / RELEVANCE_ROTATION_SPREAD)`:
+ * the best known and freshest most often, never the same few every time.
+ */
+function rotateRelevance<T>(
+  ordered: readonly T[],
+  rotation: number,
+  relevance: (item: T) => number,
+  repoKey: (item: T) => string,
+): T[] {
+  const pool = Math.min(RELEVANCE_ROTATION_POOL, ordered.length);
+  const drawn = new Array<{ item: T; score: number; key: string }>(pool);
+  for (let i = 0; i < pool; i++) {
+    const item = ordered[i]!;
+    const key = repoKey(item);
+    drawn[i] = {
+      item,
+      key,
+      score:
+        relevance(item) + RELEVANCE_ROTATION_SPREAD * roundDraw(key, rotation),
+    };
+  }
+  drawn.sort(
+    (left, right) =>
+      right.score - left.score || left.key.localeCompare(right.key),
+  );
+  const rotated = drawn.map(({ item }) => item);
+  for (let i = pool; i < ordered.length; i++) rotated.push(ordered[i]!);
+  return rotated;
+}
+
+// The last draw of each list, so a page of the same hour reuses it.
+const rotatedLists = new WeakMap<
+  readonly unknown[],
+  { rotation: number; rotated: unknown[] }
+>();
+
+function rotatedOnce<T>(
+  ordered: readonly T[],
+  rotation: number,
+  relevance: (item: T) => number,
+  repoKey: (item: T) => string,
+): T[] {
+  const kept = rotatedLists.get(ordered);
+  if (kept?.rotation === rotation) return kept.rotated as T[];
+  const rotated = rotateRelevance(ordered, rotation, relevance, repoKey);
+  rotatedLists.set(ordered, { rotation, rotated });
+  return rotated;
+}
+
+function rotatePrepared<T extends BrowseIndexEntry>(
+  ordered: readonly PreparedBrowseEntry<T>[],
+  rotation: number,
+): PreparedBrowseEntry<T>[] {
+  return rotatedOnce(ordered, rotation, relevanceOf, (item) => item.repoKey);
 }
 
 /**
@@ -384,14 +548,41 @@ function parsePageNumber(page: string | number | null | undefined): number {
   return Math.floor(numericPage);
 }
 
+/**
+ * The draw an address asks for: a whole hour no older than
+ * `RELEVANCE_ROTATION_KEPT` and not ahead of the next one, else the current
+ * hour's. Null when it asks for none.
+ */
+function parseRotation(
+  rotation: string | number | null | undefined,
+  now: number,
+): number | null {
+  if (rotation === null || rotation === undefined || rotation === "") {
+    return null;
+  }
+  const value =
+    typeof rotation === "number" ? rotation : Number(rotation.trim());
+  const current = relevanceRotation(now);
+  return Number.isInteger(value) &&
+    value >= current - RELEVANCE_ROTATION_KEPT &&
+    value <= current + 1
+    ? value
+    : current;
+}
+
 export function normalizeBrowseQuery(
   query: BrowseQuery,
+  now = Date.now(),
 ): NormalizedBrowseQuery {
+  const sort = parseBrowseSort(query.sort);
+  const q = (query.q ?? "").trim();
   return {
-    sort: parseBrowseSort(query.sort),
-    q: (query.q ?? "").trim(),
+    sort,
+    q,
     minStars: parseMinStars(query.minStars),
     page: parsePageNumber(query.page),
+    rotation:
+      sort === "relevance" && !q ? parseRotation(query.rotation, now) : null,
   };
 }
 
@@ -515,6 +706,25 @@ function getSortedPreparedEntries<T extends BrowseIndexEntry>(
   return sortedEntries;
 }
 
+/**
+ * The lowest score that can still be among the best `limit`. A typed array
+ * sorts numbers ascending without a comparator, so the `limit`-th best is
+ * one index away. Relevance scores come in before the collection penalty
+ * (testing every name for a list cost more than the rest of the work): a
+ * listing that ranks in once lists pay it scores at least the `limit`-th
+ * best less the penalty, so that is the cut-off, and the candidates are then
+ * sorted by their full relevance.
+ */
+function topCutOff(
+  scores: Float64Array,
+  sort: "relevance" | "stars_desc",
+  limit: number,
+): number {
+  const ascending = scores.slice().sort();
+  const best = ascending[Math.max(0, ascending.length - limit)]!;
+  return sort === "relevance" ? best - RELEVANCE_COLLECTION_PENALTY : best;
+}
+
 function getTopPreparedEntries<T extends BrowseIndexEntry>(
   index: PreparedBrowseIndex<T>,
   sort: "relevance" | "stars_desc",
@@ -530,6 +740,7 @@ function getTopPreparedEntries<T extends BrowseIndexEntry>(
   // Temporary Float64Array (not retained on the index) keeps isolate memory low.
   const scores = new Float64Array(count);
   if (sort === "relevance") {
+    // Before the collection penalty: `topCutOff` leaves room for it.
     for (let i = 0; i < count; i++) {
       const item = prepared[i]!;
       scores[i] = browseRelevance(
@@ -543,8 +754,7 @@ function getTopPreparedEntries<T extends BrowseIndexEntry>(
     }
   }
 
-  const ascending = scores.slice().sort();
-  const cutOff = ascending[Math.max(0, ascending.length - limit)]!;
+  const cutOff = topCutOff(scores, sort, limit);
   const candidates: PreparedBrowseEntry<T>[] = [];
   for (let i = 0; i < count; i++) {
     if (scores[i]! >= cutOff) {
@@ -568,6 +778,7 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
     q,
     minStars,
     page: requestedPage,
+    rotation,
   } = normalizeBrowseQuery(query);
   const normalizedQuery = q.toLowerCase();
   const totalUnfiltered = index.preparedEntries.length;
@@ -597,6 +808,9 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
     } else {
       sliceSource = getSortedPreparedEntries(index, sort);
     }
+    if (rotation !== null && startIndex < RELEVANCE_ROTATION_POOL) {
+      sliceSource = rotatePrepared(sliceSource, rotation);
+    }
 
     return {
       items: sliceSource
@@ -609,6 +823,7 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
       sort,
       q,
       minStars,
+      ...(rotation !== null && { rotation }),
     };
   }
 
@@ -639,6 +854,14 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
   const startIndex = (page - 1) * pageSize;
+  if (rotation !== null && startIndex < RELEVANCE_ROTATION_POOL) {
+    filteredEntries = rotateRelevance(
+      filteredEntries,
+      rotation,
+      relevanceOf,
+      (item) => item.repoKey,
+    );
+  }
 
   return {
     items: filteredEntries
@@ -651,6 +874,7 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
     sort,
     q,
     minStars,
+    ...(rotation !== null && { rotation }),
   };
 }
 
@@ -685,10 +909,7 @@ function topBrowseEntries<T extends BrowseIndexEntry>(
         )
       : (entry.stargazerCount ?? -1),
   );
-  // A typed array sorts numbers ascending without a comparator: the cut-off
-  // is the `limit`-th best score.
-  const ascending = scores.slice().sort();
-  const cutOff = ascending[Math.max(0, ascending.length - limit)]!;
+  const cutOff = topCutOff(scores, sort, limit);
   const candidates = prepareBrowseIndex(
     entries.filter((_, index) => scores[index]! >= cutOff),
   ).preparedEntries;
@@ -740,9 +961,32 @@ export function getBrowsePageFromRecentIndex(
   if (endIndex > entries.length) {
     return null;
   }
+  const { rotation } = normalized;
+  const drawn = rotation !== null && startIndex < RELEVANCE_ROTATION_POOL;
+  // The hour's draw shuffles the whole pool: without all of it here, the
+  // full index answers (so these pages and the ones after never overlap).
+  if (
+    drawn &&
+    entries.length < Math.min(RELEVANCE_ROTATION_POOL, index.total)
+  ) {
+    return null;
+  }
+  const listed = drawn
+    ? rotatedOnce(
+        entries,
+        rotation,
+        (entry) =>
+          browseRelevance(
+            entry.stargazerCount,
+            parseTimestampMs(entry.lastSuccessfulAt),
+            entry,
+          ),
+        toRepoKey,
+      )
+    : entries;
 
   return {
-    items: entries.slice(startIndex, endIndex),
+    items: listed.slice(startIndex, endIndex),
     total: index.total,
     page,
     pageSize: BROWSE_PAGE_SIZE,
@@ -750,6 +994,7 @@ export function getBrowsePageFromRecentIndex(
     sort: normalized.sort,
     q: normalized.q,
     minStars: normalized.minStars,
+    ...(rotation !== null && { rotation }),
   };
 }
 

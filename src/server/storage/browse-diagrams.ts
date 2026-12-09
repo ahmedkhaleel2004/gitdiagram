@@ -4,6 +4,7 @@ import {
   getBrowsePageFromEntries,
   mostRelevantBrowseEntries,
   mostStarredBrowseEntries,
+  RELEVANCE_ROTATION_POOL,
   toRepoKey,
 } from "~/features/browse/catalog";
 import type {
@@ -44,7 +45,7 @@ export const RECENT_BROWSE_INDEX_SIZE = 2_000;
 /** The most-starred diagrams kept in the manifest: that list's first 50 pages. */
 export const STARRED_BROWSE_INDEX_SIZE = 1_000;
 /** The default order's first diagrams kept in the manifest: its first 50 pages. */
-export const RELEVANT_BROWSE_INDEX_SIZE = 1_000;
+export const RELEVANT_BROWSE_INDEX_SIZE = RELEVANCE_ROTATION_POOL;
 
 export type { BrowseIndexEntry, BrowsePageResult, BrowseQuery };
 

@@ -6,6 +6,8 @@ import {
   newCards,
   openingOrder,
   parseReelParam,
+  REELS_DRAW_MS,
+  reelsRound,
   reelPath,
   shuffled,
 } from "./reels";
@@ -91,29 +93,50 @@ describe("reels", () => {
     expect(newCards([current], [old]).map((c) => c.owner)).toEqual([]);
   });
 
-  it("opens on the featured projects, keeps piracy tools out of the opening", () => {
+  it("opens on a fresh draw each turn, well-known first, piracy tools out", () => {
+    const now = Date.parse("2026-12-09T12:00:00.000Z");
+    const made = (daysAgo: number) =>
+      new Date(now - daysAgo * 86_400_000).toISOString();
+    const known = Array.from({ length: 40 }, (_, index) => ({
+      ...card(`owner${index}`, `project${index}`),
+      stars: 50_000 + index * 5_000,
+      createdAt: made(60),
+    }));
     const cards = [
-      { ...card("massgravel", "microsoft-activation-scripts"), stars: 900 },
-      { ...card("acme", "malware-source-code"), stars: 800 },
-      { ...card("acme", "rocket"), stars: 700 },
-      { ...card("torvalds", "linux"), stars: 600 },
-      { ...card("react", "react"), stars: 500 },
-      { ...card("facebook", "react"), stars: 499 },
-      { ...card("fastapi", "fastapi"), stars: 100 },
+      { ...card("massgravel", "microsoft-activation-scripts"), stars: 900_000 },
+      { ...card("acme", "malware-source-code"), stars: 800_000 },
+      { ...card("sindresorhus", "awesome"), stars: 400_000, language: "" },
+      { ...card("react", "react"), stars: 250_828 },
+      { ...card("facebook", "react"), stars: 250_741 },
+      { ...card("tiny", "toy"), stars: 12, createdAt: made(0) },
+      ...known,
     ];
-    const order = openingOrder(cards, () => 0).map(
-      (c) => `${c.owner}/${c.repo}`,
-    );
-    expect(order.slice(0, 3)).toEqual([
-      "fastapi/fastapi",
-      "react/react",
-      "torvalds/linux",
-    ]);
-    expect(order).not.toContain("facebook/react");
-    expect(order[3]).toBe("acme/rocket");
-    expect(order.slice(-2).sort()).toEqual([
+    const name = (c: VideoCard) => `${c.owner}/${c.repo}`;
+    const order = (round: number) => openingOrder(cards, round, now).map(name);
+
+    // Every card once (one per renamed repository), tools at the end.
+    const first = order(100);
+    expect(first).toHaveLength(cards.length - 1);
+    expect(first).not.toContain("facebook/react");
+    expect(first.slice(-2).sort()).toEqual([
       "acme/malware-source-code",
       "massgravel/microsoft-activation-scripts",
     ]);
+    // The same turn, the same order; over a day of turns, many openers,
+    // never a list or a toy.
+    expect(order(100)).toEqual(first);
+    const openers = new Set(
+      Array.from({ length: 96 }, (_, round) => order(round)[0]),
+    );
+    expect(openers.size).toBeGreaterThan(10);
+    expect(openers).not.toContain("sindresorhus/awesome");
+    expect(openers).not.toContain("tiny/toy");
+  });
+
+  it("turns every fifteen minutes", () => {
+    const start = reelsRound(Date.parse("2026-12-09T12:00:00.000Z"));
+    expect(reelsRound(Date.parse("2026-12-09T12:14:59.000Z"))).toBe(start);
+    expect(reelsRound(Date.parse("2026-12-09T12:15:00.000Z"))).toBe(start + 1);
+    expect(REELS_DRAW_MS).toBe(15 * 60 * 1000);
   });
 });

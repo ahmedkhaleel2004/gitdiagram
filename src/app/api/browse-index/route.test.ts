@@ -54,6 +54,7 @@ describe("GET /api/browse-index", () => {
       sort: null,
       minStars: null,
       page: null,
+      rotation: null,
     });
   });
 });

@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearBrowsePageCacheForTest,
+  getBrowsePageUrl,
   loadBrowsePage,
+  seedBrowsePageCache,
 } from "~/features/browse/index-client";
-import type { BrowsePageResult } from "~/features/browse/catalog";
+import {
+  relevanceRotation,
+  type BrowsePageResult,
+} from "~/features/browse/catalog";
 
 const result: BrowsePageResult = {
   items: [],
@@ -87,6 +92,33 @@ describe("browse page client cache", () => {
     await expect(first).rejects.toMatchObject({ name: "AbortError" });
     await expect(second).rejects.toMatchObject({ name: "AbortError" });
     expect(underlyingSignal?.aborted).toBe(true);
+  });
+
+  it("asks for one hour's draw of the default order while paging", async () => {
+    const hour = relevanceRotation();
+    // Unsearched Relevance pages name the hour; other orders and searches
+    // never do.
+    expect(getBrowsePageUrl({})).toBe(`/api/browse-index?rotation=${hour}`);
+    expect(getBrowsePageUrl({ sort: "stars_desc" })).toBe(
+      "/api/browse-index?sort=stars_desc",
+    );
+    expect(getBrowsePageUrl({ q: "react" })).toBe("/api/browse-index?q=react");
+
+    // The page the server listed sets the draw the visit keeps.
+    seedBrowsePageCache(
+      {},
+      { ...result, sort: "relevance", q: "", rotation: hour - 1 },
+    );
+    expect(getBrowsePageUrl({ page: 2 })).toBe(
+      `/api/browse-index?page=2&rotation=${hour - 1}`,
+    );
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockImplementation(async () => Response.json(result));
+    await loadBrowsePage({ page: 3, minStars: 100 });
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+      `/api/browse-index?minStars=100&page=3&rotation=${hour - 1}`,
+    );
   });
 
   it("refreshes a cached page after its five-minute TTL", async () => {

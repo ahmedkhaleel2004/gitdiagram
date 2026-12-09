@@ -1,3 +1,8 @@
+import {
+  looksLikeCollection,
+  RELEVANCE_COLLECTION_PENALTY,
+  roundDraw,
+} from "~/features/browse/catalog";
 import { fetchExplainerVideo } from "./api";
 import type { VideoCard } from "./catalog-types";
 import type { VideoArtifact } from "./types";
@@ -45,47 +50,53 @@ export function newCards(feed: VideoCard[], more: VideoCard[]): VideoCard[] {
   });
 }
 
-/**
- * The repositories the feed opens on, when they have videos: projects most
- * people know, so the first swipes show what the reels are. An old name
- * (react/react and facebook/react) counts as the same project.
- */
-export const FEATURED_REELS = [
-  "fastapi/fastapi",
-  "react/react",
-  "facebook/react",
-  "microsoft/vscode",
-  "torvalds/linux",
-  "vercel/next.js",
-  "ollama/ollama",
-] as const;
+/** How long one draw of the feed's opening lasts. */
+export const REELS_DRAW_MS = 15 * 60 * 1000;
+/** How far each turn's draw reaches, in tenfolds of stars. */
+const REELS_DRAW_SPREAD = 0.3;
+/** What a video made this week adds (in tenfolds of stars), fading by the week. */
+const REELS_FRESH_BONUS = 0.6;
+const REELS_FRESH_DAYS = 7;
+
+/** The draw of the feed's opening at a moment. */
+export function reelsRound(now = Date.now()): number {
+  return Math.floor(now / REELS_DRAW_MS);
+}
 
 /**
- * The feed's first page: the featured repositories that have videos, in
- * their order, then the rest in a fresh shuffle (so the feed is not a ranked
- * list), with tools never featured moved to the end. Another name for a
- * repository already in the feed is left out.
+ * The feed's opening: its cards (the most-starred videos and the newest
+ * well-known ones) drawn again every `REELS_DRAW_MS`, so the first reel and
+ * the order after it change from visit to visit. Stars count most (a tenfold
+ * is worth a tenfold); a video made this week counts extra; lists and
+ * collections (`looksLikeCollection`) count less; tools never featured go to
+ * the end. Another name for a repository already in the feed is left out.
  */
 export function openingOrder(
   cards: VideoCard[],
-  random = Math.random,
+  round: number,
+  now = Date.now(),
 ): VideoCard[] {
   const unique = newCards([], cards);
-  const featured: VideoCard[] = [];
-  for (const key of FEATURED_REELS) {
-    const card = unique.find((candidate) => reelKey(candidate) === key);
-    if (card && !featured.some((other) => isAliasOf(card, other)))
-      featured.push(card);
-  }
-  const rest = shuffled(
-    unique.filter((card) => !featured.includes(card)),
-    random,
-  );
-  return [
-    ...featured,
-    ...rest.filter(isFeaturable),
-    ...rest.filter((card) => !isFeaturable(card)),
-  ];
+  const drawn = unique
+    .filter(isFeaturable)
+    .map((card) => {
+      const ageDays =
+        Math.max(0, now - Date.parse(card.createdAt)) / 86_400_000;
+      const fresh = Number.isFinite(ageDays)
+        ? REELS_FRESH_BONUS * Math.exp(-ageDays / REELS_FRESH_DAYS)
+        : 0;
+      const score =
+        Math.log10(Math.max(0, card.stars) + 1) +
+        fresh -
+        (looksLikeCollection({ repo: card.repo, language: card.language })
+          ? RELEVANCE_COLLECTION_PENALTY
+          : 0) +
+        REELS_DRAW_SPREAD * roundDraw(reelKey(card), round);
+      return { card, score };
+    })
+    .sort((left, right) => right.score - left.score)
+    .map(({ card }) => card);
+  return [...drawn, ...unique.filter((card) => !isFeaturable(card))];
 }
 
 // Videos asked for once per page view: the reel on screen and the next few

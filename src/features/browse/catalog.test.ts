@@ -14,6 +14,11 @@ import {
   RELEVANCE_STAR_KNEE,
   normalizeBrowseQuery,
   prepareBrowseIndex,
+  looksLikeCollection,
+  RELEVANCE_COLLECTION_PENALTY,
+  RELEVANCE_ROTATION_MS,
+  RELEVANCE_ROTATION_POOL,
+  relevanceRotation,
   type BrowseIndexEntry,
 } from "~/features/browse/catalog";
 
@@ -399,6 +404,7 @@ describe("relevance", () => {
     repo,
     stargazerCount,
     lastSuccessfulAt: at(daysAgo),
+    language: "Go",
   });
   const order = (list: BrowseIndexEntry[]) =>
     getBrowsePageFromPreparedIndex(prepareBrowseIndex(list), {}).items.map(
@@ -449,6 +455,51 @@ describe("relevance", () => {
     expect(browseRelevance(5, Number.NaN)).toBeLessThan(
       browseRelevance(5, 0) + 1e-9,
     );
+  });
+
+  it("tells lists and collections from projects by their name and code", () => {
+    const project = { repo: "linux", language: "C" };
+    expect(looksLikeCollection(project)).toBe(false);
+    expect(looksLikeCollection({ repo: "awesome-go", language: "Go" })).toBe(
+      true,
+    );
+    expect(
+      looksLikeCollection({
+        repo: "developer-roadmap",
+        language: "TypeScript",
+      }),
+    ).toBe(true);
+    expect(
+      looksLikeCollection({
+        repo: "free-programming-books",
+        language: "Python",
+      }),
+    ).toBe(true);
+    expect(looksLikeCollection({ repo: "build-your-own-x" })).toBe(true);
+    expect(
+      looksLikeCollection({ repo: "anything", language: "Markdown" }),
+    ).toBe(true);
+    // Whole words only: these are projects.
+    expect(looksLikeCollection({ repo: "listmonk", language: "Go" })).toBe(
+      false,
+    );
+    expect(
+      looksLikeCollection({ repo: "notesnook", language: "TypeScript" }),
+    ).toBe(false);
+    expect(
+      browseRelevance(1_000, now, project) -
+        browseRelevance(1_000, now, { repo: "awesome-c", language: "C" }),
+    ).toBeCloseTo(RELEVANCE_COLLECTION_PENALTY, 9);
+  });
+
+  it("ranks a list below a project with far fewer stars", () => {
+    expect(
+      order([
+        { ...entry("awesome-everything", 300_000, 0), language: undefined },
+        entry("interview-questions", 200_000, 0),
+        entry("real-project", 8_000, 0),
+      ]),
+    ).toEqual(["real-project", "awesome-everything", "interview-questions"]);
   });
 
   it("keeps its order as time passes, so it can be worked out ahead", () => {
@@ -509,5 +560,149 @@ describe("search order", () => {
       username: "facebook",
       repo: "react",
     });
+  });
+});
+
+describe("the hour's draw of the default order", () => {
+  // A large index (past the size that switches to top-K selection) of
+  // projects with stars from none to 100k (spread like the real index's),
+  // diagrammed over the last month.
+  // Addresses may only ask for recent hours, so this is the real clock.
+  const now = Date.now();
+  const hour = relevanceRotation(now);
+  const big: BrowseIndexEntry[] = Array.from({ length: 6_000 }, (_, i) => ({
+    username: `owner${i % 97}`,
+    // Every seventh is a list.
+    repo: i % 7 === 0 ? `awesome-${i}` : `project-${i}`,
+    lastSuccessfulAt: new Date(
+      now - ((i * 7_919_993) % 2_592_000_000),
+    ).toISOString(),
+    stargazerCount: Math.round(10 ** (5 * ((i * 0.618034) % 1))),
+    language: "Rust",
+  }));
+  const name = (entry: BrowseIndexEntry) => `${entry.username}/${entry.repo}`;
+  const pages = (rotation: number | undefined, count: number) => {
+    const index = prepareBrowseIndex(big);
+    return Array.from({ length: count }, (_, page) =>
+      getBrowsePageFromPreparedIndex(index, { page: page + 1, rotation }),
+    ).flatMap((result) => result.items.map(name));
+  };
+
+  it("picks the plain order's first pool exactly, lists paying their cost", () => {
+    const byHand = big
+      .map((entry) => ({
+        key: name(entry),
+        score: browseRelevance(
+          entry.stargazerCount,
+          Date.parse(entry.lastSuccessfulAt),
+          entry,
+        ),
+      }))
+      .sort((a, b) => b.score - a.score || a.key.localeCompare(b.key))
+      .map(({ key }) => key);
+    expect(pages(undefined, RELEVANCE_ROTATION_POOL / 20)).toEqual(
+      byHand.slice(0, RELEVANCE_ROTATION_POOL),
+    );
+    expect(
+      mostRelevantBrowseEntries(big, RELEVANCE_ROTATION_POOL).map(name),
+    ).toEqual(byHand.slice(0, RELEVANCE_ROTATION_POOL));
+    expect(
+      byHand
+        .slice(0, RELEVANCE_ROTATION_POOL)
+        .filter((key) => key.includes("/awesome-")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("lasts an hour", () => {
+    expect(RELEVANCE_ROTATION_MS).toBe(60 * 60 * 1000);
+    const start = hour * RELEVANCE_ROTATION_MS;
+    expect(relevanceRotation(start + 59 * 60_000)).toBe(hour);
+    expect(relevanceRotation(start + 60 * 60_000)).toBe(hour + 1);
+  });
+
+  it("shuffles the first pages each hour and never repeats or skips a listing", () => {
+    const pool = RELEVANCE_ROTATION_POOL / 20;
+    const plain = pages(undefined, pool + 3);
+    const drawn = pages(hour, pool + 3);
+    const hourBefore = pages(hour - 1, pool + 3);
+
+    expect(drawn.slice(0, 20)).not.toEqual(plain.slice(0, 20));
+    expect(hourBefore.slice(0, 20)).not.toEqual(drawn.slice(0, 20));
+    // The same listings across the pool, and the plain order after it.
+    expect(new Set(drawn).size).toBe(drawn.length);
+    expect(new Set(drawn.slice(0, RELEVANCE_ROTATION_POOL))).toEqual(
+      new Set(plain.slice(0, RELEVANCE_ROTATION_POOL)),
+    );
+    expect(drawn.slice(RELEVANCE_ROTATION_POOL)).toEqual(
+      plain.slice(RELEVANCE_ROTATION_POOL),
+    );
+    // The same draw for every reader of the hour.
+    expect(pages(hour, 2)).toEqual(drawn.slice(0, 40));
+  });
+
+  it("favours the best known and freshest, but not the same few", () => {
+    const plain = pages(undefined, 50);
+    const rank = new Map(plain.map((key, index) => [key, index]));
+    const firsts = Array.from({ length: 24 }, (_, h) =>
+      pages(hour - h, 1),
+    ).flat();
+    const ranks = firsts.map((key) => rank.get(key)!).sort((a, b) => a - b);
+    // A blind shuffle of the pool would put the median near 500.
+    expect(ranks[ranks.length / 2]).toBeLessThan(RELEVANCE_ROTATION_POOL / 2.5);
+    // A day's first pages show several pages' worth of listings.
+    expect(new Set(firsts).size).toBeGreaterThan(60);
+  });
+
+  it("draws the same order from the manifest's pool as from the whole index", () => {
+    const relevant = mostRelevantBrowseEntries(big, RELEVANCE_ROTATION_POOL);
+    for (const page of [1, 2, 37, 50]) {
+      expect(
+        getBrowsePageFromRecentIndex(
+          { entries: [], total: big.length, relevant },
+          { page, rotation: hour },
+        )?.items.map(name),
+      ).toEqual(
+        getBrowsePageFromPreparedIndex(prepareBrowseIndex(big), {
+          page,
+          rotation: hour,
+        }).items.map(name),
+      );
+    }
+    // Without the whole pool the manifest cannot draw it.
+    expect(
+      getBrowsePageFromRecentIndex(
+        { entries: [], total: big.length, relevant: relevant.slice(0, 40) },
+        { rotation: hour },
+      ),
+    ).toBeNull();
+  });
+
+  it("draws the star-filtered list too, but never a search", () => {
+    const index = prepareBrowseIndex(big);
+    const filtered = (rotation?: number) =>
+      getBrowsePageFromPreparedIndex(index, { minStars: 1000, rotation }).items;
+    expect(filtered(hour)).not.toEqual(filtered());
+    const search = getBrowsePageFromPreparedIndex(index, {
+      q: "project-1",
+      rotation: hour,
+    });
+    expect(search.rotation).toBeUndefined();
+    expect(search.items).toEqual(
+      getBrowsePageFromPreparedIndex(index, { q: "project-1" }).items,
+    );
+  });
+
+  it("takes only a recent hour from an address", () => {
+    const asked = (rotation: string | number | null) =>
+      normalizeBrowseQuery({ rotation }, now).rotation;
+    expect(asked(hour)).toBe(hour);
+    expect(asked(String(hour - 3))).toBe(hour - 3);
+    expect(asked(hour - 1000)).toBe(hour);
+    expect(asked(hour + 50)).toBe(hour);
+    expect(asked("soon")).toBe(hour);
+    expect(asked(null)).toBeNull();
+    expect(
+      normalizeBrowseQuery({ rotation: hour, sort: "stars" }, now),
+    ).toMatchObject({ rotation: null });
   });
 });
