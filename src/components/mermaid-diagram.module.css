@@ -242,35 +242,28 @@
   padding: 0;
 }
 
-/* The screen's very top and bottom edges stay solid slab, with nothing
-   blurred there: Safari fills the bands behind its status bar and toolbar
-   with the colour it finds at those edges, and it passes over a layer that
-   blurs what is behind it (it took the page's colour instead, a darker
-   strip under its toolbar). */
-.expanded[data-edge="fade"]::before,
-.expanded[data-edge="fade"]::after {
+/* Behind the status bar it stays solid slab, with nothing blurred there:
+   Safari fills the band behind its status bar with the colour it reads
+   along that edge (a step where the drawing showed through). */
+.expanded[data-edge="fade"]::before {
   content: "";
   position: absolute;
+  top: 0;
   right: 0;
   left: 0;
   z-index: 15;
-  height: 4px;
+  height: calc(env(safe-area-inset-top, 0px) + 4px);
+  background-color: var(--e6-slab);
   pointer-events: none;
 }
 
-.expanded[data-edge="fade"]::before {
-  top: 0;
-  background-color: var(--e6-slab);
-}
-
-.expanded[data-edge="fade"]::after {
-  bottom: 0;
-  background-color: var(--e6-slab-lo);
-}
-
+/* It stops just short of the bottom edge: what Safari finds there is the
+   sheet's own slab, as in the card, which it carries on behind its
+   toolbar. (With the drawing's clear layer there it took the page's colour
+   instead: a darker strip under its toolbar.) */
 .expanded[data-fullscreen][data-edge="fade"] > [data-diagram-viewer] {
   position: absolute;
-  inset: 0;
+  inset: 0 0 12px;
   height: auto;
   border-radius: 0;
   clip-path: none;
@@ -314,8 +307,8 @@
 /* The top: the slab's own colour under the title, clearing into the
    drawing (FADE_BAR in mermaid-diagram.tsx is its solid part). */
 .expanded[data-edge="fade"] .edges::before {
-  top: 4px;
-  height: calc(env(safe-area-inset-top, 0px) + 92px);
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  height: 92px;
   background: linear-gradient(
     to bottom,
     var(--e6-slab) 0%,
@@ -327,15 +320,17 @@
   mask-image: linear-gradient(to bottom, #000 50%, transparent);
 }
 
-/* The bottom: the same under the zoom keys (FADE_KEYS). */
+/* The bottom: the same under the zoom keys (FADE_KEYS), into the sheet's
+   own slab at the bottom edge. */
 .expanded[data-edge="fade"] .edges::after {
-  bottom: 4px;
-  height: calc(env(safe-area-inset-bottom, 0px) + 88px);
+  bottom: 0;
+  height: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  /* Solid for its last stretch: Safari reads a band above its toolbar. */
   background: linear-gradient(
     to top,
-    var(--e6-slab-lo) 0%,
-    color-mix(in srgb, var(--e6-slab-lo) 86%, transparent) 18%,
-    color-mix(in srgb, var(--e6-slab-lo) 66%, transparent) 45%,
+    var(--e6-slab-lo) 16px,
+    color-mix(in srgb, var(--e6-slab-lo) 86%, transparent) 34px,
+    color-mix(in srgb, var(--e6-slab-lo) 62%, transparent) 55%,
     transparent
   );
   -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
