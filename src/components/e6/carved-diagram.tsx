@@ -39,14 +39,16 @@ import styles from "./carved-diagram.module.css";
 /**
  * Text widths from the real fonts and styles, measured once per string;
  * null until the fonts are in (and on the server). Pass it to carveLayout
- * to carve one layout several ways.
+ * to carve one layout several ways. `size` draws every name that much
+ * bigger than the standard (1); the carving and the drawing follow it.
  */
-export function useTextMeasure(): Measure | null {
+export function useTextMeasure(size = 1): Measure | null {
   const [measure, setMeasure] = useState<Measure | null>(null);
   useEffect(() => {
     let cancelled = false;
     const host = document.createElement("div");
     host.className = cn(styles.measure, styles.plane);
+    host.style.setProperty("--carve-text", String(size));
     host.setAttribute("aria-hidden", "true");
     document.body.appendChild(host);
     // Each probe sits where the real text does (a key's name and file line,
@@ -83,7 +85,7 @@ export function useTextMeasure(): Measure | null {
     void Promise.allSettled(fonts).then(() => {
       if (cancelled) return;
       const cache = new Map<string, number>();
-      setMeasure(() => (text: string, kind: MeasureKind) => {
+      const next: Measure = (text: string, kind: MeasureKind) => {
         const key = `${kind}\u0000${text}`;
         let width = cache.get(key);
         if (width === undefined) {
@@ -93,13 +95,15 @@ export function useTextMeasure(): Measure | null {
           cache.set(key, width);
         }
         return width;
-      });
+      };
+      next.size = size;
+      setMeasure(() => next);
     });
     return () => {
       cancelled = true;
       host.remove();
     };
-  }, []);
+  }, [size]);
   return measure;
 }
 
@@ -134,6 +138,11 @@ interface CarvedDiagramProps {
    * diagram); it also gets --e6-lamp-x/-y (percent) for glows.
    */
   lamp?: boolean | RefObject<HTMLElement | null>;
+  /**
+   * Drawn for reading (the repository page): channels cut wider and
+   * darker, and the small mono text (files, labels) in a darker ink.
+   */
+  reading?: boolean;
   className?: string;
   style?: CSSProperties;
 }
@@ -167,6 +176,7 @@ export function CarvedDiagram({
   hidden,
   rise = true,
   lamp = false,
+  reading = false,
   className,
   style,
 }: CarvedDiagramProps) {
@@ -344,7 +354,17 @@ export function CarvedDiagram({
     <div
       ref={planeRef}
       className={cn(styles.plane, className)}
-      style={{ width: bounds.x1 + 16, height: bounds.y1 + 16, ...style }}
+      data-reading={reading || undefined}
+      style={
+        {
+          width: bounds.x1 + 16,
+          height: bounds.y1 + 16,
+          ...(geometry.text && geometry.text !== 1
+            ? { "--carve-text": geometry.text }
+            : null),
+          ...style,
+        } as CSSProperties
+      }
     >
       {pockets.map((pocket) => (
         <div
@@ -484,7 +504,11 @@ export function CarvedDiagram({
                   if (el) tips.current.set(groove.id, el);
                   else tips.current.delete(groove.id);
                 }}
-                d="M0,0 L-7,-4 L-7,4 Z"
+                d={
+                  reading
+                    ? "M0,0 L-8.5,-4.8 L-8.5,4.8 Z"
+                    : "M0,0 L-7,-4 L-7,4 Z"
+                }
                 className={styles.tip}
                 data-ghost={
                   isHidden(groove.to) || isHidden(groove.id) || undefined

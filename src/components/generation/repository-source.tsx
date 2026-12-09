@@ -29,6 +29,11 @@ export function RepositorySource({
           <span>{owner} / </span>
           <strong>{name}</strong>
         </a>
+        {/* The pour along the well's floor (.work:has(.feedback[data-pour])):
+            alive from the press of Regenerate to the model's first words. */}
+        <span className={styles.pour} aria-hidden="true">
+          <i />
+        </span>
         {active ? (
           <button
             ref={stopRef}

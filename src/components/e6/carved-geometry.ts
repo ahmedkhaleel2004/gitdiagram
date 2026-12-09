@@ -15,7 +15,14 @@ import {
  */
 
 export type MeasureKind = "title" | "file" | "label" | "group";
-export type Measure = (text: string, kind: MeasureKind) => number;
+/**
+ * Text widths in CSS pixels. `size` is the text size it measures at (1, the
+ * standard, when unset): a carving takes its keys' and labels' room from it.
+ */
+export interface Measure {
+  (text: string, kind: MeasureKind): number;
+  size?: number;
+}
 
 export interface Rect {
   x: number;
@@ -69,6 +76,8 @@ interface CarvedEdgeLabel extends Rect {
 
 export interface CarvedGeometry {
   scale: number;
+  /** Its text size (1, the standard, when unset): see Measure. */
+  text?: number;
   tiles: CarvedTile[];
   pockets: CarvedPocket[];
   grooves: CarvedGroove[];
@@ -77,7 +86,8 @@ export interface CarvedGeometry {
   bounds: { x0: number; y0: number; x1: number; y1: number };
 }
 
-// Keep in step with carved-diagram.module.css.
+// At the standard text size (Measure.size 1); every one grows with the
+// text. Keep in step with carved-diagram.module.css.
 const TILE_PAD = 26; // title: 12px each side + the rim
 const FILE_PAD = 38; // file line: padding + the ↗ that appears on hover
 const FOLDED_FILE_PAD = 26; // a folded key shows no ↗
@@ -87,13 +97,19 @@ const TILE_H_FILE = 52;
 const TILE_FOLD_PAD = 20;
 const TITLE_LINE = 14.4; // 12.5px at a 1.15 line height
 const FILE_LINE = 13;
-const NEIGHBOUR_GAP = 12;
 const MIN_ROUND = 76;
 const POCKET_PAD = 14;
 const POCKET_HEAD = 34; // room above the first key for the group's name
+const GROUP_NAME_H = 20;
+/** Past this width a name with no file folds (and folds to no less than
+ *  FOLD_MIN); a folded key's sides. */
+const FOLD_AT = 118;
+const FOLD_MIN = 96;
+const FOLD_SIDES = 14;
 /** A connection label's padding (both sides together) and height. */
 export const LABEL_PAD = 14;
 export const LABEL_H = 17;
+const NEIGHBOUR_GAP = 12;
 const TIP_GAP = 3;
 const BEND = 9;
 
@@ -162,22 +178,23 @@ function tileFor(
   measure: Measure,
 ): Omit<CarvedTile, "depth"> {
   const L = (value: number) => value * scale;
+  const T = (value: number) => value * (measure.size ?? 1);
   const round = node.shape === "circle";
-  const titleW = measure(node.title, "title") + TILE_PAD;
+  const titleW = measure(node.title, "title") + T(TILE_PAD);
   const fileW = node.file
-    ? Math.min(measure(node.file, "file") + FILE_PAD, MAX_FILE_W)
+    ? Math.min(measure(node.file, "file") + T(FILE_PAD), T(MAX_FILE_W))
     : 0;
   let w = round
-    ? Math.max(L(node.w), MIN_ROUND)
+    ? Math.max(L(node.w), T(MIN_ROUND))
     : Math.max(L(node.w), titleW, fileW);
-  let h = round ? w : Math.max(L(node.h), node.file ? TILE_H_FILE : TILE_H);
+  let h = round ? w : Math.max(L(node.h), T(node.file ? TILE_H_FILE : TILE_H));
   let wrap = false;
   // A long name with no file line folds onto two lines instead of
   // crowding its neighbours.
-  if (!round && !node.file && titleW > Math.max(L(node.w) + 10, 118)) {
+  if (!round && !node.file && titleW > Math.max(L(node.w) + 10, T(FOLD_AT))) {
     wrap = true;
-    w = Math.max(L(node.w), Math.ceil(titleW * 0.62) + 14);
-    h = TILE_H_FILE;
+    w = Math.max(L(node.w), Math.ceil(titleW * 0.62) + T(FOLD_SIDES));
+    h = T(TILE_H_FILE);
   }
   const cx = L(node.x + node.w / 2);
   const cy = L(node.y + node.h / 2);
@@ -209,6 +226,7 @@ function makeRoom(
   scale: number,
   measure: Measure,
 ) {
+  const T = (value: number) => value * (measure.size ?? 1);
   const centers = tiles.map((tile) => tile.x + tile.w / 2);
   const rows = tiles.map((tile) => [tile.y, tile.y + tile.h] as const);
   tiles.forEach((tile, i) => {
@@ -226,20 +244,27 @@ function makeRoom(
     if (tile.w <= room) return;
     const node = nodes[i]!;
     const minimum = node.w * scale;
-    const titleW = measure(node.title, "title") + TILE_PAD;
-    const folded = Math.ceil(titleW * 0.6) + 14;
+    const titleW = measure(node.title, "title") + T(TILE_PAD);
+    const folded = Math.ceil(titleW * 0.6) + T(FOLD_SIDES);
     // A folded key drops the ↗ beside its file, so the file keeps room.
     const fileW = tile.file
-      ? Math.min(measure(tile.file, "file") + FOLDED_FILE_PAD, MAX_FILE_W)
+      ? Math.min(measure(tile.file, "file") + T(FOLDED_FILE_PAD), T(MAX_FILE_W))
       : 0;
-    const w = Math.max(minimum, Math.min(room, Math.max(folded, fileW, 96)));
+    const w = Math.max(
+      minimum,
+      Math.min(room, Math.max(folded, fileW, T(FOLD_MIN))),
+    );
     // Two lines usually do; a very long name in a tight spot gets three.
     const lines = Math.min(
       3,
-      Math.max(2, Math.ceil(((titleW - TILE_PAD) / (w - TILE_PAD)) * 1.12)),
+      Math.max(
+        2,
+        Math.ceil(((titleW - T(TILE_PAD)) / (w - T(TILE_PAD))) * 1.12),
+      ),
     );
-    const h =
-      TILE_FOLD_PAD + lines * TITLE_LINE + (tile.file ? FILE_LINE + 4 : 0);
+    const h = T(
+      TILE_FOLD_PAD + lines * TITLE_LINE + (tile.file ? FILE_LINE + 4 : 0),
+    );
     const cx = centers[i]!;
     const cy = tile.y + tile.h / 2;
     Object.assign(tile, {
@@ -288,7 +313,9 @@ export function carveLayout(
   options: { scale: number; measure: Measure },
 ): CarvedGeometry {
   const { scale, measure } = options;
+  const text = measure.size ?? 1;
   const L = (value: number) => value * scale;
+  const T = (value: number) => value * text;
   const depth = depthFromEntry(layout);
   const deepest = Math.max(0, ...depth.values());
 
@@ -314,10 +341,10 @@ export function carveLayout(
       if (!inside) continue;
       members.push(node.id);
       const tile = tileById.get(node.id)!;
-      x0 = Math.min(x0, tile.x - POCKET_PAD);
-      x1 = Math.max(x1, tile.x + tile.w + POCKET_PAD);
-      y0 = Math.min(y0, tile.y - POCKET_HEAD);
-      y1 = Math.max(y1, tile.y + tile.h + POCKET_PAD);
+      x0 = Math.min(x0, tile.x - T(POCKET_PAD));
+      x1 = Math.max(x1, tile.x + tile.w + T(POCKET_PAD));
+      y0 = Math.min(y0, tile.y - T(POCKET_HEAD));
+      y1 = Math.max(y1, tile.y + tile.h + T(POCKET_PAD));
     }
     const labelW = measure(group.label, "group") + 12;
     return {
@@ -328,7 +355,7 @@ export function carveLayout(
       y: y0,
       w: x1 - x0,
       h: y1 - y0,
-      labelBox: { x: x0 + 10, y: y0 + 8, w: labelW, h: 20 },
+      labelBox: { x: x0 + 10, y: y0 + 8, w: labelW, h: T(GROUP_NAME_H) },
     };
   });
 
@@ -358,12 +385,12 @@ export function carveLayout(
   const taken: Rect[] = pockets.map((pocket) => pocket.labelBox);
   const labels: CarvedEdgeLabel[] = [];
   for (const label of layout.labels) {
-    const w = measure(label.text, "label") + LABEL_PAD;
+    const w = measure(label.text, "label") + T(LABEL_PAD);
     const box = {
       x: L(label.x + label.w / 2) - w / 2,
-      y: L(label.y + label.h / 2) - LABEL_H / 2,
+      y: L(label.y + label.h / 2) - T(LABEL_H) / 2,
       w,
-      h: LABEL_H,
+      h: T(LABEL_H),
     };
     if (tiles.some((tile) => overlaps(box, tile))) continue;
     if (taken.some((other) => overlaps(box, other))) continue;
@@ -387,5 +414,5 @@ export function carveLayout(
     }
   }
 
-  return { scale, tiles, pockets, grooves, labels, bounds };
+  return { scale, text, tiles, pockets, grooves, labels, bounds };
 }

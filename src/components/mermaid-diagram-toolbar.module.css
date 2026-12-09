@@ -79,7 +79,7 @@
   min-width: 52px;
   padding: 0 4px;
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -100,7 +100,7 @@
   min-width: 52px;
   padding: 0 11px;
   border-radius: 9px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 560;
   white-space: nowrap;
   color: var(--e6-ink-2);
@@ -143,7 +143,7 @@
 
 .actual {
   font-family: var(--e6-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
 }

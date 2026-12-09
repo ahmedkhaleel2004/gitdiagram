@@ -16,8 +16,15 @@ import { carveForViewer } from "~/components/mermaid-diagram-layout";
 
 /** Room around the drawing, so rims and shadows are never cut. */
 export const CANVAS_PAD = 18;
-/** A key's name, in CSS pixels (carved-diagram.module.css). */
+/** A key's name, in CSS pixels at the standard text size
+ *  (carved-diagram.module.css). */
 const TITLE_SIZE = 12.5;
+/**
+ * The page draws its diagram's names this much bigger than the standard
+ * (home, browse): 14px names, 10.6px files and labels. Pass it to
+ * useTextMeasure for a carving here.
+ */
+export const VIEWER_TEXT = 1.12;
 /**
  * Spacing scales to carve at, widest first. Text keeps its size, so a
  * smaller scale packs the same keys closer; below the last one keys crowd.
@@ -65,7 +72,8 @@ export function pickCarveScale(
           !tile.round &&
           !tile.fileWrap &&
           measure(tile.file, "file") +
-            (tile.href && !tile.wrap ? FILE_PAD : FOLDED_FILE_PAD) >
+            (tile.href && !tile.wrap ? FILE_PAD : FOLDED_FILE_PAD) *
+              (measure.size ?? 1) >
             tile.w + 0.5,
       ).length,
       zoom: Math.min(
@@ -113,12 +121,15 @@ export const CarvedCanvas = memo(function CarvedCanvas({
   rise,
   lamp,
   hidden,
+  reading = false,
 }: {
   geometry: CarvedGeometry;
   rise: boolean;
   lamp?: RefObject<HTMLElement | null>;
   /** Parts out of view (a phone's crop in the page). */
   hidden?: ReadonlySet<string>;
+  /** Drawn for reading (the repository page): see CarvedDiagram. */
+  reading?: boolean;
 }) {
   const { width, height } = canvasSize(geometry);
   const topX = topKeyX(geometry);
@@ -141,8 +152,9 @@ export const CarvedCanvas = memo(function CarvedCanvas({
       ref={register}
       data-diagram-canvas=""
       data-width={width}
+      data-carve-scale={geometry.scale}
       data-height={height}
-      data-font-size={TITLE_SIZE}
+      data-font-size={TITLE_SIZE * (geometry.text ?? 1)}
       data-top-x={topX ?? undefined}
       style={{ position: "relative", width, height }}
     >
@@ -151,6 +163,7 @@ export const CarvedCanvas = memo(function CarvedCanvas({
         rise={rise}
         lamp={lamp ?? false}
         hidden={hidden}
+        reading={reading}
         style={place}
       />
     </div>

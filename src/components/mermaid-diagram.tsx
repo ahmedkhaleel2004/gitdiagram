@@ -26,6 +26,7 @@ import {
   CarvedCanvas,
   canvasSize,
   pickCarveScale,
+  VIEWER_TEXT,
 } from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
 import {
@@ -378,7 +379,7 @@ const MermaidChart = ({
     return () => observer.disconnect();
   }, [carved, inPage, interactionLayerRef, viewing]);
 
-  const measure = useTextMeasure();
+  const measure = useTextMeasure(VIEWER_TEXT);
   const carveScale = useMemo(
     () =>
       layout && measure && width > 0
@@ -1001,7 +1002,12 @@ const MermaidChart = ({
           )}
         >
           {carved && geometry && (
-            <CarvedCanvas geometry={geometry} rise={rise} lamp={lampRef} />
+            <CarvedCanvas
+              geometry={geometry}
+              rise={rise}
+              lamp={lampRef}
+              reading
+            />
           )}
           {picked && geometry && (
             <PickedKey

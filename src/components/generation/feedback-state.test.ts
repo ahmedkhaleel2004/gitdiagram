@@ -1,0 +1,14 @@
+import { expect, it } from "vitest";
+import { pourPhase } from "./feedback-state";
+
+it("pours while the run waits on the model, slows while words stream, stops otherwise", () => {
+  expect(pourPhase({ status: "started" }, true, false, false)).toBe("wait");
+  expect(pourPhase({ status: "explanation" }, true, false, false)).toBe("wait");
+  expect(pourPhase({ status: "explanation_chunk" }, true, false, false)).toBe(
+    "stream",
+  );
+  expect(pourPhase({ status: "graph" }, true, false, false)).toBe("wait");
+  expect(pourPhase({ status: "started" }, true, false, true)).toBe("rest");
+  expect(pourPhase({ status: "error" }, true, true, false)).toBe("off");
+  expect(pourPhase({ status: "complete" }, false, false, false)).toBe("off");
+});

@@ -19,7 +19,7 @@
   margin: 0;
   padding-left: 4px;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
   white-space: nowrap;
   color: var(--e6-muted);
@@ -56,12 +56,12 @@
 
 .caption kbd {
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .caption b {
   flex-shrink: 0;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 620;
   color: var(--e6-ink);
 }
@@ -71,7 +71,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--e6-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   letter-spacing: -0.01em;
   color: var(--e6-ink-2);
 }
@@ -195,7 +195,7 @@
 
 .expandedTitle span {
   font-family: var(--e6-mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 13px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -204,7 +204,7 @@
 
 .expandedTitle strong {
   overflow: hidden;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 640;
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -218,7 +218,7 @@
   height: 44px;
   padding: 0 16px 0 13px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .close:focus-visible {
@@ -260,7 +260,7 @@
   margin-top: calc(10px / var(--view-scale, 1));
   padding: 0 14px 0 16px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 640;
   white-space: nowrap;
   text-decoration: none;
@@ -298,7 +298,7 @@
   z-index: 11;
   padding: 8px 14px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 560;
   white-space: nowrap;
   color: var(--e6-slab);
@@ -345,7 +345,7 @@
   margin-top: 14px;
   padding: 0 16px;
   border-radius: 12px;
-  font-size: 15px;
+  font-size: 16px;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
@@ -360,7 +360,7 @@
 .explore small {
   margin-left: auto;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   font-variation-settings: "wdth" 100;
   text-overflow: ellipsis;
@@ -385,7 +385,7 @@
   margin: 0;
   padding: 0 4px 0 14px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 560;
   white-space: nowrap;
   color: var(--e6-slab);
