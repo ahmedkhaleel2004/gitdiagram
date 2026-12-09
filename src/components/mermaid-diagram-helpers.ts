@@ -233,22 +233,10 @@ export function isLikelyTrackpadGesture(
   event: Pick<
     WheelEvent,
     "ctrlKey" | "metaKey" | "deltaMode" | "deltaX" | "deltaY"
-  > & { wheelDeltaY?: number },
+  >,
 ) {
   if (event.ctrlKey || event.metaKey) return false;
   if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return false;
-  // A wheel's notch is 120 in the legacy value, wherever the system scales
-  // its pixels (a mouse on a Mac sends small pixel deltas); a trackpad's
-  // first movements are not (Chrome and Safari give it 3 × the delta).
-  const legacy = event.wheelDeltaY;
-  if (
-    legacy !== undefined &&
-    legacy !== 0 &&
-    event.deltaX === 0 &&
-    legacy % 120 === 0 &&
-    Math.abs(legacy) !== Math.abs(event.deltaY) * 3
-  )
-    return false;
 
   const absX = Math.abs(event.deltaX);
   const absY = Math.abs(event.deltaY);

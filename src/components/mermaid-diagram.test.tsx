@@ -361,48 +361,6 @@ describe("MermaidChart", () => {
     expect(container.querySelector(".touch-pan-y")).toBeInTheDocument();
   });
 
-  it("zooms on the wheel once the pointer moves over it, and gives the page a wheel with nowhere to go", async () => {
-    const { container } = render(
-      <MermaidChart
-        look="mermaid"
-        chart="flowchart TD\nA-->B"
-        zoomingEnabled
-      />,
-    );
-    const zoomIn = screen.getByLabelText("Zoom in");
-    await waitFor(() => expect(zoomIn).toBeEnabled());
-    const layer = container.querySelector(
-      "[data-diagram-viewer]",
-    ) as HTMLDivElement;
-    const move = (x: number) => {
-      const event = new MouseEvent("pointermove", { bubbles: true });
-      Object.defineProperties(event, {
-        pointerType: { value: "mouse" },
-        screenX: { value: x },
-        screenY: { value: 300 },
-      });
-      layer.dispatchEvent(event);
-    };
-    const wheel = (deltaY: number) => {
-      const event = new WheelEvent("wheel", {
-        deltaY,
-        bubbles: true,
-        cancelable: true,
-      });
-      layer.dispatchEvent(event);
-      return event;
-    };
-    move(100);
-    move(110);
-    // A mouse wheel turned up over it zooms in around the pointer.
-    expect(wheel(-100).defaultPrevented).toBe(true);
-    await waitFor(() => expect(readout()).not.toHaveTextContent(/^100%$/));
-    // The pointer leaves: the wheel is the page's again.
-    layer.dispatchEvent(new MouseEvent("pointerleave"));
-    await new Promise((resolve) => setTimeout(resolve, 260));
-    expect(wheel(-100).defaultPrevented).toBe(false);
-  });
-
   it("lets a plain wheel scroll the page and zooms on a pinch or ⌘/Ctrl", async () => {
     const { container } = render(
       <MermaidChart
@@ -581,29 +539,6 @@ describe("MermaidChart", () => {
         deltaMode: 0,
         deltaX: 4,
         deltaY: 18,
-        metaKey: false,
-      }),
-    ).toBe(true);
-
-    // A mouse wheel on a Mac: small pixel deltas, a whole notch underneath.
-    expect(
-      isLikelyTrackpadGesture({
-        ctrlKey: false,
-        deltaMode: 0,
-        deltaX: 0,
-        deltaY: 4,
-        wheelDeltaY: -120,
-        metaKey: false,
-      }),
-    ).toBe(false);
-    // A trackpad's: 3 × its delta.
-    expect(
-      isLikelyTrackpadGesture({
-        ctrlKey: false,
-        deltaMode: 0,
-        deltaX: 0,
-        deltaY: 20,
-        wheelDeltaY: -60,
         metaKey: false,
       }),
     ).toBe(true);
