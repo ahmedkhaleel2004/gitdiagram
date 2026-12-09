@@ -3,8 +3,7 @@
  * (`layout`: a card, straight on the page, a band edge to edge, the whole
  * first screen) and how a diagram too wide to read across the page opens
  * (`reading`).
- * Picked with `?view=<id>` or the switcher pill (wide-view-switcher.tsx),
- * which shows on preview hosts or with the parameter. DEFAULT_WIDE_VIEW
+ * Picked with `?view=<id>`. DEFAULT_WIDE_VIEW
  * is what every visitor gets. The workspace and the viewer
  * (repository-workspace.tsx, mermaid-diagram.tsx) read the one on show and
  * re-lay themselves out live.
@@ -15,7 +14,7 @@
  * the names would still be small; "zoom" opens zoomed in on its start
  * whenever the whole would be small, like a map.
  */
-export const WIDE_VIEWS = [
+const WIDE_VIEWS = [
   {
     id: "a",
     name: "In a card · whole width",
@@ -73,7 +72,6 @@ export type WideViewLayout = (typeof WIDE_VIEWS)[number]["layout"];
 
 // The owner's pick: in a card, laid out compact.
 export const DEFAULT_WIDE_VIEW: WideViewId = "c";
-export const PICKED_WIDE_VIEW: WideViewId = "c";
 
 const view = (id: WideViewId) => WIDE_VIEWS.find((each) => each.id === id)!;
 
@@ -108,12 +106,4 @@ export function subscribeWideView(onChange: () => void) {
     window.removeEventListener(CHANGE, onChange);
     window.removeEventListener("popstate", onChange);
   };
-}
-
-/** Shows `id`, in place: the address changes, the page does not reload. */
-export function chooseWideView(id: WideViewId) {
-  const url = new URL(location.href);
-  url.searchParams.set("view", id);
-  window.history.replaceState(window.history.state, "", url);
-  window.dispatchEvent(new Event(CHANGE));
 }
