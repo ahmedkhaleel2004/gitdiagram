@@ -9,6 +9,7 @@ import styles from "./mermaid-diagram-toolbar.module.css";
 
 interface MermaidDiagramToolbarProps {
   zoom: ZoomReadout;
+  readoutRef?: RefObject<HTMLSpanElement | null>;
   isPanZoomReady: boolean;
   /** Top right in the page; bottom centre full screen, under the thumb. */
   placement?: "top" | "bottom";
@@ -31,6 +32,7 @@ interface MermaidDiagramToolbarProps {
  */
 export function MermaidDiagramToolbar({
   zoom,
+  readoutRef,
   isPanZoomReady,
   placement = "top",
   onFit,
@@ -59,7 +61,7 @@ export function MermaidDiagramToolbar({
         >
           <Minus size={16} strokeWidth={2.2} aria-hidden="true" />
         </button>
-        <span className={styles.readout} data-zoom-readout="">
+        <span ref={readoutRef} className={styles.readout} data-zoom-readout="">
           {zoom.label}
         </span>
         <button

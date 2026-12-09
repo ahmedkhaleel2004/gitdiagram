@@ -76,8 +76,13 @@
 }
 
 .readout {
-  min-width: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 34px;
   padding: 0 4px;
+  contain: strict;
   font-family: var(--e6-mono);
   font-size: 12px;
   letter-spacing: 0.02em;
@@ -181,7 +186,8 @@
   }
 
   .key,
-  .pairKey {
+  .pairKey,
+  .readout {
     height: 38px;
   }
 
@@ -201,7 +207,7 @@
   }
 
   .readout {
-    min-width: 44px;
+    width: 44px;
     padding: 0 2px;
   }
 

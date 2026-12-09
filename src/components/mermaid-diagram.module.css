@@ -121,16 +121,16 @@
     100% var(--b);
 }
 
-[data-more~="l"] > .edges {
+.edges[data-more~="l"] {
   --l: var(--fade);
 }
-[data-more~="r"] > .edges {
+.edges[data-more~="r"] {
   --r: var(--fade);
 }
-[data-more~="t"] > .edges {
+.edges[data-more~="t"] {
   --t: var(--fade);
 }
-[data-more~="b"] > .edges {
+.edges[data-more~="b"] {
   --b: var(--fade);
 }
 
@@ -282,15 +282,52 @@
 }
 
 /* Only the sides fade where the drawing runs on: the top and bottom have
-   their bands. */
-.expanded[data-full-height] .edges {
-  --fade: 18px;
-  --t: 0px !important;
-  --b: 0px !important;
+   their bands. Each side fade is its own 18px strip instead of a full-screen
+   background so it never promotes a full-viewport overlap layer. */
+.edgeLeft,
+.edgeRight {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  pointer-events: none;
+  opacity: 0;
 }
 
-.expanded[data-full-height] .edges::before,
-.expanded[data-full-height] .edges::after {
+.edgeLeft {
+  left: 0;
+  z-index: 7;
+  background: linear-gradient(
+    to right,
+    var(--diagram-fade, var(--e6-pocket)),
+    transparent
+  );
+}
+
+.edgeRight {
+  right: 0;
+  z-index: 8;
+  background: linear-gradient(
+    to left,
+    var(--diagram-fade, var(--e6-pocket)),
+    transparent
+  );
+}
+
+.edgeLeft[data-more="true"],
+.edgeRight[data-more="true"] {
+  opacity: 1;
+}
+
+.edgeBands {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.edgeBands::before,
+.edgeBands::after {
   content: "";
   position: absolute;
   right: 0;
@@ -301,7 +338,7 @@
 
 /* The top: the slab's own colour under the title, clearing into the
    drawing (FADE_BAR in mermaid-diagram.tsx is its solid part). */
-.expanded[data-full-height] .edges::before {
+.edgeBands::before {
   top: calc(env(safe-area-inset-top, 0px) + 4px);
   height: 92px;
   background: linear-gradient(
@@ -317,7 +354,7 @@
 
 /* The bottom: the same under the zoom keys (FADE_KEYS), into the sheet's
    own slab at the bottom edge. */
-.expanded[data-full-height] .edges::after {
+.edgeBands::after {
   bottom: 0;
   height: calc(env(safe-area-inset-bottom, 0px) + 84px);
   /* Solid for its last stretch: Safari reads a band above its toolbar. */
@@ -464,9 +501,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Full screen it only keeps the fingers that opened the viewer. */
+/* Full screen it only keeps the fingers that opened the viewer; collapsed
+   behind the drawing so it creates no full-screen overlap compositor layer. */
 .exploreArea[data-passive] {
   pointer-events: none;
+  z-index: -1;
+  width: 0;
+  height: 0;
 }
 
 .explore {

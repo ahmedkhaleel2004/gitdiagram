@@ -57,6 +57,8 @@ interface UseMermaidViewportOptions {
   onPlainWheel?: () => void;
   /** Room the viewer's keys take at its top or bottom: a fit avoids it. */
   toolbarInset?: Inset;
+  /** Full-height phone sheet: top/bottom have blur bands, only sides fade. */
+  fullHeight?: boolean;
   /** Hears the first move the reader makes (a drag, a zoom, a key). */
   onFirstMove?: () => void;
 }
@@ -93,14 +95,17 @@ function readZoom(viewState: ViewState | null): ZoomReadout {
   };
 }
 
-function sameZoom(a: ZoomReadout, b: ZoomReadout) {
+function sameZoomFlags(a: ZoomReadout, b: ZoomReadout) {
   return (
-    a.label === b.label &&
     a.canZoomIn === b.canZoomIn &&
     a.canZoomOut === b.canZoomOut &&
     a.whole === b.whole &&
     a.actual === b.actual
   );
+}
+
+function sameZoom(a: ZoomReadout, b: ZoomReadout) {
+  return a.label === b.label && sameZoomFlags(a, b);
 }
 
 /** What the overview map draws its window from. */
@@ -110,9 +115,24 @@ export interface ViewWindow {
   height: number;
 }
 
+interface ViewportBounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 function applyViewState(
   diagramElement: HTMLDivElement | null,
   viewState: ViewState | null,
+  options?: {
+    edgesElement?: HTMLElement | null;
+    edgeLeftElement?: HTMLElement | null;
+    edgeRightElement?: HTMLElement | null;
+    bounds?: { width: number; height: number } | null;
+    fullHeight?: boolean;
+    scaleChanged?: boolean;
+  },
 ) {
   if (!diagramElement) return;
 
@@ -122,17 +142,40 @@ function applyViewState(
     diagramElement.style.removeProperty("top");
     diagramElement.style.removeProperty("transform");
     diagramElement.style.removeProperty("transform-origin");
-    delete diagramElement.parentElement?.dataset.more;
+    diagramElement.style.removeProperty("will-change");
+    const target = options?.edgesElement ?? diagramElement.parentElement;
+    if (target) delete target.dataset.more;
+    if (options?.edgeLeftElement) delete options.edgeLeftElement.dataset.more;
+    if (options?.edgeRightElement) delete options.edgeRightElement.dataset.more;
     return;
   }
 
-  diagramElement.style.left = "0";
-  diagramElement.style.position = "absolute";
-  diagramElement.style.top = "0";
+  if (diagramElement.style.position !== "absolute") {
+    diagramElement.style.left = "0";
+    diagramElement.style.position = "absolute";
+    diagramElement.style.top = "0";
+    diagramElement.style.transformOrigin = "0 0";
+  }
   diagramElement.style.transform = `translate3d(${viewState.x}px, ${viewState.y}px, 0) scale(${viewState.scale})`;
-  diagramElement.style.transformOrigin = "0 0";
-  markOverflow(diagramElement.parentElement, viewState);
-  scaleMarks(diagramElement, viewState.scale);
+  const sizeSource = options?.bounds ?? diagramElement.parentElement;
+  if (options?.edgeLeftElement || options?.edgeRightElement) {
+    markSideOverflow(
+      options.edgeLeftElement ?? null,
+      options.edgeRightElement ?? null,
+      viewState,
+      sizeSource,
+    );
+  } else {
+    markOverflow(
+      options?.edgesElement ?? diagramElement.parentElement,
+      viewState,
+      sizeSource,
+      Boolean(options?.fullHeight),
+    );
+  }
+  if (options?.scaleChanged !== false && diagramElement.childElementCount > 1) {
+    scaleMarks(diagramElement, viewState.scale);
+  }
 }
 
 /**
@@ -150,23 +193,50 @@ function scaleMarks(diagramElement: HTMLElement, scale: number) {
  * Marks the viewer's sides the drawing runs on past (data-more: l r t b),
  * so those edges fade instead of cutting keys off hard.
  */
-function markOverflow(layer: HTMLElement | null, view: ViewState) {
-  if (!layer) return;
-  const width = layer.clientWidth;
-  const height = layer.clientHeight;
+function markOverflow(
+  target: HTMLElement | null,
+  view: ViewState,
+  sizeSource: { width: number; height: number } | HTMLElement | null,
+  fullHeight = false,
+) {
+  if (!target || !sizeSource) return;
+  const width =
+    "clientWidth" in sizeSource ? sizeSource.clientWidth : sizeSource.width;
+  const height =
+    "clientHeight" in sizeSource ? sizeSource.clientHeight : sizeSource.height;
   const right = view.x + view.width * view.scale;
-  const bottom = view.y + view.height * view.scale;
   // The canvas's own margin (CANVAS_PAD) is empty: past it, keys are cut.
   const pad = CANVAS_PAD * view.scale;
-  const more = [
-    view.x + pad < -1 && "l",
-    right - pad > width + 1 && "r",
-    view.y + pad < -1 && "t",
-    bottom - pad > height + 1 && "b",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  if (layer.dataset.more !== more) layer.dataset.more = more;
+  let more = "";
+  if (view.x + pad < -1) more = "l";
+  if (right - pad > width + 1) more = more ? `${more} r` : "r";
+  if (!fullHeight) {
+    const bottom = view.y + view.height * view.scale;
+    if (view.y + pad < -1) more = more ? `${more} t` : "t";
+    if (bottom - pad > height + 1) more = more ? `${more} b` : "b";
+  }
+  if (target.dataset.more !== more) target.dataset.more = more;
+}
+
+/**
+ * Full-height phone sheet: toggles each 18px side fade strip independently so
+ * no full-screen overlap compositor layer is allocated for side fades.
+ */
+function markSideOverflow(
+  leftEl: HTMLElement | null,
+  rightEl: HTMLElement | null,
+  view: ViewState,
+  sizeSource: { width: number; height: number } | HTMLElement | null,
+) {
+  if (!sizeSource) return;
+  const width =
+    "clientWidth" in sizeSource ? sizeSource.clientWidth : sizeSource.width;
+  const right = view.x + view.width * view.scale;
+  const pad = CANVAS_PAD * view.scale;
+  const moreL = view.x + pad < -1 ? "true" : "false";
+  const moreR = right - pad > width + 1 ? "true" : "false";
+  if (leftEl && leftEl.dataset.more !== moreL) leftEl.dataset.more = moreL;
+  if (rightEl && rightEl.dataset.more !== moreR) rightEl.dataset.more = moreR;
 }
 
 interface DiagramContent {
@@ -372,6 +442,7 @@ export function useMermaidViewport({
   inPage = false,
   onPlainWheel,
   toolbarInset = NO_INSET,
+  fullHeight = false,
   onFirstMove,
 }: UseMermaidViewportOptions) {
   const insetTop = zoomingEnabled ? toolbarInset.top : 0;
@@ -379,14 +450,23 @@ export function useMermaidViewport({
   const containerRef = useRef<HTMLDivElement>(null);
   const diagramRef = useRef<HTMLDivElement>(null);
   const interactionLayerRef = useRef<HTMLDivElement>(null);
+  const edgesRef = useRef<HTMLSpanElement>(null);
+  const edgeLeftRef = useRef<HTMLSpanElement>(null);
+  const edgeRightRef = useRef<HTMLSpanElement>(null);
+  const zoomReadoutRef = useRef<HTMLSpanElement>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
+  const boundsRef = useRef<ViewportBounds | null>(null);
+  const boundsFreshAtRef = useRef(0);
+  const lastAppliedScaleRef = useRef<number | null>(null);
   const viewStateRef = useRef<ViewState | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const animationTargetRef = useRef<ViewState | null>(null);
   const viewStateFrameRef = useRef<number | null>(null);
   const pendingZoomLabelRef = useRef<ViewState | null>(null);
   const zoomLabelTimeoutRef = useRef<number | null>(null);
+  const zoomStateSyncTimeoutRef = useRef<number | null>(null);
   const lastZoomLabelUpdateRef = useRef(0);
+  const zoomFlagsRef = useRef<ZoomReadout>(INITIAL_ZOOM);
   const userInteractedRef = useRef(false);
   const completedRenderVersionRef = useRef(0);
   // The zoom the viewer opened at: a stop for + and −, and where Reset goes.
@@ -403,19 +483,45 @@ export function useMermaidViewport({
   useEffect(() => {
     firstMoveRef.current = onFirstMove;
   });
+
+  const readBounds = useCallback(
+    (element: HTMLDivElement, fresh = false): ViewportBounds => {
+      if (fresh || !boundsRef.current) {
+        boundsRef.current = getViewportBounds(element);
+        boundsFreshAtRef.current = performance.now();
+      }
+      return boundsRef.current;
+    },
+    [],
+  );
+
   /** Applies a view to the drawing and tells the overview map. */
-  const apply = useCallback((nextView: ViewState | null) => {
-    applyViewState(diagramRef.current, nextView);
-    const listener = viewListenerRef.current;
-    const layer = interactionLayerRef.current;
-    if (!listener) return;
-    if (!nextView || !layer) {
-      listener(null);
-      return;
-    }
-    const { width, height } = getViewportBounds(layer);
-    listener({ view: nextView, width, height });
-  }, []);
+  const apply = useCallback(
+    (nextView: ViewState | null) => {
+      const layer = interactionLayerRef.current;
+      const bounds =
+        nextView && layer ? readBounds(layer, false) : boundsRef.current;
+      const scaleChanged =
+        nextView === null || nextView.scale !== lastAppliedScaleRef.current;
+      lastAppliedScaleRef.current = nextView ? nextView.scale : null;
+      applyViewState(diagramRef.current, nextView, {
+        edgesElement: edgesRef.current,
+        edgeLeftElement: edgeLeftRef.current,
+        edgeRightElement: edgeRightRef.current,
+        bounds,
+        fullHeight,
+        scaleChanged,
+      });
+      const listener = viewListenerRef.current;
+      if (!listener) return;
+      if (!nextView || !layer || !bounds) {
+        listener(null);
+        return;
+      }
+      listener({ view: nextView, width: bounds.width, height: bounds.height });
+    },
+    [fullHeight, readBounds],
+  );
   /** Hands each view to `listener` (the overview map), from now on. */
   const watchView = useCallback(
     (listener: ((window: ViewWindow | null) => void) | null) => {
@@ -436,53 +542,108 @@ export function useMermaidViewport({
     onRenderComplete?.();
   });
 
-  const updateZoomLabel = useCallback((nextView: ViewState | null) => {
-    lastZoomLabelUpdateRef.current = Date.now();
-    setZoom((currentZoom) => {
-      const nextZoom = readZoom(nextView);
-      return sameZoom(currentZoom, nextZoom) ? currentZoom : nextZoom;
-    });
+  const writeZoomReadoutText = useCallback((label: string) => {
+    const element = zoomReadoutRef.current;
+    if (!element) return;
+    const first = element.firstChild;
+    if (first && first.nodeType === Node.TEXT_NODE) {
+      if (first.nodeValue !== label) first.nodeValue = label;
+    } else if (element.textContent !== label) {
+      element.textContent = label;
+    }
   }, []);
+
+  const updateZoomLabel = useCallback(
+    (nextView: ViewState | null, domOnly = false) => {
+      lastZoomLabelUpdateRef.current = Date.now();
+      const nextZoom = readZoom(nextView);
+      writeZoomReadoutText(nextZoom.label);
+      if (
+        domOnly &&
+        zoomReadoutRef.current &&
+        sameZoomFlags(zoomFlagsRef.current, nextZoom)
+      ) {
+        return;
+      }
+      zoomFlagsRef.current = nextZoom;
+      setZoom((currentZoom) =>
+        sameZoom(currentZoom, nextZoom) ? currentZoom : nextZoom,
+      );
+    },
+    [writeZoomReadoutText],
+  );
 
   const cancelPendingZoomLabel = useCallback(() => {
     if (zoomLabelTimeoutRef.current !== null) {
       window.clearTimeout(zoomLabelTimeoutRef.current);
       zoomLabelTimeoutRef.current = null;
     }
+    if (zoomStateSyncTimeoutRef.current !== null) {
+      window.clearTimeout(zoomStateSyncTimeoutRef.current);
+      zoomStateSyncTimeoutRef.current = null;
+    }
     pendingZoomLabelRef.current = null;
   }, []);
 
-  const flushPendingZoomLabel = useCallback(() => {
-    if (zoomLabelTimeoutRef.current !== null) {
-      window.clearTimeout(zoomLabelTimeoutRef.current);
-      zoomLabelTimeoutRef.current = null;
-    }
+  const flushPendingZoomLabel = useCallback(
+    (domOnly = false) => {
+      if (zoomLabelTimeoutRef.current !== null) {
+        window.clearTimeout(zoomLabelTimeoutRef.current);
+        zoomLabelTimeoutRef.current = null;
+      }
+      if (!domOnly && zoomStateSyncTimeoutRef.current !== null) {
+        window.clearTimeout(zoomStateSyncTimeoutRef.current);
+        zoomStateSyncTimeoutRef.current = null;
+      }
 
-    const pendingView = pendingZoomLabelRef.current;
-    pendingZoomLabelRef.current = null;
-    if (pendingView) {
-      updateZoomLabel(pendingView);
-    }
-  }, [updateZoomLabel]);
+      const pendingView = pendingZoomLabelRef.current;
+      pendingZoomLabelRef.current = null;
+      if (pendingView) {
+        updateZoomLabel(pendingView, domOnly);
+      } else if (!domOnly && viewStateRef.current) {
+        updateZoomLabel(viewStateRef.current, false);
+      }
+    },
+    [updateZoomLabel],
+  );
 
   const scheduleZoomLabel = useCallback(
     (nextView: ViewState) => {
       pendingZoomLabelRef.current = nextView;
+      if (zoomStateSyncTimeoutRef.current !== null) {
+        window.clearTimeout(zoomStateSyncTimeoutRef.current);
+      }
+      // Sync React state once continuous zoom input settles (e.g., wheel).
+      zoomStateSyncTimeoutRef.current = window.setTimeout(() => {
+        zoomStateSyncTimeoutRef.current = null;
+        if (viewStateRef.current) updateZoomLabel(viewStateRef.current, false);
+      }, 220);
+
       if (zoomLabelTimeoutRef.current !== null) return;
 
       const elapsed = Date.now() - lastZoomLabelUpdateRef.current;
       if (elapsed >= ZOOM_LABEL_UPDATE_INTERVAL_MS) {
-        flushPendingZoomLabel();
+        flushPendingZoomLabel(true);
         return;
       }
 
       zoomLabelTimeoutRef.current = window.setTimeout(
-        flushPendingZoomLabel,
+        () => flushPendingZoomLabel(true),
         ZOOM_LABEL_UPDATE_INTERVAL_MS - elapsed,
       );
     },
-    [flushPendingZoomLabel],
+    [flushPendingZoomLabel, updateZoomLabel],
   );
+
+  const setPinching = useCallback((pinching: boolean) => {
+    const diagram = diagramRef.current;
+    if (!diagram) return;
+    // Lock the compositor's raster scale during active pinch so tiles aren't
+    // re-rasterized at every intermediate scale step; cleared when fingers lift
+    // so the final view rasterizes sharply and frees the hint.
+    const next = pinching ? "transform" : "";
+    if (diagram.style.willChange !== next) diagram.style.willChange = next;
+  }, []);
 
   const cancelViewStateFrame = useCallback(() => {
     if (viewStateFrameRef.current === null) return;
@@ -502,15 +663,17 @@ export function useMermaidViewport({
       cancelViewAnimation();
       cancelViewStateFrame();
       cancelPendingZoomLabel();
+      setPinching(false);
       viewStateRef.current = nextView;
       apply(nextView);
-      updateZoomLabel(nextView);
+      updateZoomLabel(nextView, false);
     },
     [
       apply,
       cancelPendingZoomLabel,
       cancelViewAnimation,
       cancelViewStateFrame,
+      setPinching,
       updateZoomLabel,
     ],
   );
@@ -594,7 +757,7 @@ export function useMermaidViewport({
       if (!(containerElement instanceof HTMLDivElement)) return;
       if (!content) return;
 
-      const bounds = getViewportBounds(containerElement);
+      const bounds = readBounds(containerElement, true);
       const { height, width } = content;
       if (bounds.width <= 0 || bounds.height <= 0) return;
       const inset = { top: insetTop, bottom: insetBottom };
@@ -680,6 +843,7 @@ export function useMermaidViewport({
       insetTop,
       openWhole,
       openingSize,
+      readBounds,
       zoomingEnabled,
     ],
   );
@@ -691,8 +855,10 @@ export function useMermaidViewport({
     if (!(containerElement instanceof HTMLDivElement)) return;
     if (!diagramElement || !content) return;
 
-    const { width: containerWidth, height: containerHeight } =
-      getViewportBounds(containerElement);
+    const { width: containerWidth, height: containerHeight } = readBounds(
+      containerElement,
+      true,
+    );
     // On a phone the drawing fills a room most of a screen tall: whole when
     // that reads, otherwise big enough to read, cropped (the room fades at
     // its edges; Explore shows the rest).
@@ -730,7 +896,7 @@ export function useMermaidViewport({
       containerElement.scrollLeft = best.x * scale;
       containerElement.scrollTop = best.y * scale;
     }
-  }, []);
+  }, [readBounds]);
 
   /** Tells marks added since the last move the zoom (see scaleMarks). */
   const syncViewMarks = useCallback(() => {
@@ -755,7 +921,7 @@ export function useMermaidViewport({
       const containerElement = interactionLayerRef.current;
       if (!currentView || !(containerElement instanceof HTMLDivElement)) return;
 
-      const bounds = getViewportBounds(containerElement);
+      const bounds = readBounds(containerElement, false);
       const localX = clientX - bounds.left;
       const localY = clientY - bounds.top;
       const { min: minScale, max: maxScale } = getViewerZoomLimits(
@@ -790,7 +956,7 @@ export function useMermaidViewport({
         scheduleViewState(nextView, true);
       }
     },
-    [animateViewState, markMoved, scheduleViewState],
+    [animateViewState, markMoved, readBounds, scheduleViewState],
   );
 
   const panBy = useCallback(
@@ -799,7 +965,7 @@ export function useMermaidViewport({
       const containerElement = interactionLayerRef.current;
       if (!currentView || !(containerElement instanceof HTMLDivElement)) return;
 
-      const bounds = getViewportBounds(containerElement);
+      const bounds = readBounds(containerElement, false);
       const clamped = clampViewState({
         containerHeight: bounds.height,
         containerWidth: bounds.width,
@@ -817,7 +983,7 @@ export function useMermaidViewport({
         y: clamped.y,
       });
     },
-    [markMoved, scheduleViewState],
+    [markMoved, readBounds, scheduleViewState],
   );
 
   const pinchTo = useCallback(
@@ -832,7 +998,7 @@ export function useMermaidViewport({
       const containerElement = interactionLayerRef.current;
       if (!(containerElement instanceof HTMLDivElement)) return null;
 
-      const bounds = getViewportBounds(containerElement);
+      const bounds = readBounds(containerElement, false);
       const localStartX = startClientX - bounds.left;
       const localStartY = startClientY - bounds.top;
       const localX = clientX - bounds.left;
@@ -866,7 +1032,7 @@ export function useMermaidViewport({
       scheduleViewState(nextView, true);
       return nextView;
     },
-    [markMoved, scheduleViewState],
+    [markMoved, readBounds, scheduleViewState],
   );
 
   /**
@@ -880,7 +1046,7 @@ export function useMermaidViewport({
       const currentView = viewStateRef.current;
       if (!(containerElement instanceof HTMLDivElement)) return;
       if (!content || !currentView || !(rect.width > 0)) return;
-      const bounds = getViewportBounds(containerElement);
+      const bounds = readBounds(containerElement, true);
       const limits = getViewerZoomLimits(currentView.fitScale);
       const scale = Math.min(
         limits.max,
@@ -898,7 +1064,7 @@ export function useMermaidViewport({
       markMoved();
       commitViewState({ ...currentView, scale, ...position });
     },
-    [commitViewState, markMoved],
+    [commitViewState, markMoved, readBounds],
   );
 
   /** After a pinch: back inside the viewer's usual bounds, gently. */
@@ -906,7 +1072,7 @@ export function useMermaidViewport({
     const containerElement = interactionLayerRef.current;
     const currentView = viewStateRef.current;
     if (!(containerElement instanceof HTMLDivElement) || !currentView) return;
-    const bounds = getViewportBounds(containerElement);
+    const bounds = readBounds(containerElement, false);
     const settled = clampViewState({
       containerHeight: bounds.height,
       containerWidth: bounds.width,
@@ -922,12 +1088,13 @@ export function useMermaidViewport({
     )
       return;
     animateViewState({ ...currentView, ...settled });
-  }, [animateViewState]);
+  }, [animateViewState, readBounds]);
 
   const endGesture = useCallback(() => {
-    flushPendingZoomLabel();
+    setPinching(false);
+    flushPendingZoomLabel(false);
     settleView();
-  }, [flushPendingZoomLabel, settleView]);
+  }, [flushPendingZoomLabel, setPinching, settleView]);
 
   /** One stop in (1) or out (-1), around the viewer's centre. */
   const stepZoom = useCallback(
@@ -936,7 +1103,7 @@ export function useMermaidViewport({
       const currentView = animationTargetRef.current ?? viewStateRef.current;
       if (!(containerElement instanceof HTMLDivElement) || !currentView) return;
 
-      const bounds = getViewportBounds(containerElement);
+      const bounds = readBounds(containerElement, true);
       const target = nextZoomStop(
         currentView.scale,
         direction,
@@ -950,7 +1117,7 @@ export function useMermaidViewport({
         true,
       );
     },
-    [zoomAroundPoint],
+    [readBounds, zoomAroundPoint],
   );
 
   /**
@@ -968,14 +1135,14 @@ export function useMermaidViewport({
       fitDiagram(true, false, 1);
       return;
     }
-    const bounds = getViewportBounds(containerElement);
+    const bounds = readBounds(containerElement, true);
     zoomAroundPoint(
       1 / currentView.scale,
       bounds.left + bounds.width / 2,
       bounds.top + bounds.height / 2,
       true,
     );
-  }, [fitDiagram, markMoved, zoomAroundPoint]);
+  }, [fitDiagram, markMoved, readBounds, zoomAroundPoint]);
 
   /**
    * Puts a point of the drawing (in its own pixels) in the middle of the
@@ -988,7 +1155,7 @@ export function useMermaidViewport({
       const currentView =
         (animate ? animationTargetRef.current : null) ?? viewStateRef.current;
       if (!(containerElement instanceof HTMLDivElement) || !currentView) return;
-      const bounds = getViewportBounds(containerElement);
+      const bounds = readBounds(containerElement, true);
       const limits = getViewerZoomLimits(currentView.fitScale);
       const nextScale = Math.min(
         limits.max,
@@ -1012,7 +1179,13 @@ export function useMermaidViewport({
         scheduleViewState(nextView, true);
       }
     },
-    [animateViewState, cancelViewAnimation, markMoved, scheduleViewState],
+    [
+      animateViewState,
+      cancelViewAnimation,
+      markMoved,
+      readBounds,
+      scheduleViewState,
+    ],
   );
 
   const handleKeyDown = useCallback(
@@ -1082,6 +1255,20 @@ export function useMermaidViewport({
     [zoomingEnabled],
   );
 
+  const startPointerGesture = useCallback(() => {
+    cancelViewAnimation();
+    const layer = interactionLayerRef.current;
+    if (layer) readBounds(layer, true);
+  }, [cancelViewAnimation, readBounds]);
+
+  const startWheelGesture = useCallback(() => {
+    cancelViewAnimation();
+    const layer = interactionLayerRef.current;
+    if (layer && performance.now() - boundsFreshAtRef.current > 200) {
+      readBounds(layer, true);
+    }
+  }, [cancelViewAnimation, readBounds]);
+
   const {
     adoptPointers,
     handleClickCapture,
@@ -1096,8 +1283,9 @@ export function useMermaidViewport({
     touch: !inPage,
     layerRef: interactionLayerRef,
     viewRef: viewStateRef,
-    onStart: cancelViewAnimation,
+    onStart: startPointerGesture,
     onEnd: endGesture,
+    onPinchChange: setPinching,
     panBy,
     pinchTo,
   });
@@ -1105,7 +1293,7 @@ export function useMermaidViewport({
   useDiagramWheelGestures({
     enabled: zoomingEnabled && isPanZoomReady,
     layerRef: interactionLayerRef,
-    onStart: cancelViewAnimation,
+    onStart: startWheelGesture,
     hasActivePointers,
     panBy,
     zoomAroundPoint,
@@ -1116,7 +1304,8 @@ export function useMermaidViewport({
   const resetViewportInteraction = useEffectEvent(() => {
     resetInteractionState();
     cancelViewAnimation();
-    flushPendingZoomLabel();
+    setPinching(false);
+    flushPendingZoomLabel(false);
   });
 
   useEffect(() => {
@@ -1163,11 +1352,11 @@ export function useMermaidViewport({
       scaleDiagramForReading();
     }
 
-    let previousBounds = getViewportBounds(containerElement);
+    let previousBounds = readBounds(containerElement, true);
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => {
-        const bounds = getViewportBounds(containerElement);
+        const bounds = readBounds(containerElement, true);
         if (bounds.width <= 0 || bounds.height <= 0) return;
         if (
           bounds.width === previousBounds.width &&
@@ -1232,6 +1421,7 @@ export function useMermaidViewport({
     fitToContainer,
     insetBottom,
     insetTop,
+    readBounds,
     renderVersion,
     resetInteractionState,
     scaleDiagramForReading,
@@ -1258,8 +1448,12 @@ export function useMermaidViewport({
     containerRef,
     diagramRef,
     disconnectResizeObserver,
+    edgesRef,
+    edgeLeftRef,
+    edgeRightRef,
     fitDiagram,
     zoom,
+    zoomReadoutRef,
     handleDragStart,
     handleKeyDown,
     handleClickCapture,

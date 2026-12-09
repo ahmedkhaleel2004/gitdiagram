@@ -388,8 +388,12 @@ const MermaidChart = ({
     containerRef,
     diagramRef,
     disconnectResizeObserver,
+    edgesRef,
+    edgeLeftRef,
+    edgeRightRef,
     fitDiagram,
     zoom,
+    zoomReadoutRef,
     handleClickCapture,
     handleDragStart,
     handleKeyDown,
@@ -425,6 +429,7 @@ const MermaidChart = ({
       : touchSheet
         ? BOTTOM_KEYS
         : TOP_KEYS,
+    fullHeight: fade,
     onFirstMove: () => {
       setMoved(true);
       setTouchHint(false);
@@ -596,8 +601,11 @@ const MermaidChart = ({
   const tipShownAt = useRef(0);
   const tipTarget = useRef<Element | null>(null);
   const clearTip = useCallback(() => {
-    if (tipTimer.current !== null) window.clearTimeout(tipTimer.current);
-    tipTimer.current = null;
+    if (tipTimer.current !== null) {
+      window.clearTimeout(tipTimer.current);
+      tipTimer.current = null;
+    }
+    if (tipTarget.current === null) return;
     tipTarget.current = null;
     setTip((current) => {
       if (current) tipShownAt.current = Date.now();
@@ -1008,6 +1016,7 @@ const MermaidChart = ({
   const toolbar = viewing ? (
     <MermaidDiagramToolbar
       zoom={zoom}
+      readoutRef={zoomReadoutRef}
       isPanZoomReady={isPanZoomReady}
       placement={touchSheet ? "bottom" : "top"}
       onFit={() => {
@@ -1183,10 +1192,28 @@ const MermaidChart = ({
             />
           )}
         </div>
-        {viewing && carved && (
+        {viewing && carved && !fade && (
           // Where the drawing runs on past the frame, its edge fades
           // (use-mermaid-viewport.ts marks the sides: data-more).
-          <span className={styles.edges} aria-hidden="true" />
+          <span ref={edgesRef} className={styles.edges} aria-hidden="true" />
+        )}
+        {fade && carved && (
+          // Separate 18px side strips and top/bottom blur bands so the sheet
+          // never allocates a full-screen overlap layer for side fades and
+          // side-fade toggles never invalidate the top/bottom blur layers.
+          <>
+            <span
+              ref={edgeLeftRef}
+              className={styles.edgeLeft}
+              aria-hidden="true"
+            />
+            <span
+              ref={edgeRightRef}
+              className={styles.edgeRight}
+              aria-hidden="true"
+            />
+            <span className={styles.edgeBands} aria-hidden="true" />
+          </>
         )}
         {zoomingEnabled && carved && geometry && isPanZoomReady && (
           <DiagramOverview
