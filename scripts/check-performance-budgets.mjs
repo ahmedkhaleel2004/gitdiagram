@@ -54,13 +54,14 @@ const videoEngineBudgets = [
     name: "code (gzip)",
     extensions: [".js", ".css", ".html"],
     measure: "gzip",
-    maxBytes: 70_000,
+    // The E6 look added ~2 KB of styles; its Latin-only fonts saved ~100 KB.
+    maxBytes: 72_000,
   },
   {
     name: "fonts",
     extensions: [".woff2", ".woff", ".ttf", ".otf"],
     measure: "raw",
-    maxBytes: 200_000,
+    maxBytes: 150_000,
   },
   {
     name: "media",
