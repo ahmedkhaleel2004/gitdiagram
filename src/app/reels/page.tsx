@@ -2,14 +2,23 @@ import type { Metadata, Viewport } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { notFound } from "next/navigation";
 import { ReelsFeed } from "~/components/explainer/reels/reels-feed";
-import { openingOrder, reelsRound } from "~/features/explainer/reels";
+import {
+  openingOrder,
+  reelKey,
+  reelsRound,
+} from "~/features/explainer/reels";
 import {
   VIDEO_PAGE_SIZE,
   type VideoPage,
 } from "~/features/explainer/catalog-types";
+import type { VideoArtifact } from "~/features/explainer/types";
 import { SITE_URL } from "~/lib/site";
 import { getVideoPage } from "~/server/explainer/catalog";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
+import {
+  publicVideoArtifact,
+  readVideoArtifact,
+} from "~/server/explainer/store";
 import { errorText, logEvent } from "~/server/log";
 
 const title = "GitHub Reels | GitDiagram";
@@ -115,9 +124,21 @@ async function firstPage(): Promise<VideoPage> {
 export default async function ReelsPage() {
   if (!isVideoExplainerEnabled()) notFound();
   const page = await firstPage();
+  const cards = openingOrder(page.cards, reelsRound());
+  const firstCard = cards[0];
+  let initialVideos: Record<string, VideoArtifact> | undefined;
+  if (firstCard && process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) {
+    const firstArtifact = await readVideoArtifact(
+      firstCard.owner,
+      firstCard.repo,
+    ).catch(() => null);
+    if (firstArtifact) {
+      initialVideos = {
+        [reelKey(firstCard)]: publicVideoArtifact(firstArtifact),
+      };
+    }
+  }
   return (
-    <ReelsFeed
-      initial={{ ...page, cards: openingOrder(page.cards, reelsRound()) }}
-    />
+    <ReelsFeed initial={{ ...page, cards }} initialVideos={initialVideos} />
   );
 }

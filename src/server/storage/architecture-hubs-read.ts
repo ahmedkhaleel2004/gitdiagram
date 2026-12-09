@@ -73,17 +73,16 @@ export async function loadArchitectureHub(slug: string, page: number) {
 }
 
 /**
- * The published hub for a GitHub language (/architecture-examples/python),
- * or null when it has none. A repository page links its "More Python
- * diagrams" line to it; a failed read leaves the link out (already logged).
+ * Picks the published hub for a GitHub language (/architecture-examples/python)
+ * from an already-fetched hub index, or null when it has none.
  */
-export async function readLanguageHub(
+export function languageHubFromIndex(
   language: string,
-): Promise<{ path: string; name: string } | null> {
-  if (!hasLanguageHub(language)) return null;
+  index: HubIndex | null,
+): { path: string; name: string } | null {
+  if (!hasLanguageHub(language) || !index) return null;
   const slug = languageSlug(language);
-  const index = await readArchitectureHubs().catch(() => null);
-  const hub = index?.hubs.find(
+  const hub = index.hubs.find(
     (item) => item.kind === "language" && item.slug === slug,
   );
   return hub ? { path: hubPath(hub.slug), name: hub.name } : null;

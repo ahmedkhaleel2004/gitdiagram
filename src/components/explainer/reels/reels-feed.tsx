@@ -78,10 +78,16 @@ function prefersReducedMotion() {
  * and from then on a tap pauses and plays. The rest wait at their start.
  * With reduced motion nothing plays until it is tapped.
  */
-export function ReelsFeed({ initial }: { initial: VideoPage }) {
+export function ReelsFeed({
+  initial,
+  initialVideos,
+}: {
+  initial: VideoPage;
+  initialVideos?: Record<string, VideoArtifact | null>;
+}) {
   const [cards, setCards] = useState(initial.cards);
   const [videos, setVideos] = useState<Record<string, VideoArtifact | null>>(
-    {},
+    () => initialVideos ?? {},
   );
   const [failed, setFailed] = useState<Record<string, true>>({});
   const [active, setActive] = useState(0);

@@ -258,11 +258,30 @@ export async function readRender(
 ): Promise<{ body: Buffer; current: boolean } | null> {
   const { owner, repo } = artifact.meta;
   const files = renderFiles(name);
-  for (const [index, file] of files.entries()) {
-    const body = await readObject(
-      versionedKey(owner, repo, artifact.createdAt, file),
-    );
-    if (body) return { body, current: index === 0 };
+  const primaryKey = versionedKey(owner, repo, artifact.createdAt, files[0]!);
+  if (files.length === 1 || videoStoreBackend() === "local") {
+    for (const [index, file] of files.entries()) {
+      const body = await readObject(
+        versionedKey(owner, repo, artifact.createdAt, file),
+      );
+      if (body) return { body, current: index === 0 };
+    }
+    return null;
+  }
+  // Probe older fallback names in parallel with reading the current engine's
+  // file so legacy posters/stills take at most 2 R2 round trips instead of N.
+  const fallbackKeys = files
+    .slice(1)
+    .map((file) => versionedKey(owner, repo, artifact.createdAt, file));
+  const [primary, ...fallbackExists] = await Promise.all([
+    readObject(primaryKey),
+    ...fallbackKeys.map((key) => hasObject(bucket(), key).catch(() => false)),
+  ]);
+  if (primary) return { body: primary, current: true };
+  for (let i = 0; i < fallbackKeys.length; i += 1) {
+    if (!fallbackExists[i]) continue;
+    const body = await readObject(fallbackKeys[i]!);
+    if (body) return { body, current: false };
   }
   return null;
 }
@@ -294,14 +313,24 @@ export async function renderStamp(
   name: RenderName,
 ): Promise<number | null> {
   const { owner, repo } = artifact.meta;
-  for (const file of renderFiles(name)) {
-    const key = versionedKey(owner, repo, artifact.createdAt, file);
-    if (videoStoreBackend() === "local") {
+  const files = renderFiles(name);
+  if (videoStoreBackend() === "local") {
+    for (const file of files) {
+      const key = versionedKey(owner, repo, artifact.createdAt, file);
       const info = await stat(localPath(key)).catch(() => null);
       if (info) return Math.round(info.mtimeMs);
-      continue;
     }
-    const info = await getObjectInfo(bucket(), key);
+    return null;
+  }
+  const infos = await Promise.all(
+    files.map((file) =>
+      getObjectInfo(
+        bucket(),
+        versionedKey(owner, repo, artifact.createdAt, file),
+      ),
+    ),
+  );
+  for (const info of infos) {
     if (info)
       return info.lastModified?.getTime() ?? Date.parse(artifact.createdAt);
   }

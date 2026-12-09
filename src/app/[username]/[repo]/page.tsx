@@ -14,7 +14,10 @@ import {
 import { SITE_URL } from "~/lib/site";
 import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
 import { readRelatedDiagrams } from "~/server/storage/related-diagrams-read";
-import { readLanguageHub } from "~/server/storage/architecture-hubs-read";
+import {
+  languageHubFromIndex,
+  readArchitectureHubs,
+} from "~/server/storage/architecture-hubs-read";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 import { PlaceholderRepo, placeholderRepoMetadata } from "./placeholder-repo";
 import RepoPageClient from "./repo-page-client";
@@ -95,8 +98,15 @@ export default async function Repo({ params }: RepoPageProps) {
   // diagram itself, as it does for a new repo.
   const { state } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
-  const related = readout ? await readRelatedDiagrams(username, repo) : null;
-  const hub = related ? await readLanguageHub(related.language) : null;
+  // Fetch the related shard and language hub index concurrently rather than
+  // sequentially; only runs when a stored diagram exists.
+  const [related, hubIndex] = readout
+    ? await Promise.all([
+        readRelatedDiagrams(username, repo),
+        readArchitectureHubs().catch(() => null),
+      ])
+    : [null, null];
+  const hub = related ? languageHubFromIndex(related.language, hubIndex) : null;
 
   return (
     <>

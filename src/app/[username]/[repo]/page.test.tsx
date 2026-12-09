@@ -207,6 +207,7 @@ describe("repository page", () => {
     expect(cachedReads).toEqual([
       { key: "public-diagram-state", revalidate: 21600 },
       { key: "related-shard-v1", revalidate: 21600 },
+      { key: "architecture-hubs-index-v1", revalidate: 21600 },
     ]);
   });
 

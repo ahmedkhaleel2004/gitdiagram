@@ -201,17 +201,26 @@ export interface ExplainerVideoExtras {
 export function ExplainerVideo({
   username,
   repo,
+  initialVideo = null,
   afterPlayer,
   extras: Extras,
 }: {
   username: string;
   repo: string;
+  /** Stored public video already read during SSR (skips the initial /api/video round trip). */
+  initialVideo?: VideoArtifact | null;
   /** Shown right under the player's bar (the watch page's ways onward). */
   afterPlayer?: ReactNode;
   /** Shown at the foot of a ready video (the watch page's scenes and more). */
   extras?: ComponentType<ExplainerVideoExtras>;
 }) {
-  const [lookedUpState, setState] = useState<PanelState>({ kind: "loading" });
+  // A payer back from Stripe: their run starts instead of a lookup.
+  const [paid] = useState(paidSessionInAddress);
+  const [lookedUpState, setState] = useState<PanelState>(() =>
+    initialVideo && !paid
+      ? { kind: "ready", video: initialVideo }
+      : { kind: "loading" },
+  );
   const [lookup, setLookup] = useState(0);
   // A run this tab started outlives the panel (see runs.ts) and wins over
   // whatever the lookup found.
@@ -219,8 +228,6 @@ export function ExplainerVideo({
   const state: PanelState = run ?? lookedUpState;
   const canRegenerate = useCanRegenerate();
   const [confirming, setConfirming] = useState(false);
-  // A payer back from Stripe: their run starts instead of a lookup.
-  const [paid] = useState(paidSessionInAddress);
   const [checkout, setCheckout] = useState<{
     opening: boolean;
     error?: string;
@@ -249,6 +256,9 @@ export function ExplainerVideo({
       startVideoRun(username, repo, undefined, paid);
       return () => releaseVideoRun(username, repo);
     }
+    if (initialVideo && lookup === 0) {
+      return () => releaseVideoRun(username, repo);
+    }
     const controller = new AbortController();
     lookUpStoredVideo(username, repo, controller.signal)
       .then((result) => setState(lookedUp(result)))
@@ -266,7 +276,7 @@ export function ExplainerVideo({
       controller.abort();
       releaseVideoRun(username, repo);
     };
-  }, [username, repo, lookup, paid]);
+  }, [username, repo, lookup, paid, initialVideo]);
 
   // Once the paid video is here, the address is the plain watch page again,
   // fit to share.

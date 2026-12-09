@@ -3,6 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const store = vi.hoisted(() => ({
   readVideoArtifact: vi.fn(),
+  publicVideoArtifact: vi.fn((artifact: Record<string, unknown>) => ({
+    ...artifact,
+    stats: {
+      ...((artifact.stats as Record<string, unknown> | undefined) ?? {}),
+      plannerCostUsd: null,
+      inputTokens: null,
+      outputTokens: null,
+    },
+  })),
   renderStamp: vi.fn(),
   hasRender: vi.fn(),
 }));

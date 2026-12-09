@@ -8,6 +8,7 @@ import styles from "~/components/explainer/explainer-video.module.css";
 import type { ExplainerVideoExtras } from "~/components/explainer/explainer-video";
 import { MoreVideos } from "~/components/explainer/more-videos";
 import { VideoChapters } from "~/components/explainer/video-chapters";
+import type { VideoArtifact } from "~/features/explainer/types";
 import { cardOf } from "~/features/explainer/video-names";
 
 const ExplainerVideo = dynamic(
@@ -81,9 +82,11 @@ function WatchExtras({ video, onTime, playFrom }: ExplainerVideoExtras) {
 export default function VideoWatchPageClient({
   username,
   repo,
+  initialVideo = null,
 }: {
   username: string;
   repo: string;
+  initialVideo?: VideoArtifact | null;
 }) {
   return (
     <main className={styles.watch}>
@@ -116,6 +119,7 @@ export default function VideoWatchPageClient({
           <ExplainerVideo
             username={username}
             repo={repo}
+            initialVideo={initialVideo}
             extras={WatchExtras}
             afterPlayer={
               <WaysOnward
