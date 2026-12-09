@@ -314,6 +314,17 @@
     flex: 1 0 auto;
     height: auto;
   }
+
+  /* Where the plane runs off the slab's right and bottom edges it fades
+     into the slab, so a key cut by the edge reads as going on, not as
+     clipped. */
+  .window {
+    --fog: 72px;
+    mask-image:
+      linear-gradient(to left, transparent, #000 var(--fog)),
+      linear-gradient(to top, transparent, #000 var(--fog));
+    mask-composite: intersect;
+  }
 }
 
 /* ───── stacked: tablets and phones ───── */
