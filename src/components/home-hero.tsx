@@ -526,9 +526,9 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // whole slab there, and no pill is marked as on show.
   const phone = useDiagramMedia(PHONE);
   const reduceMotion = useDiagramMedia("(prefers-reduced-motion: reduce)");
-  // Monkeytype's frontend fills a wide slab first.
+  // FastAPI first: the cleanest of the four.
   useEffect(() => {
-    setExample("/monkeytypegame/monkeytype");
+    setExample("/fastapi/fastapi");
   }, []);
 
   useLayoutEffect(() => {
