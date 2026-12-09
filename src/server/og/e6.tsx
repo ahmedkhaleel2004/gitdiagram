@@ -1,6 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { CSSProperties, ReactNode } from "react";
+
+import {
+  MARK_FACES,
+  MARK_OUTLINE,
+  MARK_RIM,
+  MARK_SHINE,
+} from "~/components/e6/brand-mark-drawing";
 import { cloudflareContext } from "~/server/cloudflare-context";
 
 // The pictures GitDiagram draws without a browser (Satori): social cards and
@@ -144,47 +151,47 @@ export function Slab({
   );
 }
 
-/** The faces of GitDiagram's mark, painted back to front. */
-const MARK_FACES = [
-  ["32,4 56.25,18 32,32 7.75,18", "#d2a4fe"],
-  ["7.75,18 32,32 32,60 7.75,46", "#a060f1"],
-  ["32,32 56.25,18 56.25,46 32,60", "#6e22c9"],
-  ["19.88,25 32,18 32,32 19.88,39", "#d6bdf7"],
-  ["44.12,25 32,18 32,32 44.12,39", "#f0e4ff"],
-  ["32,46 19.88,39 32,32 44.12,39", "#ffffff"],
-] as const;
-
 /**
  * GitDiagram's mark: a purple block with its front corner cut away, lit
- * inside. The drawing is src/components/e6/brand-mark.tsx.
+ * inside, on a light card (so its outline is the ink one).
  */
 function BrandMark({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="2 2 60 60">
-      {MARK_FACES.map(([points, fill]) => (
-        <polygon
-          key={points}
-          points={points}
-          fill={fill}
-          stroke={fill}
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-      ))}
+      <defs>
+        <clipPath id="gd-mark">
+          <path d={MARK_OUTLINE} />
+        </clipPath>
+      </defs>
+      <g clipPath="url(#gd-mark)">
+        {MARK_FACES.map(([points, fill]) => (
+          <polygon
+            key={points}
+            points={points}
+            fill={fill}
+            stroke={fill}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        ))}
+        {MARK_SHINE.map(([d, width, opacity]) => (
+          <path
+            key={d}
+            d={d}
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity={opacity}
+            strokeWidth={width}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+      </g>
       <path
-        d="M7.75 18 32 4l24.25 14"
+        d={MARK_OUTLINE}
         fill="none"
-        stroke="#ffffff"
-        strokeOpacity=".75"
-        strokeWidth="1.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <polygon
-        points="32,4 56.25,18 56.25,46 32,60 7.75,46 7.75,18"
-        fill="none"
-        stroke="rgba(76, 29, 149, 0.5)"
-        strokeWidth="1.8"
+        stroke={MARK_RIM.light}
+        strokeWidth={MARK_RIM.width}
         strokeLinejoin="round"
       />
     </svg>

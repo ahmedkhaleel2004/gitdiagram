@@ -12,12 +12,12 @@
   overflow: visible;
 }
 
-/* The block's outer edge on the light lavender page: the same rim every
-   purple key on the site has. On the dark page the block stands out alone. */
+/* The block's outline: ink on the light page, pale lavender on the dark one,
+   so the block reads as one solid piece on either (MARK_RIM in brand-mark.tsx). */
 .rim {
-  stroke: rgba(76, 29, 149, 0.5);
+  stroke: #2a0d57;
 }
 
 :global(.dark) .rim {
-  stroke: none;
+  stroke: #d8b4fe;
 }

@@ -1,4 +1,13 @@
+import { useId } from "react";
+
 import { cn } from "~/lib/utils";
+
+import {
+  MARK_FACES,
+  MARK_OUTLINE,
+  MARK_RIM,
+  MARK_SHINE,
+} from "./brand-mark-drawing";
 
 import styles from "./brand-mark.module.css";
 
@@ -9,55 +18,42 @@ import styles from "./brand-mark.module.css";
  * (src/server/og/e6.tsx).
  */
 export function BrandMark({ className }: { className?: string }) {
+  const clip = `gd-mark-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
   return (
     <span className={cn(styles.mark, className)} aria-hidden="true">
       <svg viewBox="2 2 60 60">
-        <g strokeWidth="1.6" strokeLinejoin="round">
-          <polygon
-            points="32,4 56.25,18 32,32 7.75,18"
-            fill="#d2a4fe"
-            stroke="#d2a4fe"
-          />
-          <polygon
-            points="7.75,18 32,32 32,60 7.75,46"
-            fill="#a060f1"
-            stroke="#a060f1"
-          />
-          <polygon
-            points="32,32 56.25,18 56.25,46 32,60"
-            fill="#6e22c9"
-            stroke="#6e22c9"
-          />
-          <polygon
-            points="19.88,25 32,18 32,32 19.88,39"
-            fill="#d6bdf7"
-            stroke="#d6bdf7"
-          />
-          <polygon
-            points="44.12,25 32,18 32,32 44.12,39"
-            fill="#f0e4ff"
-            stroke="#f0e4ff"
-          />
-          <polygon
-            points="32,46 19.88,39 32,32 44.12,39"
-            fill="#fff"
-            stroke="#fff"
-          />
+        <defs>
+          <clipPath id={clip}>
+            <path d={MARK_OUTLINE} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${clip})`} strokeLinejoin="round">
+          {MARK_FACES.map(([points, fill]) => (
+            <polygon
+              key={points}
+              points={points}
+              fill={fill}
+              stroke={fill}
+              strokeWidth="1.6"
+            />
+          ))}
+          {MARK_SHINE.map(([d, width, opacity]) => (
+            <path
+              key={d}
+              d={d}
+              fill="none"
+              stroke="#fff"
+              strokeOpacity={opacity}
+              strokeWidth={width}
+              strokeLinecap="round"
+            />
+          ))}
         </g>
         <path
-          d="M7.75 18 32 4l24.25 14"
-          fill="none"
-          stroke="#fff"
-          strokeOpacity=".75"
-          strokeWidth="1.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <polygon
           className={styles.rim}
-          points="32,4 56.25,18 56.25,46 32,60 7.75,46 7.75,18"
+          d={MARK_OUTLINE}
           fill="none"
-          strokeWidth="1.8"
+          strokeWidth={MARK_RIM.width}
           strokeLinejoin="round"
         />
       </svg>
