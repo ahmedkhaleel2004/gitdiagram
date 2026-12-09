@@ -62,12 +62,10 @@ const DESK_FRAME_TOP = 40;
 /** Hovering across the pills swaps the diagram only where the pointer rests. */
 const PREVIEW_DELAY_MS = 90;
 /** Left alone, the slab moves on to the next example this often. */
-const ADVANCE_MS = 10_000;
+const ADVANCE_MS = 5_000;
 /** How long the outgoing example takes to fade before the next rises
  *  (the .window[data-leaving] transition in the css). */
 const LEAVE_MS = 260;
-/** The pointer counts as on the diagram this far left of its frame. */
-const DIAGRAM_ZONE_SLACK = 24;
 
 /** On wide screens the diagram starts this far from the words and runs
  *  off the slab's right and bottom edges. Whole groups are framed this far
@@ -672,10 +670,8 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // count again when it leaves; nothing while the tab is hidden or the
   // slab is scrolled away, and never with reduced motion.
   const exampleRef = useRef(example);
-  const measuredRef = useRef(measured);
   useLayoutEffect(() => {
     exampleRef.current = example;
-    measuredRef.current = measured;
   });
   const live = measured !== null && !reduceMotion;
   useEffect(() => {
@@ -713,16 +709,13 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     const examples = (target: EventTarget | null) =>
       target instanceof Element &&
       target.closest('[role="group"][aria-label="Examples"]') !== null;
-    // On the diagram: beside the words (under them, when stacked), or on
-    // the example pills.
-    const onDiagram = (event: PointerEvent) => {
-      if (examples(event.target)) return true;
-      const at = measuredRef.current;
-      if (!at) return false;
-      const box = relief.getBoundingClientRect();
-      if (at.stacked) return event.clientY >= box.top;
-      return event.clientX >= box.left + at.frame.left - DIAGRAM_ZONE_SLACK;
-    };
+    // On the diagram: on one of its parts (about to open it), or on the
+    // example pills. Resting anywhere else, the slab keeps moving on.
+    const onDiagram = (event: PointerEvent) =>
+      examples(event.target) ||
+      (event.target instanceof Element &&
+        relief.contains(event.target) &&
+        event.target.closest("a") !== null);
     const setPointing = (next: boolean) => {
       if (next === pointing) return;
       pointing = next;
