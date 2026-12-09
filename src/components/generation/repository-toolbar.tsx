@@ -3,7 +3,9 @@
 import type { RefObject } from "react";
 import { ChevronDown, Clapperboard, RotateCcw, Scan } from "lucide-react";
 import { GitHubIcon } from "~/components/icons/github-icon";
+import type { DiagramVersion } from "~/features/diagram/history";
 import { DiagramExport } from "./diagram-export";
+import { DiagramHistoryMenu } from "./diagram-history-menu";
 import { EditInMermaid } from "./edit-in-mermaid";
 import { NewBadge } from "~/components/new-badge";
 import styles from "./workspace.module.css";
@@ -23,6 +25,9 @@ export function RepositoryToolbar({
   pending,
   video,
   readme,
+  versions,
+  activeVersionId,
+  onRevertVersion,
 }: {
   repository: string;
   diagram: string;
@@ -38,6 +43,9 @@ export function RepositoryToolbar({
   pending: boolean;
   video?: { id: string; open: boolean; toggle: () => void };
   readme?: { owner: string; repo: string };
+  versions?: DiagramVersion[];
+  activeVersionId?: string;
+  onRevertVersion?: (versionId: string) => void;
 }) {
   return (
     <div className={styles.resultToolbar}>
@@ -105,6 +113,14 @@ export function RepositoryToolbar({
           diagram={diagram}
           disabled={pending}
         />
+        {versions && onRevertVersion && (
+          <DiagramHistoryMenu
+            versions={versions}
+            activeVersionId={activeVersionId}
+            onRevert={onRevertVersion}
+            disabled={pending}
+          />
+        )}
         <button
           ref={regenerateRef}
           type="button"
