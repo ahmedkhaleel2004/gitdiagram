@@ -157,8 +157,7 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
       </nav>
 
       <div className={styles.right}>
-        {/* Phones: Browse keeps a place in the bar (the stars go in the
-            menu). */}
+        {/* Phones: Browse keeps a place in the bar beside the stars. */}
         <Link
           href="/browse"
           prefetch={false}

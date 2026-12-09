@@ -353,8 +353,11 @@
   }
 
   /* The stars are a row in the menu on phones; Browse takes their place. */
+  /* The stars stay in the bar on a phone, a size smaller. */
   .star {
-    display: none;
+    height: 32px;
+    padding: 0 10px 0 9px;
+    font-size: 13px;
   }
 
   .phoneBrowse {
@@ -380,5 +383,12 @@
 @media (prefers-reduced-motion: reduce) {
   .menuButton path {
     transition: none;
+  }
+}
+
+/* A narrow phone keeps the stars; Browse waits in the menu. */
+@media (max-width: 370px) {
+  .phoneBrowse {
+    display: none;
   }
 }
