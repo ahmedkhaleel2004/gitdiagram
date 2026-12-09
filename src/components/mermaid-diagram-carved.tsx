@@ -5,7 +5,10 @@ import { memo, useCallback, useMemo, type RefObject } from "react";
 import { CarvedDiagram } from "~/components/e6/carved-diagram";
 import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
-import { carveForViewer } from "~/components/mermaid-diagram-layout";
+import {
+  carveForViewer,
+  stretchRows,
+} from "~/components/mermaid-diagram-layout";
 
 /*
  * The repository page's diagram, carved: Mermaid lays it out (in a hidden
@@ -53,6 +56,24 @@ export function canvasSize(geometry: CarvedGeometry) {
  * `height`, the viewer's room, when given), and of equals (all at their own
  * size) the widest spacing.
  */
+/** What a carving costs a reader: labels kept, names folded, files cut. */
+function carvingCost(geometry: CarvedGeometry, measure: Measure) {
+  return {
+    labels: geometry.labels.length,
+    folds: geometry.tiles.filter((tile) => tile.wrap).length,
+    cuts: geometry.tiles.filter(
+      (tile) =>
+        tile.file &&
+        !tile.round &&
+        !tile.fileWrap &&
+        measure(tile.file, "file") +
+          (tile.href && !tile.wrap ? FILE_PAD : FOLDED_FILE_PAD) *
+            (measure.size ?? 1) >
+          tile.w + 0.5,
+    ).length,
+  };
+}
+
 export function pickCarveScale(
   layout: CarvedLayout,
   measure: Measure,
@@ -64,18 +85,7 @@ export function pickCarveScale(
     const size = canvasSize(geometry);
     return {
       scale,
-      labels: geometry.labels.length,
-      folds: geometry.tiles.filter((tile) => tile.wrap).length,
-      cuts: geometry.tiles.filter(
-        (tile) =>
-          tile.file &&
-          !tile.round &&
-          !tile.fileWrap &&
-          measure(tile.file, "file") +
-            (tile.href && !tile.wrap ? FILE_PAD : FOLDED_FILE_PAD) *
-              (measure.size ?? 1) >
-            tile.w + 0.5,
-      ).length,
+      ...carvingCost(geometry, measure),
       zoom: Math.min(
         1,
         width / size.width,
@@ -97,6 +107,69 @@ export function pickCarveScale(
     if (!best || carving.zoom > best.zoom + 0.001) best = carving;
   }
   return (best ?? carvings[0]!).scale;
+}
+
+// A compact carving (see pickCompactCarving): tighter spacings, and rows
+// pulled further apart, so a wide diagram comes out narrower and taller.
+const COMPACT_SCALES = [0.8, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42];
+const ROW_STRETCHES = [1, 1.25, 1.5, 1.8, 2.2];
+// The zoom at which the page's names read (14px names at about 11.5px).
+const COMPACT_TARGET = 0.82;
+
+/**
+ * A wide diagram carved to read bigger across `width`: its spacing
+ * tightened across and its rows pulled apart, so it grows taller instead
+ * of wider, never past `maxHeight` on screen. Every label it can keep and
+ * no more cut files than it must; names may fold onto two lines (a folded
+ * name that reads beats one line that does not). Of those, the biggest up
+ * to a readable zoom, then the fewest folded names.
+ */
+export function pickCompactCarving(
+  layout: CarvedLayout,
+  measure: Measure,
+  width: number,
+  maxHeight: number,
+): { scale: number; stretch: number; geometry: CarvedGeometry } {
+  const carvings = ROW_STRETCHES.flatMap((stretch) => {
+    const stretched = stretchRows(layout, stretch);
+    return COMPACT_SCALES.map((scale) => {
+      const geometry = carveForViewer(stretched, scale, measure);
+      const size = canvasSize(geometry);
+      const zoom = Math.min(1, width / size.width);
+      return {
+        scale,
+        stretch,
+        geometry,
+        ...carvingCost(geometry, measure),
+        zoom,
+        tall: size.height * zoom > maxHeight,
+      };
+    });
+  });
+  const labels = Math.max(...carvings.map((carving) => carving.labels));
+  const cuts = Math.min(...carvings.map((carving) => carving.cuts));
+  // Bigger until names read (COMPACT_TARGET); past that, the fewest
+  // folded names, then the least stretched.
+  const reach = (carving: (typeof carvings)[number]) =>
+    Math.min(carving.zoom, COMPACT_TARGET);
+  let best: (typeof carvings)[number] | null = null;
+  for (const carving of carvings) {
+    if (carving.tall || carving.labels < labels || carving.cuts > cuts)
+      continue;
+    if (
+      !best ||
+      reach(carving) > reach(best) + 0.01 ||
+      (Math.abs(reach(carving) - reach(best)) <= 0.01 &&
+        carving.folds < best.folds)
+    )
+      best = carving;
+  }
+  const chosen = best ?? carvings[0]!;
+  return {
+    scale: chosen.scale,
+    stretch: chosen.stretch,
+    geometry: chosen.geometry,
+  };
 }
 
 /** Where the flow starts: the topmost key's centre, in canvas pixels. */

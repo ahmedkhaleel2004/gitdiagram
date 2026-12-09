@@ -51,6 +51,12 @@ interface UseMermaidViewportOptions {
    * of the flow shows around its entry.
    */
   openingSize?: number;
+  /**
+   * Opened whole, never smaller than this share of its own size: a diagram
+   * too wide to read whole opens readable on its entry instead, its sides
+   * past the frame (Fit still shows all of it).
+   */
+  openFloor?: () => number;
   /** In the page: a plain wheel scrolls it, fingers scroll it. */
   inPage?: boolean;
   /** Hears a plain wheel the viewer let through to the page. */
@@ -306,6 +312,7 @@ export function useMermaidViewport({
   zoomingEnabled,
   openWhole = false,
   openingSize = 1,
+  openFloor,
   inPage = false,
   onPlainWheel,
   toolbarInset = NO_INSET,
@@ -549,15 +556,17 @@ export function useMermaidViewport({
         ? fitScale
         : fixedScale !== undefined
           ? fixedScale
-          : whole || openWhole
+          : whole
             ? Math.min(fitScale, 1)
-            : desk
-              ? desk.scale
-              : getViewerOpeningScale(
-                  fitScale,
-                  getContentFontSize(content),
-                  openingSize,
-                );
+            : openWhole
+              ? Math.max(Math.min(fitScale, 1), openFloor?.() ?? 0)
+              : desk
+                ? desk.scale
+                : getViewerOpeningScale(
+                    fitScale,
+                    getContentFontSize(content),
+                    openingSize,
+                  );
       if (zoomingEnabled && !whole && fixedScale === undefined)
         openingScaleRef.current = scale;
       // Whole in view: centred in the room the keys leave.
@@ -615,6 +624,7 @@ export function useMermaidViewport({
       insetTop,
       openWhole,
       openingSize,
+      openFloor,
       zoomingEnabled,
     ],
   );

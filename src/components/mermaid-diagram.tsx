@@ -26,6 +26,7 @@ import {
   CarvedCanvas,
   canvasSize,
   pickCarveScale,
+  pickCompactCarving,
   VIEWER_TEXT,
 } from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
@@ -103,6 +104,22 @@ const FRAME_CHROME = 236;
 const STACKED_KEYS = 56;
 const WHOLE_READABLE = 0.72;
 const READING_SCALE = 0.82;
+// Candidates for a wide diagram, picked by ?view= (a: as now):
+//   b: never opens under READABLE_FLOOR (names ~11.5px): too wide for
+//      that, it opens on its entry with its sides past the frame;
+//   c: carved compact (pickCompactCarving): narrower and taller;
+//   d: compact, then b's floor for what is still too wide.
+type WideView = "a" | "b" | "c" | "d";
+const READABLE_FLOOR = 0.82;
+const FLOOR_SLACK = 0.04;
+function useWideView(): WideView {
+  const [view, setView] = useState<WideView>("a");
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("view");
+    if (asked === "b" || asked === "c" || asked === "d") setView(asked);
+  }, []);
+  return view;
+}
 // The viewer's keys take this much room at its top (in the page) or its
 // bottom (full screen), past the fit padding: a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
@@ -251,6 +268,8 @@ const MermaidChart = ({
   // Full screen on a touch screen: the keys at the bottom, under the thumb.
   const touchSheet = expanded && !zoomingEnabled;
   const reportedRenderErrorRef = useRef<string | null>(null);
+  const openFloorRef = useRef(0);
+  const readOpenFloor = useCallback(() => openFloorRef.current, []);
   const [renderMessage, setRenderMessage] = useState<string | null>(null);
   const [renderVersion, setRenderVersion] = useState(0);
   const [layout, setLayout] = useState<CarvedLayout | null>(null);
@@ -330,6 +349,7 @@ const MermaidChart = ({
     // shows the whole map.
     openWhole: zoomingEnabled && (expanded || carved),
     openingSize: expanded ? 0.88 : 1,
+    openFloor: readOpenFloor,
     inPage,
     onPlainWheel: showWheelHint,
     toolbarInset: touchSheet ? BOTTOM_KEYS : TOP_KEYS,
@@ -380,9 +400,24 @@ const MermaidChart = ({
   }, [carved, inPage, interactionLayerRef, viewing]);
 
   const measure = useTextMeasure(VIEWER_TEXT);
+  const wideView = useWideView();
+  const compact = (wideView === "c" || wideView === "d") && roomHeight !== null;
+  const floored = (wideView === "b" || wideView === "d") && roomHeight !== null;
+  const compactCarving = useMemo(
+    () =>
+      compact && layout && measure && width > 0
+        ? pickCompactCarving(
+            layout,
+            measure,
+            width - fitPadding * 2,
+            MAX_FRAME_HEIGHT - fitPadding * 2 - TOP_KEYS.top,
+          )
+        : null,
+    [compact, fitPadding, layout, measure, width],
+  );
   const carveScale = useMemo(
     () =>
-      layout && measure && width > 0
+      layout && measure && width > 0 && !compact
         ? pickCarveScale(
             layout,
             measure,
@@ -392,34 +427,51 @@ const MermaidChart = ({
               : roomHeight - fitPadding * 2 - TOP_KEYS.top,
           )
         : null,
-    [fitPadding, layout, measure, roomHeight, width],
+    [compact, fitPadding, layout, measure, roomHeight, width],
   );
   const geometry = useMemo(
     () =>
-      layout && measure && carveScale !== null
-        ? carveForViewer(layout, carveScale, measure)
-        : null,
-    [layout, measure, carveScale],
+      compactCarving
+        ? compactCarving.geometry
+        : layout && measure && carveScale !== null
+          ? carveForViewer(layout, carveScale, measure)
+          : null,
+    [compactCarving, layout, measure, carveScale],
   );
   // The in-page viewer's height: the whole diagram fitted across the
   // page, in the room the window leaves, or past it (at READING_SCALE)
   // when that would draw its names too small. Shorter diagrams take only
   // their own height.
-  const frameHeight = useMemo(() => {
-    if (!geometry || !(width > 0) || roomHeight === null) return null;
+  const { frameHeight, openFloor } = useMemo(() => {
+    if (!geometry || !(width > 0) || roomHeight === null)
+      return { frameHeight: null, openFloor: 0 };
     const size = canvasSize(geometry);
     const pads = fitPadding * 2 + TOP_KEYS.top;
     const across = Math.min(1, (width - fitPadding * 2) / size.width);
     const inRoom = Math.min(across, (roomHeight - pads) / size.height);
-    const scale =
-      inRoom >= WHOLE_READABLE ? inRoom : Math.min(across, READING_SCALE);
-    return Math.round(
-      Math.min(
-        MAX_FRAME_HEIGHT,
-        Math.max(MIN_FRAME_HEIGHT, size.height * scale + pads),
+    // Too wide to read across the page: open at the floor, on its entry,
+    // the frame as tall as the drawing is at that zoom.
+    // (A fit that reads nearly as well is left whole: no crop for a hair.)
+    const wide = floored && across < READABLE_FLOOR - FLOOR_SLACK;
+    const scale = wide
+      ? READABLE_FLOOR
+      : inRoom >= WHOLE_READABLE
+        ? inRoom
+        : Math.min(across, READING_SCALE);
+    return {
+      frameHeight: Math.round(
+        Math.min(
+          MAX_FRAME_HEIGHT,
+          Math.max(MIN_FRAME_HEIGHT, size.height * scale + pads),
+        ),
       ),
-    );
-  }, [fitPadding, geometry, roomHeight, width]);
+      openFloor: wide ? READABLE_FLOOR : 0,
+    };
+  }, [fitPadding, floored, geometry, roomHeight, width]);
+  // Read by the viewer when it opens (it is set up before the carving).
+  useLayoutEffect(() => {
+    openFloorRef.current = expanded ? 0 : openFloor;
+  }, [expanded, openFloor]);
   // On a touch screen the page shows the whole drawing across its width,
   // and Explore opens it full screen to read. Laid out again whenever it is
   // carved again.
@@ -897,6 +949,7 @@ const MermaidChart = ({
       <div
         ref={interactionLayerRef}
         {...(viewing ? INTERACTIVE_VIEWER_PROPS : {})}
+        data-cropped={(inPage && openFloor > 0) || undefined}
         onKeyDown={handleKeyDown}
         className={cn(
           "relative h-full",
@@ -977,6 +1030,12 @@ const MermaidChart = ({
                       <code>{tip.path}</code>
                       <ArrowUpRight size={13} strokeWidth={2.2} />
                     </>
+                  ) : inPage && openFloor > 0 && !moved ? (
+                    // Opened readable, wider than the frame (?view=b, d).
+                    <span>
+                      <b>Wider than the page</b> · drag sideways, or <b>Fit</b>{" "}
+                      to see all of it
+                    </span>
                   ) : (
                     <span>
                       Click a part to open its file · drag to move ·{" "}

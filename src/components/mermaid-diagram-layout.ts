@@ -695,3 +695,44 @@ function dropEmptyGroups(geometry: CarvedGeometry): CarvedGeometry {
     ? geometry
     : { ...geometry, pockets };
 }
+
+/**
+ * The layout with its rows `factor` times as far apart: keys and names
+ * keep their size, channels stretch with the rows. Carved at a tighter
+ * spacing, a wide diagram comes out narrower and taller, and labels on
+ * its upright channels keep their room.
+ */
+export function stretchRows(
+  layout: CarvedLayout,
+  factor: number,
+): CarvedLayout {
+  if (factor === 1) return layout;
+  const y = (value: number) => value * factor;
+  return {
+    ...layout,
+    viewBox: {
+      ...layout.viewBox,
+      y: y(layout.viewBox.y),
+      h: y(layout.viewBox.h),
+    },
+    nodes: layout.nodes.map((node) => ({
+      ...node,
+      y: y(node.y + node.h / 2) - node.h / 2,
+    })),
+    groups: layout.groups.map((group) => ({
+      ...group,
+      y: y(group.y),
+      h: group.h * factor,
+    })),
+    edges: layout.edges.map((edge) => ({
+      ...edge,
+      d: pathCorners(edge.d)
+        .map(([px, py], i) => `${i ? "L" : "M"}${px},${y(py)}`)
+        .join(""),
+    })),
+    labels: layout.labels.map((label) => ({
+      ...label,
+      y: y(label.y + label.h / 2) - label.h / 2,
+    })),
+  };
+}
