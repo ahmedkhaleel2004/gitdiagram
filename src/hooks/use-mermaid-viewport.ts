@@ -1152,6 +1152,10 @@ export function useMermaidViewport({
 
     if (!content.carved) content.element.style.maxWidth = "none";
     sizeForReading(diagramElement, content, content.carved ? null : 1);
+    // A phone's crop in the page scrolls the layer (scaleDiagramForReading):
+    // the viewer places the drawing itself, from the layer's own corner.
+    containerElement.scrollLeft = 0;
+    containerElement.scrollTop = 0;
 
     if (zoomingEnabled || fitToContainer) {
       fitDiagram();
