@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRight, Star } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -12,7 +13,6 @@ import {
 } from "~/features/browse/catalog";
 import { foldBrowseEntries } from "~/features/browse/renames";
 import { BrowseCatalogPagination } from "~/components/browse-catalog-pagination";
-import { BrowseDiagramPreview } from "~/components/browse-diagram-preview";
 import {
   formatGeneratedAgo,
   formatGeneratedAt,
@@ -26,6 +26,14 @@ import { GitHubIcon } from "~/components/icons/github-icon";
 import { SponsorCatalogRow } from "~/components/sponsor-slot";
 import { useHydrated } from "~/hooks/use-hydrated";
 import styles from "./browse-catalog.module.css";
+
+// The hover preview only shows on a desktop, on hover: its drawing code
+// loads once hovering is possible, never with the page.
+const loadPreview = () =>
+  import("~/components/browse-diagram-preview").then(
+    (module) => module.BrowseDiagramPreview,
+  );
+const BrowseDiagramPreview = dynamic(loadPreview, { ssr: false });
 
 interface BrowseCatalogResultsProps {
   closeHoverPreview: () => void;
@@ -105,6 +113,9 @@ export function BrowseCatalogResults({
   updating = false,
 }: BrowseCatalogResultsProps) {
   const now = useMinuteClock();
+  useEffect(() => {
+    if (desktopHoverEnabled) void loadPreview();
+  }, [desktopHoverEnabled]);
   const listings = foldBrowseEntries(result.items, {
     searching: result.q.trim() !== "",
   });
