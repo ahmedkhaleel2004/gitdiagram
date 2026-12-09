@@ -30,6 +30,7 @@ import {
   VIEWER_TEXT,
 } from "~/components/mermaid-diagram-carved";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
+import { useWideView } from "~/components/wide-view-switcher";
 import {
   createHiddenRenderTarget,
   withDomNodesSerializingSafely,
@@ -104,22 +105,14 @@ const FRAME_CHROME = 236;
 const STACKED_KEYS = 56;
 const WHOLE_READABLE = 0.72;
 const READING_SCALE = 0.82;
-// Candidates for a wide diagram, picked by ?view= (a: as now):
+// Candidates for a wide diagram (features/diagram/wide-views.ts), picked
+// by ?view= or the switcher pill (a: as now):
 //   b: never opens under READABLE_FLOOR (names ~11.5px): too wide for
 //      that, it opens on its entry with its sides past the frame;
 //   c: carved compact (pickCompactCarving): narrower and taller;
 //   d: compact, then b's floor for what is still too wide.
-type WideView = "a" | "b" | "c" | "d";
 const READABLE_FLOOR = 0.82;
 const FLOOR_SLACK = 0.04;
-function useWideView(): WideView {
-  const [view, setView] = useState<WideView>("a");
-  useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get("view");
-    if (asked === "b" || asked === "c" || asked === "d") setView(asked);
-  }, []);
-  return view;
-}
 // The viewer's keys take this much room at its top (in the page) or its
 // bottom (full screen), past the fit padding: a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
@@ -472,6 +465,24 @@ const MermaidChart = ({
   useLayoutEffect(() => {
     openFloorRef.current = expanded ? 0 : openFloor;
   }, [expanded, openFloor]);
+  // A view switched in place: once its frame has its new height, the
+  // diagram opens afresh in it.
+  const shownView = useRef(wideView);
+  const refitForView = useEffectEvent(() => {
+    if (isPanZoomReady && inPage) fitDiagram();
+  });
+  useEffect(() => {
+    if (shownView.current === wideView) return;
+    shownView.current = wideView;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(refitForView);
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [wideView, frameHeight, geometry]);
   // On a touch screen the page shows the whole drawing across its width,
   // and Explore opens it full screen to read. Laid out again whenever it is
   // carved again.

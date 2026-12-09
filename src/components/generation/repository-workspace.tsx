@@ -13,6 +13,7 @@ import { ChevronDown } from "lucide-react";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { GenerationAuditPanel } from "~/components/generation-audit-panel";
 import { SponsorSlot } from "~/components/sponsor-slot";
+import { WideViewSwitcher } from "~/components/wide-view-switcher";
 import { cn } from "~/lib/utils";
 import { loadDiagramRenderer } from "./load-diagram-renderer";
 import { GenerationActivity } from "./generation-activity";
@@ -321,6 +322,8 @@ export function RepositoryWorkspace({
         )}
         {ready && <SponsorSlot surface="diagram" className={styles.sponsor} />}
       </div>
+      {/* Ways to open a wide diagram, on trial (preview hosts, ?view=). */}
+      {presented && <WideViewSwitcher />}
     </section>
   );
 }
