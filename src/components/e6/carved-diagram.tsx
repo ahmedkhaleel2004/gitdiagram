@@ -38,20 +38,22 @@ import styles from "./carved-diagram.module.css";
  */
 
 const MAX_SHARED_MEASURE_CACHE = 4_000;
-let sharedMeasure: Measure | null = null;
-let sharedMeasurePromise: Promise<Measure> | null = null;
-let sharedMeasureHost: HTMLDivElement | null = null;
+/** One shared measurer per text size (`--carve-text`), made once per visit. */
+const sharedMeasures = new Map<number, Measure>();
+const sharedMeasurePromises = new Map<number, Promise<Measure>>();
 
-function createSharedMeasure(): Promise<Measure> {
-  if (sharedMeasure) return Promise.resolve(sharedMeasure);
-  if (sharedMeasurePromise) return sharedMeasurePromise;
+function createSharedMeasure(size = 1): Promise<Measure> {
+  const ready = sharedMeasures.get(size);
+  if (ready) return Promise.resolve(ready);
+  const pending = sharedMeasurePromises.get(size);
+  if (pending) return pending;
 
   const host = document.createElement("div");
   host.className = cn(styles.measure, styles.plane);
+  host.style.setProperty("--carve-text", String(size));
   host.setAttribute("aria-hidden", "true");
   host.style.contain = "layout style";
   document.body.appendChild(host);
-  sharedMeasureHost = host;
 
   // Each probe sits where the real text does (a key's name and file line,
   // a label, a group name), so it inherits the same font settings.
@@ -85,12 +87,10 @@ function createSharedMeasure(): Promise<Measure> {
     if (document.fonts.ready) fontPromises.push(document.fonts.ready);
   }
 
-  sharedMeasurePromise = Promise.allSettled(fontPromises).then(() => {
+  const promise = Promise.allSettled(fontPromises).then(() => {
     const cache = new Map<string, number>();
     const fn: Measure = (text: string, kind: MeasureKind) => {
-      if (!sharedMeasureHost?.isConnected) {
-        document.body.appendChild(host);
-      }
+      if (!host.isConnected) document.body.appendChild(host);
       const key = `${kind}\u0000${text}`;
       let width = cache.get(key);
       if (width === undefined) {
@@ -105,44 +105,47 @@ function createSharedMeasure(): Promise<Measure> {
       }
       return width;
     };
-    sharedMeasure = fn;
+    fn.size = size;
+    sharedMeasures.set(size, fn);
     return fn;
   });
-
-  return sharedMeasurePromise;
+  sharedMeasurePromises.set(size, promise);
+  return promise;
 }
 
 /**
- * Shared text measurer for carved diagrams, initialized once per page visit
- * once fonts are loaded. Avoids creating DOM probes and awaiting font promises
- * on every hover preview or diagram mount.
+ * Shared text measurer for carved diagrams at the standard size, made once
+ * per page visit once fonts are loaded. Avoids creating DOM probes and
+ * awaiting font promises on every hover preview or diagram mount.
  */
 export function getSharedTextMeasure(): Promise<Measure> {
-  return createSharedMeasure();
+  return createSharedMeasure(1);
 }
 
 /**
  * Text widths from the real fonts and styles, measured once per string;
  * null until the fonts are in (and on the server). Pass it to carveLayout
- * to carve one layout several ways.
+ * to carve one layout several ways. `size` draws every name that much
+ * bigger than the standard (1); the carving and the drawing follow it.
  */
-export function useTextMeasure(): Measure | null {
+export function useTextMeasure(size = 1): Measure | null {
   const [measure, setMeasure] = useState<Measure | null>(() =>
-    typeof document !== "undefined" ? sharedMeasure : null,
+    typeof document !== "undefined" ? (sharedMeasures.get(size) ?? null) : null,
   );
   useEffect(() => {
-    if (sharedMeasure) {
-      setMeasure(() => sharedMeasure);
+    const ready = sharedMeasures.get(size);
+    if (ready) {
+      setMeasure(() => ready);
       return;
     }
     let cancelled = false;
-    void createSharedMeasure().then((fn) => {
+    void createSharedMeasure(size).then((fn) => {
       if (!cancelled) setMeasure(() => fn);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [size]);
   return measure;
 }
 
@@ -174,6 +177,11 @@ interface CarvedDiagramProps {
    * diagram); it also gets --e6-lamp-x/-y (percent) for glows.
    */
   lamp?: boolean | RefObject<HTMLElement | null>;
+  /**
+   * Drawn for reading (the repository page): channels cut wider and
+   * darker, and the small mono text (files, labels) in a darker ink.
+   */
+  reading?: boolean;
   className?: string;
   style?: CSSProperties;
 }
@@ -207,6 +215,7 @@ export function CarvedDiagram({
   hidden,
   rise = true,
   lamp = false,
+  reading = false,
   className,
   style,
 }: CarvedDiagramProps) {
@@ -384,7 +393,17 @@ export function CarvedDiagram({
     <div
       ref={planeRef}
       className={cn(styles.plane, className)}
-      style={{ width: bounds.x1 + 16, height: bounds.y1 + 16, ...style }}
+      data-reading={reading || undefined}
+      style={
+        {
+          width: bounds.x1 + 16,
+          height: bounds.y1 + 16,
+          ...(geometry.text && geometry.text !== 1
+            ? { "--carve-text": geometry.text }
+            : null),
+          ...style,
+        } as CSSProperties
+      }
     >
       {pockets.map((pocket) => (
         <div
@@ -524,7 +543,11 @@ export function CarvedDiagram({
                   if (el) tips.current.set(groove.id, el);
                   else tips.current.delete(groove.id);
                 }}
-                d="M0,0 L-7,-4 L-7,4 Z"
+                d={
+                  reading
+                    ? "M0,0 L-8.5,-4.8 L-8.5,4.8 Z"
+                    : "M0,0 L-7,-4 L-7,4 Z"
+                }
                 className={styles.tip}
                 data-ghost={
                   isHidden(groove.to) || isHidden(groove.id) || undefined

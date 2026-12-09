@@ -16,6 +16,24 @@ function generationTitle(state: DiagramStreamState) {
   return "Mapping the connections";
 }
 
+/**
+ * What the purple pour along the repository's well shows: "wait" while
+ * the run waits on the model (from the press of Regenerate to its first
+ * words, and between stages), "stream" while the overview is being
+ * written (the words are the motion; the pour slows), "rest" when the
+ * server has gone quiet, "off" when nothing runs.
+ */
+export function pourPhase(
+  state: DiagramStreamState,
+  active: boolean,
+  failed: boolean,
+  quiet: boolean,
+): "wait" | "stream" | "rest" | "off" {
+  if (failed || !active) return "off";
+  if (quiet) return "rest";
+  return state.status === "explanation_chunk" ? "stream" : "wait";
+}
+
 export function feedbackState(
   state: DiagramStreamState,
   active: boolean,

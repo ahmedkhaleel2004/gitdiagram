@@ -94,7 +94,9 @@ export function GenerationActivity({
           </div>
         )}
       </div>
-      {explanation && overview && (
+      {/* On the page's own run the overview is there from the moment the
+          model is asked, waiting in place for its first words. */}
+      {overview && (explanation || (live && step === 1)) && (
         <div className={styles.excerpt}>
           <ArchitectureNotes
             text={explanation}

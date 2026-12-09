@@ -12,6 +12,7 @@
   --ink: var(--e6-ink);
   --muted: var(--e6-muted);
   --line: rgba(var(--e6-shade), 0.14);
+  --info-paper: #fff;
   --edge: var(--e6-edge);
   --hard-shadow: transparent;
   --accent: var(--e6-accent);
@@ -20,13 +21,14 @@
 :global(.dark) .workspace,
 :global(.dark) .controlsTheme {
   --line: rgba(255, 255, 255, 0.1);
+  --info-paper: var(--e6-tile-top);
 }
 .workspace {
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
   padding: 4px 24px 40px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 .slab {
@@ -149,7 +151,7 @@
     0 2px 0 1px var(--e6-edge),
     0 3px 2px rgba(var(--e6-shade), 0.12),
     0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 560;
   letter-spacing: -0.005em;
   white-space: nowrap;
@@ -274,10 +276,12 @@
   max-height: min(62vh, 540px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 18px 16px;
+  padding: 16px 20px 10px;
   border-radius: 16px;
   text-align: left;
-  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  /* A sheet of paper over the slab: plain white, no tinted wells in it
+     (in the dark, the keys' own calm face). */
+  background: var(--info-paper);
   box-shadow:
     inset 0 1px 0 var(--e6-lip),
     0 0 0 1px var(--e6-edge),
@@ -316,11 +320,16 @@
   border-top: 1px solid var(--line);
   background: none;
   color: var(--e6-ink-2);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 560;
   text-align: left;
   cursor: pointer;
   box-shadow: inset 0 1px 0 var(--e6-lip-soft);
+}
+/* On Info's sheet of paper: one hairline, like the rows above it. */
+.infoPanel .seeConnections {
+  margin-top: 0;
+  box-shadow: none;
 }
 .seeConnections > svg {
   flex-shrink: 0;
@@ -339,7 +348,7 @@
   align-items: baseline;
   margin: 0;
   padding: 2px 2px 12px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 480;
   line-height: 1.35;
   letter-spacing: -0.01em;
@@ -362,33 +371,27 @@
 .generatedTime[data-date-only] {
   min-width: 11ch;
 }
-/* What made it and what it cost: a carved readout of small facts, the
-   model first and widest. */
+/* What made it and what it cost: a plain spec sheet, one fact a row, its
+   name on the left and its value on the right, ruled by hairlines. */
 .infoFacts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0 0 4px;
-  overflow: hidden;
-  border-radius: 12px;
-  background: rgba(var(--e6-shade), 0.08);
-  box-shadow:
-    inset 0 1px 2px rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-    0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
+  margin: 0;
+  border-top: 1px solid var(--line);
 }
 .infoFact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
   min-width: 0;
-  padding: 9px 12px 10px;
-  background: var(--e6-well);
+  padding: 10px 2px;
 }
-.infoFact:first-child {
-  grid-column: span 2;
+.infoFact + .infoFact {
+  border-top: 1px solid var(--line);
 }
 .infoFact dt {
-  margin-bottom: 3px;
+  flex-shrink: 0;
   font-family: var(--e6-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   line-height: 12px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -397,8 +400,11 @@
 .infoFact dd {
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
   margin: 0;
-  font-size: 14px;
+  text-align: right;
+  font-size: 15px;
   font-weight: 620;
   line-height: 1.3;
   letter-spacing: -0.01em;
@@ -407,7 +413,7 @@
   overflow-wrap: anywhere;
 }
 .infoFact dd small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 480;
   color: var(--e6-muted);
 }
@@ -425,7 +431,7 @@
   align-items: center;
   gap: 8px;
   min-height: 28px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--e6-ink-2);
 }
 .detailRow > svg {
@@ -437,7 +443,7 @@
 }
 .excerpt {
   margin-top: 14px;
-  font-size: 14.5px;
+  font-size: 15.5px;
   line-height: 1.7;
   color: var(--e6-ink-2);
   overflow-wrap: anywhere;
@@ -461,7 +467,7 @@
   border-top: 1px solid var(--line);
   box-shadow: inset 0 1px 0 var(--e6-lip-soft);
   font-family: var(--e6-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.6;
   letter-spacing: -0.01em;
   color: var(--e6-muted);
@@ -543,7 +549,7 @@
     0 1.5px 0 0 var(--e6-side),
     0 1.5px 0 1px var(--e6-edge),
     0 3px 4px -2px rgba(var(--e6-shade), 0.14);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 560;
   transition:
     transform 120ms var(--ease-out),
@@ -583,14 +589,14 @@
   border-radius: 9px;
   background: var(--e6-ink);
   color: var(--e6-slab);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.45;
   box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
 }
 .exportError {
   display: block;
   margin: 7px 2px 2px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--e6-danger);
 }
 .exportMenu[data-motion="false"],
@@ -628,7 +634,7 @@
 .menuLabel {
   margin: 10px 8px 7px;
   font-family: var(--e6-mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 13px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -651,7 +657,7 @@
   color: var(--e6-ink);
   text-align: left;
   text-decoration: none;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 580;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -679,7 +685,7 @@
 
 /* ───── the phone's More, as a sheet (more-sheet.tsx) ───── */
 .moreSheet {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 .moreSheetHead {
@@ -689,7 +695,7 @@
 }
 .moreSheetHead .moreSheetTitle {
   margin: 0;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 650;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -698,7 +704,7 @@
   margin: 0;
   overflow: hidden;
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: -0.01em;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -718,7 +724,7 @@
   flex: 1;
 }
 .menuRowText small {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 450;
   line-height: 1.35;
   color: var(--e6-muted);
@@ -820,6 +826,7 @@
   margin-inline: auto;
 }
 .repositoryControl {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -842,7 +849,7 @@
   flex: 1;
   overflow: hidden;
   font-family: var(--e6-mono);
-  font-size: 14.5px;
+  font-size: 15.5px;
   letter-spacing: -0.01em;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -872,7 +879,7 @@
   padding: 0 16px;
   border: 0;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: 15px;
   transition:
     transform 140ms var(--ease-out),
     box-shadow 140ms var(--ease-out);
@@ -904,6 +911,57 @@
     0 2px 0 1px var(--e6-edge),
     0 3px 2px rgba(var(--e6-shade), 0.12);
 }
+/* The pour: purple running along the well's floor while the run waits on
+   the model (from the press of Regenerate to its first words, and between
+   stages); slower while the words stream in; gone when it stops. The
+   track clips a glowing segment that crosses it on the compositor. */
+.pour {
+  position: absolute;
+  /* From the name to the Stop key: under the name, not the key. */
+  left: 18px;
+  right: 70px;
+  bottom: 5px;
+  height: 2.5px;
+  overflow: hidden;
+  border-radius: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+.pour i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 30%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--e6-led-on) 30%,
+    var(--e6-inlay) 50%,
+    var(--e6-led-on) 70%,
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: pour 1.15s linear infinite;
+}
+.work:has(> .feedback[data-pour="wait"]) .pour,
+.work:has(> .feedback[data-pour="stream"]) .pour {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+.work:has(> .feedback[data-pour="stream"]) .pour {
+  opacity: 0.55;
+}
+.work:has(> .feedback[data-pour="stream"]) .pour i {
+  animation-duration: 2.3s;
+}
+@keyframes pour {
+  to {
+    transform: translateX(334%);
+  }
+}
 .feedback {
   width: min(100%, 600px);
   margin: 28px auto 0;
@@ -920,7 +978,7 @@
   color: var(--e6-accent);
 }
 .statusTitle {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 620;
   letter-spacing: -0.015em;
   font-variation-settings: "wdth" 104;
@@ -930,13 +988,13 @@
 .elapsed {
   margin-left: auto;
   font-family: var(--e6-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--e6-muted);
   font-variant-numeric: tabular-nums;
 }
 .description {
   margin: 6px 0 0 29px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.55;
   color: var(--e6-ink-2);
   overflow-wrap: anywhere;
@@ -944,7 +1002,7 @@
 .previousLabel {
   margin: 8px 0 0 29px;
   font-family: var(--e6-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--e6-muted);
@@ -1005,7 +1063,7 @@
   width: fit-content;
   min-height: 36px;
   font-family: var(--e6-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--e6-muted);
@@ -1033,7 +1091,7 @@
   box-shadow: inset 1px 0 0 var(--e6-lip-soft);
 }
 .detailBody .excerpt {
-  font-size: 13.5px;
+  font-size: 14.5px;
 }
 .diagnostics {
   width: min(100%, 600px);
@@ -1154,7 +1212,7 @@
   justify-content: center;
   gap: 12px;
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--e6-muted);
@@ -1223,7 +1281,7 @@
     min-height: 46px;
     padding: 0 6px;
     gap: 6px;
-    font-size: 13.5px;
+    font-size: 14.5px;
     font-variation-settings: "wdth" 90;
   }
   .actions .primary {
@@ -1245,7 +1303,7 @@
     grid-column: 1 / -1;
     width: auto;
     max-height: none;
-    padding: 12px 14px 14px;
+    padding: 14px 16px 6px;
     display: none;
     transform: none;
   }
@@ -1256,10 +1314,10 @@
   }
   .exportActionButton {
     min-height: 48px;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
   .excerpt {
-    font-size: 14px;
+    font-size: 15px;
   }
   .diagram {
     margin-top: 18px;
@@ -1274,13 +1332,13 @@
     padding-left: 14px;
   }
   .repositoryName {
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
   .feedback {
     padding: 0 4px;
   }
   .statusTitle {
-    font-size: 15px;
+    font-size: 16px;
   }
   .description,
   .previousLabel,
@@ -1351,7 +1409,7 @@
 
 @media (max-width: 400px) {
   .actions .actionButton {
-    font-size: 13px;
+    font-size: 14px;
     font-variation-settings: "wdth" 84;
   }
   .editInMermaid > svg {
@@ -1377,6 +1435,21 @@
   }
   .loadingBody {
     opacity: 1;
+  }
+  /* Still alive without moving: the whole floor glows and dims. */
+  .workspace .pour i {
+    width: 100%;
+    transform: none;
+    animation: pour-glow 1.6s ease-in-out infinite !important;
+  }
+}
+@keyframes pour-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.9;
   }
 }
 @media (prefers-contrast: more) {

@@ -110,6 +110,8 @@ interface Palette {
   pocket: string;
   ink: string;
   muted: string;
+  /** A connection label's ink, as the page draws it at rest. */
+  label: string;
   edge: string;
   lip: string;
   groove: string;
@@ -124,6 +126,8 @@ interface Palette {
   /** Each group's floor and name, as the page colours them (by id). */
   pockets: Map<string, { fill: string; name: string }>;
   fonts: { title: string; file: string; label: string; group: string };
+  /** Drawn for reading (data-reading): wider, darker channels. */
+  strong: boolean;
 }
 
 const TONES = ["blue", "amber", "mint", "rose", "indigo", "teal"];
@@ -152,7 +156,16 @@ function readPalette(canvasElement: Element): Palette {
     return plain(value);
   };
   const tones: Palette["tones"] = {
-    toneNeutral: { top: token("--e6-tile-top"), bot: token("--e6-tile-bot") },
+    toneNeutral: {
+      top: token("--e6-tile-top"),
+      bot: token("--e6-tile-bot"),
+      file: (() => {
+        const file = canvasElement.querySelector(
+          '[data-tone="toneNeutral"] small',
+        );
+        return file ? plain(getComputedStyle(file).color) : undefined;
+      })(),
+    },
   };
   for (const tone of TONES) {
     const name = `tone${tone[0]!.toUpperCase()}${tone.slice(1)}`;
@@ -170,6 +183,12 @@ function readPalette(canvasElement: Element): Palette {
           bot: token(`--e6-t-${tone}-bot`),
         };
   }
+  // Drawn for reading: the line darkened by the plane's --line-a.
+  const strongPlane = canvasElement.querySelector('[data-reading="true"]');
+  const lineA = strongPlane
+    ? Number(getComputedStyle(strongPlane).getPropertyValue("--line-a")) || 1
+    : 1;
+  const groove = parseColor(token("--e6-groove"));
   const pockets: Palette["pockets"] = new Map();
   for (const element of canvasElement.querySelectorAll("[data-pocket]")) {
     const name = element.querySelector("span");
@@ -183,9 +202,16 @@ function readPalette(canvasElement: Element): Palette {
     pocket: token("--e6-pocket"),
     ink: token("--e6-ink"),
     muted: token("--e6-muted"),
+    label: (() => {
+      const label = canvasElement.querySelector("svg ~ span");
+      return label ? plain(getComputedStyle(label).color) : token("--e6-muted");
+    })(),
     edge: token("--e6-edge"),
     lip: token("--e6-lip"),
-    groove: token("--e6-groove"),
+    groove:
+      groove && lineA !== 1
+        ? css([groove[0], groove[1], groove[2], Math.min(1, groove[3] * lineA)])
+        : token("--e6-groove"),
     grooveFloor: token("--e6-groove-floor"),
     grooveHi: token("--e6-groove-hi"),
     shade:
@@ -201,6 +227,7 @@ function readPalette(canvasElement: Element): Palette {
       label: font("svg ~ span", mono),
       group: font("span", mono),
     },
+    strong: Boolean(strongPlane),
   };
 }
 
@@ -289,6 +316,9 @@ function paint(
   const shadeColor = (alpha: number) =>
     `rgba(${palette.shade.join(", ")}, ${alpha})`;
   const shadeRgba: Rgba = [...palette.shade, 1];
+  // The text size (geometry.text): every text measure grows with it.
+  const t = geometry.text ?? 1;
+  const px = (value: number) => `${+(value * t).toFixed(3)}px`;
 
   /** A shadow cast by `shape` (never painting the shape itself). */
   const castShadow = (
@@ -369,17 +399,18 @@ function paint(
     context.stroke(shape);
     context.restore();
 
-    context.font = `400 10px ${palette.fonts.group}`;
-    setSpacing(context, "0.7px");
+    context.font = `400 ${px(10)} ${palette.fonts.group}`;
+    setSpacing(context, px(0.7));
     context.textBaseline = "middle";
     context.textAlign = "left";
     const name = pocket.label.toUpperCase();
     // Where its labelBox says (the viewer may have moved it off a channel).
     const nameX = pocket.labelBox.x + 6;
     context.fillStyle = palette.lip;
-    context.fillText(name, nameX, pocket.y + 12 + 7 + 1);
+    const nameY = pocket.y + 9 + 3 * t + 7 * t;
+    context.fillText(name, nameX, nameY + 1);
     context.fillStyle = paint?.name || palette.muted;
-    context.fillText(name, nameX, pocket.y + 12 + 7);
+    context.fillText(name, nameX, nameY);
   }
 
   // ───── channels, cut short where a label or group name is stamped ─────
@@ -411,9 +442,12 @@ function paint(
     }
     context.restore();
   };
-  stroke(palette.grooveHi, 1.6, 0.9, 1.7, true);
-  stroke(palette.grooveFloor, 4, 0, 0, true);
-  stroke(palette.groove, 1.3, -0.5, -0.9, true);
+  const strong = palette.strong;
+  stroke(palette.grooveHi, strong ? 2 : 1.6, 0.9, 1.7, true);
+  stroke(palette.grooveFloor, strong ? 5 : 4, 0, 0, true);
+  stroke(palette.groove, strong ? 1.75 : 1.3, -0.5, -0.9, true);
+  const tipLength = strong ? 8.5 : 7;
+  const tipHalf = strong ? 4.8 : 4;
   context.setLineDash([]);
   context.fillStyle = palette.groove;
   for (const { tip } of geometry.grooves) {
@@ -422,8 +456,8 @@ function paint(
     context.rotate((tip.angle * Math.PI) / 180);
     context.beginPath();
     context.moveTo(0, 0);
-    context.lineTo(-7, -4);
-    context.lineTo(-7, 4);
+    context.lineTo(-tipLength, -tipHalf);
+    context.lineTo(-tipLength, tipHalf);
     context.closePath();
     context.fill();
     context.restore();
@@ -431,16 +465,16 @@ function paint(
   context.restore();
 
   // ───── connection labels ─────
-  context.font = `400 9.5px ${palette.fonts.label}`;
-  setSpacing(context, "-0.095px", "-2.85px");
+  context.font = `400 ${px(9.5)} ${palette.fonts.label}`;
+  setSpacing(context, px(-0.095), px(-2.85));
   context.textAlign = "center";
   context.textBaseline = "middle";
   for (const label of geometry.labels) {
     const x = label.x + label.w / 2;
-    const y = label.y + 2 + 6.5;
+    const y = label.y + (2 + 6.5) * t;
     context.fillStyle = palette.lip;
     context.fillText(label.text, x, y + 1);
-    context.fillStyle = palette.muted;
+    context.fillStyle = palette.label;
     context.fillText(label.text, x, y);
   }
 
@@ -482,45 +516,45 @@ function paint(
     insetShadow(tile, radius, LX * 1.5, LY * 2.5, 0, 0, shadeColor(0.045));
 
     // Its name and file, centred as a column with a 4px gap.
-    const padding = tile.round ? 8 : 12;
+    const padding = (tile.round ? 8 : 12) * t;
     // A circle's one long word ("Application") runs into its padding on
     // the page rather than being cut; so here.
     const room = tile.round ? tile.w - 4 : tile.w - padding * 2;
-    context.font = `600 12.5px ${palette.fonts.title}`;
-    setSpacing(context, "-0.125px");
+    context.font = `600 ${px(12.5)} ${palette.fonts.title}`;
+    setSpacing(context, px(-0.125));
     const titleLines =
       tile.wrap || tile.round
         ? wrap(context, tile.title, room, tile.round ? 4 : 3)
         : [fit(context, tile.title, room)];
-    const titleHeight = titleLines.length * 14.4;
-    context.font = `400 9.5px ${palette.fonts.file}`;
-    setSpacing(context, "-0.095px");
+    const titleHeight = titleLines.length * 14.4 * t;
+    context.font = `400 ${px(9.5)} ${palette.fonts.file}`;
+    setSpacing(context, px(-0.095));
     const fileLines = !tile.file
       ? []
       : tile.fileWrap
         ? splitFile(context, tile.file, room)
         : [fit(context, tile.file, room)];
-    const fileHeight = fileLines.length * 13;
-    const total = titleHeight + (tile.file ? 4 + fileHeight : 0);
+    const fileHeight = fileLines.length * 13 * t;
+    const total = titleHeight + (tile.file ? 4 * t + fileHeight : 0);
     let y = tile.y + (tile.h - total) / 2;
     const x = tile.round ? tile.x + tile.w / 2 : tile.x + padding;
     context.textAlign = tile.round ? "center" : "left";
     context.textBaseline = "middle";
-    context.font = `600 12.5px ${palette.fonts.title}`;
-    setSpacing(context, "-0.125px");
+    context.font = `600 ${px(12.5)} ${palette.fonts.title}`;
+    setSpacing(context, px(-0.125));
     context.fillStyle = palette.ink;
     for (const line of titleLines) {
-      context.fillText(line, x, y + 7.2);
-      y += 14.4;
+      context.fillText(line, x, y + 7.2 * t);
+      y += 14.4 * t;
     }
     if (fileLines.length) {
-      y += 4;
-      context.font = `400 9.5px ${palette.fonts.file}`;
-      setSpacing(context, "-0.095px");
+      y += 4 * t;
+      context.font = `400 ${px(9.5)} ${palette.fonts.file}`;
+      setSpacing(context, px(-0.095));
       context.fillStyle = tone.file || palette.muted;
       for (const line of fileLines) {
-        context.fillText(line, x, y + 6.5);
-        y += 13;
+        context.fillText(line, x, y + 6.5 * t);
+        y += 13 * t;
       }
     }
   }

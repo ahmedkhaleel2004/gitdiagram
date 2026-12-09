@@ -37,3 +37,22 @@ it("leaves the overview out of Info when the page shows it below", () => {
     screen.queryByRole("button", { name: "Architecture overview" }),
   ).not.toBeInTheDocument();
 });
+
+it("holds the overview's place on a live run until the model's first words", () => {
+  const { rerender } = render(
+    <GenerationActivity live state={{ status: "explanation" }} />,
+  );
+  expect(
+    screen.getByRole("button", { name: "Architecture overview" }),
+  ).toHaveTextContent("Thinking");
+  rerender(
+    <GenerationActivity
+      live
+      state={{ status: "explanation_chunk", explanation: "An API" }}
+    />,
+  );
+  expect(
+    screen.getByRole("button", { name: "Architecture overview" }),
+  ).toHaveTextContent("Live");
+  expect(screen.getByText(/An API/)).toBeVisible();
+});

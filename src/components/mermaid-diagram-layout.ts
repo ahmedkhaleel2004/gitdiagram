@@ -252,7 +252,8 @@ export function openingWindow(
   return { x: best, y };
 }
 
-// Keep in step with carved-geometry.ts (a label's padding and height).
+// Keep in step with carved-geometry.ts (a label's padding and height, at
+// the standard text size: both grow with the text).
 const LABEL_PAD = 14;
 const LABEL_H = 17;
 // A stamped label keeps this far from its channel's ends.
@@ -284,6 +285,8 @@ export function restoreLabels(
   const missing = layout.labels.filter((label) => !placed.has(label.id));
   if (!missing.length) return geometry;
   const { scale } = geometry;
+  const text = measure.size ?? 1;
+  const labelH = LABEL_H * text;
   const labels = [...geometry.labels];
   const taken: Rect[] = [
     ...geometry.tiles,
@@ -319,7 +322,7 @@ export function restoreLabels(
     const crossing = rest.filter(
       (run) => !mine.some((own) => sameLine(own, run)),
     );
-    const w = measure(label.text, "label") + LABEL_PAD;
+    const w = measure(label.text, "label") + LABEL_PAD * text;
     const home: Point = [
       (label.x + label.w / 2) * scale,
       (label.y + label.h / 2) * scale,
@@ -346,9 +349,9 @@ export function restoreLabels(
       .sort((a, b) => Number(b.onIt) - Number(a.onIt) || b.index - a.index);
     const spot = (cx: number, cy: number): Rect => ({
       x: cx - w / 2,
-      y: cy - LABEL_H / 2,
+      y: cy - labelH / 2,
       w,
-      h: LABEL_H,
+      h: labelH,
     });
     let found: Rect | null = null;
     for (const run of runs) {
@@ -590,7 +593,8 @@ function sameLine(p: Segment, q: Segment) {
 }
 
 // A key's sides (12px each) and the ↗ beside a linked file (9px + 5px
-// gap); a file line is 13px tall. Keep in step with carved-diagram.module.css.
+// gap); a file line is 13px tall: at the standard text size, growing with
+// it. Keep in step with carved-diagram.module.css.
 const KEY_SIDES = 24;
 const FILE_ICON = 14;
 const FILE_LINE = 13;
@@ -606,6 +610,8 @@ export function wrapFiles(
   geometry: CarvedGeometry,
   measure: Measure,
 ): CarvedGeometry {
+  const text = measure.size ?? 1;
+  const fileLine = FILE_LINE * text;
   const grown = new Map<string, number>();
   const tiles = geometry.tiles.map((tile) => ({ ...tile }));
   const others: Rect[] = [
@@ -614,15 +620,15 @@ export function wrapFiles(
   ];
   for (const tile of tiles) {
     if (tile.round || !tile.file) continue;
-    const icon = tile.href && !tile.wrap ? FILE_ICON : 0;
-    const room = tile.w - KEY_SIDES - icon;
+    const icon = tile.href && !tile.wrap ? FILE_ICON * text : 0;
+    const room = tile.w - KEY_SIDES * text - icon;
     const need = measure(tile.file, "file");
     if (need <= room + 0.5 || need > room * 2) continue;
     const below = {
       x: tile.x,
       y: tile.y + tile.h,
       w: tile.w,
-      h: FILE_LINE + 4,
+      h: fileLine + 4,
     };
     if (
       tiles.some(
@@ -632,7 +638,7 @@ export function wrapFiles(
     )
       continue;
     grown.set(tile.id, tile.y + tile.h);
-    tile.h += FILE_LINE;
+    tile.h += fileLine;
     tile.fileWrap = true;
   }
   if (!grown.size) return geometry;
@@ -643,11 +649,11 @@ export function wrapFiles(
     if (bottom === undefined || groove.tip.y < bottom) return groove;
     const points = pathCorners(groove.d);
     const last = points[points.length - 1]!;
-    points[points.length - 1] = [last[0], last[1] + FILE_LINE];
+    points[points.length - 1] = [last[0], last[1] + fileLine];
     return {
       ...groove,
       d: roundedPath(points),
-      tip: { ...groove.tip, y: groove.tip.y + FILE_LINE },
+      tip: { ...groove.tip, y: groove.tip.y + fileLine },
     };
   });
   const byId = new Map(tiles.map((tile) => [tile.id, tile]));
@@ -655,7 +661,8 @@ export function wrapFiles(
     let y1 = pocket.y + pocket.h;
     for (const id of pocket.members) {
       const tile = byId.get(id);
-      if (tile?.fileWrap) y1 = Math.max(y1, tile.y + tile.h + POCKET_PAD);
+      if (tile?.fileWrap)
+        y1 = Math.max(y1, tile.y + tile.h + POCKET_PAD * text);
     }
     return y1 === pocket.y + pocket.h
       ? pocket

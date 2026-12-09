@@ -6,7 +6,7 @@
   max-width: 812px;
   margin-inline: auto;
   padding: 56px 24px 64px;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.6;
   color: var(--e6-ink-2);
   overflow-wrap: anywhere;
@@ -36,7 +36,7 @@
 }
 .prose {
   margin-top: 18px;
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.72;
   color: var(--e6-ink-2);
 }
@@ -48,7 +48,7 @@
 /* A section of the overview: a real heading, in the page's own type. */
 .heading {
   margin: 34px 0 8px;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 640;
   line-height: 1.3;
   letter-spacing: -0.02em;
@@ -64,7 +64,7 @@
 .label {
   margin: 22px 0 8px;
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.4;
   letter-spacing: 0.06em;
@@ -77,7 +77,7 @@
   gap: 6px;
   margin-top: 10px;
   padding-left: 1.2em;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.65;
 }
 ul.list {
@@ -144,7 +144,7 @@ ol.list > li::marker {
 }
 .rowName {
   min-width: 0;
-  font-size: 14.5px;
+  font-size: 15.5px;
   font-weight: 600;
   line-height: 1.45;
   color: var(--e6-ink);
@@ -157,7 +157,7 @@ ol.list > li::marker {
   padding: 2px 7px;
   border-radius: 6px;
   font-family: var(--e6-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.5;
   letter-spacing: -0.01em;
   color: var(--e6-ink-2);
@@ -167,7 +167,7 @@ ol.list > li::marker {
 }
 .rowPath[data-external="true"] {
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 550;
   color: var(--e6-muted);
   background: transparent;
@@ -178,7 +178,7 @@ ol.list > li::marker {
 }
 .rowText {
   grid-column: 1 / -1;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.6;
   color: var(--e6-ink-2);
 }
@@ -186,7 +186,7 @@ ol.list > li::marker {
 .edgeLabel {
   margin-right: 4px;
   font-family: var(--e6-mono);
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: -0.01em;
   color: var(--e6-accent);
 }
@@ -220,7 +220,7 @@ ol.list > li::marker {
     border: 0;
     background: none;
     font: inherit;
-    font-size: 14.5px;
+    font-size: 15.5px;
     font-weight: 600;
     color: var(--e6-ink);
     text-decoration: underline;
@@ -244,7 +244,7 @@ ol.list > li::marker {
   gap: 6px;
   min-height: 36px;
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--e6-muted);
@@ -266,7 +266,7 @@ ol.list > li::marker {
   margin-top: 4px;
   padding: 2px 0 2px 16px;
   border-left: 1px solid rgba(var(--e6-shade), 0.14);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.65;
   color: var(--e6-muted);
 }
@@ -278,7 +278,7 @@ ol.list > li::marker {
 }
 .notesBody .heading {
   margin: 14px 0 4px;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 /* ───── entry points: small raised keys that open their file ───── */
@@ -326,14 +326,14 @@ ol.list > li::marker {
   flex-shrink: 0;
   white-space: nowrap;
   font-family: var(--e6-mono);
-  font-size: 12.5px;
+  font-size: 13.5px;
   letter-spacing: -0.01em;
   color: var(--e6-ink);
 }
 .entryLabel {
   min-width: 0;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: 14.5px;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--e6-muted);
@@ -372,7 +372,7 @@ ol.list > li::marker {
   align-items: center;
   min-height: 52px;
   padding: 0 18px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--e6-ink);
@@ -396,7 +396,7 @@ ol.list > li::marker {
   padding: 1px 7px;
   border-radius: 999px;
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -406,7 +406,7 @@ ol.list > li::marker {
 }
 .detailBody {
   padding: 4px 18px 20px;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.65;
   color: var(--e6-ink-2);
 }
@@ -424,7 +424,7 @@ ol.list > li::marker {
 .group h3 {
   margin-bottom: 4px;
   font-family: var(--e6-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -432,7 +432,7 @@ ol.list > li::marker {
 }
 .group > p {
   margin-bottom: 4px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--e6-muted);
 }
 .detailBody a {
@@ -460,7 +460,7 @@ ol.list > li::marker {
   display: inline-block;
   max-width: 100%;
   overflow: hidden;
-  font-size: 14.5px;
+  font-size: 15.5px;
   line-height: 1.9;
   font-weight: 550;
   white-space: nowrap;
@@ -486,7 +486,7 @@ ol.list > li::marker {
   padding-top: 16px;
   border-top: 1px solid rgba(var(--e6-shade), 0.1);
   box-shadow: inset 0 1px 0 var(--e6-lip-soft);
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.7;
   color: var(--e6-muted);
 }
@@ -553,7 +553,7 @@ ol.list > li::marker {
     font-size: 25px;
   }
   .prose {
-    font-size: 15.5px;
+    font-size: 16.5px;
   }
   /* The file keeps its name whole; the part's label gives way first. */
   .entry code {
@@ -571,7 +571,7 @@ ol.list > li::marker {
     justify-self: start;
   }
   .heading {
-    font-size: 17px;
+    font-size: 18px;
   }
   .detailBody {
     padding: 2px 14px 18px;

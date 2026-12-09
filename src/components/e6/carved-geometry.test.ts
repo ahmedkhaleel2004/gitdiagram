@@ -155,3 +155,30 @@ describe("carveLayout", () => {
     ).toBe("M0.0,0.0L0.0,11.0Q0.0,20.0 9.0,20.0L30.0,20.0");
   });
 });
+
+describe("a bigger text size", () => {
+  it("grows every key, group head and label by its measure's size", () => {
+    const big = Object.assign(
+      (text: string, kind: string) => measure(text, kind) * 1.2,
+      { size: 1.2 },
+    );
+    const standard = carveLayout(layout, { scale: 0.3, measure });
+    const larger = carveLayout(layout, { scale: 0.3, measure: big });
+    expect(standard.text).toBe(1);
+    expect(larger.text).toBe(1.2);
+    const app = (geometry: typeof standard) =>
+      geometry.tiles.find((tile) => tile.id === "node_app")!;
+    // At this tight spacing a key's room comes from its text alone.
+    expect(app(larger).h).toBeCloseTo(app(standard).h * 1.2, 5);
+    // With room beside it, a key as wide as its name: the name and the
+    // key's sides both at the bigger size ("node_store", 10 × 7px).
+    const store = carveLayout(layout, { scale: 1, measure: big }).tiles.find(
+      (tile) => tile.id === "node_store",
+    )!;
+    expect(store.w).toBeCloseTo((70 + 26) * 1.2, 5);
+    expect(larger.pockets[0]!.labelBox.h).toBeCloseTo(
+      standard.pockets[0]!.labelBox.h * 1.2,
+      5,
+    );
+  });
+});

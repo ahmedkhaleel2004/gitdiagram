@@ -42,7 +42,11 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
   }, [text, expanded, streaming]);
 
   return (
-    <div className={styles.notes} data-streaming={streaming && Boolean(text)}>
+    <div
+      className={styles.notes}
+      data-streaming={streaming && Boolean(text)}
+      data-waiting={(streaming && !text) || undefined}
+    >
       <button
         type="button"
         className={styles.notesToggle}
@@ -54,7 +58,13 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
         <FileText size={15} aria-hidden="true" />
         <span>Architecture overview</span>
         <span className={styles.notesState}>
-          {text ? (streaming ? "Live" : "Read") : "Up next"}
+          {text
+            ? streaming
+              ? "Live"
+              : "Read"
+            : streaming
+              ? "Thinking"
+              : "Up next"}
         </span>
         <ChevronDown size={15} className={styles.chevron} aria-hidden="true" />
       </button>
@@ -88,9 +98,16 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
               </div>
             ) : (
               <div className={styles.notesEmpty}>
-                <p>
+                <p className={streaming ? "sr-only" : undefined}>
                   A live overview will appear here as we analyze the repository.
                 </p>
+                {/* Where the first words will land: they take its place. */}
+                {streaming && (
+                  <div className={styles.notesWaiting} aria-hidden="true">
+                    <i />
+                    <i />
+                  </div>
+                )}
               </div>
             )}
           </div>
