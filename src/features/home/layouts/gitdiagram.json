@@ -1,372 +1,455 @@
 {
-  "viewBox": { "x": 4, "y": 4, "w": 2585.6, "h": 1297.3 },
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 2874.6,
+    "h": 1868.5
+  },
   "groups": [
     {
-      "id": "group_sponsor",
-      "label": "Sponsorship",
+      "id": "group_storage_platform",
+      "label": "Storage and Platform",
+      "x": 1562.9,
+      "y": 1486,
+      "w": 1094.6,
+      "h": 378.5
+    },
+    {
+      "id": "group_agent_access",
+      "label": "Agent and Discovery",
+      "x": 1199.4,
+      "y": 960.7,
+      "w": 492.7,
+      "h": 284.6
+    },
+    {
+      "id": "group_video_pipeline",
+      "label": "Explainer Video",
+      "x": 1732.1,
+      "y": 1022.8,
+      "w": 1138.5,
+      "h": 302.2
+    },
+    {
+      "id": "group_diagram_pipeline",
+      "label": "Diagram Pipeline",
+      "x": 317.5,
+      "y": 841.2,
+      "w": 841.9,
+      "h": 483.8
+    },
+    {
+      "id": "group_web_ui",
+      "label": "Web UI",
       "x": 12,
-      "y": 12,
-      "w": 251.3,
-      "h": 399.2
-    },
-    {
-      "id": "group_video",
-      "label": "Explainer videos",
-      "x": 1395.9,
-      "y": 931.6,
-      "w": 1055.4,
-      "h": 361.7
-    },
-    {
-      "id": "group_browse",
-      "label": "Repository browsing",
-      "x": 303.4,
-      "y": 12,
-      "w": 228,
-      "h": 399.2
-    },
-    {
-      "id": "group_generation",
-      "label": "Diagram generation",
-      "x": 571.3,
-      "y": 42.7,
-      "w": 1366.4,
-      "h": 337.7
-    },
-    {
-      "id": "group_diagram",
-      "label": "Diagram experience",
-      "x": 1837,
-      "y": 523.2,
-      "w": 744.5,
-      "h": 286.4
+      "y": 186,
+      "w": 752.9,
+      "h": 534.2
     }
   ],
   "nodes": [
     {
       "id": "node_repo_page",
-      "title": "Repository page",
+      "title": "Repository Page",
       "detail": null,
       "file": "repo-page-client.tsx",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/[username]/[repo]/repo-page-client.tsx",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 1917.6,
-      "y": 578.5,
+      "x": 309,
+      "y": 230,
       "w": 180,
-      "h": 48
+      "h": 47
     },
     {
-      "id": "node_workspace",
-      "title": "Diagram workspace",
+      "id": "node_repository_workspace",
+      "title": "Repository Workspace",
       "detail": null,
       "file": "repository-workspace.tsx",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/components/generation/repository-workspace.tsx",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 1861,
-      "y": 737.6,
-      "w": 187.4,
-      "h": 48
+      "x": 36,
+      "y": 390.8,
+      "w": 220.8,
+      "h": 47
     },
     {
-      "id": "node_diagram_view",
-      "title": "Diagram renderer",
+      "id": "node_use_diagram",
+      "title": "Diagram Hook",
+      "detail": null,
+      "file": "useDiagram.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/hooks/useDiagram.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 541.3,
+      "y": 382,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_use_diagram_stream",
+      "title": "Diagram Stream Hook",
+      "detail": null,
+      "file": "useDiagramStream.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/hooks/diagram/useDiagramStream.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 521.6,
+      "y": 515.6,
+      "w": 219.3,
+      "h": 47
+    },
+    {
+      "id": "node_diagram_api",
+      "title": "Diagram API Client",
+      "detail": null,
+      "file": "api.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/features/diagram/api.ts",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 533.4,
+      "y": 631.6,
+      "w": 195.7,
+      "h": 64.6
+    },
+    {
+      "id": "node_mermaid_diagram",
+      "title": "Mermaid Diagram",
       "detail": null,
       "file": "mermaid-diagram.tsx",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/components/mermaid-diagram.tsx",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 2377.5,
-      "y": 575.9,
-      "w": 180,
-      "h": 48
+      "x": 52.8,
+      "y": 515.6,
+      "w": 187.1,
+      "h": 47
     },
     {
-      "id": "node_diagram_export",
-      "title": "Diagram export",
+      "id": "node_github_access",
+      "title": "GitHub Access",
       "detail": null,
-      "file": "export.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/features/diagram/export.ts",
+      "file": "github-access.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/features/diagram/github-access.ts",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 2147.6,
-      "y": 568.2,
-      "w": 180,
-      "h": 63.4
+      "x": 306.8,
+      "y": 382,
+      "w": 184.5,
+      "h": 64.6
     },
     {
-      "id": "node_stream_api",
-      "title": "Generation stream",
+      "id": "node_generate_stream",
+      "title": "Generation Stream Route",
       "detail": null,
       "file": "route.ts",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/api/generate/stream/route.ts",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 1273.7,
-      "y": 87.7,
-      "w": 180,
-      "h": 63.4
+      "x": 748.1,
+      "y": 885.2,
+      "w": 242.4,
+      "h": 64.6
     },
     {
-      "id": "node_admission",
-      "title": "Request admission",
-      "detail": null,
-      "file": "request-admission.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/generate/request-admission.ts",
-      "tone": "toneAmber",
-      "shape": "rect",
-      "x": 1041.9,
-      "y": 269.1,
-      "w": 181.8,
-      "h": 48
-    },
-    {
-      "id": "node_github_ingest",
-      "title": "GitHub ingestion",
+      "id": "node_github_fetch",
+      "title": "GitHub Repository Fetch",
       "detail": null,
       "file": "github.ts",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/generate/github.ts",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 1273.7,
-      "y": 269.1,
-      "w": 180,
-      "h": 63.4
+      "x": 657.3,
+      "y": 1236.4,
+      "w": 235.2,
+      "h": 64.6
     },
     {
       "id": "node_source_context",
-      "title": "Source context",
+      "title": "Source Context",
       "detail": null,
       "file": "source-context.ts",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/generate/source-context.ts",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 809.1,
-      "y": 269.1,
-      "w": 182.8,
-      "h": 63.4
+      "x": 341.5,
+      "y": 1066.8,
+      "w": 190.7,
+      "h": 64.6
     },
     {
-      "id": "node_model_stream",
-      "title": "Model streaming",
+      "id": "node_repository_context",
+      "title": "Repository Context",
       "detail": null,
-      "file": "openai.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/generate/openai.ts",
+      "file": "repository-context.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/generate/repository-context.ts",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 1503.8,
-      "y": 269.1,
-      "w": 179.9,
-      "h": 63.4
+      "x": 582.2,
+      "y": 1075.6,
+      "w": 196.6,
+      "h": 47
     },
     {
-      "id": "node_graph_compile",
-      "title": "Graph compilation",
+      "id": "node_graph_compiler",
+      "title": "Graph Compiler",
       "detail": null,
       "file": "graph.ts",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/generate/graph.ts",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 1733.8,
-      "y": 269.1,
+      "x": 955.4,
+      "y": 1066.8,
       "w": 180,
-      "h": 63.4
+      "h": 64.6
     },
     {
-      "id": "node_preview_api",
-      "title": "Diagram preview API",
+      "id": "node_video_watch_page",
+      "title": "Video Watch Page",
       "detail": null,
-      "file": "route.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/api/diagram-preview/route.ts",
-      "tone": "toneAmber",
-      "shape": "rect",
-      "x": 595.4,
-      "y": 87.7,
-      "w": 192.5,
-      "h": 63.4
-    },
-    {
-      "id": "node_artifact_store",
-      "title": "Diagram artifacts",
-      "detail": null,
-      "file": "artifact-store.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/storage/artifact-store.ts",
-      "tone": "toneAmber",
-      "shape": "database",
-      "x": 624.1,
-      "y": 269.1,
-      "w": 135,
-      "h": 87.3
-    },
-    {
-      "id": "node_browse_page",
-      "title": "Browse catalog",
-      "detail": null,
-      "file": "page.tsx",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/browse/page.tsx",
+      "file": "video-watch-page-client.tsx",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/[username]/[repo]/video/video-watch-page-client.tsx",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 327.3,
-      "y": 57,
-      "w": 180,
-      "h": 63.4
+      "x": 2654.8,
+      "y": 1084.4,
+      "w": 191.8,
+      "h": 47
     },
     {
-      "id": "node_browse_api",
-      "title": "Browse index API",
-      "detail": null,
-      "file": "route.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/api/browse-index/route.ts",
-      "tone": "toneMint",
-      "shape": "rect",
-      "x": 327.3,
-      "y": 190.4,
-      "w": 180,
-      "h": 63.4
-    },
-    {
-      "id": "node_browse_catalog",
-      "title": "Catalog data",
-      "detail": null,
-      "file": "catalog.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/features/browse/catalog.ts",
-      "tone": "toneMint",
-      "shape": "rect",
-      "x": 327.3,
-      "y": 323.8,
-      "w": 180,
-      "h": 63.4
-    },
-    {
-      "id": "node_video_player",
-      "title": "Explainer player",
+      "id": "node_explainer_player",
+      "title": "Explainer Player",
       "detail": null,
       "file": "explainer-video.tsx",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/components/explainer/explainer-video.tsx",
-      "tone": "toneRose",
+      "tone": "toneMint",
       "shape": "rect",
-      "x": 1970.4,
-      "y": 976.6,
-      "w": 179.9,
-      "h": 48
-    },
-    {
-      "id": "node_video_api",
-      "title": "Video availability",
-      "detail": null,
-      "file": "route.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/api/video/route.ts",
-      "tone": "toneRose",
-      "shape": "rect",
-      "x": 1740.4,
-      "y": 976.6,
+      "x": 2660.7,
+      "y": 1236.4,
       "w": 180,
-      "h": 63.4
+      "h": 47
     },
     {
-      "id": "node_video_generate",
-      "title": "Video generation API",
+      "id": "node_video_generate_route",
+      "title": "Video Generate Route",
       "detail": null,
       "file": "route.ts",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/api/video/generate/route.ts",
-      "tone": "toneRose",
+      "tone": "toneMint",
       "shape": "rect",
-      "x": 2200.4,
-      "y": 976.6,
-      "w": 192.8,
-      "h": 63.4
+      "x": 1996.9,
+      "y": 1066.8,
+      "w": 219,
+      "h": 64.6
     },
     {
-      "id": "node_video_engine",
-      "title": "Scene engine",
+      "id": "node_explainer_generate",
+      "title": "Explainer Generation",
       "detail": null,
-      "file": "stage.js",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/public/video-engine/stage.js",
-      "tone": "toneRose",
+      "file": "generate.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/explainer/generate.ts",
+      "tone": "toneMint",
       "shape": "rect",
-      "x": 2247.4,
-      "y": 1182,
-      "w": 180,
-      "h": 63.4
+      "x": 1756.1,
+      "y": 1236.4,
+      "w": 210.3,
+      "h": 64.6
     },
     {
-      "id": "node_video_store",
-      "title": "Video artifacts",
-      "detail": null,
-      "file": "store.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/explainer/store.ts",
-      "tone": "toneRose",
-      "shape": "database",
-      "x": 1740.9,
-      "y": 1182,
-      "w": 135,
-      "h": 87.3
-    },
-    {
-      "id": "node_video_render",
-      "title": "Video render API",
+      "id": "node_video_render_route",
+      "title": "Video Render Route",
       "detail": null,
       "file": "route.ts",
       "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/api/video/render/route.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 2275.4,
+      "y": 1066.8,
+      "w": 204.8,
+      "h": 64.6
+    },
+    {
+      "id": "node_explainer_render",
+      "title": "Explainer Render",
+      "detail": null,
+      "file": "render.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/explainer/render.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 2221.4,
+      "y": 1236.4,
+      "w": 184.3,
+      "h": 64.6
+    },
+    {
+      "id": "node_video_limits",
+      "title": "Video Limits",
+      "detail": null,
+      "file": "limits.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/explainer/limits.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 2016.4,
+      "y": 1236.4,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_run_journal",
+      "title": "Run Journal",
+      "detail": null,
+      "file": "run-journal.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/explainer/run-journal.ts",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 2430.7,
+      "y": 1236.4,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_mcp_server",
+      "title": "MCP Server",
+      "detail": null,
+      "file": "server.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/mcp/server.ts",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 1488.4,
-      "y": 976.6,
+      "x": 1488.1,
+      "y": 1004.7,
       "w": 180,
-      "h": 63.4
+      "h": 64.6
     },
     {
-      "id": "node_segment_render",
-      "title": "Segment rendering",
+      "id": "node_repository_markdown",
+      "title": "Repository Markdown",
       "detail": null,
-      "file": "segments.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/explainer/segments.ts",
+      "file": "repository-markdown.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/repository-markdown.ts",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 1419.9,
-      "y": 1182,
-      "w": 182.6,
-      "h": 63.4
+      "x": 1223.4,
+      "y": 1013.5,
+      "w": 214.7,
+      "h": 47
     },
     {
-      "id": "node_sponsor_page",
-      "title": "Sponsor placements",
+      "id": "node_browse_index",
+      "title": "Browse Index Cache",
       "detail": null,
-      "file": "page.tsx",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/advertise/page.tsx",
-      "tone": "toneIndigo",
+      "file": "browse-index-cache.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/browse-index-cache.ts",
+      "tone": "toneRose",
       "shape": "rect",
-      "x": 41.9,
-      "y": 57,
-      "w": 191.6,
-      "h": 63.4
+      "x": 1358.4,
+      "y": 1174.3,
+      "w": 207.8,
+      "h": 47
     },
     {
-      "id": "node_sponsor_redirect",
-      "title": "Sponsor redirect",
+      "id": "node_diagram_storage",
+      "title": "Diagram Artifact Store",
       "detail": null,
-      "file": "route.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/app/out/[campaign]/route.ts",
+      "file": "artifact-store.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/storage/artifact-store.ts",
+      "tone": "toneIndigo",
+      "shape": "database",
+      "x": 1586.9,
+      "y": 1590,
+      "w": 171.6,
+      "h": 93
+    },
+    {
+      "id": "node_explainer_store",
+      "title": "Explainer Store",
+      "detail": null,
+      "file": "store.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/explainer/store.ts",
+      "tone": "toneIndigo",
+      "shape": "database",
+      "x": 2038.5,
+      "y": 1591.4,
+      "w": 135,
+      "h": 88.5
+    },
+    {
+      "id": "node_r2_store",
+      "title": "R2 Object Store",
+      "detail": null,
+      "file": "r2.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/storage/r2.ts",
+      "tone": "toneIndigo",
+      "shape": "database",
+      "x": 2038.5,
+      "y": 1751.9,
+      "w": 135,
+      "h": 88.5
+    },
+    {
+      "id": "node_upstash_store",
+      "title": "Upstash Redis",
+      "detail": null,
+      "file": "upstash.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/storage/upstash.ts",
+      "tone": "toneIndigo",
+      "shape": "database",
+      "x": 2476,
+      "y": 1751.9,
+      "w": 135,
+      "h": 88.5
+    },
+    {
+      "id": "node_colo_cache",
+      "title": "Colo Cache",
+      "detail": null,
+      "file": "colo-cache.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/lib/colo-cache.ts",
       "tone": "toneIndigo",
       "shape": "rect",
-      "x": 47.7,
-      "y": 190.4,
+      "x": 2223.5,
+      "y": 1751.9,
       "w": 180,
-      "h": 63.4
+      "h": 64.6
     },
     {
-      "id": "node_sponsor_events",
-      "title": "Sponsor click tracking",
+      "id": "node_edge_worker",
+      "title": "Edge Worker",
       "detail": null,
-      "file": "sponsor-clicks.ts",
-      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/sponsor-clicks.ts",
+      "file": "worker.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/cloudflare/worker.ts",
       "tone": "toneIndigo",
       "shape": "rect",
-      "x": 36,
-      "y": 323.8,
-      "w": 203.4,
-      "h": 63.4
+      "x": 2223.5,
+      "y": 1618.3,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_admin_controls",
+      "title": "Admin Controls",
+      "detail": null,
+      "file": "controls.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/admin/controls.ts",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 1808.5,
+      "y": 1590,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_live_events",
+      "title": "Live Events",
+      "detail": null,
+      "file": "live-events.ts",
+      "href": "https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/src/server/admin/live-events.ts",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 2453.5,
+      "y": 1599.4,
+      "w": 180,
+      "h": 64.6
     },
     {
       "id": "node_visitor",
@@ -376,10 +459,36 @@
       "href": null,
       "tone": "toneIndigo",
       "shape": "circle",
-      "x": 1977.8,
-      "y": 351.6,
-      "w": 59.5,
-      "h": 59.6
+      "x": 708.8,
+      "y": 12,
+      "w": 63,
+      "h": 63
+    },
+    {
+      "id": "node_ai_agent",
+      "title": "AI Agent",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "circle",
+      "x": 1538.9,
+      "y": 641.8,
+      "w": 78.4,
+      "h": 78.4
+    },
+    {
+      "id": "node_github_api",
+      "title": "GitHub API",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "circle",
+      "x": 181.5,
+      "y": 841.2,
+      "w": 96,
+      "h": 96
     }
   ],
   "edges": [
@@ -387,273 +496,483 @@
       "id": "L_node_visitor_node_repo_page_0",
       "from": "node_visitor",
       "to": "node_repo_page",
-      "d": "M2007.6,411.2L2007.6,574.5",
+      "d": "M733.1,74.1L733.1,95L399,95L399,226",
       "dashed": false
     },
     {
-      "id": "L_node_repo_page_node_workspace_0",
+      "id": "L_node_repo_page_node_repository_workspace_0",
       "from": "node_repo_page",
-      "to": "node_workspace",
-      "d": "M1981.2,626.5L1981.2,661.6L1954.7,661.6L1954.7,733.6",
+      "to": "node_repository_workspace",
+      "d": "M359.4,277L359.4,307L146.4,307L146.4,386.8",
       "dashed": false
     },
     {
-      "id": "L_node_stream_api_node_admission_0",
-      "from": "node_stream_api",
-      "to": "node_admission",
-      "d": "M1337.4,151.1L1337.4,193.1L1132.8,193.1L1132.8,265.1",
+      "id": "L_node_repo_page_node_use_diagram_0",
+      "from": "node_repo_page",
+      "to": "node_use_diagram",
+      "d": "M438.6,277L438.6,307L631.3,307L631.3,378",
       "dashed": false
     },
     {
-      "id": "L_node_stream_api_node_github_ingest_0",
-      "from": "node_stream_api",
-      "to": "node_github_ingest",
-      "d": "M1363.8,151.1L1363.8,265.1",
+      "id": "L_node_use_diagram_node_use_diagram_stream_0",
+      "from": "node_use_diagram",
+      "to": "node_use_diagram_stream",
+      "d": "M631.3,446.6L631.3,511.6",
       "dashed": false
     },
     {
-      "id": "L_node_stream_api_node_source_context_0",
-      "from": "node_stream_api",
+      "id": "L_node_use_diagram_stream_node_diagram_api_0",
+      "from": "node_use_diagram_stream",
+      "to": "node_diagram_api",
+      "d": "M631.3,562.6L631.3,627.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_diagram_api_node_generate_stream_0",
+      "from": "node_diagram_api",
+      "to": "node_generate_stream",
+      "d": "M631.3,696.2L631.3,750.2L869.3,750.2L869.3,881.2",
+      "dashed": true
+    },
+    {
+      "id": "L_node_generate_stream_node_github_fetch_0",
+      "from": "node_generate_stream",
+      "to": "node_github_fetch",
+      "d": "M869.3,949.8L869.3,1206.4L810.5,1206.4L810.5,1232.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_generate_stream_node_source_context_0",
+      "from": "node_generate_stream",
       "to": "node_source_context",
-      "d": "M1311,151.1L1311,181.1L900.5,181.1L900.5,265.1",
+      "d": "M795.7,949.8L795.7,979.8L436.8,979.8L436.8,1062.8",
       "dashed": false
     },
     {
-      "id": "L_node_stream_api_node_model_stream_0",
-      "from": "node_stream_api",
-      "to": "node_model_stream",
-      "d": "M1390.2,151.1L1390.2,193.1L1593.8,193.1L1593.8,265.1",
+      "id": "L_node_generate_stream_node_repository_context_0",
+      "from": "node_generate_stream",
+      "to": "node_repository_context",
+      "d": "M832.5,949.8L832.5,991.8L680.5,991.8L680.5,1071.6",
       "dashed": false
     },
     {
-      "id": "L_node_stream_api_node_graph_compile_0",
-      "from": "node_stream_api",
-      "to": "node_graph_compile",
-      "d": "M1416.6,151.1L1416.6,181.1L1823.8,181.1L1823.8,265.1",
+      "id": "L_node_repository_context_node_github_fetch_0",
+      "from": "node_repository_context",
+      "to": "node_github_fetch",
+      "d": "M680.5,1122.6L680.5,1206.4L739.3,1206.4L739.3,1232.4",
       "dashed": false
     },
     {
-      "id": "L_node_preview_api_node_artifact_store_0",
-      "from": "node_preview_api",
-      "to": "node_artifact_store",
-      "d": "M691.6,151.1L691.6,265.1",
+      "id": "L_node_generate_stream_node_graph_compiler_0",
+      "from": "node_generate_stream",
+      "to": "node_graph_compiler",
+      "d": "M942.9,949.8L942.9,979.8L1045.4,979.8L1045.4,1062.8",
       "dashed": false
     },
     {
-      "id": "L_node_browse_page_node_browse_api_0",
-      "from": "node_browse_page",
-      "to": "node_browse_api",
-      "d": "M417.4,120.4L417.4,186.4",
+      "id": "L_node_generate_stream_node_diagram_storage_0",
+      "from": "node_generate_stream",
+      "to": "node_diagram_storage",
+      "d": "M906.1,949.8L906.1,991.8L942.4,991.8L942.4,1456L1635.2,1456L1635.2,1586",
+      "dashed": true
+    },
+    {
+      "id": "L_node_repository_workspace_node_mermaid_diagram_0",
+      "from": "node_repository_workspace",
+      "to": "node_mermaid_diagram",
+      "d": "M146.4,437.8L146.4,511.6",
       "dashed": false
     },
     {
-      "id": "L_node_browse_api_node_browse_catalog_0",
-      "from": "node_browse_api",
-      "to": "node_browse_catalog",
-      "d": "M417.4,253.8L417.4,319.8",
+      "id": "L_node_ai_agent_node_mcp_server_0",
+      "from": "node_ai_agent",
+      "to": "node_mcp_server",
+      "d": "M1578.1,720.2L1578.1,1000.7",
+      "dashed": true
+    },
+    {
+      "id": "L_node_mcp_server_node_diagram_storage_0",
+      "from": "node_mcp_server",
+      "to": "node_diagram_storage",
+      "d": "M1578.1,1069.3L1578.1,1355L1547.7,1355L1547.7,1416L1710.2,1416L1710.2,1586",
       "dashed": false
     },
     {
-      "id": "L_node_repo_page_node_video_player_0",
+      "id": "L_node_mcp_server_node_explainer_store_0",
+      "from": "node_mcp_server",
+      "to": "node_explainer_store",
+      "d": "M1617.7,1069.3L1617.7,1355L1848.1,1355L1848.1,1416L1886.5,1416L1886.5,1560L2087.1,1560L2087.1,1587.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_mcp_server_node_browse_index_0",
+      "from": "node_mcp_server",
+      "to": "node_browse_index",
+      "d": "M1538.5,1069.3L1538.5,1099.3L1462.2,1099.3L1462.2,1170.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_visitor_node_repository_markdown_0",
+      "from": "node_visitor",
+      "to": "node_repository_markdown",
+      "d": "M747.4,74.1L747.4,95L1330.7,95L1330.7,1009.5",
+      "dashed": true
+    },
+    {
+      "id": "L_node_repository_markdown_node_diagram_storage_0",
+      "from": "node_repository_markdown",
+      "to": "node_diagram_storage",
+      "d": "M1330.7,1060.5L1330.7,1355L1219.4,1355L1219.4,1436L1672.7,1436L1672.7,1586",
+      "dashed": false
+    },
+    {
+      "id": "L_node_video_watch_page_node_explainer_player_0",
+      "from": "node_video_watch_page",
+      "to": "node_explainer_player",
+      "d": "M2750.7,1131.4L2750.7,1232.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_video_generate_route_node_explainer_generate_0",
+      "from": "node_video_generate_route",
+      "to": "node_explainer_generate",
+      "d": "M2057.1,1131.4L2057.1,1161.4L1861.3,1161.4L1861.3,1232.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_video_generate_route_node_video_limits_0",
+      "from": "node_video_generate_route",
+      "to": "node_video_limits",
+      "d": "M2106.4,1131.4L2106.4,1232.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_video_generate_route_node_live_events_0",
+      "from": "node_video_generate_route",
+      "to": "node_live_events",
+      "d": "M2155.8,1131.4L2155.8,1161.4L2208.4,1161.4L2208.4,1355L2226.3,1355L2226.3,1416L2112.9,1416L2112.9,1560L2517.1,1560L2517.1,1599.4L2527.6,1599.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_video_render_route_node_explainer_render_0",
+      "from": "node_video_render_route",
+      "to": "node_explainer_render",
+      "d": "M2347.2,1131.4L2347.2,1161.4L2313.6,1161.4L2313.6,1232.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_video_render_route_node_explainer_store_0",
+      "from": "node_video_render_route",
+      "to": "node_explainer_store",
+      "d": "M2408.3,1131.4L2408.3,1355L2359.9,1355L2359.9,1436L2124.9,1436L2124.9,1587.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_explainer_store_node_r2_store_0",
+      "from": "node_explainer_store",
+      "to": "node_r2_store",
+      "d": "M2106,1680L2106,1747.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_run_journal_node_live_events_0",
+      "from": "node_run_journal",
+      "to": "node_live_events",
+      "d": "M2520.7,1301L2520.7,1355L2589.6,1355L2589.6,1416L2569.9,1416L2569.9,1595.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_live_events_node_upstash_store_0",
+      "from": "node_live_events",
+      "to": "node_upstash_store",
+      "d": "M2543.5,1664L2543.5,1747.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_video_limits_node_admin_controls_0",
+      "from": "node_video_limits",
+      "to": "node_admin_controls",
+      "d": "M2106.4,1301L2106.4,1355L1939.5,1355L1939.5,1416L1898.5,1416L1898.5,1586",
+      "dashed": false
+    },
+    {
+      "id": "L_node_edge_worker_node_colo_cache_0",
+      "from": "node_edge_worker",
+      "to": "node_colo_cache",
+      "d": "M2313.5,1682.9L2313.5,1747.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_repo_page_node_github_access_0",
       "from": "node_repo_page",
-      "to": "node_video_player",
-      "d": "M2034,626.5L2034,661.6L2060.4,661.6L2060.4,972.6",
+      "to": "node_github_access",
+      "d": "M399,277L399,378",
       "dashed": false
     },
     {
-      "id": "L_node_video_api_node_video_store_0",
-      "from": "node_video_api",
-      "to": "node_video_store",
-      "d": "M1830.4,1040L1830.4,1152L1808.4,1152L1808.4,1178",
-      "dashed": false
-    },
-    {
-      "id": "L_node_video_generate_node_video_engine_0",
-      "from": "node_video_generate",
-      "to": "node_video_engine",
-      "d": "M2325.3,1040L2325.3,1070L2337.4,1070L2337.4,1178",
-      "dashed": false
-    },
-    {
-      "id": "L_node_video_generate_node_video_store_0",
-      "from": "node_video_generate",
-      "to": "node_video_store",
-      "d": "M2268.3,1040L2268.3,1070L2212.4,1070L2212.4,1152L1836.8,1152L1836.8,1178",
-      "dashed": false
-    },
-    {
-      "id": "L_node_video_render_node_video_store_0",
-      "from": "node_video_render",
-      "to": "node_video_store",
-      "d": "M1604.8,1040L1604.8,1070L1645.7,1070L1645.7,1152L1780.1,1152L1780.1,1178",
-      "dashed": false
-    },
-    {
-      "id": "L_node_video_render_node_segment_render_0",
-      "from": "node_video_render",
-      "to": "node_segment_render",
-      "d": "M1552,1040L1552,1070L1511.2,1070L1511.2,1178",
-      "dashed": false
-    },
-    {
-      "id": "L_node_sponsor_page_node_sponsor_redirect_0",
-      "from": "node_sponsor_page",
-      "to": "node_sponsor_redirect",
-      "d": "M137.7,120.4L137.7,186.4",
-      "dashed": false
-    },
-    {
-      "id": "L_node_sponsor_redirect_node_sponsor_events_0",
-      "from": "node_sponsor_redirect",
-      "to": "node_sponsor_events",
-      "d": "M137.7,253.8L137.7,319.8",
-      "dashed": false
+      "id": "L_node_github_access_node_github_api_0",
+      "from": "node_github_access",
+      "to": "node_github_api",
+      "d": "M399,446.6L399,750.2L229.5,750.2L229.5,837.2",
+      "dashed": true
     }
   ],
   "labels": [
     {
       "id": "L_node_visitor_node_repo_page_0",
       "text": "opens repository",
-      "x": 1948.7,
-      "y": 450,
-      "w": 116.8,
-      "h": 25.9
+      "x": 337.5,
+      "y": 115,
+      "w": 122.3,
+      "h": 21
     },
     {
-      "id": "L_node_repo_page_node_workspace_0",
+      "id": "L_node_repo_page_node_repository_workspace_0",
       "text": "renders",
-      "x": 1927.9,
-      "y": 690.4,
-      "w": 54.3,
-      "h": 25.9
+      "x": 116.9,
+      "y": 337,
+      "w": 58.3,
+      "h": 21
     },
     {
-      "id": "L_node_stream_api_node_admission_0",
-      "text": "admits request",
-      "x": 1080,
-      "y": 221.9,
-      "w": 107.7,
-      "h": 25.9
+      "id": "L_node_repo_page_node_use_diagram_0",
+      "text": "delegates to",
+      "x": 585.3,
+      "y": 337,
+      "w": 91.3,
+      "h": 21
     },
     {
-      "id": "L_node_stream_api_node_github_ingest_0",
-      "text": "fetches repository",
-      "x": 1300.3,
-      "y": 221.9,
-      "w": 126.1,
-      "h": 25.9
+      "id": "L_node_use_diagram_node_use_diagram_stream_0",
+      "text": "streams via",
+      "x": 588.3,
+      "y": 470.6,
+      "w": 85.9,
+      "h": 21
     },
     {
-      "id": "L_node_stream_api_node_source_context_0",
-      "text": "fetches sources",
-      "x": 846,
-      "y": 221.9,
-      "w": 110.2,
-      "h": 25.9
+      "id": "L_node_use_diagram_stream_node_diagram_api_0",
+      "text": "calls",
+      "x": 612.8,
+      "y": 586.6,
+      "w": 36,
+      "h": 21
     },
     {
-      "id": "L_node_stream_api_node_model_stream_0",
-      "text": "streams completion",
-      "x": 1524.8,
-      "y": 221.9,
-      "w": 137.8,
-      "h": 25.9
+      "id": "L_node_diagram_api_node_generate_stream_0",
+      "text": "posts to",
+      "x": 838.8,
+      "y": 770.2,
+      "w": 60.1,
+      "h": 21
     },
     {
-      "id": "L_node_stream_api_node_graph_compile_0",
-      "text": "compiles graph",
-      "x": 1769.7,
-      "y": 221.9,
-      "w": 107.1,
-      "h": 25.9
+      "id": "L_node_generate_stream_node_github_fetch_0",
+      "text": "fetches via",
+      "x": 828.8,
+      "y": 1088.6,
+      "w": 80.6,
+      "h": 21
     },
     {
-      "id": "L_node_preview_api_node_artifact_store_0",
-      "text": "reads and writes",
-      "x": 633.7,
-      "y": 221.9,
-      "w": 117,
-      "h": 25.9
+      "id": "L_node_generate_stream_node_source_context_0",
+      "text": "reads context via",
+      "x": 373.8,
+      "y": 1021.8,
+      "w": 125.1,
+      "h": 21
     },
     {
-      "id": "L_node_browse_page_node_browse_api_0",
-      "text": "loads index",
-      "x": 377.4,
-      "y": 143.2,
+      "id": "L_node_generate_stream_node_repository_context_0",
+      "text": "reads context via",
+      "x": 617.5,
+      "y": 1021.8,
+      "w": 125.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_repository_context_node_github_fetch_0",
+      "text": "delegates to",
+      "x": 634.5,
+      "y": 1155.4,
+      "w": 91.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_generate_stream_node_graph_compiler_0",
+      "text": "compiles with",
+      "x": 994.9,
+      "y": 1021.8,
+      "w": 100,
+      "h": 21
+    },
+    {
+      "id": "L_node_generate_stream_node_diagram_storage_0",
+      "text": "persists to",
+      "x": 903.4,
+      "y": 1375,
+      "w": 77,
+      "h": 21
+    },
+    {
+      "id": "L_node_repository_workspace_node_mermaid_diagram_0",
+      "text": "renders via",
+      "x": 104.4,
+      "y": 470.6,
+      "w": 83.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_ai_agent_node_mcp_server_0",
+      "text": "queries via",
+      "x": 1537.1,
+      "y": 770.2,
+      "w": 81.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_mcp_server_node_diagram_storage_0",
+      "text": "reads from",
+      "x": 1507.2,
+      "y": 1375,
+      "w": 80.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_mcp_server_node_explainer_store_0",
+      "text": "reads from",
+      "x": 1807.6,
+      "y": 1375,
+      "w": 80.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_mcp_server_node_browse_index_0",
+      "text": "searches",
+      "x": 1427.7,
+      "y": 1129.3,
+      "w": 68.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_visitor_node_repository_markdown_0",
+      "text": "reads markdown via",
+      "x": 1256.7,
+      "y": 442.6,
+      "w": 147.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_repository_markdown_node_diagram_storage_0",
+      "text": "reads from",
+      "x": 1178.9,
+      "y": 1375,
+      "w": 80.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_video_watch_page_node_explainer_player_0",
+      "text": "renders",
+      "x": 2721.2,
+      "y": 1191.4,
+      "w": 58.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_video_generate_route_node_explainer_generate_0",
+      "text": "delegates to",
+      "x": 1815.3,
+      "y": 1191.4,
+      "w": 91.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_video_generate_route_node_video_limits_0",
+      "text": "checks",
+      "x": 2079.4,
+      "y": 1191.4,
+      "w": 53.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_video_generate_route_node_live_events_0",
+      "text": "emits via",
+      "x": 2192.3,
+      "y": 1375,
+      "w": 67.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_video_render_route_node_explainer_render_0",
+      "text": "delegates to",
+      "x": 2267.6,
+      "y": 1191.4,
+      "w": 91.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_video_render_route_node_explainer_store_0",
+      "text": "reads from",
+      "x": 2368,
+      "y": 1344.5,
+      "w": 80.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_explainer_store_node_r2_store_0",
+      "text": "writes to",
+      "x": 2073.5,
+      "y": 1706.9,
+      "w": 64.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_run_journal_node_live_events_0",
+      "text": "emits via",
+      "x": 2555.6,
+      "y": 1375,
+      "w": 67.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_live_events_node_upstash_store_0",
+      "text": "uses",
+      "x": 2524.5,
+      "y": 1706.9,
+      "w": 37.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_video_limits_node_admin_controls_0",
+      "text": "reads",
+      "x": 1917,
+      "y": 1375,
+      "w": 44,
+      "h": 21
+    },
+    {
+      "id": "L_node_edge_worker_node_colo_cache_0",
+      "text": "caches via",
+      "x": 2273.5,
+      "y": 1706.9,
       "w": 79.7,
-      "h": 25.9
+      "h": 21
     },
     {
-      "id": "L_node_browse_api_node_browse_catalog_0",
-      "text": "uses catalog",
-      "x": 373.1,
-      "y": 276.6,
-      "w": 87.5,
-      "h": 25.9
+      "id": "L_node_repo_page_node_github_access_0",
+      "text": "checks access via",
+      "x": 332,
+      "y": 337,
+      "w": 133,
+      "h": 21
     },
     {
-      "id": "L_node_repo_page_node_video_player_0",
-      "text": "displays video",
-      "x": 2010.6,
-      "y": 858.4,
-      "w": 99,
-      "h": 25.9
-    },
-    {
-      "id": "L_node_video_api_node_video_store_0",
-      "text": "reads artifact",
-      "x": 1783.4,
-      "y": 1098.8,
-      "w": 96.1,
-      "h": 25.9
-    },
-    {
-      "id": "L_node_video_generate_node_video_engine_0",
-      "text": "generates scenes",
-      "x": 2275.8,
-      "y": 1098.8,
-      "w": 123.9,
-      "h": 25.9
-    },
-    {
-      "id": "L_node_video_generate_node_video_store_0",
-      "text": "stores artifact",
-      "x": 2163.4,
-      "y": 1098.8,
-      "w": 99.9,
-      "h": 25.9
-    },
-    {
-      "id": "L_node_video_render_node_video_store_0",
-      "text": "reads and writes",
-      "x": 1587.8,
-      "y": 1098.8,
-      "w": 117,
-      "h": 25.9
-    },
-    {
-      "id": "L_node_video_render_node_segment_render_0",
-      "text": "renders segments",
-      "x": 1448.4,
-      "y": 1098.8,
-      "w": 126.9,
-      "h": 25.9
-    },
-    {
-      "id": "L_node_sponsor_page_node_sponsor_redirect_0",
-      "text": "links to placement",
-      "x": 73,
-      "y": 143.2,
-      "w": 131.4,
-      "h": 25.9
-    },
-    {
-      "id": "L_node_sponsor_redirect_node_sponsor_events_0",
-      "text": "records click",
-      "x": 94.1,
-      "y": 276.6,
-      "w": 87.6,
-      "h": 25.9
+      "id": "L_node_github_access_node_github_api_0",
+      "text": "connects via",
+      "x": 182.5,
+      "y": 770.2,
+      "w": 93,
+      "h": 21
     }
   ]
 }

@@ -602,7 +602,38 @@ export function carveShowcase(
       measure,
     );
   }
-  return levelKeys(untangle(named));
+  return dropStranded(levelKeys(untangle(named)));
+}
+
+/** A part in no group whose channels were all left out would float on its
+ *  own, joined to nothing: leave it out too (the bounds follow). */
+function dropStranded(geometry: CarvedGeometry): CarvedGeometry {
+  const joined = new Set(geometry.grooves.flatMap((g) => [g.from, g.to]));
+  const grouped = new Set(geometry.pockets.flatMap((p) => p.members));
+  const tiles = geometry.tiles.filter(
+    (tile) => joined.has(tile.id) || grouped.has(tile.id),
+  );
+  if (tiles.length === geometry.tiles.length) return geometry;
+  const boxes: Rect[] = [...tiles, ...geometry.pockets, ...geometry.labels];
+  const corners = geometry.grooves.flatMap((g) => pathCorners(g.d));
+  const xs = [
+    ...boxes.flatMap((b) => [b.x, b.x + b.w]),
+    ...corners.map((c) => c[0]),
+  ];
+  const ys = [
+    ...boxes.flatMap((b) => [b.y, b.y + b.h]),
+    ...corners.map((c) => c[1]),
+  ];
+  return {
+    ...geometry,
+    tiles,
+    bounds: {
+      x0: Math.min(...xs),
+      y0: Math.min(...ys),
+      x1: Math.max(...xs),
+      y1: Math.max(...ys),
+    },
+  };
 }
 
 /** Keys whose tops are this close, side by side, stand on one row. */

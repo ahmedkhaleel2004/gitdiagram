@@ -14,7 +14,7 @@ export const HOME_EXAMPLES = [
   {
     name: "GitDiagram",
     path: "/ahmedkhaleel2004/gitdiagram",
-    focus: "group_diagram",
+    focus: "group_diagram_pipeline",
   },
 ] as const;
 

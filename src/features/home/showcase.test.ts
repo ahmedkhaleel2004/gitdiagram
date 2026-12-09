@@ -144,6 +144,21 @@ describe("levelKeys", () => {
 });
 
 describe("carveShowcase", () => {
+  it("leaves out a loose part whose channels were all left out", () => {
+    // The home page's scales and row spacings.
+    for (const layout of Object.values(HOME_LAYOUTS))
+      for (const scale of [0.6, 0.55, 0.5, 0.45])
+        for (const stretch of [1, 1.2]) {
+          const geometry = carveShowcase(layout, { scale, stretch, measure });
+          const joined = new Set(
+            geometry.grooves.flatMap((g) => [g.from, g.to]),
+          );
+          const grouped = new Set(geometry.pockets.flatMap((p) => p.members));
+          for (const key of geometry.tiles)
+            expect(joined.has(key.id) || grouped.has(key.id)).toBe(true);
+        }
+  });
+
   it("names every channel it keeps, and none of them cross", () => {
     for (const layout of Object.values(HOME_LAYOUTS)) {
       const geometry = carveShowcase(layout, {
