@@ -455,9 +455,13 @@
     display: none;
   }
 
-  .sponsorBelow {
+  /* Under the slab it is part of the page, not another card on it: no
+     tile, no lift, its words and key sitting on the page's own colour. */
+  .sponsorBelow.sponsorBelow {
     display: block;
-    margin-top: 16px;
+    margin-top: 10px;
+    background: none;
+    box-shadow: none;
   }
 }
 
