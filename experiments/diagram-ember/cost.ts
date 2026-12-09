@@ -65,6 +65,17 @@ export function callCostUsd(usage: CallUsage): number {
       1e6
     );
   }
+  // Muse Ember 1.1, list price from 2026-12-16 (free until then): 0.07 in,
+  // 0.35 out. Meta gave no cached rate; 1.0's ratio (0.04x) is assumed.
+  if (/muse-ember-1\.1/.test(usage.model)) {
+    return (
+      (plain * 0.07 +
+        usage.cachedInputTokens * 0.0028 +
+        usage.cacheWriteTokens * 0.07 +
+        usage.outputTokens * 0.35) /
+      1e6
+    );
+  }
   // Meta Muse Ember, list price on 2026-11-09 (prompts up to 200,000 tokens):
   // 0.10 in, 0.004 cached in, 0.50 out. OpenRouter lists the same.
   if (/muse-ember/.test(usage.model)) {

@@ -85,7 +85,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - `mermaid-validator.ts` and `mermaid.ts` are test-only: never import them into production code.
 - the client renders with `securityLevel: "antiscript"`. `strict` breaks the click links the diagram needs.
 - the abuse limiters fail open on redis errors because the daily quota still bounds spend. mutating routes require same-origin requests.
-- `AI_PROVIDER` picks openai, openrouter or meta. meta is built and off: flipping it spends my card, so only on my word.
+- `AI_PROVIDER` picks openai, openrouter or meta. meta is on (muse ember 1.1, free) until dec 15, 2026, when a scheduled task flips it back to openai. otherwise flipping to meta spends my card, so only on my word.
 
 ## explainer videos (`src/{server,features,components}/explainer/`)
 - which model does which role: `planner.ts` and the `VIDEO_*` settings in `.env.example`.

@@ -34,6 +34,7 @@ Managed separately from deployments.
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | Machine endpoints               | `/mcp`, the PostHog proxy path, `/api/internal/*`, `/api/admin/presence-feed`                                                                       | Skip (never challenged) |
 | Repository scraper verification | Repository pages, from AS37963, AS212317 or AS213230, or with one of the two user agents below                                                      | Managed challenge       |
+| Homepage bot verification       | Pages (not `/api/`, `/_next/`, `/mcp`, `.md`, markdown requests, static files) from HostRoyale (AS203020, AS207990) or Vultr (AS20473); verified bots are exempt                                   | Managed challenge       |
 | Cost guardrail                  | One address making 100 requests that run the Worker in 10 seconds; static files, the machine endpoints and verified search crawlers are not counted | Block for 10 seconds    |
 
 The challenge conditions were selected after observing repeated bulk
@@ -45,6 +46,11 @@ networks or these exact user agents, always restricted to repository pages:
 Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0.1 Safari/605.1.15
 Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36
 ```
+
+The homepage bot (December 2026) was headless Chrome through rotating
+HostRoyale and Vultr proxies: Windows Chrome, invented time zones and
+languages, the homepage and then one repository page, never a click. It added
+about 13,000 fake visitors in a day to analytics and sponsor impressions.
 
 Real browsers matching those conditions must complete verification. Other
 ordinary traffic, Googlebot, Bingbot, and social link preview clients do not

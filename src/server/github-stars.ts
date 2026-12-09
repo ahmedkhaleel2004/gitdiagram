@@ -43,7 +43,8 @@ async function fetchRepository(asGitHubApp: boolean) {
 // A failed read throws, so nothing is kept and the next render tries again.
 const readStarCount = unstable_cache(
   async () => {
-    // Without credentials first, as always. GitHub allows 60 such calls an
+    // Without the GitHub App first (a server PAT, when one is set, or no
+    // credentials at all). GitHub allows 60 uncredentialed calls an
     // hour per address, and Cloudflare Workers share their addresses with
     // other sites: there the call was refused (403 or 429) about once a
     // minute, against five times a day on Vercel. Then once as the GitHub App.

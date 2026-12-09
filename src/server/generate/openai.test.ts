@@ -26,6 +26,7 @@ import { UpstreamProviderError } from "~/server/generate/errors";
 import {
   generateStructuredOutput,
   streamCompletion,
+  wellFormedText,
 } from "~/server/generate/openai";
 
 async function* asAsyncEvents(events: unknown[]) {
@@ -382,5 +383,16 @@ describe("generateStructuredOutput error classification", () => {
     await expect(request).rejects.toThrow(
       "OpenRouter model does not support the required structured graph output: Structured output parsing returned no parsed payload.",
     );
+  });
+});
+
+describe("wellFormedText", () => {
+  it("replaces half an emoji and keeps whole ones", () => {
+    const whole = "ok \u{1F600} done";
+    expect(wellFormedText(whole)).toBe(whole);
+    expect(wellFormedText("a\uD83D b")).toBe("a\uFFFD b");
+    expect(wellFormedText("a\uDE00b")).toBe("a\uFFFDb");
+    expect(wellFormedText("end\uD83D")).toBe("end\uFFFD");
+    expect(JSON.stringify(wellFormedText("x\uD83D"))).not.toContain("\\u");
   });
 });

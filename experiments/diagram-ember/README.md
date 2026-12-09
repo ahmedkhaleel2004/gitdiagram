@@ -1,3 +1,32 @@
+# Muse Ember 1.1 rerun (2026-12-08)
+
+Ember 1.1 came out on 2026-12-08: free on Meta's API until December 15, then
+$0.07 in / $0.35 out per million tokens (30% under 1.0). Same 9 repositories,
+3 diagrams each, Luna rerun the same hour. Ember 1.1 on Meta's own API
+(`ember11-meta-low`, the path production takes), not OpenRouter.
+
+|                                         | luna (production) | ember 1.1 low   |
+| --------------------------------------- | ----------------- | --------------- |
+| Diagrams / failures / repairs           | 27 / 0 / 0        | 27 / 0 / 0      |
+| Graph valid on first attempt            | 26/27             | 27/27           |
+| Nodes / edges per diagram (mean)        | 20.8 / 22.5       | 24.0 / 30.6     |
+| Core modules covered (5 original repos) | 224/270 (83%)     | 249/270 (92%)   |
+| Arrows the repo's own imports connect   | 378/495 (76%)     | 619/723 (86%)   |
+| Judge (all 27): arrows not backed       | 148/607 (24.4%)   | 193/827 (23.3%) |
+| Judge: contradicted arrows              | 48                | 53              |
+| First explanation text, median (p90)    | 3.2 s (4.4)       | 4.2 s (7.0)     |
+| Total time, median (p90, max)           | 10.7 s (12.4, 12.9) | 7.9 s (10.3, 15.8) |
+| Output tokens, median (reasoning)       | 1,760 (316)       | 3,749 (1,318)   |
+| Cost per diagram, first-time prompt     | $0.0025           | $0.0022 (list, after Dec 15) |
+
+- Accuracy is still a tie; 1.1 draws about a third more arrows and covers more.
+- Whole diagram about 3 s sooner, but the first words appear about 1 s later.
+- Not faster than 1.0 was through OpenRouter (5.3 s); "half the cost per task"
+  does not show here: it writes as many tokens as 1.0, only the price fell.
+- Luna is paid from the OpenAI grant (to 2027-07-31); Ember after December 15
+  would be a card charge.
+- Spend: $6.86, all OpenAI (judge $6.76, Luna diagrams $0.04). Ember was free.
+
 # Diagrams on Meta Muse Ember instead of GPT-6 Luna? (2026-11-09)
 
 **Verdict: Ember at low effort is twice as fast, as accurate, and about 25% dearer

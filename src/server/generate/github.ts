@@ -1,4 +1,10 @@
-import { getGitHubApiHeaders } from "../github-auth";
+import { createHash } from "node:crypto";
+
+import {
+  getGitHubApiHeaders,
+  hasUnthrottledGitHubCredential,
+  noteGitHubRateLimit,
+} from "../github-auth";
 import { GitHubRequestError } from "./github-errors";
 
 interface GitHubRepoResponse {
@@ -84,7 +90,12 @@ interface PublicTreeCacheEntry {
   pathTypes: ReadonlyMap<string, RepositoryPathType>;
   sourceBlobs?: ReadonlyMap<string, SourceBlob>;
   treeTruncated: boolean;
+  readmeBlob?: ReadmeBlob;
   characters: number;
+}
+
+interface ReadmeBlob extends SourceBlob {
+  path: string;
 }
 
 type JsonFetchResult<T> =
@@ -186,6 +197,8 @@ async function fetchJsonResult<T>(
     }
     throw error;
   }
+
+  noteGitHubRateLimit(requestHeaders, response);
 
   if (response.status === 304 && ifNoneMatch) {
     return { notModified: true };
@@ -360,6 +373,7 @@ async function getFileTree(
   pathTypes: ReadonlyMap<string, RepositoryPathType>;
   sourceBlobs?: ReadonlyMap<string, SourceBlob>;
   treeTruncated: boolean;
+  readmeBlob?: ReadmeBlob;
 }> {
   // Branch names may contain URL-significant characters ("#", "?", …).
   // encodeURIComponent also encodes "/" as %2F, which the trees API accepts
@@ -386,6 +400,7 @@ async function getFileTree(
       pathTypes: cached.pathTypes,
       sourceBlobs: cached.sourceBlobs,
       treeTruncated: cached.treeTruncated,
+      readmeBlob: cached.readmeBlob,
     };
   }
   if (result.notModified) {
@@ -449,6 +464,7 @@ async function getFileTree(
   }
 
   const fileTree = paths.join("\n");
+  const readmeBlob = findReadmeBlob(items);
 
   if (usePublicConditionalCache) {
     deletePublicTreeCacheEntry(url);
@@ -470,16 +486,143 @@ async function getFileTree(
         pathTypes,
         sourceBlobs,
         treeTruncated,
+        readmeBlob,
         characters: fileTree.length,
       });
       publicTreeCacheCharacters += fileTree.length;
     }
   }
 
-  return { fileTree, pathTypes, sourceBlobs, treeTruncated };
+  return { fileTree, pathTypes, sourceBlobs, treeTruncated, readmeBlob };
 }
 
 class MissingReadmeError extends Error {}
+
+/** Whether `bytes` are exactly the Git blob `sha` (SHA-1 or SHA-256 repos). */
+export function matchesGitBlob(bytes: Uint8Array, sha: string): boolean {
+  return (
+    createHash(sha.length === 64 ? "sha256" : "sha1")
+      .update(`blob ${bytes.length}\0`)
+      .update(bytes)
+      .digest("hex") === sha
+  );
+}
+
+// GitHub shows the README from .github/, then the root, then docs/.
+const README_FOLDERS = [".github/", "", "docs/"];
+const README_NAME = /^readme(?:\.([a-z0-9]+))?$/iu;
+const README_EXTENSION_ORDER = ["md", "markdown", "", "rst", "txt"];
+
+/**
+ * The README GitHub's readme endpoint would pick, from the tree listing, so
+ * a public one is read from GitHub's file host instead of the rate-limited
+ * API. Undefined when unsure: the API is asked then.
+ */
+function findReadmeBlob(
+  items: readonly GitHubTreeItem[],
+): ReadmeBlob | undefined {
+  for (const folder of README_FOLDERS) {
+    const candidates: { blob: ReadmeBlob; rank: number }[] = [];
+    for (const item of items) {
+      if (
+        typeof item.path !== "string" ||
+        !item.path.startsWith(folder) ||
+        item.path.slice(folder.length).includes("/")
+      )
+        continue;
+      const match = README_NAME.exec(item.path.slice(folder.length));
+      if (!match) continue;
+      // Anything else named README here (a symlink, a folder, a file the
+      // listing describes oddly) leaves the choice to GitHub.
+      if (
+        item.type !== "blob" ||
+        (item.mode !== "100644" && item.mode !== "100755") ||
+        typeof item.sha !== "string" ||
+        !GIT_SHA.test(item.sha) ||
+        typeof item.size !== "number" ||
+        item.size < 0
+      )
+        return undefined;
+      const extension = match[1]?.toLowerCase() ?? "";
+      const known = README_EXTENSION_ORDER.indexOf(extension);
+      candidates.push({
+        blob: { path: item.path, sha: item.sha, size: item.size },
+        rank: known === -1 ? README_EXTENSION_ORDER.length : known,
+      });
+    }
+    if (!candidates.length) continue;
+    candidates.sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (a.blob.path < b.blob.path ? -1 : a.blob.path > b.blob.path ? 1 : 0),
+    );
+    // Two READMEs of the same kind: GitHub's pick is not knowable here.
+    if (candidates[1] && candidates[1].rank === candidates[0]!.rank)
+      return undefined;
+    return candidates[0]!.blob;
+  }
+  return undefined;
+}
+
+/** The body, or null when it is longer than `limit` bytes. */
+async function readAtMost(
+  response: Response,
+  limit: number,
+): Promise<Uint8Array | null> {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    size += chunk.value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(chunk.value);
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * A public README from GitHub's file host, which no API limit applies to.
+ * Checked against the blob hash from the same tree listing, so a branch that
+ * moved in between cannot mix versions. Null means "ask the API instead".
+ */
+async function readPublicReadme(
+  username: string,
+  repo: string,
+  branch: string,
+  blob: ReadmeBlob,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (blob.size > MAX_README_BYTES) {
+    throw new Error(REPOSITORY_TOO_LARGE_ERROR);
+  }
+  const url = `https://raw.githubusercontent.com/${encodeURIComponent(username)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${blob.path.split("/").map(encodeURIComponent).join("/")}`;
+  const timeoutSignal = AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      cache: "no-store",
+      redirect: "manual",
+      signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    const bytes = await readAtMost(response, blob.size);
+    if (!bytes || !matchesGitBlob(bytes, blob.sha)) return null;
+    return Buffer.from(bytes).toString("utf-8");
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (error instanceof Error && error.message === REPOSITORY_TOO_LARGE_ERROR)
+      throw error;
+    return null;
+  }
+}
 
 const MISSING_README_MESSAGE = "No README found for the specified repository.";
 
@@ -550,16 +693,34 @@ async function fetchGithubData(
     throw new Error(PRIVATE_REPOSITORY_AUTH_REQUIRED_ERROR);
   }
 
+  const treeRead = getFileTree(
+    username,
+    repo,
+    defaultBranch,
+    headers,
+    !hasCallerGithubPat && !isPrivate,
+    signal,
+  );
+  // A public README comes from the file host the tree names, which saves one
+  // of the three rate-limited API calls every diagram makes. Private ones,
+  // and any the listing leaves unclear, are read through the API as before.
+  const readmeRead = isPrivate
+    ? getReadme(username, repo, headers, signal)
+    : treeRead.then(async (tree) => {
+        const fromFileHost = tree.readmeBlob
+          ? await readPublicReadme(
+              username,
+              repo,
+              defaultBranch,
+              tree.readmeBlob,
+              signal,
+            )
+          : null;
+        return fromFileHost ?? getReadme(username, repo, headers, signal);
+      });
   const [tree, readmeResult] = await Promise.all([
-    getFileTree(
-      username,
-      repo,
-      defaultBranch,
-      headers,
-      !hasCallerGithubPat && !isPrivate,
-      signal,
-    ),
-    getReadme(username, repo, headers, signal).then(
+    treeRead,
+    readmeRead.then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     ),
@@ -580,7 +741,12 @@ async function fetchGithubData(
   };
 }
 
-export async function getGithubData(
+/**
+ * Read with the server's own credentials, moving to another credential once
+ * when GitHub says the one used is spent. A visitor's own token is never
+ * swapped out: its limit is theirs.
+ */
+async function fetchGithubDataOnUnthrottledCredential(
   username: string,
   repo: string,
   githubPat?: string,
@@ -588,6 +754,35 @@ export async function getGithubData(
 ): Promise<GithubData> {
   try {
     return await fetchGithubData(username, repo, githubPat, signal);
+  } catch (error) {
+    if (
+      githubPat?.trim() ||
+      !(error instanceof GitHubRequestError) ||
+      !error.rateLimited ||
+      signal?.aborted ||
+      !hasUnthrottledGitHubCredential()
+    )
+      throw error;
+    console.info(
+      JSON.stringify({ event: "generate.github.rate_limit_failover" }),
+    );
+    return fetchGithubData(username, repo, githubPat, signal);
+  }
+}
+
+export async function getGithubData(
+  username: string,
+  repo: string,
+  githubPat?: string,
+  signal?: AbortSignal,
+): Promise<GithubData> {
+  try {
+    return await fetchGithubDataOnUnthrottledCredential(
+      username,
+      repo,
+      githubPat,
+      signal,
+    );
   } catch (error) {
     if (
       !githubPat?.trim() ||

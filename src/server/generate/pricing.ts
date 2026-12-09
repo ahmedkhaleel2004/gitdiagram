@@ -63,6 +63,8 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
   // Meta Model API, for prompts up to 200,000 tokens (diagram prompts are
   // capped far below that by repository-context.ts). Checked 2026-11-09.
   "muse-ember-1.0": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5 },
+  // Muse Ember 1.1 list price from 2026-12-16 (free on Meta's API until then).
+  "muse-ember-1.1": { inputPerMillionUsd: 0.07, outputPerMillionUsd: 0.35 },
 };
 // GPT-5.6 and later: cache writes cost 1.25× input and reads 0.1× (0.05× on
 // GPT-6.1 and 6.2 Sol and 6.2 Astra), and the priority tier doubles both.
@@ -75,7 +77,10 @@ const CACHE_READ_RATE: Record<string, number> = {
 };
 // Models whose cached input has its own rate and whose cache writes cost
 // nothing extra: Muse Ember reads at $0.004 against $0.10.
-const CACHE_READ_ONLY_RATE: Record<string, number> = { "muse-ember-1.0": 0.04 };
+const CACHE_READ_ONLY_RATE: Record<string, number> = {
+  "muse-ember-1.0": 0.04,
+  "muse-ember-1.1": 0.04,
+};
 
 export const MODEL_PRICING_UNAVAILABLE_ERROR =
   "Cost information is unavailable for the configured AI model.";
@@ -127,6 +132,7 @@ export function resolvePricingModel(model: string): string | null {
   if (withoutDate.startsWith("gpt-5-nano")) return "gpt-5-nano";
   if (withoutDate.startsWith("gpt-5")) return "gpt-5";
   if (withoutDate.startsWith("o4-mini")) return "o4-mini";
+  if (withoutDate.startsWith("muse-ember-1.1")) return "muse-ember-1.1";
   if (withoutDate.startsWith("muse-ember")) return "muse-ember-1.0";
 
   return null;
