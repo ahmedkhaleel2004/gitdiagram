@@ -474,11 +474,12 @@ type Box = { x: number; y: number; w: number; h: number };
 // beside it.
 const FILE_ROOM_GAP = 14;
 
-function roomForFile(
+function roomForFiles(
   layout: CarvedLayout,
   scale: number,
   measure: Measure,
-): { axis: 0 | 1; at: number; by: number } | null {
+): { at: number; by: number }[] {
+  const lines = new Map<number, number>();
   const text = measure.size ?? 1;
   const carved = carveLayout(layout, { scale, measure });
   const sideways = new Set<string>();
@@ -494,11 +495,13 @@ function roomForFile(
     if (tile.round || !tile.file || sideways.has(tile.id)) continue;
     const icon = tile.href && !tile.wrap ? FILE_ICON * text : 0;
     const room = tile.w - KEY_SIDES * text - icon;
+    // Room for its best break onto two lines (or for one, if shorter).
     const need = Math.min(
       measure(tile.file, "file"),
       twoLineRoom(tile.file, measure),
     );
-    if (need <= room + 0.5 || !(need < Infinity)) continue;
+    if (!(need < Infinity)) continue;
+    if (need <= room + 0.5) continue;
     const half = (need - room + 1) / 2;
     const node = layout.nodes[k]!;
     // What is in the way on each side: the nearest key level with it, or
@@ -541,11 +544,13 @@ function roomForFile(
           at = (nodeEdge + groupEdge) / 2;
         }
       }
-      if (at !== null && room < half)
-        return { axis: 0, at, by: (half - room) / scale };
+      if (at !== null && room < half) {
+        const key = Math.round(at * 10) / 10;
+        lines.set(key, Math.max(lines.get(key) ?? 0, (half - room) / scale));
+      }
     }
   }
-  return null;
+  return [...lines].map(([at, by]) => ({ at, by }));
 }
 
 /**
@@ -652,8 +657,15 @@ function spreadGroups(
     // A key too narrow for its file name, even broken after a / _ . or -,
     // with no free room beside it: the room it lacks, on the line between
     // it and what is in the way (a key level with it, its group's edge).
-    if (!fix) fix = roomForFile(current, scale, measure);
-    if (!fix || !(fix.by > 0)) return current;
+    if (!fix) {
+      // Every key at once: the lines, rightmost first, keep their places.
+      const lines = roomForFiles(current, scale, measure);
+      if (!lines.length) return current;
+      for (const line of lines.sort((a, b) => b.at - a.at))
+        current = insertGap(current, 0, line.at, line.by);
+      continue;
+    }
+    if (!(fix.by > 0)) return current;
     current = insertGap(current, fix.axis, fix.at, fix.by);
   }
   return current;
