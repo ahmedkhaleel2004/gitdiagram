@@ -2,11 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { notFound } from "next/navigation";
 import { ReelsFeed } from "~/components/explainer/reels/reels-feed";
-import {
-  openingOrder,
-  reelKey,
-  reelsRound,
-} from "~/features/explainer/reels";
+import { openingOrder, reelKey, reelsRound } from "~/features/explainer/reels";
 import {
   VIDEO_PAGE_SIZE,
   type VideoPage,
@@ -128,10 +124,18 @@ export default async function ReelsPage() {
   const firstCard = cards[0];
   let initialVideos: Record<string, VideoArtifact> | undefined;
   if (firstCard && process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) {
+    // A failed read leaves the first reel to the feed's own lookup.
     const firstArtifact = await readVideoArtifact(
       firstCard.owner,
       firstCard.repo,
-    ).catch(() => null);
+    ).catch((error: unknown) => {
+      logEvent("warn", "video.reels_first_read_failed", {
+        owner: firstCard.owner,
+        repo: firstCard.repo,
+        error: errorText(error),
+      });
+      return null;
+    });
     if (firstArtifact) {
       initialVideos = {
         [reelKey(firstCard)]: publicVideoArtifact(firstArtifact),

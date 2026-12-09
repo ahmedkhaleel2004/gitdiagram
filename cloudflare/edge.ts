@@ -340,8 +340,16 @@ async function ownAnswer(
             );
             if (response.status !== 503) return response;
             void response.body?.cancel();
-          } catch {
-            // Fall back to SITE, which retries once on isolate crash.
+          } catch (error) {
+            // SITE answers instead (and retries once if the server's
+            // isolate died under the request).
+            console.error(
+              JSON.stringify({
+                event: "edge.api_server_failed",
+                path: url.pathname,
+                error: error instanceof Error ? error.message : "unknown",
+              }),
+            );
           }
           return env.SITE.fetch(
             new Request(request.url, {
@@ -465,7 +473,15 @@ async function ownAnswer(
           env,
           build.buildId,
           target.fallbackRevalidate,
-        ).catch(() => undefined),
+        ).catch((error: unknown) =>
+          console.error(
+            JSON.stringify({
+              event: "edge.page_warm_failed",
+              path: url.pathname,
+              error: error instanceof Error ? error.message : "unknown",
+            }),
+          ),
+        ),
       );
     }
     return answer;
