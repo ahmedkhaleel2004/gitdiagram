@@ -227,3 +227,15 @@ if [[ " $* " == *" --secrets "* ]]; then
       bunx wrangler secret bulk -c "$edge_config"
   fi
 fi
+
+# 5. Warm the new build's page and API caches right away: every deploy changes
+#    OPEN_NEXT_BUILD_ID and empties dynamic ISR pages and edge colo caches.
+if [[ -z "${CF_SKIP_WARM:-}" ]]; then
+  warm_origin="${CF_WARM_ORIGIN:-}"
+  if [[ -z "$warm_origin" && -z "${CF_FRONT_CONFIG:-}" ]]; then
+    warm_origin="https://gitdiagram.com"
+  fi
+  if [[ -n "$warm_origin" ]]; then
+    node scripts/cf-warm.mjs --origin "$warm_origin" || true
+  fi
+fi

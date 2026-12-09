@@ -129,6 +129,44 @@ const SITE_HOSTNAME = "gitdiagram.com";
 /** The cron whose every run also checks for a new container image to warm. */
 const WARM_CRON = "*/5 * * * *";
 
+// Core pages and APIs refreshed every 5 minutes by the scheduled trigger so
+// 300s ISR routes, /browse HTML, example repositories, and catalog APIs stay
+// hot in R2 and the placed server's cache rather than going stale between visits.
+const HOT_WARM_PATHS = [
+  "/",
+  "/browse",
+  "/browse?sort=stars_desc",
+  "/browse?sort=recent_desc",
+  "/videos",
+  "/reels",
+  "/advertise",
+  "/fastapi/fastapi",
+  "/ahmedkhaleel2004/gitdiagram",
+  "/pallets/flask",
+  "/monkeytypegame/monkeytype",
+  "/api/browse-index",
+  "/api/video/catalog",
+] as const;
+
+const WARM_BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+async function warmHotPages(env: Env, origin: string): Promise<void> {
+  for (let i = 0; i < HOT_WARM_PATHS.length; i += 4) {
+    await Promise.allSettled(
+      HOT_WARM_PATHS.slice(i, i + 4).map(async (path) => {
+        const response = await env.WORKER_SELF_REFERENCE.fetch(
+          new Request(`${origin}${path}`, {
+            headers: { "user-agent": WARM_BROWSER_UA },
+            redirect: "manual",
+          }),
+        );
+        await response.body?.cancel();
+      }),
+    );
+  }
+}
+
 const IMAGE_PATH = "/_next/image";
 
 /**
@@ -596,6 +634,17 @@ const worker = {
     // New container image since the last visit? Start each instance once, so
     // no visitor's render waits for it to be fetched (workers/render).
     if (controller.cron === WARM_CRON) {
+      // Keep the hottest pages and catalog APIs warm in R2 and placed caches.
+      ctx.waitUntil(
+        warmHotPages(env, origin).catch((error: unknown) =>
+          console.error(
+            JSON.stringify({
+              event: "pages.warm_failed",
+              error: error instanceof Error ? error.message : "unknown",
+            }),
+          ),
+        ),
+      );
       // And keep the pool awake between renders, where the settings say so.
       ctx.waitUntil(
         keepContainersAwake(env, origin).catch((error: unknown) =>

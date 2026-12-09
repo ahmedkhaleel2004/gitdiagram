@@ -128,6 +128,7 @@
       "scripts/cf-drop-proxy.mjs",
       "scripts/cf-routes.mjs",
       "scripts/cf-staging.mjs",
+      "scripts/cf-warm.mjs",
       "scripts/cf-container-image.mjs",
       "scripts/video-model-replay.mjs",
       "scripts/video-pipeline-test.mjs",

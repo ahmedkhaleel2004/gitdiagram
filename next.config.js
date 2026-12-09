@@ -197,8 +197,12 @@ const config = {
         source: "/video-engine/:path*",
         headers: [
           { key: "Content-Security-Policy", value: videoStagePolicy },
-          // Engine code changes with the app, so it always revalidates.
-          { key: "Cache-Control", value: "no-cache" },
+          // Every reference carries `?v=${ENGINE_VERSION}` (enforced by test),
+          // so browsers can reuse stage assets without 304 round trips on repeat views.
+          {
+            key: "Cache-Control",
+            value: "public, max-age=3600, stale-while-revalidate=86400",
+          },
         ],
       },
       // The diagram view chat apps show (scripts/build-mcp-app.mjs) loads
