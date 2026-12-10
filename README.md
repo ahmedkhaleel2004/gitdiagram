@@ -1,10 +1,12 @@
-# GitDiagram
+<h1 align="center">
+  <a href="https://gitdiagram.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme_logo_dark.png"><img alt="GitDiagram" src="./docs/readme_logo.png" width="349" height="73"></picture></a>
+</h1>
 
 Visualize any codebase: turn any public or private GitHub repository into an interactive architecture diagram, or watch it explained in a one-minute narrated video. AI agents can use it too, through the [MCP server](#use-gitdiagram-from-ai-agents) or the Markdown version of any diagram (`gitdiagram.com/owner/repo.md`).
 
 **[Try GitDiagram →](https://gitdiagram.com/)** · Or replace `hub` with `diagram` in any GitHub repository URL.
 
-<a href="https://gitdiagram.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme_img_dark.png"><img alt="GitDiagram's home page: paste a repository and get its architecture diagram, here FastAPI's" src="./docs/readme_img.png"></picture></a>
+<a href="https://gitdiagram.com/"><img alt="GitDiagram's home page: paste a repository and get its architecture diagram, here FastAPI's" src="./docs/readme_img.png"></a>
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-F16061.svg?logo=ko-fi&logoColor=white)](https://ko-fi.com/ahmedkhaleel2004)
