@@ -9,7 +9,8 @@
 //   node scripts/video-pipeline-test.mjs renders 3 --abort 6  ...and leave after 6 s
 //   node scripts/video-pipeline-test.mjs renders 3 --raw      ...one request each, no asking again when a stream is cut
 //   node scripts/video-pipeline-test.mjs stream owner/repo landscape   one render, every event timed
-//   node scripts/video-pipeline-test.mjs generate owner/repo [--abort s]   a real video (paid model calls)
+//   node scripts/video-pipeline-test.mjs generate owner/repo [--abort s] [--opus]   a real video (paid model calls;
+//                                                 --opus: Opus at high effort in every role, operator only)
 //   node scripts/video-pipeline-test.mjs generations 5 owner/repo   staging: 5 generations of one repository at once
 //                                                 (free with scripts/video-model-replay.mjs answering the model calls)
 //   node scripts/video-pipeline-test.mjs cancel owner/repo     staging: do abandoned segment renders free their Chromiums?
@@ -640,7 +641,11 @@ switch (command) {
     break;
   }
   case "generate":
-    await streamOne("/api/video/generate", { username, repo });
+    await streamOne("/api/video/generate", {
+      username,
+      repo,
+      ...(flag("opus") !== undefined ? { allOpus: true } : {}),
+    });
     break;
   case "generations":
     await generations();

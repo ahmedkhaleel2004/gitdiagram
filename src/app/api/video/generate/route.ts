@@ -81,6 +81,10 @@ const RUN_TTL_MS = 6 * 60_000;
 // Everything, the poster included, is done by here: short of maxDuration, so
 // the function always ends on its own rather than being stopped.
 const FUNCTION_BUDGET_MS = 285_000;
+// The operator's all-Opus runs think at high effort in every role, so they
+// get more time. They run in the render Container, where maxDuration is not
+// enforced, and only one at a time is asked for.
+const ALL_OPUS_EXTRA_MS = 240_000;
 // With less time than this left, the poster is not attempted (a poster can
 // be remade later from the player).
 const MIN_POSTER_MS = 20_000;
@@ -90,6 +94,8 @@ const requestSchema = z.strictObject({
   repo: githubRepoSchema,
   /** A paid checkout's session id: the run skips the free rules. */
   paid: z.string().regex(PAID_SESSION).optional(),
+  /** Operator only: Claude Opus at high effort writes and designs the film. */
+  allOpus: z.literal(true).optional(),
 });
 
 const UNAVAILABLE_MESSAGE =
@@ -167,6 +173,11 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
   // Only the operator (or anyone, locally) skips the limits, and only they may
   // replace a video: once made, a video is everyone's.
   const trusted = await isTrustedVideoCaller(request);
+  if (parsed.data.allOpus && !trusted)
+    return jsonErrorResponse("Only the operator may choose the models.", 403);
+  const allOpus = Boolean(parsed.data.allOpus);
+  const extraMs = allOpus ? ALL_OPUS_EXTRA_MS : 0;
+  const runTtlMs = RUN_TTL_MS + extraMs;
   // A payer skips every free rule (see payments.ts). Their payment is claimed
   // first, and given back whenever the run does not go ahead or fails.
   const paidSession = trusted ? undefined : parsed.data.paid;
@@ -284,7 +295,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     if (production) {
       releaseLock = await tryVideoLock(
         generationLockName(username, repo),
-        RUN_TTL_MS,
+        runTtlMs,
       );
       if (!releaseLock)
         return await turnAway(
@@ -333,7 +344,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
   const startedAt = Date.now();
   // The job id stays free of the repository's name, which may be private.
   const jobId = `video:${startedAt}:${randomUUID().slice(0, 8)}`;
-  const deadline = AbortSignal.timeout(VIDEO_DEADLINE_MS);
+  const deadline = AbortSignal.timeout(VIDEO_DEADLINE_MS + extraMs);
   let stored: VideoArtifact | null = null;
   // Reading the repository proved it public, so the feed may name it.
   let confirmedPublic = false;
@@ -400,7 +411,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
           if (production) {
             releaseRun = await tryPaidVideoRun({
               operator: trusted,
-              ttlMs: RUN_TTL_MS,
+              ttlMs: runTtlMs,
             });
             if (!releaseRun) {
               gated("busy");
@@ -415,6 +426,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
             stars,
             priority,
             standardOnly: limited,
+            allOpus,
             takePremium: async () => {
               const taken = await takePremiumVideo(requester);
               if (taken) journal.alsoRefund(taken.keys);
@@ -508,7 +520,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     const artifact = stored;
     if (!artifact) return;
     refreshVideoPages(username, repo);
-    const left = FUNCTION_BUDGET_MS - (Date.now() - requestStartedAt);
+    const left = FUNCTION_BUDGET_MS + extraMs - (Date.now() - requestStartedAt);
     if (left < MIN_POSTER_MS) {
       logEvent("warn", "video.poster.skipped", { repository, leftMs: left });
       return;

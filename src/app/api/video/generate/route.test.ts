@@ -226,6 +226,12 @@ function succeed() {
 }
 
 describe("POST /api/video/generate", () => {
+  it("lets only the operator choose the models", async () => {
+    const { response } = await run(request(undefined, {}, { allOpus: true }));
+    expect(response.status).toBe(403);
+    expect(mocks.generateExplainerVideo).not.toHaveBeenCalled();
+  });
+
   it("asks a browser without a visitor id to reload", async () => {
     const { response, text } = await run(request(null));
     expect(response.status).toBe(400);

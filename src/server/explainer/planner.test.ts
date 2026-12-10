@@ -50,6 +50,18 @@ describe("choosing the video planner", () => {
     expect(later.planner).toEqual(STANDARD);
   });
 
+  it("gives the operator Opus at high effort in every role only when asked", async () => {
+    const takePremium = vi.fn();
+    const all = { model: "claude-opus-5-5", effort: "high" };
+    expect(
+      (await choose({ operator: true, allOpus: true, takePremium })).planner,
+    ).toEqual(all);
+    expect(
+      (await choose({ stars: 10_000, allOpus: true, takePremium })).planner,
+    ).toEqual(PREMIUM);
+    expect(takePremium).not.toHaveBeenCalled();
+  });
+
   it("makes popular repositories and the operator's videos with Opus", async () => {
     const takePremium = vi.fn();
     expect((await choose({ stars: 10_000, takePremium })).planner).toEqual(

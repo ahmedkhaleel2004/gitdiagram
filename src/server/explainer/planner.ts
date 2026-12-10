@@ -114,6 +114,16 @@ function standardPlanner(): Planner {
   });
 }
 
+/**
+ * Claude Opus 5.5 at high effort writes and designs the whole film, with no
+ * stand-in: a failure fails the run. Only the operator may ask for it, one
+ * video at a time (the generate route's `allOpus`).
+ */
+const ALL_OPUS_PLANNER: Planner = {
+  model: "claude-opus-5-5",
+  effort: "high",
+};
+
 /** Every model a video may be made with, for checking their keys. */
 export function plannerModels(): string[] {
   return [premiumPlanner(), standardPlanner()].flatMap((planner) => [
@@ -135,7 +145,10 @@ export async function choosePlanner(params: {
   /** Never the premium planner (a visitor from a limited country). */
   standardOnly?: boolean;
   takePremium: () => Promise<{ refund: () => Promise<void> } | null>;
+  /** The operator asked for Opus at high effort in every role. */
+  allOpus?: boolean;
 }): Promise<PlannerChoice> {
+  if (params.operator && params.allOpus) return { planner: ALL_OPUS_PLANNER };
   if (params.operator) return { planner: premiumPlanner() };
   if (params.standardOnly) return { planner: standardPlanner() };
   if (params.stars >= readIntEnv("VIDEO_PREMIUM_MIN_STARS", 10_000))
