@@ -125,8 +125,16 @@ export class BrowseIndexNotFoundError extends Error {
   }
 }
 
+/**
+ * Where the browse index lives: the public bucket, unless BROWSE_INDEX_BUCKET
+ * names another (the branch preview reads its own copy, so its code never
+ * rewrites the live index).
+ */
 function getPublicBucket(): string {
-  return readRequiredEnv("R2_PUBLIC_BUCKET");
+  return (
+    process.env.BROWSE_INDEX_BUCKET?.trim() ||
+    readRequiredEnv("R2_PUBLIC_BUCKET")
+  );
 }
 
 function compareIsoDatesDescending(left: string, right: string) {

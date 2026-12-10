@@ -126,7 +126,12 @@ interface Env extends RateLimits, RenderEnv {
   UPSTASH_REDIS_REST_TOKEN?: string;
   CRON_SECRET?: string;
   SITE_ORIGIN?: string;
+  /** "1" on the branch preview: no diagram or video is made there. */
+  PREVIEW_READ_ONLY?: string;
 }
+
+const PREVIEW_BLOCKED_WRITES =
+  /^\/api\/(?:generate\/stream|video\/(?:generate|checkout|render))\/?$/;
 
 interface Context {
   waitUntil(promise: Promise<unknown>): void;
@@ -670,6 +675,25 @@ let isolateHasServed = false;
 const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const url = new URL(request.url);
+    // The branch preview reads live storage: making a diagram or a video
+    // there would write live data (the browse index, artifacts) with code
+    // that isn't live yet (scripts/cf-preview.mjs).
+    if (
+      env.PREVIEW_READ_ONLY === "1" &&
+      request.method === "POST" &&
+      PREVIEW_BLOCKED_WRITES.test(url.pathname)
+    ) {
+      console.log(
+        JSON.stringify({ event: "preview.write_refused", path: url.pathname }),
+      );
+      return Response.json(
+        {
+          error:
+            "This preview only shows diagrams and videos: it can't make them.",
+        },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
     if (isContainerPath(url.pathname))
       return visitorResponse(await container(request, env, url), url, true);
     const startedAt = Date.now();

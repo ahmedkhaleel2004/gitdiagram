@@ -113,6 +113,8 @@ function previewConfig(file, { kvId } = {}) {
       namespace_id: String(Number(limit.namespace_id) + 2000),
     }));
   if (front) {
+    // No diagram or video is made here (cloudflare/worker.ts).
+    config.vars.PREVIEW_READ_ONLY = "1";
     // The one-minute warm-up only: every other cron changes live data.
     config.triggers = { crons: ["* * * * *"] };
     delete config.containers;
@@ -189,6 +191,8 @@ function writeSettings() {
   // ones (no containers here, and the ask marks live Redis).
   settings.DIAGRAM_LAYOUT_BUCKET = LAYOUT_BUCKET;
   settings.DIAGRAM_LAYOUT_ASK = "off";
+  // Its own copy of the browse index (seeded by hand from the live one).
+  settings.BROWSE_INDEX_BUCKET = LAYOUT_BUCKET;
   delete settings.INDEXNOW_KEY;
   delete settings.NEXT_PUBLIC_POSTHOG_KEY;
   delete settings.POSTHOG_PERSONAL_API_KEY;
