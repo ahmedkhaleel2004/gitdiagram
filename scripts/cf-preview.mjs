@@ -13,7 +13,7 @@
 // Unlike staging (scripts/cf-staging.mjs) it reads production storage, so it
 // is made to never change it on its own: no crons but the one-minute warm-up
 // (no browse-index drain, payment sweep, panels or hub builds), no render
-// containers, VIDEO_PRUNE=off, IndexNow and PostHog off, a test-mode Stripe
+// containers, VIDEO_PRUNE=off, IndexNow and PostHog visit counting off, a test-mode Stripe
 // key, its own CRON_SECRET and rate-limit counters. Its settings are
 // production's (CF_ENV_FILE, default production.env.json) with those changes,
 // written to ~/.config/gitdiagram/preview/env.json (never printed).
@@ -194,8 +194,9 @@ function writeSettings() {
   // Its own copy of the browse index (seeded by hand from the live one).
   settings.BROWSE_INDEX_BUCKET = LAYOUT_BUCKET;
   delete settings.INDEXNOW_KEY;
+  // No visits counted from here; the read-only key stays (Advertise's
+  // audience figures are read with it).
   delete settings.NEXT_PUBLIC_POSTHOG_KEY;
-  delete settings.POSTHOG_PERSONAL_API_KEY;
   mkdirSync(dirname(envFile), { recursive: true, mode: 0o700 });
   writeFileSync(envFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
 }
