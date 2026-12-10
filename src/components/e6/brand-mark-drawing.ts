@@ -26,4 +26,4 @@ export const MARK_SHINE = [
 
 /** The outline: ink on a light page, pale lavender on a dark one. The
  *  favicons draw it thicker (3.6, and 4.4 at 16 px) so it holds when tiny. */
-export const MARK_RIM = { width: 2.6, light: "#2a0d57", dark: "#d8b4fe" };
+export const MARK_RIM = { width: 2.6, light: "#2a0d57", dark: "#a98bd6" };
