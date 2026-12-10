@@ -284,8 +284,9 @@
     border-radius: 3px;
     translate: -50% 0;
     background: var(--e6-well);
-    box-shadow: inset 0 1px 2px
-      rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a)));
+    box-shadow:
+      inset 0 1px 2px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
+      0 1px 0 var(--e6-lip);
   }
 
   /* Flat, but a finger-sized target. It stays put while the sheet

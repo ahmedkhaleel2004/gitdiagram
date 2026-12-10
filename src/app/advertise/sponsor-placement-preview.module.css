@@ -22,7 +22,8 @@
   background: var(--e6-pocket);
   box-shadow:
     inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.07);
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+    0 1px 0 var(--e6-lip);
 }
 
 .thumbPicture {

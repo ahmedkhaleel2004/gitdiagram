@@ -47,8 +47,9 @@
   height: 9px;
   border-radius: 5px;
   background: rgba(var(--e6-shade), 0.075);
-  box-shadow: inset 0 1px 2px
-    rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a)));
+  box-shadow:
+    inset 0 1px 2px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    0 1px 0 var(--e6-lip);
   animation: breathe 1.6s ease-in-out infinite;
 }
 :global(.dark) .notesWaiting i {

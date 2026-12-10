@@ -272,7 +272,8 @@
       inset 0.5px 3px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
       inset 1.5px 9px 14px -4px
         rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-      inset 0 0 0 1px rgba(var(--e6-shade), 0.07);
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+      0 1px 0 var(--e6-lip);
   }
 
   /* A raised tile: cards, list rows, anything that sits on the slab. */
@@ -433,19 +434,22 @@
     box-shadow:
       inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
       inset 0 1px 1px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-      inset 0 0 0 1px rgba(var(--e6-shade), 0.05);
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
+      0 1px 0 var(--e6-lip);
     transition: box-shadow 150ms ease;
   }
   .e6-well:focus-within {
     box-shadow:
       inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
       inset 0 1px 1px rgba(var(--e6-shade), 0.1),
-      inset 0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 70%, transparent);
+      inset 0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 70%, transparent),
+      0 1px 0 var(--e6-lip);
   }
   .e6-well[data-invalid="true"] {
     box-shadow:
       inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
-      inset 0 0 0 1.5px color-mix(in srgb, var(--e6-danger) 65%, transparent);
+      inset 0 0 0 1.5px color-mix(in srgb, var(--e6-danger) 65%, transparent),
+      0 1px 0 var(--e6-lip);
   }
   .e6-input {
     flex: 1;
@@ -517,7 +521,8 @@
     background: var(--e6-well);
     box-shadow:
       inset 0 1.5px 3px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
-      inset 0 0 0 1px rgba(var(--e6-shade), 0.06);
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+      0 1px 0 var(--e6-lip);
   }
   .e6-switch svg {
     position: absolute;
