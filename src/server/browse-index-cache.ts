@@ -266,6 +266,17 @@ export async function getCachedBrowsePage(
     : null;
 }
 
+/**
+ * Keeps the compact copy of the whole index loaded in this instance, so a
+ * search never waits for it (the one-minute warm-up). Only where it is
+ * already in storage; never the JSON snapshot. Returns whether it is loaded.
+ */
+export async function warmBrowseSearchIndex(): Promise<boolean> {
+  const recent = await getCachedRecentBrowseIndex();
+  if (!recent || !browseIndexHasCompactCopy(recent)) return false;
+  return Boolean(await getCachedBrowseIndex());
+}
+
 export function revalidateBrowseIndexCache() {
   browseIndexCacheGeneration += 1;
   cachedBrowseIndex = null;

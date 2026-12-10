@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("~/server/browse-index-cache", () => ({
   getCachedRecentBrowseIndex: mocks.getCachedRecentBrowseIndex,
+  warmBrowseSearchIndex: async () => true,
 }));
 vi.mock("~/server/explainer/catalog", () => ({
   warmVideoCatalogFromIndex: mocks.warmVideoCatalogFromIndex,
@@ -67,6 +68,7 @@ describe("GET /api/internal/warm", () => {
       browse_total: 282_441,
       browse_has_relevant: true,
       browse_has_starred: true,
+      search_index_loaded: true,
       video_ok: true,
       video_ready: true,
       video_total: 42,

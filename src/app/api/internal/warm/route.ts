@@ -1,4 +1,7 @@
-import { getCachedRecentBrowseIndex } from "~/server/browse-index-cache";
+import {
+  getCachedRecentBrowseIndex,
+  warmBrowseSearchIndex,
+} from "~/server/browse-index-cache";
 import { warmVideoCatalogFromIndex } from "~/server/explainer/catalog";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 
@@ -33,9 +36,11 @@ export async function GET(request: Request) {
   }
 
   const videoEnabled = isVideoExplainerEnabled();
-  const [browseResult, videoResult] = await Promise.allSettled([
+  const [browseResult, videoResult, searchResult] = await Promise.allSettled([
     getCachedRecentBrowseIndex(),
     videoEnabled ? warmVideoCatalogFromIndex() : Promise.resolve(null),
+    // Searches answer from this instance's copy of the index at once.
+    warmBrowseSearchIndex(),
   ]);
 
   const browse =
@@ -56,6 +61,11 @@ export async function GET(request: Request) {
       browse_has_starred: Boolean(browse?.starred?.length),
       ...(browseResult.status === "rejected" && {
         browse_error: errorSummary(browseResult.reason),
+      }),
+      search_index_loaded:
+        searchResult.status === "fulfilled" ? searchResult.value : false,
+      ...(searchResult.status === "rejected" && {
+        search_index_error: errorSummary(searchResult.reason),
       }),
       video_ok: videoOk,
       video_ready: videos?.ready ?? (videoEnabled ? false : null),
