@@ -27,6 +27,7 @@
     "hubs:build": "bun scripts/build-architecture-hubs.ts",
     "browse:backfill-languages": "bun scripts/backfill-browse-languages.ts",
     "layouts:backfill": "bun scripts/backfill-diagram-layouts.ts",
+    "home:layouts": "node scripts/home-layouts.mjs",
     "video:posters": "bun --conditions=react-server scripts/backfill-video-posters.ts",
     "ai-visibility:run": "bun --conditions=react-server scripts/ai-visibility-run.ts",
     "indexnow:submit-sitemap": "bun scripts/indexnow-submit-sitemap.ts",

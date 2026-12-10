@@ -131,9 +131,9 @@
   overflow: hidden;
 }
 
-/* The plane of keys, carved straight into the slab: on wide screens it
-   runs off the slab's right and bottom edges; stacked, it shows only
-   inside its frame (--frame-*, set by home-hero.tsx). */
+/* The plane of keys, carved straight into the slab: on wide screens
+   beside the words, whole; stacked, it shows only inside its frame
+   (--frame-*, set by home-hero.tsx). */
 .window {
   position: absolute;
   z-index: 1;
@@ -279,17 +279,17 @@
   }
 }
 
-/* Short laptop screens (1280×800 and the like): the same slab, set
-   tighter, so it ends above the footer line instead of running under the
-   fold. */
-@media (min-width: 1081px) and (max-height: 860px) {
+/* Short laptop screens (1280×800, 1366×768, 1536×864 and the like): the
+   same slab, set tighter, so it ends above the footer line instead of
+   running under the fold. */
+@media (min-width: 1081px) and (max-height: 880px) {
   .stage {
     --stage-floor: 600px;
   }
 
   .copy {
     padding-top: 66px;
-    padding-bottom: 28px;
+    padding-bottom: 20px;
   }
 
   .plate {
@@ -330,17 +330,6 @@
   .slab {
     flex: 1 0 auto;
     height: auto;
-  }
-
-  /* Where the plane runs off the slab's right and bottom edges it fades
-     into the slab, so a key cut by the edge reads as going on, not as
-     clipped. */
-  .window {
-    --fog: 72px;
-    mask-image:
-      linear-gradient(to left, transparent, #000 var(--fog)),
-      linear-gradient(to top, transparent, #000 var(--fog));
-    mask-composite: intersect;
   }
 }
 

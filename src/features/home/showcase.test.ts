@@ -8,7 +8,13 @@ import type {
 import { pathCorners } from "~/features/diagram/carved-layout";
 
 import { HOME_LAYOUTS } from "./layouts";
-import { carveShowcase, levelKeys, treeFans, untangle } from "./showcase";
+import {
+  carveShowcase,
+  clearShownGroupNames,
+  levelKeys,
+  treeFans,
+  untangle,
+} from "./showcase";
 
 const measure = (text: string, kind: string) =>
   text.length * (kind === "title" ? 6.9 : kind === "group" ? 6.6 : 5.75);
@@ -179,5 +185,82 @@ describe("carveShowcase", () => {
               key.y + key.h <= name.y,
           ).toBe(true);
     }
+  });
+
+  it("never leaves a name hanging over a group's edge", () => {
+    for (const layout of Object.values(HOME_LAYOUTS))
+      for (const scale of [0.6, 0.45])
+        for (const dropsFirst of [true, false]) {
+          const geometry = carveShowcase(layout, {
+            scale,
+            stretch: 1,
+            measure,
+            dropsFirst,
+          });
+          for (const name of geometry.labels)
+            for (const pocket of geometry.pockets) {
+              const overlaps =
+                name.x < pocket.x + pocket.w &&
+                pocket.x < name.x + name.w &&
+                name.y < pocket.y + pocket.h &&
+                pocket.y < name.y + name.h;
+              const within =
+                name.x >= pocket.x &&
+                name.x + name.w <= pocket.x + pocket.w &&
+                name.y >= pocket.y &&
+                name.y + name.h <= pocket.y + pocket.h;
+              expect(!overlaps || within).toBe(true);
+            }
+        }
+  });
+
+  it("puts a fan's names on the drops into their parts first", () => {
+    const geometry = carveShowcase(HOME_LAYOUTS["/fastapi/fastapi"], {
+      scale: 0.6,
+      stretch: 1,
+      measure,
+      dropsFirst: true,
+    });
+    const fan = geometry.grooves.filter(
+      (g) =>
+        g.from === "node_router" &&
+        [
+          "node_encoding",
+          "node_errors",
+          "node_responses",
+          "node_deps",
+        ].includes(g.to),
+    );
+    expect(fan).toHaveLength(4);
+    for (const groove of fan) {
+      const name = geometry.labels.find((l) => l.id === groove.id)!;
+      const [x] = pathCorners(groove.d).at(-1)!;
+      expect(Math.abs(name.x + name.w / 2 - x)).toBeLessThan(1);
+    }
+  });
+});
+
+describe("clearShownGroupNames", () => {
+  const pocket = {
+    id: "g",
+    label: "Group",
+    members: [],
+    x: 0,
+    y: 100,
+    w: 400,
+    h: 200,
+    labelBox: { x: 10, y: 108, w: 60, h: 14 },
+  };
+  const through = groove("in", "a", "b", "M40,0L40,180");
+
+  it("moves a group's name off a channel on show", () => {
+    const geometry = { ...base, pockets: [pocket], grooves: [through] };
+    const moved = clearShownGroupNames(geometry, new Set());
+    expect(moved.pockets[0]!.labelBox.x).toBeGreaterThan(40);
+  });
+
+  it("leaves it in its corner for a channel out of view", () => {
+    const geometry = { ...base, pockets: [pocket], grooves: [through] };
+    expect(clearShownGroupNames(geometry, new Set(["in"]))).toBe(geometry);
   });
 });

@@ -21,14 +21,12 @@ import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
   frameDiagram,
-  hiddenAt,
-  hideLoose,
   shownBox,
   type FrameArea,
   type ScoredFrame,
 } from "~/features/home/frame";
 import { HOME_LAYOUTS } from "~/features/home/layouts";
-import { carveShowcase } from "~/features/home/showcase";
+import { carveShowcase, clearShownGroupNames } from "~/features/home/showcase";
 import { cn } from "~/lib/utils";
 
 import styles from "./home-hero.module.css";
@@ -46,6 +44,10 @@ const STRETCHES = [1, 1.2];
 /** Score given up per unit of stretch: a little air is fine, a lot of it
  *  costs keys. */
 const STRETCH_COST = 30;
+/** Score given up when the names settle wherever on their channels
+ *  instead of on the drops into their parts (showcase.ts): about one
+ *  channel's worth, so the tidier carving wins unless it costs more. */
+const LOOSE_NAMES_COST = 4;
 /** Score given up per unit of scale: shrinking by 0.05 must buy about
  *  three keys. */
 const SHRINK_COST = 600;
@@ -68,9 +70,9 @@ const ADVANCE_MS = 5_000;
  *  (the .window[data-leaving] transition in the css). */
 const LEAVE_MS = 260;
 
-/** On wide screens the diagram starts this far from the words and runs
- *  off the slab's right and bottom edges. Whole groups are framed this far
- *  in from those edges; the rest bleeds. */
+/** On wide screens the diagram starts this far from the words and stays
+ *  this far in from the slab's right and bottom edges: whole keys and
+ *  whole groups only, nothing cut by an edge. */
 const DESK_GAP = 64;
 const DESK_EDGE = 56;
 
@@ -136,169 +138,14 @@ function areaIn(frame: FrameArea, stacked: boolean): FrameArea {
   };
 }
 
-/**
- * On wide screens the slab shows, beyond its framed groups, whatever lies
- * past its right and bottom edges (cut by the slab), never anything under
- * the words. The chosen group sits at the top left of the strip, so the
- * rest of the diagram runs on past the edges.
- */
-function bleed(
-  carving: Carving,
-  measured: Measured,
-  example: HomeExamplePath,
-): Carving {
-  const area = measured.area;
-  const { geometry } = carving;
-  // What the slab shows.
-  const seen = {
-    left: area.left,
-    top: area.top,
-    right: measured.width,
-    bottom: measured.height,
-  };
-  const focus = HOME_EXAMPLES.find(({ path }) => path === example)?.focus;
-  const group = geometry.pockets.find(({ id }) => id === focus);
-  const reach = {
-    left: area.left,
-    top: area.top,
-    right: measured.width + 2000,
-    bottom: measured.height + 2000,
-  };
-  let { tx, ty } = carving.frame;
-  if (group) {
-    const best = bleedOffset(geometry, group, seen, reach);
-    tx = best.tx;
-    ty = best.ty;
-  }
-  const hidden = hiddenAt(geometry, { tx, ty }, reach);
-  // A key may run off the slab's edge, but a channel only shows between
-  // two keys that are both on it, and a channel's name only whole.
-  const offSlab = new Set(
-    geometry.tiles
-      .filter((tile) => keyOnShow(tile, tx, ty, seen) < MIN_BLEED)
-      .map(({ id }) => id),
-  );
-  for (const id of offSlab) hidden.add(id);
-  for (const groove of geometry.grooves)
-    if (offSlab.has(groove.from) || offSlab.has(groove.to))
-      hidden.add(groove.id);
-  for (const label of geometry.labels)
-    if (
-      label.x + tx < seen.left + 8 ||
-      label.y + ty < seen.top + 8 ||
-      label.x + label.w + tx > seen.right - 8 ||
-      label.y + label.h + ty > seen.bottom - 8
-    )
-      hidden.add(label.id);
-  hideLoose(geometry, hidden);
-  return { ...carving, frame: { ...carving.frame, tx, ty, hidden } };
-}
-
-/** A key cut by the slab's edge shows when at least this much of it is
- *  on the slab; a thinner sliver reads as a mistake. */
-const MIN_BLEED = 0.45;
-
-/** How much of a key is on show at an offset, from 0 to 1: none when
- *  it is cut by the strip's near edges (by the words), where
- *  a cut key reads as a mistake; it may run off the far ones. */
-function keyOnShow(
-  box: { x: number; y: number; w: number; h: number },
-  tx: number,
-  ty: number,
-  seen: FrameArea,
-) {
-  if (box.x + tx < seen.left - 0.5 || box.y + ty < seen.top - 0.5) return 0;
-  return onShow(box, tx, ty, seen);
-}
-
-/** How much of a box is on the slab at an offset, from 0 to 1. */
-function onShow(
-  box: { x: number; y: number; w: number; h: number },
-  tx: number,
-  ty: number,
-  seen: FrameArea,
-) {
-  const x0 = Math.max(box.x + tx, seen.left);
-  const x1 = Math.min(box.x + box.w + tx, seen.right);
-  const y0 = Math.max(box.y + ty, seen.top);
-  const y1 = Math.min(box.y + box.h + ty, seen.bottom);
-  if (x1 <= x0 || y1 <= y0) return 0;
-  return ((x1 - x0) * (y1 - y0)) / (box.w * box.h);
-}
-
-/**
- * Where the diagram goes on wide screens: its chosen group mostly on
- * the slab, and the rest placed to show as much of the diagram as it
- * can, whole keys and keys running off the edge (never slivers of one),
- * each group on show with its name.
- */
-function bleedOffset(
-  geometry: CarvedGeometry,
-  group: CarvedGeometry["pockets"][number],
-  seen: FrameArea,
-  reach: FrameArea,
-) {
-  const height = seen.bottom - seen.top;
-  const scoreAt = (tx: number, ty: number) => {
-    if (onShow(group, tx, ty, seen) < 0.4) return -Infinity;
-    const hidden = hiddenAt(geometry, { tx, ty }, reach);
-    if (hidden.has(group.id)) return -Infinity;
-    // Ties go to the crop with the group nearest the strip's top left.
-    let score =
-      -0.004 *
-      (Math.abs(group.x + tx - seen.left) + Math.abs(group.y + ty - seen.top));
-    const shown = new Set<string>();
-    for (const tile of geometry.tiles) {
-      const part = keyOnShow(tile, tx, ty, seen);
-      if (hidden.has(tile.id) || (part === 0 && onShow(tile, tx, ty, seen))) {
-        // A hole where a key would be.
-        score -= 3;
-        continue;
-      }
-      if (part > 0.999) score += 10;
-      else if (part >= MIN_BLEED) score += 5;
-      else if (part > 0) score -= 6;
-      if (part >= MIN_BLEED) shown.add(tile.id);
-    }
-    for (const groove of geometry.grooves)
-      if (shown.has(groove.from) && shown.has(groove.to)) score += 2;
-    for (const pocket of geometry.pockets) {
-      if (hidden.has(pocket.id) || onShow(pocket, tx, ty, seen) === 0) continue;
-      score += onShow(pocket.labelBox, tx, ty, seen) === 1 ? 4 : -30;
-    }
-    return score;
-  };
-  // Coarse, then fine around the best.
-  let best = { tx: 0, ty: 0, score: -Infinity };
-  const consider = (tx: number, ty: number) => {
-    const score = scoreAt(Math.round(tx), Math.round(ty));
-    if (score > best.score)
-      best = { tx: Math.round(tx), ty: Math.round(ty), score };
-  };
-  const x0 = seen.left - group.x - group.w * 0.6;
-  const x1 = seen.right - group.x - group.w * 0.4;
-  const y0 = seen.top - group.y - group.h * 0.6;
-  const y1 = seen.top - group.y + height * 0.5;
-  for (let tx = x0; tx <= x1; tx += 32)
-    for (let ty = y0; ty <= y1; ty += 32) consider(tx, ty);
-  if (best.score === -Infinity)
-    return {
-      tx: Math.round(seen.left - group.x),
-      ty: Math.round(seen.top - group.y),
-    };
-  const { tx: cx, ty: cy } = best;
-  for (let dx = -32; dx <= 32; dx += 8)
-    for (let dy = -32; dy <= 32; dy += 8) consider(cx + dx, cy + dy);
-  return best;
-}
-
 interface Carving {
   geometry: CarvedGeometry;
   frame: ScoredFrame;
   score: number;
-  /** How far apart its rows were pulled, and what its scale and spacing
-   *  cost in the score. */
+  /** How far apart its rows were pulled, whether its names went on their
+   *  drops first, and what its scale and spacing cost in the score. */
   stretch: number;
+  dropsFirst: boolean;
   cost: number;
 }
 
@@ -317,33 +164,46 @@ function carveBest(
   const focusGroup = HOME_EXAMPLES.find(({ path }) => path === example)?.focus;
   for (const scale of scales) {
     for (const stretch of STRETCHES) {
-      // Named, uncrossed channels only (see showcase.ts).
-      const geometry = carveShowcase(HOME_LAYOUTS[example], {
-        scale,
-        stretch,
-        measure,
-      });
-      const framed = frameDiagram(geometry, measured.area, {
-        focusGroup,
-        measure,
-      });
-      const score =
-        framed.score -
-        (scales[0]! - scale) * SHRINK_COST -
-        (stretch - 1) * STRETCH_COST;
-      if (!best || score > best.score)
-        best = {
-          geometry,
-          frame: framed,
-          score,
+      let framesFocus = false;
+      for (const dropsFirst of [true, false]) {
+        // The looser carving only where the tidy one can't frame the
+        // chosen group whole (it is shorter, so it may).
+        if (!dropsFirst && framesFocus) continue;
+        // Named, uncrossed channels only (see showcase.ts).
+        const geometry = carveShowcase(HOME_LAYOUTS[example], {
+          scale,
           stretch,
-          cost: framed.score - score,
-        };
+          measure,
+          dropsFirst,
+        });
+        const framed = frameDiagram(geometry, measured.area, {
+          focusGroup,
+          measure,
+        });
+        framesFocus =
+          focusGroup !== undefined &&
+          geometry.pockets.some(({ id }) => id === focusGroup) &&
+          !framed.hidden.has(focusGroup);
+        const score =
+          framed.score -
+          (scales[0]! - scale) * SHRINK_COST -
+          (stretch - 1) * STRETCH_COST -
+          (dropsFirst ? 0 : LOOSE_NAMES_COST);
+        if (!best || score > best.score)
+          best = {
+            geometry,
+            frame: framed,
+            score,
+            stretch,
+            dropsFirst,
+            cost: framed.score - score,
+          };
+      }
     }
   }
   // Carved again with only the channels between the keys on show, so
   // channels running off the crop don't crowd the names of those in it.
-  if (best && measured.stacked) {
+  if (best) {
     const keys = new Set(
       best.geometry.tiles
         .filter((tile) => !best!.frame.hidden.has(tile.id))
@@ -354,13 +214,19 @@ function carveBest(
       stretch: best.stretch,
       measure,
       keys,
+      dropsFirst: best.dropsFirst,
     });
     const frame = frameDiagram(geometry, measured.area, {
       focusGroup,
       measure,
     });
     const score = frame.score - best.cost;
-    if (score >= best.score) best = { ...best, geometry, frame, score };
+    // Only when it still frames all those keys: carved for them, it may
+    // crop well somewhere else without their channels.
+    const kept = geometry.tiles.every(
+      (tile) => !keys.has(tile.id) || !frame.hidden.has(tile.id),
+    );
+    if (kept && score >= best.score) best = { ...best, geometry, frame, score };
   }
   // A tablet's relief fits to what shows: set it at the top.
   if (best && measured.stacked) {
@@ -374,7 +240,11 @@ function carveBest(
         },
       };
   }
-  if (best && !measured.stacked) best = bleed(best, measured, example);
+  if (best)
+    best = {
+      ...best,
+      geometry: clearShownGroupNames(best.geometry, best.frame.hidden),
+    };
   return best;
 }
 

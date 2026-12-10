@@ -76,8 +76,9 @@
   display: contents;
 }
 
-/* Short laptop screens set the form a little tighter. */
-@media (min-width: 1081px) and (max-height: 860px) {
+/* Short laptop screens set the form a little tighter (as
+   home-hero.module.css sets the slab). */
+@media (min-width: 1081px) and (max-height: 880px) {
   .row {
     margin-top: 22px;
   }

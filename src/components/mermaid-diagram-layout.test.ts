@@ -15,13 +15,13 @@ import {
   alignRows,
   carveForViewer,
   carvingFlaws,
-  clearGroupNames,
   liftStrayLabels,
   openingWindow,
   restoreLabels,
   fileLines,
   wrapFiles,
 } from "./mermaid-diagram-layout";
+import { clearGroupNames } from "./e6/group-names";
 
 // 7px per character for names, 6 for mono text: close enough to the fonts.
 const measure = (text: string, kind: string) =>
