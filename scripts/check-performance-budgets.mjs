@@ -60,9 +60,10 @@ const videoEngineBudgets = [
     measure: "gzip",
     // The E6 look added ~2 KB of styles; its Latin-only fonts saved ~100 KB.
     // Engine 25 added the site's exact mark and the resting moment (~0.8 KB).
-    // Engine 26 added scenes that open on their first part, two-step framing,
-    // bare address bars and an unfaded resting moment (~0.8 KB).
-    maxBytes: 74_500,
+    // Engines 26 and 27 added scenes that open on their first part, two-step
+    // framing, bare address bars, an unfaded resting moment and slot swaps
+    // (~1.2 KB).
+    maxBytes: 75_000,
   },
   {
     name: "fonts",

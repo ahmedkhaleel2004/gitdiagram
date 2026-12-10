@@ -236,7 +236,10 @@ function build() {
       pending: pending,
       enter: function (t) {
         riseIn(el, t, { y: 26 });
-        lineEls.forEach(function (n, i) { typeIn(n, t + 0.18 + i * 0.05, Math.min(0.26, 0.04 + (n.textContent || "").length * 0.006)); });
+        lineEls.forEach(function (n, i) {
+          tl.fromTo(n.lineNumber, { opacity: 0 }, { opacity: 1, duration: 0.12 }, t + 0.18 + i * 0.05);
+          typeIn(n, t + 0.18 + i * 0.05, Math.min(0.26, 0.04 + (n.textContent || "").length * 0.006));
+        });
         (e.focus || []).forEach(function (n) { var b = bar(n); if (b) tl.fromTo(b, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power3.out" }, t + 0.5); });
         sfx("pop", t + 0.05, -17, 0.8);
       },
@@ -876,6 +879,7 @@ function build() {
           // An arrow spans the canvas; shrinking it would slide it sideways.
           if (!it.arrow) tl.to(it.el, { scale: 0.9, duration: 0.25, ease: "power2.in" }, t);
           it.gone = true;
+          it.goneAt = t;
           // An arrow leaves with either of its ends: a line to nothing reads
           // as a mistake.
           Object.keys(items).forEach(function (id) {
@@ -883,6 +887,7 @@ function build() {
             if (!arrow.arrow || arrow.gone || (arrow.built.from !== it && arrow.built.to !== it)) return;
             tl.to(nodesOf(arrow), { opacity: 0, duration: 0.25, ease: "power2.in" }, t);
             arrow.gone = true;
+            arrow.goneAt = t;
           });
         });
         break;
@@ -1108,6 +1113,23 @@ function build() {
             return clone;
           });
         }
+        // A part that lands in another's place (a slot two of them take)
+        // sends that one out as it arrives: two parts never stand one on
+        // top of the other. A stamp is meant to land on things.
+        if (!item.arrow && e.kind !== "stamp" && e.kind !== "browser") {
+          var r = rectOf(item);
+          Object.keys(sc.items).forEach(function (id) {
+            var old = sc.items[id];
+            if (old.arrow || old.gone || old.t >= t || old.el.dataset.kind === "browser") return;
+            var q = rectOf(old);
+            var ix = Math.max(0, Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x));
+            var iy = Math.max(0, Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y));
+            var both = ix * iy;
+            var a1 = r.w * r.h;
+            var a2 = q.w * q.h;
+            if (both >= 0.6 * Math.min(a1, a2) && both >= 0.3 * Math.max(a1, a2)) applyAction({ do: "exit", target: [id] }, t - 0.02, sc);
+          });
+        }
         sc.items[e.id] = item;
         built.enter(t);
         // An arrow marked "flow" runs packets once drawn, unless a flow action
@@ -1127,7 +1149,7 @@ function build() {
           if (it && !it.arrow && it.t > shown + LATE_FRAME && (late == null || it.t < late)) late = it.t;
         });
         if (late != null && !beat.actions.some(function (a) { return a.do === "focus" || a.do === "reset"; })) {
-          camTo(sc, autoView(sc, late - 0.01), j === 0 ? null : TB[bi].start - 0.3);
+          camTo(sc, autoView(sc, late - 0.31), j === 0 ? null : TB[bi].start - 0.3);
           camTo(sc, autoView(sc), late - 0.3, 0.8);
         } else camTo(sc, autoView(sc), j === 0 ? null : TB[bi].start - 0.3);
         sc.focused = false;

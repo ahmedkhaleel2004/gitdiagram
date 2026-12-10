@@ -194,7 +194,7 @@
     var box = null;
     Object.keys(sc.items).forEach(function (id) {
       var it = sc.items[id];
-      if (it.gone || (upTo != null && it.t > upTo)) return;
+      if ((it.gone && (upTo == null || it.goneAt <= upTo)) || (upTo != null && it.t > upTo)) return;
       var q = rectOf(it);
       box = box ? { x0: Math.min(box.x0, q.x), y0: Math.min(box.y0, q.y), x1: Math.max(box.x1, q.x + q.w), y1: Math.max(box.y1, q.y + q.h) } : { x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h };
     });

@@ -626,6 +626,42 @@ describe("video engine", () => {
     expect(stage.opacity(second)).toBe(1);
   });
 
+  it("sends a part out when another lands in its place", async () => {
+    const narrations = [
+      "the stored value sits here",
+      "then a broken value takes its place",
+    ];
+    const timing = timingFor(narrations);
+    const chip = (id: string, x: number, w: number, at: string) => ({
+      ...box(id, x, 3, { at }),
+      kind: "chip" as const,
+      text: id,
+      w,
+      h: 0.6,
+    });
+    const stage = await openStage(
+      plan([
+        {
+          narration: narrations[0]!,
+          elements: [chip("stored", 2, 3.7, "stored"), box("aside", 8, 3)],
+        },
+        {
+          narration: narrations[1]!,
+          elements: [chip("broken", 2.6, 2.4, "broken")],
+        },
+      ]),
+      timing,
+    );
+    const broken = timing.beats[1]!.words.find((w) => w.w === "broken")!.s;
+    stage.seek(broken - 0.2);
+    expect(stage.opacity(stage.node("stored"))).toBe(1);
+    stage.seek(broken + 0.5);
+    expect(stage.opacity(stage.node("stored"))).toBe(0);
+    expect(stage.opacity(stage.node("broken"))).toBe(1);
+    // A part beside it stays.
+    expect(stage.opacity(stage.node("aside"))).toBe(1);
+  });
+
   it("rests the poster where nothing stands dimmed", async () => {
     const narrations = [
       "the api and the worker both appear here",
