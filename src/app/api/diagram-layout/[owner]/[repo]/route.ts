@@ -64,6 +64,9 @@ export async function GET(request: Request, { params }: Params) {
         {
           headers: {
             "Cache-Control": "public, max-age=31536000, immutable",
+            // Keyed by layout version and diagram hash, so it never changes:
+            // kept at every location (and in the global tier) for good.
+            "CDN-Cache-Control": "public, max-age=31536000, immutable",
           },
         },
       );
