@@ -42,6 +42,7 @@ RUN --mount=type=bind,from=dependencies,source=/app/node_modules,target=/app/nod
   --mount=type=bind,from=next-cache,target=/tmp/next-cache \
   mkdir -p .next/cache && cp -a /tmp/next-cache/. .next/cache/ \
   && node scripts/build-mcp-app.mjs \
+  && node scripts/build-diagram-layout-engine.mjs \
   && NEXT_SKIP_TYPECHECK=1 node node_modules/next/dist/bin/next build
 
 # The cache this build leaves, for the next one (--target next-cache-out).

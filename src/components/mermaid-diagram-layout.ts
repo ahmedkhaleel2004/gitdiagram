@@ -8,82 +8,19 @@ import {
   type Rect,
 } from "~/components/e6/carved-geometry";
 import {
+  horizontal,
   pathCorners,
+  segmentsOf,
+  vertical,
   type CarvedLayout,
   type Point,
+  type Segment,
 } from "~/features/diagram/carved-layout";
 
 /*
  * Small corrections to a diagram's layout for the repository page's viewer
  * (mermaid-diagram.tsx). Pure, so they are tested on their own.
  */
-
-type Segment = { a: Point; b: Point };
-
-/** A connection's straight runs, longer than `min`. */
-function segmentsOf(d: string, min = 1): Segment[] {
-  const points = pathCorners(d);
-  const out: Segment[] = [];
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > min) out.push({ a, b });
-  }
-  return out;
-}
-
-const vertical = ({ a, b }: Segment) => Math.abs(a[0] - b[0]) < 0.5;
-const horizontal = ({ a, b }: Segment) => Math.abs(a[1] - b[1]) < 0.5;
-
-// Two runs closer than this, side by side, read as one bundle.
-const BUNDLE_GAP = 20;
-// Shorter shared stretches are only connections setting off together.
-const BUNDLE_MIN_RUN = 60;
-
-/**
- * How far, in the diagram's units, its connections run side by side in
- * bundles: the long parallel lines ELK draws from a part with many
- * connections, which no reader can follow.
- */
-export function bundledLength(
-  layout: CarvedLayout,
-  gapLimit = BUNDLE_GAP,
-): number {
-  const runs = layout.edges.flatMap((edge) =>
-    segmentsOf(edge.d).map((segment) => ({ edge: edge.id, ...segment })),
-  );
-  let total = 0;
-  for (let i = 0; i < runs.length; i++) {
-    for (let j = i + 1; j < runs.length; j++) {
-      const p = runs[i]!;
-      const q = runs[j]!;
-      if (p.edge === q.edge) continue;
-      // Along x for horizontal runs, along y for vertical ones.
-      const axis = vertical(p) && vertical(q) ? 1 : 0;
-      if (axis === 0 && !(horizontal(p) && horizontal(q))) continue;
-      const gap = Math.abs(p.a[1 - axis]! - q.a[1 - axis]!);
-      if (gap < 0.5 || gap > gapLimit) continue;
-      const overlap =
-        Math.min(
-          Math.max(p.a[axis], p.b[axis]),
-          Math.max(q.a[axis], q.b[axis]),
-        ) -
-        Math.max(
-          Math.min(p.a[axis], p.b[axis]),
-          Math.min(q.a[axis], q.b[axis]),
-        );
-      if (overlap > BUNDLE_MIN_RUN) total += overlap;
-    }
-  }
-  return total;
-}
-
-/**
- * Past this much bundling, the diagram is laid out again with connections
- * sharing trunks: fastapi's router and flask's app (a dozen connections
- * each) bundle about 6,000 units; diagrams that read well stay under 400.
- */
-export const BUNDLED_LAYOUT = 2000;
 
 const crosses = (segment: Segment, box: Rect) => {
   const x0 = Math.min(segment.a[0], segment.b[0]);

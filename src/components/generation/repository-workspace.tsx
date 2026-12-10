@@ -49,6 +49,7 @@ export function RepositoryWorkspace({
   readme,
   overviewBelow = false,
   publicDiagram = null,
+  publicLayout = null,
 }: {
   repository: string;
   state: DiagramStreamState;
@@ -74,6 +75,8 @@ export function RepositoryWorkspace({
    * else (a private diagram, a new run) is laid out afresh every time.
    */
   publicDiagram?: string | null;
+  /** Where `publicDiagram`'s layout is stored (stored-layout.ts). */
+  publicLayout?: string | null;
 }) {
   const {
     presented,
@@ -310,6 +313,11 @@ export function RepositoryWorkspace({
                   chart={layer.diagram}
                   keepLayout={
                     publicDiagram !== null && layer.diagram === publicDiagram
+                  }
+                  storedLayout={
+                    publicDiagram !== null && layer.diagram === publicDiagram
+                      ? publicLayout
+                      : null
                   }
                   zoomingEnabled={finePointer}
                   expanded={expanded && visible}

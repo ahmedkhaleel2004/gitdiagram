@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { preload } from "react-dom";
 import { permanentRedirect } from "next/navigation";
 import { isPlaceholderRepo } from "~/lib/placeholder-repo";
 import { isNoindexRepository } from "~/lib/noindex-repos";
@@ -12,6 +13,8 @@ import {
   repositoryPageTitle,
 } from "~/features/seo/repository-page";
 import { SITE_URL } from "~/lib/site";
+import { storedLayoutPath } from "~/features/diagram/stored-layout";
+import { diagramChartHash } from "~/server/diagram-layout/store";
 import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
 import { readRelatedDiagrams } from "~/server/storage/related-diagrams-read";
 import {
@@ -108,6 +111,13 @@ export default async function Repo({ params }: RepoPageProps) {
     ? await Promise.all([relatedRead, hubsRead])
     : [null, null];
   const hub = related ? languageHubFromIndex(related.language, hubIndex) : null;
+  // The stored diagram's layout, laid out ahead of time: fetched with the
+  // page's own code, so the viewer can draw without Mermaid or ELK.
+  const storedLayout = state?.diagram
+    ? storedLayoutPath(username, repo, diagramChartHash(state.diagram))
+    : null;
+  if (storedLayout)
+    preload(storedLayout, { as: "fetch", crossOrigin: "anonymous" });
 
   return (
     <>
@@ -126,6 +136,7 @@ export default async function Repo({ params }: RepoPageProps) {
         repo={repo}
         initialState={state}
         initialStateIsAuthoritative={Boolean(state)}
+        storedLayout={storedLayout}
         readout={
           readout ? (
             <RepositoryReadout

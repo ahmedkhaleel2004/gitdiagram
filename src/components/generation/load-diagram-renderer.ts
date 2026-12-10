@@ -1,10 +1,34 @@
 import { startElkWorker } from "~/features/diagram/elk-in-worker";
+import { fetchStoredLayout } from "~/features/diagram/stored-layout";
 
-export const loadDiagramRenderer = () => {
-  startElkWorker();
-  void loadMermaidFlowchartEngine();
+/**
+ * Fetches the diagram viewer's code. With `storedLayout` (a public diagram
+ * laid out ahead of time, stored-layout.ts) the viewer draws that, and the
+ * code that lays diagrams out (Mermaid, ELK: most of the weight) is fetched
+ * only if the stored layout turns out to be missing.
+ */
+export const loadDiagramRenderer = (storedLayout?: string | null) => {
+  if (storedLayout)
+    void fetchStoredLayout(storedLayout).then((stored) => {
+      if (!stored.body) loadDiagramEngine();
+    });
+  else loadDiagramEngine();
   return import("~/components/mermaid-diagram");
 };
+
+/** Mermaid, its flowchart, ELK (in its worker) and the layout font. */
+function loadDiagramEngine() {
+  startElkWorker();
+  void import("~/features/diagram/compute-layout")
+    .then((module) =>
+      Promise.all([module.loadMermaid(), module.loadLayoutFont()]),
+    )
+    .catch(() => {
+      // The viewer asks again when it lays the diagram out, and reports a
+      // failure itself.
+    });
+  void loadMermaidFlowchartEngine();
+}
 
 /**
  * Mermaid fetches its flowchart code only once it starts drawing, and ELK,

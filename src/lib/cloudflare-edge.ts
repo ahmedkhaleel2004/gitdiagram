@@ -111,16 +111,21 @@ export const isPlatformResponseHeader = (name: string): boolean =>
 /**
  * Routes that run ffmpeg or Chromium, which a Worker cannot: the Worker hands
  * them to the render Container. `GET /api/video` and the other video routes
- * stay on the Worker.
+ * stay on the Worker. `/api/internal/diagram-layout` lays a public diagram
+ * out in Chromium (src/server/diagram-layout/).
  */
 export function isContainerPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "");
   return (
     path === "/api/video/generate" ||
     path === "/api/video/render" ||
-    path === "/api/video/render/segment"
+    path === "/api/video/render/segment" ||
+    path === DIAGRAM_LAYOUT_CONTAINER_PATH
   );
 }
+
+/** The internal route that lays diagrams out (asked for with CRON_SECRET). */
+export const DIAGRAM_LAYOUT_CONTAINER_PATH = "/api/internal/diagram-layout";
 
 /**
  * What the Worker can answer for a container route without waking a
@@ -137,6 +142,8 @@ export function containerRefusal(
   if (method !== "POST") return { status: 405 };
   const path = pathname.replace(/\/+$/, "");
   if (path === "/api/video/render/segment") return null;
+  // Its bearer token is checked by the Worker before a container wakes.
+  if (path === DIAGRAM_LAYOUT_CONTAINER_PATH) return null;
   let sameOrigin = false;
   try {
     sameOrigin = origin !== null && new URL(origin).origin === url.origin;
@@ -212,6 +219,9 @@ const OWN_FIRST_SEGMENTS = new Set([
   "sponsors",
   "sponsor-previews",
   "og-fonts",
+  // The diagram layout engine and its font (public/diagram-layout); no
+  // GitHub account has the name.
+  "diagram-layout",
   // The comparison pages (/compare/{tool}). GitHub reserves the name, so no
   // owner is called "compare".
   "compare",

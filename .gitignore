@@ -75,6 +75,8 @@ venv
 
 # the MCP App diagram view, built by scripts/build-mcp-app.mjs
 /public/mcp-app/
+# the server's diagram layout engine, built by scripts/build-diagram-layout-engine.mjs
+/public/diagram-layout/engine/
 
 # local explainer video artifacts (development)
 .video-cache/

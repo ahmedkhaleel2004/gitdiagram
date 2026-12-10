@@ -5,8 +5,8 @@
 // image even when nothing in it changed, so every push to main replaced the
 // running containers (and the next render waited for the new image to be
 // pulled). Here the image's tag is a hash of the files the containers run:
-// the three container routes and everything they import, the video engine,
-// and the build's own inputs. A deploy that changes none of them finds the
+// the container routes and everything they import, the video engine, the
+// page that lays diagrams out, and the build's own inputs. A deploy that changes none of them finds the
 // image already in the registry, points at the same reference, and Cloudflare
 // starts no rollout; one that does change them builds and pushes it once.
 //
@@ -55,6 +55,9 @@ async function routeSources() {
     ...filesUnder("src/app/api/video").filter((file) =>
       file.endsWith("/route.ts"),
     ),
+    "src/app/api/internal/diagram-layout/route.ts",
+    // The page Chromium lays diagrams out in (built into the image).
+    "src/features/diagram/layout-engine.ts",
     "src/proxy.ts",
     "src/instrumentation.ts",
   ];
@@ -81,6 +84,12 @@ async function imageTag() {
     ...(await routeSources()),
     // What Chromium loads to draw a film, and the sounds mixed into it.
     ...filesUnder("public/video-engine"),
+    // The layout engine's page and font (its code is built in the image).
+    ...filesUnder("public/diagram-layout").filter(
+      (file) => !file.startsWith("public/diagram-layout/engine/"),
+    ),
+    "scripts/diagram-layout-version.mjs",
+    "scripts/build-diagram-layout-engine.mjs",
     // What the image is built from and with.
     ...[
       "Dockerfile",

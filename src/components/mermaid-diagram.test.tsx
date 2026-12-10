@@ -16,6 +16,7 @@ import {
 } from "vitest";
 
 import MermaidChart from "~/components/mermaid-diagram";
+import type * as LayoutCheck from "~/features/diagram/layout-check";
 import {
   getDefaultDiagramScale,
   getDeskOpening,
@@ -84,12 +85,21 @@ vi.mock("next-themes", () => ({
 }));
 
 // The browser's layout cache, kept in memory for the test (by diagram text).
+// Like the real one, it checks a kept layout before giving it back.
 const layoutStore = vi.hoisted(() => new Map<string, unknown>());
-vi.mock("~/features/diagram/layout-cache", () => ({
-  readLayout: ({ chart }: { chart: string }) => layoutStore.get(chart) ?? null,
-  keepLayout: ({ chart }: { chart: string }, layout: unknown) =>
-    layoutStore.set(chart, layout),
-}));
+vi.mock("~/features/diagram/layout-cache", async () => {
+  const { checkLayout } = await vi.importActual<typeof LayoutCheck>(
+    "~/features/diagram/layout-check",
+  );
+  return {
+    readLayout: (chart: string) => {
+      const kept = layoutStore.get(chart);
+      return kept ? (checkLayout(kept, chart).layout ?? null) : null;
+    },
+    keepLayout: (chart: string, layout: unknown) =>
+      layoutStore.set(chart, layout),
+  };
+});
 
 /** The zoom readout between − and +. */
 const readout = () => document.querySelector("[data-zoom-readout]");
@@ -108,6 +118,19 @@ describe("MermaidChart", () => {
     }
 
     vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+    // The font diagrams are laid out in (compute-layout.ts) loads at once.
+    vi.stubGlobal(
+      "FontFace",
+      class {
+        load() {
+          return Promise.resolve(this);
+        }
+      },
+    );
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { add: vi.fn(), ready: Promise.resolve() },
+    });
 
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,
@@ -844,6 +867,109 @@ describe("MermaidChart", () => {
         "https://github.com/acme/demo/blob/main/api.ts",
       );
       expect(screen.queryByRole("link", { name: "Database" })).toBeNull();
+    });
+
+    it("draws a stored layout without Mermaid, its links checked, and keeps it", async () => {
+      renderMock.mockClear();
+      const hash = "a".repeat(32);
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({
+          version: "",
+          chartHash: hash,
+          layout: carvedLayout([
+            {
+              id: "api",
+              title: "API",
+              href: "https://github.com/acme/demo/blob/main/api.ts",
+            },
+            { id: "db", title: "Database", href: "javascript:alert(1)" },
+          ]),
+        }),
+      );
+      try {
+        const done = vi.fn();
+        render(
+          <MermaidChart
+            chart="flowchart TD\nA-->B"
+            keepLayout
+            storedLayout={`/api/diagram-layout/acme/demo?v=&h=${hash}`}
+            onRenderComplete={done}
+          />,
+        );
+        await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+        expect(renderMock).not.toHaveBeenCalled();
+        expect(screen.getByRole("link", { name: "API" })).toHaveAttribute(
+          "href",
+          "https://github.com/acme/demo/blob/main/api.ts",
+        );
+        expect(screen.queryByRole("link", { name: "Database" })).toBeNull();
+        expect(layoutStore.size).toBe(1);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it("lays the diagram out itself when the stored layout is missing, and says why", async () => {
+      renderMock.mockClear();
+      extractLayoutMock.mockImplementation(() => carvedLayout());
+      const info = vi.spyOn(console, "info").mockImplementation(() => {});
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(
+          Response.json({ reason: "not laid out yet" }, { status: 404 }),
+        );
+      try {
+        const done = vi.fn();
+        render(
+          <MermaidChart
+            chart="flowchart TD\nA-->B"
+            keepLayout
+            storedLayout={`/api/diagram-layout/acme/demo?v=&h=${"b".repeat(32)}`}
+            onRenderComplete={done}
+          />,
+        );
+        await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+        expect(renderMock).toHaveBeenCalled();
+        expect(info).toHaveBeenCalledWith(
+          expect.stringContaining("404 not laid out yet"),
+        );
+      } finally {
+        fetchSpy.mockRestore();
+        info.mockRestore();
+      }
+    });
+
+    it("never draws a stored layout of another diagram", async () => {
+      renderMock.mockClear();
+      extractLayoutMock.mockImplementation(() => carvedLayout());
+      const info = vi.spyOn(console, "info").mockImplementation(() => {});
+      const hash = "c".repeat(32);
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({
+          version: "",
+          chartHash: "d".repeat(32),
+          layout: carvedLayout(),
+        }),
+      );
+      try {
+        const done = vi.fn();
+        render(
+          <MermaidChart
+            chart="flowchart TD\nA-->B"
+            keepLayout
+            storedLayout={`/api/diagram-layout/acme/demo?v=&h=${hash}`}
+            onRenderComplete={done}
+          />,
+        );
+        await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+        expect(renderMock).toHaveBeenCalled();
+        expect(info).toHaveBeenCalledWith(
+          expect.stringContaining("laid out for another diagram"),
+        );
+      } finally {
+        fetchSpy.mockRestore();
+        info.mockRestore();
+      }
     });
 
     it("keeps no layout for a diagram not served from the public store", async () => {

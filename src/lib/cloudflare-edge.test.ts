@@ -109,6 +109,8 @@ describe("isContainerPath", () => {
     expect(isContainerPath("/api/video/generate")).toBe(true);
     expect(isContainerPath("/api/video/render")).toBe(true);
     expect(isContainerPath("/api/video/render/segment/")).toBe(true);
+    expect(isContainerPath("/api/internal/diagram-layout")).toBe(true);
+    expect(isContainerPath("/api/diagram-layout/acme/demo")).toBe(false);
     expect(isContainerPath("/api/video")).toBe(false);
     expect(isContainerPath("/api/video/file")).toBe(false);
     expect(isContainerPath("/api/video/catalog")).toBe(false);

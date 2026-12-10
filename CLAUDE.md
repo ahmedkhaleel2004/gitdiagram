@@ -84,6 +84,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - the model returns a strict graph, `graph.ts` validates every path against the real tree, and `compileDiagramGraph` turns it into mermaid.
 - `mermaid-validator.ts` and `mermaid.ts` are test-only: never import them into production code.
 - the client renders with `securityLevel: "antiscript"`. `strict` breaks the click links the diagram needs.
+- public diagrams are laid out ahead of time on a render container and stored next to the diagram (`src/server/diagram-layout/`, `docs/architecture.md` step 8); the page draws that without Mermaid or ELK. a miss is logged, the browser lays out as before and the miss asks for one. the layout version hashes the files in `scripts/diagram-layout-version.mjs`: a change there lays out everything afresh, so after such a deploy run `bun run layouts:backfill` (dry run without `--apply`). layouts are measured in the shipped Archivo copy, never the device's fonts.
 - the abuse limiters fail open on redis errors because the daily quota still bounds spend. mutating routes require same-origin requests.
 - `AI_PROVIDER` picks openai, openrouter or meta. meta is on (muse ember 1.1, free) until dec 15, 2026, when a scheduled task flips it back to openai. otherwise flipping to meta spends my card, so only on my word.
 

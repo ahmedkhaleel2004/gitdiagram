@@ -34,6 +34,7 @@ import {
   edgeDecision,
   isAuthorizedWarmRequest,
   isContainerPath,
+  DIAGRAM_LAYOUT_CONTAINER_PATH,
   runsWhereTheVisitorIs,
   isPlatformResponseHeader,
   matchesEtag,
@@ -614,6 +615,17 @@ async function container(
           { status: refusal.status, headers: { "Cache-Control": "no-store" } },
         )
       : new Response(null, { status: refusal.status });
+  // Laying a diagram out is asked for by the site itself, with CRON_SECRET:
+  // a stranger never wakes a container for it.
+  if (
+    url.pathname.replace(/\/+$/, "") === DIAGRAM_LAYOUT_CONTAINER_PATH &&
+    (!env.CRON_SECRET ||
+      request.headers.get("authorization") !== `Bearer ${env.CRON_SECRET}`)
+  )
+    return Response.json(
+      { ok: false, error: "Unauthorized." },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
   const limited = await firewall(request, env, url.pathname);
   if (limited) return limited;
   const forwarded = asVercelRequest(request);

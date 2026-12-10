@@ -47,6 +47,7 @@
     "experiments",
     "public/video-engine",
     "public/mcp-app",
+    "public/diagram-layout/engine",
     "workers",
     "cloudflare",
     ".open-next",

@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { diagramLayoutVersion as diagramLayoutVersionOf } from "./scripts/diagram-layout-version.mjs";
 
 const isDevelopment = process.env.NODE_ENV !== "production";
 
@@ -73,29 +72,12 @@ const indexNowRewrites = /^[A-Za-z0-9-]{8,128}$/.test(indexNowKey)
   ? [{ source: `/${indexNowKey}.txt`, destination: "/api/indexnow-key" }]
   : [];
 
-// The diagram viewer keeps each layout it works out in the browser
-// (src/features/diagram/layout-cache.ts), tied to the code that made it: a
-// change to any of these files, or to Mermaid's, ELK's or DOMPurify's
-// version (the layout is read off the sanitized drawing), starts every
-// browser afresh.
-const diagramLayoutVersion = (() => {
-  const hash = createHash("sha256");
-  for (const file of [
-    "node_modules/mermaid/package.json",
-    "node_modules/elkjs/package.json",
-    "node_modules/dompurify/package.json",
-    "src/components/mermaid-diagram.tsx",
-    "src/components/mermaid-diagram-helpers.ts",
-    "src/components/mermaid-diagram-layout.ts",
-    "src/features/diagram/carved-layout.ts",
-    "src/features/diagram/elk-in-worker.ts",
-    "src/features/diagram/extract-layout.ts",
-    "src/features/diagram/mermaid-config.ts",
-    "src/features/diagram/mermaid-security.ts",
-  ])
-    hash.update(readFileSync(new URL(file, import.meta.url)));
-  return hash.digest("hex").slice(0, 16);
-})();
+// The version of the code that lays diagrams out
+// (scripts/diagram-layout-version.mjs): browsers and storage keep a layout
+// for exactly one version.
+const diagramLayoutVersion = diagramLayoutVersionOf(
+  new URL("./", import.meta.url),
+);
 
 /** @type {import("next").NextConfig} */
 const config = {

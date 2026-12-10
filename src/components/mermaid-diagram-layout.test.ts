@@ -9,10 +9,10 @@ import type {
   CarvedLayout,
   CarvedNode,
 } from "~/features/diagram/carved-layout";
+import { bundledLength } from "~/features/diagram/carved-layout";
 
 import {
   alignRows,
-  bundledLength,
   carveForViewer,
   carvingFlaws,
   clearGroupNames,

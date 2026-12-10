@@ -16,7 +16,6 @@ import {
   type RefObject,
 } from "react";
 import DOMPurify from "dompurify";
-import mermaid from "mermaid";
 import { useTheme } from "next-themes";
 
 import { useTextMeasure } from "~/components/e6/carved-diagram";
@@ -36,8 +35,16 @@ import {
 } from "~/components/mermaid-diagram-helpers";
 import type { CarvedGeometry } from "~/components/e6/carved-geometry";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
-import { extractLayout } from "~/features/diagram/extract-layout";
+import {
+  computeCarvedLayout,
+  loadMermaid,
+} from "~/features/diagram/compute-layout";
 import { keepLayout, readLayout } from "~/features/diagram/layout-cache";
+import { checkLayout } from "~/features/diagram/layout-check";
+import {
+  fetchStoredLayout,
+  type StoredLayoutFetch,
+} from "~/features/diagram/stored-layout";
 import {
   buildMermaidConfig,
   MERMAID_SVG_SANITIZE_OPTIONS,
@@ -48,11 +55,7 @@ import {
 } from "~/features/diagram/mermaid-security";
 import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
 import { useScrollLock } from "~/components/ui/scroll-lock";
-import {
-  BUNDLED_LAYOUT,
-  bundledLength,
-  carveForViewer,
-} from "~/components/mermaid-diagram-layout";
+import { carveForViewer } from "~/components/mermaid-diagram-layout";
 import { DiagramOverview } from "~/components/mermaid-diagram-overview";
 import { cn } from "~/lib/utils";
 
@@ -91,6 +94,12 @@ interface MermaidChartProps {
    * (layout-cache.ts). Only for a diagram served from the public store.
    */
   keepLayout?: boolean;
+  /**
+   * Where this diagram's layout is stored, laid out ahead of time
+   * (stored-layout.ts): drawn without Mermaid or ELK. Only for a diagram
+   * served from the public store (with `keepLayout`).
+   */
+  storedLayout?: string | null;
 }
 
 const INTERACTIVE_FIT_PADDING = 24;
@@ -137,40 +146,12 @@ const INTERACTIVE_VIEWER_PROPS = {
   role: "region",
   tabIndex: 0,
 };
-// Only https://github.com links survive enforceSafeMermaidLinks; the carved
-// keys are checked again before they become links.
-const isGitHubLink = (href: string | null) => {
-  if (!href) return false;
-  try {
-    const url = new URL(href);
-    return url.protocol === "https:" && url.hostname === "github.com";
-  } catch {
-    return false;
-  }
-};
-
-/** Reads the carved layout off a sanitized, laid-out Mermaid SVG. */
-function readCarvedLayout(svg: SVGSVGElement, source: string): CarvedLayout {
-  let layout: CarvedLayout;
-  try {
-    layout = extractLayout(svg, { source });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Couldn't read the diagram's layout: ${reason}`);
-  }
-  if (!layout.nodes.length)
-    throw new Error("Couldn't read the diagram's layout: it has no parts.");
-  return withGitHubLinksOnly(layout);
-}
-
-/** Only GitHub links survive, as keys (a kept layout is checked again). */
-function withGitHubLinksOnly(layout: CarvedLayout): CarvedLayout {
-  return {
-    ...layout,
-    nodes: layout.nodes.map((node) =>
-      isGitHubLink(node.href) ? node : { ...node, href: null },
-    ),
-  };
+/** Why a stored layout was not drawn, for the log. */
+function storedLayoutMiss(
+  stored: StoredLayoutFetch,
+  problem: string | undefined,
+): string {
+  return stored.reason ?? `it does not fit: ${problem ?? "unknown"}`;
 }
 
 /** A linked key's file in the repository: …/blob/main/src/app.py → src/app.py. */
@@ -314,6 +295,7 @@ const MermaidChart = ({
   onCollapse,
   title,
   keepLayout: keepsLayout = false,
+  storedLayout = null,
 }: MermaidChartProps) => {
   const carved = look === "carved";
   const viewing = zoomingEnabled || expanded;
@@ -926,17 +908,46 @@ const MermaidChart = ({
 
       try {
         const safeChart = sanitizeMermaidSourceForRender(chart);
-        const source = { chart: safeChart, dark: isDark, width: targetWidth };
-        // Laid out in this browser before: draw that, without Mermaid or ELK.
-        // Set up before anything else, the kept layout's path too: left at
-        // its defaults, Mermaid reads every `.mermaid` element on the page's
-        // load event as diagram text, this one's drawing included.
-        mermaid.initialize(baseConfig);
-        const known = carved && keepsLayout ? readLayout(source) : null;
-        if (known) {
-          setLayout(withGitHubLinksOnly(known));
+        if (carved) {
+          // Laid out in this browser before: draw that.
+          const known = keepsLayout ? readLayout(safeChart) : null;
+          if (known) {
+            setLayout(known);
+            return;
+          }
+          // Laid out ahead of time on the server: draw that, without
+          // Mermaid or ELK.
+          if (keepsLayout && storedLayout) {
+            const stored = await fetchStoredLayout(storedLayout);
+            if (cancelled) return;
+            const checked = stored.body
+              ? checkLayout(stored.body.layout, safeChart)
+              : null;
+            if (checked?.layout) {
+              setLayout(checked.layout);
+              keepLayout(safeChart, checked.layout);
+              return;
+            }
+            console.info(
+              `[gitdiagram] The stored layout can't be drawn (${storedLayoutMiss(stored, checked?.problem)}); laying the diagram out in this browser.`,
+            );
+          }
+          // Lay it out here: Mermaid and ELK, out of sight.
+          const computed = await computeCarvedLayout(safeChart, {
+            cancelled: () => cancelled,
+          });
+          if (cancelled || !computed) return;
+          setLayout(computed.layout);
+          // A layout measured in this device's fonts (the site's did not
+          // load) is drawn, never kept.
+          if (keepsLayout && computed.inLayoutFont)
+            keepLayout(safeChart, computed.layout);
           return;
         }
+
+        const mermaid = await loadMermaid();
+        if (cancelled) return;
+        mermaid.initialize(baseConfig);
         mermaidElement.removeAttribute("data-processed");
         const target = createHiddenRenderTarget(targetWidth);
         renderTarget = target;
@@ -945,42 +956,6 @@ const MermaidChart = ({
           mermaid.render(renderId, safeChart, target),
         );
         if (cancelled) return;
-
-        if (carved) {
-          // Lay the sanitized SVG out where nobody sees it, read the carved
-          // layout off it, and draw that instead.
-          const layoutOf = (markup: string) => {
-            const stage = document.createElement("div");
-            target.append(stage);
-            stage.innerHTML = DOMPurify.sanitize(
-              markup,
-              MERMAID_SVG_SANITIZE_OPTIONS,
-            );
-            enforceSafeMermaidLinks(stage);
-            const svgElement = stage.querySelector("svg");
-            if (!(svgElement instanceof SVGSVGElement))
-              throw new Error("Mermaid returned no SVG.");
-            const read = readCarvedLayout(svgElement, safeChart);
-            stage.remove();
-            return read;
-          };
-          let nextLayout = layoutOf(svg);
-          // A part with many connections draws as a bundle of long parallel
-          // lines: lay it out again with them sharing trunks.
-          if (bundledLength(nextLayout) > BUNDLED_LAYOUT) {
-            mermaid.initialize(
-              buildMermaidConfig({ isDark, backgroundColor, mergeEdges: true }),
-            );
-            const merged = await withDomNodesSerializingSafely(() =>
-              mermaid.render(`${renderId}-merged`, safeChart, target),
-            );
-            if (cancelled) return;
-            nextLayout = layoutOf(merged.svg);
-          }
-          setLayout(nextLayout);
-          if (keepsLayout) keepLayout(source, nextLayout);
-          return;
-        }
 
         mermaidElement.textContent = "";
         mermaidElement.innerHTML = DOMPurify.sanitize(
@@ -1024,6 +999,7 @@ const MermaidChart = ({
     isDark,
     keepsLayout,
     prepareForRender,
+    storedLayout,
   ]);
 
   // The viewer's keys. On a touch screen they come after the drawing:

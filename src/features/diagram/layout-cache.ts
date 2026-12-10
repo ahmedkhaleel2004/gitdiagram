@@ -1,19 +1,20 @@
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
+import { checkLayout } from "~/features/diagram/layout-check";
 
 /*
- * The diagram viewer's layouts, kept in this browser: Mermaid and ELK
- * measure the parts' text in the device's own fonts and lay them out,
- * seconds of work on a phone, and give the same layout every time on the
- * same device. A diagram seen before (a reload, Back, a returning visitor)
- * draws from here instead, the very layout this browser worked out.
+ * The diagram viewer's layouts, kept in this browser: laying a diagram out
+ * (compute-layout.ts) is seconds of work on a phone, and a stored layout
+ * (stored-layout.ts) is a request. A diagram seen before (a reload, Back, a
+ * returning visitor) draws from here instead.
  *
- * A layout is kept for exactly what it came from: the diagram's text, the
- * theme, the width it was laid out at, this browser (its user agent), how
- * its fonts measure, and the code that lays diagrams out
- * (NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION, a hash of that code and of Mermaid's,
- * ELK's and DOMPurify's versions, set in next.config.js). Any change is a
- * miss. Only the layout is kept: the carving drawn from it (keys, channels,
- * arrowheads) runs afresh on every draw, so a change there needs no miss.
+ * A layout is kept for exactly what it came from: the diagram's text, this
+ * browser (its user agent: Mermaid measures text in the browser, in the
+ * font the site ships) and the code that lays diagrams out
+ * (NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION, scripts/diagram-layout-version.mjs).
+ * Any change is a miss. Neither the theme nor the page's width changes a
+ * layout. Only the layout is kept: the carving drawn from it (keys,
+ * channels, arrowheads) runs afresh on every draw, so a change there needs
+ * no miss.
  */
 
 const PREFIX = "gitdiagram:layout:";
@@ -22,30 +23,6 @@ const INDEX = "gitdiagram:layouts";
 const KEEP = 24;
 
 const memory = new Map<string, CarvedLayout>();
-
-export interface LayoutSource {
-  chart: string;
-  dark: boolean;
-  width: number;
-}
-
-/** How Mermaid's default font stack measures in this browser right now. */
-function fontProbe(): string {
-  try {
-    const context = document.createElement("canvas").getContext("2d");
-    if (!context) return "";
-    return [16, 12]
-      .map((size) => {
-        context.font = `${size}px "trebuchet ms", verdana, arial, sans-serif`;
-        return context
-          .measureText("Mermaid lays out api/routes_v2.py → Worker Queue")
-          .width.toFixed(4);
-      })
-      .join(",");
-  } catch {
-    return "";
-  }
-}
 
 /** cyrb53: a fast 53-bit string hash. */
 function hash(text: string): string {
@@ -63,14 +40,11 @@ function hash(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-export function layoutKey({ chart, dark, width }: LayoutSource): string {
+export function layoutKey(chart: string): string {
   return hash(
     [
       process.env.NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION ?? "",
-      dark ? "dark" : "light",
-      String(width),
       navigator.userAgent,
-      fontProbe(),
       chart,
     ].join("\u0000"),
   );
@@ -95,29 +69,16 @@ function writeIndex(keys: string[]) {
   }
 }
 
-function isLayout(value: unknown): value is CarvedLayout {
-  if (typeof value !== "object" || value === null) return false;
-  const layout = value as Partial<CarvedLayout>;
-  return (
-    typeof layout.viewBox === "object" &&
-    Array.isArray(layout.nodes) &&
-    layout.nodes.length > 0 &&
-    Array.isArray(layout.groups) &&
-    Array.isArray(layout.edges) &&
-    Array.isArray(layout.labels)
-  );
-}
-
-/** The layout this browser worked out before for `source`, if kept. */
-export function readLayout(source: LayoutSource): CarvedLayout | null {
-  const key = layoutKey(source);
+/** The layout kept for `chart` in this browser, if any. */
+export function readLayout(chart: string): CarvedLayout | null {
+  const key = layoutKey(chart);
   const known = memory.get(key);
   if (known) return known;
   try {
     const raw = localStorage.getItem(PREFIX + key);
     if (!raw) return null;
-    const layout: unknown = JSON.parse(raw);
-    if (!isLayout(layout)) {
+    const { layout } = checkLayout(JSON.parse(raw), chart);
+    if (!layout) {
       localStorage.removeItem(PREFIX + key);
       return null;
     }
@@ -129,9 +90,9 @@ export function readLayout(source: LayoutSource): CarvedLayout | null {
   }
 }
 
-/** Keeps the layout Mermaid and ELK just worked out for `source`. */
-export function keepLayout(source: LayoutSource, layout: CarvedLayout) {
-  const key = layoutKey(source);
+/** Keeps `chart`'s layout (laid out here, or stored) in this browser. */
+export function keepLayout(chart: string, layout: CarvedLayout) {
+  const key = layoutKey(chart);
   memory.set(key, layout);
   const keys = [key, ...readIndex().filter((each) => each !== key)];
   try {

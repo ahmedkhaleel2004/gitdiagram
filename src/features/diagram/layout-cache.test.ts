@@ -25,13 +25,12 @@ const layout = (title: string): CarvedLayout => ({
   labels: [],
 });
 
-const source = { chart: "flowchart TD\n  a --> b", dark: false, width: 800 };
+const source = "flowchart TD\n  a --> b";
 
 describe("layout cache", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.resetModules();
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   });
 
   it("gives back, after a reload, the layout this browser worked out", async () => {
@@ -42,14 +41,23 @@ describe("layout cache", () => {
     expect(reloaded.readLayout(source)).toEqual(layout("A"));
   });
 
-  it("misses on any other diagram, theme or width", async () => {
+  it("misses on any other diagram", async () => {
     const cache = await import("./layout-cache");
     cache.keepLayout(source, layout("A"));
-    expect(cache.readLayout({ ...source, chart: "flowchart TD\n  a" })).toBe(
-      null,
+    expect(cache.readLayout("flowchart TD\n  a")).toBe(null);
+  });
+
+  it("drops a kept entry that is not a layout of the diagram", async () => {
+    const cache = await import("./layout-cache");
+    const chart = 'flowchart TD\n  b["B"]';
+    localStorage.setItem(
+      `gitdiagram:layout:${cache.layoutKey(chart)}`,
+      JSON.stringify(layout("A")),
     );
-    expect(cache.readLayout({ ...source, dark: true })).toBe(null);
-    expect(cache.readLayout({ ...source, width: 801 })).toBe(null);
+    expect(cache.readLayout(chart)).toBe(null);
+    expect(
+      localStorage.getItem(`gitdiagram:layout:${cache.layoutKey(chart)}`),
+    ).toBe(null);
   });
 
   it("misses when the layout code changed", async () => {
@@ -64,8 +72,7 @@ describe("layout cache", () => {
 
   it("keeps only the most recent layouts", async () => {
     const cache = await import("./layout-cache");
-    for (let i = 0; i < 30; i++)
-      cache.keepLayout({ ...source, chart: `chart ${i}` }, layout(`${i}`));
+    for (let i = 0; i < 30; i++) cache.keepLayout(`chart ${i}`, layout(`${i}`));
     const kept = Object.keys(localStorage).filter((key) =>
       key.startsWith("gitdiagram:layout:"),
     );

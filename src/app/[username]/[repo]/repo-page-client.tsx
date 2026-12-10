@@ -46,6 +46,11 @@ type RepoPageClientProps = {
   initialStateIsAuthoritative?: boolean;
   /** Server-rendered text of the stored diagram, shown under the workspace. */
   readout?: ReactNode;
+  /**
+   * Where the stored diagram's layout is kept, laid out ahead of time
+   * (src/features/diagram/stored-layout.ts). The page preloads it.
+   */
+  storedLayout?: string | null;
 };
 
 export default function RepoPageClient({
@@ -54,6 +59,7 @@ export default function RepoPageClient({
   initialState = null,
   initialStateIsAuthoritative = false,
   readout,
+  storedLayout = null,
 }: RepoPageClientProps) {
   const [showGithubAccess, setShowGithubAccess] = useState(false);
   const [connectResult, dismissConnectResult] = useGitHubConnectResult("repo");
@@ -97,9 +103,11 @@ export default function RepoPageClient({
     Boolean(state.error?.includes("API key"));
   const showGithubAccessCta = Boolean(githubAccessTitle(state.errorCode));
 
+  // The stored layout fits only the stored diagram.
+  const publicLayout = initialStateIsAuthoritative ? storedLayout : null;
   useEffect(() => {
-    if (hasDiagram || loading) void loadDiagramRenderer();
-  }, [hasDiagram, loading]);
+    if (hasDiagram || loading) void loadDiagramRenderer(publicLayout);
+  }, [hasDiagram, loading, publicLayout]);
   // Back from "Continue with GitHub": the page load already retries the
   // diagram with the new sign-in; a sign-in that did not finish reopens the
   // dialog with the reason.
@@ -135,6 +143,7 @@ export default function RepoPageClient({
           publicDiagram={
             initialStateIsAuthoritative ? (initialState?.diagram ?? null) : null
           }
+          publicLayout={publicLayout}
           video={
             VIDEOS_ENABLED ? (
               <ExplainerVideo

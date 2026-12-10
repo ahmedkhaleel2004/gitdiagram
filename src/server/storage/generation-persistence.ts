@@ -1,6 +1,7 @@
 import { SITE_URL } from "~/lib/site";
 import { revalidateBrowseIndexCache } from "~/server/browse-index-cache";
 import { notifyIndexNow } from "~/server/visibility/indexnow";
+import { requestDiagramLayout } from "~/server/diagram-layout/request";
 import type {
   DiagramGraph,
   GenerationSessionAudit,
@@ -134,6 +135,11 @@ export async function persistGenerationResult(params: {
             );
           }
         });
+        // Lay the new diagram out ahead of time, so its page draws at once
+        // (src/server/diagram-layout/). It never throws.
+        params.postResponseTasks.push(() =>
+          requestDiagramLayout(params.username, params.repo, "new diagram"),
+        );
         // Tell Bing and the other IndexNow engines the page changed. It
         // never throws, so a refused ping cannot fail the generation.
         params.postResponseTasks.push(() =>
