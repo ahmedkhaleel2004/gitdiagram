@@ -281,7 +281,10 @@ export function createEdgeHandler(
           redirect: "manual",
         });
         serverTrips.set(request, `posthog;dur=${Date.now() - askedAt}`);
-        return response;
+        // PostHog never sets a cookie on our site.
+        const answer = new Response(response.body, response);
+        answer.headers.delete("set-cookie");
+        return answer;
       } catch (error) {
         console.error(
           JSON.stringify({

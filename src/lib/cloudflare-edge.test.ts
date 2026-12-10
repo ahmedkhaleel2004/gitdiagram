@@ -859,7 +859,41 @@ describe("posthogProxyUrl, posthogProxyHeaders, and warm bypass", () => {
     expect(headers.get("x-forwarded-for")).toBe("203.0.113.42");
     expect(headers.get("x-real-ip")).toBe("203.0.113.42");
     expect(headers.get("x-forwarded-host")).toBe("gitdiagram.com");
-    expect(headers.get("cookie")).toBe("ph_abc=1; gd_visitor=v1");
+    expect(headers.get("cookie")).toBeNull();
+    expect(headers.get("content-type")).toBe("application/json");
+  });
+
+  it("sends PostHog no credentials of ours", () => {
+    const headers = posthogProxyHeaders(
+      new Headers({
+        authorization: "Bearer tok",
+        "cf-access-jwt-assertion": "jwt",
+        cookie: "CF_Authorization=jwt; ph_abc=1",
+        "user-agent": "Mozilla/5.0",
+      }),
+      undefined,
+      new URL("https://gitdiagram.com/phx9a/e/"),
+    );
+    expect(headers.get("authorization")).toBeNull();
+    expect(headers.get("cf-access-jwt-assertion")).toBeNull();
+    expect(headers.get("cookie")).toBeNull();
+    expect(headers.get("user-agent")).toBe("Mozilla/5.0");
+  });
+
+  it("never proxies to a host other than PostHog's", () => {
+    for (const path of [
+      "/phx9a//evil.example/x",
+      "/phx9a//evil.example",
+      "/phx9a/\\evil.example/x",
+      "/phx9a/static//evil.example/x",
+    ]) {
+      const target = posthogProxyUrl(new URL(`https://gitdiagram.com${path}`));
+      expect(
+        target === null ||
+          target.origin === "https://us.i.posthog.com" ||
+          target.origin === "https://us-assets.i.posthog.com",
+      ).toBe(true);
+    }
   });
 
   it("verifies warm-up bypass secret in constant time and strips it from platformHeaders", () => {

@@ -319,7 +319,7 @@ describe("cloudflare/edge Worker end-to-end", () => {
     expect(init.method).toBe("POST");
     const sentHeaders = init.headers as Headers;
     expect(sentHeaders.get("x-forwarded-for")).toBe("198.51.100.22");
-    expect(sentHeaders.get("cookie")).toBe("ph_test=1");
+    expect(sentHeaders.get("cookie")).toBeNull();
     expect(postRes.headers.get("content-security-policy")).toBe(
       TEST_SITE_HEADERS["Content-Security-Policy"],
     );

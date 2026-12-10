@@ -418,45 +418,51 @@ export function posthogProxyUrl(url: URL): URL | null {
   if (pathname !== POSTHOG_PREFIX && !pathname.startsWith(`${POSTHOG_PREFIX}/`))
     return null;
   const rest = pathname.slice(POSTHOG_PREFIX.length) || "/";
-  if (rest === "/static" || rest.startsWith("/static/")) {
-    return new URL(`${rest}${search}`, POSTHOG_ASSETS_ORIGIN);
-  }
-  return new URL(`${rest}${search}`, POSTHOG_API_ORIGIN);
+  // The path is assigned, never resolved against the origin: `//host/...`
+  // would otherwise replace PostHog's host with any other.
+  if (rest.startsWith("//") || rest.includes("\\")) return null;
+  const origin =
+    rest === "/static" || rest.startsWith("/static/")
+      ? POSTHOG_ASSETS_ORIGIN
+      : POSTHOG_API_ORIGIN;
+  const target = new URL(origin);
+  target.pathname = rest;
+  target.search = search;
+  return target.origin === origin ? target : null;
 }
 
-const SENSITIVE_COOKIE_RE = /^(?:gitdiagram_|__Host-gd_admin=|gd_admin=)/;
-
 /**
- * Request headers forwarded to PostHog from `gitdiagram-edge`: keeps client IP
- * (`x-forwarded-for`, `x-real-ip`) and `x-forwarded-host` (for GeoIP and
- * attribution, matching OpenNext's fetch proxy behind `platformHeaders`),
- * removes hop/Cloudflare headers, and strips first-party auth/operator cookies.
+ * The only request headers PostHog is sent: what its API reads (the body's
+ * type and encoding, the browser, the page) and the visitor's address for
+ * GeoIP. Nothing else leaves: no cookies (its API is cookieless; ours carry
+ * sign-ins, the video visitor id, the preview's Access session), no
+ * Authorization, no Cloudflare or warm-up headers.
  */
+const POSTHOG_FORWARDED_HEADERS = [
+  "accept",
+  "accept-language",
+  "content-type",
+  "content-encoding",
+  "user-agent",
+  "origin",
+  "referer",
+  "x-forwarded-for",
+  "x-real-ip",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+] as const;
+
+/** Request headers forwarded to PostHog from `gitdiagram-edge`. */
 export function posthogProxyHeaders(
   incoming: Headers,
   cf: CloudflareGeo | undefined,
   url: URL,
 ): Headers {
-  const headers = platformHeaders(incoming, cf, url);
-  for (const name of [
-    "host",
-    "cf-connecting-ip",
-    "cf-ipcountry",
-    "cf-ray",
-    "cf-visitor",
-    "cf-worker",
-    "x-gitdiagram-warm",
-  ]) {
-    headers.delete(name);
-  }
-  const cookie = headers.get("cookie");
-  if (cookie) {
-    const kept = cookie
-      .split(";")
-      .map((part) => part.trim())
-      .filter((part) => part && !SENSITIVE_COOKIE_RE.test(part));
-    if (kept.length) headers.set("cookie", kept.join("; "));
-    else headers.delete("cookie");
+  const platform = platformHeaders(incoming, cf, url);
+  const headers = new Headers();
+  for (const name of POSTHOG_FORWARDED_HEADERS) {
+    const value = platform.get(name);
+    if (value !== null) headers.set(name, value);
   }
   return headers;
 }
