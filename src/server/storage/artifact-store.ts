@@ -116,6 +116,7 @@ function toDiagramStateResponse(
     latestSessionAudit: toStoredSessionSummary(artifact.latestSessionSummary),
     lastSuccessfulAt: artifact.lastSuccessfulAt,
     visibility: artifact.visibility,
+    ...(artifact.githubName ? { githubName: artifact.githubName } : {}),
   };
 }
 
@@ -256,6 +257,7 @@ export async function writeDiagramArtifact(params: {
   githubPat?: string;
   visibility: ArtifactVisibility;
   stargazerCount: number | null;
+  githubName?: string | null;
   diagram: string;
   explanation: string;
   graph: GenerationSessionAudit["graph"];
@@ -272,6 +274,7 @@ export async function writeDiagramArtifact(params: {
     username: params.username,
     repo: params.repo,
     stargazerCount: params.stargazerCount,
+    ...(params.githubName ? { githubName: params.githubName } : {}),
     diagram: params.diagram,
     explanation: params.explanation,
     graph: params.graph,
@@ -334,6 +337,35 @@ export async function updateArtifactLatestSessionSummary(params: {
       await putJsonObject(location.bucket, location.artifactKey, {
         ...artifact,
         latestSessionSummary: params.latestSessionSummary,
+      } satisfies DiagramArtifact);
+      return true;
+    },
+  });
+}
+
+/**
+ * Records how GitHub spells a stored public diagram's repository
+ * (scripts/backfill-repository-names.ts, for diagrams made before
+ * generations kept it). Changes nothing else, and nothing when the artifact
+ * is missing or already says so. Returns whether it wrote.
+ */
+export async function setPublicArtifactGithubName(params: {
+  username: string;
+  repo: string;
+  githubName: string;
+}): Promise<boolean> {
+  const location = getPublicLocation(params.username, params.repo);
+
+  return withDistributedLock({
+    key: getArtifactLockKey(location),
+    ttlMs: ARTIFACT_LOCK_TTL_MS,
+    waitMs: ARTIFACT_LOCK_WAIT_MS,
+    callback: async () => {
+      const artifact = await getArtifactForLocation(location);
+      if (!artifact || artifact.githubName === params.githubName) return false;
+      await putJsonObject(location.bucket, location.artifactKey, {
+        ...artifact,
+        githubName: params.githubName,
       } satisfies DiagramArtifact);
       return true;
     },

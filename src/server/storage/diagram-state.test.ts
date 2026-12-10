@@ -61,6 +61,7 @@ describe("saveSuccessfulDiagramState", () => {
       repo: "Demo",
       visibility: "public",
       stargazerCount: 42,
+      githubName: "Acme/Demo",
       explanation: "Explanation",
       graph: {
         groups: [],
@@ -75,6 +76,7 @@ describe("saveSuccessfulDiagramState", () => {
     expect(writeDiagramArtifact).toHaveBeenCalledWith(
       expect.objectContaining({
         stargazerCount: 42,
+        githubName: "Acme/Demo",
       }),
     );
     expect(upsertBrowseIndexEntry).not.toHaveBeenCalled();
@@ -122,6 +124,7 @@ describe("saveSuccessfulDiagramState", () => {
       githubPat: "ghp_private",
       visibility: "private",
       stargazerCount: 42,
+      githubName: null,
       explanation: "Explanation",
       graph: {
         groups: [],
@@ -144,6 +147,7 @@ describe("saveSuccessfulDiagramState", () => {
       repo: "Demo",
       visibility: "public",
       stargazerCount: 42,
+      githubName: null,
       explanation: "Stale explanation",
       graph: {
         groups: [],

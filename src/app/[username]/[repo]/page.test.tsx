@@ -144,7 +144,7 @@ describe("repository page", () => {
     });
 
     expect(metadata.title).toBe(
-      "demo architecture diagram: how acme/demo is structured",
+      "Demo architecture diagram: how acme/demo is structured",
     );
     expect(metadata.description).toBe(
       "Demo is a small service that stores notes. Requests enter the app and are written to the store.",
@@ -157,6 +157,26 @@ describe("repository page", () => {
     expect(cachedReads).toEqual([
       { key: "public-diagram-state", revalidate: 21600 },
     ]);
+  });
+
+  it("spells the repository as GitHub does when the stored diagram knows", async () => {
+    getStoredDiagramState.mockResolvedValue({
+      ...storedState,
+      githubName: "Acme/DemoKit",
+    });
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ username: "acme", repo: "demokit" }),
+    });
+    expect(metadata.title).toBe(
+      "DemoKit architecture diagram: how Acme/DemoKit is structured",
+    );
+    expect(metadata.openGraph?.title).toBe(metadata.title);
+    expect(metadata.twitter?.title).toBe(metadata.title);
+    expect(metadata.openGraph?.images).toEqual([
+      expect.objectContaining({ alt: "Acme/DemoKit architecture diagram" }),
+    ]);
+    // The addresses stay lowercase.
+    expect(metadata.alternates?.canonical).toBe("/acme/demokit");
   });
 
   it("keeps a page with no diagram out of the index, but not after a failed read", async () => {

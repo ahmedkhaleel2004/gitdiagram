@@ -46,6 +46,7 @@ describe("getRepoSocialMetadata", () => {
       isPrivate: false,
       language: null,
       stargazerCount: 42,
+      githubName: null,
     });
     expect(getStoredDiagramArtifact).toHaveBeenCalledWith({
       username: "owner",

@@ -81,4 +81,6 @@ export interface DiagramStateResponse {
   lastSuccessfulAt: string | null;
   /** Which store a saved diagram came from (absent when nothing is saved). */
   visibility?: RepositoryVisibility;
+  /** "owner/Repo" as GitHub spells it, when the stored diagram knows. */
+  githubName?: string;
 }

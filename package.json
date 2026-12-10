@@ -26,6 +26,7 @@
     "popular:build": "bun scripts/popular-repos/build.ts",
     "hubs:build": "bun scripts/build-architecture-hubs.ts",
     "browse:backfill-languages": "bun scripts/backfill-browse-languages.ts",
+    "names:backfill": "bun scripts/backfill-repository-names.ts",
     "layouts:backfill": "bun scripts/backfill-diagram-layouts.ts",
     "home:layouts": "node scripts/home-layouts.mjs",
     "video:posters": "bun --conditions=react-server scripts/backfill-video-posters.ts",

@@ -111,6 +111,7 @@ export async function saveSuccessfulDiagramState(params: {
   githubPat?: string;
   visibility: ArtifactVisibility;
   stargazerCount: number | null;
+  githubName: string | null;
   explanation: string;
   graph: DiagramGraph;
   diagram: string;
@@ -125,6 +126,7 @@ export async function saveSuccessfulDiagramState(params: {
     githubPat: params.githubPat,
     visibility: params.visibility,
     stargazerCount: params.stargazerCount,
+    githubName: params.githubName,
     diagram: params.diagram,
     explanation: params.explanation,
     graph: params.graph,

@@ -8,6 +8,7 @@ import {
 import { GitHubRequestError } from "./github-errors";
 
 interface GitHubRepoResponse {
+  full_name?: string;
   default_branch?: string;
   private?: boolean;
   stargazers_count?: number;
@@ -48,6 +49,8 @@ export interface GithubData {
   /** Metadata/tree were authorized as public after a stale caller token failed. */
   usedPublicFallback?: boolean;
   stargazerCount: number | null;
+  /** "owner/Repo" as GitHub spells it (the new name, when renamed). */
+  fullName?: string;
   /** Display metadata from the same repository read; absent when unset. */
   description?: string;
   language?: string;
@@ -273,6 +276,7 @@ async function getRepoMetadata(
     | "defaultBranch"
     | "isPrivate"
     | "stargazerCount"
+    | "fullName"
     | "description"
     | "language"
     | "topics"
@@ -290,6 +294,7 @@ async function getRepoMetadata(
     isPrivate: Boolean(data.private),
     stargazerCount:
       typeof data.stargazers_count === "number" ? data.stargazers_count : null,
+    fullName: data.full_name || undefined,
     description: data.description || undefined,
     language: data.language || undefined,
     topics: Array.isArray(data.topics)

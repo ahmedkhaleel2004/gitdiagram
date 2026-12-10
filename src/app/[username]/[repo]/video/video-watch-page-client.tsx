@@ -10,6 +10,7 @@ import type { ExplainerVideoExtras } from "~/components/explainer/explainer-vide
 import { MoreVideos } from "~/components/explainer/more-videos";
 import { VideoChapters } from "~/components/explainer/video-chapters";
 import type { VideoArtifact } from "~/features/explainer/types";
+import type { RepositoryName } from "~/lib/repository-name";
 import { cardOf } from "~/features/explainer/video-names";
 
 const ExplainerVideo = dynamic(
@@ -83,10 +84,13 @@ function WatchExtras({ video, onTime, playFrom }: ExplainerVideoExtras) {
 export default function VideoWatchPageClient({
   username,
   repo,
+  name = { owner: username, repo },
   initialVideo = null,
 }: {
   username: string;
   repo: string;
+  /** The repository as GitHub spells it, for the heading. */
+  name?: RepositoryName;
   initialVideo?: VideoArtifact | null;
 }) {
   return (
@@ -105,7 +109,10 @@ export default function VideoWatchPageClient({
                 className={styles.watchTitleBox}
                 style={
                   {
-                    "--chars": Math.max(username.length + 1, repo.length),
+                    "--chars": Math.max(
+                      name.owner.length + 1,
+                      name.repo.length,
+                    ),
                   } as CSSProperties
                 }
               >
@@ -114,9 +121,11 @@ export default function VideoWatchPageClient({
                     href={`/${username}/${repo}`}
                     className={styles.watchTitleLink}
                   >
-                    <span className={styles.watchTitleOwner}>{username}/</span>
+                    <span className={styles.watchTitleOwner}>
+                      {name.owner}/
+                    </span>
                     <wbr />
-                    {repo}
+                    {name.repo}
                   </Link>
                 </h1>
               </div>

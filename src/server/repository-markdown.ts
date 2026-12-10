@@ -7,6 +7,7 @@ import {
   repositoryMarkdown,
   type MarkdownSponsor,
 } from "~/features/diagram/markdown";
+import { repositoryName } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import {
   findSponsorCampaign,
@@ -124,10 +125,13 @@ export async function repositoryMarkdownResponse(params: {
       canonical,
     );
   }
+  // Spelled as GitHub does when the stored diagram knows (the addresses in
+  // it stay lowercase).
+  const shown = repositoryName(owner, name, state.githubName);
   return markdownResponse(
     repositoryMarkdown({
-      owner,
-      repo: name,
+      owner: shown.owner,
+      repo: shown.repo,
       diagram: state.diagram,
       readout,
       videoUrl: video ? `${canonical}/video` : null,

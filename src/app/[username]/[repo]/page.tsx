@@ -13,6 +13,7 @@ import {
   repositoryPageTitle,
 } from "~/features/seo/repository-page";
 import { SITE_URL } from "~/lib/site";
+import { repositoryName } from "~/lib/repository-name";
 import { storedLayoutPath } from "~/features/diagram/stored-layout";
 import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
 import {
@@ -53,14 +54,17 @@ export async function generateMetadata({
   // The same cached read the page makes (deduplicated per request).
   const { state, failed } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
+  // Spelled as GitHub does when the stored diagram knows ("microsoft/
+  // TypeScript"); the address stays lowercase.
+  const name = repositoryName(username, repo, state?.githubName);
   const image = {
     url: `${SITE_URL}${repositoryPath}/opengraph-image`,
     width: 1200,
     height: 630,
-    alt: `${username}/${repo} architecture diagram`,
+    alt: `${name.owner}/${name.repo} architecture diagram`,
   };
-  const title = repositoryPageTitle(username, repo);
-  const description = repositoryPageDescription(username, repo, readout);
+  const title = repositoryPageTitle(name.owner, name.repo);
+  const description = repositoryPageDescription(name.owner, name.repo, readout);
 
   return {
     title,
@@ -170,6 +174,7 @@ export default async function Repo({ params }: RepoPageProps) {
   });
   const { state } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
+  const name = repositoryName(username, repo, state?.githubName);
   const [related, hubIndex] = readout
     ? await Promise.all([relatedRead, hubsRead])
     : [null, null];
@@ -200,9 +205,13 @@ export default async function Repo({ params }: RepoPageProps) {
       )}
       <JsonLd
         data={repositoryJsonLd({
-          owner: username,
-          repo,
-          description: repositoryPageDescription(username, repo, readout),
+          owner: name.owner,
+          repo: name.repo,
+          description: repositoryPageDescription(
+            name.owner,
+            name.repo,
+            readout,
+          ),
           readout,
           hub,
         })}
@@ -220,6 +229,7 @@ export default async function Repo({ params }: RepoPageProps) {
             <RepositoryReadout
               owner={username}
               repo={repo}
+              name={name}
               readout={readout}
               markdownPath={repositoryMarkdownPath(username, repo)}
               related={related}

@@ -26,9 +26,12 @@ bare-name searches.
 
 ### t1-what-is: repo page titles (started 2026-12-04)
 
-- Control: `obamify architecture diagram: how spu7nix/obamify works`.
+- Control: `Obamify architecture diagram: how spu7nix/obamify works`.
 - Variant: `What is obamify? How spu7nix/obamify works (diagram)`, for people
   who search a project's name to find out what it is.
+- From 2026-12-10 both arms spell names as GitHub does ("microsoft/TypeScript")
+  and a title never opens in lowercase. Casing only, the same in both arms:
+  no page changed arm and no wording changed.
 - Half the pages each, by a stable hash (`TITLE_TEST`,
   `src/features/seo/repository-page.ts`). OG and JSON-LD titles follow.
 - Score: `bun experiments/distribution-hillclimb/title-test-report.ts` on

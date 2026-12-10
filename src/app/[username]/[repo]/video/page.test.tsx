@@ -35,6 +35,10 @@ vi.mock("~/server/explainer/config", () => ({
   isVideoExplainerEnabled: () => true,
 }));
 vi.mock("./video-watch-page-client", () => ({ default: () => null }));
+const diagramState = vi.hoisted(() => ({
+  readPublicDiagramState: vi.fn(),
+}));
+vi.mock("~/server/storage/public-diagram-state", () => diagramState);
 
 import { ENGINE_VERSION } from "~/features/explainer/engine";
 import VideoWatchPage, { generateMetadata } from "./page";
@@ -59,13 +63,17 @@ beforeEach(() => {
   store.readVideoArtifact.mockResolvedValue(null);
   store.renderStamp.mockResolvedValue(1234);
   store.hasRender.mockResolvedValue(true);
+  diagramState.readPublicDiagramState.mockResolvedValue({
+    state: null,
+    failed: false,
+  });
 });
 
 describe("video watch page without a video", () => {
   it("keeps the page out of search and does not promise a video", async () => {
     const metadata = await generateMetadata({ params });
     expect(metadata.robots).toEqual({ index: false, follow: true });
-    expect(metadata.title).toBe("acme/demo video tour | GitDiagram");
+    expect(metadata.title).toBe("Acme/demo video tour | GitDiagram");
     expect(metadata.openGraph).toMatchObject({ type: "website" });
     expect(metadata.openGraph).not.toHaveProperty("videos");
   });
@@ -86,7 +94,7 @@ describe("video watch page with a video", () => {
     const metadata = await generateMetadata({ params });
     expect(metadata.robots).toBeUndefined();
     expect(metadata.title).toBe(
-      "acme/demo, explained in a minute | GitDiagram",
+      "Acme/demo, explained in a minute | GitDiagram",
     );
     expect(metadata.description).toBe(
       "Demo draws diagrams. It reads the code first.",
@@ -104,6 +112,20 @@ describe("video watch page with a video", () => {
         },
       ],
     });
+  });
+
+  it("spells the repository as GitHub does when its diagram knows", async () => {
+    diagramState.readPublicDiagramState.mockResolvedValue({
+      state: { githubName: "Acme/DemoKit" },
+      failed: false,
+    });
+    const demo = Promise.resolve({ username: "acme", repo: "demokit" });
+    const metadata = await generateMetadata({ params: demo });
+    expect(metadata.title).toBe(
+      "Acme/DemoKit, explained in a minute | GitDiagram",
+    );
+    // The addresses stay lowercase.
+    expect(metadata.alternates).toEqual({ canonical: "/acme/demokit/video" });
   });
 
   it("describes the video as a schema.org VideoObject", async () => {

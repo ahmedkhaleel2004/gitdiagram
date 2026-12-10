@@ -15,6 +15,7 @@ import { usePublicDiagram } from "~/hooks/use-public-diagram";
 import { Toaster } from "~/components/ui/sonner";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { isExampleRepo } from "~/lib/exampleRepos";
+import { repositoryName } from "~/lib/repository-name";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
 import { githubAccessTitle } from "~/features/diagram/github-access";
 import controls from "~/components/generation/workspace.module.css";
@@ -75,6 +76,12 @@ export default function RepoPageClient({
   const normalizedUsername = username.toLowerCase();
   const normalizedRepo = repo.toLowerCase();
   const repository = `${normalizedUsername}/${normalizedRepo}`;
+  // What the page shows: spelled as GitHub does when the stored diagram knows.
+  const shownName = repositoryName(
+    normalizedUsername,
+    normalizedRepo,
+    initialState?.githubName,
+  );
   const {
     diagram,
     error,
@@ -140,7 +147,7 @@ export default function RepoPageClient({
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
       <main>
         <RepositoryWorkspace
-          repository={repository}
+          repository={`${shownName.owner}/${shownName.repo}`}
           state={state}
           loading={loading}
           lastGenerated={lastGenerated}

@@ -8,6 +8,12 @@ export interface DiagramArtifact {
   username: string;
   repo: string;
   stargazerCount: number | null;
+  /**
+   * "owner/Repo" as GitHub spells it, for titles and headings (the keys and
+   * the fields above are lowercase). Missing from diagrams made before it
+   * was kept that the back-fill did not reach.
+   */
+  githubName?: string;
   diagram: string;
   explanation: string;
   graph: GenerationSessionAudit["graph"];

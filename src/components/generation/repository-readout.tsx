@@ -4,6 +4,7 @@ import {
   entryPointNames,
   type DiagramReadout,
 } from "~/features/diagram/readout";
+import type { RepositoryName } from "~/lib/repository-name";
 import { ProseBlocks, type ProseClasses } from "./architecture-prose";
 import { ExpandableProse } from "./expandable-prose";
 import { explanationOutline, openingEnd } from "./explanation-outline";
@@ -46,6 +47,7 @@ function formatDate(value: string | null): string | null {
 export function RepositoryReadout({
   owner,
   repo,
+  name,
   readout,
   markdownPath,
   related,
@@ -53,6 +55,8 @@ export function RepositoryReadout({
 }: {
   owner: string;
   repo: string;
+  /** The repository as GitHub spells it, for the heading. */
+  name?: RepositoryName;
   readout: DiagramReadout;
   markdownPath: string;
   /** Other public diagrams in the same language (none: line left out). */
@@ -60,6 +64,7 @@ export function RepositoryReadout({
   /** The language's architecture-examples page, when it has one. */
   hubPath?: string;
 }) {
+  const shown = name ?? { owner, repo };
   const date = formatDate(readout.lastSuccessfulAt);
   const entryNames = entryPointNames(
     readout.entryPoints.map((entry) => entry.path),
@@ -79,8 +84,8 @@ export function RepositoryReadout({
       data-repository-readout
     >
       <h2 id="repository-readout-title" className={styles.title}>
-        How {owner}/<wbr />
-        {repo} works
+        How {shown.owner}/<wbr />
+        {shown.repo} works
       </h2>
       {outline.blocks.length > 0 && (
         <ExpandableProse hasMore={collapseFrom !== null}>

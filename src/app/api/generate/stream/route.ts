@@ -76,6 +76,7 @@ import {
   SYSTEM_ARCHITECTURE_PROMPT,
 } from "~/server/generate/prompts";
 import type { SuccessfulDiagramState } from "~/server/storage/generation-persistence";
+import { sameRepositoryName } from "~/lib/repository-name";
 import {
   createGenerationSessionAudit,
   toTerminalSessionAudit,
@@ -848,6 +849,7 @@ export async function POST(request: Request) {
           );
           successfulDiagramState = {
             stargazerCount: githubData.stargazerCount,
+            githubName: sameRepositoryName(username, repo, githubData.fullName),
             language: githubData.language ?? null,
             explanation,
             graph: validGraph,

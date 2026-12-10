@@ -1,3 +1,4 @@
+import { titleStart } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import {
   explanationSummary,
@@ -5,7 +6,9 @@ import {
 } from "~/features/diagram/readout";
 
 // Titles, descriptions and schema.org data for /{owner}/{repo}. Paths are
-// lowercase like the page's canonical URL.
+// lowercase like the page's canonical URL; the names in titles and text are
+// spelled as GitHub does when the caller knows it (repositoryName in
+// src/lib/repository-name.ts), and a title never opens in lowercase.
 
 const MAX_TITLE_LENGTH = 60;
 
@@ -27,7 +30,10 @@ export const TITLE_TEST: { id: string; startedOn: string } | null = {
   startedOn: "2026-12-04",
 };
 
-/** FNV-1a of `${test id}:${owner}/${repo}` (lowercase), mod 2. */
+/**
+ * FNV-1a of `${test id}:${owner}/${repo}` (lowercase), mod 2: a page keeps
+ * its arm whatever casing its name is given in.
+ */
 export function titleTestArm(owner: string, repo: string, testId: string) {
   let hash = 0x811c9dc5;
   for (const char of `${testId}:${owner}/${repo}`.toLowerCase()) {
@@ -50,14 +56,14 @@ export function whatIsTitle(owner: string, repo: string): string {
     `What is ${repo}? How it works (diagram)`,
     `${repo}: how it works (diagram)`,
   ];
-  return (
+  return titleStart(
     candidates.find((title) => title.length <= MAX_TITLE_LENGTH) ??
-    `${name}: how it works`
+      `${name}: how it works`,
   );
 }
 
 /**
- * "deno architecture diagram: how denoland/deno is structured": the plain
+ * "Deno architecture diagram: how denoland/deno is structured": the plain
  * repository name first, because that is how people ask ("deno architecture",
  * "how is deno structured"), shortened to fit about 60 characters. Half the
  * pages get the running title test's variant instead.
@@ -76,9 +82,9 @@ export function architectureTitle(owner: string, repo: string): string {
     `${repo} architecture diagram: how ${name} works`,
     `${repo} architecture diagram (${name})`,
   ];
-  return (
+  return titleStart(
     candidates.find((title) => title.length <= MAX_TITLE_LENGTH) ??
-    `${name} architecture diagram`
+      `${name} architecture diagram`,
   );
 }
 
@@ -147,7 +153,7 @@ export function repositoryJsonLd(params: {
     : {
         "@type": "WebPage",
         "@id": `${url}#page`,
-        name: `${name} architecture diagram`,
+        name: titleStart(`${name} architecture diagram`),
         description,
         url,
         inLanguage: "en",

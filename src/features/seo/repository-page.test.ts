@@ -12,19 +12,19 @@ import {
 describe("repository page titles", () => {
   it("leads with the repository name and how it is structured", () => {
     expect(architectureTitle("denoland", "deno")).toBe(
-      "deno architecture diagram: how denoland/deno is structured",
+      "Deno architecture diagram: how denoland/deno is structured",
     );
   });
 
   it("shortens to fit about 60 characters", () => {
     expect(architectureTitle("microsoft", "vscode")).toBe(
-      "vscode architecture diagram: how microsoft/vscode works",
+      "Vscode architecture diagram: how microsoft/vscode works",
     );
     expect(architectureTitle("huggingface", "transformers")).toBe(
-      "transformers architecture diagram (huggingface/transformers)",
+      "Transformers architecture diagram (huggingface/transformers)",
     );
     expect(architectureTitle("langchain-ai", "langchain-community")).toBe(
-      "langchain-ai/langchain-community architecture diagram",
+      "Langchain-ai/langchain-community architecture diagram",
     );
     for (const [owner, repo] of [
       ["denoland", "deno"],
@@ -33,6 +33,47 @@ describe("repository page titles", () => {
     ] as const) {
       expect(architectureTitle(owner, repo).length).toBeLessThanOrEqual(60);
     }
+  });
+
+  it("spells a mixed-case name as given and never lowercases it", () => {
+    expect(architectureTitle("microsoft", "TypeScript")).toBe(
+      "TypeScript architecture diagram (microsoft/TypeScript)",
+    );
+    expect(architectureTitle("fastapi", "fastapi")).toBe(
+      "Fastapi architecture diagram: how fastapi/fastapi works",
+    );
+    expect(whatIsTitle("microsoft", "TypeScript")).toBe(
+      "What is TypeScript? How microsoft/TypeScript works (diagram)",
+    );
+    expect(architectureTitle("GuillaumeSD", "Chesskit")).toBe(
+      "Chesskit architecture diagram (GuillaumeSD/Chesskit)",
+    );
+  });
+
+  it("keeps a name's own capitals, even when it starts in lowercase", () => {
+    expect(architectureTitle("libbpf", "eBPF")).toBe(
+      "eBPF architecture diagram: how libbpf/eBPF is structured",
+    );
+    expect(architectureTitle("apple", "iOS-Samples")).toBe(
+      "iOS-Samples architecture diagram (apple/iOS-Samples)",
+    );
+    expect(whatIsTitle("someone", "eBPF-tracing-and-profiling-tools-x")).toBe(
+      "eBPF-tracing-and-profiling-tools-x: how it works (diagram)",
+    );
+  });
+
+  it("capitalises a long all-lowercase name that opens the title", () => {
+    expect(
+      architectureTitle("a-very-long-owner-name", "an-extremely-long-name"),
+    ).toBe(
+      "A-very-long-owner-name/an-extremely-long-name architecture diagram",
+    );
+    expect(
+      whatIsTitle(
+        "a-very-long-owner-name",
+        "an-extremely-long-repository-name-x",
+      ).length,
+    ).toBeLessThanOrEqual(60);
   });
 
   it("asks what the project is in the test variant, within 60 characters", () => {
@@ -44,13 +85,41 @@ describe("repository page titles", () => {
     );
     expect(
       whatIsTitle("shadowysphinx", "opencode-unlimited-limit-bypass-"),
-    ).toBe("opencode-unlimited-limit-bypass-: how it works (diagram)");
+    ).toBe("Opencode-unlimited-limit-bypass-: how it works (diagram)");
     expect(
       whatIsTitle(
         "a-very-long-owner-name",
         "an-extremely-long-repository-name-x",
       ).length,
     ).toBeLessThanOrEqual(60);
+  });
+
+  it("changes only the casing: same arm and same wording either way", () => {
+    for (const [owner, repo] of [
+      ["microsoft", "TypeScript"],
+      ["GuillaumeSD", "ChessKit"],
+      ["gleam-lang", "gleam"],
+      ["huggingface", "transformers"],
+      ["langchain-ai", "langchain-community"],
+      ["libbpf", "eBPF"],
+      ["a-very-long-owner-name", "An-Extremely-Long-Repository-Name-X"],
+    ] as const) {
+      const lower = [owner.toLowerCase(), repo.toLowerCase()] as const;
+      if (TITLE_TEST) {
+        expect(titleTestArm(owner, repo, TITLE_TEST.id)).toBe(
+          titleTestArm(...lower, TITLE_TEST.id),
+        );
+      }
+      for (const title of [
+        repositoryPageTitle,
+        architectureTitle,
+        whatIsTitle,
+      ]) {
+        expect(title(owner, repo).toLowerCase()).toBe(
+          title(...lower).toLowerCase(),
+        );
+      }
+    }
   });
 
   it("splits pages between the two titles by a stable hash of the path", () => {

@@ -57,6 +57,7 @@ const audit = {
 
 const successfulDiagramState = {
   stargazerCount: 3,
+  githubName: "acme/demo",
   language: "TypeScript",
   explanation: "explanation",
   graph: { groups: [], nodes: [], edges: [] },

@@ -21,6 +21,8 @@ import type { ArtifactVisibility } from "./types";
 
 export interface SuccessfulDiagramState {
   stargazerCount: number | null;
+  /** "owner/Repo" as GitHub spells it (null when GitHub did not say). */
+  githubName: string | null;
   /** GitHub's primary language, kept in the browse index (related diagrams). */
   language: string | null;
   explanation: string;
@@ -68,6 +70,7 @@ export async function persistGenerationResult(params: {
         githubPat: params.githubPat,
         visibility: params.visibility,
         stargazerCount: successfulDiagramState.stargazerCount,
+        githubName: successfulDiagramState.githubName,
         explanation: successfulDiagramState.explanation,
         graph: successfulDiagramState.graph,
         diagram: successfulDiagramState.diagram,

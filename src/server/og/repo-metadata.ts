@@ -11,6 +11,8 @@ export type RepoSocialMetadata = {
   isPrivate: boolean | null;
   language: string | null;
   stargazerCount: number | null;
+  /** "owner/Repo" as GitHub spells it, when the stored diagram knows. */
+  githubName: string | null;
 };
 
 export async function getRepoSocialMetadata(
@@ -37,6 +39,7 @@ export async function getRepoSocialMetadata(
       isPrivate: false,
       language: null,
       stargazerCount: stored.artifact.stargazerCount,
+      githubName: stored.artifact.githubName ?? null,
     };
   } catch (error) {
     console.warn(
