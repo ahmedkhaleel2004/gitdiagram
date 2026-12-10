@@ -7,12 +7,11 @@ import monkeytype from "./layouts/monkeytype.json";
 import type { HomeExamplePath } from "./examples";
 
 /*
- * The real diagrams of the four examples, carved on the home page. Each
- * JSON file is extractLayout() (src/features/diagram/extract-layout.ts) run
- * in Chromium over the stored production diagram (its light-theme Mermaid
- * render plus its Mermaid source, as last generated on gitdiagram.com),
- * with coordinates cut to one decimal. To refresh one, render the stored
- * diagram and run extractLayout on it again.
+ * The real diagrams of the four examples, carved on the home page: each
+ * JSON file is the layout gitdiagram.com stores for that diagram (the one
+ * its repository page draws, src/server/diagram-layout/). When a diagram
+ * is regenerated or the layout version changes, refresh them with
+ * `bun run home:layouts` (`--check` says which are stale).
  */
 export const HOME_LAYOUTS: Record<HomeExamplePath, CarvedLayout> = {
   "/fastapi/fastapi": fastapi as CarvedLayout,
