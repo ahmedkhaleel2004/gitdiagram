@@ -519,7 +519,10 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   useLampPool(poolRef);
   const copyRef = useRef<HTMLDivElement>(null);
   const reliefRef = useRef<HTMLDivElement>(null);
-  const [example, setExample] = useState<HomeExamplePath | null>(null);
+  // FastAPI first: the cleanest of the four. Its pill is lit in the
+  // server's HTML already (phones never light one: main-card.module.css),
+  // so the first paint is final but for the diagram itself.
+  const [example, setExample] = useState<HomeExamplePath>("/fastapi/fastapi");
   const [measured, setMeasured] = useState<Measured | null>(null);
   // The form and the examples open diagrams: have their code ready by then.
   useEffect(() => warmDiagramRenderer(), []);
@@ -528,10 +531,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // whole slab there, and no pill is marked as on show.
   const phone = useDiagramMedia(PHONE);
   const reduceMotion = useDiagramMedia("(prefers-reduced-motion: reduce)");
-  // FastAPI first: the cleanest of the four.
-  useEffect(() => {
-    setExample("/fastapi/fastapi");
-  }, []);
 
   useLayoutEffect(() => {
     const relief = reliefRef.current;
@@ -577,10 +576,7 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // spacing shrinks) and keep the one that frames best in this slab.
   const measure = useTextMeasure();
   const carved = useMemo(
-    () =>
-      measure && measured && example
-        ? carvingFor(example, measured, measure)
-        : null,
+    () => (measure && measured ? carvingFor(example, measured, measure) : null),
     [example, measure, measured],
   );
   // The other examples, carved while the page is idle.
@@ -636,8 +632,10 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // moves on by itself: it lights first, then the diagram follows it.
   const [picked, setPicked] = useState<HomeExamplePath | null>(null);
   // How the example on show arrived: a hover swaps it quickly, the slab
-  // moving on by itself fades it in slowly.
-  const [arrival, setArrival] = useState<"hover" | "auto">("hover");
+  // moving on by itself fades it in slowly. The first one can't be in the
+  // server's HTML (it is carved for this window, in its fonts), so it fades
+  // in where it stands: nothing on a page that is loading may move.
+  const [arrival, setArrival] = useState<"first" | "hover" | "auto">("first");
   const windowRef = useRef<HTMLDivElement>(null);
   const landTimer = useRef(0);
   // An example landed: the window shows again (the new plane fades itself

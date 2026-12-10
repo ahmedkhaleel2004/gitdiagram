@@ -179,6 +179,21 @@
   }
 }
 
+/* The first example, once the page has its fonts: it fades in where it
+   stands (nothing on a page that is loading may move). It still runs
+   translate, at zero, so the plane keeps the same layer as after the other
+   arrivals and its keys settle pixel for pixel the same. */
+.window[data-arrival="first"] .planeHost {
+  animation: plane-first 240ms var(--ease-out) both;
+}
+
+@keyframes plane-first {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
 /* The lamp's box: where the diagram's shadows take the lamp's position
    from (home-hero.tsx writes nothing else here). */
 .lampBox {
@@ -482,7 +497,8 @@
   }
 
   .planeHost,
-  .window[data-arrival="auto"] .planeHost {
+  .window[data-arrival="auto"] .planeHost,
+  .window[data-arrival="first"] .planeHost {
     animation: none;
   }
 }

@@ -130,9 +130,9 @@ describe("MainCard", () => {
       />,
     );
     const flask = screen.getByRole("link", { name: "Flask" });
-    expect(flask).toHaveAttribute("data-active", "true");
+    expect(flask).toHaveAttribute("data-on-show", "true");
     expect(screen.getByRole("link", { name: "FastAPI" })).not.toHaveAttribute(
-      "data-active",
+      "data-on-show",
     );
 
     fireEvent.pointerEnter(screen.getByRole("link", { name: "Monkeytype" }), {

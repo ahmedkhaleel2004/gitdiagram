@@ -13,8 +13,18 @@ import {
 import { SponsorSlot } from "~/components/sponsor-slot";
 import {
   clearRecentDiagrams,
+  OWNER_PATTERN,
+  RECENT_DIAGRAMS_STORAGE_KEY,
+  REPO_PATTERN,
   useRecentDiagrams,
+  type RecentDiagram,
 } from "~/features/recent/recent-diagrams";
+import {
+  FIRST_PAINT_GLOBAL,
+  firstPaint,
+  firstPaintScript,
+} from "~/components/main-card-first-paint";
+import { useHydrated } from "~/hooks/use-hydrated";
 import { captureAnalyticsEvent } from "~/lib/analytics-client";
 import { cn } from "~/lib/utils";
 
@@ -43,6 +53,38 @@ const placeholderNow = () =>
   (canMatch() &&
     PLACEHOLDERS.find(({ query }) => window.matchMedia(query).matches)?.text) ||
   WIDE_PLACEHOLDER;
+// Before the page knows its width: the shortest, which fits any field.
+// Hydrating, the one the first-paint script already put in the field.
+const placeholderAtFirstPaint = () =>
+  firstPaint()?.placeholder ?? PLACEHOLDERS[0]!.text;
+const NO_RECENT: readonly RecentDiagram[] = [];
+const recentAtFirstPaint = () => firstPaint()?.recent ?? NO_RECENT;
+
+const CLASSES = {
+  row: cn(styles.row, styles.recent),
+  rowLabel: cn("e6-kicker", styles.rowLabel),
+  chips: styles.chips!,
+  chip: cn("e6-key-quiet", styles.chip, styles.recentChip),
+  chipName: styles.chipName!,
+  chipOwner: styles.chipOwner!,
+  chipArrow: styles.chipArrow!,
+  clear: cn("e6-focus", styles.clear),
+};
+const CLEAR_LABEL = "Clear recent diagrams";
+/** lucide's X, as it renders (main-card-first-paint.test.tsx checks). */
+const CLEAR_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>';
+const FIRST_PAINT_SCRIPT = firstPaintScript({
+  global: FIRST_PAINT_GLOBAL,
+  storageKey: RECENT_DIAGRAMS_STORAGE_KEY,
+  ownerPattern: OWNER_PATTERN.source,
+  repoPattern: REPO_PATTERN.source,
+  placeholders: PLACEHOLDERS.map(({ query, text }) => [query, text] as const),
+  widePlaceholder: WIDE_PLACEHOLDER,
+  classes: CLASSES,
+  clearLabel: CLEAR_LABEL,
+  clearIcon: CLEAR_ICON,
+});
 
 /** "Opens": shown on touch, and on a pointer's hover. */
 function ChipArrow() {
@@ -90,14 +132,15 @@ export default function MainCard({
   label = true,
 }: MainCardProps) {
   const [repoUrl, setRepoUrl] = useState("");
-  const recent = useRecentDiagrams();
+  const recent = useRecentDiagrams(recentAtFirstPaint);
+  // The first-paint script is in the server's HTML only.
+  const hydrated = useHydrated();
   const [error, setError] = useState("");
   const router = useRouter();
   const placeholder = useSyncExternalStore(
     subscribeWidth,
     placeholderNow,
-    // Before the page knows its width: the shortest, which fits any field.
-    () => PLACEHOLDERS[0]!.text,
+    placeholderAtFirstPaint,
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -209,7 +252,7 @@ export default function MainCard({
               key={path}
               href={path}
               className={cn("e6-key-quiet", styles.chip)}
-              data-active={activeExample === path || undefined}
+              data-on-show={activeExample === path || undefined}
               {...intent(path)}
               onClick={(e) => openInApp(path, e)}
               onPointerEnter={(e) => {
@@ -232,9 +275,9 @@ export default function MainCard({
       {/* One entry is usually the page just left: the row earns its place
           from two. */}
       {recent.length > 1 && (
-        <div className={cn(styles.row, styles.recent)}>
-          <span className={cn("e6-kicker", styles.rowLabel)}>Recent</span>
-          <div className={styles.chips}>
+        <div className={CLASSES.row}>
+          <span className={CLASSES.rowLabel}>Recent</span>
+          <div className={CLASSES.chips}>
             {recent.slice(0, 2).map((entry, index) => {
               const name = `${entry.owner}/${entry.repo}`;
               return (
@@ -244,7 +287,7 @@ export default function MainCard({
                   title={name}
                   aria-label={name}
                   // The last two, whole, on one line.
-                  className={cn("e6-key-quiet", styles.chip, styles.recentChip)}
+                  className={CLASSES.chip}
                   {...intent(`/${entry.owner}/${entry.repo}`)}
                   onClick={(e) => {
                     captureAnalyticsEvent("recent_diagram_clicked", {
@@ -254,8 +297,9 @@ export default function MainCard({
                     openInApp(`/${entry.owner}/${entry.repo}`, e);
                   }}
                 >
-                  <span className={styles.chipName}>
-                    <span className={styles.chipOwner}>{entry.owner}/</span>
+                  {/* The first-paint script draws the same text nodes. */}
+                  <span className={CLASSES.chipName}>
+                    <span className={CLASSES.chipOwner}>{entry.owner}/</span>
                     {entry.repo}
                   </span>
                   <ChipArrow />
@@ -265,14 +309,20 @@ export default function MainCard({
           </div>
           <button
             type="button"
-            title="Clear recent diagrams"
-            aria-label="Clear recent diagrams"
-            className={cn("e6-focus", styles.clear)}
+            title={CLEAR_LABEL}
+            aria-label={CLEAR_LABEL}
+            className={CLASSES.clear}
             onClick={clearRecentDiagrams}
           >
             <X aria-hidden="true" />
           </button>
         </div>
+      )}
+
+      {/* Sets the placeholder and draws the recent row before the first
+          paint (main-card-first-paint.ts); gone once the page hydrates. */}
+      {!hydrated && (
+        <script dangerouslySetInnerHTML={{ __html: FIRST_PAINT_SCRIPT }} />
       )}
 
       {sponsor && <SponsorSlot surface="home" className={styles.sponsor} />}

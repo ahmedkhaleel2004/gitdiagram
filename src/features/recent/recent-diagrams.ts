@@ -17,14 +17,14 @@ export interface RecentDiagram {
   viewedAt: number;
 }
 
-const STORAGE_KEY = "gitdiagram-recent-diagrams";
+export const RECENT_DIAGRAMS_STORAGE_KEY = "gitdiagram-recent-diagrams";
 const CHANGE_EVENT = "gitdiagram:recent-diagrams";
 export const MAX_RECENT_DIAGRAMS = 8;
 
 // The server's rules for GitHub names (server/generate/types.ts), lowercased,
 // so a tampered entry can never become anything but a repository path.
-const OWNER_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
-const REPO_PATTERN = /^[a-z0-9._-]{1,100}$/;
+export const OWNER_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
+export const REPO_PATTERN = /^[a-z0-9._-]{1,100}$/;
 const EMPTY: readonly RecentDiagram[] = Object.freeze([]);
 
 function isRecentDiagram(value: unknown): value is RecentDiagram {
@@ -73,7 +73,7 @@ function parse(raw: string | null): readonly RecentDiagram[] {
 
 function readRaw(): string | null {
   try {
-    return window.localStorage.getItem(STORAGE_KEY);
+    return window.localStorage.getItem(RECENT_DIAGRAMS_STORAGE_KEY);
   } catch {
     // Storage can be blocked (private modes, embedded browsers).
     return null;
@@ -83,8 +83,11 @@ function readRaw(): string | null {
 function write(entries: readonly RecentDiagram[]) {
   try {
     if (entries.length)
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
-    else window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.setItem(
+        RECENT_DIAGRAMS_STORAGE_KEY,
+        JSON.stringify(entries),
+      );
+    else window.localStorage.removeItem(RECENT_DIAGRAMS_STORAGE_KEY);
   } catch {
     return;
   }
@@ -139,7 +142,8 @@ function getSnapshot(): readonly RecentDiagram[] {
 
 function subscribe(onChange: () => void) {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === STORAGE_KEY) onChange();
+    if (event.key === null || event.key === RECENT_DIAGRAMS_STORAGE_KEY)
+      onChange();
   };
   window.addEventListener("storage", onStorage);
   window.addEventListener(CHANGE_EVENT, onChange);
@@ -149,10 +153,15 @@ function subscribe(onChange: () => void) {
   };
 }
 
+const none = () => EMPTY;
+
 /**
- * The recent list, empty on the server and during hydration, so a first-time
- * visitor's page is exactly the server's.
+ * The recent list: empty on the server, and while the page hydrates, what
+ * `hydrated` says the server's HTML already shows (empty unless a script
+ * drew the list before the first paint: main-card-first-paint.ts).
  */
-export function useRecentDiagrams(): readonly RecentDiagram[] {
-  return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY);
+export function useRecentDiagrams(
+  hydrated: () => readonly RecentDiagram[] = none,
+): readonly RecentDiagram[] {
+  return useSyncExternalStore(subscribe, getSnapshot, hydrated);
 }

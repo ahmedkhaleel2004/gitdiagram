@@ -95,20 +95,29 @@
   font-size: 14px;
 }
 
-/* On show is not pressed: the pill keeps its height and its shadow. */
-.chip[data-active="true"] {
-  color: var(--e6-ink);
-}
+/* On show is not pressed: the pill keeps its height and its shadow, with
+   a thin purple rim. Phones show no diagram, so no pill is lit there, not
+   even in the server's HTML (which lights the first example before it
+   knows the screen). */
+@media (min-width: 761px) {
+  .chip[data-on-show="true"] {
+    color: var(--e6-ink);
+  }
 
-.chip[data-active="true"]:not(:active) {
-  transform: none;
-  box-shadow:
-    inset 0 1px 0 var(--e6-lip),
-    0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 55%, transparent),
-    0 2px 0 0 var(--e6-side),
-    0 2px 0 1px var(--e6-edge),
-    0 3px 2px rgba(var(--e6-shade), 0.12),
-    0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+  .chip[data-on-show="true"]:not(:active) {
+    transform: none;
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 55%, transparent),
+      0 2px 0 0 var(--e6-side),
+      0 2px 0 1px var(--e6-edge),
+      0 3px 2px rgba(var(--e6-shade), 0.12),
+      0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+  }
+
+  .chip[data-on-show="true"] .chipArrow {
+    color: var(--e6-accent);
+  }
 }
 
 .chipName {
@@ -144,10 +153,6 @@
     color: var(--e6-accent);
     transform: translateX(2px);
   }
-}
-
-.chip[data-active="true"] .chipArrow {
-  color: var(--e6-accent);
 }
 
 /* A touch screen has no ↵ to press. */
