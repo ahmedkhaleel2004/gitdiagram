@@ -19,6 +19,8 @@ const storageMocks = vi.hoisted(() => ({
   getGzipJsonObject: vi.fn(),
   getGzipJsonObjectWithEtag: vi.fn(),
   getJsonObject: vi.fn(),
+  getObjectStream: vi.fn(),
+  putBinaryObject: vi.fn(),
   putGzipJsonObject: vi.fn(),
 }));
 
@@ -26,10 +28,13 @@ vi.mock("~/server/storage/r2", () => storageMocks);
 
 import {
   applyBrowseIndexLanguages,
+  BrowseIndexColumnsUnreadableError,
   BrowseIndexNotFoundError,
+  drainPendingBrowseIndex,
   getBrowsePage,
   migrateBrowseIndexToAtomicV3,
   readBrowseIndex,
+  readBrowseIndexEntries,
   readRecentBrowseIndex,
   upsertBrowseIndexEntry,
   type BrowseIndexEntry,
@@ -40,8 +45,10 @@ const LEGACY_KEY = "public/v1/_meta/browse-index.json";
 const V2_INDEX_KEY = "public/v2/_meta/browse-index.json.gz";
 const V3_MANIFEST_KEY = "public/v3/_meta/browse-index-manifest.json.gz";
 const V3_SNAPSHOT_PREFIX = "public/v3/_meta/browse-index-snapshot-";
+const V3_COMPACT_PREFIX = "public/v3/_meta/browse-index-compact-";
 
 let gzipObjects: Map<string, unknown>;
+let binaryObjects: Map<string, Buffer>;
 let jsonObjects: Map<string, unknown>;
 let pendingEntries: Array<{
   field: string;
@@ -83,6 +90,7 @@ describe("browse diagram storage", () => {
     process.env.R2_PUBLIC_BUCKET = BUCKET;
     vi.clearAllMocks();
     gzipObjects = new Map();
+    binaryObjects = new Map();
     jsonObjects = new Map();
     pendingEntries = [];
     pendingMocks.enqueuePendingBrowseIndexEntry.mockImplementation(
@@ -144,9 +152,21 @@ describe("browse diagram storage", () => {
         gzipObjects.set(key, structuredClone(payload));
       },
     );
+    storageMocks.putBinaryObject.mockImplementation(
+      async (_bucket: string, key: string, body: Buffer) => {
+        binaryObjects.set(key, Buffer.from(body));
+      },
+    );
+    storageMocks.getObjectStream.mockImplementation(
+      async (_bucket: string, key: string) => {
+        const body = binaryObjects.get(key);
+        return body ? new Blob([new Uint8Array(body)]).stream() : null;
+      },
+    );
     storageMocks.deleteObject.mockImplementation(
       async (_bucket: string, key: string) => {
         gzipObjects.delete(key);
+        binaryObjects.delete(key);
       },
     );
   });
@@ -344,7 +364,7 @@ describe("browse diagram storage", () => {
     );
 
     expect(changed).toBe(1);
-    expect(await readBrowseIndex()).toEqual([
+    expect(await readBrowseIndexEntries()).toEqual([
       expect.objectContaining({ repo: "demo", language: "Go" }),
       expect.objectContaining({ repo: "other", language: "Rust" }),
     ]);
@@ -367,7 +387,7 @@ describe("browse diagram storage", () => {
         ]),
       ),
     ).toBe(1);
-    expect((await readBrowseIndex())?.[0]).toMatchObject({
+    expect((await readBrowseIndexEntries())?.[0]).toMatchObject({
       language: "JavaScript",
       renamed: true,
     });
@@ -635,6 +655,191 @@ describe("browse diagram storage", () => {
     ).toEqual(["vercel/next.js", "vercel/swr"]);
     expect(filteredResult.total).toBe(2);
     expect(filteredResult.page).toBe(1);
+  });
+
+  it("writes the snapshot in columns too, and reads the columns first", async () => {
+    seedAtomicIndex([
+      {
+        username: "older",
+        repo: "repo",
+        lastSuccessfulAt: "2026-03-27T12:00:00.000Z",
+        stargazerCount: 5,
+      },
+    ]);
+    const entries = await upsertBrowseIndexEntry({
+      username: "acme",
+      repo: "demo",
+      lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+      stargazerCount: 42,
+      language: "Go",
+    });
+
+    const manifest = gzipObjects.get(V3_MANIFEST_KEY) as {
+      generation: string;
+      compactKey: string;
+    };
+    expect(manifest.compactKey).toBe(
+      `${V3_COMPACT_PREFIX}${manifest.generation}.bin.gz`,
+    );
+    // The columns are stored before the manifest commits them.
+    expect(binaryObjects.has(manifest.compactKey)).toBe(true);
+    expect(
+      storageMocks.putBinaryObject.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      storageMocks.putGzipJsonObject.mock.invocationCallOrder.at(-1)!,
+    );
+
+    storageMocks.getGzipJsonObject.mockClear();
+    const source = await readBrowseIndex();
+    expect(Array.isArray(source)).toBe(false);
+    expect(storageMocks.getObjectStream).toHaveBeenCalledWith(
+      BUCKET,
+      manifest.compactKey,
+    );
+    // The JSON snapshot is not read at all.
+    expect(
+      storageMocks.getGzipJsonObject.mock.calls.some((call) =>
+        String(call[1]).startsWith(V3_SNAPSHOT_PREFIX),
+      ),
+    ).toBe(false);
+    await expect(readBrowseIndexEntries()).resolves.toEqual(entries);
+    await expect(getBrowsePage({ q: "acme" })).resolves.toMatchObject({
+      total: 1,
+      items: [entries[0]],
+    });
+
+    // The manifest's recent index hands the columns' key on.
+    storageMocks.getGzipJsonObjectWithEtag.mockClear();
+    const hinted = await readBrowseIndex(await readRecentBrowseIndex());
+    expect(Array.isArray(hinted)).toBe(false);
+    expect(storageMocks.getGzipJsonObjectWithEtag).not.toHaveBeenCalled();
+  });
+
+  it("fails a read plainly when the columns it names cannot be read; the drain writes them again", async () => {
+    seedAtomicIndex([
+      {
+        username: "older",
+        repo: "repo",
+        lastSuccessfulAt: "2026-03-27T12:00:00.000Z",
+        stargazerCount: 5,
+      },
+    ]);
+    const entries = await upsertBrowseIndexEntry({
+      username: "acme",
+      repo: "demo",
+      lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+      stargazerCount: 42,
+    });
+    const { compactKey } = gzipObjects.get(V3_MANIFEST_KEY) as {
+      compactKey: string;
+    };
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const olderColumns = binaryObjects.get(compactKey)!;
+    await upsertBrowseIndexEntry({
+      username: "acme",
+      repo: "newer",
+      lastSuccessfulAt: "2026-03-30T12:00:00.000Z",
+      stargazerCount: 1,
+    });
+    const latest = gzipObjects.get(V3_MANIFEST_KEY) as { compactKey: string };
+    storageMocks.getGzipJsonObject.mockClear();
+
+    // Missing, not columns at all, or another generation's: never the JSON
+    // on a request path (it no longer fits in the isolate).
+    for (const broken of [null, Buffer.from("not gzip"), olderColumns]) {
+      if (broken) binaryObjects.set(latest.compactKey, broken);
+      else binaryObjects.delete(latest.compactKey);
+      await expect(readBrowseIndex()).rejects.toBeInstanceOf(
+        BrowseIndexColumnsUnreadableError,
+      );
+      await expect(getBrowsePage({ q: "acme" })).rejects.toBeInstanceOf(
+        BrowseIndexColumnsUnreadableError,
+      );
+      expect(storageMocks.getGzipJsonObject).not.toHaveBeenCalledWith(
+        BUCKET,
+        expect.stringContaining(V3_SNAPSHOT_PREFIX),
+      );
+      // The writer reads the JSON instead.
+      await expect(readBrowseIndexEntries()).resolves.toHaveLength(3);
+      storageMocks.getGzipJsonObject.mockClear();
+    }
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("browse.index.compact_unreadable"),
+    );
+    expect(entries).toHaveLength(2);
+
+    // The next drain writes the columns again, and reads work.
+    await drainPendingBrowseIndex();
+    const source = await readBrowseIndex();
+    expect(Array.isArray(source)).toBe(false);
+    await expect(getBrowsePage({ q: "acme" })).resolves.toMatchObject({
+      total: 2,
+    });
+    expect(
+      (gzipObjects.get(V3_MANIFEST_KEY) as { compactKey: string }).compactKey,
+    ).not.toBe(latest.compactKey);
+  });
+
+  it("has the drain write columns for a generation that lacks them", async () => {
+    seedAtomicIndex([
+      {
+        username: "acme",
+        repo: "demo",
+        lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+        stargazerCount: 42,
+      },
+    ]);
+    const manifest = gzipObjects.get(V3_MANIFEST_KEY) as object;
+    gzipObjects.set(V3_MANIFEST_KEY, {
+      ...manifest,
+      starred: [],
+      relevant: [],
+    });
+
+    await expect(drainPendingBrowseIndex()).resolves.toBe(1);
+    const written = gzipObjects.get(V3_MANIFEST_KEY) as {
+      compactKey?: string;
+    };
+    expect(written.compactKey).toBeDefined();
+    expect(binaryObjects.has(written.compactKey!)).toBe(true);
+
+    // Once written, a drain with nothing pending writes nothing.
+    storageMocks.putGzipJsonObject.mockClear();
+    storageMocks.putBinaryObject.mockClear();
+    await expect(drainPendingBrowseIndex()).resolves.toBe(1);
+    expect(storageMocks.putGzipJsonObject).not.toHaveBeenCalled();
+    expect(storageMocks.putBinaryObject).not.toHaveBeenCalled();
+  });
+
+  it("deletes a retired generation's columns with its snapshot", async () => {
+    seedAtomicIndex(
+      [
+        {
+          username: "older",
+          repo: "repo",
+          lastSuccessfulAt: "2026-03-27T12:00:00.000Z",
+          stargazerCount: 5,
+        },
+      ],
+      "generation-0",
+      Array.from({ length: 8 }, (_, index) => `generation-${index}`),
+    );
+
+    await upsertBrowseIndexEntry({
+      username: "acme",
+      repo: "demo",
+      lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+      stargazerCount: 42,
+    });
+
+    const deleted = storageMocks.deleteObject.mock.calls.map((call) => call[1]);
+    expect(deleted).toEqual(
+      expect.arrayContaining([
+        `${V3_SNAPSHOT_PREFIX}generation-7.json.gz`,
+        `${V3_COMPACT_PREFIX}generation-7.bin.gz`,
+      ]),
+    );
+    expect(deleted).toHaveLength(2);
   });
 
   it("fails cleanly when every browse index location is missing", async () => {

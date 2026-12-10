@@ -14,7 +14,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { toRepoKey } from "../src/features/browse/catalog";
 import {
   applyBrowseIndexLanguages,
-  readBrowseIndex,
+  readBrowseIndexEntries,
   type BrowseIndexLanguage,
 } from "../src/server/storage/browse-diagrams";
 import { rebuildRelatedDiagrams } from "../src/server/storage/related-diagrams";
@@ -50,7 +50,7 @@ const answered: Record<string, string> = existsSync(cachePath)
   ? (JSON.parse(readFileSync(cachePath, "utf8")) as Record<string, string>)
   : {};
 
-const entries = await readBrowseIndex();
+const entries = await readBrowseIndexEntries();
 if (!entries) throw new Error("Browse index missing.");
 // Most stars first: those are the pages people and crawlers reach, and the
 // only ones other pages link to, so a partial run already covers them.

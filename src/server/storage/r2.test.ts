@@ -1,4 +1,4 @@
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import {
   afterAll,
   afterEach,
@@ -38,6 +38,7 @@ import {
   getGzipJsonObjectWithEtag,
   getJsonObject,
   getObjectInfo,
+  getObjectStream,
   listObjects,
   putBinaryObject,
   putGzipJsonObject,
@@ -137,6 +138,7 @@ describe("native Cloudflare Workers R2 bindings", () => {
           uploaded: item.uploaded,
           httpEtag: item.etag,
           text: async () => item.body.toString("utf8"),
+          body: new Blob([new Uint8Array(item.body)]).stream(),
           arrayBuffer: async () =>
             item.body.buffer.slice(
               item.body.byteOffset,
@@ -275,6 +277,44 @@ describe("native Cloudflare Workers R2 bindings", () => {
     expect(pub.store.get("manifest.json.gz")!.body.subarray(0, 2)).toEqual(
       gzipSync("{}").subarray(0, 2),
     );
+
+    // A long array is written a batch at a time, to exactly the same text.
+    const snapshot = {
+      version: 3,
+      skipped: undefined,
+      generation: "g",
+      entries: Array.from({ length: 2_345 }, (_, index) => ({
+        username: `owner-${index}`,
+        repo: index % 2 ? "repo" : 'r"é\u2028',
+        stargazerCount: index % 7 ? index : null,
+        missing: undefined,
+      })),
+      tail: [1, undefined, "x"],
+      date: new Date("2026-12-09T00:00:00Z"),
+    };
+    await putGzipJsonObject("pub-bucket", "snapshot.json.gz", snapshot);
+    expect(
+      gunzipSync(pub.store.get("snapshot.json.gz")!.body).toString("utf8"),
+    ).toBe(JSON.stringify(snapshot));
+    await putGzipJsonObject("pub-bucket", "empty.json.gz", {
+      entries: Array.from({ length: 1_001 }, () => 0),
+    });
+    await expect(
+      getGzipJsonObject("pub-bucket", "empty.json.gz"),
+    ).resolves.toEqual({ entries: Array.from({ length: 1_001 }, () => 0) });
+
+    // An object's stored bytes as they arrive.
+    await putBinaryObject(
+      "pub-bucket",
+      "columns.bin.gz",
+      Buffer.from([7, 8, 9]),
+      "application/gzip",
+    );
+    const stream = await getObjectStream("pub-bucket", "columns.bin.gz");
+    expect(new Uint8Array(await new Response(stream).arrayBuffer())).toEqual(
+      new Uint8Array([7, 8, 9]),
+    );
+    await expect(getObjectStream("pub-bucket", "nope")).resolves.toBeNull();
 
     const listed = await listObjects("pub-bucket", "public/");
     expect(listed.map((o) => o.key)).toEqual(["public/v1/a/b.json"]);

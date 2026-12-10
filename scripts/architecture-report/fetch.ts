@@ -18,7 +18,7 @@ import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { readBrowseIndex } from "../../src/server/storage/browse-diagrams";
+import { readBrowseIndexEntries } from "../../src/server/storage/browse-diagrams";
 import { getPublicLocation } from "../../src/server/storage/cache-key";
 import { getJsonObject } from "../../src/server/storage/r2";
 import type { DiagramArtifact } from "../../src/server/storage/types";
@@ -35,7 +35,7 @@ const candidateCount = Number(flag("candidates", "1600"));
 const artifactDir = path.join(outDir, "artifacts");
 await mkdir(artifactDir, { recursive: true });
 
-const index = await readBrowseIndex();
+const index = await readBrowseIndexEntries();
 if (!index) throw new Error("Browse index not found.");
 const candidates = index
   .filter((entry) => typeof entry.stargazerCount === "number")

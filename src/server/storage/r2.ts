@@ -29,6 +29,7 @@ interface WorkersR2Object {
 }
 
 interface WorkersR2ObjectBody extends WorkersR2Object {
+  body: ReadableStream<Uint8Array<ArrayBuffer>>;
   arrayBuffer(): Promise<ArrayBuffer>;
   text(): Promise<string>;
 }
@@ -276,6 +277,39 @@ export async function getBinaryObject(
   }
 }
 
+/**
+ * An object's bytes as they arrive, exactly as stored (write it without a
+ * Content-Encoding, or a fetch on the way may decompress it), or null if it
+ * does not exist. For objects too big to hold whole next to what they decode
+ * into.
+ */
+export async function getObjectStream(
+  bucket: string,
+  key: string,
+): Promise<ReadableStream<Uint8Array<ArrayBuffer>> | null> {
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    const object = await r2.get(key);
+    return object ? object.body : null;
+  }
+  try {
+    const { client: storageClient, s3 } = await getClient();
+    const response = await storageClient.send(
+      new s3.GetObjectCommand({ Bucket: bucket, Key: key }),
+      requestOptions(),
+    );
+    return (
+      (response.Body?.transformToWebStream() as
+        ReadableStream<Uint8Array<ArrayBuffer>> | undefined) ?? null
+    );
+  } catch (error) {
+    if (isNotFoundError(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export async function putBinaryObject(
   bucket: string,
   key: string,
@@ -490,6 +524,83 @@ export async function getGzipJsonObjectWithEtag<T>(
   }
 }
 
+/** Arrays longer than this are written to JSON a batch at a time. */
+const JSON_ARRAY_BATCH = 1_000;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return (
+    (prototype === Object.prototype || prototype === null) &&
+    typeof (value as { toJSON?: unknown }).toJSON !== "function"
+  );
+}
+
+/**
+ * `JSON.stringify(payload)`, a piece at a time: an object's long arrays (the
+ * browse index snapshot's 300k entries made a 41 MB string) are written a
+ * batch of elements at a time. The pieces join to exactly the same text.
+ */
+function* jsonPieces(payload: Record<string, unknown>): Generator<string> {
+  let separator = "{";
+  for (const [name, value] of Object.entries(payload)) {
+    if (
+      value === undefined ||
+      typeof value === "function" ||
+      typeof value === "symbol"
+    ) {
+      continue;
+    }
+    yield `${separator}${JSON.stringify(name)}:`;
+    separator = ",";
+    if (Array.isArray(value) && value.length > JSON_ARRAY_BATCH) {
+      for (let start = 0; start < value.length; start += JSON_ARRAY_BATCH) {
+        const batch = JSON.stringify(
+          value.slice(start, start + JSON_ARRAY_BATCH),
+        );
+        yield `${start === 0 ? "[" : ","}${batch.slice(1, -1)}`;
+      }
+      yield "]";
+    } else {
+      yield JSON.stringify(value);
+    }
+  }
+  yield separator === "{" ? "{}" : "}";
+}
+
+/**
+ * The gzipped JSON of a payload. One with a long array is compressed as its
+ * text is made, so the whole text is never held at once.
+ */
+async function gzipJson(payload: unknown): Promise<Buffer> {
+  if (
+    !isPlainObject(payload) ||
+    !Object.values(payload).some(
+      (value) => Array.isArray(value) && value.length > JSON_ARRAY_BATCH,
+    )
+  ) {
+    return gzipAsync(JSON.stringify(payload));
+  }
+  const pieces = jsonPieces(payload);
+  const encoder = new TextEncoder();
+  const reader = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(controller) {
+      const next = pieces.next();
+      if (next.done) controller.close();
+      else controller.enqueue(encoder.encode(next.value));
+    },
+  })
+    .pipeThrough(new CompressionStream("gzip"))
+    .getReader();
+  const chunks: Uint8Array[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
 export async function putGzipJsonObject(
   bucket: string,
   key: string,
@@ -498,7 +609,7 @@ export async function putGzipJsonObject(
 ): Promise<void> {
   const r2 = nativeBucket(bucket);
   if (r2) {
-    const body = await gzipAsync(JSON.stringify(payload));
+    const body = await gzipJson(payload);
     const stored = await r2.put(key, body, {
       httpMetadata: {
         contentEncoding: "gzip",
@@ -514,7 +625,7 @@ export async function putGzipJsonObject(
     return;
   }
   const [body, { client: storageClient, s3 }] = await Promise.all([
-    gzipAsync(JSON.stringify(payload)),
+    gzipJson(payload),
     getClient(),
   ]);
 

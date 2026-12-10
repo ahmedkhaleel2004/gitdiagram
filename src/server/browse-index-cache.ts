@@ -1,4 +1,3 @@
-import type { BrowseIndexEntry } from "~/features/browse/catalog";
 import {
   BROWSE_PAGE_SIZE,
   getBrowsePageFromRecentIndex,
@@ -13,9 +12,11 @@ import type {
   BrowseQuery,
   RecentBrowseIndex,
 } from "~/features/browse/catalog";
+import { getBrowsePageFromCompactIndex } from "~/features/browse/compact-index";
 import { sharedRead } from "~/server/shared-read";
 import {
   readBrowseIndex,
+  type BrowseIndexSource,
   readRecentBrowseIndex,
   RECENT_BROWSE_INDEX_SIZE,
   RELEVANT_BROWSE_INDEX_SIZE,
@@ -24,8 +25,11 @@ import {
 
 const BROWSE_CACHE_REVALIDATE_SECONDS = 5 * 60;
 
+// In columns once storage has them (about 30 MB at 300k entries); the
+// prepared entries of the JSON snapshot until then (about 100 MB, which no
+// longer fits beside anything else in a 128 MB isolate).
 let cachedBrowseIndex: {
-  entries: BrowseIndexEntry[] | null;
+  source: BrowseIndexSource | null;
   expiresAt: number;
   preparedIndex: PreparedBrowseIndex | null;
 } | null = null;
@@ -69,7 +73,7 @@ const sharedBrowseIndexRead = sharedRead(() => {
   const readPromise = freshRecent?.index
     ? readBrowseIndex(freshRecent.index)
     : readBrowseIndex();
-  return readPromise.then((entries) => {
+  return readPromise.then((source) => {
     if (readGeneration === browseIndexCacheGeneration) {
       const defaultExpiresAt =
         Date.now() + BROWSE_CACHE_REVALIDATE_SECONDS * 1000;
@@ -79,14 +83,14 @@ const sharedBrowseIndexRead = sharedRead(() => {
         ? Math.min(defaultExpiresAt, freshRecent.expiresAt)
         : defaultExpiresAt;
       cachedBrowseIndex = {
-        entries,
+        source,
         expiresAt,
-        preparedIndex: entries
-          ? prepareBrowseIndex(entries, "recent_desc")
+        preparedIndex: Array.isArray(source)
+          ? prepareBrowseIndex(source, "recent_desc")
           : null,
       };
     }
-    return entries;
+    return source;
   });
 });
 
@@ -98,13 +102,12 @@ export async function getCachedRecentBrowseIndex(): Promise<RecentBrowseIndex | 
   return sharedRecentBrowseIndexRead();
 }
 
-export async function getCachedBrowseIndex(): Promise<
-  BrowseIndexEntry[] | null
-> {
+/** The whole index (`BrowseIndexSource`): only where it is allowed to load. */
+export async function getCachedBrowseIndex(): Promise<BrowseIndexSource | null> {
   const now = Date.now();
 
   if (cachedBrowseIndex && cachedBrowseIndex.expiresAt > now) {
-    return cachedBrowseIndex.entries;
+    return cachedBrowseIndex.source;
   }
 
   return sharedBrowseIndexRead();
@@ -156,15 +159,18 @@ export async function getCachedBrowsePage(
     }
   }
 
-  const entries = await getCachedBrowseIndex();
-  if (!entries) {
+  const source = await getCachedBrowseIndex();
+  if (!source) {
     return null;
+  }
+  if (!Array.isArray(source)) {
+    return getBrowsePageFromCompactIndex(source, query);
   }
 
   const preparedIndex =
-    cachedBrowseIndex?.entries === entries
+    cachedBrowseIndex?.source === source
       ? cachedBrowseIndex.preparedIndex
-      : prepareBrowseIndex(entries, "recent_desc");
+      : prepareBrowseIndex(source, "recent_desc");
   return preparedIndex
     ? getBrowsePageFromPreparedIndex(preparedIndex, query)
     : null;

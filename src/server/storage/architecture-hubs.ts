@@ -13,7 +13,7 @@ import {
 import { explanationSummary } from "~/features/diagram/readout";
 import { storedExplanationText } from "~/features/diagram/legacy-explanation";
 import { readRequiredEnv } from "./config";
-import { readBrowseIndex } from "./browse-diagrams";
+import { readBrowseIndexEntries } from "./browse-diagrams";
 import { getPublicLocation } from "./cache-key";
 import { getGzipJsonObject, getJsonObject, putGzipJsonObject } from "./r2";
 import type { DiagramArtifact } from "./types";
@@ -118,7 +118,7 @@ export async function rebuildArchitectureHubs(
   // Only the candidates are kept: the index itself is dropped before the
   // diagrams are read.
   const candidates = await (async () => {
-    const entries = await readBrowseIndex();
+    const entries = await readBrowseIndexEntries();
     if (!entries) throw new Error("Browse index missing.");
     return hubCandidates(entries);
   })();

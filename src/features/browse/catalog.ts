@@ -230,7 +230,7 @@ function daysInUtcMonth(year: number, month1To12: number): number {
  * `Date.parse` for any other or malformed input so output matches `Date.parse`
  * identically for every string.
  */
-function parseTimestampMs(value: string): number {
+export function parseTimestampMs(value: string): number {
   const len = value.length;
   if (
     (len === 24 || len === 20) &&
@@ -369,7 +369,7 @@ export function roundDraw(key: string, round: number): number {
  * listings in proportion to `exp(relevance / RELEVANCE_ROTATION_SPREAD)`:
  * the best known and freshest most often, never the same few every time.
  */
-function rotateRelevance<T>(
+export function rotateRelevance<T>(
   ordered: readonly T[],
   rotation: number,
   relevance: (item: T) => number,
@@ -458,7 +458,7 @@ function comparePreparedNamesAscending(
   return left.repoKey.localeCompare(right.repoKey);
 }
 
-function compareNullableStars(
+export function compareNullableStars(
   left: number | null,
   right: number | null,
   direction: "asc" | "desc",

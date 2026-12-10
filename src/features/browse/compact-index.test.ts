@@ -1,0 +1,269 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import {
+  getBrowsePageFromPreparedIndex,
+  mostRelevantBrowseEntries,
+  mostStarredBrowseEntries,
+  prepareBrowseIndex,
+  relevanceRotation,
+  type BrowseIndexEntry,
+  type BrowseQuery,
+} from "./catalog";
+import {
+  browseIndexListing,
+  buildCompactBrowseIndex,
+  compactEntries,
+  compactTopEntries,
+  encodeCompactBrowseIndex,
+  getBrowsePageFromCompactIndex,
+  gzipCompactBrowseIndex,
+  readCompactBrowseIndex,
+  type CompactBrowseIndex,
+} from "./compact-index";
+
+/** A seeded index shaped like the real one, with every awkward case in it. */
+function makeEntries(count: number, seed = 1): BrowseIndexEntry[] {
+  let state = seed;
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const pick = <T>(items: readonly T[]) =>
+    items[Math.floor(random() * items.length)]!;
+  const owners = ["acme", "facebook", "a-b", "x_y", "vercel", "zed.dev", "e"];
+  const repos = [
+    "react",
+    "awesome-go",
+    "next.js",
+    "demo",
+    "r",
+    "interview-questions",
+    "notes",
+    "linux",
+  ];
+  const languages = [undefined, "Go", "TypeScript", "Markdown", "C++"];
+  const start = Date.UTC(2026, 0, 1);
+  const entries: BrowseIndexEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    // Many share a timestamp or a star count, so ties go by name.
+    const timestamp = start + Math.floor(random() * 500) * 3_600_000;
+    const microseconds = random() < 0.05;
+    const entry: BrowseIndexEntry = {
+      username: `${pick(owners)}${Math.floor(random() * 40)}`,
+      repo: `${pick(repos)}-${i}`,
+      lastSuccessfulAt: microseconds
+        ? new Date(timestamp).toISOString().replace("Z", "123+00:00")
+        : new Date(timestamp).toISOString(),
+      stargazerCount:
+        random() < 0.03
+          ? null
+          : pick([0, 1, 1, 5, 10, 99, 100, 1000, 25_000, 500_000]),
+    };
+    const language = pick(languages);
+    if (language) entry.language = language;
+    if (random() < 0.05) entry.renamed = true;
+    entries.push(entry);
+  }
+  // Stored newest first, ties by name, as the index keeps them.
+  entries.sort(
+    (left, right) =>
+      Date.parse(right.lastSuccessfulAt) - Date.parse(left.lastSuccessfulAt) ||
+      `${left.username}/${left.repo}`.localeCompare(
+        `${right.username}/${right.repo}`,
+      ),
+  );
+  // One the columns cannot give back as it is: kept whole.
+  entries.push({
+    username: "Upper",
+    repo: "Case",
+    lastSuccessfulAt: "2025-01-01T00:00:00.000Z",
+    stargazerCount: 3,
+  });
+  return entries;
+}
+
+const now = relevanceRotation();
+const QUERIES: BrowseQuery[] = [];
+for (const sort of [
+  null,
+  "relevance",
+  "recent_desc",
+  "recent_asc",
+  "stars_desc",
+  "stars_asc",
+  "name_asc",
+  "newest",
+  "nonsense",
+]) {
+  for (const q of ["", "react", "A", "facebook1/", "/r", "-1", "x\ny", "zzz"]) {
+    for (const minStars of [0, 10, 1000]) {
+      for (const page of [1, 2, 51, 1_000_000]) {
+        for (const rotation of [undefined, now, now - 2]) {
+          QUERIES.push({ sort, q, minStars, page, rotation });
+        }
+      }
+    }
+  }
+}
+
+function expectSamePages(
+  entries: BrowseIndexEntry[],
+  index: CompactBrowseIndex,
+  queries = QUERIES,
+) {
+  const prepared = prepareBrowseIndex(entries, "recent_desc");
+  for (const query of queries) {
+    expect(
+      JSON.stringify(getBrowsePageFromCompactIndex(index, query)),
+      JSON.stringify(query),
+    ).toBe(JSON.stringify(getBrowsePageFromPreparedIndex(prepared, query)));
+  }
+}
+
+async function roundTrip(index: CompactBrowseIndex) {
+  const gzipped = await gzipCompactBrowseIndex(index);
+  return readCompactBrowseIndex(
+    new Blob([gzipped]).stream() as ReadableStream<Uint8Array<ArrayBuffer>>,
+  );
+}
+
+describe("compact browse index", () => {
+  it("lists exactly the pages the prepared entries list, small and large", () => {
+    for (const count of [0, 1, 60, 4_500]) {
+      const entries = makeEntries(count, count + 7);
+      expectSamePages(entries, buildCompactBrowseIndex(entries, "g"));
+    }
+  });
+
+  it("gives every entry back exactly as stored, odd ones included", () => {
+    const entries = [
+      ...makeEntries(500),
+      {
+        username: "odd",
+        repo: "time",
+        lastSuccessfulAt: "not a date",
+        stargazerCount: 4,
+      },
+      {
+        username: "slash/in",
+        repo: "name",
+        lastSuccessfulAt: "2025-01-01T00:00:00Z",
+        stargazerCount: null,
+        renamed: true as const,
+      },
+    ];
+    const index = buildCompactBrowseIndex(entries, "g");
+    expect(index.exceptions.size).toBeGreaterThan(2);
+    expect(JSON.stringify(compactEntries(index))).toBe(JSON.stringify(entries));
+  });
+
+  it("keeps the manifest's first pages of Most stars and Relevance", () => {
+    const entries = makeEntries(4_500);
+    const index = buildCompactBrowseIndex(entries, "g");
+    expect(compactTopEntries(index, "stars_desc", 1_000)).toEqual(
+      mostStarredBrowseEntries(entries, 1_000),
+    );
+    expect(compactTopEntries(index, "relevance", 1_000)).toEqual(
+      mostRelevantBrowseEntries(entries, 1_000),
+    );
+  });
+
+  it("reads back what it stores, names over several runs", async () => {
+    // 20k names of ~20 characters: more than one run of names.
+    const entries = makeEntries(20_000, 3);
+    const built = buildCompactBrowseIndex(entries, "generation-1");
+    expect(built.names.length).toBeGreaterThan(1);
+    const read = await roundTrip(built);
+
+    expect(read.generation).toBe("generation-1");
+    expect(read.count).toBe(built.count);
+    expect(read.names).toEqual(built.names);
+    expect(read.runStarts).toEqual(built.runStarts);
+    expect(read.offsets).toEqual(built.offsets);
+    expect(read.timestamps).toEqual(built.timestamps);
+    expect(read.stars).toEqual(built.stars);
+    expect(read.flags).toEqual(built.flags);
+    expect(read.languages).toEqual(built.languages);
+    expect(read.orders).toEqual(built.orders);
+    expect(read.exceptions).toEqual(built.exceptions);
+    expectSamePages(
+      entries,
+      read,
+      QUERIES.filter((query) => query.rotation !== now - 2),
+    );
+  });
+
+  it("finds a name in every run, and never across two names", async () => {
+    const entries = makeEntries(20_000, 5);
+    const index = await roundTrip(buildCompactBrowseIndex(entries, "g"));
+    const last = entries.at(-3)!;
+    const page = getBrowsePageFromCompactIndex(index, {
+      q: `${last.username}/${last.repo}`,
+    });
+    expect(page.items).toContainEqual(last);
+    // "…-1\n" then the next name: no name holds a line break.
+    expect(
+      getBrowsePageFromCompactIndex(index, { q: "1\nfacebook" }).total,
+    ).toBe(0);
+  });
+
+  it("refuses a stream that is cut short or is not one", async () => {
+    const index = buildCompactBrowseIndex(makeEntries(200), "g");
+    const gzipped = await gzipCompactBrowseIndex(index);
+    const cut = new Blob([
+      await new Response(
+        new Blob([gzipped])
+          .stream()
+          .pipeThrough(new DecompressionStream("gzip")),
+      )
+        .arrayBuffer()
+        .then((bytes) => bytes.slice(0, bytes.byteLength - 10)),
+    ])
+      .stream()
+      .pipeThrough(new CompressionStream("gzip"));
+    await expect(
+      readCompactBrowseIndex(cut as ReadableStream<Uint8Array<ArrayBuffer>>),
+    ).rejects.toThrow("truncated");
+
+    const notOne = new Blob(["{}"])
+      .stream()
+      .pipeThrough(new CompressionStream("gzip"));
+    await expect(
+      readCompactBrowseIndex(notOne as ReadableStream<Uint8Array<ArrayBuffer>>),
+    ).rejects.toThrow(/truncated|known version/);
+  });
+
+  it("stores the columns a piece at a time", () => {
+    const index = buildCompactBrowseIndex(makeEntries(12_000), "g");
+    let largest = 0;
+    for (const piece of encodeCompactBrowseIndex(index)) {
+      largest = Math.max(largest, piece.byteLength);
+    }
+    expect(largest).toBeLessThanOrEqual(1 << 20);
+  });
+
+  it("walks entries and columns alike for the sitemap", () => {
+    const entries = makeEntries(300);
+    const listings = [
+      browseIndexListing(entries),
+      browseIndexListing(buildCompactBrowseIndex(entries, "g")),
+    ];
+    for (const listing of listings) {
+      expect(listing.count).toBe(entries.length);
+      entries.forEach((entry, position) => {
+        expect(listing.entryAt(position)).toEqual(entry);
+        expect(listing.nameAt(position)).toMatchObject({
+          username: entry.username,
+          repo: entry.repo,
+        });
+        expect(listing.timestampAt(position)).toEqual(
+          Date.parse(entry.lastSuccessfulAt),
+        );
+      });
+      expect(listing.entriesWithStars(1_000)).toEqual(
+        entries.filter((entry) => (entry.stargazerCount ?? -1) >= 1_000),
+      );
+    }
+  });
+});
