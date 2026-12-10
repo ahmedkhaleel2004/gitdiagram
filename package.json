@@ -146,6 +146,7 @@
     ],
     "ignore": [
       "experiments/**",
+      "legacy/**",
       "public/video-engine/**",
       "workers/**",
       "cloudflare/**"

@@ -45,6 +45,7 @@
     ".claude",
     ".playwright-mcp",
     "experiments",
+    "legacy",
     "public/video-engine",
     "public/mcp-app",
     "public/diagram-layout/engine",

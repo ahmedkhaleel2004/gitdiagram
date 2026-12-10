@@ -32,6 +32,8 @@ const config = [
       "workers/**",
       // Historical experiment scripts (see their READMEs), not part of the app.
       "experiments/**",
+      // The site before the E6 redesign, kept to read (legacy/README.md).
+      "legacy/**",
     ],
   },
   {

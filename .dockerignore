@@ -28,3 +28,6 @@ public/mcp-app
 public/diagram-layout/engine
 next-env.d.ts
 *.tsbuildinfo
+
+# The site before the E6 redesign (legacy/README.md): never in an image.
+legacy/

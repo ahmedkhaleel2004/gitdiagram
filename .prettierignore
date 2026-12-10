@@ -17,3 +17,6 @@ experiments/*/out/
 
 # Generated datasets of the architecture report (scripts/architecture-report).
 public/reports/
+
+# The site before the E6 redesign, kept as it was (legacy/README.md).
+legacy/

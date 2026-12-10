@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The old site's code (legacy/) is kept to read, not styled. */
+@source not "../../legacy";
 @config "../../tailwind.config.ts";
 
 /* GitDiagram's look ("E6"): one lit lavender slab on a lavender table, parts
