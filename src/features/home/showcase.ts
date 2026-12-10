@@ -277,17 +277,29 @@ function placeNames(
     );
 
   // Names the carving placed first (they sit where the diagram meant),
-  // then the rest, shortest channel first (they have the least room).
+  // then the rest; each lot shortest last run first (they have the least
+  // room, and the names of a fan line up with theirs).
+  const lastRun = (id: string) => {
+    const run = runsOf.get(id)!.at(-1);
+    return run
+      ? Math.abs(run.b[0] - run.a[0]) + Math.abs(run.b[1] - run.a[1])
+      : 0;
+  };
   const order = [...geometry.grooves].sort((p, q) => {
     const pp = geometry.labels.some((label) => label.id === p.id) ? 0 : 1;
     const qq = geometry.labels.some((label) => label.id === q.id) ? 0 : 1;
-    return pp - qq;
+    return pp - qq || lastRun(p.id) - lastRun(q.id);
   });
+  const fromOf = new Map(geometry.grooves.map((g) => [g.id, g.from]));
   for (const groove of order) {
     const text = textOf.get(groove.id);
     if (!text) continue;
     const w = measure(text, "label") + LABEL_PAD;
     const was = geometry.labels.find((label) => label.id === groove.id);
+    // The heights its fan's names already took.
+    const level = placed
+      .filter((other) => fromOf.get(other.id) === groove.from)
+      .map((other) => other.y + other.h / 2);
     const spot = findSpot(
       groove,
       runsOf.get(groove.id)!,
@@ -295,6 +307,7 @@ function placeNames(
       was,
       (box, beside) => clear(box, groove.id, beside),
       dropsOnly,
+      level,
     );
     if (spot) placed.push({ id: groove.id, text, ...spot });
   }
@@ -406,6 +419,8 @@ function findSpot(
   was: Rect | undefined,
   clear: (box: Rect, beside: boolean) => boolean,
   dropsOnly: boolean,
+  /** Heights a name on a drop lines up with first (its fan's names). */
+  level: readonly number[] = [],
 ): Rect | null {
   const box = (cx: number, cy: number): Rect => ({
     x: cx - w / 2,
@@ -471,6 +486,12 @@ function findSpot(
       const from = beside ? run.lo : run.from;
       const to = beside ? run.hi : run.to;
       const mid = beside ? (from + to) / 2 : middle;
+      if (!beside && run.drop)
+        for (const at of level) {
+          if (at < from || at > to) continue;
+          const spot = box(x, at);
+          if (clear(spot, false)) return spot;
+        }
       for (let step = 0; step <= to - from; step += STEP) {
         for (const at of step ? [mid + step, mid - step] : [mid]) {
           if (at < from || at > to) continue;
@@ -703,7 +724,57 @@ export function carveShowcase(
       measure,
     );
   }
-  return holdNames(dropStranded(levelKeys(untangle(named))));
+  return holdNames(dropStranded(alignFans(levelKeys(untangle(named)))));
+}
+
+/**
+ * A fan's names on one line. Once the keys are level, a name on the drop
+ * into its part that sits off the height most of its fan's names share
+ * (a straight drop is longer, so its middle is higher) moves to that
+ * height, where its drop reaches and the spot is clear.
+ */
+export function alignFans(geometry: CarvedGeometry): CarvedGeometry {
+  const grooves = new Map(geometry.grooves.map((g) => [g.id, g]));
+  const drop = (name: Rect & { id: string }) => {
+    const groove = grooves.get(name.id);
+    const run = groove && segments(groove.d).at(-1);
+    if (!run || !vertical(run)) return null;
+    if (Math.abs(name.x + name.w / 2 - run.a[0]) > 1) return null;
+    return { from: groove.from, run };
+  };
+  const middle = (name: Rect) => Math.round((name.y + name.h / 2) * 2) / 2;
+  const labels = [...geometry.labels];
+  let changed = false;
+  for (let i = 0; i < labels.length; i++) {
+    const name = labels[i]!;
+    const mine = drop(name);
+    if (!mine) continue;
+    const counts = new Map<number, number>();
+    for (const other of labels)
+      if (other !== name && drop(other)?.from === mine.from)
+        counts.set(middle(other), (counts.get(middle(other)) ?? 0) + 1);
+    const [at, count] = [...counts].sort((p, q) => q[1] - p[1])[0] ?? [0, 0];
+    if (count < 2 || Math.abs(at - middle(name)) < 1) continue;
+    const lo = Math.min(mine.run.a[1], mine.run.b[1]);
+    const hi = Math.max(mine.run.a[1], mine.run.b[1]);
+    if (at < lo + name.h / 2 + END_ROOM || at > hi - name.h / 2 - TIP_ROOM)
+      continue;
+    const moved = { ...name, y: at - name.h / 2 };
+    const clear =
+      !geometry.tiles.some((tile) => near(moved, tile, CLEARANCE)) &&
+      !labels.some(
+        (other) => other !== name && near(moved, other, CLEARANCE),
+      ) &&
+      !geometry.grooves.some(
+        (groove) =>
+          groove.id !== name.id &&
+          segments(groove.d).some((run) => runThrough(run, grow(moved, 2))),
+      );
+    if (!clear) continue;
+    labels[i] = moved;
+    changed = true;
+  }
+  return changed ? { ...geometry, labels } : geometry;
 }
 
 /** A part in no group whose channels were all left out would float on its

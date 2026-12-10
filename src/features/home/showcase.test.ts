@@ -9,6 +9,7 @@ import { pathCorners } from "~/features/diagram/carved-layout";
 
 import { HOME_LAYOUTS } from "./layouts";
 import {
+  alignFans,
   carveShowcase,
   clearShownGroupNames,
   levelKeys,
@@ -262,5 +263,35 @@ describe("clearShownGroupNames", () => {
   it("leaves it in its corner for a channel out of view", () => {
     const geometry = { ...base, pockets: [pocket], grooves: [through] };
     expect(clearShownGroupNames(geometry, new Set(["in"]))).toBe(geometry);
+  });
+});
+
+describe("alignFans", () => {
+  it("lines a straight drop's name up with the rest of its fan", () => {
+    const name = (id: string, cx: number, cy: number) => ({
+      id,
+      text: id,
+      x: cx - 30,
+      y: cy - 8.5,
+      w: 60,
+      h: 17,
+    });
+    const geometry: CarvedGeometry = {
+      ...base,
+      tiles: [
+        tile("top", 200, 0),
+        tile("a", 0, 200),
+        tile("b", 200, 200),
+        tile("c", 400, 200),
+      ],
+      grooves: [
+        groove("A", "top", "a", "M250,40L250,60L50,60L50,197"),
+        groove("B", "top", "b", "M250,40L250,197"),
+        groove("C", "top", "c", "M250,40L250,60L450,60L450,197"),
+      ],
+      labels: [name("A", 50, 150), name("B", 250, 120), name("C", 450, 150)],
+    };
+    const ys = alignFans(geometry).labels.map((l) => l.y + l.h / 2);
+    expect(ys).toEqual([150, 150, 150]);
   });
 });
