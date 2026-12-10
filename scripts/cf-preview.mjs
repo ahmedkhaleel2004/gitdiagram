@@ -36,6 +36,7 @@ const HOST = process.env.PREVIEW_HOST ?? "gd.ahmedkhaleel.com";
 const ZONE = HOST.split(".").slice(-2).join(".");
 const ORIGIN = `https://${HOST}`;
 const CACHE_BUCKET = `${NAME}-next-cache`;
+const LAYOUT_BUCKET = `${NAME}-layouts`;
 const PAGE_CACHE_KV_TITLE = `${NAME}-page-cache`;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const configDir = join(homedir(), ".config/gitdiagram");
@@ -184,6 +185,10 @@ function writeSettings() {
       ? previous.CRON_SECRET
       : randomBytes(32).toString("hex");
   settings.VIDEO_PRUNE = "off";
+  // Drawn-ahead diagram layouts: its own bucket, and no asking for missing
+  // ones (no containers here, and the ask marks live Redis).
+  settings.DIAGRAM_LAYOUT_BUCKET = LAYOUT_BUCKET;
+  settings.DIAGRAM_LAYOUT_ASK = "off";
   delete settings.INDEXNOW_KEY;
   delete settings.NEXT_PUBLIC_POSTHOG_KEY;
   delete settings.POSTHOG_PERSONAL_API_KEY;
@@ -226,13 +231,10 @@ if (action === "config") {
       env: { ...process.env, ...env },
       encoding: "utf8",
     });
-  // Its own page cache, so the live site's is never touched.
-  if (
-    !quiet(["r2", "bucket", "info", CACHE_BUCKET]).stdout?.includes(
-      CACHE_BUCKET,
-    )
-  )
-    run("bunx", ["wrangler", "r2", "bucket", "create", CACHE_BUCKET], env);
+  // Its own page cache and diagram layouts, so the live ones are never touched.
+  for (const bucket of [CACHE_BUCKET, LAYOUT_BUCKET])
+    if (!quiet(["r2", "bucket", "info", bucket]).stdout?.includes(bucket))
+      run("bunx", ["wrangler", "r2", "bucket", "create", bucket], env);
   const [front, server, serverLocal, edge] = Object.values(CONFIGS);
   let skipBuild = flags.includes("--skip-build");
   if (quiet(["deployments", "status", "-c", server]).status !== 0) {

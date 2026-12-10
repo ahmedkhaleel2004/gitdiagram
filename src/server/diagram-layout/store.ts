@@ -47,6 +47,18 @@ function storedLayoutKey(version: string, owner: string, repo: string): string {
   return `diagram-layout/v1/${segment(version)}/${segment(owner)}/${segment(repo)}.json`;
 }
 
+/**
+ * Where layouts live: next to the public diagrams, unless
+ * DIAGRAM_LAYOUT_BUCKET names another bucket (the branch preview keeps its
+ * own, so it never writes to the live one).
+ */
+function layoutBucket(): string {
+  return (
+    process.env.DIAGRAM_LAYOUT_BUCKET?.trim() ||
+    readRequiredEnv("R2_PUBLIC_BUCKET")
+  );
+}
+
 function localDir(): string | null {
   const dir = process.env.DIAGRAM_LAYOUT_STORE_DIR?.trim();
   if (!dir) return null;
@@ -83,10 +95,7 @@ export async function readStoredLayout(
       throw error;
     }
   }
-  return getJsonObject<StoredLayoutRecord>(
-    readRequiredEnv("R2_PUBLIC_BUCKET"),
-    key,
-  );
+  return getJsonObject<StoredLayoutRecord>(layoutBucket(), key);
 }
 
 export async function writeStoredLayout(
@@ -103,5 +112,5 @@ export async function writeStoredLayout(
     await writeFile(path, JSON.stringify(record));
     return;
   }
-  await putJsonObject(readRequiredEnv("R2_PUBLIC_BUCKET"), key, record);
+  await putJsonObject(layoutBucket(), key, record);
 }

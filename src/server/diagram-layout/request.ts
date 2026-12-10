@@ -65,6 +65,12 @@ export async function requestDiagramLayout(
   reason: string,
 ): Promise<void> {
   const repository = `${owner}/${repo}`;
+  // The branch preview has no render containers and must not mark live
+  // Redis: it never asks (its layouts are laid out by hand).
+  if (process.env.DIAGRAM_LAYOUT_ASK?.trim() === "off") {
+    logEvent("info", "diagram_layout.ask_off", { repository, reason });
+    return;
+  }
   try {
     if (!(await firstAsk(owner, repo))) return;
   } catch (error) {
