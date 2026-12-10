@@ -15,7 +15,7 @@
  * --done keeps the repositories finished, so a rerun resumes.
  */
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { readBrowseIndex } from "../src/server/storage/browse-diagrams";
+import { readBrowseIndexEntries } from "../src/server/storage/browse-diagrams";
 
 const args = process.argv.slice(2);
 const option = (name: string) => {
@@ -33,7 +33,7 @@ const donePath = option("--done");
 const secret = process.env.CRON_SECRET?.trim();
 if (apply && !secret) throw new Error("CRON_SECRET is not set.");
 
-const entries = await readBrowseIndex();
+const entries = await readBrowseIndexEntries();
 if (!entries) throw new Error("No browse index.");
 const done = new Set(
   donePath && existsSync(donePath)
