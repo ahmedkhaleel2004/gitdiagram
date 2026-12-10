@@ -1,0 +1,509 @@
+{
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 869,
+    "h": 1979.8
+  },
+  "groups": [
+    {
+      "id": "group_operations",
+      "label": "Runtime services",
+      "x": 576.1,
+      "y": 1280,
+      "w": 228,
+      "h": 266.2
+    },
+    {
+      "id": "group_integrations",
+      "label": "Tool integrations",
+      "x": 74.7,
+      "y": 1280,
+      "w": 461.3,
+      "h": 552.8
+    },
+    {
+      "id": "group_agent",
+      "label": "Agent runtime",
+      "x": 288.3,
+      "y": 563.6,
+      "w": 576.7,
+      "h": 595.4
+    },
+    {
+      "id": "group_entry",
+      "label": "CLI interaction",
+      "x": 299.9,
+      "y": 176.4,
+      "w": 228,
+      "h": 266.2
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_cli",
+      "title": "CLI entry",
+      "detail": null,
+      "file": "main.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/cli/src/main.rs",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 323.9,
+      "y": 220.4,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_tui",
+      "title": "Terminal UI",
+      "detail": null,
+      "file": "app.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/tui/src/app.rs",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 323.9,
+      "y": 354,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_session",
+      "title": "Agent session",
+      "detail": null,
+      "file": "session.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/core/src/session/session.rs",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 323.9,
+      "y": 742.2,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_thread_manager",
+      "title": "Thread manager",
+      "detail": null,
+      "file": "thread_manager.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/core/src/thread_manager.rs",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 312.3,
+      "y": 607.6,
+      "w": 203.2,
+      "h": 65.6
+    },
+    {
+      "id": "node_exec",
+      "title": "Command execution",
+      "detail": null,
+      "file": "process_manager.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/core/src/unified_exec/process_manager.rs",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 627.1,
+      "y": 935.8,
+      "w": 213.9,
+      "h": 65.6
+    },
+    {
+      "id": "node_sandbox",
+      "title": "Sandbox policy",
+      "detail": null,
+      "file": "manager.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/sandboxing/src/manager.rs",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 644,
+      "y": 1070.4,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_model",
+      "title": "Model provider",
+      "detail": null,
+      "file": "client_auth.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/model-provider/src/client_auth.rs",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 397.1,
+      "y": 935.8,
+      "w": 180,
+      "h": 65.6
+    },
+    {
+      "id": "node_mcp_runtime",
+      "title": "MCP runtime",
+      "detail": null,
+      "file": "runtime.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/runtime.rs",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 101.3,
+      "y": 1324,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_mcp_connections",
+      "title": "MCP connections",
+      "detail": null,
+      "file": "connection_manager.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/connection_manager.rs",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 98.7,
+      "y": 1457.6,
+      "w": 185.1,
+      "h": 47
+    },
+    {
+      "id": "node_mcp_client",
+      "title": "MCP client",
+      "detail": null,
+      "file": "rmcp_client.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/rmcp_client.rs",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 101.3,
+      "y": 1573.6,
+      "w": 180,
+      "h": 65.6
+    },
+    {
+      "id": "node_mcp_tools",
+      "title": "MCP tool catalog",
+      "detail": null,
+      "file": "tools.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/tools.rs",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 100.5,
+      "y": 1744.2,
+      "w": 181.6,
+      "h": 64.6
+    },
+    {
+      "id": "node_elicitation",
+      "title": "User elicitation",
+      "detail": null,
+      "file": "elicitation.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/elicitation.rs",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 332.1,
+      "y": 1744.2,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_plugins",
+      "title": "Plugin manager",
+      "detail": null,
+      "file": "manager.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/core-plugins/src/manager.rs",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 331.3,
+      "y": 1324,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_analytics",
+      "title": "Analytics events",
+      "detail": null,
+      "file": "events.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/analytics/src/events.rs",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 600.1,
+      "y": 1324,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_telemetry",
+      "title": "Analytics client",
+      "detail": null,
+      "file": "client.rs",
+      "href": "https://github.com/openai/codex/blob/main/codex-rs/analytics/src/client.rs",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 600.1,
+      "y": 1457.6,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_user",
+      "title": "User",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneBlue",
+      "shape": "circle",
+      "x": 387.2,
+      "y": 12,
+      "w": 53.4,
+      "h": 53.4
+    },
+    {
+      "id": "node_mcp_server",
+      "title": "MCP server",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "hexagon",
+      "x": 12,
+      "y": 1943.8,
+      "w": 151,
+      "h": 32
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_user_node_cli_0",
+      "from": "node_user",
+      "to": "node_cli",
+      "d": "M413.9,65.4L413.9,216.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_cli_node_tui_0",
+      "from": "node_cli",
+      "to": "node_tui",
+      "d": "M413.9,285L413.9,350",
+      "dashed": true
+    },
+    {
+      "id": "L_node_tui_node_thread_manager_0",
+      "from": "node_tui",
+      "to": "node_thread_manager",
+      "d": "M413.9,418.6L413.9,603.6",
+      "dashed": true
+    },
+    {
+      "id": "L_node_thread_manager_node_session_0",
+      "from": "node_thread_manager",
+      "to": "node_session",
+      "d": "M413.9,673.2L413.9,738.2",
+      "dashed": true
+    },
+    {
+      "id": "L_node_session_node_model_0",
+      "from": "node_session",
+      "to": "node_model",
+      "d": "M440.3,806.8L440.3,848.8L487.1,848.8L487.1,931.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_session_node_exec_0",
+      "from": "node_session",
+      "to": "node_exec",
+      "d": "M466.7,806.8L466.7,836.8L734,836.8L734,931.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_exec_node_sandbox_0",
+      "from": "node_exec",
+      "to": "node_sandbox",
+      "d": "M734,1001.4L734,1066.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_session_node_mcp_runtime_0",
+      "from": "node_session",
+      "to": "node_mcp_runtime",
+      "d": "M361.1,806.8L361.1,836.8L336.7,836.8L336.7,1189L191.3,1189L191.3,1320",
+      "dashed": true
+    },
+    {
+      "id": "L_node_mcp_runtime_node_mcp_connections_0",
+      "from": "node_mcp_runtime",
+      "to": "node_mcp_connections",
+      "d": "M191.3,1388.6L191.3,1453.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_mcp_connections_node_mcp_client_0",
+      "from": "node_mcp_connections",
+      "to": "node_mcp_client",
+      "d": "M191.3,1504.6L191.3,1569.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_mcp_client_node_mcp_server_0",
+      "from": "node_mcp_client",
+      "to": "node_mcp_server",
+      "d": "M151.7,1639.2L151.7,1669.2L87.5,1669.2L87.5,1939.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_mcp_client_node_mcp_tools_0",
+      "from": "node_mcp_client",
+      "to": "node_mcp_tools",
+      "d": "M191.3,1639.2L191.3,1740.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_mcp_client_node_elicitation_0",
+      "from": "node_mcp_client",
+      "to": "node_elicitation",
+      "d": "M230.9,1639.2L230.9,1669.2L422.1,1669.2L422.1,1740.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_session_node_plugins_0",
+      "from": "node_session",
+      "to": "node_plugins",
+      "d": "M387.5,806.8L387.5,848.8L360.4,848.8L360.4,1188.6L359.6,1189L359.6,1250L421.3,1250L421.3,1320",
+      "dashed": true
+    },
+    {
+      "id": "L_node_session_node_analytics_0",
+      "from": "node_session",
+      "to": "node_analytics",
+      "d": "M413.9,806.8L413.9,860.8L384.1,860.8L384.1,1189L690.1,1189L690.1,1320",
+      "dashed": true
+    },
+    {
+      "id": "L_node_analytics_node_telemetry_0",
+      "from": "node_analytics",
+      "to": "node_telemetry",
+      "d": "M690.1,1388.6L690.1,1453.6",
+      "dashed": true
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_user_node_cli_0",
+      "text": "starts",
+      "x": 391.9,
+      "y": 105.4,
+      "w": 43.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_cli_node_tui_0",
+      "text": "launches",
+      "x": 379.4,
+      "y": 309,
+      "w": 68,
+      "h": 21
+    },
+    {
+      "id": "L_node_tui_node_thread_manager_0",
+      "text": "submits work",
+      "x": 364.4,
+      "y": 492.6,
+      "w": 98.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_thread_manager_node_session_0",
+      "text": "manages",
+      "x": 378.9,
+      "y": 697.2,
+      "w": 69.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_session_node_model_0",
+      "text": "requests generation",
+      "x": 414.1,
+      "y": 890.8,
+      "w": 145.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_session_node_exec_0",
+      "text": "runs commands",
+      "x": 675,
+      "y": 890.8,
+      "w": 117.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_exec_node_sandbox_0",
+      "text": "checks policy",
+      "x": 684,
+      "y": 1025.4,
+      "w": 99.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_session_node_mcp_runtime_0",
+      "text": "uses tools",
+      "x": 152.8,
+      "y": 1209,
+      "w": 76,
+      "h": 21
+    },
+    {
+      "id": "L_node_mcp_runtime_node_mcp_connections_0",
+      "text": "publishes connections",
+      "x": 110.3,
+      "y": 1412.6,
+      "w": 161.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_mcp_connections_node_mcp_client_0",
+      "text": "starts clients",
+      "x": 144.8,
+      "y": 1528.6,
+      "w": 92.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_mcp_client_node_mcp_server_0",
+      "text": "connects",
+      "x": 53,
+      "y": 1882.8,
+      "w": 68,
+      "h": 21
+    },
+    {
+      "id": "L_node_mcp_client_node_mcp_tools_0",
+      "text": "lists tools",
+      "x": 156.3,
+      "y": 1699.2,
+      "w": 69.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_mcp_client_node_elicitation_0",
+      "text": "routes requests",
+      "x": 364.6,
+      "y": 1699.2,
+      "w": 114.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_session_node_plugins_0",
+      "text": "loads plugins",
+      "x": 310.6,
+      "y": 1209,
+      "w": 97.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_session_node_analytics_0",
+      "text": "records events",
+      "x": 635.6,
+      "y": 1209,
+      "w": 109,
+      "h": 21
+    },
+    {
+      "id": "L_node_analytics_node_telemetry_0",
+      "text": "sends events",
+      "x": 640.6,
+      "y": 1412.6,
+      "w": 98.3,
+      "h": 21
+    }
+  ]
+}

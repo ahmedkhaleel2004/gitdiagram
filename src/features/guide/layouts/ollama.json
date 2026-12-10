@@ -1,0 +1,752 @@
+{
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 1472.4,
+    "h": 2101.7
+  },
+  "groups": [
+    {
+      "id": "group_runtime",
+      "label": "Inference runtime",
+      "x": 705.8,
+      "y": 1357.7,
+      "w": 762.7,
+      "h": 740
+    },
+    {
+      "id": "group_models",
+      "label": "Model lifecycle",
+      "x": 150.5,
+      "y": 1357.7,
+      "w": 515.2,
+      "h": 543.7
+    },
+    {
+      "id": "group_service",
+      "label": "Service and API",
+      "x": 129.8,
+      "y": 869.5,
+      "w": 608.2,
+      "h": 327.2
+    },
+    {
+      "id": "group_entry",
+      "label": "User interfaces",
+      "x": 192.3,
+      "y": 274.3,
+      "w": 827.4,
+      "h": 454.2
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_cli",
+      "title": "CLI commands",
+      "detail": null,
+      "file": "cmd.go",
+      "href": "https://github.com/ollama/ollama/blob/main/cmd/cmd.go",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 693.5,
+      "y": 318.3,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_desktop",
+      "title": "Desktop app",
+      "detail": null,
+      "file": "app.go",
+      "href": "https://github.com/ollama/ollama/blob/main/app/cmd/app/app.go",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 216.3,
+      "y": 318.3,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_webui",
+      "title": "Desktop UI",
+      "detail": null,
+      "file": "main.tsx",
+      "href": "https://github.com/ollama/ollama/blob/main/app/ui/app/src/main.tsx",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 549.3,
+      "y": 523.9,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_client",
+      "title": "REST client",
+      "detail": null,
+      "file": "client.go",
+      "href": "https://github.com/ollama/ollama/blob/main/api/client.go",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 446.3,
+      "y": 318.3,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_chatstate",
+      "title": "Chat streaming",
+      "detail": null,
+      "file": "StreamingContext.tsx",
+      "href": "https://github.com/ollama/ollama/blob/main/app/ui/app/src/contexts/StreamingContext.tsx",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 549.3,
+      "y": 657.5,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_launch",
+      "title": "Agent integrations",
+      "detail": null,
+      "file": "launch.go",
+      "href": "https://github.com/ollama/ollama/blob/main/cmd/launch/launch.go",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 806.7,
+      "y": 523.9,
+      "w": 189,
+      "h": 64.6
+    },
+    {
+      "id": "node_serviceapi",
+      "title": "REST endpoints",
+      "detail": null,
+      "file": "routes.go",
+      "href": "https://github.com/ollama/ollama/blob/main/server/routes.go",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 402.7,
+      "y": 913.5,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_auth",
+      "title": "Authentication",
+      "detail": null,
+      "file": "auth.go",
+      "href": "https://github.com/ollama/ollama/blob/main/auth/auth.go",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 325.7,
+      "y": 1107.1,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_appserver",
+      "title": "App server lifecycle",
+      "detail": null,
+      "file": "server.go",
+      "href": "https://github.com/ollama/ollama/blob/main/app/server/server.go",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 153.8,
+      "y": 913.5,
+      "w": 198.8,
+      "h": 64.6
+    },
+    {
+      "id": "node_tools",
+      "title": "Web search tools",
+      "detail": null,
+      "file": "web_search.go",
+      "href": "https://github.com/ollama/ollama/blob/main/app/tools/web_search.go",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 530.7,
+      "y": 1107.1,
+      "w": 183.3,
+      "h": 65.6
+    },
+    {
+      "id": "node_modelstore",
+      "title": "Model store",
+      "detail": null,
+      "file": "store.go",
+      "href": "https://github.com/ollama/ollama/blob/main/app/store/store.go",
+      "tone": "toneMint",
+      "shape": "database",
+      "x": 174.5,
+      "y": 1619.3,
+      "w": 135,
+      "h": 88.5
+    },
+    {
+      "id": "node_importer",
+      "title": "Model import",
+      "detail": null,
+      "file": "pipeline.go",
+      "href": "https://github.com/ollama/ollama/blob/main/create/pipeline.go",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 461.8,
+      "y": 1401.7,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_manifest",
+      "title": "Model manifests",
+      "detail": null,
+      "file": "manifest.go",
+      "href": "https://github.com/ollama/ollama/blob/main/manifest/manifest.go",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 308.5,
+      "y": 1812.9,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_transfer",
+      "title": "Model transfer",
+      "detail": null,
+      "file": "transfer.go",
+      "href": "https://github.com/ollama/ollama/blob/main/transfer/transfer.go",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 231.8,
+      "y": 1401.7,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_discovery",
+      "title": "Hardware discovery",
+      "detail": null,
+      "file": "runner.go",
+      "href": "https://github.com/ollama/ollama/blob/main/discover/runner.go",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 729.8,
+      "y": 1401.7,
+      "w": 201.4,
+      "h": 64.6
+    },
+    {
+      "id": "node_llmserver",
+      "title": "Runner interface",
+      "detail": null,
+      "file": "server.go",
+      "href": "https://github.com/ollama/ollama/blob/main/llm/server.go",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 981.1,
+      "y": 1401.7,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_llama",
+      "title": "llama.cpp runner",
+      "detail": null,
+      "file": "llama_server.go",
+      "href": "https://github.com/ollama/ollama/blob/main/llm/llama_server.go",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1191.4,
+      "y": 1607.3,
+      "w": 181.8,
+      "h": 65.6
+    },
+    {
+      "id": "node_mlxserver",
+      "title": "MLX runner service",
+      "detail": null,
+      "file": "server.go",
+      "href": "https://github.com/ollama/ollama/blob/main/mlxrunner/server.go",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 910.6,
+      "y": 1741.9,
+      "w": 198.8,
+      "h": 64.6
+    },
+    {
+      "id": "node_mlxclient",
+      "title": "MLX runner client",
+      "detail": null,
+      "file": "client.go",
+      "href": "https://github.com/ollama/ollama/blob/main/mlxrunner/client.go",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 917.1,
+      "y": 1607.8,
+      "w": 186,
+      "h": 64.6
+    },
+    {
+      "id": "node_mlxpipe",
+      "title": "MLX generation",
+      "detail": null,
+      "file": "pipeline.go",
+      "href": "https://github.com/ollama/ollama/blob/main/mlxrunner/pipeline.go",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 920.1,
+      "y": 1875.5,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_modelarch",
+      "title": "MLX model architectures",
+      "detail": null,
+      "file": "architectures.go",
+      "href": "https://github.com/ollama/ollama/blob/main/mlxrunner/model/architectures/architectures.go",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 891.6,
+      "y": 2009.1,
+      "w": 237,
+      "h": 64.6
+    },
+    {
+      "id": "node_compat",
+      "title": "Ollama compatibility",
+      "detail": null,
+      "file": "llama-ollama-compat.cpp",
+      "href": "https://github.com/ollama/ollama/blob/main/llama/compat/llama-ollama-compat.cpp",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1241.3,
+      "y": 1419.3,
+      "w": 203.2,
+      "h": 47
+    },
+    {
+      "id": "node_user",
+      "title": "User or client",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneBlue",
+      "shape": "circle",
+      "x": 598.2,
+      "y": 12,
+      "w": 111.3,
+      "h": 111.3
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_user_node_cli_0",
+      "from": "node_user",
+      "to": "node_cli",
+      "d": "M663,122.6L663,163.3L778.7,163.3L778.7,244.3L783.5,244.3L783.5,314.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_webui_0",
+      "from": "node_user",
+      "to": "node_webui",
+      "d": "M644.8,122.6L644.8,183.3L670.5,183.3L670.5,244.3L665.7,244.3L665.7,519.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_client_0",
+      "from": "node_user",
+      "to": "node_client",
+      "d": "M626.5,116.1L626.5,143.3L570.9,143.3L570.9,244.3L536.3,244.3L536.3,314.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_user_node_launch_0",
+      "from": "node_user",
+      "to": "node_launch",
+      "d": "M681.3,116.1L681.3,143.3L919,143.3L919,244.3L929.1,244.3L929.1,519.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_cli_node_serviceapi_0",
+      "from": "node_cli",
+      "to": "node_serviceapi",
+      "d": "M736,382.9L736,412.9L741.3,412.9L741.3,758.5L678.8,758.5L678.8,839.5L519.1,839.5L519.1,909.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_client_node_serviceapi_0",
+      "from": "node_client",
+      "to": "node_serviceapi",
+      "d": "M536.3,382.9L536.3,758.5L466.3,758.5L466.3,909.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_desktop_node_appserver_0",
+      "from": "node_desktop",
+      "to": "node_appserver",
+      "d": "M306.3,382.9L306.3,778.5L246.7,778.5L246.7,839.5L253.2,839.5L253.2,909.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_desktop_node_modelstore_0",
+      "from": "node_desktop",
+      "to": "node_modelstore",
+      "d": "M266.7,382.9L266.7,758.5L51,758.5L51,1307.7L194.1,1307.7L194.1,1589.3L213.7,1589.3L213.7,1615.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_desktop_node_webui_0",
+      "from": "node_desktop",
+      "to": "node_webui",
+      "d": "M345.9,382.9L345.9,493.9L612.9,493.9L612.9,519.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_webui_node_chatstate_0",
+      "from": "node_webui",
+      "to": "node_chatstate",
+      "d": "M639.3,588.5L639.3,653.5",
+      "dashed": true
+    },
+    {
+      "id": "L_node_serviceapi_node_auth_0",
+      "from": "node_serviceapi",
+      "to": "node_auth",
+      "d": "M492.7,978.1L492.7,1032.1L415.7,1032.1L415.7,1103.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_serviceapi_node_modelstore_0",
+      "from": "node_serviceapi",
+      "to": "node_modelstore",
+      "d": "M439.9,978.1L439.9,1008.1L291.7,1008.1L291.7,1226.7L150.7,1226.7L150.7,1287.7L218.8,1287.7L218.8,1577.3L242,1577.3L242,1615.3",
+      "dashed": true
+    },
+    {
+      "id": "L_node_serviceapi_node_llmserver_0",
+      "from": "node_serviceapi",
+      "to": "node_llmserver",
+      "d": "M519.1,978.1L519.1,1226.7L765,1226.7L765,1327.7L1071.1,1327.7L1071.1,1397.7",
+      "dashed": false
+    },
+    {
+      "id": "L_node_serviceapi_node_transfer_0",
+      "from": "node_serviceapi",
+      "to": "node_transfer",
+      "d": "M466.3,978.1L466.3,1020.1L312.7,1020.1L312.7,1287.7L321.8,1287.7L321.8,1397.7",
+      "dashed": true
+    },
+    {
+      "id": "L_node_serviceapi_node_tools_0",
+      "from": "node_serviceapi",
+      "to": "node_tools",
+      "d": "M545.5,978.1L545.5,1008.1L622.4,1008.1L622.4,1103.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_importer_node_modelstore_0",
+      "from": "node_importer",
+      "to": "node_modelstore",
+      "d": "M525.4,1466.3L525.4,1577.3L270.4,1577.3L270.4,1615.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_importer_node_manifest_0",
+      "from": "node_importer",
+      "to": "node_manifest",
+      "d": "M578.2,1466.3L578.2,1782.9L424.9,1782.9L424.9,1808.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_modelstore_node_manifest_0",
+      "from": "node_modelstore",
+      "to": "node_manifest",
+      "d": "M242,1707.9L242,1782.9L372.1,1782.9L372.1,1808.9",
+      "dashed": true
+    },
+    {
+      "id": "L_node_cli_node_importer_0",
+      "from": "node_cli",
+      "to": "node_importer",
+      "d": "M767.7,382.9L767.7,778.5L927.8,778.5L927.8,1287.7L551.8,1287.7L551.8,1397.7",
+      "dashed": true
+    },
+    {
+      "id": "L_node_llmserver_node_llama_0",
+      "from": "node_llmserver",
+      "to": "node_llama",
+      "d": "M1097.5,1466.3L1097.5,1496.3L1174.7,1496.3L1174.7,1577.3L1255.6,1577.3L1255.6,1603.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_llmserver_node_mlxclient_0",
+      "from": "node_llmserver",
+      "to": "node_mlxclient",
+      "d": "M1044.7,1466.3L1044.7,1496.3L1010.1,1496.3L1010.1,1603.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_mlxclient_node_mlxserver_0",
+      "from": "node_mlxclient",
+      "to": "node_mlxserver",
+      "d": "M1010.1,1672.4L1010.1,1737.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_mlxserver_node_mlxpipe_0",
+      "from": "node_mlxserver",
+      "to": "node_mlxpipe",
+      "d": "M1010.1,1806.5L1010.1,1871.5",
+      "dashed": false
+    },
+    {
+      "id": "L_node_mlxpipe_node_modelarch_0",
+      "from": "node_mlxpipe",
+      "to": "node_modelarch",
+      "d": "M1010.1,1940.1L1010.1,2005.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_cli_node_discovery_0",
+      "from": "node_cli",
+      "to": "node_discovery",
+      "d": "M799.3,382.9L799.3,412.9L788.7,412.9L788.7,758.5L1066.8,758.5L1066.8,1307.7L830.5,1307.7L830.5,1397.7",
+      "dashed": false
+    },
+    {
+      "id": "L_node_cli_node_launch_0",
+      "from": "node_cli",
+      "to": "node_launch",
+      "d": "M831,382.9L831,412.9L865.2,412.9L865.2,493.9L873.3,493.9L873.3,519.9",
+      "dashed": false
+    },
+    {
+      "id": "L_node_compat_node_llama_0",
+      "from": "node_compat",
+      "to": "node_llama",
+      "d": "M1342.8,1466.3L1342.8,1577.3L1309,1577.3L1309,1603.3",
+      "dashed": true
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_user_node_cli_0",
+      "text": "runs commands",
+      "x": 719.7,
+      "y": 203.3,
+      "w": 117.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_webui_0",
+      "text": "chats in",
+      "x": 640.5,
+      "y": 203.3,
+      "w": 59.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_client_0",
+      "text": "calls REST",
+      "x": 528.9,
+      "y": 203.3,
+      "w": 83.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_user_node_launch_0",
+      "text": "starts integration",
+      "x": 868,
+      "y": 233.8,
+      "w": 122.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_cli_node_serviceapi_0",
+      "text": "calls service",
+      "x": 632.8,
+      "y": 798.5,
+      "w": 91.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_client_node_serviceapi_0",
+      "text": "sends requests",
+      "x": 409.8,
+      "y": 798.5,
+      "w": 112.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_desktop_node_appserver_0",
+      "text": "starts",
+      "x": 284.7,
+      "y": 768,
+      "w": 43.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_desktop_node_modelstore_0",
+      "text": "configures",
+      "x": 12,
+      "y": 1022.6,
+      "w": 77.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_desktop_node_webui_0",
+      "text": "serves UI",
+      "x": 310.1,
+      "y": 442.9,
+      "w": 71.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_webui_node_chatstate_0",
+      "text": "streams chat",
+      "x": 590.8,
+      "y": 612.5,
+      "w": 96.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_serviceapi_node_auth_0",
+      "text": "checks identity",
+      "x": 361.2,
+      "y": 1062.1,
+      "w": 108.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_serviceapi_node_modelstore_0",
+      "text": "manages models",
+      "x": 87.7,
+      "y": 1246.7,
+      "w": 125.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_serviceapi_node_llmserver_0",
+      "text": "schedules inference",
+      "x": 445.8,
+      "y": 1216.2,
+      "w": 146.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_serviceapi_node_transfer_0",
+      "text": "handles transfers",
+      "x": 249.2,
+      "y": 1246.7,
+      "w": 126.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_serviceapi_node_tools_0",
+      "text": "supports search",
+      "x": 563.4,
+      "y": 1062.1,
+      "w": 117.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_importer_node_modelstore_0",
+      "text": "writes blobs",
+      "x": 480.6,
+      "y": 1526.3,
+      "w": 89.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_importer_node_manifest_0",
+      "text": "writes manifest",
+      "x": 522,
+      "y": 1653.1,
+      "w": 112.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_modelstore_node_manifest_0",
+      "text": "stores layers",
+      "x": 194.5,
+      "y": 1731.9,
+      "w": 94.7,
+      "h": 21
+    },
+    {
+      "id": "L_node_cli_node_importer_0",
+      "text": "imports models",
+      "x": 711.4,
+      "y": 768,
+      "w": 112.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_llmserver_node_llama_0",
+      "text": "runs GGUF",
+      "x": 1131.2,
+      "y": 1526.3,
+      "w": 86,
+      "h": 21
+    },
+    {
+      "id": "L_node_llmserver_node_mlxclient_0",
+      "text": "dispatches MLX",
+      "x": 950.6,
+      "y": 1526.3,
+      "w": 118.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_mlxclient_node_mlxserver_0",
+      "text": "calls runner",
+      "x": 966.1,
+      "y": 1696.9,
+      "w": 87.4,
+      "h": 21
+    },
+    {
+      "id": "L_node_mlxserver_node_mlxpipe_0",
+      "text": "generates tokens",
+      "x": 946.6,
+      "y": 1830.5,
+      "w": 126.8,
+      "h": 21
+    },
+    {
+      "id": "L_node_mlxpipe_node_modelarch_0",
+      "text": "runs model",
+      "x": 968.1,
+      "y": 1964.1,
+      "w": 83.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_cli_node_discovery_0",
+      "text": "selects hardware",
+      "x": 1003.8,
+      "y": 1022.6,
+      "w": 125,
+      "h": 21
+    },
+    {
+      "id": "L_node_cli_node_launch_0",
+      "text": "launches agents",
+      "x": 804.7,
+      "y": 442.9,
+      "w": 120.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_compat_node_llama_0",
+      "text": "adapts backend",
+      "x": 1284.3,
+      "y": 1526.3,
+      "w": 117,
+      "h": 21
+    }
+  ]
+}

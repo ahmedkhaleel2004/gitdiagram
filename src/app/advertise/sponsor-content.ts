@@ -24,9 +24,13 @@ export const advertisers = [
     scheduledSponsorCampaigns.flatMap(({ id, sponsor, destination }) => {
       const { logo, advertiserRow } = sponsorCreatives[id];
       if (advertiserRow === false) return [];
+      // One ink for the whole wall: a logo whose light version is in
+      // colour shows its own white monochrome mark, drawn dark on a light
+      // page (inverted) and as it is on a dark one.
+      const mono = !advertiserRow && Boolean(logo.colorDarkSrc && logo.darkSrc);
       const row = advertiserRow ?? {
-        src: logo.src,
-        darkSrc: logo.colorDarkSrc ?? logo.darkSrc,
+        src: mono ? logo.darkSrc! : logo.src,
+        darkSrc: mono ? undefined : logo.darkSrc,
         scale: 1,
       };
       // Same area for every logo, so wide wordmarks don't dominate.
@@ -41,6 +45,7 @@ export const advertisers = [
             href: destination,
             src: row.src,
             darkSrc: row.darkSrc,
+            mono,
             width,
             height: Math.round((width * logo.height) / logo.width),
           },
@@ -54,14 +59,24 @@ export type SponsorSurface = {
   name: string;
   metric: { value: string; label: string } | null;
   description: string;
-  preview: {
-    src: string;
-    width: number;
-    height: number;
-    highlight: { x: number; y: number; width: number; height: number };
+  preview: PlacementPicture & {
+    /** The same view in dark mode. */
+    darkSrc: string;
+    /** The same views, small, for the card's picture (the full-size ones
+     *  are for the lightbox). */
+    card: { src: string; darkSrc: string };
+    /** A phone-width crop around the slot, readable on a phone. */
+    phone: PlacementPicture & { darkSrc: string };
     alt: string;
     caption: string;
   };
+};
+type PlacementPicture = {
+  src: string;
+  width: number;
+  height: number;
+  /** The slot, in the picture's own pixels. */
+  highlight: { x: number; y: number; width: number; height: number };
 };
 
 const numberFormatter = new Intl.NumberFormat("en-US");
@@ -77,9 +92,15 @@ const updatedAtFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
 });
-const bookingDayFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "long",
+const shortDayFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
   day: "numeric",
+  timeZone: "America/Toronto",
+});
+const shortDateFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
   timeZone: "America/Toronto",
 });
 const bookingDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -127,7 +148,7 @@ export function createSponsorBooking(
   const campaign = lastBookedSponsorCampaign(now, campaigns);
   if (!campaign)
     return {
-      availability: "Available now.",
+      availability: "Campaigns can start now.",
       offerTiming: "New campaigns can start right away.",
       bookedBy: null,
     };
@@ -140,12 +161,16 @@ export function createSponsorBooking(
   return {
     availability: sharedSooner
       ? `Shared spot ${sharedFrom <= now ? "available now" : `from ${sharedStart}`}. Exclusive from ${nextStart}.`
-      : `Next available: ${nextStart}.`,
+      : `Next start date: ${nextStart}.`,
     offerTiming: sharedSooner
       ? `A shared spot can start ${sharedFrom <= now ? "right away" : `from ${sharedStart}`}. Exclusive campaigns start from ${nextStart}, after ${creative.name}’s run.`
       : `New campaigns start from ${nextStart}, after ${creative.name}’s run.`,
     bookedBy: {
-      label: `${bookingDayFormatter.format(new Date(bookedFrom))} campaign booked by`,
+      // The paid run's first and last days ("Jan 18 – Feb 16, 2027"): a run
+      // ends at the start of its `endsAt` day in Toronto.
+      label: `${shortDayFormatter.format(new Date(bookedFrom))} – ${shortDateFormatter.format(
+        new Date(Date.parse(campaign.endsAt) - 1),
+      )} booked by`,
       name: creative.name,
       logo: creative.logo,
     },
@@ -220,10 +245,22 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       description:
         "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site.",
       preview: {
-        src: "/sponsor-previews/diagram.png",
+        src: "/sponsor-previews/diagram.webp",
+        darkSrc: "/sponsor-previews/diagram-dark.webp",
+        card: {
+          src: "/sponsor-previews/diagram-card.webp",
+          darkSrc: "/sponsor-previews/diagram-dark-card.webp",
+        },
         width: 2880,
         height: 1800,
-        highlight: { x: 273, y: 1384, width: 2304, height: 138 },
+        highlight: { x: 36, y: 1460, width: 2808, height: 232 },
+        phone: {
+          src: "/sponsor-previews/diagram-phone.webp",
+          darkSrc: "/sponsor-previews/diagram-phone-dark.webp",
+          width: 804,
+          height: 734,
+          highlight: { x: 12, y: 207, width: 780, height: 318 },
+        },
         alt: "The FastAPI architecture diagram with the full-width ad space directly beneath it.",
         caption: "A full-width placement beneath the generated diagram.",
       },
@@ -234,12 +271,24 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       description:
         "Your product appears below the repository lookup controls, where developers start turning codebases into diagrams.",
       preview: {
-        src: "/sponsor-previews/home.png",
+        src: "/sponsor-previews/home.webp",
+        darkSrc: "/sponsor-previews/home-dark.webp",
+        card: {
+          src: "/sponsor-previews/home-card.webp",
+          darkSrc: "/sponsor-previews/home-dark-card.webp",
+        },
         width: 2880,
         height: 1800,
-        highlight: { x: 742, y: 1284, width: 1396, height: 138 },
+        highlight: { x: 164, y: 1303, width: 1176, height: 272 },
+        phone: {
+          src: "/sponsor-previews/home-phone.webp",
+          darkSrc: "/sponsor-previews/home-phone-dark.webp",
+          width: 804,
+          height: 668,
+          highlight: { x: 48, y: 208, width: 708, height: 252 },
+        },
         alt: "GitDiagram’s homepage with the ad space below the repository input and example repositories.",
-        caption: "Inside the repository lookup panel, below the examples.",
+        caption: "A tile under the repository field and the examples.",
       },
     },
     {
@@ -248,10 +297,22 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       description:
         "A dedicated ad row among the public repository listings, with your logo, description, and link.",
       preview: {
-        src: "/sponsor-previews/browse.png",
+        src: "/sponsor-previews/browse.webp",
+        darkSrc: "/sponsor-previews/browse-dark.webp",
+        card: {
+          src: "/sponsor-previews/browse-card.webp",
+          darkSrc: "/sponsor-previews/browse-dark-card.webp",
+        },
         width: 2880,
         height: 1800,
-        highlight: { x: 279, y: 1105, width: 2292, height: 130 },
+        highlight: { x: 280, y: 828, width: 2320, height: 154 },
+        phone: {
+          src: "/sponsor-previews/browse-phone.webp",
+          darkSrc: "/sponsor-previews/browse-phone-dark.webp",
+          width: 804,
+          height: 636,
+          highlight: { x: 60, y: 208, width: 684, height: 220 },
+        },
         alt: "GitDiagram’s browse catalog with a dedicated ad row between the first two repository listings.",
         caption: "A dedicated row immediately after the first repository.",
       },
@@ -262,10 +323,22 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       description:
         "Included in the exclusive package: an ad near the top of GitDiagram’s GitHub README, linking directly to your product.",
       preview: {
-        src: "/sponsor-previews/readme.png",
-        width: 1756,
-        height: 1120,
-        highlight: { x: 40, y: 333, width: 1676, height: 149 },
+        src: "/sponsor-previews/readme.webp",
+        darkSrc: "/sponsor-previews/readme-dark.webp",
+        card: {
+          src: "/sponsor-previews/readme-card.webp",
+          darkSrc: "/sponsor-previews/readme-dark-card.webp",
+        },
+        width: 1818,
+        height: 1136,
+        highlight: { x: 36, y: 338, width: 1746, height: 170 },
+        phone: {
+          src: "/sponsor-previews/readme-phone.webp",
+          darkSrc: "/sponsor-previews/readme-phone-dark.webp",
+          width: 736,
+          height: 586,
+          highlight: { x: 20, y: 184, width: 696, height: 218 },
+        },
         alt: "GitDiagram’s README on GitHub with the ad between the introduction and Features section.",
         caption: "Below the introduction, before the Features section.",
       },

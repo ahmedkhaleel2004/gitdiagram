@@ -1,0 +1,116 @@
+/* A quiet line on the table, under the slab. */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-top: auto;
+  padding: 22px 52px 30px;
+  font-size: 13.5px;
+  color: var(--e6-muted);
+}
+
+.made {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mark {
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+}
+
+/* Advertise: a small raised pill beside the maker, so a sponsor finds
+   it at a glance. */
+.advertise {
+  position: relative;
+  height: 30px;
+  gap: 6px;
+  margin-left: 12px;
+  padding: 0 11px 0 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--e6-ink);
+}
+
+.advertiseArrow {
+  color: var(--e6-muted);
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .advertise:hover .advertiseArrow {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advertiseArrow {
+    transition: none;
+  }
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+}
+
+.links a {
+  border-radius: 4px;
+  color: var(--e6-muted);
+  transition: color 150ms ease;
+}
+
+.links a:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .links a:hover {
+    color: var(--e6-ink);
+  }
+}
+
+@media (max-width: 760px) {
+  .footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 16px 22px calc(24px + env(safe-area-inset-bottom));
+    font-size: 14px;
+  }
+
+  /* The pill draws 30px; its tap area is finger-sized. */
+  .advertise::after {
+    content: "";
+    position: absolute;
+    inset: -7px -4px;
+  }
+
+  /* Finger-sized, still quiet, and all four on one line down to 375. */
+  .links {
+    gap: 0 16px;
+    margin-left: -2px;
+  }
+
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 2px;
+  }
+}
+
+@media (max-width: 389px) {
+  .links {
+    gap: 0 13px;
+    font-size: 13.5px;
+  }
+}

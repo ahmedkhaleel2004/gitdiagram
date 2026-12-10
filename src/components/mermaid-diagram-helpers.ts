@@ -243,17 +243,84 @@ export function isLikelyTrackpadGesture(
   return absX > 0 || absY < 40 || !Number.isInteger(event.deltaY);
 }
 
-// The zoom buttons (and + / - keys) step by half again: from a whole-diagram
-// fit, two presses make small text readable. Smaller steps drew rage clicks.
+// The chat-app viewer (src/mcp-app/viewport.ts) steps by half again.
 export const ZOOM_STEP = 1.5;
+// The site's zoom keys (and + / - keys) step along these stops, so the
+// readout always shows a round number. 100% is the diagram's own size.
+const ZOOM_STOPS = [
+  0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3, 4,
+] as const;
 // Text smaller than this on screen cannot be read without zooming.
 const MIN_READABLE_TEXT_PX = 12;
+// Fitted whole, names down to this size (and connection labels, three
+// quarters of it) still read well enough to open so.
+const MIN_FIT_TEXT_PX = 10.5;
 const DEFAULT_FONT_SIZE = 16;
 
-/** How far the interactive viewer may zoom out and in, from its whole fit. */
+/** How far the chat-app viewer may zoom out and in, from its whole fit. */
 export function getZoomLimits(fitScale: number) {
   // Very large diagrams fit at a tiny scale; still allow reading them up close.
   return { min: fitScale * 0.6, max: Math.max(fitScale * 12, 3) };
+}
+
+/** How far the site's viewer may zoom: a little past whole, up to 400%. */
+export function getViewerZoomLimits(fitScale: number) {
+  return {
+    min: Math.min(fitScale, 1) * 0.8,
+    max: Math.max(4, fitScale * 2),
+  };
+}
+
+// Neighbouring stops are at least this far apart (0.67 → 0.8 is 1.19), so
+// one press always lands on the next stop and the opposite press comes back.
+const STOP_RATIO = 1.15;
+
+/**
+ * The next stop in `direction` (1 in, -1 out) from `scale`, inside `limits`.
+ * `anchors` (the opening view's zoom, the whole fit) are stops too, in place
+ * of the round stops nearest them: + then − comes back to where it opened.
+ */
+export function nextZoomStop(
+  scale: number,
+  direction: 1 | -1,
+  limits: { min: number; max: number },
+  anchors: readonly number[] = [],
+) {
+  const fixed = anchors.filter((anchor) => anchor > 0);
+  const near = (stop: number) =>
+    fixed.some(
+      (anchor) => Math.max(stop, anchor) / Math.min(stop, anchor) < STOP_RATIO,
+    );
+  const all = [...ZOOM_STOPS.filter((stop) => !near(stop)), ...fixed].sort(
+    (a, b) => a - b,
+  );
+  // A scale a hair off a stop (rounding, a settled animation) is that stop.
+  const stops =
+    direction > 0
+      ? all.filter((stop) => stop >= scale * STOP_RATIO * 0.999)
+      : all.filter((stop) => stop <= (scale / STOP_RATIO) * 1.001).reverse();
+  const target = stops[0] ?? (direction > 0 ? limits.max : limits.min);
+  return Math.min(limits.max, Math.max(limits.min, target));
+}
+
+// Fitted whole at this share of its own size or more, a diagram's names
+// (12.5px at 100%) still read at about 11px: the page opens on all of it.
+const DESK_WHOLE_FLOOR = 0.85;
+
+/**
+ * How the viewer in the page opens: the whole diagram when it reads that
+ * way (never past its own size); otherwise at its own size (100%, every
+ * name readable) on its entry, with the overview map for the rest.
+ */
+export function getDeskOpening(fitWhole: number) {
+  if (fitWhole >= DESK_WHOLE_FLOOR)
+    return { scale: Math.min(fitWhole, 1), whole: true };
+  return { scale: 1, whole: false };
+}
+
+/** The zoom as a person reads it: 100% is the diagram's own size. */
+export function formatZoomPercent(scale: number) {
+  return `${Math.round(scale * 100)}%`;
 }
 
 /** The typical label size, in the diagram's own units. */
@@ -268,13 +335,30 @@ export function getDiagramFontSize(svgElement: SVGSVGElement) {
 }
 
 /**
- * The scale the interactive viewer opens at: the whole diagram when its text
- * is readable that way, otherwise just big enough to read (pan for the rest).
+ * The scale the chat-app viewer opens at: the whole diagram when its text is
+ * readable that way, otherwise just big enough to read (pan for the rest).
  */
 export function getReadableScale(fitScale: number, fontSize: number) {
   const readable = MIN_READABLE_TEXT_PX / fontSize;
   if (!(readable > fitScale)) return fitScale;
   return Math.min(readable, getZoomLimits(fitScale).max);
+}
+
+/**
+ * The scale the site's viewer opens at: the whole diagram (never past its
+ * own size) when its text reads that way, otherwise `ownSize` of its own
+ * size (all of it by default), or just big enough to read; pan for the rest.
+ */
+export function getViewerOpeningScale(
+  fitScale: number,
+  fontSize: number,
+  ownSize = 1,
+) {
+  if (fitScale * fontSize >= MIN_FIT_TEXT_PX) return Math.min(fitScale, 1);
+  return Math.min(
+    Math.max(ownSize, (MIN_READABLE_TEXT_PX * ownSize) / fontSize),
+    getViewerZoomLimits(fitScale).max,
+  );
 }
 
 /**

@@ -8,7 +8,15 @@ import {
   within,
 } from "@testing-library/react";
 import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { BrowseCatalog } from "~/components/browse-catalog";
 import { clearDiagramPreviewCacheForTest } from "~/components/browse-catalog-shared";
@@ -42,7 +50,15 @@ vi.mock("~/components/browse-diagram-preview", () => ({
   BrowseDiagramPreview: ({ repoLabel }: { repoLabel: string }) => (
     <div data-testid="mermaid-preview">{repoLabel}</div>
   ),
+  preloadCarvedPreview: () => {},
+  carvePreviewAhead: () => {},
+  warmPreviewCarver: () => {},
 }));
+
+/** A repository name as a listing shows it: owner and name on one line. */
+const repoName = (name: string) => (_: string, element: Element | null) =>
+  element?.hasAttribute("data-repo-name") === true &&
+  element.textContent === name;
 
 vi.mock("~/components/mermaid-diagram", () => ({
   default: () => null,
@@ -77,6 +93,12 @@ function createEntry(
 }
 
 describe("BrowseCatalog", () => {
+  // The hover preview's code loads ahead of the first hover (readyLazy): in
+  // a busy test run that import can outlast the fake timers below.
+  beforeAll(async () => {
+    await import("~/components/browse-diagram-preview");
+  });
+
   let getEntriesByTypeSpy: ReturnType<typeof vi.spyOn>;
   let fetchSpy: ReturnType<typeof vi.spyOn> | undefined;
   let previewFetches = 0;
@@ -180,7 +202,9 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    expect(await screen.findByText("vercel/next.js")).toBeInTheDocument();
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
 
     vi.useFakeTimers();
     fireEvent.change(screen.getByRole("searchbox"), {
@@ -193,7 +217,7 @@ describe("BrowseCatalog", () => {
     await flushPromises();
 
     expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
-    expect(screen.getByText("acme/demo")).toBeInTheDocument();
+    expect(screen.getByText(repoName("acme/demo"))).toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
@@ -202,13 +226,118 @@ describe("BrowseCatalog", () => {
     expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
   });
 
+  it("lists a search's best matches first until a sort is picked", async () => {
+    const requests: URL[] = [];
+    mockFetch((url) => {
+      requests.push(url);
+      const q = url.searchParams.get("q") ?? "";
+      const sort = (url.searchParams.get("sort") ?? "relevance") as
+        "recent_desc" | "stars_desc" | "relevance";
+      return createBrowseResult(
+        q
+          ? [
+              createEntry("react-native", { username: "facebook" }),
+              createEntry("react", { username: "facebook" }),
+            ]
+          : [createEntry("next.js")],
+        { q, sort },
+      );
+    });
+
+    render(<BrowseCatalog initialQuery={{}} />);
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Relevance")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "react" },
+    });
+    expect(
+      await screen.findByText(repoName("facebook/react")),
+    ).toBeInTheDocument();
+    // The default order (relevance) goes unwritten to the server too.
+    expect(requests.at(-1)?.searchParams.get("sort")).toBeNull();
+    // The address stays the plain search, so it opens the same way.
+    expect(window.location.search).toBe("?q=react");
+    expect(screen.getByDisplayValue("Best match")).toBeInTheDocument();
+    // The exact name leads, ahead of more-starred near matches.
+    const names = screen
+      .getAllByText(
+        (_, element) => element?.hasAttribute("data-repo-name") ?? false,
+      )
+      .map((element) => element.textContent);
+    expect(names).toEqual(["facebook/react", "facebook/react-native"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
+      target: { value: "recent_desc" },
+    });
+    await waitFor(() =>
+      expect(window.location.search).toBe("?q=react&sort=recent_desc"),
+    );
+  });
+
+  it("lists by relevance, with Most stars and Newest one tap away", async () => {
+    const requests: URL[] = [];
+    mockFetch((url) => {
+      requests.push(url);
+      const sort = (url.searchParams.get("sort") ?? "relevance") as
+        "recent_desc" | "stars_desc" | "relevance";
+      return createBrowseResult([createEntry("next.js")], { sort });
+    });
+
+    render(<BrowseCatalog initialQuery={{}} />);
+    await screen.findByText(repoName("vercel/next.js"));
+    expect(requests.at(-1)?.searchParams.get("sort")).toBeNull();
+    const switchGroup = screen.getByRole("group", { name: "Order" });
+    expect(
+      within(switchGroup).getByRole("button", { name: "Relevance" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(
+      within(switchGroup).getByRole("button", { name: "Newest" }),
+    );
+    await waitFor(() =>
+      expect(window.location.search).toBe("?sort=recent_desc"),
+    );
+    expect(requests.at(-1)?.searchParams.get("sort")).toBe("recent_desc");
+
+    fireEvent.click(
+      within(switchGroup).getByRole("button", { name: "Most stars" }),
+    );
+    await waitFor(() =>
+      expect(window.location.search).toBe("?sort=stars_desc"),
+    );
+
+    fireEvent.click(
+      within(switchGroup).getByRole("button", { name: "Relevance" }),
+    );
+    await waitFor(() => expect(window.location.search).toBe(""));
+  });
+
+  it("opens a shared ?sort=newest address in the newest order", async () => {
+    window.history.replaceState(null, "", "/browse?sort=newest");
+    const requests: URL[] = [];
+    mockFetch((url) => {
+      requests.push(url);
+      return createBrowseResult([createEntry("next.js")], {
+        sort: "recent_desc",
+      });
+    });
+
+    render(<BrowseCatalog initialQuery={{ sort: "newest" }} />);
+    await screen.findByText(repoName("vercel/next.js"));
+    expect(requests.at(-1)?.searchParams.get("sort")).toBe("recent_desc");
+    expect(screen.getByDisplayValue("Newest")).toBeInTheDocument();
+  });
+
   it("renders server-provided results without a hydration fetch", async () => {
     const initialResult = createBrowseResult([createEntry("next.js")]);
     mockFetch(() => initialResult);
 
     render(<BrowseCatalog initialQuery={{}} initialResult={initialResult} />);
 
-    expect(screen.getByText("vercel/next.js")).toBeInTheDocument();
+    expect(screen.getByText(repoName("vercel/next.js"))).toBeInTheDocument();
     await flushPromises();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -239,7 +368,7 @@ describe("BrowseCatalog", () => {
     await flushPromises();
 
     expect(fetchSpy).toHaveBeenCalledOnce();
-    expect(screen.getByText("acme/demo")).toBeInTheDocument();
+    expect(screen.getByText(repoName("acme/demo"))).toBeInTheDocument();
   });
 
   it("shows the updating indicator only after search results stay pending for five seconds", async () => {
@@ -257,7 +386,9 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    expect(await screen.findByText("vercel/next.js")).toBeInTheDocument();
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
 
     vi.useFakeTimers();
     fireEvent.change(screen.getByRole("searchbox"), {
@@ -284,8 +415,31 @@ describe("BrowseCatalog", () => {
     );
     await flushPromises();
 
-    expect(screen.getByText("vercel/slow-repo")).toBeInTheDocument();
+    expect(screen.getByText(repoName("vercel/slow-repo"))).toBeInTheDocument();
     expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
+  });
+
+  it("keeps the search controls on a failed read and retries it", async () => {
+    let failing = true;
+    mockFetch(() => {
+      if (failing) throw new TypeError("Failed to fetch");
+      return createBrowseResult([createEntry("next.js")]);
+    });
+
+    render(<BrowseCatalog initialQuery={{}} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Browse index unavailable");
+    expect(alert).toHaveTextContent("Failed to fetch");
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+
+    failing = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("renders an empty state when no browse results match", async () => {
@@ -297,6 +451,49 @@ describe("BrowseCatalog", () => {
       await screen.findByText("No diagrams match these filters"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Open Diagram")).not.toBeInTheDocument();
+  });
+
+  it("offers to make the diagram when a search for one repository finds none", async () => {
+    mockFetch((url) =>
+      createBrowseResult([], { total: 0, q: url.searchParams.get("q") ?? "" }),
+    );
+    window.history.replaceState(null, "", "/browse?q=acme/rocket");
+
+    render(<BrowseCatalog initialQuery={{ q: "acme/rocket" }} />);
+
+    const link = await screen.findByRole("link", {
+      name: "Make a diagram for acme/rocket",
+    });
+    // A link to its page: nothing starts until the visitor acts there.
+    expect(link.getAttribute("href")).toBe("/acme/rocket");
+  });
+
+  it("folds an old name into the repository's current listing", async () => {
+    mockFetch(() =>
+      createBrowseResult([
+        {
+          ...createEntry("fastapi", {
+            username: "tiangolo",
+            stargazerCount: 105_341,
+          }),
+          renamed: true,
+        },
+        createEntry("fastapi", {
+          username: "fastapi",
+          stargazerCount: 102_536,
+        }),
+      ]),
+    );
+
+    render(<BrowseCatalog initialQuery={{}} />);
+
+    expect(
+      await screen.findByText(repoName("fastapi/fastapi")),
+    ).toBeInTheDocument();
+    expect(screen.getByText("formerly tiangolo/fastapi")).toBeInTheDocument();
+    expect(
+      screen.queryByText(repoName("tiangolo/fastapi")),
+    ).not.toBeInTheDocument();
   });
 
   it("fetches server search results as the user types and removes apply/reset controls", async () => {
@@ -313,7 +510,9 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    expect(await screen.findByText("vercel/next.js")).toBeInTheDocument();
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Apply" }),
     ).not.toBeInTheDocument();
@@ -325,16 +524,18 @@ describe("BrowseCatalog", () => {
       target: { value: "acme" },
     });
 
-    const acmeRow = await screen.findByText("acme/demo");
+    const acmeRow = await screen.findByText(repoName("acme/demo"));
 
     expect(acmeRow.closest("tr")).not.toBeNull();
     expect(
       within(acmeRow.closest("tr")!).getByRole("link", {
-        name: "Open Diagram",
+        name: "acme/demo",
       }),
     ).toHaveAttribute("href", "/acme/demo");
     await waitFor(() => {
-      expect(screen.queryByText("vercel/next.js")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(repoName("vercel/next.js")),
+      ).not.toBeInTheDocument();
     });
     expect(window.location.search).toBe("?q=acme");
   });
@@ -375,13 +576,17 @@ describe("BrowseCatalog", () => {
     expect(window.location.search).toBe(
       "?q=vercel&sort=stars_desc&minStars=100",
     );
-    const firstRow = screen.getByText("vercel/repo-1").closest("tr");
+    const firstRow = screen.getByText(repoName("vercel/repo-1")).closest("tr");
 
     expect(firstRow).not.toBeNull();
     expect(
-      within(firstRow!).getByRole("link", { name: "Open Diagram" }),
+      within(firstRow!).getByRole("link", { name: "vercel/repo-1" }),
     ).toHaveAttribute("href", "/vercel/repo-1");
     expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
+    // Paging lands on the new page's first results, not the old page's keys.
+    await waitFor(() => {
+      expect(document.activeElement?.textContent).toContain("of 60");
+    });
   });
 
   it("restores the last browse state on browser back when the URL returns bare", async () => {
@@ -411,7 +616,7 @@ describe("BrowseCatalog", () => {
     render(<BrowseCatalog initialQuery={{}} />);
 
     expect(await screen.findByRole("searchbox")).toHaveValue("vercel");
-    expect(screen.getByDisplayValue("Most Stars")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Most stars")).toBeInTheDocument();
     expect(screen.getByDisplayValue("100+")).toBeInTheDocument();
     expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
     expect(window.location.search).toBe(
@@ -450,7 +655,7 @@ describe("BrowseCatalog", () => {
     expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
   });
 
-  it("opens a desktop hover preview for repository cell hover and reuses cached data", async () => {
+  it("opens a desktop hover preview for a row and reuses cached data", async () => {
     window.matchMedia = vi
       .fn()
       .mockImplementation(() => createMatchMediaResult(true));
@@ -458,35 +663,70 @@ describe("BrowseCatalog", () => {
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    const repoCell = (await screen.findByText("vercel/next.js")).closest("td");
+    const repoRow = (
+      await screen.findByText(repoName("vercel/next.js"))
+    ).closest("tr");
 
-    expect(repoCell).not.toBeNull();
+    expect(repoRow).not.toBeNull();
     vi.useFakeTimers();
 
     await act(async () => {
-      fireEvent.mouseEnter(repoCell!, { clientX: 120, clientY: 140 });
-      await vi.advanceTimersByTimeAsync(100);
+      fireEvent.mouseEnter(repoRow!);
+      // The preview waits ~150 ms of hover intent; leave headroom for a busy run.
+      await vi.advanceTimersByTimeAsync(600);
     });
     await Promise.resolve();
 
     expect(previewFetches).toBe(1);
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/next.js",
+    );
     expect(previewRequestInits[0]).toEqual(
-      expect.objectContaining({
-        credentials: "omit",
-        method: "GET",
-        signal: expect.any(AbortSignal),
-      }),
+      expect.objectContaining({ credentials: "omit", method: "GET" }),
     );
 
-    fireEvent.mouseLeave(repoCell!);
+    fireEvent.mouseLeave(repoRow!);
+    expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.mouseEnter(repoCell!, { clientX: 160, clientY: 180 });
-      await vi.advanceTimersByTimeAsync(100);
+      fireEvent.mouseEnter(repoRow!);
+      // The preview waits ~150 ms of hover intent; leave headroom for a busy run.
+      await vi.advanceTimersByTimeAsync(600);
     });
     await Promise.resolve();
 
     expect(previewFetches).toBe(1);
+  });
+
+  it("closes the hover preview when the search field takes focus", async () => {
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+
+    render(
+      <BrowseCatalog
+        initialPreviewDiagrams={{
+          "vercel/next.js": "flowchart TD\nA-->B",
+        }}
+        initialQuery={{}}
+      />,
+    );
+
+    const repoRow = (
+      await screen.findByText(repoName("vercel/next.js"))
+    ).closest("tr");
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(repoRow!);
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toBeInTheDocument();
+
+    act(() => {
+      screen.getByRole("searchbox").focus();
+    });
+    expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
   });
 
   it("uses preloaded default preview diagrams without fetching on hover", async () => {
@@ -504,33 +744,40 @@ describe("BrowseCatalog", () => {
       />,
     );
 
-    const repoCell = (await screen.findByText("vercel/next.js")).closest("td");
+    const repoRow = (
+      await screen.findByText(repoName("vercel/next.js"))
+    ).closest("tr");
 
-    expect(repoCell).not.toBeNull();
+    expect(repoRow).not.toBeNull();
     vi.useFakeTimers();
 
     await act(async () => {
-      fireEvent.mouseEnter(repoCell!, { clientX: 120, clientY: 140 });
-      await vi.advanceTimersByTimeAsync(100);
+      fireEvent.mouseEnter(repoRow!);
+      await vi.advanceTimersByTimeAsync(200);
     });
     await Promise.resolve();
 
     expect(previewFetches).toBe(0);
   });
 
-  it("renders the repository name as text and keeps diagram navigation on the action button", async () => {
+  it("links the repository name to its diagram, with GitHub as a small second link", async () => {
     mockFetch(() => createBrowseResult([createEntry("next.js")]));
 
     render(<BrowseCatalog initialQuery={{}} />);
 
-    const repoRow = (await screen.findByText("vercel/next.js")).closest("tr");
+    const repoRow = (
+      await screen.findByText(repoName("vercel/next.js"))
+    ).closest("tr");
 
-    expect(
-      screen.queryByRole("link", { name: "vercel/next.js" }),
-    ).not.toBeInTheDocument();
     expect(repoRow).not.toBeNull();
     expect(
-      within(repoRow!).getByRole("link", { name: "Open Diagram" }),
+      within(repoRow!).getByRole("link", { name: "vercel/next.js" }),
     ).toHaveAttribute("href", "/vercel/next.js");
+    expect(
+      within(repoRow!).getByRole("link", { name: "vercel/next.js on GitHub" }),
+    ).toHaveAttribute("href", "https://github.com/vercel/next.js");
+    expect(
+      screen.queryByRole("link", { name: "Open Diagram" }),
+    ).not.toBeInTheDocument();
   });
 });

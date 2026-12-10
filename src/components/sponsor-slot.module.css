@@ -1,14 +1,23 @@
+/* The paid slot. .tile is the raised tile on the home and repository
+   pages, the same for every sponsor; .embedded is the row in the browse
+   table. Only the look lives here: the creative, the impression and the
+   click are the component's. */
 .banner {
   container-type: inline-size;
   display: block;
-  border: 2px solid #000;
-  border-radius: 7px;
-  background: hsl(var(--neo-input-bg));
-  color: hsl(var(--foreground));
+  color: var(--e6-ink);
   text-align: left;
   text-decoration: none;
-  box-shadow: 2px 2px 0 #000;
-  transition: background-color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.banner:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 4px;
+}
+
+.inlineDisclosure {
+  display: none;
 }
 
 .vacant {
@@ -16,11 +25,616 @@
   align-items: center;
   min-height: 78px;
   padding: 14px 16px;
-  color: hsl(var(--neo-soft-text));
+  color: var(--e6-muted);
   font-size: 13px;
 }
 
-.content {
+/* ───── the tile ───── */
+
+/* A white tile raised off the slab, a little brighter and deeper than the
+   cards around it, so it reads as its own thing. */
+.tile,
+.banner.vacant {
+  position: relative;
+  /* It sizes to its container (container queries), so it has no width of
+     its own: always fill the space it is given, even in a shrink-to-fit
+     spot. */
+  width: -webkit-fill-available;
+  width: -moz-available;
+  width: stretch;
+  border-radius: 16px;
+  background:
+    radial-gradient(
+      120% 140% at 0% 0%,
+      var(--sponsor-glow) 0%,
+      transparent 55%
+    ),
+    linear-gradient(180deg, var(--sponsor-top), var(--sponsor-bot));
+  --sponsor-top: #fff;
+  --sponsor-bot: var(--e6-tile-bot);
+  --sponsor-glow: rgba(255, 255, 255, 0.9);
+  --sponsor-side: color-mix(
+    in srgb,
+    var(--e6-tile-bot),
+    rgb(var(--e6-shade)) 15%
+  );
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 3px 0 0 var(--sponsor-side),
+    0 3px 0 1px var(--e6-edge),
+    0 5px 4px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
+    0 16px 28px -10px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a)));
+  transition:
+    box-shadow 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+
+:global(.dark) .tile,
+:global(.dark) .banner.vacant {
+  --sponsor-top: #34303f;
+  --sponsor-glow: rgba(255, 255, 255, 0.05);
+}
+
+/* The repository page's tile lies on the table under the diagram's slab:
+   cut from the same lit slab, not a white card, so it sits in the page.
+   The logo, "Sponsored" and the dark key still mark it as the sponsor's. */
+.tile[data-surface="diagram"],
+.banner.vacant[data-surface="diagram"] {
+  border-radius: 22px;
+  background:
+    radial-gradient(900px 300px at 18% 0%, var(--e6-slab-hi), transparent 70%),
+    var(--e6-grain), linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
+  --sponsor-side: var(--e6-slab-side);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 4px 0 0 var(--sponsor-side),
+    0 4px 0 1px var(--e6-edge),
+    0 5px 2px rgba(var(--e6-shade), 0.1),
+    0 14px 26px -12px rgba(var(--e6-shade), calc(0.24 * var(--e6-shade-a)));
+}
+
+.banner.vacant {
+  min-height: 72px;
+  padding: 16px 20px;
+  font-size: 14px;
+}
+
+/* The home column: the logo with "Sponsored" beside it over the line, the
+   key to the right of both. */
+.tile .content {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "brand disclosure action"
+    "message message action";
+  align-items: center;
+  gap: 8px 14px;
+  padding: 15px 16px 15px 20px;
+}
+
+.tile .brand {
+  grid-area: brand;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.tile .wordmark,
+.tile .mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 26px;
+}
+
+/* A fixed height, so the logo holds its space (from its width and height
+   attributes) before it loads instead of popping in. */
+.tile .wordmark img {
+  width: auto;
+  height: 26px;
+  max-width: 136px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.tile .mark img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.tile .message {
+  grid-area: message;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.006em;
+  color: var(--e6-ink-2);
+  text-wrap: pretty;
+}
+
+/* "Sponsored" and the key place themselves on the grid. */
+.tile .end {
+  display: contents;
+}
+
+/* "Sponsored" right after the logo, set in the page's small mono. */
+.tile .disclosure {
+  grid-area: disclosure;
+  justify-self: start;
+  padding-left: 13px;
+  border-left: 1px solid rgba(var(--e6-shade), 0.14);
+  color: var(--e6-muted);
+  font-family: var(--e6-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  line-height: 14px;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 var(--e6-lip);
+}
+
+:global(.dark) .tile .disclosure {
+  border-left-color: rgba(255, 255, 255, 0.1);
+}
+
+/* The key: ink on a light tile (white on a dark one), so it stands out
+   without taking the purple of the page's own primary key. */
+.tile .action {
+  grid-area: action;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  margin-left: 6px;
+  padding: 0 15px 0 17px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  font-variation-settings: "wdth" 106;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #fff;
+  background: linear-gradient(180deg, #34293f, #18111f 70%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.25),
+    0 0 0 1px rgba(16, 8, 24, 0.9),
+    0 3px 0 0 #06030a,
+    0 3px 0 1px rgba(16, 8, 24, 0.9),
+    0 5px 3px rgba(var(--e6-shade), 0.16),
+    0 9px 14px -5px rgba(var(--e6-shade), 0.36);
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    background-color 150ms ease;
+}
+
+:global(.dark) .tile .action {
+  color: #17101f;
+  background: linear-gradient(180deg, #fff, #e6def0 75%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 0 rgba(70, 22, 140, 0.1),
+    0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 3px 0 0 #a99db8,
+    0 3px 0 1px rgba(0, 0, 0, 0.6),
+    0 6px 12px -4px rgba(0, 0, 0, 0.6);
+}
+
+.tile .arrow {
+  width: 15px;
+  height: 15px;
+  opacity: 0.8;
+  transition: transform 180ms var(--ease-out);
+}
+
+.tile:active .action {
+  transform: translateY(2.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 0 0 1px rgba(16, 8, 24, 0.9),
+    0 0.5px 0 0 #06030a,
+    0 0.5px 0 1px rgba(16, 8, 24, 0.9),
+    0 1px 1px rgba(var(--e6-shade), 0.2);
+}
+
+:global(.dark) .tile:active .action {
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 0.5px 0 0 #a99db8,
+    0 0.5px 0 1px rgba(0, 0, 0, 0.6);
+}
+
+/* A phone: the key is the quiet one the home page uses, never a black
+   block that outshouts the page. */
+@media (max-width: 760px) {
+  .tile:not([data-surface="home"]) .action {
+    min-height: 38px;
+    padding: 0 12px 0 14px;
+    border-radius: 11px;
+    font-size: 13.5px;
+    font-weight: 600;
+    font-variation-settings: normal;
+    color: var(--e6-ink);
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    --key-side: color-mix(
+      in srgb,
+      var(--e6-tile-bot),
+      rgb(var(--e6-shade)) 16%
+    );
+    --key-rim: color-mix(in srgb, var(--e6-edge), rgb(var(--e6-shade)) 10%);
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--key-rim),
+      0 2px 0 0 var(--key-side),
+      0 2px 0 1px var(--key-rim),
+      0 3px 2px rgba(var(--e6-shade), 0.1),
+      0 6px 8px -3px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a)));
+  }
+
+  :global(.dark) .tile:not([data-surface="home"]) .action {
+    background: linear-gradient(180deg, #45405a, #3a3548);
+    --key-side: #1d1a25;
+    --key-rim: rgba(0, 0, 0, 0.6);
+  }
+
+  .tile:not([data-surface="home"]) .arrow {
+    width: 13px;
+    height: 13px;
+    color: var(--e6-muted);
+    opacity: 1;
+  }
+
+  .tile:not([data-surface="home"]):active .action,
+  :global(.dark) .tile:not([data-surface="home"]):active .action {
+    transform: translateY(1.5px);
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip-soft),
+      inset 0 1px 3px rgba(var(--e6-shade), 0.06),
+      0 0 0 1px var(--key-rim),
+      0 0.5px 0 0 var(--key-side),
+      0 0.5px 0 1px var(--key-rim),
+      0 1px 1px rgba(var(--e6-shade), 0.12);
+  }
+}
+
+/* A phone: the logo and "Sponsored" on top, the line under them, and a
+   long key on its own row, the tile's full width. */
+@container (max-width: 30rem) {
+  .tile .content {
+    gap: 10px 12px;
+    padding: 14px 14px 14px 16px;
+  }
+
+  .tile.longAction .content {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "brand disclosure"
+      "message message"
+      "action action";
+  }
+
+  .tile .wordmark,
+  .tile .mark {
+    min-height: 24px;
+  }
+
+  .tile .wordmark img {
+    max-width: 120px;
+    height: 24px;
+  }
+
+  .tile .mark img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .tile .brand {
+    font-size: 16px;
+  }
+
+  .tile .disclosure {
+    padding-left: 11px;
+  }
+
+  .tile .message {
+    font-size: 14.5px;
+  }
+
+  .tile .action {
+    min-height: 40px;
+    margin-left: 0;
+    padding: 0 13px 0 15px;
+    font-size: 13.5px;
+  }
+
+  .tile.longAction .action {
+    justify-self: stretch;
+    margin-top: 2px;
+  }
+}
+
+/* The smallest phones: any key takes its own row, so the line never
+   squeezes onto three. */
+@container (max-width: 21rem) {
+  .tile .content {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "brand disclosure"
+      "message message"
+      "action action";
+  }
+
+  .tile .action {
+    justify-self: stretch;
+    margin-top: 2px;
+  }
+}
+
+/* Wide (the repository page): one row, the logo, the line, then
+   "Sponsored" by the key. */
+@container (min-width: 44rem) {
+  .tile .content {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "brand message disclosure action";
+    gap: 0 28px;
+    padding: 18px 18px 18px 28px;
+  }
+
+  .tile .brand {
+    align-self: stretch;
+    padding-right: 28px;
+    border-right: 1px solid rgba(var(--e6-shade), 0.1);
+    box-shadow: 1px 0 0 var(--e6-lip);
+  }
+
+  .tile .wordmark,
+  .tile .mark {
+    min-height: 30px;
+  }
+
+  .tile .wordmark img {
+    max-width: 160px;
+    height: 30px;
+  }
+
+  .tile .mark img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .tile .message {
+    font-size: 16.5px;
+  }
+
+  .tile .disclosure {
+    justify-self: end;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .tile .action {
+    min-height: 44px;
+    margin-left: -10px;
+    padding: 0 16px 0 18px;
+    font-size: 14.5px;
+  }
+
+  :global(.dark) .tile .brand {
+    border-right-color: rgba(0, 0, 0, 0.5);
+    box-shadow: 1px 0 0 rgba(255, 255, 255, 0.05);
+  }
+}
+
+/* ───── the home page's tile: smaller and calmer ─────
+   Under the form, beside the example diagram: a slim tile, the logo and
+   "Sponsored" on top, the line under them, and a small raised key in the
+   page's own quiet style (not an ink slab), so it reads as the sponsor's
+   and as something to press without shouting over the form. */
+.tile[data-surface="home"] {
+  border-radius: 14px;
+}
+
+.tile[data-surface="home"] .content {
+  gap: 6px 12px;
+  padding: 12px 14px 12px 16px;
+}
+
+.tile[data-surface="home"] .wordmark,
+.tile[data-surface="home"] .mark {
+  min-height: 24px;
+}
+
+.tile[data-surface="home"] .wordmark img {
+  height: 23px;
+  max-width: 124px;
+}
+
+.tile[data-surface="home"] .mark img {
+  width: 24px;
+  height: 24px;
+}
+
+.tile[data-surface="home"] .brand {
+  font-size: 15px;
+}
+
+.tile[data-surface="home"] .disclosure {
+  padding-left: 11px;
+  font-size: 9px;
+}
+
+.tile[data-surface="home"] .message {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.tile[data-surface="home"] .action {
+  gap: 6px;
+  min-height: 34px;
+  margin-left: 4px;
+  padding: 0 11px 0 13px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variation-settings: normal;
+  color: var(--e6-ink);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  --key-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 16%);
+  --key-rim: color-mix(in srgb, var(--e6-edge), rgb(var(--e6-shade)) 10%);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--key-rim),
+    0 2px 0 0 var(--key-side),
+    0 2px 0 1px var(--key-rim),
+    0 3px 2px rgba(var(--e6-shade), 0.1),
+    0 6px 8px -3px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a)));
+}
+
+/* On the dark tile the key is lighter than the tile, so it stands up out
+   of it rather than sinking in. */
+:global(.dark) .tile[data-surface="home"] .action {
+  background: linear-gradient(180deg, #45405a, #3a3548);
+  --key-side: #1d1a25;
+  --key-rim: rgba(0, 0, 0, 0.6);
+}
+
+.tile[data-surface="home"] .arrow {
+  width: 13px;
+  height: 13px;
+  color: var(--e6-muted);
+  opacity: 1;
+}
+
+.tile[data-surface="home"]:active .action,
+:global(.dark) .tile[data-surface="home"]:active .action {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip-soft),
+    inset 0 1px 3px rgba(var(--e6-shade), 0.06),
+    0 0 0 1px var(--key-rim),
+    0 0.5px 0 0 var(--key-side),
+    0 0.5px 0 1px var(--key-rim),
+    0 1px 1px rgba(var(--e6-shade), 0.12);
+}
+
+/* A phone: a short key sits up beside the logo, the line runs the full
+   width under them; a long key keeps its own row, at its own width. */
+@container (max-width: 30rem) {
+  .tile[data-surface="home"] .content {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand disclosure action"
+      "message message message";
+    gap: 8px 10px;
+    padding: 11px 11px 13px 14px;
+  }
+
+  .tile[data-surface="home"].longAction .content {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "brand disclosure"
+      "message message"
+      "action action";
+  }
+
+  .tile[data-surface="home"] .wordmark img {
+    height: 22px;
+    max-width: 116px;
+  }
+
+  .tile[data-surface="home"] .disclosure {
+    padding-left: 10px;
+  }
+
+  .tile[data-surface="home"] .message {
+    font-size: 14px;
+  }
+
+  .tile[data-surface="home"] .action,
+  .tile[data-surface="home"].longAction .action {
+    justify-self: end;
+    min-height: 32px;
+    margin: 0;
+    padding: 0 10px 0 12px;
+    font-size: 13px;
+  }
+
+  .tile[data-surface="home"].longAction .action {
+    justify-self: start;
+    margin-top: 2px;
+  }
+}
+
+@container (max-width: 21rem) {
+  .tile[data-surface="home"] .content {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "brand disclosure"
+      "message message"
+      "action action";
+  }
+
+  .tile[data-surface="home"] .action {
+    justify-self: start;
+    margin-top: 2px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile[data-surface="home"]:hover .action {
+    color: var(--e6-ink);
+  }
+
+  .tile[data-surface="home"]:hover .arrow {
+    color: var(--e6-accent);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px color-mix(in srgb, var(--e6-inlay) 40%, var(--e6-edge)),
+      0 3px 0 0 var(--sponsor-side),
+      0 3px 0 1px color-mix(in srgb, var(--e6-inlay) 40%, var(--e6-edge)),
+      0 5px 4px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
+      0 18px 32px -10px rgba(var(--e6-shade), calc(0.28 * var(--e6-shade-a)));
+  }
+
+  .tile[data-surface="diagram"]:hover {
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px color-mix(in srgb, var(--e6-inlay) 40%, var(--e6-edge)),
+      0 4px 0 0 var(--sponsor-side),
+      0 4px 0 1px color-mix(in srgb, var(--e6-inlay) 40%, var(--e6-edge)),
+      0 5px 2px rgba(var(--e6-shade), 0.1),
+      0 16px 30px -12px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
+  }
+
+  .tile:hover .arrow {
+    transform: translate(1.5px, -1.5px);
+  }
+
+  .banner.vacant:hover {
+    color: var(--e6-ink-2);
+  }
+}
+
+/* ───── the browse row ───── */
+.embedded .content {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: "brand end" "message message";
@@ -29,7 +643,7 @@
   padding: 14px 16px;
 }
 
-.brand {
+.embedded .brand {
   grid-area: brand;
   display: flex;
   align-items: center;
@@ -40,39 +654,39 @@
   letter-spacing: -0.025em;
 }
 
-.wordmark,
-.mark {
+.embedded .wordmark,
+.embedded .mark {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   min-height: 32px;
 }
 
-.wordmark img {
+.embedded .wordmark img {
   width: auto;
-  height: auto;
+  height: 28px;
   max-width: 136px;
-  max-height: 28px;
   object-fit: contain;
+  object-position: left center;
 }
 
-.mark img {
+.embedded .mark img {
   width: 32px;
   height: 32px;
   object-fit: contain;
 }
 
-.message {
+.embedded .message {
   grid-area: message;
   min-width: 0;
   font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
-  color: hsl(var(--neo-soft-text));
+  color: var(--e6-ink-2);
   overflow-wrap: anywhere;
 }
 
-.end {
+.embedded .end {
   grid-area: end;
   display: flex;
   flex-direction: column;
@@ -80,14 +694,17 @@
   gap: 3px;
 }
 
-.disclosure {
-  color: hsl(var(--neo-soft-text));
-  font-size: 10px;
+.embedded .disclosure {
+  color: var(--e6-faint);
+  font-family: var(--e6-mono);
+  font-size: 9.5px;
   font-weight: 400;
+  letter-spacing: 0.08em;
   line-height: 14px;
+  text-transform: uppercase;
 }
 
-.action {
+.embedded .action {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -97,63 +714,51 @@
   white-space: nowrap;
 }
 
-.arrow {
+.embedded .arrow {
   width: 14px;
   height: 14px;
   transition: transform 160ms var(--ease-out);
 }
 
-.embedded {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.inlineDisclosure {
-  display: none;
-}
-
-/* Small phones: "Sponsored" moves down to the right of the message. */
+/* Phones, as the browse row always was: the logo with the link (and
+   "Sponsored") on its right, the line under them. Small phones: a long
+   link leaves no room for "Sponsored" beside it, so that moves down to
+   the right of the line. */
 @container (max-width: 23rem) {
-  .longAction .disclosure {
+  .embedded.longAction .disclosure {
     display: none;
   }
 
-  .longAction .message {
+  .embedded.longAction .message {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 10px;
   }
 
-  .longAction .inlineDisclosure {
+  .embedded.longAction .inlineDisclosure {
     display: inline;
     flex-shrink: 0;
-    font-size: 10px;
+    color: var(--e6-faint);
+    font-family: var(--e6-mono);
+    font-size: 9px;
     font-weight: 400;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
 
-  .longAction .wordmark {
+  .embedded.longAction .wordmark {
     flex-shrink: 1;
     min-width: 0;
   }
 
-  .longAction .wordmark img {
+  .embedded.longAction .wordmark img {
     max-width: 100%;
   }
 }
 
-.banner:focus-visible {
-  outline: 3px solid hsl(var(--neo-link));
-  outline-offset: 4px;
-}
-
-:global(.dark) .banner {
-  background: hsl(var(--neo-panel-muted));
-}
-
 @container (min-width: 36rem) {
-  .content {
+  .embedded .content {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "brand message end";
     column-gap: 24px;
@@ -162,60 +767,15 @@
 }
 
 @container (max-width: 35.999rem) {
-  .content {
+  .embedded .content {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "brand end" "message message";
-    gap: 4px 12px;
-    padding: 9px 12px;
-  }
-
-  .brand {
-    gap: 6px;
-    font-size: 14px;
-  }
-
-  .wordmark,
-  .mark {
-    min-height: 22px;
-  }
-
-  .wordmark img {
-    max-width: 104px;
-    max-height: 20px;
-  }
-
-  .mark img {
-    width: 22px;
-    height: 22px;
-  }
-
-  .message {
-    font-size: 12px;
-    line-height: 18px;
-  }
-
-  .end {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .action {
-    font-size: 12px;
-    line-height: 18px;
-  }
-
-  .arrow {
-    width: 12px;
-    height: 12px;
-  }
-
-  .embedded .content {
-    row-gap: 5px;
-    padding-block: 11px;
+    gap: 5px 12px;
+    padding: 11px 12px;
   }
 
   .embedded .brand {
+    gap: 6px;
     font-size: 15px;
   }
 
@@ -226,7 +786,7 @@
 
   .embedded .wordmark img {
     max-width: 112px;
-    max-height: 24px;
+    height: 24px;
   }
 
   .embedded .mark img {
@@ -243,28 +803,35 @@
   .embedded .message {
     text-wrap: balance;
   }
+
+  .embedded .end {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .embedded .arrow {
+    width: 12px;
+    height: 12px;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .banner:hover {
-    background: hsl(var(--neo-panel));
-  }
-
-  :global(.dark) .banner:hover {
-    background: hsl(var(--neo-panel));
-  }
-
-  .banner:hover .arrow {
+  .embedded:hover .arrow {
     transform: translate(1px, -1px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arrow {
+  .tile,
+  .tile .action,
+  .tile .arrow,
+  .embedded .arrow {
     transition: none;
   }
 
-  .banner:hover .arrow {
+  .tile:hover .arrow,
+  .embedded:hover .arrow {
     transform: none;
   }
 }

@@ -1,7 +1,16 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { ImageResponse } from "next/og";
-import { cloudflareContext } from "~/server/cloudflare-context";
+import type { ReactNode } from "react";
+import {
+  E6,
+  Kicker,
+  MONO,
+  Slab,
+  Wordmark,
+  getPictureFonts,
+  pocketStyle,
+  tileStyle,
+  truncate,
+} from "~/server/og/e6";
 
 const socialImageSize = {
   width: 1200,
@@ -24,71 +33,7 @@ type RepoCardData = {
   isPrivate: boolean | null;
 };
 
-const colors = {
-  background: "hsl(269 100% 95%)",
-  foreground: "hsl(220 18% 24%)",
-  strong: "#111111",
-  brand: "hsl(271 81% 55%)",
-  brandSoft: "hsl(270 100% 92%)",
-  border: "#000000",
-  white: "#ffffff",
-  sky: "#38bdf8",
-} as const;
-
-const GEIST_FONTS = [
-  { file: "Geist-Regular.ttf", weight: 400 },
-  { file: "Geist-Medium.ttf", weight: 500 },
-  { file: "Geist-Bold.ttf", weight: 700 },
-] as const;
-
-/**
- * One Geist font file. A Worker has no filesystem, so on Cloudflare the files
- * are static assets (scripts/cf-build.sh copies them to /og-fonts).
- */
-async function readGeistFont(file: string): Promise<Buffer> {
-  const assets = cloudflareContext()?.env.ASSETS;
-  if (assets) {
-    const response = await assets.fetch(
-      `https://assets.local/og-fonts/${file}`,
-    );
-    if (!response.ok) throw new Error(`Font ${file}: ${response.status}`);
-    return Buffer.from(await response.arrayBuffer());
-  }
-  return readFile(
-    path.join(process.cwd(), "node_modules/geist/dist/fonts/geist-sans", file),
-  );
-}
-
-type GeistFont = {
-  name: "Geist";
-  data: Buffer;
-  weight: (typeof GEIST_FONTS)[number]["weight"];
-  style: "normal";
-};
-let geistFonts: GeistFont[] | null = null;
-
-/**
- * The fonts every picture is drawn with, read once per instance. Only the
- * finished result is shared: on Workers a request cannot wait on a promise
- * another request started.
- */
-export async function getGeistFonts(): Promise<GeistFont[]> {
-  geistFonts ??= await Promise.all(
-    GEIST_FONTS.map(async ({ file, weight }) => ({
-      name: "Geist" as const,
-      data: await readGeistFont(file),
-      weight,
-      style: "normal" as const,
-    })),
-  );
-  return geistFonts;
-}
-
-function formatStarCount(value: number | null) {
-  if (value === null) {
-    return "Unknown";
-  }
-
+function formatStarCount(value: number) {
   if (value >= 1_000_000) {
     return `${(value / 1_000_000).toFixed(1).replace(/\.0$/u, "")}m`;
   }
@@ -101,229 +46,162 @@ function formatStarCount(value: number | null) {
 }
 
 function fitOwnerSize(owner: string) {
-  if (owner.length > 26) {
-    return 48;
-  }
-
-  if (owner.length > 18) {
-    return 56;
-  }
-
-  return 64;
+  if (owner.length > 26) return 40;
+  if (owner.length > 18) return 46;
+  return 52;
 }
 
 function fitRepoSize(repo: string) {
-  if (repo.length > 28) {
-    return 64;
-  }
-
-  if (repo.length > 20) {
-    return 76;
-  }
-
-  return 88;
+  if (repo.length > 28) return 66;
+  if (repo.length > 20) return 80;
+  return 96;
 }
 
-function MetaItem({ value, label }: { value: string; label: string }) {
+function Star() {
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        minWidth: 0,
-      }}
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      style={{ marginRight: 9, marginTop: -1 }}
     >
-      <div
-        style={{
-          display: "flex",
-          fontSize: 34,
-          fontWeight: 500,
-          lineHeight: 1,
-          color: colors.strong,
-        }}
-      >
-        {value}
-      </div>
-      <div
-        style={{
-          display: "flex",
-          marginTop: 10,
-          fontSize: 20,
-          fontWeight: 400,
-          lineHeight: 1,
-          color: "rgba(45, 55, 72, 0.7)",
-        }}
-      >
-        {label}
-      </div>
-    </div>
+      <path
+        d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"
+        fill={E6.key}
+        stroke={E6.accent}
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
-function Wordmark() {
+/** A small pill milled into the slab, holding one fact. */
+function FactPill({ children }: { children: ReactNode }) {
   return (
     <div
       style={{
         display: "flex",
         alignItems: "center",
-        fontSize: 70,
-        fontWeight: 700,
-        lineHeight: 1,
-        letterSpacing: "-0.075em",
+        height: 46,
+        padding: "0 20px",
+        borderRadius: 999,
+        fontSize: 21,
+        color: E6.ink2,
+        ...pocketStyle,
       }}
     >
-      <span style={{ display: "flex", color: colors.strong }}>Git</span>
-      <span style={{ display: "flex", color: colors.brand }}>Diagram</span>
+      {children}
     </div>
   );
 }
 
 function RepoCard(data: RepoCardData) {
-  const metadata = [
-    { label: "Stars", value: formatStarCount(data.stargazerCount) },
-    { label: "Language", value: data.language ?? "Unknown" },
-    { label: "Branch", value: data.defaultBranch ?? "Unknown" },
-    {
-      label: "Visibility",
-      value:
-        data.isPrivate === null
-          ? "Unknown"
-          : data.isPrivate
-            ? "Private"
-            : "Public",
-    },
-  ];
+  // Only what is known: a fact GitHub didn't return is left out.
+  const facts = [
+    data.stargazerCount !== null &&
+      `${formatStarCount(data.stargazerCount)} stars`,
+    data.language,
+    data.defaultBranch,
+    data.isPrivate !== null && (data.isPrivate ? "Private" : "Public"),
+  ].filter((fact): fact is string => Boolean(fact));
+  const owner = truncate(data.username, 40);
+  const repo = truncate(data.repo, 40);
 
   return (
-    <div
-      style={{
-        display: "flex",
-        width: "100%",
-        height: "100%",
-        position: "relative",
-        overflow: "hidden",
-        background: colors.background,
-        color: colors.foreground,
-        fontFamily: "Geist, sans-serif",
-      }}
-    >
+    <Slab padding="46px 58px 46px">
       <div
         style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "radial-gradient(circle at top left, rgba(255,255,255,0.8) 0, rgba(255,255,255,0) 32%), radial-gradient(circle at bottom right, rgba(147,51,234,0.08) 0, rgba(147,51,234,0) 26%)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
         }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 18,
-          background: `linear-gradient(90deg, ${colors.sky} 0%, ${colors.brand} 72%, ${colors.brandSoft} 100%)`,
-        }}
-      />
+      >
+        <Wordmark size={30} />
+        <Kicker size={15}>Architecture diagram</Kicker>
+      </div>
+
       <div
         style={{
           display: "flex",
           flexDirection: "column",
-          width: "100%",
-          height: "100%",
-          padding: "42px 56px 44px",
-          position: "relative",
+          marginTop: "auto",
         }}
       >
-        <Wordmark />
-
         <div
           style={{
             display: "flex",
-            flexDirection: "column",
-            marginTop: 18,
+            fontSize: fitOwnerSize(owner),
+            fontWeight: 400,
+            lineHeight: 1.1,
+            letterSpacing: "-0.02em",
+            color: E6.muted,
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              maxWidth: 800,
-              fontSize: 34,
-              fontWeight: 400,
-              lineHeight: 1.24,
-              color: "rgba(31, 41, 55, 0.84)",
-            }}
-          >
-            Free, simple, fast interactive diagrams for any GitHub repository.
-          </div>
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              marginTop: 42,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                fontSize: fitOwnerSize(data.username),
-                fontWeight: 400,
-                lineHeight: 0.98,
-                letterSpacing: "-0.06em",
-                color: colors.foreground,
-              }}
-            >
-              {data.username}/
-            </div>
-            <div
-              style={{
-                display: "flex",
-                fontSize: fitRepoSize(data.repo),
-                fontWeight: 700,
-                lineHeight: 0.92,
-                letterSpacing: "-0.07em",
-                color: colors.strong,
-                maxWidth: 980,
-                wordBreak: "break-word",
-              }}
-            >
-              {data.repo}
-            </div>
-          </div>
+          {`${owner} /`}
         </div>
-
         <div
           style={{
             display: "flex",
-            flexDirection: "column",
-            marginTop: "auto",
+            marginTop: 4,
+            maxWidth: 1060,
+            fontSize: fitRepoSize(repo),
+            fontWeight: 700,
+            lineHeight: 1.02,
+            letterSpacing: "-0.035em",
+            color: E6.ink,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              width: "100%",
-              maxWidth: 900,
-            }}
-          >
-            {metadata.map((item) => (
-              <MetaItem
-                key={item.label}
-                value={item.value}
-                label={item.label}
-              />
-            ))}
-          </div>
+          {repo}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            marginTop: 20,
+            fontSize: 25,
+            lineHeight: 1.4,
+            color: E6.ink2,
+          }}
+        >
+          Free, interactive diagrams for any GitHub repository.
         </div>
       </div>
-    </div>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginTop: 40,
+        }}
+      >
+        <div style={{ display: "flex", gap: 12 }}>
+          {facts.map((fact, index) => (
+            <FactPill key={fact}>
+              {index === 0 && data.stargazerCount !== null && <Star />}
+              {fact}
+            </FactPill>
+          ))}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            fontFamily: MONO,
+            fontSize: 17,
+            color: E6.muted,
+          }}
+        >
+          gitdiagram.com
+        </div>
+      </div>
+    </Slab>
   );
 }
 
 export async function createRepoSocialImage(data: RepoCardData) {
-  const fonts = await getGeistFonts();
+  const fonts = await getPictureFonts();
 
   return new ImageResponse(<RepoCard {...data} />, {
     ...socialImageSize,
@@ -340,84 +218,83 @@ type ReportCardData = {
 
 function ReportCard({ kicker, title, figures }: ReportCardData) {
   return (
-    <div
-      style={{
-        display: "flex",
-        width: "100%",
-        height: "100%",
-        position: "relative",
-        background: colors.background,
-        color: colors.foreground,
-        fontFamily: "Geist, sans-serif",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 18,
-          background: `linear-gradient(90deg, ${colors.sky} 0%, ${colors.brand} 72%, ${colors.brandSoft} 100%)`,
-        }}
-      />
+    <Slab padding="46px 58px 48px">
       <div
         style={{
           display: "flex",
-          flexDirection: "column",
-          width: "100%",
-          height: "100%",
-          padding: "42px 56px 56px",
+          alignItems: "center",
+          justifyContent: "space-between",
         }}
       >
-        <Wordmark />
-        <div
-          style={{
-            display: "flex",
-            marginTop: 28,
-            fontSize: 26,
-            fontWeight: 500,
-            color: colors.brand,
-          }}
-        >
-          {kicker}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            marginTop: 10,
-            maxWidth: 1060,
-            fontSize: 56,
-            fontWeight: 700,
-            lineHeight: 1.05,
-            letterSpacing: "-0.04em",
-            color: colors.strong,
-          }}
-        >
-          {title}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            marginTop: "auto",
-            gap: 64,
-          }}
-        >
-          {figures.map((figure) => (
-            <MetaItem
-              key={figure.label}
-              value={figure.value}
-              label={figure.label}
-            />
-          ))}
-        </div>
+        <Wordmark size={30} />
+        <Kicker size={15}>{kicker}</Kicker>
       </div>
-    </div>
+      <div
+        style={{
+          display: "flex",
+          marginTop: 56,
+          fontSize: 58,
+          fontWeight: 700,
+          lineHeight: 1.06,
+          letterSpacing: "-0.035em",
+          color: E6.ink,
+        }}
+      >
+        {/* Hyphenated words stay whole (a non-breaking hyphen). */}
+        {title.replace(/-/gu, "\u2011")}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          gap: 18,
+          marginTop: "auto",
+        }}
+      >
+        {figures.map((figure) => (
+          <div
+            key={figure.label}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              flex: 1,
+              padding: "20px 24px",
+              borderRadius: 18,
+              ...tileStyle(E6.tileTop, E6.tileBot),
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexShrink: 0,
+                fontSize: 60,
+                fontWeight: 700,
+                lineHeight: 1,
+                letterSpacing: "-0.04em",
+                color: E6.accent,
+              }}
+            >
+              {figure.value}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                marginLeft: 20,
+                fontSize: 20,
+                lineHeight: 1.35,
+                color: E6.ink2,
+              }}
+            >
+              {figure.label}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Slab>
   );
 }
 
 export async function createReportSocialImage(data: ReportCardData) {
-  const fonts = await getGeistFonts();
+  const fonts = await getPictureFonts();
 
   return new ImageResponse(<ReportCard {...data} />, {
     ...socialImageSize,

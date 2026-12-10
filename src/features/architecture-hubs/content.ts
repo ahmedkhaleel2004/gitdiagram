@@ -21,6 +21,35 @@ export const HUBS_TITLE = "Open-source architecture examples";
 export const HUBS_DESCRIPTION =
   "Architecture diagrams of open-source GitHub projects, grouped by language and by kind of project, most-starred first, with what the most-starred ones have in common.";
 
+/**
+ * The three diagrams the index opens with: well-known software (never a
+ * list, a course, or a piracy or malware collection), each with a stored
+ * diagram, in three popular languages.
+ */
+export const FEATURED_EXAMPLES = [
+  { repo: "torvalds/linux", language: "C" },
+  { repo: "facebook/react", language: "JavaScript" },
+  { repo: "ollama/ollama", language: "Go" },
+] as const;
+
+/** Languages most people look for, listed first in the index. */
+export const POPULAR_LANGUAGES = [
+  "Python",
+  "TypeScript",
+  "JavaScript",
+  "Go",
+  "Rust",
+  "Java",
+  "C++",
+  "C",
+  "C#",
+  "PHP",
+  "Kotlin",
+  "Swift",
+  "Ruby",
+  "Shell",
+];
+
 const count = (value: number) => value.toLocaleString("en-US");
 const percent = (value: number) => `${Math.round(value)}%`;
 

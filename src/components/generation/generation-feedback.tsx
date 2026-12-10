@@ -7,7 +7,7 @@ import { githubAccessTitle } from "~/features/diagram/github-access";
 import { ActivityMark } from "./activity-mark";
 import { useGenerationClock } from "./generation-status";
 import { ExpandedActivity } from "./generation-activity";
-import { feedbackState } from "./feedback-state";
+import { feedbackState, pourPhase } from "./feedback-state";
 import styles from "./workspace.module.css";
 
 export function GenerationFeedback({
@@ -36,7 +36,10 @@ export function GenerationFeedback({
     now,
   );
   return (
-    <div className={styles.feedback}>
+    <div
+      className={styles.feedback}
+      data-pour={pourPhase(state, active, failed, quiet)}
+    >
       <div className={styles.statusLine}>
         {failed ? (
           cancelled ? (

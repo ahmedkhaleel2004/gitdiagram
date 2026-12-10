@@ -19,6 +19,7 @@ import { handleImageRequest } from "../.open-next/cloudflare/images.js";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 // next.config.js headers for every path (scripts/cf-asset-headers.mjs).
+import build from "../.open-next/build.json";
 import siteHeaders from "../.open-next/site-headers.json";
 import { agentFetchCommands } from "../src/lib/agent-families";
 import {
@@ -27,10 +28,18 @@ import {
 } from "../src/lib/sponsor-campaign";
 import {
   CRON_ROUTES,
+  WARM_SECRET_HEADER,
+  asksToRunLocal,
+  deployWarmIndexPages,
+  deployWarmMinute,
+  nextRscCacheBuster,
+  warmIndexPage,
   analyticsContext,
   containerRefusal,
   edgeDecision,
+  isAuthorizedWarmRequest,
   isContainerPath,
+  DIAGRAM_LAYOUT_CONTAINER_PATH,
   runsWhereTheVisitorIs,
   isPlatformResponseHeader,
   matchesEtag,
@@ -45,9 +54,13 @@ import {
   ENTRY_WANTED,
   UNROUTED,
   cacheTimings,
+  isManualEncodedResponse,
   keepEntryFromServer,
   markTiming,
+  setRouteCache,
   takeWantedEntry,
+  type KvNamespace,
+  type RouteCacheManifest,
 } from "../src/lib/colo-cache";
 import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
 import { entersProxy, proxyDecision } from "../src/lib/proxy-rules";
@@ -67,6 +80,10 @@ import "./outgoing-fetch";
 (
   globalThis as { __GITDIAGRAM_ROUTING_WORKER__?: boolean }
 ).__GITDIAGRAM_ROUTING_WORKER__ = true;
+setRouteCache(
+  (build as { buildId: string; routeCache?: RouteCacheManifest | null })
+    .routeCache,
+);
 
 // OpenNext's Durable Objects: the revalidation queue and the tag cache. They
 // live in this Worker so that waking one loads the small script.
@@ -100,6 +117,8 @@ interface Env extends RateLimits, RenderEnv {
    * what is long or heavy: see `runsWhereTheVisitorIs`.
    */
   SERVER_LOCAL?: Fetcher;
+  /** Global second-tier page cache in Workers KV (pre-compressed). */
+  PAGE_CACHE_KV?: KvNamespace;
   /**
    * The server version uploaded with this version of the Worker, as a
    * Cloudflare-Workers-Version-Overrides value (scripts/cf-deploy.sh). While
@@ -112,7 +131,14 @@ interface Env extends RateLimits, RenderEnv {
   UPSTASH_REDIS_REST_TOKEN?: string;
   CRON_SECRET?: string;
   SITE_ORIGIN?: string;
+  /** "1" on the branch preview: no diagram or video is made there. */
+  PREVIEW_READ_ONLY?: string;
+  /** This version's id and upload time (`version_metadata`). */
+  CF_VERSION_METADATA?: { id?: string; timestamp?: string };
 }
+
+const PREVIEW_BLOCKED_WRITES =
+  /^\/api\/(?:generate\/stream|video\/(?:generate|checkout|render))\/?$/;
 
 interface Context {
   waitUntil(promise: Promise<unknown>): void;
@@ -121,6 +147,203 @@ interface Context {
 const SITE_HOSTNAME = "gitdiagram.com";
 /** The cron whose every run also checks for a new container image to warm. */
 const WARM_CRON = "*/5 * * * *";
+
+// Core pages and APIs refreshed every 5 minutes by the scheduled trigger so
+// 300s ISR routes, /browse HTML & RSC, example repositories, and catalog APIs
+// stay hot in R2, KV, and the placed server's cache rather than going stale.
+const HOT_WARM_PAGES = [
+  "/",
+  "/browse",
+  "/browse?sort=stars_desc",
+  "/browse?sort=recent_desc",
+  "/videos",
+  "/reels",
+  "/advertise",
+  "/most-starred-repositories",
+  "/architecture-examples",
+  "/visualize-codebase",
+  "/best-codebase-visualization-tools",
+  "/fastapi/fastapi",
+  "/ahmedkhaleel2004/gitdiagram",
+  "/pallets/flask",
+  "/monkeytypegame/monkeytype",
+] as const;
+
+const HOT_WARM_APIS = [
+  "/api/browse-index",
+  "/api/browse-index?sort=stars_desc",
+  "/api/browse-index?sort=recent_desc",
+  "/api/video/catalog",
+] as const;
+
+const HOT_BROWSE_RSC_PATHS = [
+  "/browse",
+  "/browse?sort=stars_desc",
+  "/browse?sort=recent_desc",
+] as const;
+
+const WARM_BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+// Canonical state tree for navigating to /browse from any other page (home, repo, videos).
+const BROWSE_FROM_OTHER_TREE = encodeURIComponent(
+  JSON.stringify(["", { children: ["__PAGE__", {}, null, null] }, null, null]),
+);
+// 72 five-minute ticks = 6 hours, matching repository ISR `revalidate = 21600`:
+// two browse-index pages per tick refresh them all in KV + R2.
+const ROLLING_WARM_SLOTS = 72;
+
+/** What a warm request must come back as to have warmed anything. */
+type WarmKind = "html" | "rsc" | "json";
+const WARM_CONTENT_TYPES: Record<WarmKind, string> = {
+  html: "text/html",
+  rsc: "text/x-component",
+  json: "application/json",
+};
+
+interface WarmTally {
+  ok: number;
+  failed: number;
+  failures: string[];
+}
+
+/**
+ * Asks this Worker for a page as a browser would, with the warm-up secret
+ * (the per-address limit does not apply). Counted as warmed only when the
+ * answer is a 200 of the expected type: a redirect or an error page warmed
+ * nothing. Returns the response's JSON when `json` is asked for.
+ */
+async function warmOne(
+  env: Env,
+  origin: string,
+  tally: WarmTally,
+  path: string,
+  kind: WarmKind,
+  extra: Record<string, string> = {},
+): Promise<unknown> {
+  const url = new URL(path, origin);
+  const headers = new Headers({
+    "user-agent": WARM_BROWSER_UA,
+    ...extra,
+  });
+  if (env.CRON_SECRET) headers.set(WARM_SECRET_HEADER, env.CRON_SECRET);
+  // An RSC request carries the `_rsc` Next.js expects, or it is redirected.
+  if (kind === "rsc")
+    url.searchParams.set("_rsc", (await nextRscCacheBuster(headers)).hash);
+  let status = 0;
+  let type = "";
+  try {
+    const response = await env.WORKER_SELF_REFERENCE.fetch(
+      new Request(url, { headers, redirect: "manual" }),
+    );
+    status = response.status;
+    type = response.headers.get("content-type") ?? "";
+    if (status === 200 && type.startsWith(WARM_CONTENT_TYPES[kind])) {
+      tally.ok += 1;
+      if (kind === "json") return await response.json();
+      await response.body?.cancel();
+      return null;
+    }
+    await response.body?.cancel();
+  } catch (error) {
+    type = error instanceof Error ? error.message.slice(0, 80) : "unknown";
+  }
+  tally.failed += 1;
+  if (tally.failures.length < 5)
+    tally.failures.push(`${path} ${kind} ${status} ${type}`);
+  return null;
+}
+
+async function inBatches<T>(
+  items: readonly T[],
+  size: number,
+  work: (item: T) => Promise<unknown>,
+): Promise<void> {
+  for (let i = 0; i < items.length; i += size)
+    await Promise.allSettled(items.slice(i, i + size).map(work));
+}
+
+/** The core pages, their /browse RSC navigations and the catalog APIs. */
+async function warmCorePages(
+  env: Env,
+  origin: string,
+  tally: WarmTally,
+): Promise<void> {
+  await inBatches(HOT_WARM_PAGES, 4, (path) =>
+    warmOne(env, origin, tally, path, "html"),
+  );
+  await inBatches(HOT_WARM_APIS, 4, (path) =>
+    warmOne(env, origin, tally, path, "json"),
+  );
+  // Keep /browse RSC navigations warm alongside plain HTML visits.
+  await inBatches(HOT_BROWSE_RSC_PATHS, 4, (path) =>
+    warmOne(env, origin, tally, path, "rsc", {
+      rsc: "1",
+      "next-router-state-tree": BROWSE_FROM_OTHER_TREE,
+    }),
+  );
+}
+
+/** The repositories listed on the given browse-index pages. */
+async function warmRepositories(
+  env: Env,
+  origin: string,
+  tally: WarmTally,
+  indexPaths: string[],
+): Promise<void> {
+  const repoPaths = new Set<string>();
+  await inBatches(indexPaths, 4, async (indexPath) => {
+    const data = (await warmOne(env, origin, tally, indexPath, "json")) as {
+      items?: Array<{ username?: unknown; repo?: unknown }>;
+    } | null;
+    for (const item of data?.items ?? []) {
+      if (typeof item?.username === "string" && typeof item?.repo === "string")
+        repoPaths.add(
+          `/${encodeURIComponent(item.username.toLowerCase())}/${encodeURIComponent(item.repo.toLowerCase())}`,
+        );
+    }
+  });
+  await inBatches([...repoPaths], 5, (path) =>
+    warmOne(env, origin, tally, path, "html"),
+  );
+}
+
+function logWarm(kind: string, tally: WarmTally, startedAt: number): void {
+  const line = JSON.stringify({
+    event: "pages.warmed",
+    kind,
+    ok: tally.ok,
+    failed: tally.failed,
+    failures: tally.failures,
+    elapsed_ms: Date.now() - startedAt,
+  });
+  if (tally.failed) console.error(line);
+  else console.log(line);
+}
+
+/** Every 5 minutes: the core pages and a rolling slice of the repositories. */
+async function warmHotPages(env: Env, origin: string): Promise<void> {
+  const startedAt = Date.now();
+  const tally: WarmTally = { ok: 0, failed: 0, failures: [] };
+  await warmCorePages(env, origin, tally);
+  const slot = Math.floor(Date.now() / (5 * 60 * 1000)) % ROLLING_WARM_SLOTS;
+  await warmRepositories(env, origin, tally, [
+    warmIndexPage(slot * 2),
+    warmIndexPage(slot * 2 + 1),
+  ]);
+  logWarm("rolling", tally, startedAt);
+}
+
+async function warmAfterDeploy(
+  env: Env,
+  origin: string,
+  minute: number,
+): Promise<void> {
+  const startedAt = Date.now();
+  const tally: WarmTally = { ok: 0, failed: 0, failures: [] };
+  if (minute === 0) await warmCorePages(env, origin, tally);
+  await warmRepositories(env, origin, tally, deployWarmIndexPages(minute));
+  logWarm(`deploy:${minute}`, tally, startedAt);
+}
 
 const IMAGE_PATH = "/_next/image";
 
@@ -253,6 +476,22 @@ const handler = {
         // Long or memory-heavy work stays out of the placed server.
         if (runsWhereTheVisitorIs(request.method, url))
           return (env.SERVER_LOCAL ?? env.SERVER).fetch(forwarded);
+        // A browse page the placed server's manifest lacks (it asks for it
+        // so: src/server/browse-index-cache.ts). Never back to the placed
+        // server, which would only ask again.
+        if (asksToRunLocal(request.method, url, request.headers)) {
+          if (env.SERVER_LOCAL) return env.SERVER_LOCAL.fetch(forwarded);
+          console.error(
+            JSON.stringify({
+              event: "server.no_local_copy",
+              path: url.pathname,
+            }),
+          );
+          return Response.json(
+            { error: "Browse index unavailable." },
+            { status: 503, headers: { "Cache-Control": "no-store" } },
+          );
+        }
         // A read can be asked twice. When the server's isolate dies under
         // the request (out of memory: Cloudflare ends everything it was
         // running) the answer is an error or a bare 503; the second try
@@ -329,11 +568,15 @@ function visitorResponse(
     !/\bnoindex\b/i.test(headers.get("x-robots-tag") ?? "")
   )
     headers.append("x-robots-tag", "noindex");
-  return new Response(response.body, {
+  const init: ResponseInit & { encodeBody?: "manual" } = {
     status: response.status,
     statusText: response.statusText,
     headers,
-  });
+  };
+  if (isManualEncodedResponse(response)) {
+    init.encodeBody = "manual";
+  }
+  return new Response(response.body, init);
 }
 
 /**
@@ -392,6 +635,12 @@ async function firewall(
       headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
     });
   if (decision?.action === "limit") {
+    if (
+      decision.limit === "LIMIT_REPO_PAGE" &&
+      isAuthorizedWarmRequest(request.headers, env.CRON_SECRET)
+    ) {
+      return null;
+    }
     const key = request.headers.get("cf-connecting-ip") ?? "unknown";
     // A limiter that cannot answer never blocks a visitor.
     const allowed = await env[decision.limit]
@@ -433,7 +682,17 @@ async function respond(
   const forwarded = asVercelRequest(request);
   return (
     answeredHere(forwarded, env, url) ??
-    withEdgeAnswers(request, url, ctx, () => handler.fetch(forwarded, env, ctx))
+    withEdgeAnswers(
+      request,
+      url,
+      ctx,
+      {
+        buildId: build.buildId,
+        sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
+        kv: env.PAGE_CACHE_KV,
+      },
+      () => handler.fetch(forwarded, env, ctx),
+    )
   );
 }
 
@@ -459,6 +718,17 @@ async function container(
           { status: refusal.status, headers: { "Cache-Control": "no-store" } },
         )
       : new Response(null, { status: refusal.status });
+  // Laying a diagram out is asked for by the site itself, with CRON_SECRET:
+  // a stranger never wakes a container for it.
+  if (
+    url.pathname.replace(/\/+$/, "") === DIAGRAM_LAYOUT_CONTAINER_PATH &&
+    (!env.CRON_SECRET ||
+      request.headers.get("authorization") !== `Bearer ${env.CRON_SECRET}`)
+  )
+    return Response.json(
+      { ok: false, error: "Unauthorized." },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
   const limited = await firewall(request, env, url.pathname);
   if (limited) return limited;
   const forwarded = asVercelRequest(request);
@@ -503,6 +773,25 @@ let isolateHasServed = false;
 const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const url = new URL(request.url);
+    // The branch preview reads live storage: making a diagram or a video
+    // there would write live data (the browse index, artifacts) with code
+    // that isn't live yet (scripts/cf-preview.mjs).
+    if (
+      env.PREVIEW_READ_ONLY === "1" &&
+      request.method === "POST" &&
+      PREVIEW_BLOCKED_WRITES.test(url.pathname)
+    ) {
+      console.log(
+        JSON.stringify({ event: "preview.write_refused", path: url.pathname }),
+      );
+      return Response.json(
+        {
+          error:
+            "This preview only shows diagrams and videos: it can't make them.",
+        },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
     if (isContainerPath(url.pathname))
       return visitorResponse(await container(request, env, url), url, true);
     const startedAt = Date.now();
@@ -577,9 +866,39 @@ const worker = {
       }
     })();
     ctx.waitUntil(run);
+    // The first minutes after a deploy: every page cache is empty for the
+    // new build, so the busiest pages are warmed now, not by visitors. The
+    // site only: a preview or staging copy renders nothing it is not asked.
+    const deployMinute =
+      controller.cron === "* * * * *" && origin === `https://${SITE_HOSTNAME}`
+        ? deployWarmMinute(env.CF_VERSION_METADATA?.timestamp)
+        : null;
+    if (deployMinute !== null)
+      ctx.waitUntil(
+        warmAfterDeploy(env, origin, deployMinute).catch((error: unknown) =>
+          console.error(
+            JSON.stringify({
+              event: "pages.deploy_warm_failed",
+              minute: deployMinute,
+              error: error instanceof Error ? error.message : "unknown",
+            }),
+          ),
+        ),
+      );
     // New container image since the last visit? Start each instance once, so
     // no visitor's render waits for it to be fetched (workers/render).
     if (controller.cron === WARM_CRON) {
+      // Keep the hottest pages and catalog APIs warm in R2 and placed caches.
+      ctx.waitUntil(
+        warmHotPages(env, origin).catch((error: unknown) =>
+          console.error(
+            JSON.stringify({
+              event: "pages.warm_failed",
+              error: error instanceof Error ? error.message : "unknown",
+            }),
+          ),
+        ),
+      );
       // And keep the pool awake between renders, where the settings say so.
       ctx.waitUntil(
         keepContainersAwake(env, origin).catch((error: unknown) =>

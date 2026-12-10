@@ -36,6 +36,11 @@ interface SituationExample {
   heading: string;
   paragraphs: string[];
   code?: { caption: string; text: string };
+  /** Show the diagram with this step (1-based), next to the instruction it
+   *  illustrates, instead of in the example section. */
+  diagramAtStep?: number;
+  /** The line under the diagram, when the default one is not right. */
+  diagramCaption?: string;
 }
 
 export interface SituationPage {
@@ -186,7 +191,7 @@ export const SITUATION_PAGES: SituationPage[] = [
     steps: [
       {
         name: "Get the map",
-        text: "Open the repository's diagram and read the short overview above it. Note the four or five groups, which parts sit on the main path, and the words the project uses for its own parts: they reappear in folder names. Treat the map as a list of places to look, not as the truth about every file.",
+        text: "Open the repository's diagram and read the short overview below it. Note the four or five groups, which parts sit on the main path, and the words the project uses for its own parts: they reappear in folder names. Treat the map as a list of places to look, not as the truth about every file.",
       },
       {
         name: "Read the README and the contributing guide",
@@ -211,6 +216,7 @@ export const SITUATION_PAGES: SituationPage[] = [
     ],
     example: {
       repo: "posthog/posthog",
+      diagramAtStep: 1,
       heading: "Example: PostHog's codebase on day one",
       paragraphs: [
         "[PostHog's diagram](/posthog/posthog) (made 2026-10-14) has 20 parts in 5 groups: Collection, Data and queries, Product capabilities, User and agent access, and Platform services, with 16 labeled connections. Two things a newcomer learns from it in a minute: event ingestion is TypeScript under `nodejs/src/ingestion/` (analytics and session replay both build on one shared ingestion framework), while queries run in Python, with `posthog/hogql_queries/query_runner.py` handing results to a query cache that stores large results in object storage.",
@@ -420,12 +426,12 @@ export const SITUATION_PAGES: SituationPage[] = [
     description:
       "Give read-only access to just the repositories you choose, with GitHub sign-in or a fine-grained token, and get a private interactive diagram. What is sent where, and how to revoke it.",
     answer:
-      "To diagram a private GitHub repository, give the tool read-only access to that repository and nothing else. On GitDiagram, choose Private Repos in the header, then Continue with GitHub and pick only the repositories it may read, or paste a fine-grained personal access token limited to that repository with Contents set to Read-only. The diagram is stored privately and can be read only with the same access. If the code must not be sent to any outside service, use a tool that runs on your own machine instead.",
+      "To diagram a private GitHub repository, give the tool read-only access to that repository and nothing else. On GitDiagram, choose Private repos in the header, then Continue with GitHub and pick only the repositories it may read, or paste a fine-grained personal access token limited to that repository with Contents set to Read-only. The diagram is stored privately and can be read only with the same access. If the code must not be sent to any outside service, use a tool that runs on your own machine instead.",
     stepsHeading: "Step by step",
     steps: [
       {
         name: "Open GitHub access",
-        text: "Choose Private Repos in GitDiagram's header. It offers two ways in: signing in with GitHub, or a token.",
+        text: "Choose Private repos in GitDiagram's header. It offers two ways in: signing in with GitHub, or a token.",
       },
       {
         name: "Grant read access to only what you need",
@@ -448,7 +454,7 @@ export const SITUATION_PAGES: SituationPage[] = [
       repo: "expressjs/express",
       heading: "What you get",
       paragraphs: [
-        "A private repository's diagram looks and works like any public one, such as [Express's](/expressjs/express): 16 parts in 5 groups with 22 labeled connections, each part linked to its file on GitHub, a written overview, and Export for PNG or Mermaid. Only the link to it stays private.",
+        "A private repository's diagram looks and works like any public one, such as [Express's](/expressjs/express): 12 parts (9 of them in 4 groups) with 18 labeled connections, each part linked to its file on GitHub, a written overview, and Export for PNG or Mermaid. Only the link to it stays private.",
       ],
     },
     sections: [
@@ -516,7 +522,7 @@ export const SITUATION_PAGES: SituationPage[] = [
       repo: "django/django",
       heading: "Example: a 20-year-old codebase",
       paragraphs: [
-        "Django has been developed in public since 2005, which makes it a good stand-in for a large, layered codebase. [Its diagram](/django/django) (made 2026-10-28) has 26 parts in 5 groups (Framework runtime, Data and ORM, Web presentation, Built-in applications, Geospatial support) and 19 connections. It traces the ORM chain from the model manager (`django/db/models/manager.py`) to the QuerySet API (`query.py`) to the SQL query builder (`sql/query.py`), and shows that the admin builds its queries through the QuerySet API (`django/contrib/admin/views/main.py`).",
+        "Django has been developed in public since 2005, which makes it a good stand-in for a large, layered codebase. [Its diagram](/django/django) (made 2026-11-21) has 25 parts in 5 groups (Web Requests, Application Building Blocks, Data Access, Built-in Services, Runtime Support) and 17 connections. It traces the ORM chain from the model manager (`django/db/models/manager.py`) to the QuerySet API (`query.py`) to the SQL query builder (`sql/query.py`), and shows that the admin builds its queries through the QuerySet API (`django/contrib/admin/views/main.py`).",
         "Each of those connections names the file it was read from, so you can check it in a minute. The overview also says which connections it left out because the sampled files did not show them; those are the places to read next.",
       ],
     },
@@ -658,8 +664,8 @@ export const SITUATION_PAGES: SituationPage[] = [
       repo: "n8n-io/n8n",
       heading: "Example: n8n",
       paragraphs: [
-        "[n8n's diagram](/n8n-io/n8n) (made 2026-11-05) has 25 parts in 5 groups (Workflow authoring, Execution and AI, Integrations and services, Operations and governance, Apps and clients) and 17 connections. The main path is short enough to say out loud: someone designs a workflow in the visual editor (`packages/frontend/editor-ui/src`), the execution engine (`packages/@n8n/engine`) runs it, and the engine executes integration nodes (`packages/nodes-base/nodes`) against connected services.",
-        'The map also points at a good question. The agent runtime (`packages/@n8n/agents`) connects to model adapters, tools, memory, guardrails and streaming, but the diagram shows no connection between it and the execution engine, because the sampled files did not show one. "How does the agent runtime relate to the workflow engine?" is a specific, informed question to bring.',
+        "[n8n's diagram](/n8n-io/n8n) (made 2026-11-23) has 23 parts in 4 groups (Workflow design, Workflow and agents, Automation capabilities, Enterprise management) and 22 connections. The main path is short enough to say out loud: a workflow author designs a workflow in the visual editor (`packages/frontend/editor-ui`), deploys it to the workflow runtime, and the runtime runs integrations (`packages/nodes-base`) and AI agents. The agent loop (`packages/@n8n/agents`) calls model providers, tools, memory, guardrails and streaming output.",
+        'The map also points at a good question. Most of its connections are dashed: the overview says they come from the folder tree and README rather than sampled code, so none of them names a file. "Where does the workflow runtime start an agent run?" is a specific, informed question to bring.',
       ],
     },
     sections: [
@@ -714,7 +720,7 @@ export const SITUATION_PAGES: SituationPage[] = [
       repo: "facebook/react",
       heading: "Example: React's repository as an architecture diagram",
       paragraphs: [
-        "[React's diagram](/facebook/react) (made 2026-10-05) has 21 parts in 4 groups and 17 connections. The runtime path goes from components (`packages/react`) to the React DOM API and the Fiber reconciler, which updates the browser UI; server rendering and React Server Components sit beside it. The largest group is the React Compiler, a pipeline from the Babel plugin through HIR construction, mutation inference and reactive scopes, with a Rust compiler pipeline under `compiler/crates`. That split, a runtime and a compiler in one repository, is the first thing a newcomer needs and the hardest to see from the folder tree.",
+        "[React's diagram](/facebook/react) (made 2026-11-14) has 19 parts in 4 groups and 12 connections. The runtime path goes from the application through React's APIs (`packages/react`) to the reconciler, which renders to the DOM; server rendering and React Server Components (Flight) sit beside it. The largest group is the React Compiler, a pipeline from the Babel plugin through HIR construction, inference and validation, and reactive scopes, with a Rust compiler pipeline under `compiler/crates`. That split, a runtime and a compiler in one repository, is the first thing a newcomer needs and the hardest to see from the folder tree.",
       ],
     },
     sections: [
@@ -783,6 +789,8 @@ export const SITUATION_PAGES: SituationPage[] = [
     example: {
       repo: "openai/codex",
       heading: "Example: what an agent gets for openai/codex",
+      diagramCaption:
+        "The stored diagram of [openai/codex](/openai/codex) today. It was made again on 2026-12-06, after the call above, and now has 17 parts.",
       paragraphs: [
         "Calling `get_repository_diagram` for [openai/codex](/openai/codex) (on 2026-11-09) returned the stored diagram from 2026-11-06: 16 parts in 4 groups (CLI and sessions, Agent runtime, Tools and extensions, User interfaces) and 15 connections, each part with its path. An excerpt of the Mermaid it returned is below. Several arrows are dashed. In GitDiagram's diagrams a dashed arrow means optional or inferred: strongly implied but not shown in the files that were read. An agent should treat those as hints to check, not facts.",
       ],

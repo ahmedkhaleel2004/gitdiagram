@@ -45,6 +45,23 @@ interface ServerBinding {
 }
 
 /**
+ * Minimal Cloudflare Workers KV interface (kept free of `@cloudflare/workers-types`
+ * so the root Node/Next TypeScript build checks this file cleanly).
+ */
+export interface KvNamespace {
+  getWithMetadata<Metadata = unknown>(
+    key: string,
+    options: { type: "arrayBuffer"; cacheTtl?: number },
+  ): Promise<{ value: ArrayBuffer | null; metadata: Metadata | null }>;
+  put(
+    key: string,
+    value: ArrayBuffer | ArrayBufferView | string,
+    options?: { expirationTtl?: number; metadata?: unknown },
+  ): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+/**
  * What the wrappers need from the Worker runtime: the request in progress
  * (work may continue after its response through `waitUntil`) and the
  * Worker's bindings. OpenNext's `getCloudflareContext()` has this shape.
@@ -59,6 +76,8 @@ export type RequestContext = () => {
      * one whose copies every location without its own is answered from.
      */
     PLACED_SERVER?: ServerBinding;
+    /** Global second-tier page cache in Workers KV (pre-compressed). */
+    PAGE_CACHE_KV?: KvNamespace;
     SERVER_VERSION_OVERRIDE?: string;
     SITE_ORIGIN?: string;
     CRON_SECRET?: string;
@@ -99,6 +118,34 @@ export const UNROUTED = "x-gitdiagram-unrouted";
  */
 export const ENTRY_ENCODING = "x-gitdiagram-entry-encoding";
 
+/**
+ * On the server Worker's 404 for an entry: why it has none. "invalidated":
+ * the tag cache says the page changed (a revalidation), so every copy of it
+ * goes, Workers KV's too. "missing": nothing could be read (a page nobody
+ * has rendered, a failed read, an entry that must not be shared): the
+ * asking location drops its own copy and nothing else.
+ */
+const ENTRY_ABSENT = "x-gitdiagram-entry-absent";
+
+/** Why a location has no current entry to hand out (see ENTRY_ABSENT). */
+export interface EntryAbsence {
+  absent: "missing" | "invalidated";
+}
+
+export function isCurrentEntry(
+  lookup: CurrentEntry | EntryAbsence | null | undefined,
+): lookup is CurrentEntry {
+  return Boolean(lookup && !("absent" in lookup));
+}
+
+/** The server Worker's answer when it has no current entry. */
+export function entryAbsentResponse(absence: EntryAbsence): Response {
+  return new Response(null, {
+    status: 404,
+    headers: { "cache-control": "no-store", [ENTRY_ABSENT]: absence.absent },
+  });
+}
+
 /** An entry as the server Worker sends it to another location. */
 export function entryResponse(entry: CurrentEntry): Response {
   const json = new Response(JSON.stringify(entry)).body!;
@@ -124,6 +171,16 @@ const FRESH_WITHIN_MS = 10_000;
  * rewritten at every recheck; the Cache API evicts cold ones sooner anyway.
  */
 const KEEP_SECONDS = 24 * 60 * 60;
+const KV_EXPIRATION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const KV_CACHE_TTL_SECONDS = 60;
+const KV_MAX_KEY_BYTES = 512;
+const KV_MAX_META_BYTES = 1024;
+/**
+ * How long a purge tombstone stays in a location's Cache API after
+ * `revalidatePath` drops a page: slightly longer than KV's 60 s edge cache
+ * window so the regenerating location never serves a pre-purge KV copy.
+ */
+const PURGE_TOMBSTONE_SECONDS = 70;
 const CACHE_NAME = "page-cache";
 const SOFT_TAG_PREFIX = "_N_T_";
 
@@ -252,38 +309,340 @@ async function isCurrent(tags: string[], lastModified: number) {
   return !revalidated && !stale;
 }
 
+/**
+ * Build-time map of OpenNext 1.20+ route-scoped cache keys (written to
+ * `.open-next/build.json` by `scripts/cf-asset-headers.mjs`). When present,
+ * `plainPageKey`, `edgePageRequest`, `prepare`, and `withColoPurge` resolve
+ * every prerendered and ISR page to its exact `/route-cache/APP_PAGE/...` key.
+ */
+export interface RouteCacheManifest {
+  staticRoutes: Record<string, { key: string; revalidate: number | false }>;
+  nonPrerenderedStatic: string[];
+  dynamicRoutes: Array<{ regex: string; prefix: string | null }>;
+}
+
+interface CompiledRouteCache {
+  manifest: RouteCacheManifest;
+  nonPrerendered: Set<string>;
+  dynamic: Array<{ regex: RegExp; prefix: string | null }>;
+  revalidateByKey: Map<string, number | false>;
+}
+
+const compiledManifests = new WeakMap<RouteCacheManifest, CompiledRouteCache>();
+
+function compileRouteCache(manifest: RouteCacheManifest): CompiledRouteCache {
+  let compiled = compiledManifests.get(manifest);
+  if (compiled) return compiled;
+  const revalidateByKey = new Map<string, number | false>();
+  for (const entry of Object.values(manifest.staticRoutes)) {
+    revalidateByKey.set(entry.key, entry.revalidate);
+  }
+  compiled = {
+    manifest,
+    nonPrerendered: new Set(manifest.nonPrerenderedStatic),
+    dynamic: manifest.dynamicRoutes.map((route) => ({
+      regex: new RegExp(route.regex),
+      prefix: route.prefix,
+    })),
+    revalidateByKey,
+  };
+  compiledManifests.set(manifest, compiled);
+  return compiled;
+}
+
+// Stored on globalThis because OpenNext's middleware/server bundles and the
+// outer Worker entry (cloudflare/worker.ts, cloudflare/server.ts) each bundle
+// their own copy of this module.
+export function setRouteCache(manifest: RouteCacheManifest | null | undefined) {
+  (
+    globalThis as { __gitdiagramRouteCache?: RouteCacheManifest | null }
+  ).__gitdiagramRouteCache = manifest ?? null;
+}
+
+function activeRouteCache(
+  explicit?: RouteCacheManifest | null,
+): CompiledRouteCache | null {
+  const manifest =
+    explicit !== undefined
+      ? explicit
+      : ((globalThis as { __gitdiagramRouteCache?: RouteCacheManifest | null })
+          .__gitdiagramRouteCache ?? null);
+  return manifest ? compileRouteCache(manifest) : null;
+}
+
+function normalizeRoutePathname(pathname: string): string {
+  const trimmed = pathname.replace(/\/+$/, "");
+  return trimmed === "" ? "/" : trimmed;
+}
+
+function normalizeOpenNextPagePath(pathname: string): string {
+  if (/^\/index(\/|$)/.test(pathname)) return `/index${pathname}`;
+  if (pathname === "/") return "/index";
+  return pathname.startsWith("/") ? pathname : `/${pathname}`;
+}
+
+/**
+ * Resolves a request pathname to the exact OpenNext incremental-cache key (and
+ * prerender `revalidate` default for static routes), or null when the path is
+ * not an APP_PAGE cacheable route.
+ */
+export function resolveRouteCacheEntry(
+  pathname: string,
+  manifest: RouteCacheManifest,
+): { key: string; revalidate?: number | false } | null {
+  const compiled = compileRouteCache(manifest);
+  const normalized = normalizeRoutePathname(pathname);
+  const staticEntry = compiled.manifest.staticRoutes[normalized];
+  if (staticEntry) {
+    return { key: staticEntry.key, revalidate: staticEntry.revalidate };
+  }
+  if (compiled.nonPrerendered.has(normalized)) return null;
+  for (const route of compiled.dynamic) {
+    if (route.regex.test(normalized)) {
+      if (!route.prefix) return null;
+      return {
+        key: `${route.prefix}${normalizeOpenNextPagePath(normalized)}`,
+      };
+    }
+  }
+  return null;
+}
+
+function fallbackRevalidateForKey(
+  key: string,
+  explicit?: RouteCacheManifest | null,
+): number | false | undefined {
+  return activeRouteCache(explicit)?.revalidateByKey.get(key);
+}
+
+/**
+ * Extracts preloadable local fonts and stylesheets from a cached HTML page's
+ * `<head>` into an RFC 8288 `Link` header so Cloudflare 103 Early Hints (and
+ * HTTP/2 header parsing) can start fetching critical assets a full RTT sooner.
+ */
+const SAFE_NEXT_STATIC_HREF = /^\/_next\/static\/[A-Za-z0-9_.~/-]+$/;
+
+export function extractEarlyHintsLink(html: string): string | null {
+  const headEnd = html.indexOf("</head>");
+  if (headEnd === -1) return null;
+  const head = html.slice(0, Math.min(headEnd, 32_768));
+  const links: string[] = [];
+  const seen = new Set<string>();
+  let fonts = 0;
+  let styles = 0;
+  const tagRe = /<link\b([^>]+)>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(head)) !== null) {
+    const attrs = match[1]!;
+    const rel = /\brel=["']([^"']+)["']/i.exec(attrs)?.[1]?.toLowerCase();
+    const href = /\bhref=["']([^"']+)["']/i.exec(attrs)?.[1];
+    if (!href || !SAFE_NEXT_STATIC_HREF.test(href) || seen.has(href)) continue;
+    if (rel === "preload") {
+      const as = /\bas=["']([^"']+)["']/i.exec(attrs)?.[1]?.toLowerCase();
+      if (as === "font" && fonts < 2) {
+        seen.add(href);
+        fonts += 1;
+        links.push(
+          `<${href}>; rel=preload; as=font; crossorigin; type=font/woff2`,
+        );
+      }
+    } else if (rel === "stylesheet" && styles < 4) {
+      seen.add(href);
+      styles += 1;
+      links.push(`<${href}>; rel=preload; as=style`);
+    }
+  }
+  return links.length ? links.join(", ") : null;
+}
+
 const VARY_HEADER =
   "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url";
+const NEXT_SEGMENT_PREFETCH_HEADER = "next-router-segment-prefetch";
+const NEXT_PRERENDER_HEADER = "x-nextjs-prerender";
+const NEXT_POSTPONED_HEADER = "x-nextjs-postponed";
 // On a page's finished response in the Cache API: what `answerFromCopy`
 // needs to know about the entry it was made from.
 const READY_LAST_MODIFIED = "x-copy-last-modified";
 const READY_CHECKED_AT = "x-copy-checked-at";
 const READY_REVALIDATE = "x-copy-revalidate";
+const READY_CONTENT_TYPE = "x-copy-content-type";
+const READY_ENCODING = "x-copy-encoding";
+const READY_PURGED_AT = "x-copy-purged-at";
+
+// Responses whose body is already gzip-compressed and created with Cloudflare's
+// `encodeBody: "manual"`. Tracked on globalThis so `visitorResponse` preserves
+// `encodeBody: "manual"` when cloning headers without double-compressing.
+const manualEncoded = ((
+  globalThis as { __gitdiagramManualEncoded?: WeakSet<Response> }
+).__gitdiagramManualEncoded ??= new WeakSet<Response>());
+
+function markManualEncodedResponse(response: Response): Response {
+  manualEncoded.add(response);
+  return response;
+}
+
+export function isManualEncodedResponse(response: Response): boolean {
+  return manualEncoded.has(response);
+}
+
+function manualEncodedResponse(
+  body: BodyInit | null,
+  init: ResponseInit,
+): Response {
+  return markManualEncodedResponse(
+    new Response(body, {
+      ...init,
+      encodeBody: "manual",
+    } as ResponseInit),
+  );
+}
+
+/** Whether a request's `Accept-Encoding` accepts gzip (respecting `q=0`). */
+export function acceptsGzip(acceptEncoding: string | null): boolean {
+  if (!acceptEncoding) return false;
+  let wildcard = false;
+  for (const rawPart of acceptEncoding.split(",")) {
+    const [rawName, ...params] = rawPart.trim().toLowerCase().split(";");
+    const name = rawName?.trim();
+    if (!name) continue;
+    let q = 1;
+    for (const param of params) {
+      const match = /^q\s*=\s*([0-9.]+)$/.exec(param.trim());
+      if (match) q = Number(match[1]);
+    }
+    if (name === "gzip" || name === "x-gzip") return q > 0;
+    if (name === "*") wildcard = q > 0;
+  }
+  return wildcard;
+}
+
+/**
+ * What the visitor's browser said it accepts. Cloudflare rewrites a Worker's
+ * `Accept-Encoding` to what it can encode itself and keeps the visitor's own
+ * in `request.cf.clientAcceptEncoding`.
+ */
+function visitorAcceptEncoding(request: Request): string | null {
+  const client = (
+    request as Request & { cf?: { clientAcceptEncoding?: unknown } }
+  ).cf?.clientAcceptEncoding;
+  return typeof client === "string"
+    ? client
+    : request.headers.get("accept-encoding");
+}
+
+export async function gzipText(text: string): Promise<Uint8Array> {
+  const stream = new Response(text).body!.pipeThrough(
+    new CompressionStream("gzip"),
+  );
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function gunzipResponseBody(
+  bytes: ArrayBuffer | Uint8Array | ReadableStream<Uint8Array>,
+): ReadableStream<Uint8Array> {
+  const stream =
+    bytes instanceof ReadableStream
+      ? bytes
+      : new Response(bytes as BodyInit).body!;
+  return stream.pipeThrough(
+    new DecompressionStream("gzip") as unknown as ReadableWritablePair<
+      Uint8Array,
+      Uint8Array
+    >,
+  );
+}
+
+/**
+ * Returns a response from pre-compressed gzip bytes: served directly with
+ * `Content-Encoding: gzip` + `encodeBody: "manual"` when the client accepts
+ * gzip (avoiding per-request re-compression), or decompressed on the fly when
+ * it does not.
+ */
+export function responseFromGzip(
+  request: Request,
+  gzipped: ArrayBuffer | Uint8Array | ReadableStream<Uint8Array>,
+  headers: Headers,
+): Response {
+  // Either way the body depends on what the visitor accepts.
+  const vary = headers.get("vary");
+  if (!vary) headers.set("vary", "Accept-Encoding");
+  else if (!/\baccept-encoding\b/i.test(vary))
+    headers.set("vary", `${vary}, Accept-Encoding`);
+  if (acceptsGzip(visitorAcceptEncoding(request))) {
+    headers.set("content-encoding", "gzip");
+    return manualEncodedResponse(gzipped as BodyInit, { status: 200, headers });
+  }
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  return new Response(gunzipResponseBody(gzipped), { status: 200, headers });
+}
 
 interface AppPageValue {
   type?: unknown;
   html?: unknown;
+  rsc?: unknown;
+  segmentData?: Record<string, unknown>;
   revalidate?: unknown;
   meta?: { status?: unknown; headers?: Record<string, unknown> };
 }
 
 /**
  * What a location keeps of an entry: the entry itself, for OpenNext's
- * routing layer, and for a plain page its HTML as a finished response, which
- * the edge Worker sends without parsing anything (`answerFromCopy`). Made
- * before the entry is handed to OpenNext, which mutates it.
+ * routing layer, and for an App Router page its HTML, RSC payload, and segment
+ * prefetch payloads as finished responses, which the edge Worker sends without
+ * parsing the full entry (`answerFromCopy`). Made before the entry is handed
+ * to OpenNext, which mutates it.
  */
 interface Prepared {
   body: string;
+  /**
+   * False for an entry that carries a cookie or says it is private or not
+   * to be stored: no location keeps a copy of it and Workers KV never sees
+   * it, so it is never answered to anyone but the request that made it.
+   */
+  shareable: boolean;
   page: {
     html: string;
+    rsc: string | null;
+    segments: Record<string, string> | null;
+    earlyHintsLink: string | null;
     headers: Record<string, string>;
     revalidate: string;
     lastModified: number;
   } | null;
 }
 
-function prepare(value: unknown, lastModified: number): Prepared {
+/**
+ * Whether a cached page's headers mark it as one visitor's: a cookie set, or
+ * a cache directive that forbids shared copies.
+ */
+function isPersonalHeaders(
+  headers: Record<string, unknown> | null | undefined,
+): boolean {
+  for (const [name, held] of Object.entries(headers ?? {})) {
+    const lower = name.toLowerCase();
+    if (lower === "set-cookie") return true;
+    if (
+      lower === "cache-control" &&
+      /\b(?:private|no-store)\b/i.test(
+        Array.isArray(held) ? held.join(",") : String(held),
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
+function isPersonalEntry(value: unknown): boolean {
+  return isPersonalHeaders((value as AppPageValue)?.meta?.headers);
+}
+
+function prepare(
+  value: unknown,
+  lastModified: number,
+  fallbackRevalidate?: number | false,
+): Prepared {
+  if (isPersonalEntry(value)) return { body: "", shareable: false, page: null };
   const body = JSON.stringify({
     value,
     lastModified,
@@ -291,9 +650,10 @@ function prepare(value: unknown, lastModified: number): Prepared {
   } as Copy);
   const entry = value as AppPageValue;
   const status = entry?.meta?.status;
-  const revalidate = entry?.revalidate;
+  const revalidate =
+    entry?.revalidate !== undefined ? entry.revalidate : fallbackRevalidate;
   // The pages `answerFromCopy` answers: an app page that rendered with 200
-  // and says how long it lives.
+  // and says how long it lives (either on the entry or in the build manifest).
   if (
     entry?.type !== "app" ||
     typeof entry.html !== "string" ||
@@ -303,15 +663,37 @@ function prepare(value: unknown, lastModified: number): Prepared {
       (typeof revalidate === "number" && revalidate > 0)
     )
   )
-    return { body, page: null };
+    return { body, shareable: true, page: null };
   const headers: Record<string, string> = {};
-  for (const [name, held] of Object.entries(entry.meta?.headers ?? {}))
-    if (name !== "x-next-cache-tags" && typeof held === "string")
+  for (const [name, held] of Object.entries(entry.meta?.headers ?? {})) {
+    const lower = name.toLowerCase();
+    if (
+      lower !== "x-next-cache-tags" &&
+      lower !== "x-middleware-set-cookie" &&
+      typeof held === "string"
+    )
       headers[name] = held;
+  }
+  let segments: Record<string, string> | null = null;
+  if (entry.segmentData && typeof entry.segmentData === "object") {
+    const valid: Record<string, string> = {};
+    let count = 0;
+    for (const [seg, data] of Object.entries(entry.segmentData)) {
+      if (typeof data === "string") {
+        valid[seg] = data;
+        count += 1;
+      }
+    }
+    if (count > 0) segments = valid;
+  }
   return {
     body,
+    shareable: true,
     page: {
       html: entry.html,
+      rsc: typeof entry.rsc === "string" ? entry.rsc : null,
+      segments,
+      earlyHintsLink: extractEarlyHintsLink(entry.html),
       headers,
       revalidate: String(revalidate),
       lastModified,
@@ -337,14 +719,263 @@ interface Where {
 
 const readyUrl = (key: string, where: Where = {}) =>
   `${copyUrl(key, "cache", where.prefix, where.build)}.html`;
+const readyRscUrl = (key: string, where: Where = {}) =>
+  `${copyUrl(key, "cache", where.prefix, where.build)}.rsc`;
+const readySegmentsUrl = (key: string, where: Where = {}) =>
+  `${copyUrl(key, "cache", where.prefix, where.build)}.seg.json`;
+
+interface KvPageMeta {
+  v: 1;
+  enc: "gzip";
+  lm: number;
+  wa: number;
+  rv: string;
+  et?: string;
+  lk?: string;
+  hd?: Record<string, string>;
+}
+
+export async function kvPageKey(
+  key: string,
+  kind: "html" | "rsc" | "segment",
+  where: Where = {},
+): Promise<string> {
+  const prefix =
+    where.prefix ?? setting("NEXT_INC_CACHE_R2_PREFIX") ?? "incremental-cache";
+  const build = where.build ?? setting("OPEN_NEXT_BUILD_ID") ?? "no-build-id";
+  const kindCode = kind === "html" ? "h" : kind === "rsc" ? "r" : "s";
+  const base = `p:${prefix}:${build}:${kindCode}:`;
+  const direct = `${base}${key}`;
+  if (new TextEncoder().encode(direct).byteLength <= KV_MAX_KEY_BYTES) {
+    return direct;
+  }
+  return `${base}md5:${await md5(key)}`;
+}
+
+function fitKvMetadata(key: string, meta: KvPageMeta): KvPageMeta | null {
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(JSON.stringify(meta)).byteLength;
+  if (bytes <= KV_MAX_META_BYTES) return meta;
+  if (meta.lk) {
+    const withoutLink: KvPageMeta = { ...meta };
+    delete withoutLink.lk;
+    if (
+      encoder.encode(JSON.stringify(withoutLink)).byteLength <=
+      KV_MAX_META_BYTES
+    )
+      return withoutLink;
+  }
+  console.error(
+    JSON.stringify({
+      event: "colo_cache.kv_metadata_too_large",
+      key,
+      bytes,
+    }),
+  );
+  return null;
+}
+
+// Tracks the lastModified already written to KV by this isolate so repeated
+// reads of the same page version never repeat KV writes.
+const kvWritten = new Map<string, number>();
+const KV_WRITTEN_MAX = 4_000;
+
+function kvDedupeId(key: string, where: Where = {}): string {
+  const prefix =
+    where.prefix ?? setting("NEXT_INC_CACHE_R2_PREFIX") ?? "incremental-cache";
+  const build = where.build ?? setting("OPEN_NEXT_BUILD_ID") ?? "no-build-id";
+  return `${prefix}|${build}|${key}`;
+}
+
+interface CompressedPage {
+  htmlGz: Uint8Array;
+  htmlEtag: string;
+  rscGz: Uint8Array | null;
+  rscEtag: string | null;
+  segmentsGz: Uint8Array | null;
+}
+
+async function compressPage(
+  page: NonNullable<Prepared["page"]>,
+): Promise<CompressedPage> {
+  const [htmlGz, htmlMd5, rscGz, rscMd5, segmentsGz] = await Promise.all([
+    gzipText(page.html),
+    md5(page.html),
+    page.rsc !== null ? gzipText(page.rsc) : Promise.resolve(null),
+    page.rsc !== null ? md5(page.rsc) : Promise.resolve(null),
+    page.segments
+      ? gzipText(JSON.stringify(page.segments))
+      : Promise.resolve(null),
+  ]);
+  return {
+    htmlGz,
+    htmlEtag: `"${htmlMd5}"`,
+    rscGz,
+    rscEtag: rscMd5 !== null ? `"${rscMd5}"` : null,
+    segmentsGz,
+  };
+}
+
+function currentKv(bindings?: {
+  PAGE_CACHE_KV?: KvNamespace;
+}): KvNamespace | undefined {
+  if (bindings) return bindings.PAGE_CACHE_KV;
+  try {
+    return requestContext().env.PAGE_CACHE_KV;
+  } catch {
+    return undefined;
+  }
+}
+
+async function writeKvPage(
+  kv: KvNamespace,
+  key: string,
+  page: NonNullable<Prepared["page"]>,
+  compressed: CompressedPage,
+  where: Where = {},
+  force = false,
+): Promise<void> {
+  const dedupe = kvDedupeId(key, where);
+  if (!force && kvWritten.get(dedupe) === page.lastModified) return;
+  const writtenAt = Date.now();
+  const baseHeaders = Object.keys(page.headers).length
+    ? page.headers
+    : undefined;
+  const writes: Promise<void>[] = [];
+
+  const htmlMeta = fitKvMetadata(key, {
+    v: 1,
+    enc: "gzip",
+    lm: page.lastModified,
+    wa: writtenAt,
+    rv: page.revalidate,
+    et: compressed.htmlEtag,
+    ...(page.earlyHintsLink && !("link" in page.headers)
+      ? { lk: page.earlyHintsLink }
+      : {}),
+    ...(baseHeaders ? { hd: baseHeaders } : {}),
+  });
+  if (htmlMeta) {
+    writes.push(
+      kvPageKey(key, "html", where).then((k) =>
+        kv.put(k, compressed.htmlGz, {
+          expirationTtl: KV_EXPIRATION_TTL_SECONDS,
+          metadata: htmlMeta,
+        }),
+      ),
+    );
+  }
+
+  if (compressed.rscGz !== null && compressed.rscEtag !== null) {
+    const rscMeta = fitKvMetadata(key, {
+      v: 1,
+      enc: "gzip",
+      lm: page.lastModified,
+      wa: writtenAt,
+      rv: page.revalidate,
+      et: compressed.rscEtag,
+      ...(baseHeaders ? { hd: baseHeaders } : {}),
+    });
+    if (rscMeta) {
+      writes.push(
+        kvPageKey(key, "rsc", where).then((k) =>
+          kv.put(k, compressed.rscGz!, {
+            expirationTtl: KV_EXPIRATION_TTL_SECONDS,
+            metadata: rscMeta,
+          }),
+        ),
+      );
+    }
+  }
+
+  if (compressed.segmentsGz !== null) {
+    const segMeta = fitKvMetadata(key, {
+      v: 1,
+      enc: "gzip",
+      lm: page.lastModified,
+      wa: writtenAt,
+      rv: page.revalidate,
+      ...(baseHeaders ? { hd: baseHeaders } : {}),
+    });
+    if (segMeta) {
+      writes.push(
+        kvPageKey(key, "segment", where).then((k) =>
+          kv.put(k, compressed.segmentsGz!, {
+            expirationTtl: KV_EXPIRATION_TTL_SECONDS,
+            metadata: segMeta,
+          }),
+        ),
+      );
+    }
+  }
+
+  if (!writes.length) return;
+  try {
+    await Promise.all(writes);
+    if (kvWritten.size >= KV_WRITTEN_MAX) kvWritten.clear();
+    kvWritten.set(dedupe, page.lastModified);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "colo_cache.kv_write_failed",
+        key,
+        error: error instanceof Error ? error.message : "unknown",
+      }),
+    );
+  }
+}
+
+async function deleteKvPages(
+  kv: KvNamespace | undefined,
+  keys: string[],
+  where: Where = {},
+): Promise<void> {
+  if (!kv || !keys.length) return;
+  await Promise.all(
+    keys.map(async (key) => {
+      kvWritten.delete(kvDedupeId(key, where));
+      try {
+        const kvKeys = await Promise.all([
+          kvPageKey(key, "html", where),
+          kvPageKey(key, "rsc", where),
+          kvPageKey(key, "segment", where),
+        ]);
+        await Promise.all(kvKeys.map((k) => kv.delete(k)));
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "colo_cache.kv_delete_failed",
+            key,
+            error: error instanceof Error ? error.message : "unknown",
+          }),
+        );
+      }
+    }),
+  );
+}
 
 async function writeCopy(
   key: string,
   cacheType: CacheEntryType | undefined,
   prepared: Prepared,
   where: Where = {},
-) {
+  options: { kv?: KvNamespace; forceKv?: boolean; writeKv?: boolean } = {},
+): Promise<CompressedPage | null> {
   const cache = await copies();
+  if (!prepared.shareable) {
+    // One visitor's page: whatever this location held of it goes, and no
+    // copy is made (Workers KV is never written).
+    console.error(
+      JSON.stringify({ event: "colo_cache.personal_entry_not_shared", key }),
+    );
+    await Promise.all([
+      cache.delete(copyUrl(key, cacheType, where.prefix, where.build)),
+      cache.delete(readyUrl(key, where)),
+      cache.delete(readyRscUrl(key, where)),
+      cache.delete(readySegmentsUrl(key, where)),
+    ]);
+    return null;
+  }
   const keep = { "cache-control": `max-age=${KEEP_SECONDS}` };
   const writes: Promise<unknown>[] = [
     cache.put(
@@ -354,40 +985,137 @@ async function writeCopy(
       }),
     ),
   ];
+  let compressed: CompressedPage | null = null;
   if ((cacheType ?? "cache") === "cache") {
     const { page } = prepared;
-    writes.push(
-      page
-        ? cache.put(
-            readyUrl(key, where),
-            // The response OpenNext's cache interceptor builds for the page,
-            // less the lifetime it computes at each request.
-            new Response(page.html, {
+    if (page) {
+      compressed = await compressPage(page);
+      const checkedAt = String(Date.now());
+      const sharedMeta = {
+        "x-opennext-cache": "HIT",
+        ...page.headers,
+        vary: VARY_HEADER,
+        [READY_LAST_MODIFIED]: String(page.lastModified),
+        [READY_CHECKED_AT]: checkedAt,
+        [READY_REVALIDATE]: page.revalidate,
+        [READY_ENCODING]: "gzip",
+        ...keep,
+      };
+      const htmlHeaders: Record<string, string> = {
+        ...sharedMeta,
+        etag: compressed.htmlEtag,
+        "content-type": "application/octet-stream",
+        [READY_CONTENT_TYPE]: "text/html; charset=utf-8",
+      };
+      if (page.earlyHintsLink && !("link" in page.headers)) {
+        htmlHeaders.link = page.earlyHintsLink;
+      }
+      writes.push(
+        cache.put(
+          readyUrl(key, where),
+          new Response(compressed.htmlGz as BodyInit, { headers: htmlHeaders }),
+        ),
+      );
+      if (compressed.rscGz !== null && compressed.rscEtag !== null) {
+        writes.push(
+          cache.put(
+            readyRscUrl(key, where),
+            new Response(compressed.rscGz as BodyInit, {
               headers: {
-                "x-opennext-cache": "HIT",
-                etag: `"${await md5(page.html)}"`,
-                "content-type": "text/html; charset=utf-8",
-                ...page.headers,
-                vary: VARY_HEADER,
-                [READY_LAST_MODIFIED]: String(page.lastModified),
-                [READY_CHECKED_AT]: String(Date.now()),
-                [READY_REVALIDATE]: page.revalidate,
-                ...keep,
+                ...sharedMeta,
+                etag: compressed.rscEtag,
+                "content-type": "application/octet-stream",
+                [READY_CONTENT_TYPE]: "text/x-component",
               },
             }),
-          )
-        : cache.delete(readyUrl(key, where)),
+          ),
+        );
+      } else {
+        writes.push(cache.delete(readyRscUrl(key, where)));
+      }
+      if (compressed.segmentsGz !== null) {
+        writes.push(
+          cache.put(
+            readySegmentsUrl(key, where),
+            new Response(compressed.segmentsGz as BodyInit, {
+              headers: {
+                ...sharedMeta,
+                "content-type": "application/octet-stream",
+                [READY_CONTENT_TYPE]: "application/json",
+              },
+            }),
+          ),
+        );
+      } else {
+        writes.push(cache.delete(readySegmentsUrl(key, where)));
+      }
+    } else {
+      writes.push(
+        cache.delete(readyUrl(key, where)),
+        cache.delete(readyRscUrl(key, where)),
+        cache.delete(readySegmentsUrl(key, where)),
+      );
+      if (options.writeKv && options.kv) {
+        writes.push(deleteKvPages(options.kv, [key], where));
+      }
+    }
+  }
+  if (
+    options.writeKv &&
+    options.kv &&
+    (cacheType ?? "cache") === "cache" &&
+    prepared.page &&
+    compressed
+  ) {
+    writes.push(
+      writeKvPage(
+        options.kv,
+        key,
+        prepared.page,
+        compressed,
+        where,
+        Boolean(options.forceKv),
+      ),
     );
   }
   await Promise.all(writes);
+  return compressed;
 }
 
-/** Removes this location's copy of a page (both forms of it). */
-async function dropCopy(key: string, where: Where = {}) {
+/**
+ * Removes this location's copy of a page (all ready forms included). When
+ * `tombstone` is true (KV tier active), leaves short-lived purge markers on
+ * the ready keys so this location ignores any unpropagated pre-purge KV copy.
+ */
+async function dropCopy(key: string, where: Where = {}, tombstone = false) {
   const cache = await copies();
+  if (tombstone) {
+    const purgedHeaders = {
+      "cache-control": `max-age=${PURGE_TOMBSTONE_SECONDS}`,
+      [READY_PURGED_AT]: String(Date.now()),
+    };
+    await Promise.all([
+      cache.delete(copyUrl(key, "cache", where.prefix, where.build)),
+      cache.put(
+        readyUrl(key, where),
+        new Response(null, { headers: purgedHeaders }),
+      ),
+      cache.put(
+        readyRscUrl(key, where),
+        new Response(null, { headers: purgedHeaders }),
+      ),
+      cache.put(
+        readySegmentsUrl(key, where),
+        new Response(null, { headers: purgedHeaders }),
+      ),
+    ]);
+    return;
+  }
   await Promise.all([
     cache.delete(copyUrl(key, "cache", where.prefix, where.build)),
     cache.delete(readyUrl(key, where)),
+    cache.delete(readyRscUrl(key, where)),
+    cache.delete(readySegmentsUrl(key, where)),
   ]);
 }
 
@@ -410,9 +1138,9 @@ function isTooBigToCopy(value: unknown): boolean {
 }
 
 /** Removes this location's copies of the given page keys. */
-async function dropCopies(keys: string[]) {
+async function dropCopies(keys: string[], tombstone = false) {
   try {
-    await Promise.all(keys.map((key) => dropCopy(key)));
+    await Promise.all(keys.map((key) => dropCopy(key, {}, tombstone)));
   } catch {
     // Rechecks catch up.
   }
@@ -500,7 +1228,11 @@ export async function keepEntryFromServer(
     const entry = await readEntry(response);
     if (!entry) return false;
     // Serialized now: OpenNext mutates the entry it is given.
-    const prepared = prepare(entry.value, entry.lastModified);
+    const prepared = prepare(
+      entry.value,
+      entry.lastModified,
+      fallbackRevalidateForKey(key),
+    );
     request.waitUntil(writeCopy(key, "cache", prepared).catch(() => undefined));
     handed.set(request, { key, entry });
     return true;
@@ -511,14 +1243,14 @@ export async function keepEntryFromServer(
 
 /**
  * Asks the server Worker for a page's entry, to recheck this location's
- * copy. Null: there is none, or it is no longer current. Undefined: the
+ * copy. An absence says why there is none (see ENTRY_ABSENT). Undefined: the
  * server could not be asked.
  */
 async function readFromServer(
   key: string,
   fresh: boolean,
   bindings?: ReturnType<RequestContext>["env"],
-): Promise<CurrentEntry | null | undefined> {
+): Promise<CurrentEntry | EntryAbsence | undefined> {
   try {
     const env = bindings ?? requestContext().env;
     if (!env.SERVER || !env.CRON_SECRET) return undefined;
@@ -539,13 +1271,20 @@ async function readFromServer(
     const response = await env.SERVER.fetch(new Request(url, { headers }));
     if (response.status === 404) {
       await response.body?.cancel();
-      return null;
+      // A server without the header (an older version during a deploy) is
+      // taken at its weakest word: nothing could be read.
+      return {
+        absent:
+          response.headers.get(ENTRY_ABSENT) === "invalidated"
+            ? "invalidated"
+            : "missing",
+      };
     }
     if (response.status !== 200) {
       await response.body?.cancel();
       return undefined;
     }
-    return await readEntry(response);
+    return (await readEntry(response)) ?? undefined;
   } catch {
     return undefined;
   }
@@ -625,12 +1364,23 @@ class ColoCache implements IncrementalCache {
     // Serialized now: OpenNext mutates the entry it is given.
     if (isTooBigToCopy(entry.value)) return entry;
     const tags = pageTags(entry.value);
-    const prepared = prepare(entry.value, entry.lastModified);
+    const prepared = prepare(
+      entry.value,
+      entry.lastModified,
+      fallbackRevalidateForKey(key),
+    );
     const lastModified = entry.lastModified;
+    const kv = currentKv();
     later(
       (async () => {
         if (!isPage || (await isCurrent(tags, lastModified)))
-          await writeCopy(key, cacheType, prepared);
+          await writeCopy(
+            key,
+            cacheType,
+            prepared,
+            {},
+            { kv, writeKv: isPage },
+          );
       })(),
     );
     return entry;
@@ -638,55 +1388,85 @@ class ColoCache implements IncrementalCache {
 
   /**
    * Brings this location's copy in line with the store and the tag cache,
-   * and returns the entry if it is current.
+   * and returns the entry if it is current, else why not.
+   *
+   * Only a revalidation (the tag cache's word, or the server's) removes the
+   * page's copies in Workers KV: a page R2 has nothing for (never rendered,
+   * or a read that failed) only loses this location's own copy, so a
+   * failing read never empties the global tier.
    */
   private async recheck(
     key: string,
     cacheType: CacheEntryType | undefined,
     heldTags: string[],
-  ): Promise<CurrentEntry | null> {
-    const drop = async () => {
-      if ((cacheType ?? "cache") === "cache") await dropCopy(key);
-      else await (await copies()).delete(copyUrl(key, cacheType));
-      return null;
+  ): Promise<CurrentEntry | EntryAbsence> {
+    const kv = currentKv();
+    const isPage = (cacheType ?? "cache") === "cache";
+    const drop = async (
+      absent: EntryAbsence["absent"],
+    ): Promise<EntryAbsence> => {
+      if (isPage) {
+        const invalidated = absent === "invalidated";
+        await Promise.all([
+          dropCopy(key, {}, invalidated && Boolean(kv)),
+          invalidated && !routesOnly()
+            ? deleteKvPages(kv, [key])
+            : Promise.resolve(),
+        ]);
+      } else {
+        await (await copies()).delete(copyUrl(key, cacheType));
+      }
+      return { absent };
     };
     if (routesOnly()) {
       const entry = await readFromServer(key, true);
       // The server could not be asked: the copy stays as it is.
-      if (entry === undefined) return null;
-      if (!entry) return drop();
-      await writeCopy(key, cacheType, prepare(entry.value, entry.lastModified));
+      if (entry === undefined) return { absent: "missing" };
+      if (!isCurrentEntry(entry)) return drop(entry.absent);
+      await writeCopy(
+        key,
+        cacheType,
+        prepare(entry.value, entry.lastModified, fallbackRevalidateForKey(key)),
+      );
       return entry;
     }
     const entry = await this.store.get(key, cacheType);
     if (!entry?.value || typeof entry.lastModified !== "number") {
       const request = requestContext().ctx;
       absent.set(request, (absent.get(request) ?? new Set()).add(key));
-      return drop();
+      return drop("missing");
     }
     const tags = pageTags(entry.value);
     const current =
-      (cacheType ?? "cache") !== "cache" ||
+      !isPage ||
       (await isCurrent(tags.length ? tags : heldTags, entry.lastModified));
     // Revalidated: the next request reads R2 and takes the tag cache's
     // verdict (a fresh render, or the old page while one is made).
-    if (!current) return drop();
+    if (!current) return drop("invalidated");
+    // One visitor's page is never handed to another location.
+    if (isPage && isPersonalEntry(entry.value)) return drop("missing");
     if (!isTooBigToCopy(entry.value))
-      await writeCopy(key, cacheType, prepare(entry.value, entry.lastModified));
+      await writeCopy(
+        key,
+        cacheType,
+        prepare(entry.value, entry.lastModified, fallbackRevalidateForKey(key)),
+        {},
+        { kv, writeKv: isPage },
+      );
     return { value: entry.value, lastModified: entry.lastModified };
   }
 
   /**
    * A page's entry for another location (the routing Worker asks through
-   * CACHE_ENTRY_PATH), or null when there is none or the tag cache no longer
-   * calls it current. It comes from this location's copy while that is
-   * trusted, else from R2 and the tag cache (which also brings the copy here
-   * in line). `fresh`: the asking location is rechecking its own copy.
+   * CACHE_ENTRY_PATH), or why there is none (see ENTRY_ABSENT). It comes
+   * from this location's copy while that is trusted, else from R2 and the
+   * tag cache (which also brings the copy here in line). `fresh`: the asking
+   * location is rechecking its own copy.
    */
   async entryForLocation(
     key: string,
     fresh: boolean,
-  ): Promise<CurrentEntry | null> {
+  ): Promise<CurrentEntry | EntryAbsence> {
     let copy: Copy | undefined;
     try {
       const held = await (await copies()).match(copyUrl(key, "cache"));
@@ -697,8 +1477,29 @@ class ColoCache implements IncrementalCache {
     // A location rechecking its own copy still takes one checked here in
     // the last few seconds: many locations recheck a popular page at once.
     const trustedFor = fresh ? FRESH_WITHIN_MS : RECHECK_MS;
-    if (copy && Date.now() - copy.checkedAt <= trustedFor)
+    if (
+      copy &&
+      Date.now() - copy.checkedAt <= trustedFor &&
+      !isPersonalEntry(copy.value)
+    ) {
+      const kv = currentKv();
+      if (kv && kvWritten.get(kvDedupeId(key)) !== copy.lastModified) {
+        const prepared = prepare(
+          copy.value,
+          copy.lastModified,
+          fallbackRevalidateForKey(key),
+        );
+        if (prepared.page) {
+          const readyPage = prepared.page;
+          later(
+            compressPage(readyPage).then((compressed) =>
+              writeKvPage(kv, key, readyPage, compressed),
+            ),
+          );
+        }
+      }
       return { value: copy.value, lastModified: copy.lastModified };
+    }
     return this.recheck(key, "cache", copy ? pageTags(copy.value) : []);
   }
 
@@ -709,26 +1510,52 @@ class ColoCache implements IncrementalCache {
   ): Promise<void> {
     await this.store.set(key, value, cacheType);
     if (isTooBigToCopy(value)) return;
+    const kv = currentKv();
+    const isPage = (cacheType ?? "cache") === "cache";
+    const prepared = prepare(value, Date.now(), fallbackRevalidateForKey(key));
     // After the store, so the two serialized strings are never held at once.
-    await writeCopy(key, cacheType, prepare(value, Date.now())).catch(
-      () => undefined,
+    // Cache API write is awaited locally; KV write runs in waitUntil using the
+    // already-compressed buffers so the visitor's render response is never
+    // delayed by KV latency and we never compress twice.
+    const compressed = await writeCopy(key, cacheType, prepared).catch(
+      () => null,
     );
+    if (isPage && kv) {
+      if (prepared.page) {
+        const readyPage = prepared.page;
+        later(
+          (compressed
+            ? Promise.resolve(compressed)
+            : compressPage(readyPage)
+          ).then((ready) => writeKvPage(kv, key, readyPage, ready, {}, true)),
+        );
+      } else {
+        later(deleteKvPages(kv, [key]));
+      }
+    }
   }
 
   async delete(key: string): Promise<void> {
     await this.store.delete(key);
-    await dropCopies([key]);
+    const kv = currentKv();
+    await Promise.all([
+      dropCopies([key], Boolean(kv)),
+      deleteKvPages(kv, [key]),
+    ]);
   }
 
   /** Removes this location's copies of pages revalidated somewhere else. */
   dropCopies(keys: string[]): Promise<void> {
-    return dropCopies(keys);
+    return dropCopies(keys, Boolean(currentKv()));
   }
 }
 
 /** What the server Worker's entry calls on OpenNext's incremental cache. */
 export interface EntrySource {
-  entryForLocation(key: string, fresh: boolean): Promise<CurrentEntry | null>;
+  entryForLocation(
+    key: string,
+    fresh: boolean,
+  ): Promise<CurrentEntry | EntryAbsence>;
   dropCopies(keys: string[]): Promise<void>;
 }
 
@@ -758,13 +1585,32 @@ export function withColoPurge(inner: NextModeTagCache): NextModeTagCache {
   const writeTags = inner.writeTags.bind(inner);
   inner.writeTags = async (tags) => {
     await writeTags(tags);
-    const keys = tags
-      .map((tag) => (typeof tag === "string" ? tag : tag.tag))
-      .filter((tag) => tag.startsWith(`${SOFT_TAG_PREFIX}/`))
-      .map((tag) => tag.slice(SOFT_TAG_PREFIX.length))
-      .flatMap((path) => (path === "/" ? ["/index"] : [path]));
-    if (keys.length)
-      await Promise.all([dropCopies(keys), dropCopiesAtTheServer(keys)]);
+    const compiled = activeRouteCache();
+    const keys = [
+      ...new Set(
+        tags
+          .map((tag) => (typeof tag === "string" ? tag : tag.tag))
+          .filter((tag) => tag.startsWith(`${SOFT_TAG_PREFIX}/`))
+          .map((tag) => tag.slice(SOFT_TAG_PREFIX.length))
+          .flatMap((path) => {
+            const legacy = path === "/" ? "/index" : path;
+            const resolved = compiled
+              ? resolveRouteCacheEntry(path, compiled.manifest)?.key
+              : undefined;
+            return resolved && resolved !== legacy
+              ? [resolved, legacy]
+              : [legacy];
+          }),
+      ),
+    ];
+    if (keys.length) {
+      const kv = currentKv();
+      await Promise.all([
+        dropCopies(keys, Boolean(kv)),
+        dropCopiesAtTheServer(keys),
+        deleteKvPages(kv, keys),
+      ]);
+    }
   };
 
   const hasBeenRevalidated = inner.hasBeenRevalidated.bind(inner);
@@ -838,16 +1684,41 @@ const ONE_MONTH_SECONDS = 60 * 60 * 24 * 30;
 /** A request with this header is always answered by the routing layer. */
 export const FULL_PATH_HEADER = "x-gitdiagram-full-path";
 
-/**
- * The cache key of the page a request asks for when it is the plain case (a
- * GET for a page's HTML at a path with nothing to decode), else null:
- * anything else is the routing layer's to answer.
- */
-export function plainPageKey(request: Request, url: URL): string | null {
+export interface EdgePageTarget {
+  key: string;
+  kind: "html" | "rsc" | "segment";
+  segment?: string;
+  fallbackRevalidate?: number | false;
+}
+
+export interface EdgeCopyOptions {
+  routeCache?: RouteCacheManifest | null;
+  /** When true, also answer App Router RSC and segment prefetch GETs at the edge. */
+  allowRsc?: boolean;
+  /** Target computed by `edgePageRequest` (avoids recomputing it). */
+  target?: EdgePageTarget;
+  /** Called on a cache hit so the edge Worker can record Server-Timing. */
+  onTier?: (tier: "colo" | "kv", durationMs: number) => void;
+}
+
+function pageTargetFor(
+  request: Request,
+  url: URL,
+  allowRsc: boolean,
+  routeCache?: RouteCacheManifest | null,
+): EdgePageTarget | null {
   if (request.method !== "GET") return null;
   const headers = request.headers;
+  const rsc = headers.get("rsc");
+  if (rsc !== null && (!allowRsc || rsc !== "1")) return null;
+  // A kept page is its HTML, its full RSC payload and its segments: what a
+  // visit, a navigation and a static prefetch get. Runtime prefetch modes
+  // ("2" to "4", rendered with the request's cookies) and development
+  // refreshes are the routing layer's.
+  const prefetch = headers.get("next-router-prefetch");
+  if (prefetch !== null && prefetch !== "1") return null;
   if (
-    headers.has("rsc") ||
+    headers.has("next-hmr-refresh") ||
     headers.has("next-action") ||
     headers.has("x-prerender-revalidate") ||
     headers.has(FULL_PATH_HEADER)
@@ -859,15 +1730,61 @@ export function plainPageKey(request: Request, url: URL): string | null {
     cookie.includes("__next_preview_data")
   )
     return null;
-  // The key is then the path as OpenNext would compute it.
   if (
     !/^\/[A-Za-z0-9_.~/-]*$/.test(url.pathname) ||
     url.pathname.includes("//")
   )
     return null;
   const path = url.pathname.replace(/\/$/, "");
-  const key = path === "" ? "/index" : path;
-  return NEVER_PAGES.test(key) ? null : key;
+  const legacyKey = path === "" ? "/index" : path;
+  if (NEVER_PAGES.test(legacyKey)) return null;
+
+  let key = legacyKey;
+  let fallbackRevalidate: number | false | undefined;
+  const manifest =
+    routeCache !== undefined ? routeCache : activeRouteCache()?.manifest;
+  if (manifest) {
+    const resolved = resolveRouteCacheEntry(url.pathname, manifest);
+    if (!resolved) return null;
+    key = resolved.key;
+    fallbackRevalidate = resolved.revalidate;
+  }
+
+  if (rsc === "1") {
+    const segment = headers.get(NEXT_SEGMENT_PREFETCH_HEADER);
+    if (segment !== null) {
+      if (!segment || segment.length > 256) return null;
+      return { key, kind: "segment", segment, fallbackRevalidate };
+    }
+    return { key, kind: "rsc", fallbackRevalidate };
+  }
+  return { key, kind: "html", fallbackRevalidate };
+}
+
+/**
+ * The cache key of the page a request asks for when it is the plain case (a
+ * GET for a page's HTML at a path with nothing to decode), else null:
+ * anything else is the routing layer's to answer.
+ */
+export function plainPageKey(
+  request: Request,
+  url: URL,
+  routeCache?: RouteCacheManifest | null,
+): string | null {
+  return pageTargetFor(request, url, false, routeCache)?.key ?? null;
+}
+
+/**
+ * Resolves a cacheable page GET (HTML, RSC navigation, or segment prefetch) to
+ * its exact OpenNext cache key and response kind, or null when the routing
+ * layer must handle it.
+ */
+export function edgePageRequest(
+  request: Request,
+  url: URL,
+  routeCache?: RouteCacheManifest | null,
+): EdgePageTarget | null {
+  return pageTargetFor(request, url, true, routeCache);
 }
 
 type EdgeEnv = ReturnType<RequestContext>["env"] & {
@@ -895,8 +1812,33 @@ const RESTART_LOOKS_MS = [1_500, 2_500, 4_000, 8_000];
 const restarted = new Map<string, number>();
 
 /**
+ * Pulls a freshly rendered page entry from the placed server into this edge
+ * location's Cache API in the background, so the very next visitor at this
+ * location hits locally instead of paying a second origin round trip.
+ */
+export async function warmCopyFromServer(
+  key: string,
+  env: EdgeEnv,
+  build: string,
+  fallbackRevalidate?: number | false,
+): Promise<void> {
+  const entry = await readFromServer(key, false, env);
+  if (!isCurrentEntry(entry)) return;
+  const where = {
+    prefix: env.NEXT_INC_CACHE_R2_PREFIX ?? "incremental-cache",
+    build,
+  };
+  await writeCopy(
+    key,
+    "cache",
+    prepare(entry.value, entry.lastModified, fallbackRevalidate),
+    where,
+  );
+}
+
+/**
  * The page a GET asks for, from this location's copy, or null when the
- * routing layer must answer: no copy, not a plain HTML page request, an error
+ * routing layer must answer: no copy, not a cacheable page request, an error
  * page, or anything unusual about the request.
  *
  * A page past its lifetime is answered stale, as OpenNext's cache interceptor
@@ -905,41 +1847,73 @@ const restarted = new Map<string, number>();
  * (at most once per RESTART_HOLD_MS per isolate), and the copy is replaced
  * as soon as the server holds the new render. Without `restart`: null.
  */
-export async function answerFromCopy(
-  request: Request,
-  url: URL,
+async function writeReadyFromKv(
+  address: string,
+  kind: "html" | "rsc" | "segment",
+  gzipped: ArrayBuffer,
+  meta: KvPageMeta,
+): Promise<void> {
+  if (isPersonalHeaders(meta.hd)) return;
+  const headers: Record<string, string> = {
+    "x-opennext-cache": "HIT",
+    ...(meta.hd ?? {}),
+    vary: VARY_HEADER,
+    [READY_LAST_MODIFIED]: String(meta.lm),
+    [READY_CHECKED_AT]: String(meta.wa),
+    [READY_REVALIDATE]: meta.rv,
+    [READY_ENCODING]: "gzip",
+    "content-type": "application/octet-stream",
+    [READY_CONTENT_TYPE]:
+      kind === "html"
+        ? "text/html; charset=utf-8"
+        : kind === "rsc"
+          ? "text/x-component"
+          : "application/json",
+    "cache-control": `max-age=${KEEP_SECONDS}`,
+  };
+  if (meta.et) headers.etag = meta.et;
+  if (kind === "html" && meta.lk && !("link" in headers)) {
+    headers.link = meta.lk;
+  }
+  const cache = await copies();
+  await cache.put(address, new Response(gzipped, { headers }));
+}
+
+/**
+ * The server has no current entry for a page this location holds: its copy
+ * goes. Only a revalidation also removes the page from Workers KV (and
+ * leaves a tombstone, so this location never takes the old KV copy back);
+ * a page R2 had nothing for, or could not read, keeps its global copy.
+ */
+function dropAbsentCopy(
+  key: string,
+  where: Where,
+  absence: EntryAbsence,
+  kv: KvNamespace | undefined,
+): Promise<unknown> {
+  if (absence.absent !== "invalidated") return dropCopy(key, where, false);
+  return Promise.all([
+    dropCopy(key, where, Boolean(kv)),
+    deleteKvPages(kv, [key], where),
+  ]);
+}
+
+function scheduleCopyRefresh(
+  key: string,
+  dedupeKey: string,
+  lastModified: number,
+  checkedAt: number,
+  sMaxAge: number | null,
   env: EdgeEnv,
   ctx: { waitUntil(promise: Promise<unknown>): void },
-  /** The build whose pages these are (the cache's addresses carry it). */
-  build: string,
+  where: Where,
+  fallbackRevalidate: number | false | undefined,
   restart?: () => Promise<unknown>,
-): Promise<Response | null> {
-  const key = plainPageKey(request, url);
-  if (!key) return null;
-  const where = {
-    prefix: env.NEXT_INC_CACHE_R2_PREFIX ?? "incremental-cache",
-    build,
-  };
-  const address = readyUrl(key, where);
-  let held: Response | undefined;
-  try {
-    held = await (await copies()).match(address);
-  } catch {
-    held = undefined;
-  }
-  if (!held) return null;
-  const answer = new Headers(held.headers);
-  const lastModified = Number(answer.get(READY_LAST_MODIFIED));
-  const checkedAt = Number(answer.get(READY_CHECKED_AT));
-  const revalidate = answer.get(READY_REVALIDATE);
-  const sMaxAge = remainingLifetime(revalidate, lastModified);
+): void {
   if (sMaxAge === null) {
-    if (!restart) {
-      void held.body?.cancel();
-      return null;
-    }
-    if (!(Date.now() - (restarted.get(address) ?? 0) <= RESTART_HOLD_MS)) {
-      restarted.set(address, Date.now());
+    if (!restart) return;
+    if (!(Date.now() - (restarted.get(dedupeKey) ?? 0) <= RESTART_HOLD_MS)) {
+      restarted.set(dedupeKey, Date.now());
       if (restarted.size > 500) restarted.clear();
       ctx.waitUntil(
         (async () => {
@@ -949,12 +1923,15 @@ export async function answerFromCopy(
             await new Promise((resolve) => setTimeout(resolve, wait));
             const entry = await readFromServer(key, true, env);
             if (entry === undefined) return;
-            if (!entry) return dropCopy(key, where);
+            if (!isCurrentEntry(entry)) {
+              await dropAbsentCopy(key, where, entry, env.PAGE_CACHE_KV);
+              return;
+            }
             if (entry.lastModified <= lastModified) continue;
             return writeCopy(
               key,
               "cache",
-              prepare(entry.value, entry.lastModified),
+              prepare(entry.value, entry.lastModified, fallbackRevalidate),
               where,
             );
           }
@@ -963,33 +1940,241 @@ export async function answerFromCopy(
     }
   } else if (
     !(Date.now() - checkedAt <= RECHECK_MS) &&
-    !rechecking.has(address)
+    !rechecking.has(dedupeKey)
   ) {
-    rechecking.add(address);
+    rechecking.add(dedupeKey);
     ctx.waitUntil(
       (async () => {
         const entry = await readFromServer(key, true, env);
         // The server could not be asked: the copy stays as it is.
         if (entry === undefined) return;
-        if (!entry) await dropCopy(key, where);
-        else
+        if (!isCurrentEntry(entry)) {
+          await dropAbsentCopy(key, where, entry, env.PAGE_CACHE_KV);
+        } else {
           await writeCopy(
             key,
             "cache",
-            prepare(entry.value, entry.lastModified),
+            prepare(entry.value, entry.lastModified, fallbackRevalidate),
             where,
           );
+        }
       })()
         .catch(() => undefined)
-        .finally(() => rechecking.delete(address)),
+        .finally(() => rechecking.delete(dedupeKey)),
     );
   }
+}
+
+export async function answerFromCopy(
+  request: Request,
+  url: URL,
+  env: EdgeEnv,
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+  /** The build whose pages these are (the cache's addresses carry it). */
+  build: string,
+  restart?: () => Promise<unknown>,
+  options: EdgeCopyOptions = {},
+): Promise<Response | null> {
+  const target =
+    options.target ??
+    pageTargetFor(request, url, Boolean(options.allowRsc), options.routeCache);
+  if (!target) return null;
+  const { key, kind, segment, fallbackRevalidate } = target;
+  const where = {
+    prefix: env.NEXT_INC_CACHE_R2_PREFIX ?? "incremental-cache",
+    build,
+  };
+  const address =
+    kind === "html"
+      ? readyUrl(key, where)
+      : kind === "rsc"
+        ? readyRscUrl(key, where)
+        : readySegmentsUrl(key, where);
+  const dedupeKey = readyUrl(key, where);
+  const coloStart = Date.now();
+  let held: Response | undefined;
+  let purgedAt: number | undefined;
+  try {
+    held = await (await copies()).match(address);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "edge.colo_cache_read_failed",
+        key,
+        kind,
+        error: error instanceof Error ? error.message : "unknown",
+      }),
+    );
+    held = undefined;
+  }
+  if (held?.headers.has("set-cookie")) {
+    console.error(
+      JSON.stringify({ event: "edge.colo_personal_copy_refused", key, kind }),
+    );
+    void held.body?.cancel();
+    return null;
+  }
+  if (held?.headers.has(READY_PURGED_AT)) {
+    const rawPurged = Number(held.headers.get(READY_PURGED_AT));
+    if (Number.isFinite(rawPurged)) purgedAt = rawPurged;
+    void held.body?.cancel();
+    held = undefined;
+  }
+
+  // Tier 2: Global Workers KV on a colo Cache API miss.
+  if (!held) {
+    const kv = env.PAGE_CACHE_KV;
+    if (!kv) return null;
+    const kvStart = Date.now();
+    let kvResult: { value: ArrayBuffer | null; metadata: KvPageMeta | null };
+    try {
+      const k = await kvPageKey(key, kind, where);
+      kvResult = await kv.getWithMetadata<KvPageMeta>(k, {
+        type: "arrayBuffer",
+        cacheTtl: KV_CACHE_TTL_SECONDS,
+      });
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "edge.kv_read_failed",
+          key,
+          kind,
+          error: error instanceof Error ? error.message : "unknown",
+        }),
+      );
+      return null;
+    }
+    const { value: gzipped, metadata: meta } = kvResult;
+    if (
+      !gzipped ||
+      !meta ||
+      meta.v !== 1 ||
+      meta.enc !== "gzip" ||
+      typeof meta.lm !== "number"
+    ) {
+      return null;
+    }
+    // Never written for one visitor's page; refused all the same, before it
+    // is answered or kept in this location.
+    if (isPersonalHeaders(meta.hd)) {
+      console.error(
+        JSON.stringify({ event: "edge.kv_personal_copy_refused", key, kind }),
+      );
+      return null;
+    }
+    // If this location just purged this page (e.g. after regeneration),
+    // ignore any KV copy from before the purge so the visitor gets a fresh
+    // render immediately even before KV delete finishes propagating.
+    if (purgedAt !== undefined && meta.lm <= purgedAt) {
+      return null;
+    }
+    const sMaxAge = remainingLifetime(meta.rv, meta.lm);
+    if (sMaxAge === null && !restart) return null;
+
+    // Promote into this location's Cache API in the background so subsequent
+    // hits stay strictly local.
+    ctx.waitUntil(
+      writeReadyFromKv(address, kind, gzipped, meta).catch((error: unknown) =>
+        console.error(
+          JSON.stringify({
+            event: "edge.colo_promote_failed",
+            key,
+            kind,
+            error: error instanceof Error ? error.message : "unknown",
+          }),
+        ),
+      ),
+    );
+    scheduleCopyRefresh(
+      key,
+      dedupeKey,
+      meta.lm,
+      meta.wa,
+      sMaxAge,
+      env,
+      ctx,
+      where,
+      fallbackRevalidate,
+      restart,
+    );
+    options.onTier?.("kv", Date.now() - kvStart);
+
+    const answer = new Headers(meta.hd);
+    answer.set(
+      "cache-control",
+      `s-maxage=${sMaxAge ?? 1}, stale-while-revalidate=${ONE_MONTH_SECONDS}`,
+    );
+    answer.set("x-opennext-cache", sMaxAge === null ? "STALE" : "HIT");
+    answer.set("vary", VARY_HEADER);
+
+    if (kind === "segment") {
+      let segMap: Record<string, string> | null = null;
+      try {
+        segMap = (await new Response(
+          gunzipResponseBody(gzipped),
+        ).json()) as Record<string, string>;
+      } catch {
+        segMap = null;
+      }
+      if (
+        !segMap ||
+        !segment ||
+        !Object.prototype.hasOwnProperty.call(segMap, segment)
+      ) {
+        return null;
+      }
+      const segBody = segMap[segment]!;
+      answer.set("content-type", "text/x-component");
+      answer.set("etag", `"${await md5(segBody)}"`);
+      answer.set(NEXT_PRERENDER_HEADER, "1");
+      answer.set(NEXT_POSTPONED_HEADER, "2");
+      return new Response(segBody, { status: 200, headers: answer });
+    }
+
+    answer.set(
+      "content-type",
+      kind === "html" ? "text/html; charset=utf-8" : "text/x-component",
+    );
+    if (meta.et) answer.set("etag", meta.et);
+    if (kind === "html" && meta.lk && !answer.has("link")) {
+      answer.set("link", meta.lk);
+    }
+    return responseFromGzip(request, gzipped, answer);
+  }
+
+  const answer = new Headers(held.headers);
+  const lastModified = Number(answer.get(READY_LAST_MODIFIED));
+  const checkedAt = Number(answer.get(READY_CHECKED_AT));
+  const revalidate = answer.get(READY_REVALIDATE);
+  const readyContentType = answer.get(READY_CONTENT_TYPE);
+  const isGzipped = answer.get(READY_ENCODING) === "gzip";
+  const sMaxAge = remainingLifetime(revalidate, lastModified);
+  if (sMaxAge === null && !restart) {
+    void held.body?.cancel();
+    return null;
+  }
+  scheduleCopyRefresh(
+    key,
+    dedupeKey,
+    lastModified,
+    checkedAt,
+    sMaxAge,
+    env,
+    ctx,
+    where,
+    fallbackRevalidate,
+    restart,
+  );
+  options.onTier?.("colo", Date.now() - coloStart);
 
   // Its own notes, and what the Cache API adds to a response it kept.
   for (const name of [
     READY_LAST_MODIFIED,
     READY_CHECKED_AT,
     READY_REVALIDATE,
+    READY_CONTENT_TYPE,
+    READY_ENCODING,
+    READY_PURGED_AT,
     "accept-ranges",
     "age",
     "cf-cache-status",
@@ -997,19 +2182,51 @@ export async function answerFromCopy(
     "last-modified",
   ])
     answer.delete(name);
+  if (readyContentType) answer.set("content-type", readyContentType);
   answer.set(
     "cache-control",
     `s-maxage=${sMaxAge ?? 1}, stale-while-revalidate=${ONE_MONTH_SECONDS}`,
   );
   if (sMaxAge === null) answer.set("x-opennext-cache", "STALE");
-  // The body goes out as it comes from the cache: nothing is parsed.
+
+  if (kind === "segment") {
+    let segMap: Record<string, string> | null = null;
+    try {
+      const source =
+        isGzipped && held.body
+          ? new Response(gunzipResponseBody(held.body))
+          : held;
+      segMap = (await source.json()) as Record<string, string>;
+    } catch {
+      segMap = null;
+    }
+    if (
+      !segMap ||
+      !segment ||
+      !Object.prototype.hasOwnProperty.call(segMap, segment)
+    ) {
+      return null;
+    }
+    const segBody = segMap[segment]!;
+    answer.set("content-type", "text/x-component");
+    answer.set("etag", `"${await md5(segBody)}"`);
+    answer.set(NEXT_PRERENDER_HEADER, "1");
+    answer.set(NEXT_POSTPONED_HEADER, "2");
+    return new Response(segBody, { status: 200, headers: answer });
+  }
+
+  if (isGzipped && held.body) {
+    return responseFromGzip(request, held.body, answer);
+  }
+
+  // Legacy uncompressed entry: body goes out as it comes from the cache.
   return new Response(held.body, { status: 200, headers: answer });
 }
 
 /**
  * The page a GET asks for, from the entry the server Worker answered an
  * ENTRY_WANTED request with: the entry becomes this location's copy (after
- * the response) and, when it is a plain page still within its lifetime, the
+ * the response) and, when it is a matching page still within its lifetime, the
  * answer. Null when the routing layer must answer after all.
  */
 export async function answerFromEntry(
@@ -1018,6 +2235,11 @@ export async function answerFromEntry(
   env: EdgeEnv,
   ctx: { waitUntil(promise: Promise<unknown>): void },
   build: string,
+  options: {
+    kind?: "html" | "rsc" | "segment";
+    segment?: string;
+    fallbackRevalidate?: number | false;
+  } = {},
 ): Promise<Response | null> {
   let entry: CurrentEntry | null;
   try {
@@ -1026,7 +2248,11 @@ export async function answerFromEntry(
     entry = null;
   }
   if (!entry) return null;
-  const prepared = prepare(entry.value, entry.lastModified);
+  const prepared = prepare(
+    entry.value,
+    entry.lastModified,
+    options.fallbackRevalidate,
+  );
   ctx.waitUntil(
     writeCopy(key, "cache", prepared, {
       prefix: env.NEXT_INC_CACHE_R2_PREFIX ?? "incremental-cache",
@@ -1037,15 +2263,57 @@ export async function answerFromEntry(
   if (!page) return null;
   const sMaxAge = remainingLifetime(page.revalidate, page.lastModified);
   if (sMaxAge === null) return null;
+  const kind = options.kind ?? "html";
+  if (kind === "segment") {
+    if (
+      !page.segments ||
+      !options.segment ||
+      !Object.prototype.hasOwnProperty.call(page.segments, options.segment)
+    ) {
+      return null;
+    }
+    const segBody = page.segments[options.segment]!;
+    return new Response(segBody, {
+      status: 200,
+      headers: {
+        "cache-control": `s-maxage=${sMaxAge}, stale-while-revalidate=${ONE_MONTH_SECONDS}`,
+        "x-opennext-cache": "HIT",
+        etag: `"${await md5(segBody)}"`,
+        "content-type": "text/x-component",
+        ...page.headers,
+        vary: VARY_HEADER,
+        [NEXT_PRERENDER_HEADER]: "1",
+        [NEXT_POSTPONED_HEADER]: "2",
+      },
+    });
+  }
+  if (kind === "rsc") {
+    if (page.rsc === null) return null;
+    return new Response(page.rsc, {
+      status: 200,
+      headers: {
+        "cache-control": `s-maxage=${sMaxAge}, stale-while-revalidate=${ONE_MONTH_SECONDS}`,
+        "x-opennext-cache": "HIT",
+        etag: `"${await md5(page.rsc)}"`,
+        "content-type": "text/x-component",
+        ...page.headers,
+        vary: VARY_HEADER,
+      },
+    });
+  }
+  const htmlHeaders: Record<string, string> = {
+    "cache-control": `s-maxage=${sMaxAge}, stale-while-revalidate=${ONE_MONTH_SECONDS}`,
+    "x-opennext-cache": "HIT",
+    etag: `"${await md5(page.html)}"`,
+    "content-type": "text/html; charset=utf-8",
+    ...page.headers,
+    vary: VARY_HEADER,
+  };
+  if (page.earlyHintsLink && !("link" in page.headers)) {
+    htmlHeaders.link = page.earlyHintsLink;
+  }
   return new Response(page.html, {
     status: 200,
-    headers: {
-      "cache-control": `s-maxage=${sMaxAge}, stale-while-revalidate=${ONE_MONTH_SECONDS}`,
-      "x-opennext-cache": "HIT",
-      etag: `"${await md5(page.html)}"`,
-      "content-type": "text/html; charset=utf-8",
-      ...page.headers,
-      vary: VARY_HEADER,
-    },
+    headers: htmlHeaders,
   });
 }

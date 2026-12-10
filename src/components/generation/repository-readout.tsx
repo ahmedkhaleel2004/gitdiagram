@@ -1,14 +1,28 @@
-import { Fragment } from "react";
 import { ChevronDown } from "lucide-react";
 import type { RelatedDiagrams } from "~/features/browse/related";
 import {
   entryPointNames,
   type DiagramReadout,
 } from "~/features/diagram/readout";
-import { architectureLines } from "./architecture-prose";
+import { ProseBlocks, type ProseClasses } from "./architecture-prose";
+import { ExpandableProse } from "./expandable-prose";
+import { explanationOutline, openingEnd } from "./explanation-outline";
 import { ReadmeBadgeLink } from "./readme-badge-link";
+import { CONNECTIONS_ID } from "./readout-ids";
 import theme from "./workspace.module.css";
 import styles from "./readout.module.css";
+
+const PROSE: ProseClasses = {
+  heading: styles.heading,
+  subheading: styles.subheading,
+  list: styles.list,
+  rows: styles.rows,
+  rowName: styles.rowName,
+  rowPath: styles.rowPath,
+  rowText: styles.rowText,
+  ends: styles.ends,
+  more: styles.more,
+};
 
 function formatDate(value: string | null): string | null {
   const time = value ? Date.parse(value) : NaN;
@@ -46,11 +60,18 @@ export function RepositoryReadout({
   /** The language's architecture-examples page, when it has one. */
   hubPath?: string;
 }) {
-  const repository = `${owner}/${repo}`;
   const date = formatDate(readout.lastSuccessfulAt);
   const entryNames = entryPointNames(
     readout.entryPoints.map((entry) => entry.path),
   );
+  // The components and connections have their own lists below: the overview
+  // leaves out its copies of them, and its caveats go under Notes.
+  const outline = explanationOutline(readout.explanation, {
+    structured: readout.componentCount > 0,
+    notes: true,
+  });
+  const collapseFrom = openingEnd(outline.blocks);
+
   return (
     <section
       className={`${theme.controlsTheme} ${styles.readout}`}
@@ -58,66 +79,92 @@ export function RepositoryReadout({
       data-repository-readout
     >
       <h2 id="repository-readout-title" className={styles.title}>
-        How {repository} works
+        How {owner}/<wbr />
+        {repo} works
       </h2>
-      {readout.explanation && (
-        <div className={styles.prose}>
-          {architectureLines(readout.explanation, styles.subheading)}
-        </div>
+      {outline.blocks.length > 0 && (
+        <ExpandableProse hasMore={collapseFrom !== null}>
+          <ProseBlocks
+            blocks={outline.blocks}
+            classes={PROSE}
+            collapseFrom={collapseFrom}
+          />
+        </ExpandableProse>
+      )}
+      {outline.notes.length > 0 && (
+        <details className={styles.notes}>
+          <summary>
+            Notes on accuracy
+            <ChevronDown size={13} aria-hidden="true" />
+          </summary>
+          <div className={styles.notesBody}>
+            <ProseBlocks
+              blocks={outline.notes}
+              classes={PROSE}
+              headingLevel={4}
+            />
+          </div>
+        </details>
       )}
       {readout.entryPoints.length > 0 && (
-        <p className={styles.entryPoints}>
-          <span className={styles.entryPointsLabel}>Main entry points:</span>{" "}
-          {readout.entryPoints.map((entry, index) => (
-            <Fragment key={entry.path}>
-              {index > 0 && (
-                <span className={styles.entrySeparator}> &nbsp;·&nbsp; </span>
-              )}
-              <a
-                href={entry.href}
-                title={entry.path}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <code>{entryNames[index]}</code>
-              </a>{" "}
-              <span className={styles.entryLabel}>{entry.label}</span>
-            </Fragment>
-          ))}
-        </p>
+        <div className={styles.entryPoints}>
+          <h3 className={styles.label}>Main entry points</h3>
+          <ul>
+            {readout.entryPoints.map((entry, index) => (
+              <li key={entry.path}>
+                <a
+                  className={styles.entry}
+                  href={entry.href}
+                  title={entry.path}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <code>{entryNames[index]}</code>{" "}
+                  <span className={styles.entryLabel}>{entry.label}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {readout.groups.length > 0 && (
         <details className={styles.details}>
           <summary>
             Components{" "}
             <span className={styles.count}>{readout.componentCount}</span>
-            <ChevronDown size={12} aria-hidden="true" />
+            <ChevronDown size={14} aria-hidden="true" />
           </summary>
           <div className={styles.detailBody}>
             {readout.groups.map((group) => (
               <div key={group.id ?? "ungrouped"} className={styles.group}>
                 <h3>{group.label}</h3>
                 {group.description && <p>{group.description}</p>}
-                <ul>
+                <ul className={styles.rows}>
                   {group.components.map((component) => (
                     <li key={component.id}>
-                      {component.href ? (
-                        <a
-                          href={component.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {component.label}
-                        </a>
-                      ) : (
-                        <strong>{component.label}</strong>
-                      )}
-                      {component.description && <> · {component.description}</>}
-                      {component.path && (
-                        <>
-                          {" "}
-                          <code>{component.path}</code>
-                        </>
+                      <span className={styles.rowName}>
+                        {component.href ? (
+                          <a
+                            href={component.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {component.label}
+                          </a>
+                        ) : (
+                          component.label
+                        )}
+                      </span>
+                      <span
+                        className={styles.rowPath}
+                        data-external={!component.path}
+                      >
+                        {component.path ?? "External"}
+                      </span>
+                      {component.description && (
+                        <span className={styles.rowText}>
+                          {component.description}
+                        </span>
                       )}
                     </li>
                   ))}
@@ -128,26 +175,36 @@ export function RepositoryReadout({
         </details>
       )}
       {readout.connections.length > 0 && (
-        <details className={styles.details}>
+        <details id={CONNECTIONS_ID} className={styles.details}>
           <summary>
             Connections{" "}
             <span className={styles.count}>{readout.connections.length}</span>
-            <ChevronDown size={12} aria-hidden="true" />
+            <ChevronDown size={14} aria-hidden="true" />
           </summary>
           <div className={styles.detailBody}>
-            <ul>
+            <ul className={styles.rows}>
               {readout.connections.map((connection, index) => (
                 <li key={index}>
-                  <strong>{connection.from}</strong>
-                  <span aria-label="to"> → </span>
-                  <strong>{connection.to}</strong>
-                  {connection.label && <>: {connection.label}</>}
-                  {connection.description && <> · {connection.description}</>}
+                  <span className={styles.ends}>
+                    <span className={styles.rowName}>{connection.from}</span>
+                    <span aria-label="to"> → </span>
+                    <span className={styles.rowName}>{connection.to}</span>
+                  </span>
+                  {(connection.label || connection.description) && (
+                    <span className={styles.rowText}>
+                      {connection.label && (
+                        <span className={styles.edgeLabel}>
+                          {connection.label}
+                        </span>
+                      )}
+                      {connection.label && connection.description && " "}
+                      {connection.description}
+                    </span>
+                  )}
                   {connection.evidencePath && (
-                    <>
-                      {" "}
-                      <code>{connection.evidencePath}</code>
-                    </>
+                    <span className={styles.rowPath}>
+                      {connection.evidencePath}
+                    </span>
                   )}
                 </li>
               ))}
@@ -156,22 +213,22 @@ export function RepositoryReadout({
         </details>
       )}
       {related && (
-        <p className={styles.related}>
-          <span className={styles.relatedLabel}>
+        <nav className={styles.related} aria-labelledby="related-diagrams">
+          <h3 id="related-diagrams" className={styles.label}>
             {hubPath ? (
               <a href={hubPath}>More {related.language} diagrams</a>
             ) : (
               <>More {related.language} diagrams</>
             )}
-            :
-          </span>{" "}
-          {related.repositories.map((name, index) => (
-            <Fragment key={name}>
-              {index > 0 && " · "}
-              <a href={`/${name}`}>{name}</a>
-            </Fragment>
-          ))}
-        </p>
+          </h3>
+          <ul>
+            {related.repositories.map((name) => (
+              <li key={name}>
+                <a href={`/${name}`}>{name}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
       )}
       <p className={styles.meta}>
         Drawn by GitDiagram

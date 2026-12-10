@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { TextPage, type TextPageSection } from "~/components/text-page";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy",
+  title: "Privacy Policy | GitDiagram",
   description: "What GitDiagram collects, why, and who it is shared with.",
   alternates: { canonical: "/privacy" },
 };
@@ -13,7 +13,7 @@ const sections: TextPageSection[] = [
     heading: "What GitDiagram reads",
     body: [
       "When you ask for a diagram or video, GitDiagram reads that repository's file tree, README and a few source files through the GitHub API. Diagrams and videos of public repositories are stored and shown to anyone who opens the same repository.",
-      "For a private repository you supply your own GitHub token. The token is sent with each request and never saved on our servers; the diagram is stored in a separate private location that only that token can reach.",
+      "For a private repository, choose Continue with GitHub: it gives GitDiagram read-only access to only the repositories you pick, and you can remove it anytime in your GitHub settings. Or use a personal access token of your own instead. Either one is kept in a protected browser cookie, sent with each request and never saved on our servers; the diagram is stored in a separate private location that only your GitHub access can reach.",
     ],
   },
   {
@@ -80,9 +80,11 @@ const sections: TextPageSection[] = [
 export default function PrivacyPage() {
   return (
     <TextPage
+      kicker="Legal"
       title="Privacy Policy"
       updated="December 3, 2026"
       sections={sections}
+      contents
     />
   );
 }

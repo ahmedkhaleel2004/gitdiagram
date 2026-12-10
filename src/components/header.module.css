@@ -1,0 +1,394 @@
+.nav {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  height: 72px;
+  padding: 0 28px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border-radius: 8px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-variation-settings: "wdth" 112;
+  color: var(--e6-ink);
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  font-size: 14.5px;
+  font-weight: 450;
+  color: var(--e6-ink-2);
+}
+
+.links a,
+.links button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  transition: color 150ms ease;
+}
+
+/* The section you're in: full ink and a short lit inlay under its name. */
+.links [aria-current="page"] {
+  color: var(--e6-ink);
+}
+
+.linkText {
+  position: relative;
+}
+
+/* Centred under the name (not under a badge beside it). */
+.links [aria-current="page"] .linkText::after,
+.phoneBrowse[aria-current="page"] .linkText::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  translate: -50% 0;
+  width: 16px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--e6-led-on);
+  box-shadow: 0 0 8px 0 color-mix(in srgb, var(--e6-led-on) 55%, transparent);
+}
+
+.links a:focus-visible,
+.links button:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .links a:hover,
+  .links button:hover {
+    color: var(--e6-ink);
+  }
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+.star {
+  height: 34px;
+  padding: 0 12px 0 10px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.star b {
+  font-weight: 600;
+  color: var(--e6-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.starIcon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Above the menu's dim and blur: the ✕ that closes it stays sharp. */
+.menuButton {
+  position: relative;
+  z-index: 41;
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--e6-ink-2);
+}
+
+.menuButton path {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 200ms var(--ease-out);
+}
+
+.menuButton[data-open="true"] .menuTop {
+  transform: translateY(3px) rotate(45deg);
+}
+
+.menuButton[data-open="true"] .menuBottom {
+  transform: translateY(-3px) rotate(-45deg);
+}
+
+/* ───── the phone menu ───── */
+.menuLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+/* The dim behind the menu. Safari on iPhone tints its status bar and
+   toolbar from a fixed layer at those edges: it reads the layer's
+   background-color as it is at the first frame and keeps it, and skips a
+   layer whose opacity is near 0 or that blurs what is behind it. So the
+   dim is in the colour itself, the layer never fades with opacity (it
+   fades with filter: opacity(), see globals.css) and nothing here blurs. */
+.menuOverlay {
+  position: fixed;
+  /* Past every edge too, for browsers that do let it run there. */
+  inset: -160px -100px;
+  border: 0;
+  /* A neutral dim, not a lilac tint: the menu's own colour stands out. */
+  background-color: rgb(12 10 18 / 0.44);
+}
+
+:global(.dark) .menuOverlay {
+  background-color: rgb(0 0 0 / 0.6);
+}
+
+/* A light blur of the page, on its own layer under the dim. */
+.menuBlur {
+  position: fixed;
+  inset: 0;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+
+.menuPanel {
+  position: absolute;
+  top: 54px;
+  right: 10px;
+  width: min(272px, calc(100vw - 20px));
+  padding: 8px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--e6-slab-hi), var(--e6-slab));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 4px 0 0 var(--e6-slab-side),
+    0 4px 0 1px var(--e6-edge),
+    0 18px 40px -12px rgba(var(--e6-shade), calc(0.35 * var(--e6-shade-a)));
+}
+
+.menuList {
+  display: flex;
+  flex-direction: column;
+}
+
+.menuList > a,
+.menuList > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--e6-ink);
+  text-align: left;
+}
+
+.menuList > a + a,
+.menuList > a + button,
+.menuList > button + a,
+.menuList > button + button {
+  box-shadow: inset 0 1px 0 rgba(var(--e6-shade), 0.08);
+}
+
+:global(.dark) .menuList > a + a,
+:global(.dark) .menuList > a + button,
+:global(.dark) .menuList > button + a,
+:global(.dark) .menuList > button + button {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.menuList > a:active,
+.menuList > button:active {
+  background: var(--e6-well);
+}
+
+.menuList > a:focus-visible,
+.menuList > button:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
+
+.menuList [aria-current="page"] {
+  color: var(--e6-accent);
+}
+
+/* About, Support, Privacy: quieter, under a hairline, in a tidy grid. */
+.menuQuiet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 2px;
+  margin-top: 6px;
+  padding: 6px 4px 2px;
+  border-top: 1px solid rgba(var(--e6-shade), 0.09);
+}
+
+:global(.dark) .menuQuiet {
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+
+.menuQuiet a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--e6-muted);
+}
+
+.menuQuiet a:active {
+  background: var(--e6-well);
+}
+
+.menuQuiet a:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
+
+.menuQuiet [aria-current="page"] {
+  color: var(--e6-accent);
+}
+
+/* The light switch lives in the menu on phones (the header keeps only
+   the name, Browse and ☰). */
+.menuTheme {
+  display: flex !important;
+}
+
+/* The stars on GitHub, as a menu row. */
+.menuStarName,
+.menuStarCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.menuStarCount {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--e6-muted);
+}
+
+.menuStarCount b {
+  font-weight: 600;
+  color: var(--e6-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Browse, beside ☰ on phones only. */
+.phoneBrowse {
+  display: none;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--e6-ink-2);
+}
+
+.phoneBrowse[aria-current="page"] {
+  color: var(--e6-ink);
+}
+
+.phoneBrowse:active {
+  background: var(--e6-well);
+}
+
+.phoneBrowse[aria-current="page"] .linkText::after {
+  bottom: -7px;
+}
+
+@media (max-width: 760px) {
+  .nav {
+    height: 58px;
+    padding: 0 16px;
+    gap: 12px;
+  }
+
+  .links {
+    display: none;
+  }
+
+  .brand {
+    gap: 9px;
+    font-size: 16px;
+  }
+
+  .mark {
+    width: 26px;
+    height: 26px;
+  }
+
+  .right {
+    gap: 8px;
+  }
+
+  /* The stars are a row in the menu on phones; Browse takes their place. */
+  /* The stars stay in the bar on a phone, a size smaller. */
+  .star {
+    height: 32px;
+    padding: 0 10px 0 9px;
+    font-size: 13px;
+  }
+
+  .phoneBrowse {
+    display: inline-flex;
+  }
+
+  /* The light switch is in the menu on phones. */
+  .switch {
+    display: none;
+  }
+
+  .menuButton {
+    display: grid;
+  }
+}
+
+@media (min-width: 761px) {
+  .menuLayer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menuButton path {
+    transition: none;
+  }
+}
+
+/* A narrow phone keeps the stars; Browse waits in the menu. */
+@media (max-width: 370px) {
+  .phoneBrowse {
+    display: none;
+  }
+}

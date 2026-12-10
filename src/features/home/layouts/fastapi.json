@@ -1,0 +1,633 @@
+{
+  "viewBox": { "x": 4, "y": 4, "w": 2513, "h": 1693 },
+  "groups": [
+    {
+      "id": "group_extensions",
+      "label": "Protocols and extensions",
+      "x": 788.6,
+      "y": 1132.8,
+      "w": 1397.2,
+      "h": 132.4
+    },
+    {
+      "id": "group_docs",
+      "label": "API documentation",
+      "x": 2225.8,
+      "y": 1132.8,
+      "w": 283.2,
+      "h": 301.8
+    },
+    {
+      "id": "group_contracts",
+      "label": "Types and security",
+      "x": 323.6,
+      "y": 1556.6,
+      "w": 722.2,
+      "h": 132.4
+    },
+    {
+      "id": "group_runtime",
+      "label": "Request runtime",
+      "x": 203.9,
+      "y": 214.2,
+      "w": 1122.2,
+      "h": 676.6
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_app",
+      "title": "FastAPI app",
+      "detail": null,
+      "file": "applications.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/applications.py",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 1122.2,
+      "y": 259.2,
+      "w": 180,
+      "h": 63.4
+    },
+    {
+      "id": "node_middleware",
+      "title": "Middleware stack",
+      "detail": null,
+      "file": "applications.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/applications.py",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 930.8,
+      "y": 452.6,
+      "w": 180,
+      "h": 63.4
+    },
+    {
+      "id": "node_router",
+      "title": "Route dispatch",
+      "detail": null,
+      "file": "routing.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/routing.py",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 930.8,
+      "y": 586,
+      "w": 180,
+      "h": 63.4
+    },
+    {
+      "id": "node_deps",
+      "title": "Dependency solving",
+      "detail": null,
+      "file": "utils.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/dependencies/utils.py",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 691.4,
+      "y": 803.4,
+      "w": 189.3,
+      "h": 63.4
+    },
+    {
+      "id": "node_encoding",
+      "title": "Response encoding",
+      "detail": null,
+      "file": "encoders.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/encoders.py",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 227.9,
+      "y": 803.4,
+      "w": 185.6,
+      "h": 63.4
+    },
+    {
+      "id": "node_responses",
+      "title": "HTTP responses",
+      "detail": null,
+      "file": "responses.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/responses.py",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 930.8,
+      "y": 803.4,
+      "w": 180,
+      "h": 63.4
+    },
+    {
+      "id": "node_errors",
+      "title": "Exception handling",
+      "detail": null,
+      "file": "exception_handlers.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/exception_handlers.py",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 463.5,
+      "y": 803.4,
+      "w": 181.9,
+      "h": 48
+    },
+    {
+      "id": "node_validation",
+      "title": "Model compatibility",
+      "detail": null,
+      "file": "v2.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/_compat/v2.py",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 836,
+      "y": 1601.6,
+      "w": 185.7,
+      "h": 63.4
+    },
+    {
+      "id": "node_param_types",
+      "title": "Parameter declarations",
+      "detail": null,
+      "file": "params.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/params.py",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 577.5,
+      "y": 1601.6,
+      "w": 208.5,
+      "h": 63.4
+    },
+    {
+      "id": "node_security",
+      "title": "Security schemes",
+      "detail": null,
+      "file": "security/",
+      "href": "https://github.com/fastapi/fastapi/tree/master/fastapi/security",
+      "tone": "toneAmber",
+      "shape": "rect",
+      "x": 347.5,
+      "y": 1601.6,
+      "w": 180.1,
+      "h": 48
+    },
+    {
+      "id": "node_openapi",
+      "title": "OpenAPI generation",
+      "detail": null,
+      "file": "utils.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/openapi/utils.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 2249.8,
+      "y": 1347.2,
+      "w": 187.5,
+      "h": 63.4
+    },
+    {
+      "id": "node_docs_ui",
+      "title": "Interactive docs",
+      "detail": null,
+      "file": "docs.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/openapi/docs.py",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 2305,
+      "y": 1177.8,
+      "w": 180.1,
+      "h": 63.4
+    },
+    {
+      "id": "node_middleware_modules",
+      "title": "Built-in middleware",
+      "detail": null,
+      "file": "middleware/",
+      "href": "https://github.com/fastapi/fastapi/tree/master/fastapi/middleware",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1977.6,
+      "y": 1177.8,
+      "w": 184.1,
+      "h": 48
+    },
+    {
+      "id": "node_websocket",
+      "title": "WebSocket support",
+      "detail": null,
+      "file": "websockets.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/websockets.py",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 812.5,
+      "y": 1177.8,
+      "w": 187.3,
+      "h": 63.4
+    },
+    {
+      "id": "node_sse",
+      "title": "Server events",
+      "detail": null,
+      "file": "sse.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/sse.py",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1747.6,
+      "y": 1177.8,
+      "w": 180.1,
+      "h": 63.4
+    },
+    {
+      "id": "node_background",
+      "title": "Background tasks",
+      "detail": null,
+      "file": "background.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/background.py",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1287.6,
+      "y": 1177.8,
+      "w": 180,
+      "h": 63.4
+    },
+    {
+      "id": "node_static",
+      "title": "Static files",
+      "detail": null,
+      "file": "staticfiles.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/staticfiles.py",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1517.6,
+      "y": 1177.8,
+      "w": 180.1,
+      "h": 63.4
+    },
+    {
+      "id": "node_templates",
+      "title": "Template responses",
+      "detail": null,
+      "file": "templating.py",
+      "href": "https://github.com/fastapi/fastapi/blob/master/fastapi/templating.py",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 1049.9,
+      "y": 1177.8,
+      "w": 187.7,
+      "h": 63.4
+    },
+    {
+      "id": "node_client",
+      "title": "HTTP client",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneBlue",
+      "shape": "circle",
+      "x": 1167.1,
+      "y": 12,
+      "w": 90.1,
+      "h": 90.2
+    },
+    {
+      "id": "node_endpoint",
+      "title": "User endpoint",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 69.6,
+      "y": 1132.8,
+      "w": 180.1,
+      "h": 48
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_client_node_app_0",
+      "from": "node_client",
+      "to": "node_app",
+      "d": "M1212.2,102.2L1212.2,255.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_middleware_0",
+      "from": "node_app",
+      "to": "node_middleware",
+      "d": "M1164.6,322.6L1164.6,352.6L1020.7,352.6L1020.7,448.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_middleware_node_router_0",
+      "from": "node_middleware",
+      "to": "node_router",
+      "d": "M1020.7,516L1020.7,582",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_deps_0",
+      "from": "node_router",
+      "to": "node_deps",
+      "d": "M1007.5,649.4L1007.5,727.4L786.1,727.4L786.1,799.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_deps_node_param_types_0",
+      "from": "node_deps",
+      "to": "node_param_types",
+      "d": "M786.1,866.8L786.1,980.8L517.1,980.8L517.1,1526.6L681.8,1526.6L681.8,1597.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_deps_node_validation_0",
+      "from": "node_deps",
+      "to": "node_validation",
+      "d": "M828,866.8L828,1000.8L698.8,1000.8L698.8,1526.6L901.5,1526.6L901.5,1597.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_deps_node_security_0",
+      "from": "node_deps",
+      "to": "node_security",
+      "d": "M744.1,866.8L744.1,960.8L349.1,960.8L349.1,1526.6L437.5,1526.6L437.5,1597.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_endpoint_0",
+      "from": "node_router",
+      "to": "node_endpoint",
+      "d": "M981.1,649.4L981.1,703.4L657.4,703.4L657.4,920.8L69,920.8L69,1102.8L133,1102.8L133,1128.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_endpoint_node_router_0",
+      "from": "node_endpoint",
+      "to": "node_router",
+      "d": "M186.3,1132.8L186.3,940.8L678.4,940.8L678.4,715.4L994.3,715.4L994.3,653.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_encoding_0",
+      "from": "node_router",
+      "to": "node_encoding",
+      "d": "M954.7,649.4L954.7,679.4L320.7,679.4L320.7,799.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_responses_0",
+      "from": "node_router",
+      "to": "node_responses",
+      "d": "M1020.7,649.4L1020.7,799.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_errors_0",
+      "from": "node_router",
+      "to": "node_errors",
+      "d": "M967.9,649.4L967.9,691.4L554.5,691.4L554.5,799.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_openapi_0",
+      "from": "node_app",
+      "to": "node_openapi",
+      "d": "M1228,322.6L1228,364.6L1254.1,364.6L1254.1,940.8L2266.7,940.8L2266.7,1102.8L2292,1102.8L2292,1317.2L2315.8,1317.2L2315.8,1343.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_openapi_node_validation_0",
+      "from": "node_openapi",
+      "to": "node_validation",
+      "d": "M2343.5,1410.6L2343.5,1526.6L956.3,1526.6L956.3,1597.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_docs_ui_0",
+      "from": "node_app",
+      "to": "node_docs_ui",
+      "d": "M1259.7,322.6L1259.7,352.6L1280.4,352.6L1280.4,920.8L2420.3,920.8L2420.3,1102.8L2395,1102.8L2395,1173.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_docs_ui_node_openapi_0",
+      "from": "node_docs_ui",
+      "to": "node_openapi",
+      "d": "M2395,1241.2L2395,1317.2L2371.1,1317.2L2371.1,1343.2",
+      "dashed": false
+    },
+    {
+      "id": "L_node_app_node_middleware_modules_0",
+      "from": "node_app",
+      "to": "node_middleware_modules",
+      "d": "M1196.3,322.6L1196.3,376.6L1227.7,376.6L1227.7,960.8L2077.8,960.8L2077.8,1102.8L2069.7,1102.8L2069.7,1173.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_websocket_0",
+      "from": "node_router",
+      "to": "node_websocket",
+      "d": "M1033.9,649.4L1033.9,727.4L1122.7,727.4L1122.7,920.8L1009.7,920.8L1009.7,1102.8L906.2,1102.8L906.2,1173.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_sse_0",
+      "from": "node_router",
+      "to": "node_sse",
+      "d": "M1086.7,649.4L1086.7,679.4L1206.7,679.4L1206.7,980.8L1875.7,980.8L1875.7,1102.8L1837.6,1102.8L1837.6,1173.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_background_0",
+      "from": "node_router",
+      "to": "node_background",
+      "d": "M1060.3,649.4L1060.3,703.4L1164.7,703.4L1164.7,1020.8L1423.1,1020.8L1423.1,1102.8L1377.6,1102.8L1377.6,1173.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_static_0",
+      "from": "node_router",
+      "to": "node_static",
+      "d": "M1073.5,649.4L1073.5,691.4L1185.7,691.4L1185.7,1000.8L1607.6,1000.8L1607.6,1173.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_router_node_templates_0",
+      "from": "node_router",
+      "to": "node_templates",
+      "d": "M1047.1,649.4L1047.1,715.4L1143.7,715.4L1143.7,1040.8L1200.3,1040.8L1200.3,1102.8L1143.7,1102.8L1143.7,1173.8",
+      "dashed": false
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_client_node_app_0",
+      "text": "sends request",
+      "x": 1162.5,
+      "y": 141.4,
+      "w": 100.8,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_app_node_middleware_0",
+      "text": "builds stack",
+      "x": 979.1,
+      "y": 405.8,
+      "w": 83,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_middleware_node_router_0",
+      "text": "dispatches",
+      "x": 983.1,
+      "y": 539.2,
+      "w": 76,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_deps_0",
+      "text": "resolves inputs",
+      "x": 733.3,
+      "y": 756.6,
+      "w": 106,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_deps_node_param_types_0",
+      "text": "interprets declarations",
+      "x": 438.1,
+      "y": 1271.9,
+      "w": 158.7,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_deps_node_validation_0",
+      "text": "validates fields",
+      "x": 646.4,
+      "y": 1271.9,
+      "w": 105.7,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_deps_node_security_0",
+      "text": "resolves schemes",
+      "x": 286.8,
+      "y": 1271.9,
+      "w": 124.7,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_endpoint_0",
+      "text": "invokes endpoint",
+      "x": 9.1,
+      "y": 1060,
+      "w": 121.6,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_endpoint_node_router_0",
+      "text": "returns value",
+      "x": 140.2,
+      "y": 1060,
+      "w": 92.2,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_encoding_0",
+      "text": "encodes result",
+      "x": 269.2,
+      "y": 756.6,
+      "w": 104.7,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_responses_0",
+      "text": "creates response",
+      "x": 961.1,
+      "y": 756.6,
+      "w": 118.9,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_errors_0",
+      "text": "handles failures",
+      "x": 499.1,
+      "y": 756.6,
+      "w": 111.2,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_app_node_openapi_0",
+      "text": "generates schema",
+      "x": 2201.9,
+      "y": 1060,
+      "w": 128.8,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_openapi_node_validation_0",
+      "text": "builds schemas",
+      "x": 2289.4,
+      "y": 1483.8,
+      "w": 108.4,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_app_node_docs_ui_0",
+      "text": "serves documentation",
+      "x": 2342.4,
+      "y": 1060,
+      "w": 155.1,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_docs_ui_node_openapi_0",
+      "text": "loads schema",
+      "x": 2347,
+      "y": 1264.4,
+      "w": 95.6,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_app_node_middleware_modules_0",
+      "text": "configures middleware",
+      "x": 1998.5,
+      "y": 1060,
+      "w": 158.1,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_websocket_0",
+      "text": "dispatches sockets",
+      "x": 943.5,
+      "y": 1060,
+      "w": 132.5,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_sse_0",
+      "text": "supports event streams",
+      "x": 1792.8,
+      "y": 1060,
+      "w": 166,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_background_0",
+      "text": "schedules tasks",
+      "x": 1367.6,
+      "y": 1060,
+      "w": 111.5,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_static_0",
+      "text": "serves static assets",
+      "x": 1538.9,
+      "y": 1060,
+      "w": 137.8,
+      "h": 25.1
+    },
+    {
+      "id": "L_node_router_node_templates_0",
+      "text": "renders templates",
+      "x": 1136.1,
+      "y": 1060,
+      "w": 128.4,
+      "h": 25.1
+    }
+  ]
+}

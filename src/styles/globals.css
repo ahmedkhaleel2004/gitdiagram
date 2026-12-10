@@ -1,58 +1,202 @@
 @import "tailwindcss";
+/* The old site's code (legacy/) is kept to read, not styled. */
+@source not "../../legacy";
 @config "../../tailwind.config.ts";
+
+/* GitDiagram's look ("E6"): one lit lavender slab on a lavender table, parts
+   raised from it as keys, channels engraved into it, Archivo (with its width
+   axis) for words and Martian Mono for paths and labels. Every colour lives
+   in the --e6-* tokens below; .dark (set by next-themes) swaps them. The
+   shared pieces (slab, keys, field, LED pill, card, kicker, link) are the
+   .e6-* classes further down; the diagram renderer is
+   src/components/e6/carved-diagram.tsx. */
+
+/* How far a raised part stands off the slab (0 = flush, 1 = resting). A
+   registered number, so it can transition. */
+@property --e6-h {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 @layer base {
   :root {
-    --background: 269 100% 95%;
-    --foreground: 0 0% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
-    --muted-foreground: 0 0% 45.1%;
-    --accent: 0 0% 96.1%;
-    --accent-foreground: 0 0% 9%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 0 0% 3.9%;
-    --radius: 0.5rem;
-    --neo-panel: 270 100% 92%;
-    --neo-panel-muted: 270 95% 88%;
-    --neo-button: 270 97% 75%;
-    --neo-button-hover: 271 90% 80%;
-    --neo-subtle: 0 0% 98%;
-    --neo-subtle-muted: 0 0% 93%;
-    --neo-link: 271 81% 55%;
-    --neo-link-hover: 271 70% 48%;
-    --neo-soft-text: 220 13% 30%;
-    --neo-input-bg: 270 92% 89%;
+    color-scheme: light;
+
+    /* E6 surfaces, light */
+    --e6-table: #e3d2f8;
+    --e6-slab: #f3e9fe;
+    --e6-slab-hi: #f8f2ff;
+    --e6-slab-lo: #efe4fd;
+    --e6-slab-side: #d5c4ea;
+    --e6-well: #e8dcf8;
+    --e6-pocket: #ebe0fa;
+    --e6-tile-top: #fdfbff;
+    --e6-tile-bot: #f3edfb;
+    /* ink */
+    --e6-ink: #16101e;
+    --e6-ink-2: #463d53;
+    --e6-muted: #7b6f8a;
+    --e6-faint: #a597b6;
+    /* light and shade: --e6-shade is an rgb triple for rgba(); dark mode
+       multiplies shadow strength by --e6-shade-a */
+    --e6-edge: rgba(58, 26, 100, 0.14);
+    --e6-shade: 52, 22, 94;
+    --e6-shade-a: 1;
+    --e6-lip: rgba(255, 255, 255, 0.95);
+    --e6-lip-soft: rgba(255, 255, 255, 0.6);
+    /* engraved channels */
+    --e6-groove: rgba(66, 34, 110, 0.36);
+    --e6-groove-floor: rgba(66, 34, 110, 0.085);
+    --e6-groove-hi: rgba(255, 255, 255, 0.95);
+    /* the same, as a solid colour and the strength its whole layer is
+       drawn at: channels that run together never darken each other */
+    --e6-groove-ink: rgb(66, 34, 110);
+    --e6-groove-a: 0.36;
+    --e6-groove-floor-ink: rgb(66, 34, 110);
+    --e6-groove-floor-a: 0.085;
+    --e6-groove-hi-ink: #fff;
+    --e6-groove-hi-a: 0.95;
+    /* the purple key: soft deep-purple edge and bevel in light mode */
+    --e6-key: #c084fc;
+    --e6-key-top: #d6b0fe;
+    --e6-key-ink: #12081d;
+    --e6-key-shade: 70, 22, 140;
+    --e6-key-rim: rgba(91, 33, 182, 0.42);
+    --e6-key-side: #a670ec;
+    --e6-inlay: #9333ea;
+    --e6-accent: #7e22ce;
+    --e6-led-on: #a855f7;
+    --e6-led-off: #d4c8e3;
+    --e6-danger: #b4232f;
+    /* tones for diagram parts, by subsystem */
+    --e6-t-blue-top: #fbfaff;
+    --e6-t-blue-bot: #f0ecf8;
+    --e6-t-amber-top: #f8f0ff;
+    --e6-t-amber-bot: #ecdcfd;
+    --e6-t-mint-top: #f6f8fb;
+    --e6-t-mint-bot: #e9edf4;
+    --e6-t-rose-top: #fdf2f6;
+    --e6-t-rose-bot: #f5e2ea;
+    --e6-t-indigo-top: #f7f1ff;
+    --e6-t-indigo-bot: #ebe0fb;
+    --e6-t-teal-top: #f5fafb;
+    --e6-t-teal-bot: #e7f0f3;
+    --e6-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .2  0 0 0 0 .08  0 0 0 0 .36  0 0 0 .18 -.08'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+
+    --e6-font: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+    --e6-mono: var(--font-martian), ui-monospace, monospace;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+    /* Older names the rest of the app still reads (hsl triples), mapped
+       onto the E6 palette so untouched pages already match. */
+    --background: 267 73% 90%;
+    --foreground: 266 30% 9%;
+    --popover: 269 91% 95%;
+    --popover-foreground: 266 30% 9%;
+    --primary: 266 30% 9%;
+    --primary-foreground: 270 100% 99%;
+    --muted-foreground: 267 11% 49%;
+    --accent: 266 67% 92%;
+    --accent-foreground: 266 30% 9%;
+    --border: 267 40% 82%;
+    --input: 267 40% 82%;
+    --ring: 272 72% 47%;
+    --radius: 0.75rem;
+    --neo-panel: 269 91% 95%;
+    --neo-panel-muted: 266 67% 92%;
+    --neo-button: 270 95% 75%;
+    --neo-button-hover: 269 98% 84%;
+    --neo-subtle: 270 100% 99%;
+    --neo-subtle-muted: 266 64% 96%;
+    --neo-link: 272 72% 47%;
+    --neo-link-hover: 272 80% 38%;
+    --neo-soft-text: 265 15% 28%;
+    --neo-input-bg: 266 67% 92%;
   }
+
   .dark {
-    --background: 264 22% 9%;
-    --foreground: 270 25% 93%;
-    --popover: 264 20% 13%;
-    --popover-foreground: 270 25% 93%;
-    --primary: 270 25% 93%;
-    --primary-foreground: 264 22% 9%;
-    --muted-foreground: 270 15% 65%;
-    --accent: 264 20% 22%;
-    --accent-foreground: 270 25% 93%;
-    --border: 264 28% 22%;
-    --input: 264 22% 17%;
-    --ring: 270 85% 68%;
-    --neo-panel: 264 20% 13%;
-    --neo-panel-muted: 264 18% 17%;
-    --neo-button: 270 85% 68%;
-    --neo-button-hover: 270 90% 75%;
-    --neo-subtle: 270 35% 72%;
-    --neo-subtle-muted: 270 28% 62%;
-    --neo-link: 280 80% 72%;
-    --neo-link-hover: 275 90% 80%;
-    --neo-soft-text: 270 18% 72%;
-    --neo-input-bg: 264 24% 11%;
+    color-scheme: dark;
+
+    --e6-table: #0d0a12;
+    --e6-slab: #1e1a27;
+    --e6-slab-hi: #252030;
+    --e6-slab-lo: #1a1722;
+    --e6-slab-side: #131118;
+    --e6-well: #121017;
+    --e6-pocket: #17151d;
+    --e6-tile-top: #2e2a38;
+    --e6-tile-bot: #26222f;
+    --e6-ink: #f1ecf8;
+    --e6-ink-2: #c8c0d4;
+    --e6-muted: #958ca3;
+    --e6-faint: #686075;
+    --e6-edge: rgba(0, 0, 0, 0.55);
+    --e6-shade: 0, 0, 0;
+    --e6-shade-a: 2.6;
+    --e6-lip: rgba(255, 255, 255, 0.1);
+    --e6-lip-soft: rgba(255, 255, 255, 0.05);
+    /* channels read as a pale engraved line on the dark slab */
+    --e6-groove: rgba(206, 190, 232, 0.42);
+    --e6-groove-floor: rgba(0, 0, 0, 0.42);
+    --e6-groove-hi: rgba(0, 0, 0, 0.55);
+    --e6-groove-ink: rgb(206, 190, 232);
+    --e6-groove-a: 0.42;
+    --e6-groove-floor-ink: #000;
+    --e6-groove-floor-a: 0.42;
+    --e6-groove-hi-ink: #000;
+    --e6-groove-hi-a: 0.55;
+    --e6-key: #c084fc;
+    --e6-key-top: #d6b0fe;
+    --e6-key-ink: #12081d;
+    --e6-key-shade: 40, 8, 84;
+    --e6-key-rim: #07040b;
+    --e6-key-side: #5b2a99;
+    --e6-inlay: #c084fc;
+    --e6-accent: #c99afd;
+    --e6-led-on: #c084fc;
+    --e6-led-off: #3b3645;
+    --e6-danger: #ff8a95;
+    --e6-t-blue-top: #2e2a38;
+    --e6-t-blue-bot: #26222f;
+    --e6-t-amber-top: #352b45;
+    --e6-t-amber-bot: #2c2439;
+    --e6-t-mint-top: #2a2d36;
+    --e6-t-mint-bot: #23262e;
+    --e6-t-rose-top: #362a31;
+    --e6-t-rose-bot: #2d2329;
+    --e6-t-indigo-top: #322a42;
+    --e6-t-indigo-bot: #292236;
+    --e6-t-teal-top: #29303a;
+    --e6-t-teal-bot: #222831;
+    --e6-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .86  0 0 0 0 .8  0 0 0 0 1  0 0 0 .12 -.055'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+
+    --background: 262 29% 5%;
+    --foreground: 265 46% 95%;
+    --popover: 258 20% 13%;
+    --popover-foreground: 265 46% 95%;
+    --primary: 265 46% 95%;
+    --primary-foreground: 262 29% 5%;
+    --muted-foreground: 263 11% 60%;
+    --accent: 259 20% 16%;
+    --accent-foreground: 265 46% 95%;
+    --border: 258 16% 20%;
+    --input: 258 16% 20%;
+    --ring: 268 96% 80%;
+    --neo-panel: 258 20% 13%;
+    --neo-panel-muted: 259 20% 16%;
+    --neo-button: 270 95% 75%;
+    --neo-button-hover: 269 98% 84%;
+    --neo-subtle: 257 14% 19%;
+    --neo-subtle-muted: 258 16% 16%;
+    --neo-link: 268 96% 80%;
+    --neo-link-hover: 269 98% 88%;
+    --neo-soft-text: 264 19% 79%;
+    --neo-input-bg: 257 18% 8%;
   }
 }
+
 @layer base {
   * {
     border-color: hsl(var(--border));
@@ -61,27 +205,510 @@
     cursor: pointer;
   }
   body {
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
+    background-color: var(--e6-table);
+    background-image: var(--e6-grain);
+    color: var(--e6-ink);
+    font-family: var(--e6-font);
+    font-variation-settings: "wdth" 100;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
   }
-
-  .dark body {
-    background-image:
-      radial-gradient(
-        ellipse at 18% 5%,
-        hsl(270 60% 20% / 0.4) 0%,
-        transparent 52%
-      ),
-      radial-gradient(
-        ellipse at 85% 90%,
-        hsl(280 50% 16% / 0.25) 0%,
-        transparent 46%
-      ),
-      linear-gradient(135deg, hsl(265 25% 10%) 0%, hsl(258 20% 8%) 100%);
-    background-attachment: fixed;
+  /* While a scrim is up, the page's own colour (what Safari paints behind
+     its status bar and toolbars, and in an overscroll) takes the scrim's
+     tint, so those bands match the dimmed page instead of staying light.
+     Each colour is the scrim laid over --e6-table. */
+  html:has([data-e6-scrim="menu"][data-state="open"]) {
+    background-color: color-mix(in srgb, var(--e6-table), rgb(12 10 18) 44%);
+  }
+  html.dark:has([data-e6-scrim="menu"][data-state="open"]) {
+    background-color: color-mix(in srgb, var(--e6-table), #000 60%);
+  }
+  html:has([data-e6-scrim="dialog"][data-state="open"]) {
+    background-color: color-mix(in srgb, var(--e6-table), rgb(12 10 18) 50%);
+  }
+  html.dark:has([data-e6-scrim="dialog"][data-state="open"]) {
+    background-color: color-mix(in srgb, var(--e6-table), rgb(4 2 8) 74%);
+  }
+  html:has([data-e6-scrim="lightbox"][data-state="open"]) {
+    background-color: color-mix(in srgb, var(--e6-table), rgb(14 8 24) 78%);
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--e6-key) 45%, transparent);
   }
 }
 
+/* ───────── E6 primitives: use these on every page ───────── */
+@layer components {
+  /* The lit slab: the one big surface a page sits on. */
+  .e6-slab {
+    position: relative;
+    border-radius: 30px;
+    color: var(--e6-ink);
+    background:
+      radial-gradient(
+        1200px 700px at var(--e6-glow-x, 22%) 0%,
+        var(--e6-slab-hi),
+        transparent 70%
+      ),
+      var(--e6-grain),
+      linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      inset 0 -2px 0 rgba(var(--e6-shade), 0.04),
+      0 0 0 1px var(--e6-edge),
+      0 6px 0 0 var(--e6-slab-side),
+      0 6px 0 1px var(--e6-edge),
+      0 7px 2px rgba(var(--e6-shade), 0.12),
+      0 12px 16px -4px rgba(var(--e6-shade), 0.16),
+      0 28px 60px -18px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
+  }
+
+  /* A recessed area milled into the slab (a group, a tray, a table). */
+  .e6-pocket {
+    border-radius: 20px;
+    background: var(--e6-pocket);
+    box-shadow:
+      inset 0.5px 3px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+      inset 1.5px 9px 14px -4px
+        rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+      0 1px 0 var(--e6-lip);
+  }
+
+  /* A raised tile: cards, list rows, anything that sits on the slab. */
+  .e6-card {
+    border-radius: 14px;
+    color: var(--e6-ink);
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 2.5px 0 0 var(--e6-side),
+      0 2.5px 0 1px var(--e6-edge),
+      0 4px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+      0 12px 20px -8px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+  }
+
+  /* The purple key: the one primary action on a screen. */
+  .e6-key {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+    font-weight: 650;
+    letter-spacing: -0.005em;
+    font-variation-settings: "wdth" 106;
+    color: var(--e6-key-ink);
+    background: linear-gradient(180deg, var(--e6-key-top), var(--e6-key) 72%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      inset 0 -2px 0 rgba(var(--e6-key-shade), 0.14),
+      0 0 0 1px var(--e6-key-rim),
+      0 3px 0 0 var(--e6-key-side),
+      0 3px 0 1px var(--e6-key-rim),
+      0 4px 2px rgba(var(--e6-shade), 0.16),
+      0 8px 14px -4px rgba(var(--e6-key-shade), 0.42);
+    transition:
+      transform 140ms var(--ease-out),
+      box-shadow 140ms var(--ease-out),
+      filter 150ms ease;
+  }
+  .e6-key:active:not(:disabled) {
+    transform: translateY(2.5px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      inset 0 -1px 0 rgba(var(--e6-key-shade), 0.18),
+      0 0 0 1px var(--e6-key-rim),
+      0 0.5px 0 0 var(--e6-key-side),
+      0 0.5px 0 1px var(--e6-key-rim),
+      0 1px 1px rgba(var(--e6-shade), 0.2);
+  }
+  .e6-key:disabled {
+    cursor: not-allowed;
+    filter: saturate(0.4) opacity(0.6);
+  }
+  /* On the dark slab a faded purple key goes murky and its name hard to
+     read: a disabled key sits flat in the slab instead, no colour and no
+     travel, its name in muted light text. */
+  .dark .e6-key:disabled {
+    filter: none;
+    color: var(--e6-muted);
+    background: color-mix(in srgb, var(--e6-tile-bot) 82%, var(--e6-slab-lo));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 0 0 1px rgba(255, 255, 255, 0.07),
+      0 1px 0 1px rgba(0, 0, 0, 0.35);
+  }
+  /* The small keycap inside a key (↵). */
+  .e6-key kbd {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font-family: var(--e6-mono);
+    font-size: 11px;
+    background: rgba(var(--e6-key-shade), 0.12);
+    box-shadow:
+      inset 0 1px 1px rgba(var(--e6-key-shade), 0.25),
+      0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  /* The quiet key: secondary actions, header pills, chips. */
+  .e6-key-quiet {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: 550;
+    color: var(--e6-ink-2);
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 2px 0 0 var(--e6-side),
+      0 2px 0 1px var(--e6-edge),
+      0 3px 2px rgba(var(--e6-shade), 0.12),
+      0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+    transition:
+      transform 140ms var(--ease-out),
+      box-shadow 140ms var(--ease-out),
+      color 150ms ease;
+  }
+  .e6-key-quiet:active:not(:disabled),
+  .e6-key-quiet[aria-pressed="true"],
+  .e6-key-quiet[data-active="true"] {
+    color: var(--e6-ink);
+    transform: translateY(1.5px);
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip-soft),
+      inset 0 1px 3px rgba(var(--e6-shade), 0.06),
+      0 0 0 1px var(--e6-edge),
+      0 0.5px 0 0 var(--e6-side),
+      0 0.5px 0 1px var(--e6-edge),
+      0 1px 1px rgba(var(--e6-shade), 0.12);
+  }
+  .e6-key-quiet:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  /* An LED: off by default, lit inside an active pill or with data-on. */
+  .e6-led {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--e6-led-off);
+    box-shadow: inset 0 1px 1px rgba(var(--e6-shade), 0.25);
+    transition:
+      background-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+  .e6-led[data-on="true"],
+  [aria-pressed="true"] > .e6-led,
+  [data-active="true"] > .e6-led {
+    background: var(--e6-led-on);
+    box-shadow:
+      0 0 0 1px rgba(var(--e6-key-shade), 0.3),
+      0 0 8px 1px color-mix(in srgb, var(--e6-led-on) 60%, transparent);
+  }
+
+  /* The milled field: a well with an input (and usually a key) inside. */
+  .e6-well {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 18px;
+    background: var(--e6-well);
+    box-shadow:
+      inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
+      inset 0 1px 1px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
+      0 1px 0 var(--e6-lip);
+    transition: box-shadow 150ms ease;
+  }
+  .e6-well:focus-within {
+    box-shadow:
+      inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
+      inset 0 1px 1px rgba(var(--e6-shade), 0.1),
+      inset 0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 70%, transparent),
+      0 1px 0 var(--e6-lip);
+  }
+  .e6-well[data-invalid="true"] {
+    box-shadow:
+      inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
+      inset 0 0 0 1.5px color-mix(in srgb, var(--e6-danger) 65%, transparent),
+      0 1px 0 var(--e6-lip);
+  }
+  .e6-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-family: var(--e6-mono);
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    color: var(--e6-ink);
+  }
+  .e6-input::placeholder {
+    color: var(--e6-faint);
+    opacity: 1;
+  }
+
+  /* A small engraved label: section names, field names, "Sponsored". */
+  .e6-kicker {
+    font-family: var(--e6-mono);
+    font-size: 10.5px;
+    line-height: 1.4;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--e6-muted);
+    text-shadow: 0 1px 0 var(--e6-lip);
+  }
+
+  /* Display type: engraved and ink-filled. */
+  .e6-display {
+    font-weight: 640;
+    letter-spacing: -0.035em;
+    font-variation-settings: "wdth" 108;
+    color: var(--e6-ink);
+    text-shadow:
+      0 1px 0 var(--e6-lip),
+      0 -1px 0 rgba(var(--e6-shade), 0.08);
+  }
+  .e6-accent {
+    color: var(--e6-accent);
+  }
+
+  /* A text link: ink with a hairline under it. */
+  .e6-link {
+    color: var(--e6-ink);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(var(--e6-shade), 0.25);
+    transition:
+      color 150ms ease,
+      border-color 150ms ease;
+  }
+  .dark .e6-link {
+    border-bottom-color: rgba(255, 255, 255, 0.22);
+  }
+
+  /* The theme rocker. */
+  .e6-switch {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    width: 58px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    color: var(--e6-faint);
+    background: var(--e6-well);
+    box-shadow:
+      inset 0 1.5px 3px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+      0 1px 0 var(--e6-lip);
+  }
+  .e6-switch svg {
+    position: absolute;
+    top: 8px;
+    width: 14px;
+    height: 14px;
+  }
+  .e6-switch .e6-switch-sun {
+    left: 8px;
+  }
+  .e6-switch .e6-switch-moon {
+    right: 8px;
+  }
+  .e6-switch-knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 1px 2px rgba(var(--e6-shade), 0.25),
+      0 3px 6px rgba(var(--e6-shade), 0.14);
+    transition: transform 260ms var(--ease-out);
+  }
+  /* Follows the theme class, which is set before first paint. On: the
+     track lights purple, the knob is a pale lavender cap over the moon's
+     side, and the moon itself glows. */
+  .e6-switch svg {
+    transition: color 200ms ease;
+  }
+  .dark .e6-switch {
+    background: color-mix(in srgb, var(--e6-key-side) 55%, var(--e6-well));
+    box-shadow:
+      inset 0 1.5px 3px rgba(0, 0, 0, 0.55),
+      inset 0 0 0 1px rgba(192, 132, 252, 0.28),
+      0 0 14px -4px rgba(192, 132, 252, 0.45),
+      0 1px 0 var(--e6-lip);
+  }
+  .dark .e6-switch .e6-switch-sun {
+    color: rgba(241, 236, 248, 0.55);
+  }
+  .dark .e6-switch-knob {
+    transform: translateX(28px);
+    background: linear-gradient(180deg, #f3e9fe, #d6b0fe);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 0 0 1px rgba(40, 8, 84, 0.6),
+      0 1px 2px rgba(0, 0, 0, 0.5),
+      0 3px 6px rgba(0, 0, 0, 0.35);
+  }
+  /* The knob's own mark: the theme on show (sun in light, moon in dark). */
+  .e6-switch .e6-switch-knob svg {
+    top: 5px;
+    left: 5px;
+    width: 14px;
+    height: 14px;
+    transition:
+      opacity 200ms ease,
+      transform 260ms var(--ease-out);
+  }
+  .e6-switch-knob .e6-knob-sun {
+    color: var(--e6-muted);
+  }
+  .e6-switch-knob .e6-knob-moon {
+    color: #4a1d86;
+    opacity: 0;
+    transform: rotate(-40deg) scale(0.7);
+  }
+  .dark .e6-switch-knob .e6-knob-sun {
+    opacity: 0;
+    transform: rotate(40deg) scale(0.7);
+  }
+  .dark .e6-switch-knob .e6-knob-moon {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* The rocker's tooltip, for a pointer: what pressing it does. Drawn like
+     ui/tooltip (a small dark keycap label), under the switch. */
+  .e6-switch-tip {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: -4px;
+    z-index: 50;
+    padding: 7px 11px;
+    border-radius: 9px;
+    white-space: nowrap;
+    font-family: var(--e6-font);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: #f5effc;
+    background: linear-gradient(180deg, #2a2135, #1b1523);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 0 0 1px rgba(10, 4, 18, 0.6),
+      0 6px 16px -4px rgba(30, 10, 60, 0.35);
+    opacity: 0;
+    transform: scale(0.97);
+    transform-origin: top right;
+    pointer-events: none;
+    visibility: hidden;
+    transition:
+      opacity 100ms var(--ease-out),
+      transform 100ms var(--ease-out),
+      visibility 0s linear 100ms;
+  }
+  .dark .e6-switch-tip {
+    color: var(--e6-ink);
+    background: linear-gradient(180deg, #3a3446, #2e2938);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 0 0 1px rgba(0, 0, 0, 0.6),
+      0 8px 18px -4px rgba(0, 0, 0, 0.6);
+  }
+  .e6-switch-tip-dark,
+  .dark .e6-switch-tip-light {
+    display: none;
+  }
+  .dark .e6-switch-tip-dark {
+    display: inline;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    /* After a short rest, as ui/tooltip does. */
+    .e6-switch:hover .e6-switch-tip {
+      opacity: 1;
+      transform: none;
+      visibility: visible;
+      transition:
+        opacity 150ms var(--ease-out) 450ms,
+        transform 150ms var(--ease-out) 450ms,
+        visibility 0s linear 450ms;
+    }
+  }
+  .e6-switch:focus-visible .e6-switch-tip {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition:
+      opacity 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .e6-key:hover:not(:disabled) {
+      filter: brightness(1.04) saturate(1.05);
+    }
+    .e6-key-quiet:hover:not(:disabled) {
+      color: var(--e6-ink);
+    }
+    .e6-link:hover {
+      color: var(--e6-accent);
+      border-bottom-color: currentColor;
+    }
+  }
+
+  .e6-key:focus-visible,
+  .e6-key-quiet:focus-visible,
+  .e6-switch:focus-visible,
+  .e6-link:focus-visible,
+  .e6-focus:focus-visible {
+    outline: 2px solid var(--e6-inlay);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .e6-key,
+    .e6-key-quiet,
+    .e6-switch-knob,
+    .e6-switch .e6-switch-knob svg {
+      transition: none;
+    }
+    .e6-key:active:not(:disabled),
+    .e6-key-quiet:active:not(:disabled) {
+      transform: none;
+    }
+  }
+}
+
+/* ───────── older class names, in E6's language ─────────
+   Pages not yet redesigned still use these; they now read as slab, keys and
+   wells instead of the old ink borders and offset shadows. */
 @layer components {
   .loading-ellipsis {
     display: inline-block;
@@ -93,162 +720,141 @@
   }
 
   .neo-panel {
-    border: 3px solid #000 !important;
-    background: linear-gradient(
-      165deg,
-      hsl(var(--neo-panel)) 0%,
-      hsl(var(--neo-panel-muted)) 100%
-    ) !important;
-    box-shadow: 8px 8px 0 0 #000 !important;
-    color: hsl(var(--foreground));
+    border: 0 !important;
+    border-radius: 22px !important;
+    color: var(--e6-ink);
+    background:
+      radial-gradient(
+        900px 500px at 22% 0%,
+        var(--e6-slab-hi),
+        transparent 70%
+      ),
+      linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo)) !important;
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 4px 0 0 var(--e6-slab-side),
+      0 4px 0 1px var(--e6-edge),
+      0 6px 3px rgba(var(--e6-shade), 0.1),
+      0 22px 44px -18px rgba(var(--e6-shade), calc(0.28 * var(--e6-shade-a))) !important;
   }
 
   .neo-button {
-    border: 3px solid #000 !important;
-    background: hsl(var(--neo-button)) !important;
-    color: #000 !important;
-    box-shadow: 4px 4px 0 0 #000 !important;
+    border: 0 !important;
+    color: var(--e6-key-ink) !important;
+    font-variation-settings: "wdth" 104;
+    background: linear-gradient(
+      180deg,
+      var(--e6-key-top),
+      var(--e6-key) 72%
+    ) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      inset 0 -2px 0 rgba(var(--e6-key-shade), 0.14),
+      0 0 0 1px var(--e6-key-rim),
+      0 3px 0 0 var(--e6-key-side),
+      0 3px 0 1px var(--e6-key-rim),
+      0 4px 2px rgba(var(--e6-shade), 0.16),
+      0 8px 14px -4px rgba(var(--e6-key-shade), 0.4) !important;
     transition:
-      transform 160ms var(--ease-out),
-      background-color 160ms ease;
+      transform 140ms var(--ease-out),
+      box-shadow 140ms var(--ease-out),
+      filter 150ms ease;
   }
 
-  .neo-button-muted {
-    border: 3px solid #000 !important;
-    background: hsl(var(--neo-subtle-muted)) !important;
-    color: #000 !important;
-    box-shadow: 4px 4px 0 0 #000 !important;
-    transition:
-      transform 160ms var(--ease-out),
-      background-color 160ms ease;
-  }
-
+  .neo-button-muted,
   .browse-muted-button {
-    border: 3px solid #000 !important;
-    background: hsl(var(--background)) !important;
-    color: #000 !important;
-    box-shadow: 4px 4px 0 0 #000 !important;
+    border: 0 !important;
+    color: var(--e6-ink-2) !important;
+    background: linear-gradient(
+      180deg,
+      var(--e6-tile-top),
+      var(--e6-tile-bot)
+    ) !important;
+    --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 2px 0 0 var(--e6-side),
+      0 2px 0 1px var(--e6-edge),
+      0 3px 2px rgba(var(--e6-shade), 0.12),
+      0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))) !important;
     transition:
-      transform 160ms var(--ease-out),
-      background-color 160ms ease;
-  }
-
-  .neo-lift {
-    transition: transform 160ms var(--ease-out);
+      transform 140ms var(--ease-out),
+      box-shadow 140ms var(--ease-out),
+      color 150ms ease;
   }
 
   .neo-input {
-    border: 3px solid #000 !important;
-    box-shadow: 4px 4px 0 0 #000 !important;
-    color: hsl(var(--foreground));
+    border: 0 !important;
+    color: var(--e6-ink);
     outline: none !important;
+    background: var(--e6-well) !important;
+    box-shadow:
+      inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
+      inset 0 1px 1px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
+      0 1px 0 var(--e6-lip) !important;
+    transition: box-shadow 150ms ease;
   }
 
-  .browse-controls .neo-input:focus-visible {
-    background: hsl(var(--neo-panel-muted)) !important;
-  }
-
-  .dark .neo-input {
-    background: hsl(var(--neo-input-bg)) !important;
+  .neo-input:focus-visible,
+  .neo-input:focus-within {
+    box-shadow:
+      inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
+      inset 0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 70%, transparent),
+      0 1px 0 var(--e6-lip) !important;
   }
 
   .neo-link {
-    color: hsl(var(--neo-link));
-    transition: color 160ms ease;
-  }
-
-  .dark .neo-panel,
-  .dark .neo-input {
-    border-color: black !important;
-    box-shadow: 8px 8px 0 0 #0d0a19 !important;
-  }
-
-  .dark .neo-button,
-  .dark .neo-button-muted {
-    border-color: #1a0d30 !important;
-    box-shadow: 4px 4px 0 0 #0d0a19 !important;
-    color: #0d0a19 !important;
-  }
-
-  .dark .browse-muted-button {
-    border-color: #1a0d30 !important;
-    background: hsl(var(--neo-panel-muted)) !important;
-    box-shadow: 4px 4px 0 0 #0d0a19 !important;
-    color: hsl(var(--foreground)) !important;
+    color: var(--e6-accent);
+    transition: color 150ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
     .neo-button:hover:not(:disabled) {
-      background: hsl(var(--neo-button-hover)) !important;
-      transform: translate(-2px, -2px);
+      filter: brightness(1.04) saturate(1.05);
     }
 
-    .neo-button-muted:hover:not(:disabled) {
-      background: hsl(var(--neo-subtle)) !important;
-      transform: translate(-2px, -2px);
-    }
-
+    .neo-button-muted:hover:not(:disabled),
     .browse-muted-button:hover:not(:disabled) {
-      background: hsl(var(--neo-panel)) !important;
-      transform: translate(-2px, -2px);
+      color: var(--e6-ink) !important;
     }
 
     .neo-link:hover {
-      color: hsl(var(--neo-link-hover));
-    }
-
-    .dark .browse-muted-button:hover:not(:disabled) {
-      background: hsl(var(--neo-panel)) !important;
-    }
-
-    .neo-lift:hover {
-      transform: translateY(-2px);
+      color: var(--e6-ink);
     }
   }
 
-  .neo-button:active:not(:disabled),
+  .neo-button:active:not(:disabled) {
+    transform: translateY(2.5px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      0 0 0 1px var(--e6-key-rim),
+      0 0.5px 0 0 var(--e6-key-side),
+      0 0.5px 0 1px var(--e6-key-rim),
+      0 1px 1px rgba(var(--e6-shade), 0.2) !important;
+  }
+
   .neo-button-muted:active:not(:disabled),
   .browse-muted-button:active:not(:disabled) {
-    transform: translate(1px, 1px) scale(0.97);
-    transition-duration: 120ms;
+    transform: translateY(1.5px);
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip-soft),
+      0 0 0 1px var(--e6-edge),
+      0 0.5px 0 0 var(--e6-side),
+      0 0.5px 0 1px var(--e6-edge),
+      0 1px 1px rgba(var(--e6-shade), 0.12) !important;
   }
 
-  /* Scale the hard shadows down with the viewport: 8px/4px offsets are
-     proportionate on desktop but read as bulk on a ~400px screen. */
-  @media (max-width: 39.9375rem) {
-    .neo-panel {
-      box-shadow: 5px 5px 0 0 #000 !important;
-    }
-
-    .neo-input,
-    .neo-button,
-    .neo-button-muted,
-    .browse-muted-button {
-      box-shadow: 3px 3px 0 0 #000 !important;
-    }
-
-    .dark .neo-panel,
-    .dark .neo-input {
-      box-shadow: 5px 5px 0 0 #0d0a19 !important;
-    }
-
-    .dark .neo-button,
-    .dark .neo-button-muted,
-    .dark .browse-muted-button {
-      box-shadow: 3px 3px 0 0 #0d0a19 !important;
-    }
-
-    .neo-panel.home-main-card {
-      border: 0 !important;
-      background: transparent !important;
-      box-shadow: none !important;
-    }
+  .neo-button:focus-visible,
+  .neo-button-muted:focus-visible,
+  .browse-muted-button:focus-visible {
+    outline: 2px solid var(--e6-inlay);
+    outline-offset: 3px;
   }
 
-  .neo-lift:active {
-    transform: translateY(1px) scale(0.97);
-  }
-
+  /* The phone menu: a panel that grows from the ☰ in the corner. */
   .mobile-menu-layer {
     pointer-events: none;
     visibility: hidden;
@@ -261,19 +867,22 @@
     transition-delay: 0s;
   }
 
+  /* Fades with filter: opacity(), never opacity: Safari on iPhone reads
+     the scrim's colour for its status bar and toolbar on the first frame,
+     and skips a layer whose opacity is near 0 then. */
   .mobile-menu-overlay {
-    opacity: 0;
-    transition: opacity 140ms var(--ease-out);
+    filter: opacity(0);
+    transition: filter 140ms var(--ease-out);
   }
 
   .mobile-menu-layer[data-state="open"] .mobile-menu-overlay {
-    opacity: 1;
+    filter: opacity(1);
     transition-duration: 180ms;
   }
 
   .mobile-menu-panel {
     opacity: 0;
-    transform: translateY(-8px) scale(0.97);
+    transform: translateY(-6px) scale(0.97);
     transform-origin: top right;
     transition:
       opacity 140ms var(--ease-out),
@@ -402,41 +1011,135 @@
   }
 }
 
-.star-reminder-toast [data-button],
-.star-reminder-toast button {
-  background: hsl(var(--neo-button)) !important;
-  color: #000 !important;
-  border: 2px solid #000 !important;
-  cursor: pointer !important;
+/* A dim behind a lightbox or any overlay of its own (see
+   components/e6/scrim.ts for the why): past every edge, the dim in its
+   colour, faded with filter: opacity() as Radix opens and closes it. Pair
+   it with data-e6-scrim and key it with useScrimKey(). Set --e6-scrim-color
+   for another strength; only a mouse-and-trackpad screen gets a blur. */
+.e6-scrim {
+  position: fixed;
+  inset: -160px -100px;
+  z-index: 50;
+  background-color: var(--e6-scrim-color, rgb(14 8 24 / 0.78));
+}
+
+.e6-scrim[data-state="open"] {
+  animation: e6-scrim-in 200ms var(--ease-out) both;
+}
+
+.e6-scrim[data-state="closed"] {
+  animation: e6-scrim-out 160ms var(--ease-out) both;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .star-reminder-toast [data-button]:hover,
-  .star-reminder-toast button:hover {
-    background: hsl(var(--neo-button-hover)) !important;
+  .e6-scrim {
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
   }
+}
+
+@keyframes e6-scrim-in {
+  from {
+    filter: opacity(0);
+  }
+}
+
+@keyframes e6-scrim-out {
+  to {
+    filter: opacity(0);
+  }
+}
+
+/* Toasts (Sonner styles them unlayered, hence !important): a raised tile
+   with a purple key. */
+.e6-toast {
+  border: 0 !important;
+  border-radius: 16px !important;
+  color: var(--e6-ink) !important;
+  font-family: var(--e6-font) !important;
+  background: linear-gradient(
+    180deg,
+    var(--e6-tile-top),
+    var(--e6-tile-bot)
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2.5px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2.5px 0 1px var(--e6-edge),
+    0 18px 36px -12px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a))) !important;
+}
+
+.e6-toast-key,
+.star-reminder-toast [data-button],
+.star-reminder-toast button:not([data-close-button]) {
+  border: 0 !important;
+  border-radius: 10px !important;
+  cursor: pointer !important;
+  color: var(--e6-key-ink) !important;
+  font-weight: 650 !important;
+  background: linear-gradient(
+    180deg,
+    var(--e6-key-top),
+    var(--e6-key) 72%
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px var(--e6-key-rim),
+    0 2px 0 0 var(--e6-key-side),
+    0 2px 0 1px var(--e6-key-rim) !important;
+}
+
+/* The star reminder steps aside while the diagram is open full screen. */
+html:has([data-fullscreen][aria-modal="true"]) .star-reminder-toast {
+  visibility: hidden;
+}
+
+/* A toast's ✕: small and flat, after its key. */
+.e6-toast-close {
+  position: static !important;
+  order: 3;
+  flex-shrink: 0;
+  width: 32px !important;
+  height: 32px !important;
+  margin: 0 -4px 0 -6px;
+  border: 0 !important;
+  border-radius: 9px !important;
+  color: var(--e6-muted) !important;
+  background: none !important;
+  transform: none !important;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease !important;
+}
+
+.e6-toast-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.e6-toast-close:hover,
+.e6-toast-close:active {
+  color: var(--e6-ink) !important;
+  background: var(--e6-well) !important;
+}
+
+.e6-toast-close:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 1px;
+  box-shadow: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .neo-button,
   .neo-button-muted,
   .browse-muted-button {
-    transition-property: background-color, color, opacity;
-  }
-
-  .neo-lift {
-    transition-property: opacity;
+    transition-property: color, opacity, filter;
   }
 
   .neo-button:active:not(:disabled),
   .neo-button-muted:active:not(:disabled),
   .browse-muted-button:active:not(:disabled) {
-    opacity: 0.82;
-    transform: none;
-  }
-
-  .neo-lift:hover,
-  .neo-lift:active {
     opacity: 0.82;
     transform: none;
   }
@@ -463,9 +1166,8 @@
   }
 }
 
-/* "NEW" badge for explainer videos: a small ink-bordered pill with a slow shine.
-   The shine is a wide gradient layer that slides across behind the text; only
-   its transform animates, so it runs on the compositor without repainting. */
+/* "NEW": a small lit tag in mono, with a slow shine. Only the shine's
+   transform animates, so it runs on the compositor without repainting. */
 @layer components {
   .new-badge {
     position: relative;
@@ -474,18 +1176,22 @@
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    height: 18px;
+    height: 17px;
     padding: 0 6px;
-    border: 2px solid #000;
-    border-radius: 999px;
-    --new-badge-fill: hsl(var(--neo-button));
+    border-radius: 6px;
+    --new-badge-fill: var(--e6-key);
     background-color: var(--new-badge-fill);
-    box-shadow: 2px 2px 0 #000;
-    color: #000;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 0 0 1px var(--e6-key-rim),
+      0 1px 0 1px var(--e6-key-rim);
+    color: var(--e6-key-ink);
+    font-family: var(--e6-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
     line-height: 1;
+    text-transform: uppercase;
   }
   .new-badge::before {
     content: "";
@@ -498,19 +1204,19 @@
     background: linear-gradient(
       110deg,
       var(--new-badge-fill) 0%,
-      var(--new-badge-fill) 38%,
-      #fbcfe8 48%,
-      #fde68a 52%,
-      var(--new-badge-fill) 62%,
+      var(--new-badge-fill) 40%,
+      #f3e8ff 50%,
+      var(--new-badge-fill) 60%,
       var(--new-badge-fill) 100%
     );
     pointer-events: none;
     animation: new-badge-shine 3.2s ease-in-out infinite;
   }
-  /* Inside a purple button, a lighter purple so the badge never matches it. */
+  /* Inside a purple key, a lighter purple so the badge never matches it. */
   .neo-button .new-badge,
+  .e6-key .new-badge,
   .new-badge-light {
-    --new-badge-fill: hsl(270 100% 92%);
+    --new-badge-fill: #ede1ff;
   }
 }
 
@@ -529,112 +1235,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .new-badge::before {
-    animation: none;
-  }
-}
-
-/* Homepage video banner: a soft violet-pink-amber glow that breathes behind
-   the pill. Only opacity and transform animate, so it stays on the GPU. */
-@layer components {
-  .promo-banner-glow {
-    position: absolute;
-    inset: -6px -12px -10px -10px;
-    z-index: -1;
-    border-radius: 999px;
-    background: linear-gradient(
-      100deg,
-      #a855f7 0%,
-      #ec4899 45%,
-      #f59e0b 80%,
-      #a855f7 100%
-    );
-    filter: blur(18px);
-    --promo-glow: 0.95;
-    opacity: var(--promo-glow);
-    pointer-events: none;
-    animation: promo-banner-glow 3.2s ease-in-out infinite;
-  }
-
-  .dark .promo-banner-glow {
-    --promo-glow: 0.75;
-  }
-
-  .promo-banner-arrow {
-    display: inline-block;
-    transition: transform 200ms var(--ease-out);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .promo-banner:hover .promo-banner-glow {
-      --promo-glow: 1;
-    }
-
-    .promo-banner:hover .promo-banner-arrow {
-      transform: translateX(3px);
-    }
-  }
-}
-
-@keyframes promo-banner-glow {
-  0%,
-  100% {
-    transform: scale(0.94);
-    opacity: calc(var(--promo-glow) * 0.55);
-  }
-  50% {
-    transform: scale(1.04);
-    opacity: var(--promo-glow);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .promo-banner-glow {
-    animation: none;
-  }
-}
-
-/* Phone hero stars drift slowly. Two durations keep them from moving in step.
-   Only `transform` animates; the placement uses the separate `translate` and
-   `rotate` properties, so the two compose. Each star sits under a letter of
-   "Repository to", so it rests a little low, drifts up and away from the
-   text, and tilts so its inner arm dips instead of rising into the letter. */
-.flank-sparkle-left {
-  animation: flank-float-left 4.2s ease-in-out infinite;
-}
-
-.flank-sparkle-right {
-  animation: flank-float-right 5.2s ease-in-out -1.7s infinite;
-}
-
-@keyframes flank-float-left {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0deg) scale(1);
-  }
-  33% {
-    transform: translate(-3px, -4px) rotate(12deg) scale(1.08);
-  }
-  66% {
-    transform: translate(2px, 2px) rotate(-8deg) scale(0.96);
-  }
-}
-
-@keyframes flank-float-right {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0deg) scale(1);
-  }
-  33% {
-    transform: translate(3px, -4px) rotate(-12deg) scale(1.08);
-  }
-  66% {
-    transform: translate(-2px, 2px) rotate(8deg) scale(0.96);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .flank-sparkle-left,
-  .flank-sparkle-right {
     animation: none;
   }
 }

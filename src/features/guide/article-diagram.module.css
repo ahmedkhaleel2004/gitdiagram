@@ -1,0 +1,121 @@
+/* A stored diagram in an article: the carved drawing in a milled pocket,
+   a line about it and a quiet key to the live diagram beside it. */
+
+.figure {
+  margin-top: 24px;
+  margin-bottom: 0;
+}
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  padding: 10px;
+  border-radius: 20px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    inset 1px 6px 12px -6px
+      rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+    0 1px 0 var(--e6-lip);
+}
+
+/* Before the fonts are in: about the drawing's shape, empty. */
+.frame:not([style*="height"]) {
+  aspect-ratio: var(--ratio);
+  min-height: 280px;
+  max-height: 640px;
+}
+
+/* The drawing, clipped to the pocket (less its padding). */
+.window {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  /* The two fades (across, down) cut together. */
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.extent {
+  margin: 10px 2px 0;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  color: var(--e6-muted);
+}
+
+/* "Tap" with a finger, "Click" with a mouse; the key's icon too. */
+.mouse {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .touch {
+    display: none;
+  }
+
+  .mouse {
+    display: inline;
+  }
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--e6-muted);
+}
+
+.key {
+  flex-shrink: 0;
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+.key svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .key > svg.mouse {
+    display: block;
+  }
+}
+
+@media (max-width: 760px) {
+  .figure {
+    margin-right: -6px;
+    margin-left: -6px;
+  }
+
+  .frame {
+    border-radius: 18px;
+  }
+
+  .frame:not([style*="height"]) {
+    max-height: 440px;
+  }
+
+  .caption {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .key {
+    justify-content: center;
+    min-height: 50px;
+  }
+}

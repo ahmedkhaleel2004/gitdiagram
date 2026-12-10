@@ -1,3 +1,5 @@
+import { diagramLayoutVersion as diagramLayoutVersionOf } from "./scripts/diagram-layout-version.mjs";
+
 const isDevelopment = process.env.NODE_ENV !== "production";
 
 // The live-presence worker (workers/presence): every tab holds one socket to it.
@@ -70,9 +72,17 @@ const indexNowRewrites = /^[A-Za-z0-9-]{8,128}$/.test(indexNowKey)
   ? [{ source: `/${indexNowKey}.txt`, destination: "/api/indexnow-key" }]
   : [];
 
+// The version of the code that lays diagrams out
+// (scripts/diagram-layout-version.mjs): browsers and storage keep a layout
+// for exactly one version.
+const diagramLayoutVersion = diagramLayoutVersionOf(
+  new URL("./", import.meta.url),
+);
+
 /** @type {import("next").NextConfig} */
 const config = {
   reactStrictMode: false,
+  env: { NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION: diagramLayoutVersion },
   serverExternalPackages: ["puppeteer-core", "ffmpeg-static"],
   outputFileTracingIncludes: {
     "/api/video/render": ffmpegFiles,
@@ -85,6 +95,15 @@ const config = {
   // (scripts/cf-build.sh), instead of in each of its two Next builds.
   typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === "1" },
   transpilePackages: ["@aws-sdk/client-s3"],
+  turbopack: {
+    resolveAlias: {
+      // Mermaid's ELK runs in a Web Worker in the browser, off the page's
+      // own thread (src/features/diagram/elk-in-worker.ts).
+      "elkjs/lib/elk.bundled.js": {
+        browser: "./src/features/diagram/elk-in-worker.ts",
+      },
+    },
+  },
   async redirects() {
     return [
       // Crawlers and people guess /sitemap.xml; the index is at its own name.
@@ -197,8 +216,12 @@ const config = {
         source: "/video-engine/:path*",
         headers: [
           { key: "Content-Security-Policy", value: videoStagePolicy },
-          // Engine code changes with the app, so it always revalidates.
-          { key: "Cache-Control", value: "no-cache" },
+          // Every reference carries `?v=${ENGINE_VERSION}` (enforced by test),
+          // so browsers can reuse stage assets without 304 round trips on repeat views.
+          {
+            key: "Cache-Control",
+            value: "public, max-age=3600, stale-while-revalidate=86400",
+          },
         ],
       },
       // The diagram view chat apps show (scripts/build-mcp-app.mjs) loads

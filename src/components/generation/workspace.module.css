@@ -1,42 +1,60 @@
+/* The repository page in E6: the repository's name and keys on the page,
+   then the carved diagram across the page on a lit slab of its own. The
+   generation states sit on a slab while there is nothing to carve yet.
+
+   .workspace and .controlsTheme also give older panels (the video, the
+   credential dialogs) the names they read: --ink, --muted, --surface... */
 .workspace,
 .controlsTheme {
-  --paper: hsl(var(--background));
-  --surface: hsl(var(--neo-panel));
-  --wash: hsl(var(--neo-panel-muted));
-  --ink: #291b35;
-  --muted: #6d5282;
-  --line: #a17bbd;
-  --edge: #33203f;
-  --hard-shadow: #33203f;
-  --accent: hsl(var(--neo-link));
+  --paper: var(--e6-slab);
+  --surface: var(--e6-tile-top);
+  --wash: var(--e6-well);
+  --ink: var(--e6-ink);
+  --muted: var(--e6-muted);
+  --line: rgba(var(--e6-shade), 0.14);
+  --info-paper: #fff;
+  --edge: var(--e6-edge);
+  --hard-shadow: transparent;
+  --accent: var(--e6-accent);
   color: var(--ink);
-}
-.workspace {
-  width: 100%;
-  max-width: 1200px;
-  margin-inline: auto;
-  padding: 32px 24px 48px;
-  font-size: 13px;
-  line-height: 1.5;
 }
 :global(.dark) .workspace,
 :global(.dark) .controlsTheme {
-  --surface: #26202f;
-  --wash: #302638;
-  --ink: #eee3f7;
-  --muted: #ab9cb8;
-  --line: #75588c;
-  --edge: #9677ae;
-  --hard-shadow: #09060e;
-  --accent: #c49bed;
+  --line: rgba(255, 255, 255, 0.1);
+  --info-paper: var(--e6-tile-top);
 }
+.workspace {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 4px 24px 40px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.slab {
+  padding: 26px 32px 30px;
+  --e6-glow-x: var(--e6-lamp-x, 22%);
+}
+.slab[data-run-slab="false"] {
+  padding: 14px 0 0;
+}
+/* Where the lamp starts, with a mouse (CarvedDiagram sets the same once it
+   draws): the server's drawing of the diagram is lit as it will be. */
+@media (hover: hover) and (pointer: fine) {
+  .slab:has([data-diagram-poster]) {
+    --e6-lamp-x: 25%;
+    --e6-lamp-y: -40%;
+  }
+}
+
+/* ───── folds: panels that open under the keys ───── */
 .fold {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 360ms var(--ease-out),
+    grid-template-rows 320ms var(--ease-out),
     opacity 180ms ease;
 }
 .fold[data-open="true"] {
@@ -51,275 +69,154 @@
 .toolbarFold[data-open="true"] > .foldClip {
   overflow: visible;
 }
-.work {
-  padding: 110px 5px 20px 0;
-}
-.workspace[data-has-diagram="true"] .work {
-  padding-top: 32px;
-}
-.source {
-  width: min(100%, 630px);
-  margin-inline: auto;
-}
-.repositoryControl {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 64px;
-  padding: 9px 10px 9px 18px;
-  border: 2px solid var(--edge);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 4px 4px 0 var(--hard-shadow);
-}
-.repositoryControl > svg {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-.repositoryName {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 12px;
-}
-.repositoryName > span {
-  color: var(--muted);
-}
-.repositoryName strong {
-  font-weight: 650;
-}
-.primary,
-.stop {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  flex-shrink: 0;
-  min-height: 42px;
-  padding: 0 14px;
-  border: 1.5px solid #33203f;
-  border-radius: 5px;
-  box-shadow: 2px 2px 0 var(--hard-shadow);
-  font-size: 12px;
-  font-weight: 600;
-  color: #261333;
-  background: hsl(var(--neo-button));
-  transition:
-    background-color 150ms ease,
-    transform 150ms var(--ease-out);
-}
-.stop {
-  width: 42px;
-  padding: 0;
-  border-color: var(--edge);
-  color: var(--ink);
-  background: var(--wash);
-}
-.feedback {
-  width: min(100%, 604px);
-  margin: 24px auto 0;
-  padding: 0 8px;
-}
-.statusLine {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 28px;
-}
-.statusLine > svg {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-.statusTitle {
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
-.elapsed {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.description {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 5px 0 0 27px;
-  overflow-wrap: anywhere;
-}
-.previousLabel {
-  margin: 8px 0 0 27px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.activityMark {
-  width: 17px;
-  height: 17px;
-  display: grid;
-  flex-shrink: 0;
-  grid-template-columns: repeat(3, 3px);
-  grid-template-rows: repeat(3, 3px);
-  gap: 3px;
-  align-content: center;
-}
-.activityMark i {
-  border-radius: 1px;
-  background: var(--accent);
-  opacity: 0.24;
-  animation: pixels 1.6s ease-in-out infinite;
-}
-.activityMark i:nth-child(3n + 1) {
-  animation-delay: -0.5s;
-}
-.activityMark i:nth-child(3n + 2) {
-  animation-delay: -0.25s;
-}
-.activityMark i:nth-child(2n) {
-  animation-delay: -0.8s;
-}
-.activityMark[data-active="false"] i {
-  animation: none;
-  opacity: 0.4;
-}
-.details {
-  margin: 17px 0 0 27px;
-}
-.details summary {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  width: fit-content;
-  min-height: 36px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  list-style: none;
-  cursor: pointer;
-  border-radius: 4px;
-}
-.details summary::-webkit-details-marker {
-  display: none;
-}
-.details summary svg {
-  transition: transform 180ms var(--ease-out);
-}
-.details[open] summary svg {
-  transform: rotate(180deg);
-}
-.detailBody {
-  padding: 7px 0 2px 13px;
-  border-left: 2px solid var(--line);
-}
-.detailRow {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 31px;
-  color: var(--muted);
-  font-size: 11px;
-}
-.detailRow > svg {
-  flex-shrink: 0;
-}
-.detailRow > svg:last-child:not(:first-child) {
-  margin-left: auto;
-  color: var(--accent);
-}
-.excerpt {
-  margin-top: 17px;
-  max-width: 480px;
-  font-size: 12px;
-  line-height: 1.85;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.excerpt > p {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.excerpt > div {
-  border-top: 0;
-  margin-top: 8px;
-}
+
+/* ───── the repository and its keys ───── */
 .resultToolbar {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-end;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px 20px;
+  gap: 18px 32px;
   width: 100%;
-  padding: 14px 5px 4px 0;
 }
-.repositoryTitle {
-  width: fit-content;
+.identity {
+  min-width: 0;
   max-width: 100%;
 }
-.repositoryTitle a {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
+.repositoryTitle {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 640;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variation-settings: "wdth" 106;
+  color: var(--e6-ink);
+  text-shadow:
+    0 1px 0 var(--e6-lip),
+    0 -1px 0 rgba(var(--e6-shade), 0.06);
+  overflow-wrap: break-word;
 }
-.repositoryTitle svg {
-  flex-shrink: 0;
+.repositoryTitle a {
+  border-radius: 6px;
+  text-decoration: none;
+  color: inherit;
+}
+/* As on the watch page: the owner and its slash muted, the name in ink. */
+.owner {
+  color: var(--e6-muted);
+}
+.name {
+  color: var(--e6-ink);
+}
+.titleArrow {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: -1px;
+  color: var(--e6-faint);
+  opacity: 0;
+  transform: translate(-3px, 3px);
+  transition:
+    opacity 150ms ease,
+    transform 200ms var(--ease-out),
+    color 150ms ease;
+}
+.repositoryTitle a:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 4px;
+}
+.repositoryTitle a:focus-visible .titleArrow {
+  opacity: 1;
+  transform: none;
 }
 .actions {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 10px;
 }
+
+/* A quiet key (E6's raised tile); .primary is the purple key. Also used by
+   the video panel and the credential dialogs. */
 .actionButton {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 9px 16px;
-  border: 2px solid var(--edge);
-  border-radius: 6px;
-  box-shadow: 3px 3px 0 var(--hard-shadow);
-  color: var(--ink);
-  background: var(--surface);
-  font-size: 13px;
-  font-weight: 650;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  color: var(--e6-ink-2);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 var(--e6-side),
+    0 2px 0 1px var(--e6-edge),
+    0 3px 2px rgba(var(--e6-shade), 0.12),
+    0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+  font-size: 14.5px;
+  font-weight: 560;
+  letter-spacing: -0.005em;
   white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
   transition:
-    background-color 150ms ease,
-    transform 150ms var(--ease-out);
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    color 150ms ease;
+}
+.actionButton > svg {
+  flex-shrink: 0;
 }
 .actionButton[aria-expanded="true"],
 .actionButton[aria-pressed="true"] {
-  background: var(--wash);
+  color: var(--e6-ink);
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip-soft),
+    inset 0 1px 3px rgba(var(--e6-shade), 0.06),
+    0 0 0 1px var(--e6-edge),
+    0 0.5px 0 0 var(--e6-side),
+    0 0.5px 0 1px var(--e6-edge),
+    0 1px 1px rgba(var(--e6-shade), 0.12);
+}
+.actionButton[aria-expanded] > svg:last-child {
+  transition: transform 200ms var(--ease-out);
 }
 .actionButton[aria-expanded="true"] > svg:last-child {
   transform: rotate(180deg);
 }
-.actionButton.primary {
-  background: hsl(var(--neo-button));
-  color: #261333;
+.actionButton.primary,
+.primary {
+  color: var(--e6-key-ink);
+  font-weight: 650;
+  font-variation-settings: "wdth" 104;
+  background: linear-gradient(180deg, var(--e6-key-top), var(--e6-key) 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -2px 0 rgba(var(--e6-key-shade), 0.14),
+    0 0 0 1px var(--e6-key-rim),
+    0 3px 0 0 var(--e6-key-side),
+    0 3px 0 1px var(--e6-key-rim),
+    0 4px 2px rgba(var(--e6-shade), 0.16),
+    0 8px 14px -4px rgba(var(--e6-key-shade), 0.42);
 }
-.resultMetadata {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px 22px;
-  padding: 18px 0 2px;
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.generatedTime {
-  min-width: 30ch;
-}
-.generatedTime[data-hydrated="false"] {
-  visibility: hidden;
+.actionButton.primary[aria-expanded="true"],
+.actionButton.primary[aria-pressed="true"] {
+  color: var(--e6-key-ink);
+  transform: translateY(2.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 1px 3px rgba(var(--e6-key-shade), 0.22),
+    0 0 0 1px var(--e6-key-rim),
+    0 0.5px 0 0 var(--e6-key-side),
+    0 0.5px 0 1px var(--e6-key-rim),
+    0 1px 1px rgba(var(--e6-shade), 0.2);
 }
 .workspace button:disabled,
 .actionButton:disabled,
@@ -327,58 +224,300 @@
   cursor: not-allowed;
   opacity: 0.5;
 }
-.resultActivity {
-  width: min(100%, 720px);
-  margin: 30px auto 6px;
-  padding: 8px 0 12px;
+.primary:disabled {
+  filter: saturate(0.4);
 }
-.resultActivity .activityFacts {
+/* Edit in Mermaid leaves the site: a small arrow says so. */
+.external {
+  margin-left: -3px;
+  color: var(--e6-muted);
+}
+/* Video: the purple key, with a play disc pressed into it. The play
+   triangle sits a hair right of centre, where it looks centred. */
+.videoKey {
+  gap: 9px;
+  padding-left: 9px;
+  padding-right: 16px;
+}
+.playDisc {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: var(--e6-key-ink);
+  background: radial-gradient(
+    circle at 50% 30%,
+    rgba(255, 255, 255, 0.7),
+    rgba(255, 255, 255, 0.34) 70%
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(var(--e6-key-shade), 0.3),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.5),
+    0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 200ms var(--ease-out);
+}
+.playDisc > svg:not([class*="lucide"]) {
+  fill: currentColor;
+  transform: translateX(0.6px);
+}
+/* More (desktop): a square key holding Regenerate, which costs a run. */
+.deskMore {
+  position: relative;
+}
+.moreKey {
+  width: 40px;
+  padding: 0;
+}
+.deskMenu {
+  width: 300px;
+  padding: 6px;
+}
+
+/* ───── Info: a panel under its key, over the diagram ───── */
+.infoPanel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 12px);
+  left: var(--info-left, 0);
+  width: min(380px, calc(100vw - 48px));
+  max-height: min(62vh, 540px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px 10px;
+  border-radius: 16px;
+  text-align: left;
+  /* A sheet of paper over the slab: plain white, no tinted wells in it
+     (in the dark, the keys' own calm face). */
+  background: var(--info-paper);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2px 0 1px var(--e6-edge),
+    0 10px 18px -6px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a))),
+    0 28px 48px -18px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+  transform-origin: var(--info-origin, 40px) top;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 120ms var(--ease-out),
+    transform 120ms var(--ease-out),
+    visibility 0s 120ms;
+}
+.infoPanel[data-open="true"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+  transition-duration: 180ms, 180ms, 0s;
+  transition-delay: 0s;
+}
+/* All of the connections, in the list under the workspace. */
+.seeConnections {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 2px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--e6-ink-2);
+  font-size: 14px;
+  font-weight: 560;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
+}
+/* On Info's sheet of paper: one hairline, like the rows above it. */
+.infoPanel .seeConnections {
+  margin-top: 0;
+  box-shadow: none;
+}
+.seeConnections > svg {
+  flex-shrink: 0;
+  color: var(--e6-muted);
+}
+.seeConnections > span {
+  flex: 1;
+}
+.seeConnections > svg:last-child {
+  color: var(--e6-accent);
+}
+/* Info leads with one line: parts · connections · the day it was made. */
+.infoCounts {
+  display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  align-items: baseline;
+  margin: 0;
+  padding: 2px 2px 12px;
+  font-size: 16px;
+  font-weight: 480;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--e6-ink-2);
+  font-variant-numeric: tabular-nums;
 }
-.resultActivity .detailRow {
-  min-height: 24px;
+/* (Not "* + *": a rule like that makes the browser restyle whole subtrees
+   elsewhere on the page whenever anything is added, the diagram's too.) */
+.infoCounts > :not(:first-child)::before {
+  content: "·";
+  margin: 0 8px;
+  color: var(--e6-faint);
+}
+.infoCounts strong {
+  font-weight: 680;
+  color: var(--e6-ink);
+}
+.infoCounts .generatedTime {
+  min-width: 0;
+  color: var(--e6-muted);
+}
+.generatedTime[data-date-only] {
+  min-width: 11ch;
+}
+/* What made it and what it cost: a plain spec sheet, one fact a row, its
+   name on the left and its value on the right, ruled by hairlines. */
+.infoFacts {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.infoFact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  padding: 10px 2px;
+}
+.infoFact + .infoFact {
+  border-top: 1px solid var(--line);
+}
+.infoFact dt {
+  flex-shrink: 0;
+  font-family: var(--e6-mono);
+  font-size: 10.5px;
+  line-height: 12px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+}
+.infoFact dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  font-size: 15px;
+  font-weight: 620;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--e6-ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.infoFact dd small {
   font-size: 12px;
+  font-weight: 480;
+  color: var(--e6-muted);
 }
-.resultActivity .detailRow > svg:last-child:not(:first-child) {
+.activityFacts:empty {
   display: none;
 }
-.resultActivity .excerpt {
-  max-width: none;
-  margin-top: 20px;
-  font-size: 14px;
-  line-height: 1.8;
+.activityFacts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 22px;
 }
-.resultActivity .excerpt > p {
-  -webkit-line-clamp: 5;
+.detailRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13.5px;
+  color: var(--e6-ink-2);
 }
-.resultActivity .excerpt > div {
+.detailRow > svg {
+  flex-shrink: 0;
+  color: var(--e6-muted);
+}
+.detailRow > svg:last-child:not(:first-child) {
+  color: var(--e6-accent);
+}
+.excerpt {
   margin-top: 14px;
+  font-size: 15.5px;
+  line-height: 1.7;
+  color: var(--e6-ink-2);
+  overflow-wrap: anywhere;
 }
-/* Only marks which toolbar column Export sits in; lays nothing out. */
-.exportSlot {
-  display: contents;
+.excerpt > p {
+  max-width: 78ch;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
+.excerpt > div {
+  margin-top: 16px;
+}
+.resultMetadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* The cost is kept, but it is the quietest line in Info. */
+.resultMetadata > span:not(:first-child),
+.infoPanel .resultMetadata {
+  color: var(--e6-faint);
+}
+.generatedTime {
+  min-width: 29ch;
+}
+.generatedTime[data-hydrated="false"] {
+  visibility: hidden;
+}
+
+/* ───── Export ───── */
 .exportControl {
   position: relative;
 }
 .exportMenu {
   position: absolute;
-  z-index: 5;
+  z-index: 20;
   top: calc(100% + 12px);
   right: 0;
-  width: min(348px, calc(100vw - 44px));
-  padding: 12px;
-  border: 2px solid var(--edge);
-  border-radius: 7px;
-  background: var(--surface);
-  box-shadow: 3px 3px 0 var(--hard-shadow);
+  width: min(360px, calc(100vw - 48px));
+  padding: 10px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2px 0 1px var(--e6-edge),
+    0 10px 18px -6px rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a))),
+    0 28px 48px -18px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
   opacity: 0;
   transform: translateY(-4px) scale(0.97);
-  transform-origin: calc(100% - 55px) top;
+  transform-origin: calc(100% - 50px) top;
   pointer-events: none;
   transition:
     opacity 120ms var(--ease-out),
@@ -393,23 +532,43 @@
 .exportOptions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--e6-well);
+  box-shadow:
+    inset 0 1px 3px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
+    0 1px 0 var(--e6-lip);
 }
 .exportAction {
   min-width: 0;
 }
 .exportActionButton {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 8px;
-  border: 2px solid var(--edge);
-  border-radius: 5px;
-  box-shadow: 2px 2px 0 var(--hard-shadow);
-  background: var(--wash);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-  transition: transform 100ms var(--ease-out);
+  min-height: 46px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--e6-ink-2);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 1.5px 0 0 var(--e6-side),
+    0 1.5px 0 1px var(--e6-edge),
+    0 3px 4px -2px rgba(var(--e6-shade), 0.14);
+  font-size: 13.5px;
+  font-weight: 560;
+  transition:
+    transform 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out),
+    color 150ms ease;
+}
+.exportActionButton svg {
+  flex-shrink: 0;
+  color: var(--e6-muted);
 }
 .exportButtonContent {
   display: grid;
@@ -430,35 +589,195 @@
   opacity: 0;
   transform: translateY(3px) scale(0.97);
 }
+.exportButtonState:last-child svg {
+  color: var(--e6-accent);
+}
 .exportTooltip {
-  max-width: 220px;
-  background: var(--ink);
-  color: var(--surface);
+  max-width: 230px;
+  padding: 7px 10px;
   border: 0;
-  font-size: 12px;
-  line-height: 1.5;
+  border-radius: 9px;
+  background: var(--e6-ink);
+  color: var(--e6-slab);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
 }
 .exportError {
   display: block;
-  margin-top: 9px;
-  font-size: 11px;
-  color: var(--ink);
+  margin: 7px 2px 2px;
+  font-size: 12.5px;
+  color: var(--e6-danger);
 }
 .exportMenu[data-motion="false"],
 .exportAction[data-motion="false"] *,
 .exportTooltip[data-motion="false"] {
   transition: none;
 }
+
+/* An open menu covers the diagram's own keys: none peek out around it.
+   (On a phone Info leaves Explore in place under it: no hole.) */
+.workspace:has(.exportMenu[data-open="true"]) [data-diagram-toolbar],
+.workspace:has(.exportMenu[data-open="true"]) [data-explore-key],
+.workspace:has(.infoPanel[data-open="true"]) [data-diagram-toolbar] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease,
+    visibility 0s 120ms;
+}
+.workspace [data-diagram-toolbar] {
+  transition: opacity 180ms ease;
+}
+.workspace [data-explore-key] {
+  transition:
+    opacity 180ms ease,
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+
+/* ───── the phone's More: Info, the exports, Mermaid, Regenerate ───── */
+.moreControl {
+  position: static;
+  display: grid;
+}
+.menuLabel {
+  margin: 10px 8px 7px;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  line-height: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+}
+.menuRows {
+  display: grid;
+  margin-top: 6px;
+}
+.menuRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--e6-ink);
+  text-align: left;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 580;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease;
+}
+.menuRow > svg {
+  flex-shrink: 0;
+  color: var(--e6-accent);
+}
+.menuRow:active:not([aria-disabled="true"]),
+.menuRow[aria-expanded="true"] {
+  background: rgba(var(--e6-shade), 0.06);
+}
+.menuRow:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
+/* Off, but readable: its reason is the point. */
+.menuRow[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.menuRow[aria-disabled="true"] > svg,
+.menuRow[aria-disabled="true"] .menuRowText > span {
+  opacity: 0.45;
+}
+.menuRow[aria-disabled="true"] small {
+  color: var(--e6-ink-2);
+}
+
+/* ───── the phone's More, as a sheet (more-sheet.tsx) ───── */
+.moreSheet {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.moreSheetHead {
+  display: grid;
+  gap: 3px;
+  padding: 0 40px 0 6px;
+}
+.moreSheetHead .moreSheetTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.moreSheetHead .moreSheetRepo {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-muted);
+}
+.moreSheetBody {
+  display: grid;
+  margin: -6px -6px 0;
+}
+.moreSheetBody > .menuLabel {
+  margin-top: 6px;
+}
+.menuRowText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.menuRowText small {
+  font-size: 13.5px;
+  font-weight: 450;
+  line-height: 1.35;
+  color: var(--e6-muted);
+}
+.menuRowEnd {
+  color: var(--e6-muted);
+}
+.menuRows .menuRow + .menuRow {
+  box-shadow: 0 -1px 0 rgba(var(--e6-shade), 0.08);
+}
+:global(.dark) .menuRows .menuRow + .menuRow {
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* ───── the diagram ───── */
 .diagram {
   position: relative;
-  margin-top: 30px;
+  margin-top: 22px;
 }
 .diagram[data-opening="true"] {
   min-height: 40vh;
 }
+/* A stored diagram being drawn: its slab is already there. */
+.diagram[data-opening="true"]:global(.e6-slab) {
+  border-radius: 26px;
+}
+@media (min-width: 641px) {
+  .diagram[data-opening="true"]:global(.e6-slab) {
+    min-height: min(62vh, 640px);
+  }
+}
 .graphLayer {
   opacity: 1;
   transition: opacity 240ms ease;
+}
+/* Taking the place of the server's drawing (diagram-poster.tsx), which is
+   the same picture: a fade would flash it out and in. */
+.graphLayer[data-instant] {
+  transition: none;
 }
 .graphLayer[data-diagram-visible="false"] {
   position: absolute;
@@ -466,146 +785,726 @@
   opacity: 0;
   pointer-events: none;
 }
+/* What the frame's edges fade into. Set here, where it never changes: a
+   custom property switched on the viewer as it opens would make every
+   part of the drawing work its style out again. */
 .chart {
   width: 100%;
   padding: 0;
+  --diagram-fade: var(--e6-slab);
 }
-.chart > div:last-child {
-  border-color: var(--line);
-  background: transparent;
-  border-radius: 8px;
+/* The diagram is the page's lit slab, as wide as the page. With a mouse it
+   is explored there; nothing it draws reaches past the slab's rounded edge.
+   On a touch screen it shows whole, with Explore under it. */
+.chart:not([data-fullscreen]) {
+  border-radius: 26px;
+  background:
+    radial-gradient(
+      1200px 700px at var(--e6-lamp-x, 30%) 0%,
+      var(--e6-slab-hi),
+      transparent 70%
+    ),
+    var(--e6-grain), linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    inset 0 -2px 0 rgba(var(--e6-shade), 0.04),
+    0 0 0 1px var(--e6-edge),
+    0 6px 0 0 var(--e6-slab-side),
+    0 6px 0 1px var(--e6-edge),
+    0 7px 2px rgba(var(--e6-shade), 0.12),
+    0 12px 16px -4px rgba(var(--e6-shade), 0.16),
+    0 28px 60px -18px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
 }
-.chart :global(.pointer-events-auto) {
-  background: var(--surface);
-  border: 1.5px solid var(--edge);
-  border-radius: 5px;
-  box-shadow: 2px 2px 0 var(--hard-shadow);
-  color: var(--ink);
-  --tw-ring-shadow: 0 0 transparent;
+.chart[data-zooming="true"] [data-diagram-viewer] {
+  border-radius: 26px;
+  clip-path: inset(0 round 26px);
 }
-.chart button {
-  min-height: 40px;
+.chart[data-zooming="false"]:not([data-fullscreen]) {
+  padding: 16px 14px 14px;
+  border-radius: 24px;
+}
+.chart[data-zooming="true"] [data-diagram-viewer]:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+.sponsor {
+  margin-top: 28px;
+}
+
+/* ───── a run on the page: the repository, then what is happening ───── */
+.work {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: min(56vh, 520px);
+  padding: 36px 0 28px;
+}
+.slab[data-run-slab="false"] .work {
+  min-height: 0;
+  padding: 26px 0 6px;
+}
+.source {
+  width: min(100%, 600px);
+  margin-inline: auto;
+}
+.repositoryControl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 8px 8px 20px;
+  border-radius: 18px;
+  background: var(--e6-well);
+  box-shadow:
+    inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
+    inset 0 1px 1px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
+    0 1px 0 var(--e6-lip);
+}
+.repositoryControl > svg {
+  flex-shrink: 0;
+  color: var(--e6-muted);
+}
+.repositoryName {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-decoration: none;
+  color: var(--e6-ink);
+}
+.repositoryName > span {
+  color: var(--e6-muted);
+}
+.repositoryName strong {
+  font-weight: 600;
+}
+.repositoryName:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+/* Try again (purple) and Stop (a quiet square) inside the well. */
+.repositoryControl .primary,
+.stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-shrink: 0;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+/* When the failure has its own fix (an AI key, GitHub access), that is the
+   purple key; Try again steps back to a quiet one. */
+.work:has(.recovery .primary) .repositoryControl .primary {
+  color: var(--e6-ink-2);
+  font-weight: 560;
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 var(--e6-side),
+    0 2px 0 1px var(--e6-edge),
+    0 3px 2px rgba(var(--e6-shade), 0.12);
+}
+.stop {
+  width: 46px;
+  padding: 0;
+  color: var(--e6-ink-2);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 var(--e6-side),
+    0 2px 0 1px var(--e6-edge),
+    0 3px 2px rgba(var(--e6-shade), 0.12);
+}
+/* The pour: purple running along the well's floor while the run waits on
+   the model (from the press of Regenerate to its first words, and between
+   stages); slower while the words stream in; gone when it stops. The
+   track clips a glowing segment that crosses it on the compositor. */
+.pour {
+  position: absolute;
+  /* From the name to the Stop key: under the name, not the key. */
+  left: 18px;
+  right: 70px;
+  bottom: 5px;
+  height: 2.5px;
+  overflow: hidden;
+  border-radius: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+.pour i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 30%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--e6-led-on) 30%,
+    var(--e6-inlay) 50%,
+    var(--e6-led-on) 70%,
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: pour 1.15s linear infinite;
+}
+.work:has(> .feedback[data-pour="wait"]) .pour,
+.work:has(> .feedback[data-pour="stream"]) .pour {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+.work:has(> .feedback[data-pour="stream"]) .pour {
+  opacity: 0.55;
+}
+.work:has(> .feedback[data-pour="stream"]) .pour i {
+  animation-duration: 2.3s;
+}
+@keyframes pour {
+  to {
+    transform: translateX(334%);
+  }
+}
+.feedback {
+  width: min(100%, 600px);
+  margin: 28px auto 0;
+  padding: 0 6px;
+}
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+.statusLine > svg {
+  flex-shrink: 0;
+  color: var(--e6-accent);
+}
+.statusTitle {
+  font-size: 18px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  font-variation-settings: "wdth" 104;
+  color: var(--e6-ink);
+  text-wrap: balance;
+}
+.elapsed {
+  margin-left: auto;
+  font-family: var(--e6-mono);
+  font-size: 12.5px;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+}
+.description {
+  margin: 6px 0 0 29px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--e6-ink-2);
+  overflow-wrap: anywhere;
+}
+.previousLabel {
+  margin: 8px 0 0 29px;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
 }
 .recovery {
-  margin: 18px 0 0 27px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  margin: 20px 0 0 29px;
+}
+.recovery > * {
+  min-height: 44px;
+}
+
+/* The 3×3 LEDs that pulse while GitDiagram works. */
+.activityMark {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(3, 4px);
+  grid-template-rows: repeat(3, 4px);
+  gap: 2.5px;
+  align-content: center;
+  width: 17px;
+  height: 17px;
+}
+.activityMark i {
+  border-radius: 1.5px;
+  background: var(--e6-led-on);
+  box-shadow: 0 0 4px 0 color-mix(in srgb, var(--e6-led-on) 70%, transparent);
+  opacity: 0.22;
+  animation: pixels 1.6s ease-in-out infinite;
+}
+.activityMark i:nth-child(3n + 1) {
+  animation-delay: -0.5s;
+}
+.activityMark i:nth-child(3n + 2) {
+  animation-delay: -0.25s;
+}
+.activityMark i:nth-child(2n) {
+  animation-delay: -0.8s;
+}
+.activityMark[data-active="false"] i {
+  animation: none;
+  opacity: 0.35;
+  box-shadow: none;
+}
+
+/* The run's own Info (read, overview, connections), as a disclosure. */
+.details {
+  margin: 20px 0 0 29px;
+}
+.details summary,
+.diagnostics > summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: fit-content;
+  min-height: 36px;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 150ms ease;
+}
+.details summary::-webkit-details-marker,
+.diagnostics > summary::-webkit-details-marker {
+  display: none;
+}
+.details summary svg,
+.diagnostics > summary svg {
+  transition: transform 180ms var(--ease-out);
+}
+.details[open] summary svg,
+.diagnostics[open] > summary svg {
+  transform: rotate(180deg);
+}
+.detailBody {
+  margin-top: 4px;
+  padding: 4px 0 4px 16px;
+  border-left: 1px solid var(--line);
+  box-shadow: inset 1px 0 0 var(--e6-lip-soft);
+}
+.detailBody .excerpt {
+  font-size: 14.5px;
 }
 .diagnostics {
-  margin-top: 32px;
-  color: var(--muted);
-  font-size: 12px;
+  width: min(100%, 600px);
+  margin: 26px auto 0;
+  padding-left: 35px;
 }
-.diagnostics > summary {
-  cursor: pointer;
-  padding-block: 10px;
-}
+
 .workspace button:focus-visible,
 .workspace a:focus-visible,
 .workspace summary:focus-visible,
-.actionButton:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
+.actionButton:focus-visible,
+.primary:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
 }
+
 @media (hover: hover) and (pointer: fine) {
-  .primary:hover:not(:disabled),
-  .actionButton.primary:hover:not(:disabled) {
-    background: hsl(var(--neo-button-hover));
+  .actionButton:hover:not(:disabled):not([aria-disabled="true"]),
+  .exportActionButton:hover:not(:disabled),
+  .stop:hover {
+    color: var(--e6-ink);
   }
-  .stop:hover,
-  .actionButton:not(.primary):hover:not(:disabled):not([aria-disabled="true"]),
-  .exportActionButton:hover:not(:disabled) {
-    background: var(--wash);
-    color: var(--ink);
+  .exportActionButton:hover:not(:disabled) svg {
+    color: var(--e6-ink-2);
   }
-  .details summary:hover {
-    color: var(--ink);
+  .actionButton.primary:hover:not(:disabled),
+  .primary:hover:not(:disabled) {
+    color: var(--e6-key-ink);
+    filter: brightness(1.04) saturate(1.05);
   }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .primary:active:not(:disabled),
-  .stop:active,
-  .actionButton:active:not(:disabled):not([aria-disabled="true"]) {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+  .repositoryTitle a:hover .titleArrow {
+    opacity: 1;
+    transform: none;
+    color: var(--e6-accent);
   }
-}
-@media (max-width: 640px) {
-  .workspace {
-    padding: 20px 18px 32px;
+  .repositoryTitle a:hover .name {
+    color: var(--e6-accent);
   }
-  .work {
-    padding-top: 80px;
-  }
-  .repositoryControl {
-    gap: 9px;
-    padding-left: 12px;
-  }
-  .repositoryName > span {
-    display: none;
-  }
-  .statusTitle {
-    font-size: 12px;
-  }
-  .elapsed {
-    font-size: 10px;
-  }
-  .resultToolbar {
-    padding-top: 10px;
-  }
-  .resultActivity {
-    margin-top: 24px;
-  }
-  .resultActivity .activityFacts {
-    gap: 8px 18px;
-  }
-  .resultActivity .excerpt {
-    font-size: 13px;
-  }
-  .actions {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  /* An odd button out takes the whole last row instead of half of it. */
-  .actions > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-  .actionButton {
-    width: 100%;
-    padding-inline: 10px;
-  }
-  .exportMenu {
-    left: 0;
-    right: auto;
-    transform-origin: 55px top;
-  }
-  /* In the right column (after the Video button), open toward the left: the
-     hidden menu still takes up room, and hanging off the screen's edge makes
-     Safari zoom the whole page out. */
-  .exportSlot[data-column="right"] .exportMenu {
-    left: auto;
-    right: 0;
-    transform-origin: calc(100% - 55px) top;
-  }
-  .exportActionButton {
-    padding-inline: 5px;
-    font-size: 11px;
+  .details summary:hover,
+  .diagnostics > summary:hover {
+    color: var(--e6-ink);
   }
 }
+.name {
+  transition: color 150ms ease;
+}
+
+/* Pressed: keys go down. */
+.actionButton:active:not(:disabled):not([aria-disabled="true"]),
+.stop:active {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip-soft),
+    inset 0 1px 3px rgba(var(--e6-shade), 0.06),
+    0 0 0 1px var(--e6-edge),
+    0 0.5px 0 0 var(--e6-side),
+    0 0.5px 0 1px var(--e6-edge),
+    0 1px 1px rgba(var(--e6-shade), 0.12);
+}
+.actionButton.primary:active:not(:disabled),
+.primary:active:not(:disabled) {
+  transform: translateY(2.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(var(--e6-key-shade), 0.18),
+    0 0 0 1px var(--e6-key-rim),
+    0 0.5px 0 0 var(--e6-key-side),
+    0 0.5px 0 1px var(--e6-key-rim),
+    0 1px 1px rgba(var(--e6-shade), 0.2);
+}
+.exportAction[data-motion="true"] .exportActionButton:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip-soft),
+    0 0 0 1px var(--e6-edge),
+    0 0.5px 0 0 var(--e6-side),
+    0 0.5px 0 1px var(--e6-edge);
+}
+
 @keyframes pixels {
   0%,
   80%,
   100% {
-    opacity: 0.24;
+    opacity: 0.22;
   }
   40% {
     opacity: 1;
   }
 }
+
+/* ───── the page loading: the name's place, then the empty slab ───── */
+.loadingHead {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding-top: 14px;
+}
+.loadingSlab {
+  display: grid;
+  place-items: center;
+  min-height: min(62vh, 640px);
+  margin-top: 22px;
+  border-radius: 26px;
+}
+.loadingTitle {
+  display: block;
+  width: min(300px, 70%);
+  height: 30px;
+  border-radius: 9px;
+  background: var(--e6-well);
+  box-shadow:
+    inset 0 1px 2px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    0 1px 0 var(--e6-lip);
+}
+.loadingBody {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+  text-shadow: 0 1px 0 var(--e6-lip);
+  opacity: 0;
+  animation: loading-appear 300ms ease 400ms forwards;
+}
+@keyframes info-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes loading-appear {
+  to {
+    opacity: 1;
+  }
+}
+
+/* ───── narrow screens ───── */
+@media (max-width: 1080px) {
+  .resultToolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .actions {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 640px) {
+  .workspace {
+    padding: 2px 12px 28px;
+  }
+  .slab {
+    padding: 20px 14px 22px;
+    border-radius: 24px;
+  }
+  .resultToolbar {
+    gap: 16px;
+  }
+  .identity {
+    padding-inline: 4px;
+  }
+  .repositoryTitle {
+    font-size: 24px;
+  }
+  /* Video (or Info) and More, a thumb's height each. More opens as a sheet
+     the width of the keys. */
+  .actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.62fr);
+    gap: 10px;
+  }
+  .resultToolbar[data-video="false"] .actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .exportControl {
+    position: static;
+    display: grid;
+  }
+  /* Archivo's width axis keeps every label on one line in a third of a
+     phone. */
+  .actions .actionButton {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 6px;
+    gap: 6px;
+    font-size: 14.5px;
+    font-variation-settings: "wdth" 90;
+  }
+  .actions .primary {
+    font-variation-settings: "wdth" 96;
+  }
+  .exportMenu {
+    left: 0;
+    right: 0;
+    width: auto;
+    top: calc(100% + 10px);
+    transform-origin: 50% top;
+  }
+  /* A phone opens Info in the page, between the keys and the diagram:
+     nothing is covered, the page scrolls under the finger as usual. */
+  .infoPanel {
+    position: relative;
+    top: auto;
+    left: auto;
+    grid-column: 1 / -1;
+    width: auto;
+    max-height: none;
+    /* The keys' own gap and this: as far under them as the diagram is
+       under it. */
+    margin-top: 6px;
+    padding: 14px 16px 6px;
+    display: none;
+    transform: none;
+  }
+  .infoPanel[data-open="true"] {
+    display: block;
+    transform: none;
+    animation: info-in 200ms var(--ease-out);
+  }
+  .exportActionButton {
+    min-height: 48px;
+    font-size: 13.5px;
+  }
+  .excerpt {
+    font-size: 15px;
+  }
+  .diagram {
+    margin-top: 18px;
+  }
+  .work {
+    min-height: min(60vh, 520px);
+    padding: 20px 0;
+  }
+  .repositoryControl {
+    gap: 10px;
+    min-height: 60px;
+    padding-left: 14px;
+  }
+  .repositoryName {
+    font-size: 14.5px;
+  }
+  .feedback {
+    padding: 0 4px;
+  }
+  .statusTitle {
+    font-size: 16px;
+  }
+  .description,
+  .previousLabel,
+  .recovery,
+  .details {
+    margin-left: 0;
+  }
+  .recovery {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .diagnostics {
+    padding-left: 4px;
+  }
+  .details summary,
+  .diagnostics > summary {
+    min-height: 44px;
+  }
+  .sponsor {
+    margin-top: 22px;
+  }
+}
+
+/* A phone on its side: the name, Video and More in one tight row, so the
+   diagram starts on the first screen; More opens two columns wide. */
+@media (min-width: 641px) {
+  .workspace:has(.resultToolbar[data-narrow="true"]) {
+    padding: 0 max(16px, env(safe-area-inset-right)) 24px
+      max(16px, env(safe-area-inset-left));
+  }
+  .workspace:has(.resultToolbar[data-narrow="true"]) .slab {
+    padding: 16px 20px 20px;
+    border-radius: 24px;
+  }
+  .workspace:has(.resultToolbar[data-narrow="true"]) .diagram {
+    margin-top: 14px;
+  }
+  .resultToolbar[data-narrow="true"] {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 20px;
+  }
+  .resultToolbar[data-narrow="true"] .identity {
+    flex: 1;
+  }
+  .resultToolbar[data-narrow="true"] .repositoryTitle {
+    overflow: hidden;
+    font-size: 23px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .resultToolbar[data-narrow="true"] .actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+  }
+  .resultToolbar[data-narrow="true"] .actionButton {
+    min-height: 44px;
+  }
+  .resultToolbar[data-narrow="true"] .infoPanel {
+    left: auto;
+    right: 0;
+    width: min(460px, calc(100vw - 72px));
+    max-height: calc(100dvh - 120px);
+    transform-origin: calc(100% - 50px) top;
+  }
+}
+
+/* The same before the page knows it is on a phone (its first paint, from
+   the server's HTML: RepositoryToolbar's narrow is null), by the window
+   (NARROW_LAYOUT). */
+@media (min-width: 641px) and (max-height: 500px) and (pointer: coarse) {
+  .workspace:has(.resultToolbar[data-narrow="auto"]) {
+    padding: 0 max(16px, env(safe-area-inset-right)) 24px
+      max(16px, env(safe-area-inset-left));
+  }
+  .workspace:has(.resultToolbar[data-narrow="auto"]) .slab {
+    padding: 16px 20px 20px;
+    border-radius: 24px;
+  }
+  .workspace:has(.resultToolbar[data-narrow="auto"]) .diagram {
+    margin-top: 14px;
+  }
+  .resultToolbar[data-narrow="auto"] {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 20px;
+  }
+  .resultToolbar[data-narrow="auto"] .identity {
+    flex: 1;
+  }
+  .resultToolbar[data-narrow="auto"] .repositoryTitle {
+    overflow: hidden;
+    font-size: 23px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .resultToolbar[data-narrow="auto"] .actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+  }
+  .resultToolbar[data-narrow="auto"] .actionButton {
+    min-height: 44px;
+  }
+  .resultToolbar[data-narrow="auto"] .infoPanel {
+    left: auto;
+    right: 0;
+    width: min(460px, calc(100vw - 72px));
+    max-height: calc(100dvh - 120px);
+    transform-origin: calc(100% - 50px) top;
+  }
+}
+
+/* Both sets of keys, before the page knows which it needs: the one that
+   fits the window (NARROW_LAYOUT) is shown. */
+.narrowKeys {
+  display: none;
+}
+.wideKeys {
+  display: contents;
+}
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  .narrowKeys {
+    display: contents;
+  }
+  .wideKeys {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .actions .actionButton {
+    font-size: 14px;
+    font-variation-settings: "wdth" 84;
+  }
+  .editInMermaid > svg {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .workspace *,
   .workspace *::after,
@@ -614,45 +1513,35 @@
     animation: none !important;
     transition: none !important;
   }
+  .actionButton:active:not(:disabled),
+  .actionButton[aria-expanded="true"],
+  .actionButton[aria-pressed="true"] {
+    transform: none !important;
+  }
   .activityMark i {
     opacity: 0.6;
+  }
+  .loadingBody {
+    opacity: 1;
+  }
+  /* Still alive without moving: the whole floor glows and dims. */
+  .workspace .pour i {
+    width: 100%;
+    transform: none;
+    animation: pour-glow 1.6s ease-in-out infinite !important;
+  }
+}
+@keyframes pour-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.9;
   }
 }
 @media (prefers-contrast: more) {
   .workspace {
-    --muted: #594967;
-  }
-  :global(.dark) .workspace {
-    --muted: #cbbdd7;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .exportAction[data-motion="true"] .exportActionButton:active:not(:disabled) {
-    transform: translate(2px, 2px);
-    box-shadow: none;
-    transition-duration: 140ms;
-  }
-}
-
-/* The Video toggle is new: three soft pulses when the page loads, then still. */
-@keyframes video-toggle-pulse {
-  0% {
-    box-shadow:
-      3px 3px 0 var(--hard-shadow),
-      0 0 0 0 rgba(168, 85, 247, 0.55);
-  }
-  100% {
-    box-shadow:
-      3px 3px 0 var(--hard-shadow),
-      0 0 0 12px rgba(168, 85, 247, 0);
-  }
-}
-.videoToggle[aria-expanded="false"] {
-  animation: video-toggle-pulse 1.6s ease-out 1s 3;
-}
-@media (prefers-reduced-motion: reduce) {
-  .videoToggle[aria-expanded="false"] {
-    animation: none;
+    --muted: var(--e6-ink-2);
   }
 }

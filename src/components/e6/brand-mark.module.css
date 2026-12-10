@@ -1,0 +1,23 @@
+.mark {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+}
+
+.mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* The block's outline: ink on the light page, pale lavender on the dark one,
+   so the block reads as one solid piece on either (MARK_RIM in brand-mark.tsx). */
+.rim {
+  stroke: #2a0d57;
+}
+
+:global(.dark) .rim {
+  stroke: #d8b4fe;
+}

@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GUIDE_QUESTIONS, guidePlainText } from "~/features/guide/content";
 import VisualizeCodebasePage, { metadata } from "./page";
 
@@ -11,6 +11,15 @@ function jsonLd(container: HTMLElement) {
 }
 
 afterEach(cleanup);
+
+// jsdom has no font loading: the stored diagram waits for its fonts, so give
+// it some (the drawing itself is covered in carved-diagram.test.tsx).
+beforeAll(() => {
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: { load: () => Promise.resolve([]), ready: Promise.resolve() },
+  });
+});
 
 describe("/visualize-codebase", () => {
   it("has a canonical URL and a title that fits a search result", () => {

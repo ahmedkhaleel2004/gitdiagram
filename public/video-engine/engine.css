@@ -1,37 +1,96 @@
+/* The film, in GitDiagram's E6 look: one lit lavender slab, parts raised
+   from it as keys, groups milled into it as pockets, connections engraved
+   as channels, Archivo for words and Martian Mono for paths and code.
+   Drawn at 1920 × 1080 and shown at about half that, so every edge, lip and
+   shadow is the site's, doubled. */
+
+/* One variable file per family. A face's fixed font-stretch pins the width
+   axis, so the canvas measures (kit.js) and the page draw the same cut. */
 @font-face {
-  font-family: "Geist";
-  src: url("assets/fonts/Geist-Variable.woff2?v=23") format("woff2");
+  font-family: "Archivo";
+  src: url("assets/fonts/Archivo-Variable.woff2?v=24") format("woff2");
   font-weight: 100 900;
+  font-stretch: 100%;
 }
 @font-face {
-  font-family: "Geist Mono";
-  src: url("assets/fonts/GeistMono-Variable.woff2?v=23") format("woff2");
+  font-family: "Archivo Display";
+  src: url("assets/fonts/Archivo-Variable.woff2?v=24") format("woff2");
   font-weight: 100 900;
+  font-stretch: 108%;
 }
 @font-face {
-  font-family: "Instrument Serif";
-  src: url("assets/fonts/InstrumentSerif-Regular.woff2?v=23") format("woff2");
-  font-style: normal;
-}
-@font-face {
-  font-family: "Instrument Serif";
-  src: url("assets/fonts/InstrumentSerif-Italic.woff2?v=23") format("woff2");
-  font-style: italic;
+  font-family: "Martian Mono";
+  src: url("assets/fonts/MartianMono-Variable.woff2?v=24") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 87.5%;
 }
 
 :root {
-  --paper: #f2e8ff;
-  --paper-2: #e6d5ff;
-  --card: #fdfaff;
-  --ink: #17111f;
-  --ink-2: #4e4463;
-  --purple: #bd85fb;
-  --purple-soft: #dcc2ff;
-  --purple-deep: #7a2be0;
+  /* the slab and what is milled into it */
+  --slab: #f3e9fe;
+  --slab-hi: #f8f2ff;
+  --slab-lo: #ece1fc;
+  --pocket: #ebe0fa;
+  --well: #e8dcf8;
+  /* ink */
+  --ink: #16101e;
+  --ink-2: #463d53;
+  --muted: #7b6f8a;
+  --faint: #a597b6;
+  /* light and shade */
+  --edge: rgba(58, 26, 100, 0.15);
+  --lip: rgba(255, 255, 255, 0.95);
+  /* the purple key and its light */
+  --key: #c084fc;
+  --key-top: #d6b0fe;
+  --key-ink: #12081d;
+  --key-rim: rgba(91, 33, 182, 0.45);
+  --key-side: #a670ec;
+  --inlay: #9333ea;
+  --accent: #7e22ce;
+  --led-on: #a855f7;
+  --led-off: #d4c8e3;
   --green: #0f7a48;
-  --green-soft: #cff2de;
-  --red: #b3263a;
-  --red-soft: #ffd9da;
+  --red: #b4232f;
+  /* engraved channels */
+  --groove: rgb(66, 34, 110);
+
+  /* Milled into the slab. */
+  --sunk:
+    inset 1.5px 5px 6px rgba(52, 22, 94, 0.1), inset 4px 16px 26px -8px rgba(52, 22, 94, 0.13),
+    inset 0 0 0 1.5px rgba(52, 22, 94, 0.07), 0 2px 0 var(--lip);
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 72%);
+
+  /* The names the shot engine reads. */
+  --paper: var(--slab);
+  --paper-2: var(--pocket);
+  --card: #fdfbff;
+  --purple: var(--key);
+  --purple-soft: #e9d5ff;
+  --purple-deep: var(--accent);
+  --green-soft: #ddf3e6;
+  --red-soft: #fbe2e5;
+}
+
+/* Declared on the parts themselves, so each reads its own --side. */
+.tile,
+.pill,
+#poster-tag {
+  /* A raised part standing on the slab (the site's .e6-card, doubled). */
+  --raise:
+    inset 0 2px 0 var(--lip), 0 0 0 1.5px var(--edge), 0 5px 0 0 var(--side, #dad1e6),
+    0 5px 0 1.5px var(--edge), 0 8px 6px rgba(52, 22, 94, 0.1),
+    0 22px 30px -12px rgba(52, 22, 94, 0.2);
+  /* A low one (pills, badges). */
+  --raise-low:
+    inset 0 2px 0 var(--lip), 0 0 0 1.5px var(--edge), 0 4px 0 0 var(--side, #dad1e6),
+    0 4px 0 1.5px var(--edge), 0 6px 4px rgba(52, 22, 94, 0.1),
+    0 14px 20px -8px rgba(52, 22, 94, 0.18);
+  /* The purple key. */
+  --raise-key:
+    inset 0 2px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 1.5px var(--key-rim), 0 6px 0 0 var(--key-side), 0 6px 0 1.5px var(--key-rim),
+    0 9px 4px rgba(52, 22, 94, 0.16), 0 18px 24px -8px rgba(70, 22, 140, 0.42);
 }
 
 * {
@@ -44,16 +103,19 @@ body {
   width: 1920px;
   height: 1080px;
   overflow: hidden;
-  background: var(--paper);
+  background: var(--slab);
 }
 #root {
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--paper);
+  background:
+    radial-gradient(1500px 900px at 20% -8%, var(--slab-hi), rgba(248, 242, 255, 0) 70%),
+    linear-gradient(180deg, var(--slab), var(--slab-lo));
   color: var(--ink);
-  font-family: "Geist", sans-serif;
+  font-family: "Archivo", sans-serif;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 .layer {
@@ -71,14 +133,20 @@ body {
   transform-origin: 50% 46%;
 }
 .mono {
-  font-family: "Geist Mono", monospace;
+  font-family: "Martian Mono", monospace;
 }
-.serif {
-  font-family: "Instrument Serif", serif;
-  font-weight: 400;
+/* Display type: Archivo's wide cut, set tight, engraved with a lit lip. */
+.disp {
+  font-family: "Archivo Display", sans-serif;
+  font-weight: 640;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85);
 }
+/* An *accented* word: the site's purple, upright. */
 .it {
-  font-style: italic;
+  color: var(--accent);
+  font-style: normal;
 }
 svg.wires {
   position: absolute;
@@ -89,56 +157,144 @@ svg.wires {
   overflow: visible;
 }
 
-/* background */
+/* background: the slab's light, and a purple glow that breathes */
 #bg-grid {
-  position: absolute;
-  left: -80px;
-  top: -80px;
-  width: 2080px;
-  height: 1240px;
-  background-image: radial-gradient(circle, rgba(23, 17, 31, 0.2) 2px, transparent 2.6px);
-  background-size: 40px 40px;
+  display: none;
 }
 #bg-glow {
   position: absolute;
-  left: 980px;
-  top: -420px;
+  left: 1000px;
+  top: -460px;
   width: 1400px;
   height: 1100px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(189, 133, 251, 0.34), rgba(189, 133, 251, 0));
+  background: radial-gradient(closest-side, rgba(192, 132, 252, 0.2), rgba(192, 132, 252, 0));
 }
 #bg-glow-2 {
   position: absolute;
   left: -520px;
-  top: 520px;
-  width: 1200px;
+  top: 560px;
+  width: 1300px;
   height: 900px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
 }
 /* A pre-rendered noise tile (feTurbulence, baseFrequency 0.85, 3 octaves):
    a live filter re-runs over the whole frame whenever the page zooms. */
 #grain {
   position: absolute;
   inset: 0;
-  opacity: 0.1;
+  opacity: 0.07;
   mix-blend-mode: multiply;
-  background: url("assets/grain.png?v=23") 0 0 / 128px 128px;
+  background: url("assets/grain.png?v=24") 0 0 / 128px 128px;
 }
 
-/* components */
+/* ───── parts ───── */
+/* A raised part. Its colour is its tone; the sheen above it is the light,
+   so a highlight that changes the colour keeps the light. */
+.tile {
+  border-radius: 22px;
+  background-color: #f3edfb;
+  background-image: var(--sheen);
+  box-shadow: var(--raise);
+  color: var(--ink);
+}
+.tile.t-soft {
+  background-color: #e4cffe;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 72%);
+  --side: #c9b2ea;
+}
+.tile.t-accent {
+  background-color: var(--key);
+  background-image: linear-gradient(180deg, var(--key-top), rgba(214, 176, 254, 0) 72%);
+  box-shadow: var(--raise-key);
+  color: var(--key-ink);
+}
+.tile.t-ok {
+  background-color: #e2f4e9;
+  --side: #c3dccd;
+  color: var(--green);
+}
+.tile.t-bad {
+  background-color: #fbe4e7;
+  --side: #e6c8cd;
+  color: var(--red);
+}
+/* A ghost is a slot milled into the slab, waiting for a part. */
+.tile.t-ghost {
+  background-color: var(--pocket);
+  background-image: none;
+  box-shadow: var(--sunk);
+  color: var(--muted);
+}
+.pill {
+  border-radius: 999px;
+  box-shadow: var(--raise-low);
+}
+.pill.t-ghost {
+  box-shadow: var(--sunk);
+}
+.pill.t-accent {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -2px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 1.5px var(--key-rim),
+    0 4px 0 0 var(--key-side),
+    0 4px 0 1.5px var(--key-rim),
+    0 6px 4px rgba(52, 22, 94, 0.14),
+    0 14px 20px -8px rgba(70, 22, 140, 0.38);
+}
+
+/* An LED: off, or lit in its part's colour. */
+.led {
+  display: block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--led-off);
+  box-shadow: inset 0 1.5px 1.5px rgba(52, 22, 94, 0.25);
+}
+.led.on {
+  background: var(--led-on);
+  box-shadow:
+    0 0 0 1.5px rgba(70, 22, 140, 0.3),
+    0 0 14px 2px rgba(168, 85, 247, 0.55);
+}
+.led.ok {
+  background: #18a364;
+  box-shadow:
+    0 0 0 1.5px rgba(15, 122, 72, 0.3),
+    0 0 12px 2px rgba(24, 163, 100, 0.45);
+}
+.led.bad {
+  background: #e0394b;
+  box-shadow:
+    0 0 0 1.5px rgba(180, 35, 47, 0.3),
+    0 0 12px 2px rgba(224, 57, 75, 0.45);
+}
+.led.ink {
+  background: rgba(18, 8, 29, 0.78);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.4), 0 1.5px 0 rgba(255, 255, 255, 0.4);
+}
+.led.dark {
+  background: #3b3645;
+  box-shadow: inset 0 1.5px 1.5px rgba(0, 0, 0, 0.5);
+}
+
+/* A panel's head: a strip engraved off the body below it. */
 .panel-head {
   height: 60px;
-  border-bottom: 3px solid var(--ink);
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 0 24px;
-  font: 600 20px/1 "Geist Mono", monospace;
-  letter-spacing: 0.04em;
-  color: var(--ink-2);
-  background: var(--paper-2);
+  font: 500 19px/1 "Martian Mono", monospace;
+  letter-spacing: -0.01em;
+  color: var(--muted);
+  box-shadow:
+    0 1.5px 0 rgba(66, 34, 110, 0.13),
+    0 3px 0 rgba(255, 255, 255, 0.8);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -146,18 +302,12 @@ svg.wires {
   display: flex;
   gap: 10px;
 }
-.dots i {
-  display: block;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 3px solid var(--ink);
-  background: var(--card);
-}
+/* A line lit inside a panel: a lavender wash, inlaid at its edge. */
 .hl {
   position: absolute;
   border-radius: 8px;
-  background: var(--purple-soft);
+  background: rgba(192, 132, 252, 0.24);
+  box-shadow: inset 5px 0 0 var(--inlay);
   transform-origin: left center;
 }
 .badge {
@@ -165,35 +315,42 @@ svg.wires {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  border: 3px solid var(--ink);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 3px 3px 0 var(--ink);
+  background-color: #fdfbff;
+  background-image: var(--sheen);
+  box-shadow:
+    inset 0 2px 0 var(--lip),
+    0 0 0 2.5px var(--ring),
+    0 4px 0 0 var(--ring-side),
+    0 4px 0 2.5px var(--ring),
+    0 10px 16px -4px rgba(52, 22, 94, 0.3);
 }
 .badge.ok {
-  background: var(--green-soft);
+  --ring: #3fae78;
+  --ring-side: #2d8a5c;
 }
 .badge.bad {
-  background: var(--red-soft);
+  --ring: #e0566a;
+  --ring-side: #b83a4e;
 }
 .code {
-  font: 400 24px/44px "Geist Mono", monospace;
+  font: 400 24px/44px "Martian Mono", monospace;
   color: var(--ink);
 }
 .tk-k {
-  color: var(--purple-deep);
-  font-weight: 650;
+  color: var(--accent);
+  font-weight: 600;
 }
 .tk-s {
-  color: #7a4a14;
+  color: #a04a1a;
 }
 .tk-c {
-  color: var(--ink-2);
-  font-style: italic;
+  color: var(--faint);
 }
 .tk-n {
-  color: #0d6e7a;
+  color: #0e6f7a;
 }
 .hw {
   display: inline-block;
@@ -209,23 +366,42 @@ svg.wires {
   flex-direction: column;
 }
 
-/* chrome */
+/* ───── chrome ───── */
+/* The mark (src/components/e6/brand-mark.tsx): a small dark keycap. */
+.glyph {
+  display: block;
+  flex-shrink: 0;
+}
+/* A plate: the film's own label (the repo at the top, the address at the
+   end), a quiet key like the site's header pills. */
 #brand {
   position: absolute;
   left: 120px;
-  top: 50px;
+  top: 48px;
+}
+#brand,
+.plate {
   display: flex;
   align-items: center;
   gap: 14px;
-  font: 700 26px/1 "Geist", sans-serif;
-  letter-spacing: -0.01em;
+  padding: 9px 22px 9px 10px;
+  border-radius: 999px;
+  background-color: rgba(250, 246, 255, 0.92);
+  background-image: var(--sheen);
+  box-shadow:
+    inset 0 2px 0 var(--lip),
+    0 0 0 1.5px var(--edge),
+    0 3px 0 0 #dad1e6,
+    0 3px 0 1.5px var(--edge),
+    0 10px 18px -8px rgba(52, 22, 94, 0.2);
   white-space: nowrap;
+  z-index: 20;
 }
-#brand span {
-  font-weight: 400;
-  color: var(--ink-2);
+.plate {
+  align-self: flex-start;
+  gap: 18px;
+  padding: 12px 30px 12px 14px;
 }
-
 
 /* offline renders: no full-frame noise (see stage.js) */
 html.render #grain {
@@ -248,19 +424,23 @@ html.fit #root {
   transform-origin: 0 0;
 }
 
-/* captions: the spoken beat, words lit as they are said */
+/* captions: the spoken beat, words lit as they are said, on a dark keycap */
 #captions {
   position: absolute;
   left: 50%;
-  bottom: 46px;
+  bottom: 44px;
   transform: translateX(-50%);
   max-width: 1500px;
   width: max-content;
-  padding: 12px 28px 14px;
-  border-radius: 16px;
-  background: rgba(23, 17, 31, 0.88);
-  color: #fdfaff;
-  font: 600 40px/1.3 "Geist", sans-serif;
+  padding: 13px 30px 15px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(44, 34, 56, 0.95), rgba(26, 20, 34, 0.95));
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 1.5px rgba(10, 4, 18, 0.85),
+    0 14px 30px -12px rgba(30, 10, 60, 0.55);
+  color: #f5effc;
+  font: 600 40px/1.3 "Archivo", sans-serif;
   letter-spacing: -0.01em;
   text-align: center;
   z-index: 30;
@@ -268,7 +448,7 @@ html.fit #root {
   pointer-events: none;
 }
 #captions span {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 #captions span.on {
   opacity: 1;
@@ -282,9 +462,9 @@ html.vertical body {
 }
 html.vertical body {
   position: relative;
-  background: var(--paper);
-  background-image: radial-gradient(circle, rgba(23, 17, 31, 0.14) 2px, transparent 2.6px);
-  background-size: 40px 40px;
+  background:
+    radial-gradient(1100px 900px at 20% -6%, var(--slab-hi), rgba(248, 242, 255, 0) 70%),
+    linear-gradient(180deg, var(--slab), var(--slab-lo));
 }
 html.vertical #root {
   position: absolute;
@@ -294,8 +474,11 @@ html.vertical #root {
   height: 1080px;
   transform: scale(0.5625);
   transform-origin: 0 0;
-  border-top: 5px solid var(--ink);
-  border-bottom: 5px solid var(--ink);
+  box-shadow:
+    0 -3px 0 rgba(66, 34, 110, 0.13),
+    0 -6px 0 rgba(255, 255, 255, 0.8),
+    0 3px 0 rgba(66, 34, 110, 0.13),
+    0 6px 0 rgba(255, 255, 255, 0.8);
 }
 html.vertical #brand {
   display: none;
@@ -309,28 +492,29 @@ html.vertical #brand {
 #vrepo {
   display: flex;
   align-items: center;
-  gap: 16px;
-  font: 600 34px/1 "Geist Mono", monospace;
+  gap: 18px;
+  font: 500 32px/1 "Martian Mono", monospace;
   color: var(--ink-2);
 }
 #vglyph {
   display: block;
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
 }
 #vtitle {
   margin-top: 34px;
-  font: 400 124px/0.98 "Instrument Serif", serif;
-  letter-spacing: -0.02em;
+  font: 640 116px/1.02 "Archivo Display", sans-serif;
+  letter-spacing: -0.035em;
   color: var(--ink);
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 #vsub {
-  margin-top: 18px;
-  font: 500 38px/1.2 "Geist", sans-serif;
-  color: var(--purple-deep);
+  margin-top: 20px;
+  font: 550 38px/1.2 "Archivo", sans-serif;
+  color: var(--accent);
 }
 #vcaptions {
   position: absolute;
@@ -348,9 +532,12 @@ html.vertical #captions {
   max-width: none;
   width: auto;
   padding: 0;
+  border-radius: 0;
   background: none;
+  box-shadow: none;
   color: var(--ink);
-  font: 650 66px/1.28 "Geist", sans-serif;
+  font: 650 66px/1.26 "Archivo", sans-serif;
+  letter-spacing: -0.02em;
 }
 html.vertical #captions span {
   opacity: 0.28;
@@ -364,7 +551,7 @@ html.vertical #captions span.on {
   right: 0;
   bottom: 120px;
   text-align: center;
-  font: 600 32px/1 "Geist Mono", monospace;
+  font: 500 30px/1 "Martian Mono", monospace;
   color: var(--ink-2);
 }
 
@@ -394,10 +581,6 @@ html.reel #brand,
 html.reel #rail {
   display: none;
 }
-html.reel #bg-grid {
-  width: calc(var(--cw) + 160px);
-  height: calc(var(--ch) + 160px);
-}
 html.reel #bg-glow {
   left: 180px;
   top: -520px;
@@ -417,11 +600,13 @@ html.reel #captions {
   padding: 0;
   border-radius: 0;
   background: none;
+  box-shadow: none;
   color: var(--ink);
-  font: 750 64px/1.16 "Geist", sans-serif;
-  letter-spacing: -0.02em;
+  font: 700 64px/1.14 "Archivo", sans-serif;
+  letter-spacing: -0.025em;
   text-align: left;
   text-wrap: balance;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.7);
 }
 html.reel #captions span {
   opacity: 0.3;
@@ -430,7 +615,7 @@ html.reel #captions span.on {
   opacity: 1;
 }
 html.reel #captions span.now {
-  color: var(--purple-deep);
+  color: var(--accent);
 }
 
 /* feed cut (the vertical MP4): its own header under the platform's top bar,
@@ -450,34 +635,35 @@ html.reel #captions span.now {
   right: 0;
   top: -400px;
   bottom: -24px;
-  background: linear-gradient(to bottom, var(--paper) 88%, rgba(242, 232, 255, 0));
+  background: linear-gradient(to bottom, var(--slab) 88%, rgba(243, 233, 254, 0));
   z-index: -1;
 }
 #feed-tag {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   height: 44px;
-  font: 600 32px/1 "Geist Mono", monospace;
+  font: 500 30px/1 "Martian Mono", monospace;
   letter-spacing: -0.01em;
   color: var(--ink-2);
   white-space: nowrap;
 }
 #feed-glyph {
   display: block;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
 }
 #feed-headline {
   margin-top: 18px;
   overflow: hidden;
-  font: 400 96px/1.04 "Instrument Serif", serif;
-  letter-spacing: -0.02em;
+  font: 640 96px/1.04 "Archivo Display", sans-serif;
+  letter-spacing: -0.035em;
   color: var(--ink);
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85);
   text-wrap: balance;
 }
 
-/* poster: a still with a play button, used for link previews */
+/* poster: a still with a play key, used for link previews */
 #poster {
   position: absolute;
   inset: 0;
@@ -486,8 +672,8 @@ html.reel #captions span.now {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 34px;
-  background: rgba(242, 232, 255, 0.35);
+  gap: 40px;
+  background: rgba(243, 233, 254, 0.4);
 }
 #poster-play {
   display: flex;
@@ -495,18 +681,24 @@ html.reel #captions span.now {
   justify-content: center;
   width: 210px;
   height: 210px;
-  padding-left: 14px;
-  border: 7px solid var(--ink);
   border-radius: 50%;
-  background: var(--purple);
-  box-shadow: 12px 12px 0 var(--ink);
+  background: linear-gradient(180deg, var(--key-top), var(--key) 72%);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -5px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 2.5px var(--key-rim),
+    0 10px 0 0 var(--key-side),
+    0 10px 0 2.5px var(--key-rim),
+    0 16px 8px rgba(52, 22, 94, 0.16),
+    0 40px 60px -18px rgba(70, 22, 140, 0.5);
 }
 #poster-tag {
-  padding: 16px 30px;
-  border: 4px solid var(--ink);
+  padding: 20px 34px;
   border-radius: 999px;
-  background: var(--card);
-  box-shadow: 6px 6px 0 var(--ink);
-  font: 700 38px/1 "Geist", sans-serif;
+  background-color: #f3edfb;
+  background-image: var(--sheen);
+  box-shadow: var(--raise-low);
+  font: 600 38px/1 "Archivo", sans-serif;
+  letter-spacing: -0.01em;
   color: var(--ink);
 }

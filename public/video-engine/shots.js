@@ -8,6 +8,10 @@ function build() {
   var DUR = T.DURATION;
   var TB = T.beats;
   var NS = "http://www.w3.org/2000/svg";
+  // The colour channels are engraved in: the site's groove ink at its
+  // strength, mixed onto the slab ahead of time, so channels that share a
+  // trunk never darken each other where they overlap.
+  var GROOVE = "#8f78ad";
   var tl = gsap.timeline({ paused: true });
   var stage = document.getElementById("scenes");
   // Helpers and geometry (kit.js, camera.js) and the sound mixer (sound.js).
@@ -28,9 +32,10 @@ function build() {
   var icon = K.icon;
   var CHECK = K.CHECK;
   var CROSS = K.CROSS;
-  var GLYPH = K.GLYPH;
-  var TONE_BG = K.TONE_BG;
   var TONE_INK = K.TONE_INK;
+  var TONE_ICON = K.TONE_ICON;
+  var TONE_LIT = K.TONE_LIT;
+  var MONO = K.MONO;
   var PAINT = K.PAINT;
   var toneOf = K.toneOf;
   var norm = K.norm;
@@ -113,12 +118,26 @@ function build() {
     el.dataset.kind = e.kind;
     return el;
   }
-  function cardStyle(bg) {
-    return "background:" + (bg || "var(--card)") + ";border:3px solid " + INK + ";border-radius:16px;box-shadow:7px 7px 0 " + INK + ";overflow:hidden;";
+  // A raised part in a tone (engine.css .tile): its colour, its light and
+  // its edge come from the class; a highlight lights its colour.
+  function card(parent, e, tone, extra, shape) {
+    var el = place(parent, e, "overflow:hidden;" + (extra || ""));
+    el.className += " tile " + (shape ? shape + " " : "") + "t-" + tone;
+    el.dataset.tone = tone;
+    return el;
+  }
+  // An LED for a tone: lit in its colour, or off.
+  var LED = { plain: "", soft: " on", accent: " ink", ok: " ok", bad: " bad", ghost: "" };
+  function led(tone, size, style) {
+    return '<i class="led' + (own(LED, tone) || "") + '" style="width:' + size + "px;height:" + size + "px;" + (style || "") + '"></i>';
+  }
+  // A panel's head: a lit LED and its title, engraved off the body.
+  function panelHead(el, height, size, title) {
+    return h("div", "panel-head", "height:" + height + "px;font-size:" + size + "px", el, led("soft", 11) + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(title) + "</span>");
   }
   function popIn(el, t, o) {
     o = o || {};
-    tl.fromTo(el, { opacity: 0, scale: o.from || 0.7 }, { opacity: 1, scale: 1, duration: o.d || 0.36, ease: o.ease || "back.out(1.9)" }, t);
+    tl.fromTo(el, { opacity: 0, scale: o.from || 0.7 }, { opacity: 1, scale: 1, duration: o.d || 0.36, ease: o.ease || "back.out(1.7)" }, t);
   }
   function riseIn(el, t, o) {
     o = o || {};
@@ -129,14 +148,16 @@ function build() {
     tl.fromTo(el, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: d, ease: "steps(" + n + ")" }, t);
     tl.set(el, { clipPath: "none" }, t + d + 0.01);
   }
+  var MONO_FONT = "'Martian Mono'";
+  var DISPLAY = function (s) { return "640 " + s + 'px "Archivo Display"'; };
 
   var B = dict();
   B.heading = function (e, layer) {
     var W = e.w * U;
     var H = e.h * U;
-    var size = fitSize(e.text.replace(/\*/g, ""), function (s) { return "400 " + s + 'px "Instrument Serif"'; }, W, H, 1.02, 150, 28);
+    var size = fitSize(e.text.replace(/\*/g, ""), DISPLAY, W, H, 1.04, 140, 28);
     var el = place(layer, e, "display:flex;align-items:center;");
-    var inner = h("div", "serif", "width:100%;font-size:" + size + "px;line-height:1.02;letter-spacing:-0.02em", el);
+    var inner = h("div", "disp", "width:100%;font-size:" + size + "px;line-height:1.04", el);
     var spans = [];
     accentWords(e.text).forEach(function (w) {
       var sp = h("span", "hw", "", inner, w);
@@ -158,24 +179,24 @@ function build() {
   B.text = function (e, layer) {
     var W = e.w * U;
     var H = e.h * U;
-    var fam = e.mono ? '"Geist Mono"' : "Geist";
-    var weight = e.mono ? 500 : 520;
+    var fam = e.mono ? MONO_FONT : "Archivo";
+    var weight = e.mono ? 450 : 500;
     var max = { s: 26, m: 36, l: 50 }[e.size] || 36;
-    var size = fitSize(e.text, function (s) { return weight + " " + s + "px " + fam; }, W, H, 1.28, max, 16);
-    var color = e.tone === "muted" ? "var(--ink-2)" : e.tone === "accent" ? "var(--purple-deep)" : INK;
+    var size = fitSize(e.text, function (s) { return weight + " " + s + "px " + fam; }, W, H, 1.3, max, 16);
+    var color = e.tone === "muted" ? "var(--ink-2)" : e.tone === "accent" ? "var(--accent)" : INK;
     var el = place(layer, e, "display:flex;align-items:center;");
-    var inner = h("div", "", "width:100%;font:" + weight + " " + size + "px/1.28 " + fam + ";color:" + color, el, esc(e.text));
+    var inner = h("div", "", "width:100%;font:" + weight + " " + size + "px/1.3 " + fam + ";letter-spacing:" + (e.mono ? "-0.01em" : "-0.005em") + ";color:" + color, el, esc(e.text));
     fitText(inner, H, 14);
     return { el: el, label: inner, labelHost: el, enter: function (t) { riseIn(el, t, { y: 18, d: 0.36 }); } };
   };
   B.code = function (e, layer, future) {
-    var el = place(layer, e, cardStyle());
-    h("div", "panel-head", "height:52px;font-size:18px;letter-spacing:0.02em", el, esc(e.title || ""));
+    var el = card(layer, e, "plain");
+    panelHead(el, 52, 17, e.title || "");
     var extra = future.filter(function (a) { return a.do === "type"; }).map(function (a) { return a.line || ""; });
     var all = e.lines.concat(extra);
     var lh = 1.62;
-    var fs = monoFit(all, e.w * U - 96, e.h * U - 52 - 26, 34, 17, lh);
-    var maxChars = Math.floor((e.w * U - 96) / (fs * 0.6));
+    var fs = monoFit(all, e.w * U - 100, e.h * U - 52 - 26, 32, 16, lh);
+    var maxChars = Math.floor((e.w * U - 100) / (fs * MONO));
     all = all.map(function (l) { return l.length > maxChars ? l.slice(0, maxChars - 1) + "…" : l; });
     e = Object.assign({}, e, { lines: all.slice(0, e.lines.length) });
     extra = all.slice(e.lines.length);
@@ -185,12 +206,12 @@ function build() {
     var lineEls = [];
     function line(text, i) {
       var y = 13 + i * fs * lh;
-      h("div", "mono", "position:absolute;left:14px;top:" + y + "px;width:40px;text-align:right;font:400 " + (fs - 3) + "px/" + fs * lh + "px 'Geist Mono';color:rgba(78,68,99,0.6)", body, String(i + 1));
-      return h("div", "code", "position:absolute;left:68px;top:" + y + "px;font-size:" + fs + "px;line-height:" + fs * lh + "px;white-space:pre;width:max-content", body, text.trim() === "…" ? '<span class="tk-c">…</span>' : tint(text, hash));
+      h("div", "mono", "position:absolute;left:14px;top:" + y + "px;width:42px;text-align:right;font:400 " + (fs - 4) + "px/" + fs * lh + "px " + MONO_FONT + ";color:var(--faint)", body, String(i + 1));
+      return h("div", "code", "position:absolute;left:72px;top:" + y + "px;font-size:" + fs + "px;line-height:" + fs * lh + "px;white-space:pre;width:max-content", body, text.trim() === "…" ? '<span class="tk-c">…</span>' : tint(text, hash));
     }
     function bar(n) {
       if (n < 1 || n > all.length) return null;
-      if (!bars[n]) bars[n] = h("div", "hl", "left:6px;right:6px;top:" + (13 + (n - 1) * fs * lh) + "px;height:" + fs * lh + "px;width:auto", body);
+      if (!bars[n]) bars[n] = h("div", "hl", "left:8px;right:8px;top:" + (13 + (n - 1) * fs * lh) + "px;height:" + fs * lh + "px;width:auto", body);
       if (body.firstChild !== bars[n]) body.insertBefore(bars[n], body.firstChild);
       return bars[n];
     }
@@ -208,21 +229,25 @@ function build() {
       },
     };
   };
+  // A terminal is a dark key; lit, its rim glows purple. Both shadows list
+  // the same layers, so a highlight can tween between them.
+  var TERM_REST = "inset 0 2px 0 rgba(255,255,255,0.09), 0 0 0 1.5px #07040b, 0 6px 0 0 #0e0b13, 0 6px 0 1.5px #07040b, 0 10px 6px rgba(52,22,94,0.2), 0 28px 44px -14px rgba(52,22,94,0.4)";
+  var TERM_LIT = "inset 0 2px 0 rgba(255,255,255,0.12), 0 0 0 2.5px #c084fc, 0 6px 0 0 #5b2a99, 0 6px 0 2.5px #c084fc, 0 10px 6px rgba(52,22,94,0.2), 0 0 0 12px rgba(192,132,252,0.3)";
   B.terminal = function (e, layer, future) {
-    var el = place(layer, e, "background:#17111f;border:3px solid " + INK + ";border-radius:14px;box-shadow:7px 7px 0 #7a2be0;overflow:hidden;");
-    var head = h("div", "", "height:44px;display:flex;align-items:center;gap:9px;padding:0 16px;border-bottom:2px solid #3a2f4a;font:500 16px/1 'Geist Mono';color:#b9a8d6", el);
-    head.innerHTML = '<i style="width:12px;height:12px;border-radius:50%;background:#ff6b6b;display:block"></i><i style="width:12px;height:12px;border-radius:50%;background:#ffd166;display:block"></i><i style="width:12px;height:12px;border-radius:50%;background:#7ee2a8;display:block"></i><span style="margin-left:8px">' + esc(e.title || "terminal") + "</span>";
+    var el = place(layer, e, "background-color:#1d1926;background-image:linear-gradient(180deg,#2b2636,rgba(43,38,54,0) 70%);border-radius:22px;box-shadow:" + TERM_REST + ";overflow:hidden;");
+    var head = h("div", "", "height:46px;display:flex;align-items:center;gap:9px;padding:0 18px;box-shadow:0 1.5px 0 rgba(0,0,0,0.5),0 3px 0 rgba(255,255,255,0.05);font:450 15px/1 " + MONO_FONT + ";color:#958ca3;white-space:nowrap;overflow:hidden", el);
+    head.innerHTML = '<i class="led on" style="width:10px;height:10px"></i><i class="led dark" style="width:10px;height:10px"></i><i class="led dark" style="width:10px;height:10px"></i><span style="margin-left:8px;overflow:hidden;text-overflow:ellipsis">' + esc(e.title || "terminal") + "</span>";
     var extra = future.filter(function (a) { return a.do === "type"; }).map(function (a) { return a.line || ""; });
     var all = e.lines.concat(extra);
-    var fs = monoFit(all, e.w * U - 48, e.h * U - 44 - 24, 32, 17, 1.55);
-    var cut = Math.floor((e.w * U - 48) / (fs * 0.6));
+    var fs = monoFit(all, e.w * U - 50, e.h * U - 46 - 24, 30, 16, 1.55);
+    var cut = Math.floor((e.w * U - 50) / (fs * MONO));
     all = all.map(function (l) { return l.length > cut ? l.slice(0, cut - 1) + "…" : l; });
     e = Object.assign({}, e, { lines: all.slice(0, e.lines.length) });
     extra = all.slice(e.lines.length);
-    var body = h("div", "", "position:absolute;left:22px;right:16px;top:56px", el);
+    var body = h("div", "", "position:absolute;left:24px;right:16px;top:60px", el);
     function line(text) {
       var cmd = /^\$ /.test(text);
-      return h("div", "", "font:500 " + fs + "px/" + fs * 1.55 + "px 'Geist Mono';white-space:pre;width:max-content;color:" + (cmd ? "#f2e8ff" : "#b9a8d6"), body, cmd ? '<span style="color:#7ee2a8">$</span> ' + esc(text.slice(2)) : esc(text));
+      return h("div", "", "font:450 " + fs + "px/" + fs * 1.55 + "px " + MONO_FONT + ";letter-spacing:-0.01em;white-space:pre;width:max-content;color:" + (cmd ? "#f1ecf8" : "#ada3bc"), body, cmd ? '<span style="color:#c084fc">$</span> ' + esc(text.slice(2)) : esc(text));
     }
     var lines = e.lines.map(line);
     var pending = extra.map(function (l) { var n = line(l); n.style.opacity = 0; return n; });
@@ -250,60 +275,70 @@ function build() {
     var W = e.w * U;
     var H = e.h * U;
     var tn = toneOf(e.tone);
-    var ghost = tn === "ghost";
-    var el = place(layer, e, cardStyle(TONE_BG[tn]) + (ghost ? "border-style:dashed;box-shadow:none;" : "") + "display:flex;align-items:center;gap:14px;padding:0 20px;");
-    var ic = e.icon && e.icon !== "none" ? Math.min(46, H * 0.42) : 0;
-    if (ic) el.insertAdjacentHTML("beforeend", icon(e.icon, ic));
+    var el = card(layer, e, tn, "display:flex;align-items:center;gap:16px;padding:0 22px;");
+    var ic = e.icon && e.icon !== "none" ? Math.min(44, H * 0.4) : 0;
+    if (ic) h("span", "", "display:flex;flex-shrink:0;color:" + TONE_ICON[tn], el, icon(e.icon, ic));
     var col = h("div", "", "position:relative;flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:center", el);
-    var tw = W - 44 - (ic ? ic + 14 : 0);
-    var ls = fitSize(e.label, function (s) { return "650 " + s + "px Geist"; }, tw, (e.sub ? H * 0.5 : H * 0.72), 1.12, 40, 16);
-    var label = h("div", "", "font:650 " + ls + "px/1.12 Geist;color:" + TONE_INK[tn] + ";letter-spacing:-0.01em", col, esc(e.label));
+    var tw = W - 48 - (ic ? ic + 16 : 0);
+    var ls = fitSize(e.label, function (s) { return "620 " + s + "px Archivo"; }, tw, (e.sub ? H * 0.5 : H * 0.72), 1.12, 40, 16);
+    var label = h("div", "", "font:620 " + ls + "px/1.12 Archivo;color:" + TONE_INK[tn] + ";letter-spacing:-0.015em", col, esc(e.label));
     var sub = null;
     if (e.sub) {
-      var ss = Math.max(14, Math.min(22, Math.floor(tw / (e.sub.length * 0.6)), Math.floor(H * 0.22)));
-      sub = h("div", "mono", "margin-top:6px;font:500 " + ss + "px/1.2 'Geist Mono';color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis", col, esc(e.sub));
+      var ss = Math.max(14, Math.min(21, Math.floor(tw / (e.sub.length * MONO)), Math.floor(H * 0.22)));
+      var subInk = tn === "accent" ? "rgba(18,8,29,0.62)" : tn === "ok" || tn === "bad" ? TONE_INK[tn] : "var(--muted)";
+      sub = h("div", "mono", "margin-top:7px;font:450 " + ss + "px/1.2 " + MONO_FONT + ";letter-spacing:-0.01em;color:" + subInk + ";opacity:" + (tn === "ok" || tn === "bad" ? 0.75 : 1) + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis", col, esc(e.sub));
     }
-    fitText(label, H - (sub ? sub.offsetHeight + 6 : 0) - 8, 13);
+    fitText(label, H - (sub ? sub.offsetHeight + 7 : 0) - 8, 13);
     return { el: el, label: label, labelHost: col, enter: function (t) { popIn(el, t); sfx("pop", t, -15); } };
   };
   B.chip = function (e, layer) {
     var H = e.h * U;
     var tn = toneOf(e.tone);
-    var fs = Math.max(15, Math.min(Math.floor(H * 0.42), Math.floor((e.w * U - 36) / (e.text.length * 0.6))));
-    var el = place(layer, e, "display:flex;align-items:center;justify-content:center;border:3px solid " + INK + ";border-radius:999px;background:" + TONE_BG[tn] + ";box-shadow:3px 3px 0 " + INK + ";padding:0 18px;font:600 " + fs + "px/1 'Geist Mono';color:" + TONE_INK[tn] + ";white-space:nowrap;overflow:hidden");
-    var label = h("span", "", "display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis", el, esc(e.text));
+    var dot = Math.max(9, Math.min(13, Math.round(H * 0.18)));
+    var fs = Math.max(15, Math.min(Math.floor(H * 0.42), Math.floor((e.w * U - 40 - dot - 10) / (e.text.length * MONO))));
+    var el = card(layer, e, tn, "display:flex;align-items:center;justify-content:center;padding:0 20px;font:550 " + fs + "px/1 " + MONO_FONT + ";letter-spacing:-0.01em;color:" + TONE_INK[tn] + ";white-space:nowrap", "pill");
+    // The LED travels with the words, so a replaced label stays centred.
+    var face = function (text) { return led(tn, dot) + '<span style="flex-shrink:0">' + esc(text) + "</span>"; };
+    var label = h("span", "", "display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;max-width:100%;overflow:hidden", el, face(e.text));
     fitText(label, null, 12);
-    return { el: el, label: label, labelHost: el, enter: function (t) { popIn(el, t, { from: 0.5 }); } };
+    return { el: el, label: label, labelHost: el, face: face, enter: function (t) { popIn(el, t, { from: 0.6 }); } };
   };
   B.file = function (e, layer) {
     var H = e.h * U;
     var parts = String(e.path).split("/");
     var name = parts.pop();
     var dir = parts.join("/");
-    var el = place(layer, e, cardStyle() + "display:flex;align-items:center;gap:14px;padding:0 18px;");
-    el.insertAdjacentHTML("beforeend", icon("file", Math.min(40, H * 0.5)));
+    var el = card(layer, e, "plain", "display:flex;align-items:center;gap:16px;padding:0 20px;");
+    h("span", "", "display:flex;flex-shrink:0;color:var(--accent)", el, icon("file", Math.min(38, H * 0.46)));
     var col = h("div", "", "flex:1;min-width:0", el);
-    var ns = Math.max(16, Math.min(Math.floor(H * 0.34), Math.floor((e.w * U - 90) / (name.length * 0.6)), 30));
-    fitText(h("div", "mono", "font:650 " + ns + "px/1.15 'Geist Mono';white-space:nowrap", col, esc(name)), null, 13);
-    if (dir) h("div", "mono", "margin-top:4px;font:500 " + Math.max(13, ns - 8) + "px/1.2 'Geist Mono';color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis", col, esc(dir + "/"));
+    var ns = Math.max(16, Math.min(Math.floor(H * 0.32), Math.floor((e.w * U - 96) / (name.length * MONO)), 28));
+    fitText(h("div", "mono", "font:600 " + ns + "px/1.15 " + MONO_FONT + ";letter-spacing:-0.01em;white-space:nowrap", col, esc(name)), null, 13);
+    if (dir) h("div", "mono", "margin-top:5px;font:450 " + Math.max(13, ns - 8) + "px/1.2 " + MONO_FONT + ";color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis", col, esc(dir + "/"));
     return { el: el, enter: function (t) { riseIn(el, t, { x: -40, y: 0, d: 0.36 }); sfx("pop", t, -17, 0.9); } };
   };
+  // A path in a tree: its folders quiet, its own name in ink.
+  function pathHtml(p) {
+    var s = String(p);
+    var cut = s.replace(/\/+$/, "").lastIndexOf("/") + 1;
+    if (/\/$/.test(s)) return '<span style="color:var(--accent)">' + esc(s) + "</span>";
+    return '<span style="color:var(--muted)">' + esc(s.slice(0, cut)) + "</span>" + esc(s.slice(cut));
+  }
   B.tree = function (e, layer) {
-    var el = place(layer, e, cardStyle());
-    h("div", "panel-head", "height:48px;font-size:17px", el, esc(M.owner + "/" + M.repo));
+    var el = card(layer, e, "plain");
+    panelHead(el, 48, 16, M.owner + "/" + M.repo);
     var n = Math.max(1, e.paths.length);
-    var fs = monoFit(e.paths, e.w * U - 60, e.h * U - 48 - 20, 23, 13, 1.7);
+    var fs = monoFit(e.paths, e.w * U - 64, e.h * U - 48 - 20, 22, 13, 1.7);
     var rh = fs * 1.7;
     var body = h("div", "", "position:absolute;left:0;right:0;top:" + (48 + Math.max(10, (e.h * U - 48 - rh * n) / 2)) + "px", el);
     var rows = [];
     var bars = {};
     e.paths.forEach(function (p) {
-      rows.push(h("div", "mono", "position:relative;height:" + rh + "px;padding-left:28px;font:500 " + fs + "px/" + rh + "px 'Geist Mono';white-space:nowrap", body, esc(p)));
+      rows.push(h("div", "mono", "position:relative;height:" + rh + "px;padding-left:30px;font:450 " + fs + "px/" + rh + "px " + MONO_FONT + ";letter-spacing:-0.01em;white-space:nowrap", body, pathHtml(p)));
     });
     function bar(i) {
       if (i < 1 || i > rows.length) return null;
       if (!bars[i]) {
-        bars[i] = h("div", "hl", "left:10px;right:10px;top:" + (i - 1) * rh + "px;height:" + rh + "px;width:auto", body);
+        bars[i] = h("div", "hl", "left:12px;right:12px;top:" + (i - 1) * rh + "px;height:" + rh + "px;width:auto", body);
         body.insertBefore(bars[i], body.firstChild);
       }
       return bars[i];
@@ -320,7 +355,7 @@ function build() {
     };
   };
   B.table = function (e, layer) {
-    var el = place(layer, e, cardStyle());
+    var el = card(layer, e, "plain");
     var cols = Math.max(e.columns.length, Math.max.apply(null, e.rows.map(function (r) { return r.length; }).concat([1])));
     var widths = [];
     for (var c = 0; c < cols; c++) {
@@ -331,13 +366,13 @@ function build() {
     var total = widths.reduce(function (a, b) { return a + b; }, 0);
     var n = e.rows.length + 1;
     var rh = Math.min(64, (e.h * U - 16) / n);
-    var fs = Math.max(13, Math.min(Math.floor(rh * 0.42), Math.floor((e.w * U - 40 - cols * 20) / (total * 0.6))));
+    var fs = Math.max(13, Math.min(Math.floor(rh * 0.4), Math.floor((e.w * U - 44 - cols * 20) / (total * MONO))));
     var rows = [];
     var bars = {};
     function row(cells, i, header) {
-      var r = h("div", "", "position:absolute;left:0;right:0;top:" + (8 + i * rh) + "px;height:" + rh + "px;display:flex;align-items:center;padding:0 20px;" + (header ? "border-bottom:3px solid " + INK + ";" : ""), el);
+      var r = h("div", "", "position:absolute;left:0;right:0;top:" + (8 + i * rh) + "px;height:" + rh + "px;display:flex;align-items:center;padding:0 22px;" + (header ? "box-shadow:0 1.5px 0 rgba(66,34,110,0.13),0 3px 0 rgba(255,255,255,0.8);" : ""), el);
       for (var c = 0; c < cols; c++)
-        h("div", "mono", "flex:" + widths[c] + ";min-width:0;padding-right:20px;font:" + (header ? 650 : 500) + " " + fs + "px/1 'Geist Mono';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:" + (header ? "var(--ink-2)" : INK) + (header ? ";text-transform:uppercase;letter-spacing:0.06em" : ""), r, esc(cells[c] || ""));
+        h("div", "mono", "flex:" + widths[c] + ";min-width:0;padding-right:20px;font:" + (header ? 500 : 450) + " " + (header ? Math.max(12, fs - 3) : fs) + "px/1 " + MONO_FONT + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:" + (header ? "var(--muted)" : c === 0 ? INK : "var(--ink-2)") + (header ? ";text-transform:uppercase;letter-spacing:0.07em" : ";letter-spacing:-0.01em"), r, esc(cells[c] || ""));
       return r;
     }
     if (e.columns.length) row(e.columns, 0, true);
@@ -346,7 +381,7 @@ function build() {
       if (!bars[i]) {
         var r = rows[i - 1];
         if (!r) return null;
-        bars[i] = h("div", "hl", "left:8px;right:8px;top:" + r.style.top + ";height:" + rh + "px;width:auto", el);
+        bars[i] = h("div", "hl", "left:10px;right:10px;top:" + r.style.top + ";height:" + rh + "px;width:auto", el);
         el.insertBefore(bars[i], el.firstChild);
       }
       return bars[i];
@@ -361,6 +396,7 @@ function build() {
       },
     };
   };
+  // Bars: keys of their length, laid in channels milled into the slab.
   B.bars = function (e, layer) {
     var el = place(layer, e, "");
     var n = Math.max(1, e.items.length);
@@ -368,17 +404,18 @@ function build() {
     var max = Math.max.apply(null, e.items.map(function (it) { return Math.abs(it.value); }).concat([1e-9]));
     var labelW = Math.min(e.w * U * 0.36, 12 + 13 * Math.max.apply(null, e.items.map(function (it) { return it.label.length; }).concat([4])));
     var fs = Math.max(15, Math.min(26, Math.floor(rh * 0.36)));
-    var trackW = e.w * U - labelW - 14;
-    var valueW = Math.max.apply(null, e.items.map(function (it) { return textW(fmt(it.value) + (e.unit ? " " + e.unit : ""), "650 " + fs + "px 'Geist Mono'"); }).concat([0]));
-    var reach = Math.max(30, Math.min(82, (100 * (trackW - valueW - 20)) / trackW));
+    var trackW = e.w * U - labelW - 16;
+    var valueW = Math.max.apply(null, e.items.map(function (it) { return textW(fmt(it.value) + (e.unit ? " " + e.unit : ""), "600 " + fs + "px " + MONO_FONT); }).concat([0]));
+    var reach = Math.max(30, Math.min(82, (100 * (trackW - valueW - 28)) / trackW));
     var fills = [];
     e.items.forEach(function (it, i) {
-      var r = h("div", "", "position:absolute;left:0;right:0;top:" + i * rh + "px;height:" + rh + "px;display:flex;align-items:center;gap:14px", el);
-      h("div", "", "width:" + labelW + "px;flex-shrink:0;text-align:right;font:600 " + fs + "px/1.1 Geist;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", r, esc(it.label));
-      var track = h("div", "", "position:relative;flex:1;height:" + Math.min(46, rh * 0.62) + "px", r);
+      var r = h("div", "", "position:absolute;left:0;right:0;top:" + i * rh + "px;height:" + rh + "px;display:flex;align-items:center;gap:16px", el);
+      h("div", "", "width:" + labelW + "px;flex-shrink:0;text-align:right;font:600 " + fs + "px/1.1 Archivo;letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", r, esc(it.label));
+      var bh = Math.min(46, rh * 0.62);
+      var track = h("div", "", "position:relative;flex:1;height:" + bh + "px;border-radius:999px;background:var(--well);box-shadow:inset 0 2px 4px rgba(52,22,94,0.14),inset 0 0 0 1.5px rgba(52,22,94,0.05),0 1.5px 0 var(--lip)", r);
       var width = Math.max(0.04, Math.abs(it.value) / max);
-      var fill = h("div", "", "position:absolute;left:0;top:0;bottom:0;width:" + width * reach + "%;border:3px solid " + INK + ";border-radius:8px;background:" + (i === 0 ? "var(--purple)" : "var(--purple-soft)") + ";box-shadow:3px 3px 0 " + INK + ";transform-origin:left center", track);
-      h("div", "mono", "position:absolute;left:calc(" + width * reach + "% + 12px);top:50%;transform:translateY(-50%);font:650 " + fs + "px/1 'Geist Mono';white-space:nowrap", track, esc(fmt(it.value) + (e.unit ? " " + e.unit : "")));
+      var fill = h("div", "tile pill " + (i === 0 ? "t-accent" : "t-soft"), "position:absolute;left:0;top:0;bottom:0;width:" + width * reach + "%;transform-origin:left center", track);
+      h("div", "mono", "position:absolute;left:calc(" + width * reach + "% + 14px);top:50%;transform:translateY(-50%);font:600 " + fs + "px/1 " + MONO_FONT + ";letter-spacing:-0.01em;white-space:nowrap", track, esc(fmt(it.value) + (e.unit ? " " + e.unit : "")));
       fills.push(fill);
     });
     return {
@@ -390,7 +427,7 @@ function build() {
     };
   };
   function odometer(parent, value, prefix, suffix, size) {
-    var row = h("div", "serif", "display:flex;align-items:flex-end;font-size:" + size + "px;line-height:1;height:" + size + "px;letter-spacing:-0.02em", parent);
+    var row = h("div", "disp", "display:flex;align-items:flex-end;font-size:" + size + "px;line-height:1;height:" + size + "px;letter-spacing:-0.04em", parent);
     if (prefix) h("span", "", "", row, esc(prefix));
     var strips = [];
     var str = fmt(value);
@@ -404,7 +441,7 @@ function build() {
       for (var d = 0; d < 20; d++) cells += '<span style="height:' + size + 'px;display:block">' + (d % 10) + "</span>";
       strips.push({ el: h("span", "strip", "", col, cells), digit: Number(ch) });
     });
-    if (suffix) h("span", "it", "font-size:" + Math.round(size * 0.52) + "px;margin-left:10px;margin-bottom:" + Math.round(size * 0.08) + "px;color:var(--purple-deep)", row, esc(suffix));
+    if (suffix) h("span", "it", "font-size:" + Math.round(size * 0.5) + "px;letter-spacing:-0.02em;margin-left:14px;margin-bottom:" + Math.round(size * 0.08) + "px", row, esc(suffix));
     return { row: row, roll: function (t) { strips.forEach(function (s, i) { tl.fromTo(s.el, { y: 0 }, { y: -(10 + s.digit) * size, duration: 0.9, ease: "power3.out" }, t + (strips.length - i) * 0.04); }); } };
   }
   B.number = function (e, layer, future) {
@@ -413,14 +450,14 @@ function build() {
     var el = place(layer, e, "display:flex;flex-direction:column;justify-content:center");
     var label = e.label ? 1 : 0;
     var text = (e.prefix || "") + fmt(e.value) + (e.suffix || "");
-    var size = Math.max(40, Math.min(Math.floor(H * (label ? 0.62 : 0.86)), Math.floor(W / (text.length * 0.52))));
+    var size = Math.max(40, Math.min(Math.floor(H * (label ? 0.62 : 0.86)), Math.floor(W / (text.length * 0.6))));
     var host = h("div", "", "position:relative;height:" + size + "px", el);
     var first = odometer(host, e.value, e.prefix, e.suffix, size);
     var later = future.filter(function (a) { return a.do === "count"; }).map(function (a) {
       var wrapEl = h("div", "", "position:absolute;left:0;top:0;opacity:0", host);
       return { od: odometer(wrapEl, Number(a.value) || 0, e.prefix, e.suffix, size), wrap: wrapEl };
     });
-    if (label) h("div", "", "margin-top:12px;font:500 " + Math.max(16, Math.min(28, Math.floor(H * 0.16))) + "px/1.2 Geist;color:var(--ink-2)", el, esc(e.label));
+    if (label) h("div", "", "margin-top:14px;font:500 " + Math.max(16, Math.min(28, Math.floor(H * 0.16))) + "px/1.2 Archivo;color:var(--muted)", el, esc(e.label));
     return {
       el: el,
       first: first.row,
@@ -428,11 +465,12 @@ function build() {
       enter: function (t) { riseIn(el, t, { y: 20, d: 0.3 }); first.roll(t + 0.05); sfx("tick", t + 0.1, -16); },
     };
   };
+  // A stamp: a plate struck onto the slab, ringed in its tone.
   B.stamp = function (e, layer) {
-    var tone = e.tone === "ok" ? "#0f7a48" : e.tone === "bad" ? "#b3263a" : "#7a2be0";
-    var bg = e.tone === "ok" ? "rgba(207,242,222,0.9)" : e.tone === "bad" ? "rgba(255,217,218,0.9)" : "rgba(220,194,255,0.9)";
-    var fs = Math.max(20, Math.min(Math.floor(e.h * U * 0.5), Math.floor((e.w * U - 48) / (e.text.length * 0.68))));
-    var el = place(layer, e, "display:flex;align-items:center;justify-content:center;padding:0 16px;border:6px solid " + tone + ";border-radius:14px;color:" + tone + ";background:" + bg + ";font:820 " + fs + "px/1 Geist;letter-spacing:0.05em;white-space:nowrap");
+    var tone = e.tone === "ok" ? "#0f7a48" : e.tone === "bad" ? "#b4232f" : "#7e22ce";
+    var bg = e.tone === "ok" ? "rgba(226,244,233,0.94)" : e.tone === "bad" ? "rgba(251,228,231,0.94)" : "rgba(240,228,254,0.94)";
+    var fs = Math.max(20, Math.min(Math.floor(e.h * U * 0.46), Math.floor((e.w * U - 56) / (e.text.length * 0.7))));
+    var el = place(layer, e, "display:flex;align-items:center;justify-content:center;padding:0 22px;border-radius:16px;color:" + tone + ";background:" + bg + ";box-shadow:inset 0 0 0 5px " + tone + ",inset 0 0 0 8px rgba(255,255,255,0.55),0 5px 0 rgba(52,22,94,0.12),0 18px 28px -12px rgba(52,22,94,0.4);font:780 " + fs + "px/1 \"Archivo Display\";letter-spacing:0.01em;white-space:nowrap");
     var label = h("span", "", "display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis", el, esc(e.text));
     fitText(label, null, 16);
     return {
@@ -440,55 +478,58 @@ function build() {
       label: label,
       labelHost: el,
       enter: function (t) {
-        tl.fromTo(el, { opacity: 0, scale: 1.9, rotation: -14 }, { opacity: 1, scale: 1, rotation: -6, duration: 0.2, ease: "power4.in" }, t);
+        tl.fromTo(el, { opacity: 0, scale: 1.9, rotation: -12 }, { opacity: 1, scale: 1, rotation: -5, duration: 0.2, ease: "power4.in" }, t);
         sfx("stamp", t + 0.15, -7);
       },
     };
   };
+  // A browser: a raised frame around a screen milled into it.
   B.browser = function (e, layer) {
-    var el = place(layer, e, cardStyle("var(--paper-2)"));
-    var bar = h("div", "", "height:54px;display:flex;align-items:center;gap:14px;padding:0 18px;border-bottom:3px solid " + INK + ";background:var(--card)", el);
-    bar.innerHTML = '<div class="dots"><i></i><i></i><i></i></div>';
-    var field = h("div", "mono", "position:relative;flex:1;min-width:0;height:34px;border:2px solid " + INK + ";border-radius:999px;overflow:hidden", bar);
-    var url = h("div", "", "position:absolute;left:16px;right:16px;top:0;line-height:30px;font:500 18px/30px 'Geist Mono';white-space:nowrap;overflow:hidden;text-overflow:ellipsis", field, esc(e.url || ""));
+    var el = card(layer, e, "plain");
+    h("div", "", "position:absolute;left:10px;right:10px;top:58px;bottom:10px;border-radius:14px;background:var(--pocket);box-shadow:inset 1.5px 5px 6px rgba(52,22,94,0.1),inset 4px 16px 26px -8px rgba(52,22,94,0.12),inset 0 0 0 1.5px rgba(52,22,94,0.07),0 2px 0 var(--lip)", el);
+    var bar = h("div", "", "position:relative;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px", el);
+    bar.innerHTML = '<div class="dots">' + led("soft", 11) + led("plain", 11) + led("plain", 11) + "</div>";
+    var field = h("div", "mono", "position:relative;flex:1;min-width:0;height:34px;border-radius:999px;background:var(--well);box-shadow:inset 0 2px 4px rgba(52,22,94,0.16),inset 0 0 0 1.5px rgba(52,22,94,0.05),0 1.5px 0 var(--lip);overflow:hidden", bar);
+    var url = h("div", "", "position:absolute;left:18px;right:18px;top:0;font:450 17px/34px " + MONO_FONT + ";letter-spacing:-0.01em;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis", field, esc(e.url || ""));
     return { el: el, label: url, labelHost: field, enter: function (t) { riseIn(el, t, { y: 40 }); sfx("pop", t, -17, 0.8); } };
   };
   B.request = function (e, layer) {
     var W = e.w * U;
     var H = e.h * U;
-    var el = place(layer, e, cardStyle());
+    var el = card(layer, e, "plain");
     var headH = e.lines.length ? Math.min(78, H * 0.45) : H;
-    var fs = Math.max(15, Math.min(26, Math.floor(headH * 0.34), Math.floor((W - 260) / (Math.max(8, e.url.length) * 0.6))));
-    var head = h("div", "", "height:" + headH + "px;display:flex;align-items:center;gap:14px;padding:0 18px;" + (e.lines.length ? "border-bottom:3px solid " + INK : ""), el);
-    h("div", "", "padding:6px 12px;border:2.5px solid " + INK + ";border-radius:8px;background:var(--purple);font:750 " + (fs - 2) + "px/1 'Geist Mono'", head, esc(e.method));
-    h("div", "mono", "flex:1;min-width:0;font:600 " + fs + "px/1 'Geist Mono';white-space:nowrap;overflow:hidden;text-overflow:ellipsis", head, esc(e.url));
+    var fs = Math.max(15, Math.min(25, Math.floor(headH * 0.32), Math.floor((W - 280) / (Math.max(8, e.url.length) * MONO))));
+    var head = h("div", "", "height:" + headH + "px;display:flex;align-items:center;gap:16px;padding:0 20px;" + (e.lines.length ? "box-shadow:0 1.5px 0 rgba(66,34,110,0.13),0 3px 0 rgba(255,255,255,0.8)" : ""), el);
+    h("div", "", "padding:8px 14px;border-radius:10px;background:linear-gradient(180deg,#d6b0fe,#c084fc 72%);box-shadow:inset 0 1.5px 0 rgba(255,255,255,0.6),0 0 0 1.5px rgba(91,33,182,0.45),0 3px 0 0 #a670ec,0 3px 0 1.5px rgba(91,33,182,0.45);font:650 " + (fs - 3) + "px/1 " + MONO_FONT + ";color:#12081d", head, esc(e.method));
+    h("div", "mono", "flex:1;min-width:0;font:500 " + fs + "px/1 " + MONO_FONT + ";letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", head, esc(e.url));
     var status = null;
     if (e.status != null) {
       var ok = e.status < 400;
-      status = h("div", "", "padding:6px 12px;border:2.5px solid " + INK + ";border-radius:999px;background:" + (ok ? "var(--green-soft)" : "var(--red-soft)") + ";color:" + (ok ? "#0f7a48" : "#b3263a") + ";font:750 " + (fs - 2) + "px/1 'Geist Mono'", head, esc(e.status));
+      status = h("div", "", "display:flex;align-items:center;gap:10px;padding:8px 15px;border-radius:999px;background:" + (ok ? "var(--green-soft)" : "var(--red-soft)") + ";box-shadow:inset 0 0 0 1.5px " + (ok ? "rgba(15,122,72,0.28)" : "rgba(180,35,47,0.28)") + ";color:" + (ok ? "#0f7a48" : "#b4232f") + ";font:650 " + (fs - 3) + "px/1 " + MONO_FONT, head, led(ok ? "ok" : "bad", 10) + "<span>" + esc(e.status) + "</span>");
     }
     var bodyLines = [];
     if (e.lines.length) {
-      var bfs = monoFit(e.lines, W - 40, H - headH - 20, 21, 12, 1.5);
-      var body = h("div", "", "padding:10px 20px", el);
-      e.lines.forEach(function (l) { bodyLines.push(h("div", "mono", "font:500 " + bfs + "px/" + bfs * 1.5 + "px 'Geist Mono';white-space:pre;color:var(--ink-2)", body, esc(l))); });
+      var bfs = monoFit(e.lines, W - 44, H - headH - 20, 20, 12, 1.5);
+      var body = h("div", "", "padding:12px 22px", el);
+      e.lines.forEach(function (l) { bodyLines.push(h("div", "mono", "font:450 " + bfs + "px/" + bfs * 1.5 + "px " + MONO_FONT + ";letter-spacing:-0.01em;white-space:pre;color:var(--ink-2)", body, esc(l))); });
     }
     return {
       el: el,
       enter: function (t) {
         riseIn(el, t, { x: -60, y: 0, d: 0.38 });
-        if (status) popIn(status, t + 0.35, { from: 0.3 });
+        if (status) popIn(status, t + 0.35, { from: 0.4 });
         bodyLines.forEach(function (b, i) { tl.fromTo(b, { opacity: 0 }, { opacity: 1, duration: 0.15 }, t + 0.3 + i * 0.05); });
         sfx("pop", t, -17, 0.85);
       },
     };
   };
   B.list = function (e, layer) {
-    var el = place(layer, e, "display:flex;flex-direction:column;justify-content:center;gap:14px");
+    var el = place(layer, e, "display:flex;flex-direction:column;justify-content:center;gap:16px");
     var n = Math.max(1, e.items.length);
-    var fs = Math.max(18, Math.min(34, Math.floor((e.h * U - n * 14) / (n * 1.3)), Math.floor((e.w * U - 40) / (Math.max.apply(null, e.items.map(function (i) { return i.length; }).concat([10])) * 0.5))));
+    var fs = Math.max(18, Math.min(34, Math.floor((e.h * U - n * 16) / (n * 1.3)), Math.floor((e.w * U - 44) / (Math.max.apply(null, e.items.map(function (i) { return i.length; }).concat([10])) * 0.52))));
+    var dot = Math.max(9, Math.round(fs * 0.36));
     var rows = e.items.map(function (it) {
-      return h("div", "", "display:flex;gap:14px;font:500 " + fs + "px/1.25 Geist", el, '<span style="color:var(--purple-deep);font-weight:750">—</span><span>' + esc(it) + "</span>");
+      return h("div", "", "display:flex;align-items:flex-start;gap:" + Math.round(fs * 0.55) + "px;font:500 " + fs + "px/1.25 Archivo;letter-spacing:-0.01em", el, led("soft", dot, "margin-top:" + Math.round((fs * 1.25 - dot) / 2) + "px") + "<span>" + esc(it) + "</span>");
     });
     return { el: el, enter: function (t) { rows.forEach(function (r, i) { riseIn(r, t + i * 0.1, { x: -16, y: 0, d: 0.3 }); }); } };
   };
@@ -498,8 +539,8 @@ function build() {
     var src = String(own(S.images || {}, e.src) || "");
     // Same-origin paths only: "//host" and "/\host" both leave the origin.
     if (!/^\/(?![\/\\])/.test(src)) return null;
-    var el = place(layer, e, cardStyle("var(--card)"));
-    var img = h("img", "", "position:absolute;left:12px;right:12px;top:12px;bottom:12px;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:" + (e.fit === "cover" ? "cover" : "contain") + ";border-radius:8px", el);
+    var el = card(layer, e, "plain");
+    var img = h("img", "", "position:absolute;left:14px;right:14px;top:14px;bottom:14px;width:calc(100% - 28px);height:calc(100% - 28px);object-fit:" + (e.fit === "cover" ? "cover" : "contain") + ";border-radius:10px", el);
     img.src = src;
     img.alt = "";
     return {
@@ -531,7 +572,7 @@ function build() {
       if (s.d) node.setAttribute("d", s.d);
       if (s.points) node.setAttribute("points", s.points);
       node.setAttribute("fill", own(PAINT, s.fill) || "none");
-      node.setAttribute("stroke", s.stroke === "none" ? "none" : s.stroke === "accent" ? "#7a2be0" : INK);
+      node.setAttribute("stroke", s.stroke === "none" ? "none" : s.stroke === "accent" ? "#7e22ce" : INK);
       node.setAttribute("stroke-width", "4");
       node.setAttribute("vector-effect", "non-scaling-stroke");
       node.setAttribute("stroke-linecap", "round");
@@ -571,18 +612,29 @@ function build() {
     svg.setAttribute("data-id", e.id);
     svg.setAttribute("data-kind", "arrow");
     layer.insertBefore(svg, layer.firstChild);
-    var p = document.createElementNS(NS, "path");
-    p.setAttribute("d", pathOf(pts));
-    p.setAttribute("fill", "none");
-    p.setAttribute("stroke", INK);
-    p.setAttribute("stroke-width", "4");
-    p.setAttribute("stroke-linecap", "round");
-    p.setAttribute("stroke-linejoin", "round");
-    p.setAttribute("pathLength", "1");
-    p.style.strokeDasharray = e.dashed ? "0.02 0.016" : "1";
-    p.style.strokeDashoffset = e.dashed ? "0" : "1";
-    if (e.dashed) p.style.opacity = 0;
-    svg.appendChild(p);
+    // A channel engraved into the slab: the groove, and under it the lit
+    // lip of its lower edge. A highlight inlays the groove in purple.
+    function line(kind, stroke, opacity) {
+      var node = document.createElementNS(NS, "path");
+      node.setAttribute("class", kind);
+      node.setAttribute("d", pathOf(pts));
+      node.setAttribute("fill", "none");
+      node.setAttribute("stroke", stroke);
+      node.setAttribute("stroke-opacity", opacity);
+      node.setAttribute("stroke-width", "4.5");
+      node.setAttribute("stroke-linecap", "round");
+      node.setAttribute("stroke-linejoin", "round");
+      node.setAttribute("pathLength", "1");
+      node.style.strokeDasharray = e.dashed ? "0.02 0.016" : "1";
+      node.style.strokeDashoffset = e.dashed ? "0" : "1";
+      if (e.dashed) node.style.opacity = 0;
+      svg.appendChild(node);
+      return node;
+    }
+    var lip = line("lip", "#ffffff", "0.85");
+    lip.setAttribute("transform", "translate(0 1.75)");
+    var p = line("cut", GROOVE, "1");
+    var cut = [lip, p];
     function headAt(q) {
       var end = q[q.length - 1];
       var prev = q[q.length - 2];
@@ -590,8 +642,9 @@ function build() {
       return "translate(" + end[0] + "," + end[1] + ") rotate(" + ang + ")";
     }
     var head = document.createElementNS(NS, "path");
+    head.setAttribute("class", "head");
     head.setAttribute("d", "M -14 -9 L 1 0 L -14 9 Z");
-    head.setAttribute("fill", INK);
+    head.setAttribute("fill", GROOVE);
     head.setAttribute("transform", headAt(pts));
     head.style.opacity = 0;
     svg.appendChild(head);
@@ -600,7 +653,7 @@ function build() {
     // The label sits on the route's longest stretch: on the line where the
     // line is long enough to show either side of it, beside the line where
     // it is not.
-    var labelW = e.label ? e.label.length * 13.4 + 22 : 0;
+    var labelW = e.label ? e.label.length * 13 + 24 : 0;
     function labelAt(q) {
       var best = 0;
       var longest = -1;
@@ -622,7 +675,7 @@ function build() {
     }
     if (e.label) {
       var at = labelAt(pts);
-      label = h("div", "mono", "position:absolute;left:" + at.left + ";top:" + at.top + ";width:260px;text-align:center;font:600 22px/34px 'Geist Mono';color:var(--ink-2)", layer, '<span style="background:var(--paper);padding:3px 9px;border-radius:6px">' + esc(e.label) + "</span>");
+      label = h("div", "mono", "position:absolute;left:" + at.left + ";top:" + at.top + ";width:260px;text-align:center;font:500 20px/34px 'Martian Mono';letter-spacing:-0.01em;color:var(--muted)", layer, '<span style="background:var(--slab);padding:3px 10px;border-radius:8px;text-shadow:0 1.5px 0 var(--lip)">' + esc(e.label) + "</span>");
       nodes.push(label);
     }
     // Packets ride in their own box, so an arrow that exits takes a packet
@@ -630,7 +683,7 @@ function build() {
     var packets = h("div", "", "position:absolute;left:0;top:0", layer);
     nodes.push(packets);
     var home = pts[0];
-    var packet = h("div", "", "position:absolute;left:" + (home[0] - 11) + "px;top:" + (home[1] - 11) + "px;width:22px;height:22px;border-radius:50%;background:#7a2be0;border:3px solid " + INK + ";opacity:0", packets);
+    var packet = h("div", "", "position:absolute;left:" + (home[0] - 11) + "px;top:" + (home[1] - 11) + "px;width:22px;height:22px;border-radius:50%;background:#a855f7;box-shadow:0 0 0 3px rgba(255,255,255,0.92),0 0 0 4.5px rgba(91,33,182,0.35),0 0 20px 6px rgba(168,85,247,0.5);opacity:0", packets);
     // The route's bounds (padded to the label's height), for actions that
     // frame or mark the arrow.
     function boxOf(q) {
@@ -675,15 +728,15 @@ function build() {
       to: b,
       box: boxOf(pts),
       highlight: function (t) {
-        tl.to(p, { attr: { stroke: "#7a2be0" }, duration: 0.25 }, t);
-        tl.to(head, { attr: { fill: "#7a2be0" }, duration: 0.25 }, t);
+        tl.to(p, { attr: { stroke: "#9333ea" }, duration: 0.25 }, t);
+        tl.to(head, { attr: { fill: "#9333ea" }, duration: 0.25 }, t);
       },
       pulse: function (t) {
         tl.to(p, { attr: { "stroke-width": 8 }, duration: 0.15, yoyo: true, repeat: 1, ease: "power2.out" }, t);
       },
       enter: function (t) {
-        if (e.dashed) tl.fromTo(p, { opacity: 0 }, { opacity: 1, duration: 0.3 }, t);
-        else tl.fromTo(p, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.38, ease: "power2.inOut" }, t);
+        if (e.dashed) tl.fromTo(cut, { opacity: 0 }, { opacity: 1, duration: 0.3 }, t);
+        else tl.fromTo(cut, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.38, ease: "power2.inOut" }, t);
         tl.fromTo(head, { opacity: 0 }, { opacity: 1, duration: 0.1 }, t + 0.3);
         if (label) riseIn(label, t + 0.25, { y: 8, d: 0.25 });
       },
@@ -711,7 +764,7 @@ function build() {
           var was = steps[s];
           var now = steps[s + 1];
           var when = t + s * step;
-          tl.fromTo(p, { attr: { d: was.d } }, { attr: { d: now.d }, duration: step, ease: "none", immediateRender: false }, when);
+          tl.fromTo(cut, { attr: { d: was.d } }, { attr: { d: now.d }, duration: step, ease: "none", immediateRender: false }, when);
           tl.fromTo(head, { attr: { transform: was.head } }, { attr: { transform: now.head }, duration: step, ease: "none", immediateRender: false }, when);
           if (label) tl.fromTo(label, { left: was.label.left, top: was.label.top }, { left: now.label.left, top: now.label.top, duration: step, ease: "none", immediateRender: false }, when);
         }
@@ -769,10 +822,13 @@ function build() {
         } else if (first.built.rowBar && a.rows && a.rows.length) {
           a.rows.forEach(function (n) { var b = first.built.rowBar(n); if (b) tl.fromTo(b, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power3.out" }, t); });
         } else if (first.built.dark) {
-          tl.to(first.el, { boxShadow: "7px 7px 0 #7a2be0, 0 0 0 7px rgba(189,133,251,0.75)", duration: 0.25 }, t);
+          tl.fromTo(first.el, { boxShadow: TERM_REST }, { boxShadow: TERM_LIT, duration: 0.25, immediateRender: false }, t);
           tl.to(first.el, { scale: 1.03, duration: 0.14, yoyo: true, repeat: 1, ease: "power2.out" }, t);
         } else {
-          tl.to(first.el, { backgroundColor: "#dcc2ff", duration: 0.25 }, t);
+          // A part lights up in its own tone; anything else gets a lit plate.
+          var tone = first.el.dataset.tone;
+          if (!tone) tl.set(first.el, { borderRadius: 16 }, t);
+          tl.to(first.el, { backgroundColor: TONE_LIT[tone] || "rgba(233,213,255,0.9)", duration: 0.25 }, t);
           tl.to(first.el, { scale: 1.05, duration: 0.14, yoyo: true, repeat: 1, ease: "power2.out" }, t);
         }
         sfx("tick", t, -17);
@@ -805,7 +861,7 @@ function build() {
       case "strike":
         if (!first) return;
         var r = rectOf(first);
-        var line = h("div", "", "position:absolute;left:" + (r.x + 10) + "px;top:" + (r.y + r.h / 2 - 2) + "px;width:" + (r.w - 20) + "px;height:5px;border-radius:3px;background:#b3263a;transform-origin:left center;z-index:4", first.layer);
+        var line = h("div", "", "position:absolute;left:" + (r.x + 10) + "px;top:" + (r.y + r.h / 2 - 2) + "px;width:" + (r.w - 20) + "px;height:5px;border-radius:3px;background:#b4232f;box-shadow:0 1.5px 0 rgba(255,255,255,0.7);transform-origin:left center;z-index:4", first.layer);
         adopt(first, line);
         tl.fromTo(line, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power2.out" }, t);
         tl.to(first.el, { opacity: 0.55, duration: 0.3 }, t + 0.1);
@@ -878,7 +934,7 @@ function build() {
       case "scan":
         if (!first) return;
         var rr = rectOf(first);
-        var bar = h("div", "", "position:absolute;left:" + rr.x + "px;top:" + (rr.y - 10) + "px;width:6px;height:" + (rr.h + 20) + "px;border-radius:3px;background:#7a2be0;box-shadow:0 0 36px 12px rgba(122,43,224,0.3);z-index:5;opacity:0", first.layer);
+        var bar = h("div", "", "position:absolute;left:" + rr.x + "px;top:" + (rr.y - 10) + "px;width:6px;height:" + (rr.h + 20) + "px;border-radius:3px;background:#9333ea;box-shadow:0 0 36px 12px rgba(147,51,234,0.3);z-index:5;opacity:0", first.layer);
         tl.fromTo(bar, { x: 0, opacity: 1 }, { x: rr.w, duration: 0.9, ease: "power1.inOut", immediateRender: false }, t);
         tl.to(bar, { opacity: 0, duration: 0.15 }, t + 0.9);
         break;
@@ -978,7 +1034,7 @@ function build() {
           var lab = built.label;
           item.swaps = swaps.map(function (a) {
             var clone = lab.cloneNode(false);
-            clone.innerHTML = e.kind === "heading" ? accentHtml(a.text) : esc(a.text);
+            clone.innerHTML = built.face ? built.face(a.text) : e.kind === "heading" ? accentHtml(a.text) : esc(a.text);
             clone.style.position = "absolute";
             clone.style.margin = "0";
             clone.style.left = lab.offsetLeft + "px";
@@ -1040,16 +1096,15 @@ function build() {
 
   // ---------- chrome: repo label, progress hairline, end card ----------
   var label = document.getElementById("brand");
-  label.innerHTML = GLYPH +
-    '<span style="font:600 23px/1 Geist;letter-spacing:-0.01em;color:var(--ink)">Git<span style="font-weight:600;color:#9333ea">Diagram</span></span>' +
-    '<i style="width:2px;height:22px;border-radius:1px;background:rgba(23,17,31,0.16)"></i>' +
-    '<span class="mono" style="font:600 22px/1 \'Geist Mono\';color:var(--ink)">' + esc(M.owner + "/" + M.repo) + "</span>";
-  label.style.cssText += ";gap:12px;padding:8px 16px 8px 10px;border-radius:999px;background:rgba(242,232,255,0.92);border:2px solid rgba(23,17,31,0.12);z-index:20";
+  label.innerHTML = K.glyph(38) +
+    '<span style="font:650 25px/1 Archivo;letter-spacing:-0.02em;color:var(--ink)">GitDiagram</span>' +
+    '<i style="width:1.5px;height:24px;background:rgba(66,34,110,0.18);box-shadow:1.5px 0 0 rgba(255,255,255,0.85)"></i>' +
+    '<span class="mono" style="font:500 21px/1 \'Martian Mono\';letter-spacing:-0.01em;color:var(--ink-2)">' + esc(M.owner + "/" + M.repo) + "</span>";
   riseIn(label, 0.2, { y: -14, d: 0.5 });
   tl.to(label, { opacity: 0, duration: 0.3 }, endAt - 0.1);
 
   var rail = document.getElementById("rail");
-  var hair = h("div", "", "position:absolute;left:0;bottom:0;width:" + F.w + "px;height:6px;background:#7a2be0;transform-origin:left center", rail);
+  var hair = h("div", "", "position:absolute;left:0;bottom:0;width:" + F.w + "px;height:6px;background:linear-gradient(90deg,#c084fc,#9333ea);box-shadow:0 -1.5px 0 rgba(91,33,182,0.25);transform-origin:left center", rail);
   tl.fromTo(hair, { scaleX: 0 }, { scaleX: 1, duration: DUR, ease: "none" }, 0);
 
   var end = h("section", "scene", "", stage);
@@ -1059,8 +1114,8 @@ function build() {
   var endW = F.w - 2 * endPad;
   var endInner = h("div", "inner", "display:flex;flex-direction:column;justify-content:center;padding:0 " + endPad + "px" + (tall ? ";top:" + F.TOP + "px;bottom:" + (F.h - F.BOT) + "px" : ""), end);
   var outro = S.outro || S.title;
-  var os = fitSize(outro.replace(/\*/g, ""), function (s) { return "400 " + s + 'px "Instrument Serif"'; }, endW, tall ? 620 : 420, 1.02, tall ? 132 : 150, tall ? 52 : 60);
-  var line = h("div", "serif", "font-size:" + os + "px;line-height:1.02;letter-spacing:-0.02em;max-width:" + endW + "px", endInner);
+  var os = fitSize(outro.replace(/\*/g, ""), DISPLAY, endW, tall ? 620 : 420, 1.04, tall ? 120 : 136, tall ? 52 : 60);
+  var line = h("div", "disp", "font-size:" + os + "px;line-height:1.04;max-width:" + endW + "px", endInner);
   var words = accentWords(outro).map(function (w) {
     var sp = h("span", "hw", "", line, w);
     line.appendChild(document.createTextNode(" "));
@@ -1068,8 +1123,8 @@ function build() {
   });
   // A feed cut signs off with where to see this diagram, big enough to read on a phone.
   var sign = FEED
-    ? h("div", "", "margin-top:56px;display:flex;align-items:center;gap:18px;transform-origin:0 50%", endInner, GLYPH + '<span class="mono" style="font:600 42px/1.1 \'Geist Mono\';color:var(--purple-deep);word-break:break-all">gitdiagram.com/' + esc(M.owner + "/" + M.repo) + "</span>")
-    : h("div", "", "margin-top:56px;display:flex;flex-wrap:wrap;align-items:center;gap:18px", endInner, GLYPH + '<span class="mono" style="font:600 28px/1 \'Geist Mono\'">github.com/' + esc(M.owner + "/" + M.repo) + '</span><span style="font:400 24px/1 Geist;color:var(--ink-2);margin-left:6px">· made with GitDiagram</span>');
+    ? h("div", "", "margin-top:60px;display:flex;align-items:center;gap:22px;transform-origin:0 50%", endInner, K.glyph(64) + '<span class="mono" style="font:500 40px/1.15 \'Martian Mono\';letter-spacing:-0.02em;color:var(--accent);word-break:break-all">gitdiagram.com/' + esc(M.owner + "/" + M.repo) + "</span>")
+    : h("div", "plate", "margin-top:64px", endInner, K.glyph(46) + '<span class="mono" style="font:500 26px/1 \'Martian Mono\';letter-spacing:-0.01em;color:var(--ink)">github.com/' + esc(M.owner + "/" + M.repo) + '</span><i style="width:1.5px;height:28px;background:rgba(66,34,110,0.18);box-shadow:1.5px 0 0 rgba(255,255,255,0.85)"></i><span style="font:500 24px/1 Archivo;color:var(--muted)">made with GitDiagram</span>');
   tl.set(end, { visibility: "visible" }, endAt);
   words.forEach(function (sp, k) { tl.fromTo(sp, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, endAt + 0.1 + k * 0.06); });
   riseIn(sign, endAt + 0.5, { y: 20, d: 0.5 });
@@ -1079,7 +1134,7 @@ function build() {
   window.__timelines.main = tl;
 }
 Promise.all(
-  ['400 32px "Geist"', '400 32px "Geist Mono"', '400 32px "Instrument Serif"', 'italic 400 32px "Instrument Serif"'].map(function (f) {
+  ['500 32px "Archivo"', '640 32px "Archivo Display"', '500 32px "Martian Mono"'].map(function (f) {
     return document.fonts.load(f);
   }),
 ).then(build);

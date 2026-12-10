@@ -1,11 +1,16 @@
+import {
+  looksLikeCollection,
+  RELEVANCE_COLLECTION_PENALTY,
+  roundDraw,
+} from "~/features/browse/catalog";
 import { fetchExplainerVideo } from "./api";
 import type { VideoCard } from "./catalog-types";
 import type { VideoArtifact } from "./types";
+import { isAliasOf, isFeaturable, reelKey } from "./video-names";
+
+export { cardOf, isAliasOf, isFeaturable, reelKey } from "./video-names";
 
 // Reels: every stored video in a vertical feed, one screen each.
-
-export const reelKey = (card: { owner: string; repo: string }) =>
-  `${card.owner.toLowerCase()}/${card.repo.toLowerCase()}`;
 
 /** The feed opened on one video: what the share button hands out. */
 export function reelPath(card: { owner: string; repo: string }): string {
@@ -25,20 +30,6 @@ export function parseReelParam(
   return match ? { owner: match[1]!, repo: match[2]! } : null;
 }
 
-/** The card a video's own data makes, for a video opened by link. */
-export function cardOf(video: VideoArtifact): VideoCard {
-  return {
-    owner: video.meta.owner,
-    repo: video.meta.repo,
-    title: video.plan.title,
-    opening: video.plan.beats[0]?.narration ?? "",
-    durationSeconds: Math.round(video.timing.DURATION),
-    stars: video.meta.stars,
-    language: video.meta.language,
-    createdAt: video.createdAt,
-  };
-}
-
 /** A fresh order for a page of cards, so the feed is not a ranked list. */
 export function shuffled<T>(items: T[], random = Math.random): T[] {
   const out = items.slice();
@@ -49,15 +40,63 @@ export function shuffled<T>(items: T[], random = Math.random): T[] {
   return out;
 }
 
-/** Cards not already in the feed, in their own order. */
+/** Cards not already in the feed (nor another name for one), in their own order. */
 export function newCards(feed: VideoCard[], more: VideoCard[]): VideoCard[] {
-  const seen = new Set(feed.map(reelKey));
+  const kept = feed.slice();
   return more.filter((card) => {
-    const key = reelKey(card);
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (kept.some((other) => isAliasOf(card, other))) return false;
+    kept.push(card);
     return true;
   });
+}
+
+/** How long one draw of the feed's opening lasts. */
+export const REELS_DRAW_MS = 15 * 60 * 1000;
+/** How far each turn's draw reaches, in tenfolds of stars. */
+const REELS_DRAW_SPREAD = 0.3;
+/** What a video made this week adds (in tenfolds of stars), fading by the week. */
+const REELS_FRESH_BONUS = 0.6;
+const REELS_FRESH_DAYS = 7;
+
+/** The draw of the feed's opening at a moment. */
+export function reelsRound(now = Date.now()): number {
+  return Math.floor(now / REELS_DRAW_MS);
+}
+
+/**
+ * The feed's opening: its cards (the most-starred videos and the newest
+ * well-known ones) drawn again every `REELS_DRAW_MS`, so the first reel and
+ * the order after it change from visit to visit. Stars count most (a tenfold
+ * is worth a tenfold); a video made this week counts extra; lists and
+ * collections (`looksLikeCollection`) count less; tools never featured go to
+ * the end. Another name for a repository already in the feed is left out.
+ */
+export function openingOrder(
+  cards: VideoCard[],
+  round: number,
+  now = Date.now(),
+): VideoCard[] {
+  const unique = newCards([], cards);
+  const drawn = unique
+    .filter(isFeaturable)
+    .map((card) => {
+      const ageDays =
+        Math.max(0, now - Date.parse(card.createdAt)) / 86_400_000;
+      const fresh = Number.isFinite(ageDays)
+        ? REELS_FRESH_BONUS * Math.exp(-ageDays / REELS_FRESH_DAYS)
+        : 0;
+      const score =
+        Math.log10(Math.max(0, card.stars) + 1) +
+        fresh -
+        (looksLikeCollection({ repo: card.repo, language: card.language })
+          ? RELEVANCE_COLLECTION_PENALTY
+          : 0) +
+        REELS_DRAW_SPREAD * roundDraw(reelKey(card), round);
+      return { card, score };
+    })
+    .sort((left, right) => right.score - left.score)
+    .map(({ card }) => card);
+  return [...drawn, ...unique.filter((card) => !isFeaturable(card))];
 }
 
 // Videos asked for once per page view: the reel on screen and the next few

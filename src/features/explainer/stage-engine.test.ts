@@ -427,8 +427,12 @@ describe("video engine", () => {
       timing,
     );
     const link = stage.node("link");
-    expect(link.querySelector("path")?.getAttribute("d")).toMatch(/^M/);
-    const head = link.querySelectorAll("path")[1]!;
+    expect(link.querySelector("path.cut")?.getAttribute("d")).toMatch(/^M/);
+    // The channel's lit lip runs the same route under it.
+    expect(link.querySelector("path.lip")?.getAttribute("d")).toBe(
+      link.querySelector("path.cut")?.getAttribute("d"),
+    );
+    const head = link.querySelector("path.head")!;
     const server = timing.beats[0]!.words.at(-1)!.s;
     stage.seek(server - 0.2);
     expect(stage.opacity(head)).toBe(0);
@@ -593,7 +597,8 @@ describe("video engine", () => {
       timing,
     );
     const wire = stage.node("wire");
-    const [path, head] = wire.querySelectorAll("path");
+    const path = wire.querySelector("path.cut");
+    const head = wire.querySelector("path.head");
     const end = () => {
       const points = path!.getAttribute("d")!.match(/-?[\d.]+,-?[\d.]+/g)!;
       return points.at(-1)!.split(",").map(Number);

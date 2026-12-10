@@ -6,7 +6,7 @@ import {
   type RelatedShard,
 } from "~/features/browse/related";
 import { readRequiredEnv } from "./config";
-import { readBrowseIndex } from "./browse-diagrams";
+import { readBrowseIndexEntries } from "./browse-diagrams";
 import { getGzipJsonObject, putGzipJsonObject } from "./r2";
 
 // The related-diagram shards in the public bucket (features/browse/related.ts
@@ -38,7 +38,7 @@ export async function rebuildRelatedDiagrams(): Promise<{
   repositories: number;
   shards: number;
 }> {
-  const entries = await readBrowseIndex();
+  const entries = await readBrowseIndexEntries();
   if (!entries) throw new Error("Browse index missing.");
   const updatedAt = new Date().toISOString();
   const shards = buildRelatedShards(entries, updatedAt);

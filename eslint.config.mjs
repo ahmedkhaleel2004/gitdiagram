@@ -27,9 +27,13 @@ const config = [
       "public/video-engine/assets/**",
       // Built by scripts/build-mcp-app.mjs.
       "public/mcp-app/**",
+      // Built by scripts/build-diagram-layout-engine.mjs.
+      "public/diagram-layout/engine/**",
       "workers/**",
       // Historical experiment scripts (see their READMEs), not part of the app.
       "experiments/**",
+      // The site before the E6 redesign, kept to read (legacy/README.md).
+      "legacy/**",
     ],
   },
   {

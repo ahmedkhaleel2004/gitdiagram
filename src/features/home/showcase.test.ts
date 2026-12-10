@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+
+import type {
+  CarvedGeometry,
+  CarvedGroove,
+  CarvedTile,
+} from "~/components/e6/carved-geometry";
+import { pathCorners } from "~/features/diagram/carved-layout";
+
+import { HOME_LAYOUTS } from "./layouts";
+import { carveShowcase, levelKeys, treeFans, untangle } from "./showcase";
+
+const measure = (text: string, kind: string) =>
+  text.length * (kind === "title" ? 6.9 : kind === "group" ? 6.6 : 5.75);
+
+const tile = (id: string, x: number, y: number): CarvedTile => ({
+  id,
+  title: id,
+  file: `${id}.ts`,
+  href: null,
+  tone: "toneBlue",
+  shape: "rect",
+  round: false,
+  wrap: false,
+  depth: 1,
+  x,
+  y,
+  w: 100,
+  h: 40,
+});
+
+const groove = (id: string, from: string, to: string, d: string) =>
+  ({
+    id,
+    from,
+    to,
+    d,
+    dashed: false,
+    tip: { x: 0, y: 0, angle: 90 },
+  }) satisfies CarvedGroove;
+
+const base: CarvedGeometry = {
+  scale: 1,
+  tiles: [],
+  pockets: [],
+  grooves: [],
+  labels: [],
+  bounds: { x0: 0, y0: 0, x1: 600, y1: 400 },
+};
+
+const label = (id: string) => ({ id, text: id, x: 0, y: 0, w: 10, h: 17 });
+
+describe("untangle", () => {
+  it("keeps only named channels and drops the one crossing most", () => {
+    const geometry: CarvedGeometry = {
+      ...base,
+      grooves: [
+        // Two channels across the long one, which goes.
+        groove("long", "a", "b", "M0,100L400,100"),
+        groove("x1", "c", "d", "M100,0L100,200"),
+        groove("x2", "e", "f", "M300,0L300,200"),
+        groove("unnamed", "g", "h", "M500,0L500,200"),
+      ],
+      labels: [label("long"), label("x1"), label("x2")],
+    };
+    const kept = untangle(geometry).grooves.map((g) => g.id);
+    expect(kept).toEqual(["x1", "x2"]);
+  });
+
+  it("treats lines running side by side as a tangle, a shared trunk not", () => {
+    const geometry: CarvedGeometry = {
+      ...base,
+      grooves: [
+        groove("a", "s", "t", "M0,100L300,100"),
+        groove("b", "s", "u", "M0,100L200,100"),
+        groove("c", "v", "w", "M50,106L250,106"),
+      ],
+      labels: [label("a"), label("b"), label("c")],
+    };
+    const kept = untangle(geometry).grooves.map((g) => g.id);
+    expect(kept).toContain("a");
+    expect(kept).toContain("b");
+    expect(kept).not.toContain("c");
+  });
+});
+
+describe("treeFans", () => {
+  it("routes a part's channels down as a tree, one drop per part", () => {
+    const geometry: CarvedGeometry = {
+      ...base,
+      tiles: [
+        tile("top", 200, 0),
+        tile("left", 0, 200),
+        tile("right", 400, 200),
+      ],
+      grooves: [
+        groove("L", "top", "left", "M250,40L250,120L50,120L50,197"),
+        groove("R", "top", "right", "M240,40L240,130L450,130L450,197"),
+      ],
+    };
+    const [left, right] = treeFans(geometry).grooves.map((g) =>
+      pathCorners(g.d),
+    );
+    // Both leave the middle of the top key and split on one line.
+    expect(left![0]).toEqual([250, 40]);
+    expect(right![0]).toEqual([250, 40]);
+    expect(left![1]![1]).toBe(right![1]![1]);
+    // Each ends straight down into its own key.
+    expect(left!.at(-1)).toEqual([50, 197]);
+    expect(right!.at(-1)).toEqual([450, 197]);
+  });
+});
+
+describe("levelKeys", () => {
+  it("sets a row's odd key on the row's top edge, its channels following", () => {
+    const geometry: CarvedGeometry = {
+      ...base,
+      tiles: [
+        tile("top", 200, 0),
+        tile("a", 0, 200),
+        tile("b", 200, 200),
+        { ...tile("odd", 400, 195) },
+      ],
+      grooves: [
+        groove("in", "top", "odd", "M250,40L250,120L450,120L450,192"),
+        groove("out", "odd", "a", "M440,235L440,300"),
+      ],
+    };
+    const level = levelKeys(geometry);
+    expect(level.tiles.map((t) => t.y)).toEqual([0, 200, 200, 200]);
+    expect(pathCorners(level.grooves[0]!.d).at(-1)).toEqual([450, 197]);
+    expect(level.grooves[0]!.tip.y).toBe(197);
+    expect(pathCorners(level.grooves[1]!.d)[0]).toEqual([440, 240]);
+  });
+
+  it("leaves a key where a name would be in its way", () => {
+    const geometry: CarvedGeometry = {
+      ...base,
+      tiles: [tile("a", 0, 200), tile("b", 200, 200), tile("odd", 400, 190)],
+      labels: [{ id: "n", text: "n", x: 400, y: 232, w: 60, h: 17 }],
+    };
+    expect(levelKeys(geometry).tiles.map((t) => t.y)).toEqual([200, 200, 190]);
+  });
+});
+
+describe("carveShowcase", () => {
+  it("leaves out a loose part whose channels were all left out", () => {
+    // The home page's scales and row spacings.
+    for (const layout of Object.values(HOME_LAYOUTS))
+      for (const scale of [0.6, 0.55, 0.5, 0.45])
+        for (const stretch of [1, 1.2]) {
+          const geometry = carveShowcase(layout, { scale, stretch, measure });
+          const joined = new Set(
+            geometry.grooves.flatMap((g) => [g.from, g.to]),
+          );
+          const grouped = new Set(geometry.pockets.flatMap((p) => p.members));
+          for (const key of geometry.tiles)
+            expect(joined.has(key.id) || grouped.has(key.id)).toBe(true);
+        }
+  });
+
+  it("names every channel it keeps, and none of them cross", () => {
+    for (const layout of Object.values(HOME_LAYOUTS)) {
+      const geometry = carveShowcase(layout, {
+        scale: 0.6,
+        stretch: 1.2,
+        measure,
+      });
+      const named = new Set(geometry.labels.map((l) => l.id));
+      expect(geometry.grooves.length).toBeGreaterThan(5);
+      for (const g of geometry.grooves) expect(named.has(g.id)).toBe(true);
+      // No name sits on a key.
+      for (const name of geometry.labels)
+        for (const key of geometry.tiles)
+          expect(
+            name.x + name.w <= key.x ||
+              key.x + key.w <= name.x ||
+              name.y + name.h <= key.y ||
+              key.y + key.h <= name.y,
+          ).toBe(true);
+    }
+  });
+});

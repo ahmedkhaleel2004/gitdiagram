@@ -11,16 +11,32 @@ const root = new URL("../../", import.meta.url);
 // so a file changed in place keeps showing the old logo to returning visitors.
 // Add new files here; if a pinned hash changes, rename the file instead.
 const pinnedLogoHashes: Record<string, string> = {
+  "/sponsors/sent-wordmark-ink.svg":
+    "24897e25a9f7f873bcec9977e2911fc00674abe45e53aebda8abaef07e15c273",
+  "/sponsors/coderabbit-wordmark-board.svg":
+    "d313dac90736a63a5a76a8d2b41991f5959f4eef998782790463cb54df928952",
+  "/sponsors/nango-wordmark-ink.svg":
+    "ba3eb1434b3178e99b2fcf56588898e393dde1656abc8d9c10ea28a8ffaf4b66",
+  "/sponsors/temporal-wordmark-board.svg":
+    "1f13156b1e30fd410d94203365bdd8f0aa9f42d8cbb9a8a8d94158cfafa97882",
+  "/sponsors/temporal-wordmark-white-board.svg":
+    "fb21d614fe0288ff09e969166d23a46930f812928114351aad834cb7a414371d",
   "/sponsors/sent-logo.png":
     "d0a91723172711df475de287891f27ee9f0b51ef50ce27c1bd1efee38ba3f623",
   "/sponsors/sent-logo-dark.svg":
     "bae2646884313d434f3b080cc8368ee69b6e49a678dbc7064d2d1f7ae2522481",
+  "/sponsors/sent-wordmark.svg":
+    "7addecbfca5648978a69ec2df2c00a955ec8bd64ff6c814713938a593c62ad1f",
+  "/sponsors/sent-wordmark-white.svg":
+    "d31b5a401268b5cfa8519ef7144ebf66d752af50115e3b49ac91bfc06b850b3c",
   "/sponsors/coderabbit-wordmark.svg":
     "1cec8864aa9c10a6f3c5852057a29787191fd8382b2d83cdc4b99761713e31ec",
   "/sponsors/coderabbit-wordmark-white.svg":
     "a05d72ea8ff2db89017e6e064d71609be51a3216a4f09eb73293e6b95b1757ec",
   "/sponsors/coderabbit-wordmark-dark.svg":
     "882058991a16d4729057e113f5b21317365a9ec89d38c6fb7d7b5d12d96d6e55",
+  "/sponsors/coderabbit-wordmark-ink.svg":
+    "953718b57030791528d5230d0e1c92bb80e9e9c3d41bc1860ce8bf2e0dc487bd",
   "/sponsors/nango-wordmark.svg":
     "e8fedc072ba6b175a202540df557b23e3102c48bcc56f4693c1d38ffd77c18aa",
   "/sponsors/nango-wordmark-white.svg":

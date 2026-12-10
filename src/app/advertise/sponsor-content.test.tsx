@@ -38,11 +38,11 @@ describe("advertise availability", () => {
       Date.parse(coderabbitCampaign.endsAt) - 1,
     ]) {
       expect(createSponsorBooking(now)).toMatchObject({
-        availability: "Next available: February 17, 2027.",
+        availability: "Next start date: February 17, 2027.",
         offerTiming:
           "New campaigns start from February 17, 2027, after Temporal’s run.",
         bookedBy: {
-          label: "January 18 campaign booked by",
+          label: "Jan 18 – Feb 16, 2027 booked by",
           name: "Temporal",
         },
       });
@@ -54,11 +54,11 @@ describe("advertise availability", () => {
           meteoropsCampaign,
         ]),
       ).toMatchObject({
-        availability: "Next available: December 19, 2026.",
+        availability: "Next start date: December 19, 2026.",
         offerTiming:
           "New campaigns start from December 19, 2026, after Nango’s run.",
         bookedBy: {
-          label: "November 19 campaign booked by",
+          label: "Nov 19 – Dec 18, 2026 booked by",
           name: "Nango",
         },
       });
@@ -78,11 +78,11 @@ describe("advertise availability", () => {
       expect(
         createSponsorBooking(now, [sentCampaign, coderabbitCampaign]),
       ).toMatchObject({
-        availability: "Next available: November 19, 2026.",
+        availability: "Next start date: November 19, 2026.",
         offerTiming:
           "New campaigns start from November 19, 2026, after CodeRabbit’s run.",
         bookedBy: {
-          label: "October 20 campaign booked by",
+          label: "Oct 20 – Nov 18, 2026 booked by",
           name: "CodeRabbit",
         },
       });
@@ -142,11 +142,11 @@ describe("advertise availability", () => {
     for (const campaign of [nangoCampaign, sentryCampaign])
       expect(
         createSponsorBooking(Date.parse(campaign.startsAt)).availability,
-      ).toBe("Next available: February 17, 2027.");
+      ).toBe("Next start date: February 17, 2027.");
     expect(
       createSponsorBooking(Date.parse(temporalExclusiveCampaign.endsAt)),
     ).toEqual({
-      availability: "Available now.",
+      availability: "Campaigns can start now.",
       offerTiming: "New campaigns can start right away.",
       bookedBy: null,
     });
@@ -161,7 +161,7 @@ describe("advertise availability", () => {
         )}
       />,
     );
-    expect(screen.getByText("January 18 campaign booked by")).toBeTruthy();
+    expect(screen.getByText("Jan 18 – Feb 16, 2027 booked by")).toBeTruthy();
     // Temporal's logo: once in the advertiser row, twice in the booking note.
     expect(screen.getAllByAltText("Temporal").length).toBeGreaterThanOrEqual(2);
     view.rerender(
@@ -172,8 +172,8 @@ describe("advertise availability", () => {
         )}
       />,
     );
-    expect(screen.queryByText(/campaign booked by/)).toBeNull();
-    expect(screen.getByText("Available now.")).toBeTruthy();
+    expect(screen.queryByText(/booked by/)).toBeNull();
+    expect(screen.getByText("Campaigns can start now.")).toBeTruthy();
     // MeteorOps is booked but left out of the logo grid.
     expect(screen.queryByRole("link", { name: "MeteorOps" })).toBeNull();
     // Past advertisers stay listed, and linked, after their runs end.

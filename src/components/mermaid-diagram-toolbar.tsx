@@ -1,59 +1,117 @@
 "use client";
 
-import { Minus, Plus, ScanSearch } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
+import { Expand, Minus, Plus, Scan } from "lucide-react";
+
+import type { ZoomReadout } from "~/hooks/use-mermaid-viewport";
+
+import styles from "./mermaid-diagram-toolbar.module.css";
 
 interface MermaidDiagramToolbarProps {
-  formattedZoom: string;
+  zoom: ZoomReadout;
+  readoutRef?: RefObject<HTMLSpanElement | null>;
   isPanZoomReady: boolean;
+  /** Top right in the page; bottom centre full screen, under the thumb. */
+  placement?: "top" | "bottom";
   onFit: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
+  /** The diagram at its own size (100%), where every name reads. */
+  onActualSize: () => void;
+  /** Offered in the page: opens the diagram full screen. */
+  onExpand?: () => void;
+  expandRef?: RefObject<HTMLButtonElement | null>;
+  /** A line before the keys, across the frame's top (in the page). */
+  status?: ReactNode;
 }
 
+/**
+ * The viewer's keys, the same on every diagram, in the page and full
+ * screen: −, the zoom, +, then the pair Fit (see everything) and 100% (the
+ * diagram's own size, every name readable) and, in the page, full screen.
+ */
 export function MermaidDiagramToolbar({
-  formattedZoom,
+  zoom,
+  readoutRef,
   isPanZoomReady,
+  placement = "top",
   onFit,
   onZoomIn,
   onZoomOut,
+  onActualSize,
+  onExpand,
+  expandRef,
+  status,
 }: MermaidDiagramToolbarProps) {
   return (
     <div
       data-diagram-toolbar
-      className="pointer-events-none absolute top-3 right-3 z-10 flex items-center gap-2"
+      className={styles.toolbar}
+      data-placement={placement}
+      data-status={status ? "" : undefined}
     >
-      <div className="pointer-events-auto flex items-center overflow-hidden rounded-full border border-black/10 bg-white/80 shadow-[0_10px_30px_rgba(15,23,42,0.14)] ring-1 ring-white/70 backdrop-blur-md dark:border-white/10 dark:bg-[#101722]/78 dark:shadow-[0_12px_32px_rgba(0,0,0,0.32)] dark:ring-white/10">
+      {status}
+      <div className={styles.cluster}>
         <button
           type="button"
           aria-label="Zoom out"
-          disabled={!isPanZoomReady}
-          className="flex h-10 w-10 items-center justify-center text-black transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-black/5 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:active:scale-100 motion-reduce:active:opacity-80 dark:text-neutral-100 dark:hover:bg-white/5"
+          disabled={!isPanZoomReady || !zoom.canZoomOut}
+          className={styles.key}
           onClick={onZoomOut}
         >
-          <Minus size={18} />
+          <Minus size={16} strokeWidth={2.2} aria-hidden="true" />
         </button>
-        <div className="min-w-16 border-x border-black/10 px-3 text-center text-[11px] font-semibold tracking-[0.16em] text-black/80 uppercase dark:border-white/10 dark:text-neutral-100/80">
-          {formattedZoom}
-        </div>
+        <span ref={readoutRef} className={styles.readout} data-zoom-readout="">
+          {zoom.label}
+        </span>
         <button
           type="button"
           aria-label="Zoom in"
-          disabled={!isPanZoomReady}
-          className="flex h-10 w-10 items-center justify-center text-black transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-black/5 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:active:scale-100 motion-reduce:active:opacity-80 dark:text-neutral-100 dark:hover:bg-white/5"
+          disabled={!isPanZoomReady || !zoom.canZoomIn}
+          className={styles.key}
           onClick={onZoomIn}
         >
-          <Plus size={18} />
+          <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
         </button>
       </div>
-      <button
-        type="button"
-        disabled={!isPanZoomReady}
-        className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full border border-black/10 bg-white/80 px-3 text-[11px] font-semibold tracking-[0.16em] text-black/80 uppercase shadow-[0_10px_30px_rgba(15,23,42,0.14)] ring-1 ring-white/70 backdrop-blur-md transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-white/92 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:active:scale-100 motion-reduce:active:opacity-80 dark:border-white/10 dark:bg-[#101722]/78 dark:text-neutral-100/80 dark:shadow-[0_12px_32px_rgba(0,0,0,0.32)] dark:ring-white/10 dark:hover:bg-[#18202c]/92"
-        onClick={onFit}
-      >
-        <ScanSearch size={16} />
-        Fit
-      </button>
+      <div className={styles.pair} role="group" aria-label="View">
+        <button
+          type="button"
+          disabled={!isPanZoomReady}
+          aria-label="Fit: see the whole diagram"
+          title="See the whole diagram"
+          className={styles.pairKey}
+          data-on={zoom.whole || undefined}
+          onClick={onFit}
+        >
+          <Scan size={15} strokeWidth={2.1} aria-hidden="true" />
+          <span>Fit</span>
+        </button>
+        <button
+          type="button"
+          disabled={!isPanZoomReady}
+          aria-label="100%: every name readable"
+          title="Its own size: every name readable"
+          className={styles.pairKey}
+          data-on={zoom.actual || undefined}
+          onClick={onActualSize}
+        >
+          <span className={styles.actual}>100%</span>
+        </button>
+      </div>
+      {onExpand && (
+        <button
+          ref={expandRef}
+          type="button"
+          disabled={!isPanZoomReady}
+          aria-label="Full screen"
+          title="Full screen"
+          className={`e6-key-quiet ${styles.square}`}
+          onClick={onExpand}
+        >
+          <Expand size={15} strokeWidth={2.1} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

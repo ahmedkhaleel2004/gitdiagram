@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 
 import { GitHubIcon } from "~/components/icons/github-icon";
@@ -16,7 +17,7 @@ import {
   CredentialDialog,
   type CredentialDialogPrimaryContext,
 } from "./credential-dialog";
-import controls from "./generation/workspace.module.css";
+import styles from "./credential-dialog.module.css";
 
 interface PrivateReposDialogProps {
   isOpen: boolean;
@@ -50,25 +51,21 @@ function GitHubConnect({
   };
 
   return (
-    <div className="space-y-3">
+    <div className={styles.stack}>
       <a
         href={githubConnectUrl({ repository, source, returnTo })}
         data-dialog-autofocus
         onClick={() => start("authorize")}
-        className={`${controls.actionButton} ${controls.primary} w-full`}
+        className={`e6-key ${styles.key} ${styles.wide}`}
       >
-        <GitHubIcon className="h-4 w-4" aria-hidden="true" />
+        <GitHubIcon aria-hidden="true" />
         Continue with GitHub
       </a>
-      <p className="text-xs text-neutral-700 dark:text-neutral-300">
-        Read-only, and only for the repositories you pick on GitHub. No token to
-        copy.
+      <p className={styles.note}>
+        Read-only, for just the repositories you pick.
       </p>
       {connectError && (
-        <p
-          role="alert"
-          className="text-sm font-medium text-red-700 dark:text-red-300"
-        >
+        <p role="alert" className={styles.alert}>
           {GITHUB_CONNECT_FAILURES[connectError]}
         </p>
       )}
@@ -81,21 +78,24 @@ function GitHubConnect({
             install: true,
           })}
           onClick={() => start("install")}
-          className={`${controls.actionButton} w-full`}
+          className={`e6-key-quiet ${styles.quiet} ${styles.wide}`}
         >
           Choose repositories on GitHub
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <ExternalLink aria-hidden="true" />
         </a>
       )}
       {status?.githubAppConnected && (
-        <p className="text-xs text-neutral-700 dark:text-neutral-300">
-          Connected as{" "}
-          <strong className="break-all">@{status.githubLogin}</strong>.{" "}
+        <p className={`${styles.note} ${styles.connected}`}>
+          <span className="e6-led" data-on="true" aria-hidden="true" />
+          <span>
+            Connected as{" "}
+            <strong className="break-all">@{status.githubLogin}</strong>.
+          </span>{" "}
           <button
             type="button"
             onClick={() => void disconnectGitHub()}
             disabled={isPending}
-            className="neo-link underline disabled:cursor-not-allowed disabled:opacity-50"
+            className={`${styles.textButton} ${styles.inline}`}
           >
             {pendingAction === "disconnect" ? "Disconnecting..." : "Disconnect"}
           </button>
@@ -130,7 +130,7 @@ export function PrivateReposDialog({
       : "Ask me which repository I want to use, then choose its resource owner and grant access only to that repository.",
     "Set repository Contents to Read-only; Metadata read access is included automatically. Do not add write or account permissions.",
     "If the organization requires approval, tell me what its admin needs to approve.",
-    "Help me paste the token directly into GitDiagram's GitHub access dialog and save it. Do not put the token in chat, logs, or files.",
+    "Help me paste the token directly into GitDiagram's Private repositories dialog and save it. Do not put the token in chat, logs, or files.",
     "If you cannot use my browser, walk me through these steps briefly.",
   ].join("\n\n");
 
@@ -138,11 +138,11 @@ export function PrivateReposDialog({
     <CredentialDialog
       {...props}
       credential="github_pat"
-      title="GitHub access"
+      title="Private repositories"
       description={
         GITHUB_CONNECT_ENABLED
-          ? "Connect GitHub to let GitDiagram read your private repository."
-          : "Use a token to let GitDiagram read your private repository."
+          ? "Connect GitHub to let GitDiagram read your private repositories."
+          : "Use a token to let GitDiagram read your private repositories."
       }
       primary={
         GITHUB_CONNECT_ENABLED
@@ -161,13 +161,13 @@ export function PrivateReposDialog({
       setup={{
         instructions: (
           <>
-            Choose the repository owner and select{" "}
+            On GitHub, choose the repository owner and select{" "}
             {repository ? (
               <strong className="break-all">{repository}</strong>
             ) : (
               "your repository"
             )}
-            . <strong>Contents: Read-only</strong> is already selected.
+            ; <strong>Contents: Read-only</strong> is already set.
           </>
         ),
         url: tokenUrl.toString(),
@@ -176,8 +176,15 @@ export function PrivateReposDialog({
       }}
       dataUsage={
         <>
-          {GITHUB_CONNECT_ENABLED &&
-            "Continue with GitHub gives GitDiagram read-only access to only the repositories you pick, and you can remove it anytime in your GitHub settings. "}
+          {GITHUB_CONNECT_ENABLED && (
+            <>
+              Continue with GitHub gives GitDiagram read-only access to only the
+              repositories you pick, and you can remove it anytime in your
+              GitHub settings. We keep your public GitHub profile and may email
+              you about GitDiagram; you can ask us to delete it anytime (
+              <Link href="/privacy#continue-with-github">privacy</Link>).{" "}
+            </>
+          )}
           Your {GITHUB_CONNECT_ENABLED ? "sign-in or token" : "token"} is kept
           in a protected browser cookie for 30 days. Repository content is sent
           to the AI provider to generate your diagram. Private diagrams are

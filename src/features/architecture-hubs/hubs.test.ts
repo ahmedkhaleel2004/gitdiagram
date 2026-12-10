@@ -7,6 +7,7 @@ import {
   hasLanguageHub,
   hubCandidates,
   hubHeading,
+  hubHeadingParts,
   hubPath,
   languageSlug,
   repositoryFacts,
@@ -197,6 +198,20 @@ describe("hub words", () => {
     expect(hubTitle(rust!.summary, 1)).toBe(
       `Rust project architecture examples: ${HUB_MIN_REPOSITORIES} diagrams`,
     );
+    // Cards lead with the language or kind; the parts read as the heading.
+    expect(hubHeadingParts(rust!.summary)).toEqual({
+      lead: "Rust",
+      rest: " project architecture examples",
+    });
+    expect(
+      hubHeadingParts({
+        kind: "type",
+        name: "CLI tools and command-line projects",
+      }),
+    ).toEqual({
+      lead: "CLI tool",
+      rest: " architecture examples",
+    });
     expect(hubPath("rust")).toBe("/architecture-examples/rust");
     expect(hubPath("rust", 3)).toBe("/architecture-examples/rust/3");
   });

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { TextPage, type TextPageSection } from "~/components/text-page";
 
 export const metadata: Metadata = {
-  title: "Terms of Service",
+  title: "Terms of Service | GitDiagram",
   description: "The terms for using GitDiagram, its MCP server and plugin.",
   alternates: { canonical: "/terms" },
 };
@@ -50,7 +50,7 @@ const sections: TextPageSection[] = [
   {
     heading: "Contact",
     body: [
-      "Questions about these terms: ahmed@gitdiagram.com. See also the privacy policy at gitdiagram.com/privacy.",
+      "Questions about these terms: ahmed@gitdiagram.com. See also [the privacy policy](/privacy).",
     ],
   },
 ];
@@ -58,6 +58,7 @@ const sections: TextPageSection[] = [
 export default function TermsPage() {
   return (
     <TextPage
+      kicker="Legal"
       title="Terms of Service"
       updated="September 29, 2026"
       sections={sections}

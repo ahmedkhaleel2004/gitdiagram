@@ -32,10 +32,9 @@ printf 'export const production = {};\nexport const development = {};\nexport co
 find .open-next -name '.env*' -type f -delete
 
 # Pictures (next/og) read their fonts from the filesystem on Node; a Worker
-# has none, so they ship as static assets (src/server/og/cards.tsx).
-mkdir -p .open-next/assets/og-fonts
-cp node_modules/geist/dist/fonts/geist-sans/Geist-{Regular,Medium,Bold}.ttf \
-  .open-next/assets/og-fonts/
+# has none, so they ship as static assets: public/og-fonts, which OpenNext
+# has copied to assets/og-fonts (src/server/og/e6.tsx).
+test -f .open-next/assets/og-fonts/Archivo-Regular.ttf
 
 # The server Worker (wrangler.server.jsonc) reads those fonts through its own
 # ASSETS binding; everything else under assets/ is served by the front.

@@ -2,17 +2,77 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowRight, ExternalLink } from "lucide-react";
-import controls from "~/components/generation/workspace.module.css";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { GitHubIcon } from "~/components/icons/github-icon";
 import styles from "~/components/explainer/explainer-video.module.css";
+import type { ExplainerVideoExtras } from "~/components/explainer/explainer-video";
+import { MoreVideos } from "~/components/explainer/more-videos";
+import { VideoChapters } from "~/components/explainer/video-chapters";
+import type { VideoArtifact } from "~/features/explainer/types";
+import { cardOf } from "~/features/explainer/video-names";
 
 const ExplainerVideo = dynamic(
   () =>
     import("~/components/explainer/explainer-video").then(
       (module) => module.ExplainerVideo,
     ),
-  { ssr: false, loading: () => <div className={styles.panel} /> },
+  {
+    ssr: false,
+    loading: () => (
+      <div className={styles.panel}>
+        <div className={styles.shell}>
+          <div className={`${styles.player} ${styles.skeleton}`} />
+        </div>
+      </div>
+    ),
+  },
 );
+
+/**
+ * The shareable page for a repository's video: the player, the ways to pass it
+ * on, and the way into the full interactive diagram. It never starts a diagram
+ * run, so shared links stay fast and cheap.
+ */
+/** The way into the diagram (the one primary key) and GitHub beside it. */
+function WaysOnward({
+  username,
+  repo,
+  className,
+}: {
+  username: string;
+  repo: string;
+  className: string;
+}) {
+  return (
+    <nav className={className} aria-label="More about this repository">
+      <Link href={`/${username}/${repo}`} className={`e6-key ${styles.key}`}>
+        Open the interactive diagram
+        <ArrowRight size={15} aria-hidden="true" />
+      </Link>
+      <a
+        href={`https://github.com/${username}/${repo}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`e6-key-quiet ${styles.key} ${styles.githubKey}`}
+        aria-label={`${username}/${repo} on GitHub`}
+        title="View on GitHub"
+      >
+        <GitHubIcon width={16} height={16} aria-hidden="true" />
+        <span className={styles.githubWord}>GitHub</span>
+      </a>
+    </nav>
+  );
+}
+
+/** Under the film on its own page: its scenes, then more videos. */
+function WatchExtras({ video, onTime, playFrom }: ExplainerVideoExtras) {
+  return (
+    <>
+      <VideoChapters video={video} onTime={onTime} playFrom={playFrom} />
+      <MoreVideos current={cardOf(video)} />
+    </>
+  );
+}
 
 /**
  * The shareable page for a repository's video: the player, the ways to pass it
@@ -22,40 +82,55 @@ const ExplainerVideo = dynamic(
 export default function VideoWatchPageClient({
   username,
   repo,
+  initialVideo = null,
 }: {
   username: string;
   repo: string;
+  initialVideo?: VideoArtifact | null;
 }) {
   return (
-    <main className={`${controls.workspace} ${styles.watch}`}>
-      <header className={styles.watchHead}>
-        <h1 className={styles.watchTitle}>
-          {username}/<strong>{repo}</strong>
-        </h1>
-        <p className={styles.watchSub}>explained in about a minute</p>
-      </header>
-      <ExplainerVideo username={username} repo={repo} />
-      <nav
-        className={styles.watchLinks}
-        aria-label="More about this repository"
-      >
-        <Link
-          href={`/${username}/${repo}`}
-          className={`${controls.actionButton} ${controls.primary}`}
-        >
-          Open the interactive diagram
-          <ArrowRight size={15} aria-hidden="true" />
-        </Link>
-        <a
-          href={`https://github.com/${username}/${repo}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={controls.actionButton}
-        >
-          <ExternalLink size={15} aria-hidden="true" />
-          View on GitHub
-        </a>
-      </nav>
+    <main className={styles.watch}>
+      <div className={`e6-slab ${styles.watchSlab}`}>
+        <div className={styles.watchInner}>
+          <Link href="/videos" className={styles.watchBack}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            All videos
+          </Link>
+          <header className={styles.watchHead}>
+            <div className={styles.watchCopy}>
+              <h1 className={`e6-display ${styles.watchTitle}`}>
+                <Link
+                  href={`/${username}/${repo}`}
+                  className={styles.watchTitleLink}
+                >
+                  <span>{username}/</span>
+                  {repo}
+                </Link>
+              </h1>
+              <p className={styles.watchSub}>explained in about a minute</p>
+            </div>
+            {/* Wide screens: beside the title. Phones: under the player. */}
+            <WaysOnward
+              username={username}
+              repo={repo}
+              className={`${styles.watchLinks} ${styles.watchLinksWide}`}
+            />
+          </header>
+          <ExplainerVideo
+            username={username}
+            repo={repo}
+            initialVideo={initialVideo}
+            extras={WatchExtras}
+            afterPlayer={
+              <WaysOnward
+                username={username}
+                repo={repo}
+                className={`${styles.watchLinks} ${styles.watchLinksPhone}`}
+              />
+            }
+          />
+        </div>
+      </div>
     </main>
   );
 }

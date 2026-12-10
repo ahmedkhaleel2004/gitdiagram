@@ -22,6 +22,7 @@ const mixers = vi.hoisted(
       pause: ReturnType<typeof vi.fn>;
       prewarm: ReturnType<typeof vi.fn>;
       seek: ReturnType<typeof vi.fn>;
+      setMuted: ReturnType<typeof vi.fn>;
       dispose: ReturnType<typeof vi.fn>;
     }>,
 );
@@ -46,6 +47,7 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
       return 0;
     });
     setRate = vi.fn(async () => {});
+    setMuted = vi.fn();
     prewarm = vi.fn();
     seek = vi.fn();
     currentTime = () => 0;
@@ -134,6 +136,22 @@ describe("ExplainerPlayer", () => {
       (screen.getByRole("button", { name: "Play" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+
+  it("mutes and unmutes the sound from the bar without pausing", async () => {
+    const { mixer } = await readyPlayer();
+    expect(mixer.setMuted).toHaveBeenLastCalledWith(false);
+    await press("Play");
+    await press("Mute");
+    expect(mixer.setMuted).toHaveBeenLastCalledWith(true);
+    expect(
+      screen
+        .getByRole("button", { name: "Unmute" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await press("Unmute");
+    expect(mixer.setMuted).toHaveBeenLastCalledWith(false);
   });
 
   it("shows the video paused when the system stops the sound", async () => {
@@ -243,6 +261,70 @@ describe("ExplainerPlayer", () => {
     } finally {
       outside.remove();
     }
+  });
+
+  it("floats its keys out of the way full window, and a touch only brings them back", async () => {
+    const { mixer, view } = await readyPlayer();
+    await press("Full screen");
+    await press("Play");
+    const shell = view.container.firstElementChild as HTMLElement;
+    // jsdom has no layout: a 0px-tall window counts as a short one.
+    expect(shell.dataset.idle).toBeUndefined();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(shell.dataset.idle).toBe("true");
+    const surface = screen.getByRole("button", { name: "Pause explainer" });
+    fireEvent.pointerDown(surface, { pointerType: "touch", button: 0 });
+    fireEvent.pointerUp(surface, { pointerType: "touch" });
+    fireEvent.click(surface, { detail: 1 });
+    expect(shell.dataset.idle).toBeUndefined();
+    expect(mixer.pause).not.toHaveBeenCalled();
+    // With the keys showing, a tap pauses as ever.
+    fireEvent.click(surface, { detail: 1 });
+    expect(mixer.pause).toHaveBeenCalled();
+  });
+
+  it("keeps its keys off the captions through a 2x hold full window", async () => {
+    const { mixer, view } = await readyPlayer();
+    await press("Full screen");
+    await press("Play");
+    const shell = view.container.firstElementChild as HTMLElement;
+    const surface = screen.getByRole("button", { name: "Pause explainer" });
+    const side = document.querySelector("[data-side='end']")!;
+    // Keys showing: a hold puts them away.
+    expect(shell.dataset.idle).toBeUndefined();
+    fireEvent.pointerDown(side, {
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+    });
+    act(() => vi.advanceTimersByTime(400));
+    expect(shell.dataset.idle).toBe("true");
+    fireEvent.pointerMove(side, { pointerType: "touch" });
+    expect(shell.dataset.idle).toBe("true");
+    fireEvent.pointerUp(surface, { pointerType: "touch" });
+    fireEvent.click(surface, { detail: 1 });
+    expect(shell.dataset.idle).toBe("true");
+    // Keys hidden: a hold never flashes them up.
+    fireEvent.pointerDown(side, {
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+    });
+    expect(shell.dataset.idle).toBe("true");
+    act(() => vi.advanceTimersByTime(400));
+    fireEvent.pointerUp(surface, { pointerType: "touch" });
+    fireEvent.click(surface, { detail: 1 });
+    expect(shell.dataset.idle).toBe("true");
+    // A tap on a side still brings them back, and doesn't pause.
+    fireEvent.pointerDown(side, {
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+    });
+    fireEvent.pointerUp(surface, { pointerType: "touch" });
+    fireEvent.click(surface, { detail: 1 });
+    expect(shell.dataset.idle).toBeUndefined();
+    expect(mixer.pause).not.toHaveBeenCalled();
   });
 
   it("keeps the same stage and sound for the same video", async () => {

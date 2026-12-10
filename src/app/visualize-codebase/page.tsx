@@ -1,13 +1,24 @@
 import type { Metadata } from "next";
+import {
+  Editorial,
+  EditorialHead,
+  EditorialSection,
+  editorial,
+} from "~/components/e6/editorial";
+import { ArticleDiagram } from "~/features/guide/article-diagram";
+import { ARTICLE_LAYOUTS } from "~/features/guide/layouts";
 import { JsonLd } from "~/components/json-ld";
 import { articleMetadata } from "~/features/guide/article-metadata";
 import { richText } from "~/features/guide/rich-text";
+import { UrlSwap } from "~/features/guide/url-swap";
 import {
   GUIDE_DESCRIPTION,
+  GUIDE_EXAMPLE,
   GUIDE_INTRODUCTION,
   GUIDE_PATH,
   GUIDE_QUESTIONS,
   GUIDE_TITLE,
+  GUIDE_TOOLS,
   GUIDE_UPDATED,
   guidePlainText,
   guideSections,
@@ -80,67 +91,66 @@ function guideJsonLd(videos: boolean) {
 export default function VisualizeCodebasePage() {
   const sections = guideSections({ videos: VIDEOS_ENABLED });
   return (
-    <main className="container mx-auto max-w-2xl px-6 py-12 text-black dark:text-neutral-100">
+    <Editorial>
       <JsonLd data={guideJsonLd(VIDEOS_ENABLED)} />
       <article>
-        <h1 className="text-3xl font-bold text-balance">{GUIDE_TITLE}</h1>
-        <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-          Updated{" "}
-          <time dateTime={GUIDE_UPDATED}>
-            {new Date(GUIDE_UPDATED).toLocaleDateString("en-US", {
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-              timeZone: "UTC",
-            })}
-          </time>
-        </p>
-        <p className="mt-6 leading-relaxed">{richText(GUIDE_INTRODUCTION)}</p>
+        <EditorialHead
+          kicker="Guide"
+          title={GUIDE_TITLE}
+          meta={
+            <>
+              Updated{" "}
+              <time dateTime={GUIDE_UPDATED}>
+                {new Date(GUIDE_UPDATED).toLocaleDateString("en-US", {
+                  year: "numeric",
+                  month: "long",
+                  day: "numeric",
+                  timeZone: "UTC",
+                })}
+              </time>
+            </>
+          }
+          lede={richText(GUIDE_INTRODUCTION)}
+        />
+        <UrlSwap {...GUIDE_EXAMPLE} />
+        <ArticleDiagram
+          layout={ARTICLE_LAYOUTS[GUIDE_EXAMPLE.repo]!}
+          repo={GUIDE_EXAMPLE.repo}
+          caption={richText(
+            "[FastAPI's](/fastapi/fastapi) stored diagram: its main parts in groups, with labeled connections.",
+          )}
+        />
+        <p className={editorial.lead}>{richText(GUIDE_TOOLS)}</p>
         {sections.map((section) => (
-          <section
+          <EditorialSection
             key={section.id}
             id={section.id}
-            aria-labelledby={`${section.id}-title`}
-            className="mt-10 scroll-mt-8"
+            heading={section.heading}
           >
-            <h2 id={`${section.id}-title`} className="text-xl font-semibold">
-              {section.heading}
-            </h2>
             {section.paragraphs.map((paragraph) => (
-              <p key={paragraph} className="mt-3 leading-relaxed">
-                {richText(paragraph)}
-              </p>
+              <p key={paragraph}>{richText(paragraph)}</p>
             ))}
             {section.entries && (
-              <dl className="mt-4 space-y-4">
+              <dl className={editorial.entries}>
                 {section.entries.map((entry) => (
                   <div key={entry.name}>
-                    <dt className="font-semibold">{entry.name}</dt>
-                    <dd className="mt-1 leading-relaxed">
-                      {richText(entry.text)}
-                    </dd>
+                    <dt>{entry.name}</dt>
+                    <dd>{richText(entry.text)}</dd>
                   </div>
                 ))}
               </dl>
             )}
-          </section>
+          </EditorialSection>
         ))}
-        <section
-          id="questions"
-          aria-labelledby="questions-title"
-          className="mt-10 scroll-mt-8"
-        >
-          <h2 id="questions-title" className="text-xl font-semibold">
-            Questions
-          </h2>
+        <EditorialSection id="questions" heading="Questions">
           {GUIDE_QUESTIONS.map(({ question, answer }) => (
-            <div key={question} className="mt-5">
-              <h3 className="font-semibold">{question}</h3>
-              <p className="mt-1 leading-relaxed">{richText(answer)}</p>
+            <div key={question} className={editorial.qa}>
+              <h3>{question}</h3>
+              <p>{richText(answer)}</p>
             </div>
           ))}
-        </section>
+        </EditorialSection>
       </article>
-    </main>
+    </Editorial>
   );
 }

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   revalidateTag: vi.fn(),
   revalidateBrowseIndexCache: vi.fn(),
   notifyIndexNow: vi.fn(() => Promise.resolve()),
+  requestDiagramLayout: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("next/cache", () => ({
@@ -30,6 +31,9 @@ vi.mock("~/server/storage/diagram-state", () => ({
 }));
 vi.mock("~/server/visibility/indexnow", () => ({
   notifyIndexNow: mocks.notifyIndexNow,
+}));
+vi.mock("~/server/diagram-layout/request", () => ({
+  requestDiagramLayout: mocks.requestDiagramLayout,
 }));
 vi.mock("~/server/storage/artifact-store", () => ({
   writePublicDiagramPreview: mocks.writePublicDiagramPreview,
@@ -107,8 +111,10 @@ describe("persistGenerationResult", () => {
     expect(mocks.saveSuccessfulDiagramState).toHaveBeenCalledWith(
       expect.objectContaining({ visibility: "private" }),
     );
-    // A private repository's page is never announced to search engines.
+    // A private repository's page is never announced to search engines,
+    // and its diagram is never laid out on the server.
     expect(mocks.notifyIndexNow).not.toHaveBeenCalled();
+    expect(mocks.requestDiagramLayout).not.toHaveBeenCalled();
   });
 
   it("expires saved diagram data and revalidates pages for both URL casings", async () => {
@@ -140,6 +146,13 @@ describe("persistGenerationResult", () => {
     expect(mocks.notifyIndexNow).toHaveBeenCalledWith([
       "https://gitdiagram.com/acme/demo",
     ]);
+    // Its layout is worked out ahead of time, for the next visit.
+    expect(mocks.requestDiagramLayout).toHaveBeenCalledWith(
+      "Acme",
+      "Demo",
+      expect.stringMatching(/^[0-9a-f]{32}$/),
+      "new diagram",
+    );
   });
 
   it("revalidates each route once when the request was already normalized", async () => {

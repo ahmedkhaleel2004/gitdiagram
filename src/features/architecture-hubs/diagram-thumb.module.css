@@ -1,0 +1,39 @@
+/* A card's picture: the carved diagram in a small milled pocket. */
+
+.thumb {
+  position: relative;
+  display: block;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
+    0 1px 0 var(--e6-lip);
+}
+
+.window {
+  position: relative;
+  display: block;
+  height: var(--h);
+  overflow: hidden;
+  border-radius: 8px;
+  pointer-events: none;
+  /* The two fades (across, down) cut together. */
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.thumb:empty::after {
+  content: "";
+  display: block;
+  height: var(--h);
+}
+
+.plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  transform-origin: 0 0;
+}

@@ -26,8 +26,21 @@ export interface GuideQuestion {
   answer: string;
 }
 
+/** The answer, first: two lines. The address it means follows it. */
 export const GUIDE_INTRODUCTION =
-  "To visualize a GitHub repository, replace `hub` with `diagram` in its URL: `github.com/fastapi/fastapi` becomes [gitdiagram.com/fastapi/fastapi](/fastapi/fastapi). GitDiagram reads the repository and shows an interactive architecture diagram of its main parts and how they connect, each part linked to its code, free and with nothing to install. For other jobs another tool is better: [dependency-cruiser](/compare/dependency-cruiser) or [Madge](/compare/madge) for an exact JavaScript import graph, [Mermaid](/compare/mermaid) or [Structurizr](/compare/structurizr) for diagrams you write yourself, [DeepWiki](/compare/deepwiki) for a written wiki and [Sourcegraph](/compare/sourcegraph) for code search; [this comparison](/best-codebase-visualization-tools) covers them all. The rest of this guide explains what the diagram contains, how AI agents can use it, and when to pick something else.";
+  "To visualize a GitHub repository, replace `hub` with `diagram` in its URL. GitDiagram reads the repository and shows an interactive architecture diagram of its main parts and how they connect, each part linked to its code: free, with nothing to install.";
+
+/** The address before and after, with the repository it opens. */
+export const GUIDE_EXAMPLE = {
+  repo: "fastapi/fastapi",
+  name: "FastAPI",
+  from: "github.com/fastapi/fastapi",
+  to: "gitdiagram.com/fastapi/fastapi",
+} as const;
+
+/** Which tool for which job, under the example. */
+export const GUIDE_TOOLS =
+  "For other jobs another tool is better: [dependency-cruiser](/compare/dependency-cruiser) or [Madge](/compare/madge) for an exact JavaScript import graph, [Mermaid](/compare/mermaid) or [Structurizr](/compare/structurizr) for diagrams you write yourself, [DeepWiki](/compare/deepwiki) for a written wiki and [Sourcegraph](/compare/sourcegraph) for code search; [this comparison](/best-codebase-visualization-tools) covers them all. The rest of this guide explains what the diagram contains, how AI agents can use it, and when to pick something else.";
 
 export function guideSections({ videos }: { videos: boolean }): GuideSection[] {
   return [
@@ -44,7 +57,7 @@ export function guideSections({ videos }: { videos: boolean }): GuideSection[] {
       heading: "What the diagram shows",
       paragraphs: [
         "An AI model reads the repository's file tree, its README and up to 12 of its source files. It writes a short explanation of the architecture, then a graph of the main components (at most 34), grouped into areas, with labeled connections between them. Every file path in the graph is checked against the real repository before the graph is compiled into a [Mermaid](https://mermaid.js.org) flowchart.",
-        "Click a component to open its file or folder on GitHub. Info shows the written overview, Enable zoom lets you pan and zoom, and Export downloads a PNG or copies the Mermaid code for your own docs. Each repository page also lists its components and connections as text below the diagram.",
+        "Click a component to open its file or folder on GitHub. Drag to move around the diagram and zoom with the + and − keys, and Export downloads a PNG or copies the Mermaid code for your own docs. Below the diagram, each repository page explains how the repository works and lists its components and connections as text.",
         "It is a map of the important parts, not a complete dependency graph. It can simplify or leave things out, and it shows the repository as it was when the diagram was made; Regenerate makes a fresh one.",
         "For what 1,000 of these diagrams say about how the most-starred open-source repositories are built, see [the 2026 architecture report](/open-source-architecture-2026).",
       ],
@@ -53,8 +66,8 @@ export function guideSections({ videos }: { videos: boolean }): GuideSection[] {
       id: "private-repositories",
       heading: "Private repositories",
       paragraphs: [
-        "Choose Private Repos in the header and paste a fine-grained GitHub personal access token that can read the repositories you want. The token stays in a secure cookie in your browser and is sent only with your own requests; it is never saved on GitDiagram's servers. Diagrams of private repositories are stored separately, where only that token can reach them. The [privacy policy](/privacy) has the details.",
-        "Making diagrams is free within a daily limit. If it runs out, you can add your own OpenAI API key under API Key.",
+        "Choose Private repos in the header, then Continue with GitHub: it gives GitDiagram read-only access to only the repositories you pick, and you can remove it anytime in your GitHub settings. Or paste a fine-grained GitHub personal access token that can read the repositories you want instead. Either one stays in a secure cookie in your browser and is sent only with your own requests; it is never saved on GitDiagram's servers. Diagrams of private repositories are stored separately, where only your GitHub access can reach them. The [privacy policy](/privacy) has the details.",
+        "Making diagrams is free within a daily limit. If it runs out, you can add your own key under OpenAI key in the header.",
       ],
     },
     ...(videos
@@ -133,7 +146,7 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
   {
     question: "Does it work with private repositories?",
     answer:
-      "Yes, with a GitHub token that can read them. The token stays in your browser, and the diagram is stored where only that token can reach it.",
+      "Yes. Choose Continue with GitHub for read-only access to only the repositories you pick, or use a GitHub token instead. Either stays in your browser, and the diagram is stored where only your GitHub access can reach it.",
   },
   {
     question: "How accurate is the diagram?",
@@ -185,6 +198,10 @@ export function guideMarkdown({ videos }: { videos: boolean }): string {
     `Source: ${SITE_URL}${GUIDE_PATH} (updated ${GUIDE_UPDATED})`,
     "",
     guideMarkdownText(GUIDE_INTRODUCTION),
+    "",
+    `\`${GUIDE_EXAMPLE.from}\` becomes [${GUIDE_EXAMPLE.to}](${SITE_URL}/${GUIDE_EXAMPLE.repo}).`,
+    "",
+    guideMarkdownText(GUIDE_TOOLS),
     "",
   ];
   for (const section of guideSections({ videos })) {

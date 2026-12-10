@@ -73,6 +73,15 @@ function stagingConfig(file) {
   const rest = { ...base, name: stagingName(base.name) };
   delete rest.routes;
   delete rest.tail_consumers;
+  if (process.env.STAGING_KV_ID && base.kv_namespaces) {
+    rest.kv_namespaces = base.kv_namespaces.map((namespace) =>
+      namespace.binding === "PAGE_CACHE_KV"
+        ? { ...namespace, id: process.env.STAGING_KV_ID }
+        : namespace,
+    );
+  } else {
+    delete rest.kv_namespaces;
+  }
   const [render, generate] = base.containers ?? [];
   return {
     ...rest,
@@ -118,7 +127,11 @@ function stagingConfig(file) {
                 parse("STAGING_GENERATE_INSTANCE") ?? generate.instance_type,
             },
           ],
-          // Counted apart from the live site's limits.
+        }
+      : {}),
+    // Counted apart from the live site's limits (the servers have one too).
+    ...(base.ratelimits
+      ? {
           ratelimits: base.ratelimits.map((limit) => ({
             ...limit,
             namespace_id: String(Number(limit.namespace_id) + 1000),

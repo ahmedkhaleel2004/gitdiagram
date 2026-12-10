@@ -1,11 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import {
+  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
+  FastForward,
   Link2,
   MessageSquareHeart,
   Network,
@@ -18,6 +26,7 @@ import {
 import type { VideoCard, VideoPage } from "~/features/explainer/catalog-types";
 import {
   cardOf,
+  isAliasOf,
   loadReelVideo,
   newCards,
   parseReelParam,
@@ -27,12 +36,15 @@ import {
   shuffled,
 } from "~/features/explainer/reels";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { videoFileUrl } from "~/features/explainer/file-url";
 import { useCanSendFeedback } from "~/features/explainer/feedback";
 import { captureVideoEvent } from "~/features/explainer/watch-analytics";
 import { formatCompact } from "~/lib/format";
-import controls from "~/components/generation/workspace.module.css";
+import { BrandMark } from "~/components/e6/brand-mark";
+import { RepoName } from "~/components/e6/repo-name";
+import { GitHubIcon } from "~/components/icons/github-icon";
 import { VideoFeedbackForm } from "../video-feedback";
-import { ReelStage, type ReelInsets } from "./reel-stage";
+import { REEL_HOLD_SPEED, ReelStage, type ReelInsets } from "./reel-stage";
 import styles from "./reels.module.css";
 
 // Stages built either side of the one on screen, so a swipe lands on a
@@ -42,22 +54,64 @@ const FETCHED_AHEAD = 2;
 // More cards are asked for when this few are left.
 const LOAD_MORE_AT = 4;
 const SETTLE_MS = 120;
+// Reels this close to the one on screen show their still while the stage
+// builds (or waits, off screen), so a swipe never lands on a blank one.
+const STILL_AROUND = 2;
+/** Room kept between the captions and the reel's own title and buttons. */
+const CAPTION_SAFE_PX = 20;
+// A press on either side of a playing reel held this long plays it at
+// `REEL_HOLD_SPEED` until let go; moving further than this first is a swipe.
+const HOLD_DELAY_MS = 300;
+const HOLD_SLOP_PX = 10;
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
+  );
+}
 
 /**
  * The reels feed: every stored video, one tall screen each, played in the
- * engine's reel layout. The first tap unlocks the sound; from then on the
- * reel on screen plays and the rest wait at their start.
+ * engine's reel layout. The reel on screen plays at once without sound
+ * (with its captions); the first tap, or the sound key, turns the sound on,
+ * and from then on a tap pauses and plays. The rest wait at their start.
+ * With reduced motion nothing plays until it is tapped.
  */
-export function ReelsFeed({ initial }: { initial: VideoPage }) {
+export function ReelsFeed({
+  initial,
+  initialVideos,
+}: {
+  initial: VideoPage;
+  initialVideos?: Record<string, VideoArtifact | null>;
+}) {
   const [cards, setCards] = useState(initial.cards);
   const [videos, setVideos] = useState<Record<string, VideoArtifact | null>>(
     {},
   );
   const [failed, setFailed] = useState<Record<string, true>>({});
   const [active, setActive] = useState(0);
-  const [started, setStarted] = useState(false);
+  // The sound has been turned on by a tap (the browser allows it no sooner).
+  const [soundOn, setSoundOn] = useState(false);
   const [paused, setPaused] = useState(false);
+  // Each tap that pauses or plays a started reel, for a brief sign of it.
+  const [tapped, setTapped] = useState<{
+    count: number;
+    paused: boolean;
+  } | null>(null);
   const [muted, setMuted] = useState(false);
+  // A press and hold on a side of the reel on screen: 2x while it lasts.
+  const [holding, setHolding] = useState(false);
+  // A press on a side began: the narration gets ready for a hold.
+  const [warmHold, setWarmHold] = useState(false);
+  const hold = useRef<{
+    timer: number;
+    x: number;
+    y: number;
+    /** The hold took: the click its release makes must not pause. */
+    took: boolean;
+  }>({ timer: 0, x: 0, y: 0, took: false });
+  const holdingRef = useRef(false);
   // Feedback on a reel (priority places only): which one, and at what moment.
   const canFeedback = useCanSendFeedback();
   const [feedback, setFeedback] = useState<{
@@ -75,6 +129,11 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     loading: false,
   });
 
+  // Reduced motion: no reel plays until it is tapped.
+  useEffect(() => {
+    if (prefersReducedMotion()) setPaused(true);
+  }, []);
+
   // The page behind the feed must not scroll.
   useEffect(() => {
     const root = document.documentElement;
@@ -82,6 +141,27 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     root.style.overflow = "hidden";
     return () => {
       root.style.overflow = overflow;
+    };
+  }, []);
+
+  // The browser's bars take the feed's own colour: the dark top in the dark
+  // theme, the film's paper in the light one.
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]',
+    );
+    if (!meta) return;
+    const before = meta.content;
+    const root = document.documentElement;
+    const apply = () => {
+      meta.content = root.classList.contains("dark") ? "#0b0810" : "#f3e9fe";
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => {
+      observer.disconnect();
+      meta.content = before;
     };
   }, []);
 
@@ -100,7 +180,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
         setVideos((known) => ({ ...known, [reelKey(card)]: video }));
         setCards((feed) => [
           card,
-          ...feed.filter((other) => reelKey(other) !== reelKey(card)),
+          ...feed.filter((other) => !isAliasOf(other, card)),
         ]);
       })
       .catch(() => {
@@ -130,8 +210,12 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       );
       if (index === activeRef.current) return;
       activeRef.current = index;
+      window.clearTimeout(hold.current.timer);
+      holdingRef.current = false;
+      setHolding(false);
+      setWarmHold(false);
       setActive(index);
-      setPaused(false);
+      setPaused(prefersReducedMotion());
     };
     const onScroll = () => {
       window.clearTimeout(timer);
@@ -156,6 +240,14 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       const card = cards[index]!;
       const key = reelKey(card);
       if (key in videos) continue;
+      // Read with the page (the first reel): taken here, after hydration, so
+      // its stage starts as one fetched here does (one in the server's HTML
+      // never started playing), only without the round trip.
+      const seeded = initialVideos?.[key];
+      if (seeded !== undefined) {
+        setVideos((known) => ({ ...known, [key]: seeded }));
+        continue;
+      }
       loadReelVideo(card)
         .then((video) => setVideos((known) => ({ ...known, [key]: video })))
         .catch(() => setFailed((known) => ({ ...known, [key]: true })));
@@ -188,7 +280,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       .finally(() => {
         more.loading = false;
       });
-  }, [active, cards, videos]);
+  }, [active, cards, videos, initialVideos]);
 
   // The address names the reel on screen, so it can be shared as it is.
   const current = cards[active];
@@ -198,18 +290,27 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
 
   // A call or another app took the sound: show the reel paused.
   useEffect(() => {
-    if (!started) return;
+    if (!soundOn) return;
     const { context } = reelOutput();
     const onChange = () => {
       if (context.state !== "running") setPaused(true);
     };
     context.addEventListener("statechange", onChange);
     return () => context.removeEventListener("statechange", onChange);
-  }, [started]);
+  }, [soundOn]);
 
   useEffect(() => {
-    if (started) reelOutput().destination.gain.value = muted ? 0 : 1;
-  }, [muted, started]);
+    if (soundOn) reelOutput().destination.gain.value = muted ? 0 : 1;
+  }, [muted, soundOn]);
+
+  // Another tab or app in front: the silent reel stops too.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) setPaused(true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 
   /** Sound may only start inside a tap: resume the shared output there. */
   const unlock = () => {
@@ -224,12 +325,73 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       });
   };
 
-  const onTap = () => {
+  /** Sound on, from this tap (the reel plays on with it). */
+  const turnSoundOn = () => {
     unlock();
-    if (!started) {
-      setStarted(true);
-      setPaused(false);
-    } else setPaused((value) => !value);
+    setSoundOn(true);
+    setMuted(false);
+    setPaused(false);
+  };
+
+  const startHold = (event: React.PointerEvent) => {
+    hold.current.took = false;
+    const side =
+      event.target instanceof HTMLElement ? event.target.dataset.side : null;
+    if (paused || !side || !event.isPrimary || event.button !== 0) return;
+    setWarmHold(true);
+    window.clearTimeout(hold.current.timer);
+    hold.current.x = event.clientX;
+    hold.current.y = event.clientY;
+    hold.current.timer = window.setTimeout(() => {
+      hold.current.took = true;
+      holdingRef.current = true;
+      setHolding(true);
+    }, HOLD_DELAY_MS);
+  };
+
+  // A press that moves before it takes is a swipe (a touch scroll cancels
+  // it anyway; a mouse drag does not).
+  const moveHold = (event: React.PointerEvent) => {
+    if (holdingRef.current) return;
+    const { x, y } = hold.current;
+    if (Math.hypot(event.clientX - x, event.clientY - y) > HOLD_SLOP_PX)
+      window.clearTimeout(hold.current.timer);
+  };
+
+  const endHold = () => {
+    window.clearTimeout(hold.current.timer);
+    holdingRef.current = false;
+    setHolding(false);
+  };
+
+  // While held, the finger may drift: the feed stays on this reel. The
+  // first move after a hold takes is still cancelable, as no scroll began.
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const onTouchMove = (event: TouchEvent) => {
+      if (holdingRef.current && event.cancelable) event.preventDefault();
+    };
+    element.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => element.removeEventListener("touchmove", onTouchMove);
+  }, []);
+
+  const onTap = (event: React.MouseEvent) => {
+    // The release of a hold is not a tap. Enter or Space (a click with no
+    // detail) always is.
+    const afterHold = hold.current.took;
+    hold.current.took = false;
+    if (afterHold && event.detail !== 0) return;
+    // The first tap on a silent reel brings its sound, as the chip says.
+    if (!soundOn && !paused) {
+      turnSoundOn();
+      return;
+    }
+    unlock();
+    if (!soundOn) setSoundOn(true);
+    const next = !paused;
+    setPaused(next);
+    setTapped((last) => ({ count: (last?.count ?? 0) + 1, paused: next }));
   };
 
   const goTo = useCallback((index: number) => {
@@ -240,6 +402,11 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       behavior: "smooth",
     });
   }, []);
+
+  const toggleSound = useEffectEvent(() => {
+    if (!soundOn) turnSoundOn();
+    else setMuted((value) => !value);
+  });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -252,7 +419,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
       } else if (event.key === "ArrowUp" || event.key === "k") {
         event.preventDefault();
         goTo(activeRef.current - 1);
-      } else if (event.key === "m") setMuted((value) => !value);
+      } else if (event.key === "m") toggleSound();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -263,6 +430,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
   if (!cards.length)
     return (
       <div className={styles.shell}>
+        <AllVideosLink />
         <div className={styles.column}>
           <div className={styles.empty}>
             <p>No videos yet.</p>
@@ -273,7 +441,8 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
     );
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-silent={!soundOn || undefined}>
+      <AllVideosLink />
       <div className={styles.column}>
         <div ref={scroller} className={styles.scroller}>
           {cards.map((card, index) => {
@@ -285,12 +454,20 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
                 video={videos[key]}
                 failed={Boolean(failed[key]) || videos[key] === null}
                 built={Math.abs(index - active) <= BUILT_AROUND}
+                still={Math.abs(index - active) <= STILL_AROUND}
+                tapped={index === active ? tapped : null}
                 active={index === active}
-                playing={index === active && started && !paused}
-                shown={index === active || !started}
-                showPaused={index === active && started && paused}
+                playing={index === active && !paused}
+                holding={index === active && holding && !paused}
+                warmHold={index === active && warmHold}
+                showPaused={index === active && paused}
+                silent={!soundOn}
                 topInset={topInset}
                 onTap={onTap}
+                onHoldStart={startHold}
+                onHoldMove={moveHold}
+                onHoldEnd={endHold}
+                onSoundOn={turnSoundOn}
                 onFeedback={
                   canFeedback
                     ? (at) => {
@@ -312,20 +489,29 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
             className={styles.back}
             aria-label="Back to videos"
           >
-            <ChevronLeft size={24} strokeWidth={2.5} />
+            <ChevronLeft size={24} strokeWidth={2.5} aria-hidden="true" />
           </Link>
-          <h1 className={styles.wordmark}>Reels</h1>
+          <h1 className={styles.wordmark}>
+            <BrandMark className={styles.brand} />
+            <span className="sr-only">GitDiagram </span>
+            Reels
+          </h1>
+          {/* The sound key: silent until it (or a tap on the reel) turns
+              the sound on, then mute and unmute. */}
           <button
             type="button"
-            className={styles.iconButton}
+            className={`e6-key-quiet ${styles.iconButton}`}
             onClick={() => {
-              unlock();
-              setMuted((value) => !value);
+              if (!soundOn) turnSoundOn();
+              else {
+                unlock();
+                setMuted((value) => !value);
+              }
             }}
-            aria-pressed={muted}
-            aria-label={muted ? "Unmute" : "Mute"}
+            aria-pressed={!soundOn || muted}
+            aria-label={!soundOn || muted ? "Unmute" : "Mute"}
           >
-            {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            {muted || !soundOn ? <VolumeX size={20} /> : <Volume2 size={20} />}
           </button>
         </div>
         {feedback && (
@@ -336,9 +522,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
               onClick={() => setFeedback(null)}
               aria-label="Close feedback"
             />
-            <div
-              className={`${controls.controlsTheme} ${styles.feedbackPanel}`}
-            >
+            <div className={styles.feedbackPanel}>
               <VideoFeedbackForm
                 username={feedback.card.owner}
                 repo={feedback.card.repo}
@@ -348,19 +532,11 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
             </div>
           </div>
         )}
-        {!started && (
-          <button type="button" className={styles.start} onClick={onTap}>
-            <span className={styles.startPlay}>
-              <Play size={34} fill="currentColor" />
-            </span>
-            <span className={styles.startLabel}>Tap to watch with sound</span>
-          </button>
-        )}
       </div>
       <div className={styles.nav}>
         <button
           type="button"
-          className={styles.iconButton}
+          className={`e6-key-quiet ${styles.iconButton}`}
           onClick={() => goTo(activeRef.current - 1)}
           disabled={active === 0}
           aria-label="Previous video"
@@ -369,7 +545,7 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
         </button>
         <button
           type="button"
-          className={styles.iconButton}
+          className={`e6-key-quiet ${styles.iconButton}`}
           onClick={() => goTo(activeRef.current + 1)}
           disabled={active >= cards.length - 1}
           aria-label="Next video"
@@ -381,17 +557,35 @@ export function ReelsFeed({ initial }: { initial: VideoPage }) {
   );
 }
 
+/** Wide screens: the way back to the gallery, beside the phone-shaped feed. */
+function AllVideosLink() {
+  return (
+    <Link href="/videos" className={`e6-key-quiet ${styles.allVideos}`}>
+      <ArrowLeft size={16} aria-hidden="true" />
+      Videos
+    </Link>
+  );
+}
+
 function ReelSlide({
   card,
   video,
   failed,
   built,
+  still,
+  tapped,
   active,
   playing,
-  shown,
+  holding,
+  warmHold,
   showPaused,
+  silent,
   topInset,
   onTap,
+  onHoldStart,
+  onHoldMove,
+  onHoldEnd,
+  onSoundOn,
   onFeedback,
   onFailed,
 }: {
@@ -399,12 +593,24 @@ function ReelSlide({
   video: VideoArtifact | null | undefined;
   failed: boolean;
   built: boolean;
+  /** Near the reel on screen: its still shows under the stage. */
+  still: boolean;
+  /** The last tap that paused or played it (a brief sign answers it). */
+  tapped: { count: number; paused: boolean } | null;
   active: boolean;
   playing: boolean;
-  shown: boolean;
+  /** Pressed and held on a side: playing at `REEL_HOLD_SPEED`. */
+  holding: boolean;
+  warmHold: boolean;
   showPaused: boolean;
+  /** The sound is not on yet: the reel plays silently, and one tap brings it. */
+  silent: boolean;
   topInset: () => number;
-  onTap: () => void;
+  onTap: (event: React.MouseEvent) => void;
+  onHoldStart: (event: React.PointerEvent) => void;
+  onHoldMove: (event: React.PointerEvent) => void;
+  onHoldEnd: () => void;
+  onSoundOn: () => void;
   /** Open feedback on this reel, at the moment on screen. */
   onFeedback?: (at?: number) => void;
   onFailed: () => void;
@@ -425,8 +631,8 @@ function ReelSlide({
     const buttons = rail.current?.getBoundingClientRect();
     return {
       top: topInset(),
-      bottom: box && text ? box.bottom - text.top : 140,
-      right: box && buttons ? box.right - buttons.left : 64,
+      bottom: (box && text ? box.bottom - text.top : 140) + CAPTION_SAFE_PX,
+      right: (box && buttons ? box.right - buttons.left : 64) + 8,
     };
   };
 
@@ -464,12 +670,16 @@ function ReelSlide({
       <div className={styles.placeholder} aria-hidden="true">
         <p>{card.title}</p>
       </div>
+      {still && !failed && <ReelStill card={card} />}
       {built && video && !failed && (
         <ReelStage
           video={video}
           active={active}
           playing={playing}
-          shown={shown}
+          rate={holding ? REEL_HOLD_SPEED : 1}
+          warmHold={warmHold}
+          audible={!silent}
+          captions
           insets={insets}
           onProgress={(played) => {
             fraction.current = played;
@@ -479,15 +689,42 @@ function ReelSlide({
           onFailed={onFailed}
         />
       )}
+      {/* Inside the scrolling feed, so a swipe that starts on it moves to
+          the next reel; only a tap (no movement) clicks it. */}
       <button
         type="button"
         className={styles.tap}
         onClick={onTap}
-        aria-label={playing ? `Pause ${name}` : `Play ${name}`}
+        onPointerDown={onHoldStart}
+        onPointerMove={onHoldMove}
+        onPointerUp={onHoldEnd}
+        onPointerCancel={onHoldEnd}
+        onPointerLeave={onHoldEnd}
+        // A long press means 2x, not the browser's own menu.
+        onContextMenu={(event) => event.preventDefault()}
+        aria-label={
+          silent && playing
+            ? `Turn on the sound for ${name}`
+            : playing
+              ? `Pause ${name}`
+              : `Play ${name}`
+        }
       >
+        <span className={styles.holdZone} data-side="start" />
+        <span className={styles.holdZone} data-side="end" />
         {showPaused && (
           <span className={styles.pausedIcon} aria-hidden="true">
-            <Play size={30} fill="currentColor" />
+            <Play size={26} fill="currentColor" />
+          </span>
+        )}
+        {/* Playing again: a brief sign that the tap was heard. */}
+        {tapped && !tapped.paused && playing && (
+          <span
+            key={tapped.count}
+            className={styles.tapSign}
+            aria-hidden="true"
+          >
+            <Play size={24} fill="currentColor" />
           </span>
         )}
         {failed && (
@@ -496,12 +733,40 @@ function ReelSlide({
           </span>
         )}
       </button>
+      {/* Silent until asked: one small key under the top bar, clear of
+          the film's own picture, that turns the sound on. */}
+      {holding && (
+        <span className={styles.holdSign} aria-hidden="true">
+          <FastForward size={12} fill="currentColor" strokeWidth={0} />
+          {REEL_HOLD_SPEED}×
+        </span>
+      )}
+      {silent && active && !failed && !holding && (
+        <button
+          type="button"
+          className={styles.soundChip}
+          onClick={onSoundOn}
+          aria-label="Turn on the sound"
+        >
+          <VolumeX size={14} aria-hidden="true" />
+          {/* "Tap" on a touch screen, "Click" with a mouse. */}
+          <span aria-hidden="true">
+            <span className={styles.tapWord}>Tap</span>
+            <span className={styles.clickWord}>Click</span> for sound
+          </span>
+        </button>
+      )}
       <div ref={info} className={styles.info}>
         <p className={styles.repo}>
           <span className={styles.avatar} aria-hidden="true">
             {card.owner.charAt(0).toUpperCase()}
           </span>
-          <span className={styles.repoName}>{name}</span>
+          <RepoName
+            owner={card.owner}
+            repo={card.repo}
+            className={styles.repoName}
+            ownerClassName={styles.repoOwner}
+          />
         </p>
         <p className={styles.title}>{card.title}</p>
         <p className={styles.meta}>
@@ -520,9 +785,17 @@ function ReelSlide({
           aria-label={`${name} on GitHub, ${card.stars.toLocaleString("en")} stars`}
         >
           <span className={styles.railIcon}>
-            <Star size={21} />
+            <GitHubIcon className={styles.githubMark} aria-hidden="true" />
           </span>
-          <span className={styles.railLabel}>{formatCompact(card.stars)}</span>
+          <span className={styles.railLabel}>
+            <Star
+              size={9}
+              fill="currentColor"
+              strokeWidth={0}
+              aria-hidden="true"
+            />
+            {formatCompact(card.stars)}
+          </span>
         </a>
         <Link
           href={diagram}
@@ -569,5 +842,37 @@ function ReelSlide({
         <div ref={progress} className={styles.progress} />
       </div>
     </section>
+  );
+}
+
+/**
+ * The film's own still, under the stage: what a reel shows while its stage
+ * builds or waits off screen (a phone may not draw a stage it cannot see).
+ * Left out when it cannot be loaded; the title card under it stays.
+ */
+function ReelStill({ card }: { card: VideoCard }) {
+  const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
+  if (state === "failed") return null;
+  return (
+    <div className={styles.still} data-state={state} aria-hidden="true">
+      <div className={styles.stillFrame}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a stored render, already sized */}
+        <img
+          src={videoFileUrl(card, "still")}
+          alt=""
+          decoding="async"
+          ref={(image) => {
+            if (
+              image?.complete &&
+              image.naturalWidth > 0 &&
+              state === "loading"
+            )
+              setState("shown");
+          }}
+          onLoad={() => setState("shown")}
+          onError={() => setState("failed")}
+        />
+      </div>
+    </div>
   );
 }

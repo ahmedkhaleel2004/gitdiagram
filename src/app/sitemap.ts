@@ -6,6 +6,10 @@ import {
 } from "~/server/browse-index-cache";
 import type { BrowseIndexEntry } from "~/features/browse/catalog";
 import {
+  browseIndexListing,
+  type BrowseIndexListing,
+} from "~/features/browse/compact-index";
+import {
   COMPARE_CHECKED,
   COMPARE_PAGES,
   ROUNDUP_PATH,
@@ -85,11 +89,11 @@ function toValidDate(value: string): Date | null {
   return Number.isFinite(timestamp) ? new Date(timestamp) : null;
 }
 
-function getLatestBrowseUpdate(entries: BrowseIndexEntry[] | null): Date {
-  for (const entry of entries ?? []) {
-    const date = toValidDate(entry.lastSuccessfulAt);
-    if (date) {
-      return date;
+function getLatestBrowseUpdate(index: BrowseIndexListing): Date {
+  for (let position = 0; position < index.count; position++) {
+    const timestamp = index.timestampAt(position);
+    if (Number.isFinite(timestamp)) {
+      return new Date(timestamp);
     }
   }
 
@@ -196,8 +200,12 @@ export default async function sitemap(props: {
 }): Promise<MetadataRoute.Sitemap> {
   const id = Number.parseInt(await props.id, 10);
   const sitemapId = Number.isFinite(id) && id >= 0 ? id : 0;
-  const browseEntries = (await getCachedBrowseIndex().catch(() => null)) ?? [];
-  const latestBrowseUpdate = getLatestBrowseUpdate(browseEntries);
+  // The index a name at a time: in columns it is never all made into
+  // entries (they took ~60 MB at 300k).
+  const browseIndex = browseIndexListing(
+    (await getCachedBrowseIndex().catch(() => null)) ?? [],
+  );
+  const latestBrowseUpdate = getLatestBrowseUpdate(browseIndex);
   const repoRoute = (entry: BrowseIndexEntry, priority: number) => ({
     url: `${SITE_URL}/${entry.username}/${entry.repo}`,
     lastModified: toValidDate(entry.lastSuccessfulAt) ?? latestBrowseUpdate,
@@ -209,9 +217,16 @@ export default async function sitemap(props: {
   // most-starred repositories, the video watch pages, then every other
   // repository in the index's order. Each shard is one slice of it.
   // Owners' opt-outs (src/lib/noindex-repos.ts) are noindex, so never listed.
-  const listed = (entry: BrowseIndexEntry) =>
+  const listed = (entry: Pick<BrowseIndexEntry, "username" | "repo">) =>
     !isNoindexRepository(entry.username, entry.repo);
-  const popular = mostStarredEntries(browseEntries, POPULAR_SITEMAP_COUNT);
+  // Only the entries that can be among them are made: those with 1,000+
+  // stars, or all with a known count when there are too few (the same
+  // candidates `mostStarredEntries` picks).
+  let starred = browseIndex.entriesWithStars(1_000);
+  if (starred.length < POPULAR_SITEMAP_COUNT) {
+    starred = browseIndex.entriesWithStars(0);
+  }
+  const popular = mostStarredEntries(starred, POPULAR_SITEMAP_COUNT);
   const popularKeys = new Set(
     popular.map((entry) => `${entry.username}/${entry.repo}`),
   );
@@ -227,11 +242,14 @@ export default async function sitemap(props: {
   if (routes.length < SITEMAP_PAGE_SIZE) {
     // Walk the rest of the index only as far as this shard reaches.
     let position = head.length;
-    for (const entry of browseEntries) {
-      if (popularKeys.has(`${entry.username}/${entry.repo}`)) continue;
-      if (!listed(entry)) continue;
+    for (let index = 0; index < browseIndex.count; index++) {
+      const name = browseIndex.nameAt(index);
+      if (popularKeys.has(`${name.username}/${name.repo}`)) continue;
+      if (!listed(name)) continue;
       if (position >= end) break;
-      if (position >= start) routes.push(repoRoute(entry, 0.5));
+      if (position >= start) {
+        routes.push(repoRoute(browseIndex.entryAt(index), 0.5));
+      }
       position += 1;
     }
   }

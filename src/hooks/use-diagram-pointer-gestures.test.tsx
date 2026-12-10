@@ -116,6 +116,24 @@ describe("diagram pointer gestures", () => {
     pointer("Move", 3, 310, 100, undefined, "touch");
     expect(pinchTo.mock.calls[0]?.[5]).toBeCloseTo(1.1);
   });
+  it("carries on a pinch whose fingers landed before the viewer opened", () => {
+    const { pointer, pinchTo, result, click } = setup();
+    act(() =>
+      result.current.adoptPointers(
+        new Map([
+          [7, { x: 100, y: 100 }],
+          [8, { x: 200, y: 100 }],
+        ]),
+      ),
+    );
+    expect(result.current.hasActivePointers()).toBe(true);
+    pointer("Move", 8, 250, 100, undefined, "touch");
+    expect(pinchTo.mock.calls[0]?.[5]).toBeCloseTo(1.5);
+    pointer("Up", 7, 100, 100, undefined, "touch");
+    pointer("Up", 8, 250, 100, undefined, "touch");
+    expect(result.current.hasActivePointers()).toBe(false);
+    expect(click().preventDefault).toHaveBeenCalled();
+  });
   it("stops a mouse drag when its button was released outside the window", () => {
     const { pointer, panBy, result } = setup();
     pointer("Down", 1, 10, 10);

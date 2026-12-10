@@ -1,4 +1,5 @@
 import { beginWork } from "~/server/drain";
+import { beginVideoSegment } from "~/server/render-load";
 import { readIntEnv } from "~/server/env";
 import { jsonErrorResponse } from "~/server/http/same-origin-json";
 import { errorText, logEvent } from "~/server/log";
@@ -76,11 +77,14 @@ export async function POST(request: Request): Promise<Response> {
   running++;
   // A container that is told to stop finishes this first (drain.ts).
   const endWork = beginWork();
+  // Diagram layouts wait while a film renders here (render-load.ts).
+  const endSegment = beginVideoSegment();
   let released = false;
   const release = () => {
     if (!released) {
       released = true;
       running--;
+      endSegment();
       endWork();
     }
   };

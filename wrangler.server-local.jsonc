@@ -58,6 +58,37 @@
       "binding": "NEXT_INC_CACHE_R2_BUCKET",
       "bucket_name": "gitdiagram-next-cache",
     },
+    {
+      "binding": "R2_PUBLIC",
+      "bucket_name": "gitdiagram-public-cache-8a4f309f",
+    },
+    {
+      "binding": "R2_PRIVATE",
+      "bucket_name": "gitdiagram-private-cache-8a4f309f",
+    },
+  ],
+  // Misses of a stored diagram layout one address may cause in a minute
+  // (src/app/api/diagram-layout): a miss may ask a render container to lay
+  // the diagram out, and the containers render paid films too. Hits are
+  // answered from the cache before this Worker. One counter for both
+  // servers (wrangler.server-local.jsonc binds the same one).
+  "ratelimits": [
+    {
+      "name": "LIMIT_DIAGRAM_LAYOUT_MISS",
+      "namespace_id": "4727",
+      "simple": { "limit": 20, "period": 60 },
+    },
+  ],
+  // Global second-tier page cache (src/lib/colo-cache.ts,
+  // cloudflare/edge-answers.ts), bound by all four Workers. Create it once
+  // (`bunx wrangler kv namespace create gitdiagram-page-cache`) and set its id
+  // in all four configs with `node scripts/cf-page-cache-kv.mjs set <id>`;
+  // the deploy refuses to start while any config holds a placeholder.
+  "kv_namespaces": [
+    {
+      "binding": "PAGE_CACHE_KV",
+      "id": "77d1a4604002442fb5962bfa570f6ba7",
+    },
   ],
   // The Durable Objects live in the site's Worker. A class must exist there
   // before this Worker can bind it, and the deploy uploads this Worker first:

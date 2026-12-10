@@ -6,7 +6,9 @@ import { getCachedBrowsePage } from "~/server/browse-index-cache";
 import { BrowseCatalog } from "~/components/browse-catalog";
 import { BrowseTabs } from "~/components/browse-tabs";
 import { Skeleton } from "~/components/ui/skeleton";
+import styles from "~/components/browse-catalog.module.css";
 import {
+  DEFAULT_BROWSE_SORT,
   normalizeBrowseQuery,
   type BrowseQuery,
 } from "~/features/browse/catalog";
@@ -16,12 +18,13 @@ type BrowsePageProps = {
 };
 
 const DESCRIPTION =
-  "Browse all public repositories with stored diagrams, sorted by recency or stars.";
+  "Browse every public repository with a diagram: well-known projects diagrammed lately first, or by stars or newest.";
 
 /**
- * Plain pages of the newest diagrams (`?page=2`) are their own canonical, so
- * search engines follow their links to every repository page (Previous and
- * Next are links). Searches, filters and other sorts point at /browse.
+ * Plain pages of the default list (`?page=2`, by relevance) are their
+ * own canonical; their Previous and Next are links. Searches, filters and
+ * other sorts point at /browse. New diagrams reach search engines through
+ * the sitemaps.
  */
 export async function generateMetadata({
   searchParams,
@@ -34,7 +37,7 @@ export async function generateMetadata({
     page: firstSearchParam(params.page),
   });
   const plainPage =
-    !query.q && query.sort === "recent_desc" && query.minStars === 0
+    !query.q && query.sort === DEFAULT_BROWSE_SORT && query.minStars === 0
       ? query.page
       : 1;
   return {
@@ -68,15 +71,19 @@ function firstSearchParam(value: string | string[] | undefined) {
 
 function BrowseCatalogStreamingFallback() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-live="polite">
-      <div className="neo-panel grid grid-cols-2 gap-4 rounded-lg p-4 md:grid-cols-[minmax(0,1fr)_220px_180px] md:gap-5 md:p-6">
-        <Skeleton className="h-[74px] w-full first:col-span-2 md:first:col-span-1" />
-        <Skeleton className="h-[74px] w-full first:col-span-2 md:first:col-span-1" />
-        <Skeleton className="h-[74px] w-full first:col-span-2 md:first:col-span-1" />
+    <div aria-busy="true" aria-live="polite">
+      <div className={styles.controls}>
+        <Skeleton className={`${styles.search} ${styles.controlsSkeleton}`} />
+        <Skeleton className={styles.controlsSkeleton} />
+        <Skeleton className={styles.controlsSkeleton} />
       </div>
-      <div className="neo-panel space-y-3 rounded-lg p-5">
+      <div className={styles.count}>
+        <Skeleton className={styles.switchSkeleton} />
+        <Skeleton className={styles.skeletonWhen} />
+      </div>
+      <div className={`e6-pocket ${styles.tray} ${styles.fallbackRows}`}>
         {Array.from({ length: 6 }, (_, index) => (
-          <Skeleton key={index} className="h-14 w-full" />
+          <Skeleton key={index} className={styles.fallbackRow} />
         ))}
       </div>
     </div>
@@ -88,6 +95,7 @@ async function BrowseCatalogWithInitialData({
 }: {
   initialQuery: BrowseQuery;
 }) {
+  // Nobody picked an order: Relevance (`normalizeBrowseQuery`).
   const initialResult = await getCachedBrowsePage(initialQuery).catch(
     () => null,
   );
@@ -109,33 +117,35 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
     page: firstSearchParam(params.page),
   };
   return (
-    <main className="px-4 pt-5 pb-8 sm:px-8 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <section className="mb-5 max-w-3xl sm:mb-8">
-          <BrowseTabs active="diagrams" />
-          <h1 className="text-4xl leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl">
-            Browse diagrams
-          </h1>
-          <p className="mt-3 max-w-[34rem] text-base leading-relaxed text-pretty text-[hsl(var(--neo-soft-text))] sm:leading-normal dark:text-neutral-300">
-            Explore public repositories, one diagram at a time.
+    <main className={styles.stage}>
+      <div className={`e6-slab ${styles.slab}`}>
+        <div className={styles.inner}>
+          <section className={styles.head}>
+            <BrowseTabs active="diagrams" />
+            <div className={styles.headCopy}>
+              <h1 className={`e6-display ${styles.title}`}>Browse diagrams</h1>
+              <p className={styles.lede}>
+                Explore public repositories, one diagram at a time.
+              </p>
+            </div>
+          </section>
+
+          <Suspense fallback={<BrowseCatalogStreamingFallback />}>
+            <BrowseCatalogWithInitialData initialQuery={initialQuery} />
+          </Suspense>
+
+          <p className={styles.guides}>
+            Guides:{" "}
+            {GUIDES.map(([href, label], index) => (
+              <span key={href}>
+                {index > 0 && <span className={styles.guideDot}>·</span>}
+                <Link href={href} className="e6-link">
+                  {label}
+                </Link>
+              </span>
+            ))}
           </p>
-        </section>
-
-        <Suspense fallback={<BrowseCatalogStreamingFallback />}>
-          <BrowseCatalogWithInitialData initialQuery={initialQuery} />
-        </Suspense>
-
-        <p className="mt-7 text-center text-[13px] leading-[1.9] text-[#6d5282] dark:text-neutral-400">
-          Guides:{" "}
-          {GUIDES.map(([href, label], index) => (
-            <span key={href}>
-              {index > 0 && " · "}
-              <Link href={href} className="neo-link hover:underline">
-                {label}
-              </Link>
-            </span>
-          ))}
-        </p>
+        </div>
       </div>
     </main>
   );

@@ -1,7 +1,14 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
+import { Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
 
 import type {
   CredentialKind,
@@ -10,7 +17,7 @@ import type {
 import { useCredentialSetting } from "~/hooks/use-credential-setting";
 import { GITHUB_REPO_URL } from "~/lib/site";
 
-import controls from "./generation/workspace.module.css";
+import styles from "./credential-dialog.module.css";
 import {
   Dialog,
   DialogContent,
@@ -60,6 +67,25 @@ interface CredentialDialogProps {
   alternativeLabel?: string;
 }
 
+/** Scrolls what just opened into view inside the dialog, after it lays out. */
+function revealSoon(element: Element | null) {
+  if (!element) return;
+  window.requestAnimationFrame(() => {
+    const still = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    element.scrollIntoView?.({
+      block: "nearest",
+      behavior: still ? "auto" : "smooth",
+    });
+  });
+}
+
+/** A section opened: show what it holds. */
+function revealOnOpen(event: SyntheticEvent<HTMLDetailsElement>) {
+  if (event.currentTarget.open) revealSoon(event.currentTarget);
+}
+
 export interface CredentialDialogPrimaryContext {
   status: CredentialStatus | null;
   disconnectGitHub: () => Promise<boolean>;
@@ -102,27 +128,26 @@ export function CredentialDialog({
     disconnect: "Could not disconnect GitHub. Please try again.",
   };
   const showForm = !primary || showAlternative || isConfigured;
+  // The token steps, once asked for, come into view (a phone sheet would
+  // otherwise open them below its fold).
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (showAlternative) revealSoon(formRef.current);
+  }, [showAlternative]);
   const errorAlert = error && (
-    <p
-      role="alert"
-      className="text-sm font-medium text-red-700 dark:text-red-300"
-    >
+    <p role="alert" className={styles.alert}>
       {errors[error]}
     </p>
   );
   const dataUsageDetails = (
-    <details className="text-xs text-neutral-700 dark:text-neutral-300">
-      <summary className="neo-link w-fit cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-offset-4">
+    <details className={styles.details} onToggle={revealOnOpen}>
+      <summary>
+        <ChevronRight className={styles.chevron} aria-hidden="true" />
         How your data is used
       </summary>
-      <p className="mt-2 leading-relaxed">
+      <p>
         {dataUsage} You can also{" "}
-        <a
-          href={GITHUB_REPO_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="neo-link underline"
-        >
+        <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">
           self-host
         </a>
         .
@@ -156,7 +181,7 @@ export function CredentialDialog({
       }}
     >
       <DialogContent
-        className={`neo-panel ${controls.controlsTheme} max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg p-5 sm:max-w-md sm:p-6`}
+        className={styles.dialog}
         onOpenAutoFocus={(event) => {
           // Radix skips links when it picks what to focus; a primary action
           // that is a link marks itself so it still gets the first focus.
@@ -166,50 +191,62 @@ export function CredentialDialog({
           if (target) {
             event.preventDefault();
             target.focus();
+            return;
+          }
+          // On a touch screen the field comes first but doesn't take focus
+          // by itself: that would throw the keyboard up over the sheet
+          // before anyone has a key to paste.
+          if (window.matchMedia?.("(pointer: coarse)").matches) {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement | null)?.focus({
+              preventScroll: true,
+            });
           }
         }}
       >
-        <DialogHeader className="text-left">
-          <DialogTitle className="pr-6 text-xl font-bold">{title}</DialogTitle>
-          <DialogDescription className="text-sm text-neutral-700 dark:text-neutral-300">
-            {description}
-          </DialogDescription>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {primary?.({ status, disconnectGitHub, isPending, pendingAction })}
         {!showForm && (
-          <div className="space-y-4">
-            <button
-              type="button"
-              onClick={() => setShowAlternative(true)}
-              className="neo-link min-h-10 text-sm font-medium underline focus-visible:outline-2 focus-visible:outline-offset-4"
-            >
-              {alternativeLabel}
-            </button>
-            {dataUsageDetails}
-            {errorAlert}
-          </div>
+          <>
+            <div className={styles.stack}>
+              {dataUsageDetails}
+              {errorAlert}
+            </div>
+            {/* The same foot as the form's: the other way in where the
+                form keeps "Clear", Cancel where the form keeps it. */}
+            <div className={styles.footer}>
+              <button
+                type="button"
+                onClick={() => setShowAlternative(true)}
+                className={styles.textButton}
+              >
+                {alternativeLabel}
+              </button>
+              <div className={`${styles.footerKeys} ${styles.footerOne}`}>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={isPending}
+                  className={`e6-key-quiet ${styles.quiet}`}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+        {primary && showForm && (
+          <p className={`e6-kicker ${styles.or}`}>Or use a {labels.noun}</p>
         )}
         {showForm && (
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-3">
-              <h3 className="text-sm font-bold">1. Create a {labels.noun}</h3>
-              <p className="text-sm text-neutral-700 dark:text-neutral-300">
-                {setup.instructions}
-              </p>
-              <a
-                href={setup.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`${controls.actionButton} ${controls.primary} w-full`}
-              >
-                {setup.linkLabel}
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              </a>
-              <CopySetupPrompt prompt={setup.aiPrompt} />
-            </div>
-            <div className="space-y-2">
-              <label htmlFor={inputId} className="block text-sm font-bold">
-                2. Paste your {labels.noun}
+          <form ref={formRef} onSubmit={handleSubmit} className={styles.form}>
+            {/* The field first: what to do, and where it is kept. */}
+            <div className={styles.field}>
+              <label htmlFor={inputId} className={styles.fieldLabel}>
+                Paste your {labels.noun}
               </label>
               <Input
                 id={inputId}
@@ -227,46 +264,68 @@ export function CredentialDialog({
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
                 disabled={isPending}
-                className="ph-no-capture neo-input h-11 rounded-md px-3 py-2 text-base placeholder:font-normal placeholder:text-gray-600 dark:placeholder:text-neutral-400"
+                className="ph-no-capture"
                 required
               />
-              <p
-                id={hintId}
-                className="pt-1 text-xs text-neutral-700 dark:text-neutral-300"
-              >
+              <p id={hintId} className={styles.note}>
                 {isConfigured
                   ? labels.saved
                   : "Saved in this browser for 30 days. Clear it anytime."}
               </p>
             </div>
+            {/* Then, folded away, how to get one. */}
+            <details className={styles.helpFold} onToggle={revealOnOpen}>
+              <summary>
+                <ChevronRight className={styles.chevron} aria-hidden="true" />
+                Need a {labels.noun}?
+              </summary>
+              <div className={styles.help}>
+                <p className={styles.helpText}>{setup.instructions}</p>
+                <div className={styles.pair}>
+                  <a
+                    href={setup.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`e6-key-quiet ${styles.quiet} ${styles.small}`}
+                  >
+                    {setup.linkLabel}
+                    <ExternalLink aria-hidden="true" />
+                  </a>
+                  <CopySetupPrompt prompt={setup.aiPrompt} />
+                </div>
+                <p className={`${styles.note} ${styles.helper}`}>
+                  The prompt walks any AI chat through it, step by step.
+                </p>
+              </div>
+            </details>
             {dataUsageDetails}
             {errorAlert}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className={styles.footer}>
               {isConfigured && (
                 <button
                   type="button"
                   onClick={() => void handleClear()}
                   disabled={isPending}
-                  className="neo-link min-h-10 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                  className={styles.textButton}
                 >
                   {pendingAction === "clear"
                     ? "Clearing..."
                     : `Clear ${labels.noun}`}
                 </button>
               )}
-              <div className="ml-auto grid grid-cols-2 gap-3">
+              <div className={styles.footerKeys}>
                 <button
                   type="button"
                   onClick={onClose}
                   disabled={isPending}
-                  className={controls.actionButton}
+                  className={`e6-key-quiet ${styles.quiet}`}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!value.trim() || isPending}
-                  className={`${controls.actionButton} ${controls.primary}`}
+                  className={`e6-key ${styles.key}`}
                 >
                   {pendingAction === "save"
                     ? "Saving..."
@@ -300,12 +359,12 @@ function CopySetupPrompt({ prompt }: { prompt: string }) {
       <button
         type="button"
         onClick={() => void copyPrompt()}
-        className={`${controls.actionButton} w-full`}
+        className={`e6-key-quiet ${styles.quiet} ${styles.small}`}
       >
         {status === "copied" ? (
-          <Check size={16} aria-hidden="true" />
+          <Check aria-hidden="true" />
         ) : (
-          <Copy size={16} aria-hidden="true" />
+          <Copy aria-hidden="true" />
         )}
         <span aria-live="polite">
           {status === "copied"
@@ -314,8 +373,8 @@ function CopySetupPrompt({ prompt }: { prompt: string }) {
         </span>
       </button>
       {status === "failed" && (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm">
+        <div className={`${styles.stack} ${styles.fallback}`}>
+          <p role="alert" className={styles.alert}>
             Couldn’t copy. Select the prompt below to copy it manually.
           </p>
           <textarea
@@ -323,7 +382,7 @@ function CopySetupPrompt({ prompt }: { prompt: string }) {
             readOnly
             value={prompt}
             onFocus={(event) => event.currentTarget.select()}
-            className="neo-input min-h-28 w-full rounded-md p-3 text-sm"
+            className={styles.prompt}
           />
         </div>
       )}

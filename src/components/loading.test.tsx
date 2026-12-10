@@ -42,7 +42,12 @@ describe("generation experience", () => {
     openOverview();
     expect(document.querySelector("script")).toBeNull();
     expect(screen.getByText("<script>alert(1)</script>")).toBeInTheDocument();
-    expect(screen.getByText("src/app").tagName).toBe("CODE");
+    // Paths may carry break hints after the slash; the code element holds them.
+    const code = screen.getByText(
+      (_, element) =>
+        element?.tagName === "CODE" && element.textContent === "src/app",
+    );
+    expect(code.tagName).toBe("CODE");
     openOverview();
     expect(screen.queryByTestId("generation-stream")).not.toBeInTheDocument();
   });

@@ -1,144 +1,414 @@
+/* The /videos gallery: each video a raised tile, its poster set into the
+   tile like a screen. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 26px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 22px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
+
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(6px);
   }
 }
+
 .item {
-  animation: rise 450ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  min-width: 0;
+  animation: rise 360ms var(--ease-out) both;
 }
+
+/* The poster's still and the words beside it are part of the link. */
+.card {
+  -webkit-touch-callout: none;
+}
+
 .card {
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
-  border-radius: 10px;
-  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  border-radius: 18px;
+  padding: 7px;
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
 }
-@media (hover: hover) and (pointer: fine) {
-  .card:hover {
-    transform: translate(-2px, -2px);
-  }
-  .card:hover .play {
-    transform: translate(-50%, -50%) scale(1.08);
-  }
+
+.card:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
 }
-.card:active {
-  transform: translate(1px, 1px) scale(0.99);
-}
+
+/* The still's last rows are the film's own progress bar (it is taken
+   mid-film): the window stops just above them. */
 .poster {
   position: relative;
-  aspect-ratio: 16 / 9;
-  border-bottom: 3px solid #000;
-  background: hsl(var(--neo-panel-muted));
+  aspect-ratio: 1200 / 668;
   overflow: hidden;
+  border-radius: 12px;
+  background: var(--e6-pocket);
+  /* The window's rim, drawn over the picture. */
+  isolation: isolate;
+  /* The title card sizes its words to the window. */
+  container-type: inline-size;
 }
+
+.poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+    inset 0 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a)));
+  pointer-events: none;
+}
+
 .poster img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  transition: transform 400ms var(--ease-out);
+  transform-origin: center top;
 }
-.fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: 18px;
-  font-size: 22px;
-  font-weight: 700;
-  text-align: center;
-  text-wrap: balance;
+
+/* Until it is loaded and measured, the still waits unseen over its title
+   card; then it fades in over it. */
+.poster[data-state="loading"] img {
+  opacity: 0;
 }
-.play {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  padding-left: 3px;
-  border: 3px solid #000;
-  border-radius: 50%;
-  background: hsl(var(--neo-button));
-  box-shadow: 3px 3px 0 #000;
-  color: #000;
-  transform: translate(-50%, -50%);
-  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+
+.poster[data-state="shown"] img {
+  animation: still-in 220ms ease both;
 }
-.duration {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: rgba(23, 17, 31, 0.86);
-  color: #fdfaff;
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+
+@keyframes still-in {
+  from {
+    opacity: 0;
+  }
 }
-.body {
+
+/* The repository's own title card on the film's lit slab: what every
+   poster shows first, and keeps when its still is missing or blank. */
+.titlePoster {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px 16px;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1.8cqi;
+  height: 100%;
+  padding: 0 9% 1cqi;
+  background-color: #f3e9fe;
+  background-image:
+    radial-gradient(
+      closest-side at 82% 18%,
+      rgba(192, 132, 252, 0.22),
+      rgba(192, 132, 252, 0)
+    ),
+    radial-gradient(120% 80% at 20% 0%, #f8f2ff, rgba(248, 242, 255, 0) 70%);
+  color: #16101e;
 }
-.repo {
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-.repo strong {
-  font-weight: 800;
-}
-.opening {
-  margin: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+
+.titleOwner {
+  max-width: 100%;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 1.45;
-  color: hsl(var(--neo-soft-text));
+  font-family: var(--e6-mono);
+  font-size: clamp(9px, 4cqi, 13px);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6d607e;
 }
+
+.titleRepo {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: var(--e6-font);
+  font-size: clamp(14px, 9.5cqi, 32px);
+  font-weight: 680;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  font-variation-settings: "wdth" 108;
+  overflow-wrap: break-word;
+}
+
+.titleLanguage {
+  margin-top: 2cqi;
+  padding: 0.3em 0.85em;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px rgba(91, 33, 182, 0.42),
+    0 1.5px 0 0 #a670ec,
+    0 1.5px 0 1px rgba(91, 33, 182, 0.42);
+  font-family: var(--e6-mono);
+  font-size: clamp(8.5px, 3.4cqi, 11px);
+  font-weight: 600;
+  color: #12081d;
+}
+
+/* The play key appears over the poster under the pointer only, so the
+   frame's own words are never covered. */
+.hoverPlay {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding-left: 2px;
+  border-radius: 50%;
+  color: #12081d;
+  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px rgba(91, 33, 182, 0.42),
+    0 3px 0 0 #a670ec,
+    0 3px 0 1px rgba(91, 33, 182, 0.42),
+    0 12px 22px -8px rgba(70, 22, 140, 0.5);
+  opacity: 0;
+  transform: scale(0.9);
+  transform-origin: right bottom;
+  transition:
+    opacity 160ms ease,
+    transform 200ms var(--ease-out);
+  pointer-events: none;
+}
+
+.hoverPlay svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hoverPlay {
+    display: flex;
+  }
+
+  .card:hover .hoverPlay,
+  .card:focus-visible .hoverPlay {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.facts .length svg {
+  width: 9px;
+  height: 9px;
+  color: var(--e6-accent);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px 10px 9px;
+}
+
+/* One line, cut by RepoName: the owner first, then the name's tail. */
+.repo {
+  font-family: var(--e6-mono);
+  font-size: 13.5px;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  color: var(--e6-muted);
+}
+
+.repoName {
+  font-weight: 600;
+  color: var(--e6-ink);
+}
+
+/* The old name folded into this card. */
+.formerly {
+  margin-top: -4px;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-muted);
+}
+
+.opening {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--e6-ink-2);
+  text-wrap: pretty;
+}
+
 .facts {
   display: flex;
-  gap: 12px;
-  margin-top: 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: hsl(var(--neo-soft-text));
+  align-items: center;
+  gap: 14px;
+  margin-top: auto;
+  padding-top: 3px;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
 }
+
 .facts span {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
-@media (max-width: 639px) {
-  .grid {
-    grid-template-columns: 1fr;
-    gap: 20px;
+
+.facts svg {
+  color: var(--e6-faint);
+}
+
+.empty {
+  margin: 34px 0 0;
+  font-size: 15px;
+  color: var(--e6-ink-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 4px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+      0 4px 0 1px var(--e6-edge),
+      0 8px 8px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+      0 22px 32px -12px rgba(var(--e6-shade), calc(0.26 * var(--e6-shade-a)));
+  }
+
+  .card:hover .poster img {
+    transform: scale(1.02);
   }
 }
+
+.card:active {
+  transform: translateY(1px);
+  transition-duration: 100ms;
+}
+
+/* The watch page's row of three. */
+.grid[data-strip] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* Phones: compact rows, the still beside the name, the hook and the
+   length, so a page of videos is a short scroll. */
+@media (max-width: 760px) {
+  .grid,
+  .grid[data-strip] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .card {
+    display: grid;
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    border-radius: 16px;
+    padding: 6px;
+  }
+
+  .poster {
+    border-radius: 10px;
+  }
+
+  .body {
+    align-self: stretch;
+    gap: 4px;
+    padding: 3px 4px 2px 0;
+  }
+
+  .repo {
+    font-size: 12.5px;
+  }
+
+  .formerly {
+    margin-top: -2px;
+    font-size: 10.5px;
+  }
+
+  .opening {
+    font-size: 13px;
+    line-height: 1.38;
+  }
+
+  .facts {
+    gap: 10px;
+    padding-top: 0;
+    font-size: 11px;
+  }
+
+  /* Room is short: the length and stars say enough. */
+  .facts .language {
+    display: none;
+  }
+}
+
+/* Dark: the light renders sit back in their screens, under a deeper rim,
+   and come up to full brightness under the pointer. */
+:global(.dark) .poster img {
+  filter: brightness(0.76) saturate(0.88);
+  transition:
+    transform 400ms var(--ease-out),
+    filter 220ms ease;
+}
+
+:global(.dark) .poster::after {
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 3px rgba(12, 8, 18, 0.35),
+    inset 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* The title card dims with the stills. */
+:global(.dark) .titlePoster {
+  filter: brightness(0.76) saturate(0.88);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global(.dark) .card:hover .poster img,
+  :global(.dark) .card:hover .titlePoster {
+    filter: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .item {
+  .item,
+  .poster[data-state="shown"] img {
     animation: none;
   }
+
   .card,
-  .play {
+  .hoverPlay,
+  .poster img,
+  :global(.dark) .poster img {
     transition: none;
   }
 }

@@ -53,7 +53,7 @@ curl -s https://gitdiagram.com/api/healthz    # redis false = every free generat
 on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/cloudflare-api-token)` and `CLOUDFLARE_ACCOUNT_ID`.
 
 ### deploy and roll back
-- deploy: push to `main`. by hand: `bun run cf:deploy` (`--skip-build`, `--secrets`).
+- deploy: push to `main`. by hand: `bun run cf:deploy` (`--skip-build`, `--secrets`). it refuses to start while any config binds a placeholder KV id: `node scripts/cf-page-cache-kv.mjs set <id>` sets the page cache namespace in all four. the site's worker warms each new build itself for its first 12 minutes (cron).
 - a new durable object class the server binds must ship in `gitdiagram` one deploy earlier.
 - every deploy empties the page cache and cuts open streams. many deploys in a day cost R2 writes and slow first views.
 - `workers/presence` and `workers/errors` deploy by hand (`bunx wrangler deploy` in the folder), before a site deploy that needs them. bump `PRESENCE_PROTOCOL` with any protocol change, worker first.
@@ -78,12 +78,13 @@ the full set is `~/.config/gitdiagram/cloudflare/production.env.json` on `ahmed-
 $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<id>/billing/credits`). switched on because of them: every request logged, and the enterprise zone plan at $0. turn those back before the credits end. `RENDER_KEEP_AWAKE` is built and off: about $230 a month of credits, my call.
 
 ### staging
-`node scripts/cf-staging.mjs deploy` puts the whole site on `gitdiagram-staging` with its own bucket, redis and a test stripe key. `destroy` removes it. `scripts/video-model-replay.mjs` replays a recorded generation, so load tests cost nothing.
+`node scripts/cf-staging.mjs deploy` puts the whole site on `gitdiagram-staging` with its own bucket, redis and a test stripe key. `destroy` removes it. a branch preview with live data: `bun run cf:preview deploy` puts this checkout on its own four `gitdiagram-preview*` workers at gd.ahmedkhaleel.com (behind my login), reading live diagrams and never changing them (no crons but the warm-up, no containers, test stripe key). `scripts/video-model-replay.mjs` replays a recorded generation, so load tests cost nothing.
 
 ## diagram pipeline (`src/server/generate/`, details in `docs/architecture.md`)
 - the model returns a strict graph, `graph.ts` validates every path against the real tree, and `compileDiagramGraph` turns it into mermaid.
 - `mermaid-validator.ts` and `mermaid.ts` are test-only: never import them into production code.
 - the client renders with `securityLevel: "antiscript"`. `strict` breaks the click links the diagram needs.
+- public diagrams are laid out ahead of time on a render container and stored next to the diagram (`src/server/diagram-layout/`, `docs/architecture.md` step 8); the page draws that without Mermaid or ELK. a miss is logged, the browser lays out as before and the miss asks for one. the layout version hashes the files in `scripts/diagram-layout-version.mjs`: a change there lays out everything afresh, so after such a deploy run `bun run layouts:backfill` (dry run without `--apply`). layouts are measured in the shipped Archivo copy, never the device's fonts. the stored layout also carries its text widths, measured in copies of the site's own fonts (`public/diagram-layout/site-fonts/`), and the repository page draws the diagram into its HTML from them (`diagram-poster.tsx`), so it shows at first paint. the gate's `fonts` check fails when next/font's files change: copy the new ones in (a new layout version, so backfill after that deploy).
 - the abuse limiters fail open on redis errors because the daily quota still bounds spend. mutating routes require same-origin requests.
 - `AI_PROVIDER` picks openai, openrouter or meta. meta is on (muse ember 1.1, free) until dec 15, 2026, when a scheduled task flips it back to openai. otherwise flipping to meta spends my card, so only on my word.
 
@@ -93,6 +94,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - who may start one is set live in the dashboard. the limits are per person (a browser cookie), never per IP as the main limit, and a limit message never says "network". only the operator may regenerate a video.
 - paid videos: every failure refunds. don't change refund or claim logic without tests.
 - **with any change under `public/video-engine`, bump `ENGINE_VERSION` and every `?v=` in `stage.html` and `engine.css` together** (a test enforces it).
+- MP4s, posters and stills are named by the engine that drew them (`poster.e24.jpg`). after an engine ships, `bun run video:posters --origin <a server on it> --apply` adds its stills for every video (additive, never overwrites); until then pages show the older ones. any server writing production storage with another engine (a branch preview) runs with `VIDEO_PRUNE=off`.
 - in the live frame keep `gsap.config({ force3D: false })`, and no `will-change`, 3d transforms or live svg filters on full-frame elements: webkit gives every such layer a full-size buffer and iphone safari crashes.
 - `/api/video/render` and `/api/video/generate` must not trace the chromium launcher (`check:video-tracing`). keep `segmentSignature` in step with `sign` in `segments.ts`.
 - the bun dev server can't load the render externals: run `next dev` under node to test renders.

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { notFound } from "next/navigation";
+import styles from "~/components/browse-catalog.module.css";
 import { BrowseTabs } from "~/components/browse-tabs";
 import { VideoCatalog } from "~/components/explainer/video-catalog";
+import { DEFAULT_BROWSE_SORT } from "~/features/browse/catalog";
 import {
   VIDEO_PAGE_SIZE,
   type VideoPage,
@@ -71,7 +73,7 @@ async function firstPage(): Promise<VideoPage> {
       page: 1,
       pageSize: VIDEO_PAGE_SIZE,
       totalPages: 1,
-      sort: "recent_desc",
+      sort: DEFAULT_BROWSE_SORT,
       q: "",
       minStars: 0,
     };
@@ -82,19 +84,23 @@ export default async function VideosIndexPage() {
   if (!isVideoExplainerEnabled()) notFound();
   const initial = await firstPage();
   return (
-    <main className="px-4 pt-5 pb-8 sm:px-8 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <section className="mb-6 max-w-3xl sm:mb-9">
-          <BrowseTabs active="videos" />
-          <h1 className="text-4xl leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl">
-            Repos, explained in a minute
-          </h1>
-          <p className="mt-3 max-w-[36rem] text-base leading-relaxed text-pretty text-[hsl(var(--neo-soft-text))] sm:leading-normal dark:text-neutral-300">
-            Narrated one-minute tours: what a project does, how its parts fit
-            together, and a few of the decisions inside.
-          </p>
-        </section>
-        <VideoCatalog initial={initial} />
+    <main className={styles.stage}>
+      <div className={`e6-slab ${styles.slab}`}>
+        <div className={styles.inner}>
+          <section className={styles.head}>
+            <BrowseTabs active="videos" />
+            <div className={styles.headCopy}>
+              <h1 className={`e6-display ${styles.title}`}>
+                Repos, explained in a minute
+              </h1>
+              <p className={styles.lede}>
+                Narrated one-minute tours: what a project does, how its parts
+                fit together, and a few of the decisions inside.
+              </p>
+            </div>
+          </section>
+          <VideoCatalog initial={initial} />
+        </div>
       </div>
     </main>
   );

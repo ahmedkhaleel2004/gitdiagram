@@ -48,6 +48,9 @@ vi.mock("~/server/browse-index-cache", () => ({
 vi.mock("~/server/visibility/indexnow", () => ({
   notifyIndexNow: vi.fn(async () => undefined),
 }));
+vi.mock("~/server/diagram-layout/request", () => ({
+  requestDiagramLayout: vi.fn(async () => undefined),
+}));
 vi.mock("~/server/storage/artifact-store", () => ({
   writePublicDiagramPreview: mocks.writePublicPreview,
 }));

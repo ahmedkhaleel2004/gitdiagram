@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { COMPARE_PAGES } from "~/features/compare/content";
 import { guidePlainText } from "~/features/guide/content";
 import ComparePageView, {
@@ -8,6 +8,21 @@ import ComparePageView, {
 } from "./page";
 
 afterEach(cleanup);
+
+// jsdom has no font loading: the stored diagram waits for its fonts, so give
+// it some (the drawing itself is covered in carved-diagram.test.tsx).
+beforeAll(() => {
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: { load: () => Promise.resolve([]), ready: Promise.resolve() },
+  });
+});
+
+// The repository field near the end navigates with the app router.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/",
+}));
 
 function jsonLd(container: HTMLElement) {
   const script = container.querySelector('script[type="application/ld+json"]');
@@ -45,11 +60,13 @@ describe("/compare/[tool]", () => {
       expect(paragraphs[1]!.textContent).toBe(guidePlainText(page.verdict));
 
       const choose = screen.getByRole("region", { name: "Which to choose" });
-      expect(
-        within(choose).getByRole("columnheader", {
-          name: `Choose ${page.tool} when`,
-        }),
-      ).toBeInTheDocument();
+      for (const tool of [page.tool, "GitDiagram"])
+        expect(
+          within(choose).getByRole("heading", {
+            level: 3,
+            name: `Choose ${tool} when`,
+          }),
+        ).toBeInTheDocument();
 
       const graph = jsonLd(container)["@graph"];
       const faq = graph.find((node) => node["@type"] === "FAQPage") as {

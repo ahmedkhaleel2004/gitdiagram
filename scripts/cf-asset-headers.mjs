@@ -10,7 +10,14 @@
 // Cloudflare joins the values when two `_headers` rules set one header, so the
 // rules written here never overlap: a folder gets one `/*` rule only when all
 // files under it share their headers; otherwise its entries get their own.
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const assetsDir = ".open-next/assets";
@@ -126,11 +133,126 @@ const sitewide = Object.fromEntries(
 );
 writeFileSync(".open-next/site-headers.json", JSON.stringify(sitewide));
 
-// The build's id, for the edge Worker (cloudflare/edge.ts): the page cache's
-// addresses carry it, and that Worker has no OpenNext to ask.
+// OpenNext >= 1.20 with Next.js >= 16.3.8 scopes every cached page under
+// `/route-cache/APP_PAGE/<sha256(sourceRoute)>/$<normalizePagePath(pathname)>`.
+// Export the exact mapping from this build's manifests so `gitdiagram-edge`
+// and `withColoPurge` compute the identical keys without loading OpenNext.
+function normalizeAppPath(entry) {
+  const pathname = entry.split("/").reduce((acc, segment, index, segments) => {
+    if (!segment) return acc;
+    if (segment.startsWith("(") && segment.endsWith(")")) return acc;
+    if (segment.startsWith("@")) return acc;
+    if (
+      (segment === "page" || segment === "route") &&
+      index === segments.length - 1
+    ) {
+      return acc;
+    }
+    return `${acc}/${segment}`;
+  }, "");
+  return pathname === "" ? "/" : pathname;
+}
+
+function normalizePagePath(page) {
+  if (/^\/index(\/|$)/.test(page)) return `/index${page}`;
+  if (page === "/") return "/index";
+  return page.startsWith("/") ? page : `/${page}`;
+}
+
+function selectAppPageEntry(route, appPaths) {
+  let chosen;
+  for (const appPath of appPaths) {
+    if (normalizeAppPath(appPath).replace(/%5F/g, "_") !== route) continue;
+    if (chosen === undefined) {
+      chosen = appPath;
+      continue;
+    }
+    const aHasSlot = appPath.includes("/@");
+    const bHasSlot = chosen.includes("/@");
+    const cmp =
+      aHasSlot && !bHasSlot
+        ? -1
+        : !aHasSlot && bHasSlot
+          ? 1
+          : appPath.localeCompare(chosen);
+    if (cmp < 0) chosen = appPath;
+  }
+  return chosen;
+}
+
+function routeCachePrefix(sourceRoute) {
+  const digest = createHash("sha256").update(sourceRoute).digest("hex");
+  return `/route-cache/APP_PAGE/${digest}/$`;
+}
+
+function buildRouteCacheManifest() {
+  const nextDir = ".open-next/server-functions/default/.next";
+  const prerenderFile = join(nextDir, "prerender-manifest.json");
+  const appPathsFile = join(nextDir, "app-path-routes-manifest.json");
+  const routesFile = join(nextDir, "routes-manifest.json");
+  if (
+    !existsSync(prerenderFile) ||
+    !existsSync(appPathsFile) ||
+    !existsSync(routesFile)
+  ) {
+    return null;
+  }
+  const prerender = JSON.parse(readFileSync(prerenderFile, "utf8"));
+  const appPathMap = JSON.parse(readFileSync(appPathsFile, "utf8"));
+  const routesManifest = JSON.parse(readFileSync(routesFile, "utf8"));
+  const appPaths = Object.keys(appPathMap);
+
+  const staticRoutes = {};
+  for (const [routePath, info] of Object.entries(prerender.routes ?? {})) {
+    const sourceRoute = info.srcRoute ?? routePath;
+    const appEntry = selectAppPageEntry(sourceRoute, appPaths);
+    if (!appEntry || appEntry.endsWith("/route")) continue;
+    staticRoutes[routePath] = {
+      key: `${routeCachePrefix(appEntry)}${normalizePagePath(routePath)}`,
+      revalidate:
+        info.initialRevalidateSeconds === undefined
+          ? false
+          : info.initialRevalidateSeconds,
+    };
+  }
+
+  // Static routes that are NOT prerendered (e.g. /browse, /admin, /api/*) must
+  // block dynamic catch-alls such as /[username]/[repo].
+  const nonPrerenderedStatic = [];
+  for (const route of routesManifest.staticRoutes ?? []) {
+    if (!Object.hasOwn(staticRoutes, route.page)) {
+      nonPrerenderedStatic.push(route.page);
+    }
+  }
+
+  // Keep Next.js's exact dynamic route precedence. Non-ISR or non-APP_PAGE
+  // dynamic routes carry `prefix: null` so they stop later catch-alls like
+  // `/[username]/[repo]` from matching them.
+  const dynamicRoutes = [];
+  for (const route of routesManifest.dynamicRoutes ?? []) {
+    const dynPrerender = prerender.dynamicRoutes?.[route.page];
+    const appEntry = selectAppPageEntry(route.page, appPaths);
+    const isPrerenderedAppPage =
+      Boolean(dynPrerender) &&
+      dynPrerender.fallback === null &&
+      Boolean(appEntry) &&
+      !appEntry.endsWith("/route");
+    dynamicRoutes.push({
+      regex: route.regex,
+      prefix: isPrerenderedAppPage ? routeCachePrefix(appEntry) : null,
+    });
+  }
+
+  return { staticRoutes, nonPrerenderedStatic, dynamicRoutes };
+}
+
+// The build's id and route-cache key map, for the edge Worker
+// (cloudflare/edge.ts) and colo-cache purge: the page cache's addresses carry
+// both, and the edge Worker has no OpenNext to ask.
 writeFileSync(
   ".open-next/build.json",
   JSON.stringify({
     buildId: readFileSync(join(assetsDir, "BUILD_ID"), "utf8").trim(),
+    routeCache: buildRouteCacheManifest(),
   }),
 );

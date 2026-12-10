@@ -1,0 +1,1356 @@
+/* The catalogs (/browse and /videos) in E6: one lit slab, the controls
+   milled into it, the listings a carved tray of quiet strips. */
+
+/* ───── the page: table and slab, as on the home page ───── */
+.stage {
+  padding: 4px 24px 40px;
+}
+
+.slab {
+  min-height: calc(100dvh - 72px - 44px);
+  padding: 52px 64px 56px;
+}
+
+.inner {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 30px;
+  margin-bottom: 40px;
+}
+
+.headCopy {
+  min-width: 0;
+  max-width: 900px;
+}
+
+.title {
+  margin: 0;
+  font-size: 56px;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 520px;
+  margin: 16px 0 0;
+  font-size: 16.5px;
+  line-height: 1.5;
+  letter-spacing: -0.003em;
+  color: var(--e6-ink-2);
+  text-wrap: pretty;
+}
+
+/* ───── tabs: a carved tray, the current one a raised key ───── */
+.tabs {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 15px;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--e6-ink-2);
+  transition:
+    color 150ms ease,
+    transform 140ms var(--ease-out);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 2px;
+}
+
+.tab[aria-current="page"] {
+  color: var(--e6-ink);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2px 0 1px var(--e6-edge),
+    0 3px 2px rgba(var(--e6-shade), 0.12),
+    0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+}
+
+.tab:active:not([aria-current="page"]) {
+  transform: translateY(1px);
+}
+
+.tabIcon {
+  width: 12px;
+  height: 12px;
+  color: var(--e6-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover {
+    color: var(--e6-ink);
+  }
+}
+
+/* ───── controls: a milled search field and two keys ───── */
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px 170px;
+  align-items: end;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  padding-left: 4px;
+}
+
+.search {
+  position: relative;
+  height: 52px;
+  padding: 0 16px 0 46px;
+  border-radius: 15px;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--e6-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.searchInput {
+  font-size: 15px;
+}
+
+/* Native search clear button: quiet, in the palette. */
+.searchInput::-webkit-search-cancel-button {
+  filter: grayscale(1) opacity(0.5);
+  cursor: pointer;
+}
+
+.select {
+  position: relative;
+  display: flex;
+  height: 52px;
+  border-radius: 13px;
+  padding: 0;
+}
+
+.select select {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 40px 0 16px;
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  appearance: none;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--e6-ink);
+  cursor: pointer;
+}
+
+.select select:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+.select option {
+  color: #16101e;
+  background: #fdfbff;
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 16px;
+  height: 16px;
+  color: var(--e6-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* ───── the count line above the listings ───── */
+.count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 34px 0 12px;
+  padding-left: 4px;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Where Previous and Next land: in view below the header, focused quietly. */
+.count {
+  scroll-margin-top: 24px;
+  outline: 0;
+}
+
+.count strong {
+  font-weight: 500;
+  color: var(--e6-ink);
+}
+
+.updating {
+  margin-left: auto;
+  color: var(--e6-accent);
+}
+
+/* Phones: Relevance, Most stars and Newest side by side, a full-width row
+   over the count and the listings (the full Sort select folds behind Filter
+   there). */
+.sortSwitch,
+.switchSkeleton {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .countNoun {
+    display: none;
+  }
+
+  .count:has(.sortSwitch, .switchSkeleton) {
+    flex-wrap: wrap;
+    row-gap: 14px;
+  }
+
+  .sortSwitch,
+  .switchSkeleton {
+    display: flex;
+    order: -1;
+    /* The count's own 4px inset undone: edge to edge with the tray. */
+    flex: 1 0 calc(100% + 4px);
+    margin-left: -4px;
+  }
+
+  .switchSkeleton {
+    height: 50px;
+    border-radius: 12px;
+  }
+
+  .sortSwitch {
+    padding: 3px;
+    gap: 2px;
+    border-radius: 12px;
+    background: var(--e6-pocket);
+    box-shadow:
+      inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+      inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+      0 1px 0 var(--e6-lip);
+  }
+
+  .sortSwitchKey {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 10px;
+    white-space: nowrap;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    font-family: var(--e6-font);
+    font-size: 13px;
+    font-weight: 550;
+    letter-spacing: -0.005em;
+    color: var(--e6-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      color 150ms ease,
+      transform 140ms var(--ease-out);
+  }
+
+  .sortSwitchKey[aria-pressed="true"] {
+    color: var(--e6-ink);
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 1.5px 0 0
+        color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+      0 1.5px 0 1px var(--e6-edge);
+  }
+
+  .sortSwitchKey:active {
+    transform: scale(0.97);
+  }
+
+  .sortSwitchKey:focus-visible {
+    outline: 2px solid var(--e6-inlay);
+    outline-offset: 1px;
+  }
+}
+
+/* ───── the tray of listings ───── */
+.tray {
+  padding: 8px;
+  border-radius: 22px;
+}
+
+.table {
+  display: block;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table thead,
+.table tbody {
+  display: block;
+}
+
+.table tr {
+  display: grid;
+  /* The name's column ends where long names do; the facts share the rest,
+     with air between the stars and when the diagram was made. */
+  grid-template-columns:
+    minmax(0, 5fr) minmax(0, 1.9fr) minmax(0, 1.3fr)
+    minmax(0, 1.9fr) 92px;
+  align-items: center;
+  column-gap: 16px;
+}
+
+.table th {
+  padding: 12px 0 14px;
+  text-align: left;
+}
+
+.table th:first-child {
+  padding-left: 20px;
+}
+
+.table th.num {
+  text-align: right;
+}
+
+/* Wide screens: the date stands apart from the star count before it. */
+@media (min-width: 1024px) {
+  .whenCell,
+  .table th:nth-child(4) {
+    padding-left: 28px !important;
+  }
+}
+
+.table td {
+  display: block;
+  min-width: 0;
+  padding: 0;
+}
+
+/* A listing: a quiet strip in the tray, the whole strip a link to its
+   diagram, raised into a key under the pointer. The engraved line between
+   strips is their top edge. */
+.row {
+  position: relative;
+  min-height: 60px;
+  border-radius: 13px;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.row::before,
+.table tbody > tr[aria-label]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 1px;
+  background: rgba(var(--e6-shade), calc(0.075 * var(--e6-shade-a)));
+  box-shadow: 0 1px 0 var(--e6-lip-soft);
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+
+.table tbody > tr:first-child::before {
+  opacity: 0;
+}
+
+.row:has(.nameLink:focus-visible) {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: -2px;
+}
+
+.row:has(.nameLink:focus-visible)::before,
+.row:has(.nameLink:focus-visible) + tr::before {
+  opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+    box-shadow:
+      inset 0 1px 0 var(--e6-lip),
+      0 0 0 1px var(--e6-edge),
+      0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+      0 2px 0 1px var(--e6-edge),
+      0 6px 12px -4px rgba(var(--e6-shade), calc(0.18 * var(--e6-shade-a)));
+  }
+
+  .row:hover::before,
+  .row:hover + tr::before {
+    opacity: 0;
+  }
+
+  .row:hover .go {
+    color: var(--e6-accent);
+    transform: translateX(2px);
+  }
+}
+
+.row:active {
+  background: rgba(var(--e6-shade), calc(0.045 * var(--e6-shade-a)));
+}
+
+.nameCell {
+  min-width: 0;
+}
+
+.nameLink {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-height: 60px;
+  padding: 0 0 0 20px;
+  outline: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The link covers the whole strip; the GitHub key sits above it. */
+.nameLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* One line (RepoName cuts it: the owner first, then the name's tail). */
+.name {
+  font-family: var(--e6-mono);
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  color: var(--e6-ink);
+}
+
+.owner {
+  color: var(--e6-muted);
+}
+
+.slash {
+  color: var(--e6-faint);
+}
+
+.repo {
+  font-weight: 600;
+}
+
+/* The old name folded into this listing, quietly under it. */
+.formerly {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-muted);
+}
+
+/* An old name GitHub now redirects: said quietly, so a second listing of
+   the same project reads as what it is. */
+.renamed {
+  align-self: center;
+  margin-left: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.3;
+  color: var(--e6-muted);
+  box-shadow: inset 0 0 0 1px rgba(var(--e6-shade), 0.13);
+}
+
+/* The language: a small engraved label, the first of the row's facts. */
+.languageCell {
+  display: flex !important;
+  min-width: 0;
+}
+
+.language {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-ink-2);
+}
+
+.language::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 1px 0;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--e6-faint);
+  box-shadow: inset 0 1px 1px rgba(var(--e6-shade), 0.25);
+}
+
+.stars {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  font-family: var(--e6-mono);
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  color: var(--e6-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.starIcon {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--e6-faint);
+}
+
+.when {
+  font-family: var(--e6-mono);
+  font-size: 12.5px;
+  letter-spacing: -0.02em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.linksCell {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-right: 14px !important;
+}
+
+/* GitHub: a small flat key, secondary to the row's own link. */
+.github {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--e6-muted);
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    transform 140ms var(--ease-out);
+}
+
+.github:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 1px;
+}
+
+.github:active {
+  transform: scale(0.94);
+}
+
+.githubIcon {
+  width: 17px;
+  height: 17px;
+}
+
+.go {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--e6-faint);
+  transition:
+    color 160ms ease,
+    transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .github:hover {
+    color: var(--e6-ink);
+    background: rgba(var(--e6-shade), calc(0.07 * var(--e6-shade-a)));
+  }
+}
+
+/* The ad row keeps its own look; the tray gives it room. */
+.table tbody > tr[aria-label] {
+  position: relative;
+  display: block;
+  padding: 2px 8px;
+  border: 0;
+}
+
+/* ───── pagination ───── */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+  padding-left: 4px;
+}
+
+.pageOf {
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pageKeys {
+  display: flex;
+  gap: 10px;
+}
+
+.pageKey {
+  min-width: 116px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.pageKey svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ───── empty and error ───── */
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 72px 24px 76px;
+  border-radius: 22px;
+  text-align: center;
+}
+
+.noticeTitle {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.noticeText {
+  max-width: 440px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--e6-ink-2);
+  text-wrap: pretty;
+}
+
+/* What the browser said, quietly under the plain sentence. */
+.noticeReason {
+  margin: 0;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  color: var(--e6-muted);
+}
+
+/* A failed read sits where the listings would, a step below the search. */
+.failed {
+  margin-top: 30px;
+}
+
+.noticeKey {
+  margin-top: 12px;
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+.noticeKey svg {
+  width: 16px;
+  height: 16px;
+}
+
+.noticeKeys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 10px;
+  max-width: 100%;
+}
+
+/* A long owner/repo on the key wraps rather than running out of the tray. */
+.noticeKeys .noticeKey {
+  max-width: 100%;
+  height: auto;
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+/* ───── guides ───── */
+/* The links sit side by side and wrap as whole links on narrow screens. */
+.guides {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0 18px;
+  margin: 40px 0 0;
+  font-size: 13px;
+  line-height: 2;
+  color: var(--e6-muted);
+}
+
+/* Spacing does the separating once the row can wrap. */
+.guides .guideDot {
+  display: none;
+}
+
+.guides a {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.guides > span {
+  white-space: nowrap;
+}
+
+.guideDot {
+  margin: 0 8px;
+  color: var(--e6-faint);
+}
+
+/* ───── loading ───── */
+.skeletonName {
+  height: 14px;
+  width: min(100%, 320px);
+}
+
+.skeletonShort {
+  height: 12px;
+  width: 64px;
+  margin-left: auto;
+}
+
+.skeletonWhen {
+  height: 12px;
+  width: 84px;
+}
+
+.skeletonLanguage {
+  height: 12px;
+  width: 72px;
+}
+
+.skeletonIcon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  margin-right: 33px;
+}
+
+@media (max-width: 1023px) {
+  .skeletonShort {
+    width: 32px;
+    margin-left: 0;
+  }
+
+  .skeletonLanguage {
+    width: 56px;
+  }
+
+  .skeletonIcon {
+    margin: 11px;
+  }
+}
+
+.skeletonKey {
+  height: 38px;
+  border-radius: 10px;
+}
+
+/* ───── hover preview ───── */
+.preview {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--e6-slab-hi), var(--e6-slab-lo));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 3px 0 0 var(--e6-slab-side),
+    0 3px 0 1px var(--e6-edge),
+    0 10px 18px -6px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
+    0 28px 48px -16px rgba(var(--e6-shade), calc(0.32 * var(--e6-shade-a)));
+  animation: preview-in 170ms var(--ease-out) both;
+  transform-origin: left center;
+  --preview-from: translateX(-6px);
+}
+
+/* Out of sight while its diagram is carved; a slow one shows the card
+   first, its light blinking, and the diagram fades in. */
+.preview:not([data-ready]):not([data-waiting]) {
+  visibility: hidden;
+  animation: none;
+}
+
+.preview[data-waiting] .previewHead :global(.e6-led) {
+  animation: preview-led 900ms ease-in-out infinite alternate;
+}
+
+@keyframes preview-led {
+  to {
+    opacity: 0.35;
+  }
+}
+
+.preview[data-waited] .previewCarved {
+  animation: preview-carved-in 200ms var(--ease-out) both;
+}
+
+@keyframes preview-carved-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview[data-waiting] .previewHead :global(.e6-led),
+  .preview[data-waited] .previewCarved {
+    animation: none;
+  }
+}
+
+/* Clear of the row, it grows from the edge nearest the row. */
+.previewAnchor[data-placement="below"] .preview {
+  transform-origin: left top;
+  --preview-from: translateY(-6px);
+}
+
+.previewAnchor[data-placement="above"] .preview {
+  transform-origin: left bottom;
+  --preview-from: translateY(6px);
+}
+
+/* It grows out of the row it belongs to. Moving on to the next row swaps
+   it in place, with no entrance. */
+@keyframes preview-in {
+  from {
+    opacity: 0;
+    transform: var(--preview-from) scale(0.97);
+  }
+}
+
+.previewAnchor[data-instant] .preview {
+  animation: none;
+}
+
+.previewHead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px 16px 11px;
+}
+
+.previewName {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewBody {
+  position: relative;
+  height: 290px;
+  margin: 0 8px 8px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.previewChart {
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+}
+
+.previewDiagram {
+  overflow: hidden;
+  padding: 12px 8px;
+}
+
+.previewDiagram svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ───── narrower screens ───── */
+@media (max-width: 1279px) {
+  .slab {
+    padding: 44px 44px 48px;
+  }
+
+  .table tr {
+    grid-template-columns:
+      minmax(0, 4.6fr) minmax(0, 1.8fr) minmax(0, 1.3fr)
+      minmax(0, 1.9fr) 88px;
+    column-gap: 12px;
+  }
+}
+
+/* Tablets and phones: each listing is two lines, the name over its facts,
+   with GitHub at the end. */
+@media (max-width: 1023px) {
+  .stage {
+    padding: 2px 10px 20px;
+  }
+
+  .slab {
+    min-height: 0;
+    padding: 30px 20px 28px;
+    border-radius: 26px;
+  }
+
+  .head {
+    margin-bottom: 26px;
+  }
+
+  .title {
+    font-size: 40px;
+  }
+
+  .lede {
+    margin-top: 12px;
+    font-size: 15.5px;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .tray {
+    padding: 4px;
+    border-radius: 20px;
+  }
+
+  /* Two lines: owner/name (the owner gives way first), then the facts. */
+  .table .row {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name name links"
+      "stars when language language";
+    column-gap: 12px;
+    row-gap: 4px;
+    min-height: 0;
+    padding: 11px 4px 11px 14px;
+  }
+
+  .row::before,
+  .table tbody > tr[aria-label]::before {
+    left: 14px;
+    right: 14px;
+  }
+
+  .nameCell {
+    grid-area: name;
+  }
+
+  .nameLink {
+    min-height: 0;
+    padding: 0;
+  }
+
+  .name {
+    font-size: 14.5px;
+  }
+
+  .owner {
+    min-width: 4ch;
+  }
+
+  .renamed {
+    margin-left: 8px;
+  }
+
+  .languageCell {
+    grid-area: language;
+  }
+
+  .language::before {
+    margin-right: 6px;
+  }
+
+  .starsCell {
+    grid-area: stars;
+  }
+
+  .stars {
+    justify-content: flex-start;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--e6-ink-2);
+  }
+
+  .starIcon {
+    width: 12px;
+    height: 12px;
+  }
+
+  .whenCell {
+    grid-area: when;
+  }
+
+  .when {
+    font-size: 12px;
+  }
+
+  .linksCell {
+    grid-area: links;
+    padding-right: 0 !important;
+  }
+
+  /* A full finger's target that does not make the name's line taller. */
+  .github {
+    width: 44px;
+    height: 44px;
+    margin: -12px 0;
+  }
+
+  .go {
+    display: none;
+  }
+
+  .table tbody > tr[aria-label] {
+    padding: 4px 2px;
+  }
+
+  .count {
+    margin-top: 26px;
+  }
+
+  .failed {
+    margin-top: 24px;
+  }
+
+  .pager {
+    margin-top: 18px;
+  }
+
+  .notice {
+    padding: 48px 20px 52px;
+  }
+
+  .noticeTitle {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 760px) {
+  .head {
+    align-items: stretch;
+    gap: 22px;
+  }
+
+  .tabs {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .tab {
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
+  /* 16px keeps iPhone Safari from zooming into the field. */
+  .searchInput,
+  .select select {
+    font-size: 16px;
+  }
+
+  /* The hint fits beside the Filter key (the field's own text stays 16px). */
+  .searchInput::placeholder {
+    font-size: 14px;
+  }
+
+  .search,
+  .select {
+    height: 50px;
+  }
+
+  .pager {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .pageOf {
+    text-align: center;
+  }
+
+  .pageKeys {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pageKey {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 379px) {
+  .title {
+    font-size: 34px;
+  }
+
+  .slab {
+    padding: 26px 16px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview,
+  .filterFields[data-open] {
+    animation: none;
+  }
+
+  .row,
+  .tab,
+  .go,
+  .github {
+    transition: none;
+  }
+}
+
+/* The streamed page's placeholder, before the catalog's own. */
+.controlsSkeleton {
+  height: 52px;
+  margin-top: 26px;
+  border-radius: 14px;
+}
+
+/* Phones: the search and the Filter key, as the catalog lays them out. */
+@media (max-width: 760px) {
+  .controlsSkeleton {
+    height: 50px;
+    margin-top: 0;
+  }
+
+  .controlsSkeleton:nth-child(2) {
+    width: 104px;
+  }
+
+  .controlsSkeleton:nth-child(3) {
+    display: none;
+  }
+}
+
+.fallbackRows {
+  display: grid;
+  gap: 8px;
+}
+
+.fallbackRow {
+  height: 56px;
+  border-radius: 12px;
+}
+
+.short {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .short {
+    display: inline;
+  }
+
+  .long {
+    display: none;
+  }
+}
+
+.previewKicker {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.previewCarved {
+  position: absolute;
+  inset: 0;
+}
+
+.previewPlane {
+  position: absolute !important;
+  top: 50%;
+  left: 50%;
+  transform-origin: center;
+}
+
+.afterControls {
+  margin-top: 34px;
+}
+
+/* A diagram too big to show whole fades out where it is cut. */
+.previewCarved[data-cropped] {
+  mask-image:
+    linear-gradient(
+      90deg,
+      transparent,
+      #000 28px,
+      #000 calc(100% - 28px),
+      transparent
+    ),
+    linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+
+/* The sort and star filter: in the row on wide screens; on phones they
+   fold behind one Filter key beside the search. */
+.filterFields {
+  display: contents;
+}
+
+.filterKey {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+
+  .controls > :first-child {
+    grid-column: auto;
+  }
+
+  /* The field says what it is; the label stays for screen readers. */
+  .searchField .fieldLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .filterKey {
+    display: inline-flex;
+    align-self: stretch;
+    height: 50px;
+    padding: 0 16px 0 14px;
+    gap: 8px;
+    border-radius: 13px;
+    font-size: 14.5px;
+  }
+
+  .filterKey svg {
+    width: 16px;
+    height: 16px;
+    color: var(--e6-muted);
+  }
+
+  .filterKey[aria-expanded="true"] svg {
+    color: var(--e6-accent);
+  }
+
+  .filterFields {
+    display: none;
+  }
+
+  /* The order is the switch above the listings here. */
+  .sortField {
+    display: none;
+  }
+
+  .filterFields[data-open] {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 6px;
+    animation: filters-in 180ms var(--ease-out);
+  }
+}
+
+@keyframes filters-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.filterCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--e6-key);
+  color: var(--e6-key-ink);
+  font-family: var(--e6-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Any touch screen (a phone on its side too): 16px keeps iPhone Safari
+   from zooming into the field. */
+@media (pointer: coarse) {
+  .searchInput,
+  .select select {
+    font-size: 16px;
+  }
+}

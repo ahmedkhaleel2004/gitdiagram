@@ -1,0 +1,122 @@
+/* A failed run's record: a tray milled into the slab, mono throughout. */
+.panel {
+  margin-top: 8px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+    0 1px 0 var(--e6-lip);
+  color: var(--e6-ink-2);
+  font-size: 13px;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-weight: 600;
+  color: var(--e6-ink);
+}
+
+.stage {
+  font-family: var(--e6-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
+}
+
+.error {
+  margin-top: 8px;
+  color: var(--e6-danger);
+}
+
+.diagnostic,
+.block pre {
+  overflow-x: auto;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--e6-ink-2);
+}
+
+.diagnostic {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--e6-well);
+  box-shadow:
+    inset 0 1px 3px rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+    0 1px 0 var(--e6-lip);
+}
+
+.blocks {
+  margin-top: 10px;
+}
+
+.block {
+  border-top: 1px solid rgba(var(--e6-shade), 0.1);
+}
+
+:global(.dark) .block {
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+
+.block summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--e6-ink-2);
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.block summary::-webkit-details-marker {
+  display: none;
+}
+
+.block summary svg {
+  flex-shrink: 0;
+  color: var(--e6-muted);
+  transition: transform 180ms var(--ease-out);
+}
+
+.block[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.block pre {
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  overscroll-behavior: contain;
+}
+
+.block summary:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .block summary:hover {
+    color: var(--e6-ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block summary svg {
+    transition: none;
+  }
+}

@@ -2,13 +2,13 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { DiagramMetadata } from "./diagram-metadata";
+import { GeneratedTime, InfoFacts } from "./diagram-metadata";
 
 afterEach(cleanup);
 
 it("reveals the local timestamp once without displaying a server format first", async () => {
   const date = new Date("2026-09-18T08:32:40Z");
-  const element = <DiagramMetadata lastGenerated={date} />;
+  const element = <GeneratedTime date={date} />;
   const container = document.createElement("div");
   container.innerHTML = renderToString(element);
   document.body.append(container);
@@ -31,19 +31,56 @@ it("reveals the local timestamp once without displaying a server format first", 
   container.remove();
 });
 
-it("keeps cost visible when an old diagram has no saved date", () => {
+const audit = {
+  sessionId: "s",
+  status: "succeeded" as const,
+  stage: "complete",
+  provider: "openai",
+  model: "gpt-6-luna",
+  sourcePaths: ["a.py", "b.py", "c.py"],
+  graph: null,
+  graphAttempts: [],
+  stageUsages: [],
+  timeline: [],
+  createdAt: "2026-12-08T02:05:03.331Z",
+  updatedAt: "2026-12-08T02:05:16.379Z",
+};
+const cost = {
+  kind: "actual" as const,
+  approximate: false,
+  amountUsd: 0.0026,
+  display: "$0.0026 USD",
+  pricingModel: "gpt-6-luna",
+  usage: { inputTokens: 14534, outputTokens: 1858, totalTokens: 16392 },
+};
+
+it("shows the model, cost, time, files and tokens the audit records, in plain view", () => {
+  render(<InfoFacts cost={cost} audit={audit} />);
+  const fact = (label: string) =>
+    screen.getByText(label, { selector: "dt" }).nextElementSibling;
+  expect(fact("Model")).toHaveTextContent("GPT-6 Luna");
+  expect(fact("Cost")).toHaveTextContent("$0.0026");
+  expect(fact("Took")).toHaveTextContent("13 s");
+  expect(fact("Source files")).toHaveTextContent("3");
+  expect(fact("Tokens")).toHaveTextContent("16,392");
+  expect(document.querySelector("details")).toBeNull();
+});
+
+it("marks an estimate and leaves out what the audit does not record", () => {
   render(
-    <DiagramMetadata
-      cost={{
-        kind: "actual",
-        approximate: false,
-        amountUsd: 0.01,
-        display: "$0.0100 USD",
-        pricingModel: "test",
-        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-      }}
+    <InfoFacts
+      cost={{ ...cost, kind: "estimate", display: "$0.0071 USD" }}
+      audit={{ ...audit, model: "", sourcePaths: undefined }}
     />,
   );
-  expect(screen.getByText("Actual cost: $0.0100 USD")).toBeVisible();
-  expect(document.querySelector("time")).toBeNull();
+  expect(screen.queryByText("Model")).not.toBeInTheDocument();
+  expect(screen.queryByText("Source files")).not.toBeInTheDocument();
+  const value = screen.getByText("Cost", { selector: "dt" }).nextElementSibling;
+  expect(value).toHaveTextContent("≈ $0.0071");
+  expect(value).toHaveTextContent("Estimate");
+});
+
+it("shows nothing without a cost or an audit", () => {
+  const { container } = render(<InfoFacts />);
+  expect(container).toBeEmptyDOMElement();
 });

@@ -1,33 +1,74 @@
+/* The live overview and the connections list: rows under an engraved
+   hairline, opening in place. */
 .notes {
   position: relative;
   border-top: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
 }
 .notesToggle {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 12px 0;
-  font-size: 12px;
-  font-weight: 450;
-  color: var(--muted);
+  font-size: 14.5px;
+  font-weight: 560;
+  color: var(--e6-ink-2);
   cursor: pointer;
   text-align: left;
   transition: color 150ms ease-out;
 }
 .notesToggle > svg:first-child {
-  width: 13px;
+  width: 14px;
+  color: var(--e6-muted);
 }
 .notesState {
   margin-left: auto;
-  font-size: 10px;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--e6-muted);
 }
-.notes[data-streaming="true"] .notesState {
-  color: var(--accent);
+.notes[data-streaming="true"] .notesState,
+.notes[data-waiting] .notesState {
+  color: var(--e6-accent);
+}
+/* Asked, no words yet: two engraved lines hold the place the first words
+   take, breathing like the LEDs. */
+.notesWaiting {
+  display: grid;
+  gap: 15px;
+  padding: 8px 0 9px;
+}
+.notesWaiting i {
+  display: block;
+  height: 9px;
+  border-radius: 5px;
+  background: rgba(var(--e6-shade), 0.075);
+  box-shadow:
+    inset 0 1px 2px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    0 1px 0 var(--e6-lip);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+:global(.dark) .notesWaiting i {
+  background: var(--e6-well);
+}
+.notesWaiting i:first-child {
+  width: 88%;
+}
+.notesWaiting i:last-child {
+  width: 56%;
+  animation-delay: -0.8s;
+}
+/* The first words land where the lines were. */
+.notes[data-streaming="true"] .prose {
+  animation: words-in 240ms var(--ease-out);
 }
 .chevron {
-  transition: transform 160ms ease-out;
+  color: var(--e6-muted);
+  transition: transform 200ms var(--ease-out);
 }
 .notesToggle[aria-expanded="false"] .chevron {
   transform: rotate(-90deg);
@@ -38,45 +79,108 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
-  padding: 1px 10px 20px 0;
+  padding: 2px 12px 20px 0;
   overflow-wrap: anywhere;
 }
 .prose {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.8;
+  color: var(--e6-ink-2);
+  font-size: 14.5px;
+  line-height: 1.7;
 }
 .prose p + p {
   margin-top: 8px;
 }
 .prose .noteHeading {
-  color: var(--ink);
-  font-weight: 550;
-  margin: 16px 0 6px;
+  margin: 18px 0 6px;
+  font-family: var(--e6-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--e6-muted);
 }
 .prose .noteHeading:first-child {
   margin-top: 0;
+}
+.prose .noteGroup {
+  margin: 14px 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--e6-ink);
+}
+.prose > * + .list,
+.prose > * + .rows {
+  margin-top: 6px;
+}
+.list {
+  display: grid;
+  gap: 4px;
+  padding-left: 1.1em;
+}
+ul.list {
+  list-style: disc;
+}
+ol.list {
+  list-style: decimal;
+}
+.list > li::marker {
+  color: var(--e6-faint);
+}
+.rows > li {
+  display: grid;
+  gap: 1px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.rows > li:first-child {
+  border-top: 0;
+}
+.rowName {
+  font-weight: 600;
+  color: var(--e6-ink);
+}
+.rowPath {
+  justify-self: start;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  color: var(--e6-muted);
+}
+.rowText {
+  color: var(--e6-ink-2);
+}
+.ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.ends > span[aria-label] {
+  color: var(--e6-accent);
 }
 .prose strong {
   color: var(--ink);
   font-weight: 550;
 }
 .prose code {
-  font-size: 0.9em;
-  background: var(--wash);
-  padding: 1px 4px;
-  border-radius: 3px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--e6-mono);
+  font-size: 0.82em;
+  color: var(--e6-ink);
+  background: var(--e6-well);
+  box-shadow: inset 0 0 0 1px rgba(var(--e6-shade), 0.06);
 }
 .notesEmpty {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: 14px;
+  color: var(--e6-muted);
 }
 .cursor {
   display: inline-block;
-  width: 4px;
-  height: 12px;
+  width: 5px;
+  height: 13px;
   margin-top: 7px;
-  background: var(--accent);
+  border-radius: 1.5px;
+  background: var(--e6-led-on);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--e6-led-on) 60%, transparent);
   animation: signal 1.5s ease-in-out infinite;
 }
 .followButton {
@@ -87,28 +191,53 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
-  min-height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  color: var(--ink);
-  background: var(--paper);
-  box-shadow: 0 2px 6px #0001;
-  font-size: 11px;
+  padding: 0 12px;
+  min-height: 34px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--e6-ink);
+  background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%),
+    0 2px 0 1px var(--e6-edge),
+    0 8px 14px -6px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a)));
+  font-size: 13px;
+  font-weight: 560;
 }
 .notesToggle:focus-visible,
-.notesBody:focus-visible {
-  outline: 2px solid var(--accent);
+.notesBody:focus-visible,
+.followButton:focus-visible {
+  outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
 }
 @media (hover: hover) and (pointer: fine) {
   .notesToggle:hover {
-    color: var(--ink);
+    color: var(--e6-ink);
+  }
+  .notesToggle:hover .chevron {
+    color: var(--e6-ink);
   }
 }
 @media (max-width: 600px) {
   .notesBody {
     max-height: 230px;
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
   }
 }
 @keyframes signal {

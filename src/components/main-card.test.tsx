@@ -41,7 +41,7 @@ describe("MainCard", () => {
     expect(push).toHaveBeenCalledWith("/facebook/react");
     expect(
       screen.queryByText(
-        "Please enter a valid GitHub repository URL or owner/repo",
+        "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.",
       ),
     ).not.toBeInTheDocument();
   });
@@ -57,7 +57,7 @@ describe("MainCard", () => {
 
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription(
-      "Please enter a valid GitHub repository URL or owner/repo",
+      "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.",
     );
   });
 
@@ -73,17 +73,23 @@ describe("MainCard", () => {
     expect(push).toHaveBeenCalledWith("/fastapi/fastapi");
     expect(
       screen.queryByText(
-        "Please enter a valid GitHub repository URL or owner/repo",
+        "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.",
       ),
     ).not.toBeInTheDocument();
   });
 
   it("shows no recent row to a first-time visitor", () => {
     render(<MainCard />);
-    expect(screen.queryByText("Recent:")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Clear recent diagrams" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("waits for a second recent diagram before showing the row", () => {
+    recordRecentDiagram({ owner: "acme", repo: "only" });
+    render(<MainCard />);
+    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
   });
 
   it("offers recent public diagrams, newest first, and can forget them", () => {
@@ -91,15 +97,17 @@ describe("MainCard", () => {
     recordRecentDiagram({ owner: "facebook", repo: "react" });
     render(<MainCard />);
 
+    // Real links to the diagrams, like the examples.
     const chips = screen
-      .getAllByRole("button")
-      .filter((button) => button.title.includes("/"));
+      .getAllByRole("link")
+      .filter((link) => link.title.includes("/"));
     expect(chips.map((chip) => chip.title)).toEqual([
       "facebook/react",
       "acme/older",
     ]);
+    expect(chips[0]).toHaveAttribute("href", "/facebook/react");
 
-    fireEvent.click(screen.getByRole("button", { name: "facebook/react" }));
+    fireEvent.click(screen.getByRole("link", { name: "facebook/react" }));
     expect(push).toHaveBeenCalledWith("/facebook/react");
     expect(capture).toHaveBeenCalledWith("recent_diagram_clicked", {
       repository: "facebook/react",
@@ -109,6 +117,31 @@ describe("MainCard", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Clear recent diagrams" }),
     );
-    expect(screen.queryByText("Recent:")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
+  });
+
+  it("lights the example on show and previews one pointed at", () => {
+    const preview = vi.fn();
+    render(
+      <MainCard
+        sponsor={false}
+        activeExample="/pallets/flask"
+        onExamplePreview={preview}
+      />,
+    );
+    const flask = screen.getByRole("link", { name: "Flask" });
+    expect(flask).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("link", { name: "FastAPI" })).not.toHaveAttribute(
+      "data-active",
+    );
+
+    fireEvent.pointerEnter(screen.getByRole("link", { name: "Monkeytype" }), {
+      pointerType: "mouse",
+    });
+    expect(preview).toHaveBeenCalledWith("/monkeytypegame/monkeytype");
+    // A finger's tap opens the example; it does not preview it first.
+    preview.mockClear();
+    fireEvent.pointerEnter(flask, { pointerType: "touch" });
+    expect(preview).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Editorial, EditorialHead, editorial } from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
 import {
   POPULAR,
@@ -37,8 +38,6 @@ export const metadata: Metadata = {
     description: POPULAR_DESCRIPTION,
   },
 };
-
-const linkClass = "neo-link font-medium hover:underline";
 
 function popularJsonLd() {
   return {
@@ -93,55 +92,47 @@ function popularJsonLd() {
 
 export default function MostStarredRepositoriesPage() {
   return (
-    <main className="container mx-auto max-w-3xl px-4 py-12 text-black sm:px-6 dark:text-neutral-100">
+    <Editorial width="wide">
       <JsonLd data={popularJsonLd()} />
       <article>
-        <h1 className="text-3xl font-bold text-balance">{POPULAR_TITLE}</h1>
-        <p className="mt-6 leading-relaxed">{popularIntro()}</p>
-        <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
+        <EditorialHead
+          kicker="Most-starred"
+          title={POPULAR_TITLE}
+          lede={popularIntro()}
+        />
+        <p className={editorial.meta}>
           Also:{" "}
-          <Link href="/open-source-architecture-2026" className={linkClass}>
+          <Link href="/open-source-architecture-2026">
             what these diagrams show across the top 1,000
           </Link>{" "}
-          ·{" "}
-          <Link href="/browse" className={linkClass}>
-            every diagram
-          </Link>{" "}
-          ·{" "}
-          <a href={`${POPULAR_PATH}.md`} className={linkClass}>
-            Markdown
-          </a>
+          · <Link href="/browse">every diagram</Link> ·{" "}
+          <a href={`${POPULAR_PATH}.md`}>Markdown</a>
         </p>
-        <ol className="mt-8 space-y-4">
+        <ol className={`${editorial.ranked} ${editorial.rankedTop}`}>
           {POPULAR.entries.map((entry, index) => (
-            <li
-              key={entry.repository}
-              className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-2"
-            >
-              <span className="pt-px text-right text-sm text-neutral-500 tabular-nums">
-                {index + 1}.
-              </span>
+            <li key={entry.repository}>
+              <span className={editorial.rank}>{index + 1}.</span>
               <div className="min-w-0">
-                <Link
-                  href={repositoryPath(entry.repository)}
-                  className={`${linkClass} break-words`}
-                >
-                  {entry.repository}
-                </Link>{" "}
-                <span className="text-sm text-neutral-600 dark:text-neutral-400">
-                  {formatStars(entry.stars)} stars
-                  {entry.language ? ` · ${entry.language}` : ""}
-                </span>
+                <p className={editorial.repoLine}>
+                  <Link
+                    href={repositoryPath(entry.repository)}
+                    className={editorial.repoName}
+                  >
+                    {entry.repository}
+                  </Link>
+                  <span className={editorial.repoMeta}>
+                    {formatStars(entry.stars)} stars
+                    {entry.language ? ` · ${entry.language}` : ""}
+                  </span>
+                </p>
                 {entry.summary && (
-                  <p className="mt-0.5 text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
-                    {entry.summary}
-                  </p>
+                  <p className={editorial.repoDesc}>{entry.summary}</p>
                 )}
               </div>
             </li>
           ))}
         </ol>
       </article>
-    </main>
+    </Editorial>
   );
 }

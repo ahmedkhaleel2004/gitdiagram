@@ -19,10 +19,13 @@ import {
 
 interface PointerGestureOptions {
   enabled: boolean;
+  /** Fingers pan and pinch too (full screen); in the page they scroll it. */
+  touch?: boolean;
   layerRef: RefObject<HTMLDivElement | null>;
   viewRef: RefObject<ViewState | null>;
   onStart: () => void;
   onEnd: () => void;
+  onPinchChange?: (pinching: boolean) => void;
   panBy: (x: number, y: number) => void;
   pinchTo: (
     view: ViewState,
@@ -36,10 +39,12 @@ interface PointerGestureOptions {
 
 export function useDiagramPointerGestures({
   enabled,
+  touch = true,
   layerRef,
   viewRef,
   onStart,
   onEnd,
+  onPinchChange,
   panBy,
   pinchTo,
 }: PointerGestureOptions) {
@@ -51,7 +56,17 @@ export function useDiagramPointerGestures({
     active: boolean;
   } | null>(null);
   const pinch = useRef<PinchState | null>(null);
+  const isPinching = useRef(false);
   const suppressClick = useRef(false);
+
+  const setPinching = useCallback(
+    (next: boolean) => {
+      if (isPinching.current === next) return;
+      isPinching.current = next;
+      onPinchChange?.(next);
+    },
+    [onPinchChange],
+  );
 
   const rebase = useCallback(() => {
     const pair = getTrackedPointerPair(pointers.current);
@@ -67,37 +82,42 @@ export function useDiagramPointerGestures({
         startY: midpoint.y,
       };
       suppressClick.current = true;
+      setPinching(true);
     } else {
+      setPinching(false);
       const remaining = pointers.current.entries().next().value;
       if (remaining) {
         const [id, point] = remaining;
         drag.current = { id, ...point, active: suppressClick.current };
       }
     }
-    if (layerRef.current)
-      layerRef.current.dataset.dragging = String(
-        suppressClick.current && pointers.current.size > 0,
-      );
-  }, [layerRef, viewRef]);
+    const nextDragging = String(
+      suppressClick.current && pointers.current.size > 0,
+    );
+    if (layerRef.current && layerRef.current.dataset.dragging !== nextDragging)
+      layerRef.current.dataset.dragging = nextDragging;
+  }, [layerRef, setPinching, viewRef]);
 
   const resetInteractionState = useCallback(() => {
     const ids = [...pointers.current.keys()];
     pointers.current.clear();
     drag.current = null;
     pinch.current = null;
+    setPinching(false);
     const layer = layerRef.current;
     if (layer) {
-      layer.dataset.dragging = "false";
+      if (layer.dataset.dragging !== "false") layer.dataset.dragging = "false";
       for (const id of ids) {
         if (layer.hasPointerCapture?.(id)) layer.releasePointerCapture(id);
       }
     }
-  }, [layerRef]);
+  }, [layerRef, setPinching]);
 
   const handlePointerDown = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
       if (!enabled || (event.pointerType !== "touch" && event.button !== 0))
         return;
+      if (event.pointerType === "touch" && !touch) return;
       if (
         !(event.target instanceof Element) ||
         event.target.closest("[data-diagram-toolbar]")
@@ -113,7 +133,7 @@ export function useDiagramPointerGestures({
       // Keep ordinary node taps/clicks native. Capture only once a drag wins.
       if (pointers.current.size >= 2) event.preventDefault();
     },
-    [enabled, onStart, rebase],
+    [enabled, onStart, rebase, touch],
   );
 
   const handlePointerUp = useCallback(
@@ -176,7 +196,8 @@ export function useDiagramPointerGestures({
         return;
       event.preventDefault();
       suppressClick.current = true;
-      event.currentTarget.dataset.dragging = "true";
+      if (event.currentTarget.dataset.dragging !== "true")
+        event.currentTarget.dataset.dragging = "true";
       if (!event.currentTarget.hasPointerCapture?.(event.pointerId))
         event.currentTarget.setPointerCapture?.(event.pointerId);
       panBy(dx, dy);
@@ -218,7 +239,23 @@ export function useDiagramPointerGestures({
 
   const hasActivePointers = useCallback(() => pointers.current.size > 0, []);
 
+  /**
+   * Takes over fingers already down (a pinch that began on the page's
+   * drawing and opened the viewer): they pinch and pan from here.
+   */
+  const adoptPointers = useCallback(
+    (points: ReadonlyMap<number, PointerCoordinates>) => {
+      if (!enabled || points.size === 0) return;
+      onStart();
+      pointers.current = new Map(points);
+      suppressClick.current = true;
+      rebase();
+    },
+    [enabled, onStart, rebase],
+  );
+
   return {
+    adoptPointers,
     hasActivePointers,
     handleClickCapture,
     handleLostPointerCapture,

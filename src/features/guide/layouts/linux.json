@@ -1,0 +1,614 @@
+{
+  "viewBox": {
+    "x": 4,
+    "y": 4,
+    "w": 2457.8,
+    "h": 1029.8
+  },
+  "groups": [
+    {
+      "id": "group_crypto",
+      "label": "Cryptography",
+      "x": 1410.3,
+      "y": 12,
+      "w": 702.4,
+      "h": 304.2
+    },
+    {
+      "id": "group_peripherals",
+      "label": "Peripheral I/O",
+      "x": 155.6,
+      "y": 447.2,
+      "w": 928.9,
+      "h": 381.1
+    },
+    {
+      "id": "group_media",
+      "label": "Media and graphics",
+      "x": 1124.5,
+      "y": 500.2,
+      "w": 677.1,
+      "h": 328.1
+    },
+    {
+      "id": "group_compute",
+      "label": "Compute and memory",
+      "x": 2150.9,
+      "y": 169.1,
+      "w": 166.3,
+      "h": 0
+    },
+    {
+      "id": "group_core",
+      "label": "Kernel core",
+      "x": 2003.9,
+      "y": 486,
+      "w": 433,
+      "h": 284.6
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_startup",
+      "title": "Kernel startup",
+      "detail": null,
+      "file": "init/",
+      "href": "https://github.com/torvalds/linux/tree/master/init",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 2232.9,
+      "y": 530,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_dma",
+      "title": "DMA framework",
+      "detail": null,
+      "file": "dmaengine.c",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/dma/dmaengine.c",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 2129.9,
+      "y": 682,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_dmaapi",
+      "title": "DMA clients",
+      "detail": null,
+      "file": "dma/",
+      "href": "https://github.com/torvalds/linux/tree/master/drivers/dma",
+      "tone": "toneBlue",
+      "shape": "rect",
+      "x": 2027.9,
+      "y": 530,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_atomisp",
+      "title": "Camera pipeline",
+      "detail": null,
+      "file": "pipeline.c",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/staging/media/atomisp/pci/runtime/pipeline/src/pipeline.c",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1597.6,
+      "y": 545.2,
+      "w": 180,
+      "h": 64.6
+    },
+    {
+      "id": "node_ispfirmware",
+      "title": "ISP firmware",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1597.6,
+      "y": 714.8,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_xeengine",
+      "title": "Xe hardware engines",
+      "detail": null,
+      "file": "xe_hw_engine.c",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/xe/xe_hw_engine.c",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1336.4,
+      "y": 544.2,
+      "w": 211.2,
+      "h": 65.6
+    },
+    {
+      "id": "node_xebuffer",
+      "title": "Xe buffer objects",
+      "detail": null,
+      "file": "xe_bo.h",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/xe/xe_bo.h",
+      "tone": "toneMint",
+      "shape": "database",
+      "x": 1388.4,
+      "y": 714.8,
+      "w": 135,
+      "h": 89.5
+    },
+    {
+      "id": "node_xeconfig",
+      "title": "Xe device settings",
+      "detail": null,
+      "file": "xe_configfs.h",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/xe/xe_configfs.h",
+      "tone": "toneMint",
+      "shape": "rect",
+      "x": 1148.5,
+      "y": 714.8,
+      "w": 189.9,
+      "h": 65.6
+    },
+    {
+      "id": "node_massstorage",
+      "title": "USB mass storage",
+      "detail": null,
+      "file": "f_mass_storage.c",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/usb/gadget/function/f_mass_storage.c",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 371.9,
+      "y": 526.8,
+      "w": 195.2,
+      "h": 65.6
+    },
+    {
+      "id": "node_backingfile",
+      "title": "Backing file",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneRose",
+      "shape": "database",
+      "x": 442.3,
+      "y": 733.4,
+      "w": 135,
+      "h": 70.9
+    },
+    {
+      "id": "node_spi",
+      "title": "SPI engine driver",
+      "detail": null,
+      "file": "spi-axi-spi-engine.c",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/spi/spi-axi-spi-engine.c",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 179.6,
+      "y": 745.4,
+      "w": 183.4,
+      "h": 47
+    },
+    {
+      "id": "node_spidevices",
+      "title": "SPI devices",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneRose",
+      "shape": "circle",
+      "x": 220.7,
+      "y": 491.2,
+      "w": 101.2,
+      "h": 101.2
+    },
+    {
+      "id": "node_soundwire",
+      "title": "SoundWire manager",
+      "detail": null,
+      "file": "amd_manager.c",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/soundwire/amd_manager.c",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 751.4,
+      "y": 736.1,
+      "w": 207.4,
+      "h": 65.6
+    },
+    {
+      "id": "node_soundbus",
+      "title": "SoundWire bus",
+      "detail": null,
+      "file": "soundwire/",
+      "href": "https://github.com/torvalds/linux/tree/master/drivers/soundwire",
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 880.5,
+      "y": 545.4,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_audio",
+      "title": "Audio subsystem",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneRose",
+      "shape": "rect",
+      "x": 648.7,
+      "y": 545.4,
+      "w": 181.8,
+      "h": 47
+    },
+    {
+      "id": "node_ccp",
+      "title": "CCP DMA driver",
+      "detail": null,
+      "file": "ccp-dmaengine.c",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/crypto/ccp/ccp-dmaengine.c",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 1639.3,
+      "y": 227.6,
+      "w": 190.7,
+      "h": 64.6
+    },
+    {
+      "id": "node_cryptoengine",
+      "title": "Crypto engine queue",
+      "detail": null,
+      "file": "crypto_engine.c",
+      "href": "https://github.com/torvalds/linux/blob/master/crypto/crypto_engine.c",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 1880.1,
+      "y": 226.6,
+      "w": 208.7,
+      "h": 65.6
+    },
+    {
+      "id": "node_qat",
+      "title": "QAT accelerator",
+      "detail": null,
+      "file": "adf_accel_engine.c",
+      "href": "https://github.com/torvalds/linux/blob/master/drivers/crypto/intel/qat/qat_common/adf_accel_engine.c",
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 1471.9,
+      "y": 56,
+      "w": 206.8,
+      "h": 65.6
+    },
+    {
+      "id": "node_qatfw",
+      "title": "QAT firmware",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "rect",
+      "x": 1434.3,
+      "y": 226.6,
+      "w": 180,
+      "h": 47
+    },
+    {
+      "id": "node_user",
+      "title": "User space",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneBlue",
+      "shape": "circle",
+      "x": 2356,
+      "y": 218.4,
+      "w": 97.8,
+      "h": 97.8
+    },
+    {
+      "id": "node_hardware",
+      "title": "Hardware",
+      "detail": null,
+      "file": null,
+      "href": null,
+      "tone": "toneIndigo",
+      "shape": "circle",
+      "x": 893.8,
+      "y": 939.3,
+      "w": 86.5,
+      "h": 86.5
+    }
+  ],
+  "edges": [
+    {
+      "id": "L_node_user_node_startup_0",
+      "from": "node_user",
+      "to": "node_startup",
+      "d": "M2404.9,316.2L2404.9,407.2L2322.9,407.2L2322.9,526",
+      "dashed": true
+    },
+    {
+      "id": "L_node_startup_node_dma_0",
+      "from": "node_startup",
+      "to": "node_dma",
+      "d": "M2322.9,577L2322.9,652L2219.9,652L2219.9,678",
+      "dashed": true
+    },
+    {
+      "id": "L_node_dmaapi_node_dma_0",
+      "from": "node_dmaapi",
+      "to": "node_dma",
+      "d": "M2117.9,577L2117.9,652L2219.9,652L2219.9,678",
+      "dashed": false
+    },
+    {
+      "id": "L_node_dma_node_hardware_0",
+      "from": "node_dma",
+      "to": "node_hardware",
+      "d": "M2219.9,746.6L2219.9,919.3L937.1,919.3L937.1,935.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_ccp_node_dma_0",
+      "from": "node_ccp",
+      "to": "node_dma",
+      "d": "M1734.7,292.2L1734.7,427.2L2219.9,427.2L2219.9,678",
+      "dashed": true
+    },
+    {
+      "id": "L_node_cryptoengine_node_hardware_0",
+      "from": "node_cryptoengine",
+      "to": "node_hardware",
+      "d": "M1984.4,292.2L1984.4,345.8L1985.1,346.2L1985.1,407.2L1903.1,407.2L1903.1,919.3L937.1,919.3L937.1,935.3",
+      "dashed": true
+    },
+    {
+      "id": "L_node_qat_node_qatfw_0",
+      "from": "node_qat",
+      "to": "node_qatfw",
+      "d": "M1575.3,121.6L1575.3,151.6L1524.3,151.6L1524.3,222.6",
+      "dashed": false
+    },
+    {
+      "id": "L_node_qat_node_hardware_0",
+      "from": "node_qat",
+      "to": "node_hardware",
+      "d": "M1575.3,121.6L1575.3,151.6L1626.3,151.6L1626.3,346.2L64,346.2L64,919.3L937.1,919.3L937.1,935.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_massstorage_node_backingfile_0",
+      "from": "node_massstorage",
+      "to": "node_backingfile",
+      "d": "M469.5,592.4L469.5,622.4L509.8,622.4L509.8,729.4",
+      "dashed": false
+    },
+    {
+      "id": "L_node_massstorage_node_hardware_0",
+      "from": "node_massstorage",
+      "to": "node_hardware",
+      "d": "M469.5,592.4L469.5,622.4L429.3,622.4L429.3,919.3L937.1,919.3L937.1,935.3",
+      "dashed": true
+    },
+    {
+      "id": "L_node_spidevices_node_spi_0",
+      "from": "node_spidevices",
+      "to": "node_spi",
+      "d": "M271.3,592.4L271.3,741.4",
+      "dashed": true
+    },
+    {
+      "id": "L_node_spi_node_hardware_0",
+      "from": "node_spi",
+      "to": "node_hardware",
+      "d": "M271.3,792.4L271.3,858.3L256.3,858.3L256.3,919.3L937.1,919.3L937.1,935.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_soundbus_node_soundwire_0",
+      "from": "node_soundbus",
+      "to": "node_soundwire",
+      "d": "M970.5,592.4L970.5,703.4L855.1,703.4L855.1,732.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_soundwire_node_hardware_0",
+      "from": "node_soundwire",
+      "to": "node_hardware",
+      "d": "M855.1,801.7L855.1,858.3L937.1,858.3L937.1,935.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_audio_node_soundwire_0",
+      "from": "node_audio",
+      "to": "node_soundwire",
+      "d": "M739.6,592.4L739.6,703.4L855.1,703.4L855.1,732.1",
+      "dashed": false
+    },
+    {
+      "id": "L_node_atomisp_node_ispfirmware_0",
+      "from": "node_atomisp",
+      "to": "node_ispfirmware",
+      "d": "M1687.6,609.8L1687.6,710.8",
+      "dashed": false
+    },
+    {
+      "id": "L_node_xeengine_node_hardware_0",
+      "from": "node_xeengine",
+      "to": "node_hardware",
+      "d": "M1442,609.8L1442,639.8L1560,639.8L1560,919.3L937.1,919.3L937.1,935.3",
+      "dashed": false
+    },
+    {
+      "id": "L_node_xeengine_node_xebuffer_0",
+      "from": "node_xeengine",
+      "to": "node_xebuffer",
+      "d": "M1442,609.8L1442,639.8L1455.9,639.8L1455.9,710.8",
+      "dashed": true
+    },
+    {
+      "id": "L_node_xeengine_node_xeconfig_0",
+      "from": "node_xeengine",
+      "to": "node_xeconfig",
+      "d": "M1442,609.8L1442,639.8L1243.5,639.8L1243.5,710.8",
+      "dashed": true
+    }
+  ],
+  "labels": [
+    {
+      "id": "L_node_user_node_startup_0",
+      "text": "starts system",
+      "x": 2355.4,
+      "y": 366.2,
+      "w": 98.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_startup_node_dma_0",
+      "text": "initializes kernel",
+      "x": 2264.4,
+      "y": 601,
+      "w": 117,
+      "h": 21
+    },
+    {
+      "id": "L_node_dmaapi_node_dma_0",
+      "text": "requests channels",
+      "x": 2050.9,
+      "y": 601,
+      "w": 133.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_dma_node_hardware_0",
+      "text": "registers channels",
+      "x": 2152.9,
+      "y": 878.3,
+      "w": 133.9,
+      "h": 21
+    },
+    {
+      "id": "L_node_ccp_node_dma_0",
+      "text": "provides channels",
+      "x": 1668.2,
+      "y": 366.2,
+      "w": 133,
+      "h": 21
+    },
+    {
+      "id": "L_node_cryptoengine_node_hardware_0",
+      "text": "queues requests",
+      "x": 1841.6,
+      "y": 632.3,
+      "w": 122.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_qat_node_qatfw_0",
+      "text": "loads firmware",
+      "x": 1469.8,
+      "y": 181.6,
+      "w": 108.1,
+      "h": 21
+    },
+    {
+      "id": "L_node_qat_node_hardware_0",
+      "text": "starts engines",
+      "x": 12,
+      "y": 632.3,
+      "w": 103.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_massstorage_node_backingfile_0",
+      "text": "syncs data",
+      "x": 469.3,
+      "y": 652.4,
+      "w": 80.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_massstorage_node_hardware_0",
+      "text": "handles USB requests",
+      "x": 347.3,
+      "y": 878.3,
+      "w": 163.2,
+      "h": 21
+    },
+    {
+      "id": "L_node_spidevices_node_spi_0",
+      "text": "submits messages",
+      "x": 202.8,
+      "y": 652.4,
+      "w": 136.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_spi_node_hardware_0",
+      "text": "programs controller",
+      "x": 184.8,
+      "y": 878.3,
+      "w": 142.5,
+      "h": 21
+    },
+    {
+      "id": "L_node_soundbus_node_soundwire_0",
+      "text": "provides bus ops",
+      "x": 908,
+      "y": 652.4,
+      "w": 125,
+      "h": 21
+    },
+    {
+      "id": "L_node_soundwire_node_hardware_0",
+      "text": "transfers messages",
+      "x": 865.1,
+      "y": 878.3,
+      "w": 143.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_audio_node_soundwire_0",
+      "text": "sets audio parameters",
+      "x": 658.1,
+      "y": 652.4,
+      "w": 162.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_atomisp_node_ispfirmware_0",
+      "text": "initializes pipeline",
+      "x": 1623.1,
+      "y": 669.8,
+      "w": 128.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_xeengine_node_hardware_0",
+      "text": "reads engine registers",
+      "x": 1478.5,
+      "y": 878.3,
+      "w": 162.3,
+      "h": 21
+    },
+    {
+      "id": "L_node_xeengine_node_xebuffer_0",
+      "text": "manages engine memory",
+      "x": 1363.4,
+      "y": 669.8,
+      "w": 184.6,
+      "h": 21
+    },
+    {
+      "id": "L_node_xeengine_node_xeconfig_0",
+      "text": "reads settings",
+      "x": 1191.5,
+      "y": 669.8,
+      "w": 103.6,
+      "h": 21
+    }
+  ]
+}

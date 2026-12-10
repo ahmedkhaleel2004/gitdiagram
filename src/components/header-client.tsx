@@ -1,17 +1,32 @@
 "use client";
 
-import { Suspense, use, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
 
+import { readyLazy } from "~/components/ready-lazy";
+import {
+  IntentLink,
+  usePrefetchPage,
+  usePrefetchWhenIdle,
+} from "~/components/intent-link";
+import { BrandMark } from "~/components/e6/brand-mark";
+import { useScrimKey } from "~/components/e6/scrim";
 import { GitHubIcon } from "~/components/icons/github-icon";
+import { useScrollLock } from "~/components/ui/scroll-lock";
 import { useGitHubConnectResult } from "~/hooks/use-github-connect-result";
 import { formatCompact } from "~/lib/format";
 import { GITHUB_REPO_URL } from "~/lib/site";
+import { cn } from "~/lib/utils";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
 
+/** The site's main sections (and Advertise, which every footer and ad slot
+ * links to): loaded ahead from every page. */
+const SECTIONS = VIDEOS_ENABLED
+  ? ["/browse", "/videos", "/advertise"]
+  : ["/browse", "/advertise"];
+
+import styles from "./header.module.css";
 import { NewBadge } from "./new-badge";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -20,8 +35,11 @@ const loadApiKeyDialog = () =>
 const loadPrivateReposDialog = () =>
   import("./private-repos-dialog").then((module) => module.PrivateReposDialog);
 
-const ApiKeyDialog = dynamic(loadApiKeyDialog, { ssr: false });
-const PrivateReposDialog = dynamic(loadPrivateReposDialog, { ssr: false });
+const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
+const PrivateReposDialog = readyLazy(
+  loadPrivateReposDialog,
+  "PrivateReposDialog",
+);
 
 interface HeaderClientProps {
   starCount: Promise<number | null>;
@@ -31,30 +49,17 @@ function formatStarCount(count: number) {
   return formatCompact(count).toLowerCase();
 }
 
-function MobileStarCount({ starCount }: HeaderClientProps) {
+function StarCount({
+  starCount,
+  bare = false,
+}: HeaderClientProps & { bare?: boolean }) {
   const count = use(starCount);
-  return count !== null ? formatStarCount(count) : "GitHub";
-}
-
-function DesktopStarCount({ starCount }: HeaderClientProps) {
-  const count = use(starCount);
-  if (count === null) return null;
-
+  if (count === null) return bare ? null : <span>GitHub</span>;
   return (
-    <span className="flex items-center gap-1">
-      <span className="text-amber-400 dark:text-[hsl(var(--neo-link))]">★</span>
-      {formatStarCount(count)}
-    </span>
-  );
-}
-
-function MobileMenuStarCount({ starCount }: HeaderClientProps) {
-  const count = use(starCount);
-  if (count === null) return null;
-
-  return (
-    <span className="text-xs tracking-[0.12em] text-[hsl(var(--neo-soft-text))] uppercase dark:text-neutral-300">
-      {formatStarCount(count)}
+    <span>
+      <span aria-hidden="true">★ </span>
+      <b>{formatStarCount(count)}</b>
+      <span className="sr-only"> stars</span>
     </span>
   );
 }
@@ -70,219 +75,310 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
   useEffect(() => {
     if (connectResult) setIsPrivateReposDialogOpen(true);
   }, [connectResult]);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  // pathname is identical on server and client for full-page loads (the proxy
-  // never rewrites URLs), so these can render at SSR without mismatch risk.
-  const isBrowsePage = pathname === "/browse";
-  const showMobileGithubButton =
-    pathname === "/" || isBrowsePage || pathname === "/videos";
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const scrimKey = useScrimKey();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // What opened a dialog gets focus back when it closes (a menu item is
+  // gone by then, so it hands that to ☰).
+  const openerRef = useRef<HTMLElement | null>(null);
+  const openFrom = (opener: HTMLElement | null, open: () => void) => {
+    openerRef.current = opener;
+    opener?.focus({ preventScroll: true });
+    open();
+  };
+  const returnFocus = () => {
+    const opener = openerRef.current;
+    openerRef.current = null;
+    // After Radix has put focus back where it found it.
+    window.setTimeout(() => opener?.focus({ preventScroll: true }), 0);
+  };
+
+  // Escape closes the menu and hands focus back to ☰; opening it moves focus
+  // to its first item.
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isMenuOpen]);
+
+  // The page stays put behind the open menu (and its ✕ stays in view).
+  useScrollLock(isMenuOpen);
+
+  const closeMenu = () => setIsMenuOpen(false);
+  // Browse and Videos are a tap away from every page: loaded once the page
+  // is idle, and again the moment the phone menu opens (in case a slow
+  // connection kept them back).
+  usePrefetchWhenIdle(SECTIONS);
+  const prefetchPage = usePrefetchPage();
+  useEffect(() => {
+    if (isMenuOpen) for (const path of SECTIONS) prefetchPage(path);
+  }, [isMenuOpen, prefetchPage]);
+  // The section a page belongs to: /videos/... is Videos, and so is /reels
+  // (reached from the Videos and Browse tabs, on every screen).
+  // A repository's watch page (/owner/repo/video) is Videos too.
+  const isCurrent = (href: string, also: string[] = []) =>
+    (href === "/videos" && /^\/[^/]+\/[^/]+\/video\/?$/.test(pathname)) ||
+    [href, ...also].some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
 
   return (
-    <header className="border-black sm:border-b-[3px] dark:border-black">
-      <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-8">
-        <Link href="/" className="flex items-center">
-          <span className="text-[clamp(1.25rem,6vw,1.5rem)] font-semibold sm:text-xl">
-            <span className="text-black transition-colors duration-200 hover:text-gray-600 dark:text-white dark:hover:text-[hsl(var(--neo-button-hover))]">
-              Git
-            </span>
-            <span className="text-purple-600 transition-colors duration-200 hover:text-purple-500 dark:text-[hsl(var(--neo-button))] dark:hover:text-[hsl(var(--neo-button-hover))]">
-              Diagram
-            </span>
-          </span>
-        </Link>
-        <div className="flex items-center gap-2 sm:hidden">
-          {showMobileGithubButton ? (
+    <header className={styles.nav}>
+      <Link href="/" className={cn(styles.brand, "e6-focus")}>
+        <BrandMark className={styles.mark} />
+        GitDiagram
+      </Link>
+
+      <nav className={styles.links} aria-label="Site">
+        <IntentLink
+          href="/browse"
+          aria-current={isCurrent("/browse") ? "page" : undefined}
+        >
+          <span className={styles.linkText}>Browse</span>
+        </IntentLink>
+        {VIDEOS_ENABLED && (
+          <Link
+            href="/videos"
+            aria-current={isCurrent("/videos", ["/reels"]) ? "page" : undefined}
+          >
+            <span className={styles.linkText}>Videos</span>
+            {/* While explainer videos are new, their page carries a badge. */}
+            <NewBadge />
+          </Link>
+        )}
+        <button
+          type="button"
+          onFocus={() => void PrivateReposDialog.preload()}
+          onPointerEnter={() => void PrivateReposDialog.preload()}
+          onClick={(event) =>
+            openFrom(event.currentTarget, () =>
+              setIsPrivateReposDialogOpen(true),
+            )
+          }
+        >
+          Private repos
+        </button>
+        <button
+          type="button"
+          onFocus={() => void ApiKeyDialog.preload()}
+          onPointerEnter={() => void ApiKeyDialog.preload()}
+          onClick={(event) =>
+            openFrom(event.currentTarget, () => setIsApiKeyDialogOpen(true))
+          }
+        >
+          OpenAI key
+        </button>
+      </nav>
+
+      <div className={styles.right}>
+        {/* Phones: Browse keeps a place in the bar beside the stars. */}
+        <IntentLink
+          href="/browse"
+          className={cn(styles.phoneBrowse, "e6-focus")}
+          aria-current={isCurrent("/browse") ? "page" : undefined}
+        >
+          <span className={styles.linkText}>Browse</span>
+        </IntentLink>
+        <a
+          href={GITHUB_REPO_URL}
+          className={cn("e6-key-quiet", styles.star)}
+          aria-label="GitDiagram on GitHub"
+        >
+          <GitHubIcon className={styles.starIcon} aria-hidden="true" />
+          <Suspense fallback={<span>GitHub</span>}>
+            <StarCount starCount={starCount} />
+          </Suspense>
+        </a>
+        <ThemeToggle className={styles.switch} />
+        <button
+          ref={menuButtonRef}
+          type="button"
+          onClick={() => setIsMenuOpen((open) => !open)}
+          aria-expanded={isMenuOpen}
+          aria-controls="mobile-site-menu"
+          aria-label={isMenuOpen ? "Close menu" : "Menu"}
+          className={cn(styles.menuButton, "e6-focus")}
+          data-open={isMenuOpen}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path className={styles.menuTop} d="M3 6h12" />
+            <path className={styles.menuBottom} d="M3 12h12" />
+          </svg>
+        </button>
+      </div>
+
+      <div
+        data-state={isMenuOpen ? "open" : "closed"}
+        data-e6-scrim="menu"
+        aria-hidden={!isMenuOpen}
+        className={cn("mobile-menu-layer", styles.menuLayer)}
+      >
+        {/* The blur on its own layer under the dim: Safari tints its bars
+            from the coloured one only if that one blurs nothing. */}
+        <div
+          aria-hidden="true"
+          className={cn("mobile-menu-overlay", styles.menuBlur)}
+        />
+        <button
+          key={scrimKey}
+          type="button"
+          aria-label="Close menu"
+          tabIndex={-1}
+          onClick={closeMenu}
+          className={cn("mobile-menu-overlay", styles.menuOverlay)}
+        />
+        <div
+          ref={menuRef}
+          id="mobile-site-menu"
+          inert={!isMenuOpen}
+          className={cn("mobile-menu-panel", styles.menuPanel)}
+          // Focus that leaves the menu (Tab past its end, or anywhere else)
+          // closes it; ☰ itself is part of it.
+          onBlur={(event) => {
+            const next = event.relatedTarget as Node | null;
+            if (
+              next &&
+              !menuRef.current?.contains(next) &&
+              next !== menuButtonRef.current
+            )
+              closeMenu();
+          }}
+        >
+          <nav className={styles.menuList} aria-label="Menu">
             <Link
-              href={GITHUB_REPO_URL}
-              className="browse-muted-button inline-flex min-h-[42px] items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold"
+              href="/"
+              onClick={closeMenu}
+              aria-current={pathname === "/" ? "page" : undefined}
             >
-              <GitHubIcon className="h-4 w-4" />
-              <span className="flex items-center gap-1">
-                <span className="text-amber-400 dark:text-[hsl(var(--neo-link))]">
-                  ★
-                </span>
-                <Suspense fallback="GitHub">
-                  <MobileStarCount starCount={starCount} />
-                </Suspense>
-              </span>
+              Home
             </Link>
-          ) : !isBrowsePage ? (
-            <Link
+            <IntentLink
               href="/browse"
-              prefetch={false}
-              className="browse-muted-button inline-flex min-h-[42px] items-center rounded-md px-3 py-2 text-sm font-semibold"
+              onClick={closeMenu}
+              aria-current={isCurrent("/browse") ? "page" : undefined}
             >
               Browse
-            </Link>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => setIsMobileMenuOpen((currentValue) => !currentValue)}
-            aria-expanded={isMobileMenuOpen}
-            aria-controls="mobile-site-menu"
-            className="browse-muted-button inline-flex min-h-[42px] items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold"
-          >
-            {isMobileMenuOpen ? (
-              <X className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Menu className="h-4 w-4" aria-hidden="true" />
+            </IntentLink>
+            {VIDEOS_ENABLED && (
+              <Link
+                href="/videos"
+                onClick={closeMenu}
+                aria-current={isCurrent("/videos") ? "page" : undefined}
+              >
+                Videos
+                <NewBadge />
+              </Link>
             )}
-            <span className="max-[360px]:sr-only">Menu</span>
-          </button>
-        </div>
-        <nav className="hidden items-center gap-6 sm:flex">
-          {/* While explainer videos are new, their page carries a badge. */}
-          {VIDEOS_ENABLED && (
-            <Link
-              href="/videos"
-              className="flex items-center gap-1.5 text-sm font-semibold text-black transition-colors duration-150 hover:text-purple-600 dark:text-neutral-200 dark:hover:text-[hsl(var(--neo-link-hover))]"
+            <button
+              type="button"
+              onFocus={() => void PrivateReposDialog.preload()}
+              onPointerEnter={() => void PrivateReposDialog.preload()}
+              onClick={() => {
+                openFrom(menuButtonRef.current, () =>
+                  setIsPrivateReposDialogOpen(true),
+                );
+                closeMenu();
+              }}
             >
-              Videos
-              <NewBadge />
-            </Link>
-          )}
-          <Link
-            href="/browse"
-            className="text-sm font-medium text-black transition-colors duration-150 hover:text-purple-600 dark:text-neutral-200 dark:hover:text-[hsl(var(--neo-link-hover))]"
-          >
-            Browse
-          </Link>
-          <button
-            type="button"
-            onFocus={() => void loadApiKeyDialog()}
-            onPointerEnter={() => void loadApiKeyDialog()}
-            onClick={() => setIsApiKeyDialogOpen(true)}
-            className="text-sm font-medium text-black transition-colors duration-150 hover:text-purple-600 dark:text-neutral-200 dark:hover:text-[hsl(var(--neo-link-hover))]"
-          >
-            API Key
-          </button>
-          <button
-            type="button"
-            onFocus={() => void loadPrivateReposDialog()}
-            onPointerEnter={() => void loadPrivateReposDialog()}
-            onClick={() => setIsPrivateReposDialogOpen(true)}
-            className="text-sm font-medium text-black transition-colors duration-150 hover:text-purple-600 dark:text-neutral-200 dark:hover:text-[hsl(var(--neo-link-hover))]"
-          >
-            Private Repos
-          </button>
-          <ThemeToggle />
-          <Link
-            href={GITHUB_REPO_URL}
-            className="flex items-center gap-1 text-sm font-medium text-black transition-colors duration-150 hover:text-purple-600 sm:gap-2 dark:text-neutral-200 dark:hover:text-[hsl(var(--neo-link-hover))]"
-          >
-            <GitHubIcon className="h-5 w-5" />
-            <span className="hidden sm:inline">GitHub</span>
-            <Suspense fallback={null}>
-              <DesktopStarCount starCount={starCount} />
-            </Suspense>
-          </Link>
-        </nav>
-
-        <div
-          data-state={isMobileMenuOpen ? "open" : "closed"}
-          aria-hidden={!isMobileMenuOpen}
-          className="mobile-menu-layer fixed inset-0 z-40 sm:hidden"
-        >
-          <button
-            type="button"
-            aria-label="Close mobile menu"
-            tabIndex={isMobileMenuOpen ? 0 : -1}
-            onClick={() => setIsMobileMenuOpen(false)}
-            className="mobile-menu-overlay absolute inset-0 bg-black/30"
-          />
-          <div className="pointer-events-none absolute inset-x-4 top-[4.5rem] z-10">
-            <div
-              id="mobile-site-menu"
-              inert={!isMobileMenuOpen}
-              className="neo-panel mobile-menu-panel pointer-events-auto ml-auto w-full max-w-[18rem] rounded-lg p-3"
+              Private repos
+            </button>
+            <button
+              type="button"
+              onFocus={() => void ApiKeyDialog.preload()}
+              onPointerEnter={() => void ApiKeyDialog.preload()}
+              onClick={() => {
+                openFrom(menuButtonRef.current, () =>
+                  setIsApiKeyDialogOpen(true),
+                );
+                closeMenu();
+              }}
             >
-              <nav className="flex flex-col gap-2">
-                {VIDEOS_ENABLED && (
-                  <Link
-                    href="/videos"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="neo-button inline-flex min-h-[48px] items-center justify-between rounded-md px-4 py-3 text-sm font-semibold"
-                  >
-                    Videos
-                    <NewBadge />
-                  </Link>
-                )}
-                {!isBrowsePage ? (
-                  <Link
-                    href="/browse"
-                    prefetch={false}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="browse-muted-button inline-flex min-h-[48px] items-center justify-between rounded-md px-4 py-3 text-sm font-semibold"
-                  >
-                    Browse
-                  </Link>
-                ) : null}
-                <button
-                  type="button"
-                  onFocus={() => void loadApiKeyDialog()}
-                  onPointerEnter={() => void loadApiKeyDialog()}
-                  onClick={() => {
-                    setIsApiKeyDialogOpen(true);
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className="browse-muted-button inline-flex min-h-[48px] items-center justify-between rounded-md px-4 py-3 text-sm font-semibold"
-                >
-                  API Key
-                </button>
-                <button
-                  type="button"
-                  onFocus={() => void loadPrivateReposDialog()}
-                  onPointerEnter={() => void loadPrivateReposDialog()}
-                  onClick={() => {
-                    setIsPrivateReposDialogOpen(true);
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className="browse-muted-button inline-flex min-h-[48px] items-center justify-between rounded-md px-4 py-3 text-sm font-semibold"
-                >
-                  Private Repos
-                </button>
-                <ThemeToggle
-                  onToggle={() => setIsMobileMenuOpen(false)}
-                  className="browse-muted-button inline-flex min-h-[48px] items-center justify-between rounded-md px-4 py-3 text-sm font-semibold"
-                />
-                <Link
-                  href={GITHUB_REPO_URL}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="browse-muted-button inline-flex min-h-[48px] items-center justify-between gap-3 rounded-md px-4 py-3 text-sm font-semibold"
-                >
-                  <span className="flex items-center gap-2">
-                    <GitHubIcon className="h-5 w-5" />
-                    GitHub Repo
-                  </span>
-                  <Suspense fallback={null}>
-                    <MobileMenuStarCount starCount={starCount} />
-                  </Suspense>
-                </Link>
-              </nav>
-            </div>
-          </div>
+              OpenAI key
+            </button>
+            {/* Phones keep the header to the name, the stars and ☰: the
+                light switch lives here instead, so it shows once. */}
+            <ThemeToggle variant="row" className={styles.menuTheme} />
+            {/* The stars, which the phone bar leaves out. */}
+            <a
+              href={GITHUB_REPO_URL}
+              className={styles.menuStar}
+              aria-label="GitDiagram on GitHub"
+              onClick={closeMenu}
+            >
+              <span className={styles.menuStarName}>
+                <GitHubIcon className={styles.starIcon} aria-hidden="true" />
+                GitHub
+              </span>
+              <span className={styles.menuStarCount}>
+                <Suspense fallback={null}>
+                  <StarCount starCount={starCount} bare />
+                </Suspense>
+              </span>
+            </a>
+          </nav>
+          <nav className={styles.menuQuiet} aria-label="About GitDiagram">
+            {[
+              ["/about", "About"],
+              ["/support", "Support"],
+              ["/privacy", "Privacy"],
+              ["/terms", "Terms"],
+              ["/advertise", "Advertise"],
+            ].map(([href, label]) => (
+              <IntentLink
+                key={href}
+                href={href!}
+                onClick={closeMenu}
+                aria-current={isCurrent(href!) ? "page" : undefined}
+              >
+                {label}
+              </IntentLink>
+            ))}
+          </nav>
         </div>
-
-        {isPrivateReposDialogOpen ? (
-          <PrivateReposDialog
-            isOpen
-            source="menu"
-            returnTo={pathname}
-            connectError={
-              connectResult?.status === "failed"
-                ? connectResult.reason
-                : undefined
-            }
-            onClose={() => {
-              setIsPrivateReposDialogOpen(false);
-              dismissConnectResult();
-            }}
-          />
-        ) : null}
-        {isApiKeyDialogOpen ? (
-          <ApiKeyDialog isOpen onClose={() => setIsApiKeyDialogOpen(false)} />
-        ) : null}
       </div>
+
+      {isPrivateReposDialogOpen ? (
+        <PrivateReposDialog
+          isOpen
+          source="menu"
+          returnTo={pathname}
+          connectError={
+            connectResult?.status === "failed"
+              ? connectResult.reason
+              : undefined
+          }
+          onClose={() => {
+            setIsPrivateReposDialogOpen(false);
+            dismissConnectResult();
+            returnFocus();
+          }}
+        />
+      ) : null}
+      {isApiKeyDialogOpen ? (
+        <ApiKeyDialog
+          isOpen
+          onClose={() => {
+            setIsApiKeyDialogOpen(false);
+            returnFocus();
+          }}
+        />
+      ) : null}
     </header>
   );
 }

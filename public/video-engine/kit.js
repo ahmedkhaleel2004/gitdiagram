@@ -5,7 +5,9 @@
 (function (kit) {
   // The canvas unit (16 × 9 of them fill the 1920 × 1080 frame) and the ink.
   var U = 120;
-  var INK = "#17111f";
+  var INK = "#16101e";
+  // Martian Mono's advance, in ems, at the cut the stage pins (engine.css).
+  var MONO = 0.65;
 
   // Model-written ids and names index tables, and "constructor" is a fine id:
   // no lookup may reach a prototype.
@@ -72,7 +74,14 @@
     function fits() {
       return node.scrollWidth <= node.clientWidth + 1 && (maxH == null || node.scrollHeight <= maxH + 1);
     }
+    var start = size;
     while (!fits() && size > min) {
+      size -= 1;
+      node.style.fontSize = size + "px";
+    }
+    // Widths are whole pixels here and fractional on screen: text shrunk
+    // to just fit keeps a pixel of slack, or it can still paint an ellipsis.
+    if (size < start && size > min) {
       size -= 1;
       node.style.fontSize = size + "px";
     }
@@ -84,12 +93,12 @@
   }
   function monoFit(lines, maxW, maxH, max, min, lineHeight) {
     var longest = Math.max.apply(null, lines.map(function (l) { return l.length; }).concat([8]));
-    var byW = maxW / (longest * 0.6);
+    var byW = maxW / (longest * MONO);
     var byH = maxH / (Math.max(1, lines.length) * lineHeight);
     return Math.max(min, Math.min(max, Math.floor(Math.min(byW, byH))));
   }
   function accentHtml(text) {
-    return esc(text).replace(/\*([^*]+)\*/g, '<span class="it" style="color:var(--purple-deep)">$1</span>');
+    return esc(text).replace(/\*([^*]+)\*/g, '<span class="it">$1</span>');
   }
   // Split display text into words, carrying *accent* spans that cross word boundaries.
   function accentWords(text) {
@@ -101,7 +110,7 @@
         var starts = word.charAt(0) === "*";
         var clean = word.replace(/\*/g, "");
         if (starts) on = true;
-        var html = on ? '<span class="it" style="color:var(--purple-deep)">' + esc(clean) + "</span>" : esc(clean);
+        var html = on ? '<span class="it">' + esc(clean) + "</span>" : esc(clean);
         if (word.length > 1 && word.charAt(word.length - 1) === "*") on = false;
         else if (!starts && word.indexOf("*") > 0) on = !on;
         return html;
@@ -133,7 +142,7 @@
     return out + esc(line.slice(last));
   }
 
-  // ---------- icons (24×24 line art) ----------
+  // ---------- icons (24×24 line art, in the colour of the part they sit on) ----------
   var ICON = {
     server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
     database: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
@@ -158,18 +167,42 @@
   function icon(name, size) {
     if (!own(ICON, name)) return "";
     return (
-      '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="#17111f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0">' +
+      '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0">' +
       ICON[name] +
       "</svg>"
     );
   }
-  var CHECK = '<svg width="24" height="24" viewBox="0 0 22 22" fill="none" stroke="#0f7a48" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 L9 16 L18 6"/></svg>';
-  var CROSS = '<svg width="24" height="24" viewBox="0 0 22 22" fill="none" stroke="#b3263a" stroke-width="4" stroke-linecap="round"><path d="M5 5 L17 17 M17 5 L5 17"/></svg>';
-  // The GitDiagram mark (the favicon: a document holding a small flowchart).
-  var GLYPH = '<svg width="34" height="34" viewBox="94 94 832 832" aria-hidden="true"><g transform="translate(0.000000,1024.000000) scale(0.100000,-0.100000)" fill="#9333ea"><path d="M3860 9210 l-1215 -5 -70 -27 c-205 -78 -355 -207 -439 -378 -15 -30 -31 -62 -36 -71 -5 -9 -18 -56 -29 -104 l-21 -87 0 -3418 0 -3418 21 -87 c11 -48 24 -95 29 -104 5 -9 21 -41 36 -71 85 -173 241 -306 444 -378 l75 -27 2465 0 2465 0 75 27 c203 72 359 205 444 378 15 30 31 62 36 71 5 9 18 56 29 104 21 86 21 98 21 2300 0 1445 -3 2216 -10 2220 -5 3 -504 6 -1107 5 -1178 0 -1313 4 -1429 44 -239 84 -407 258 -496 516 l-22 65 -6 1219 c-5 1208 -5 1219 -25 1225 -11 3 -567 4 -1235 1z m518 -2560 c121 -16 202 -90 223 -205 6 -34 9 -263 7 -597 -3 -497 -4 -546 -21 -575 -31 -57 -80 -105 -132 -129 -45 -21 -65 -24 -190 -24 -77 0 -146 -4 -153 -9 -11 -7 -14 -93 -13 -452 0 -244 1 -448 1 -453 0 -19 585 -598 615 -610 22 -8 154 -10 470 -6 l440 5 5 155 c5 142 7 159 31 205 27 52 101 118 148 130 44 13 1023 18 1116 6 63 -8 94 -17 125 -37 56 -37 98 -102 111 -169 6 -34 9 -258 7 -597 -3 -497 -4 -546 -21 -575 -31 -57 -80 -105 -132 -129 l-50 -24 -565 0 -565 0 -50 24 c-28 12 -65 39 -82 60 -61 69 -66 87 -72 261 l-6 160 -455 3 -454 2 -361 -359 c-396 -396 -402 -401 -515 -401 -114 0 -115 2 -553 438 -219 218 -409 413 -423 433 -52 75 -60 159 -24 255 6 16 175 194 376 395 200 201 364 369 364 375 0 5 1 209 1 453 1 359 -2 445 -13 452 -7 5 -76 9 -153 9 -125 0 -145 3 -190 24 -52 24 -101 72 -132 129 -17 29 -18 78 -21 581 -2 354 1 567 7 598 24 108 105 183 214 197 88 12 997 12 1085 1z M5635 9038 c-3 -13 -4 -511 -3 -1108 l3 -1085 22 -41 c31 -58 90 -111 143 -129 39 -13 198 -15 1135 -16 1011 0 1090 1 1093 16 3 11 -391 412 -1181 1201 -651 651 -1189 1184 -1195 1184 -7 0 -14 -10 -17 -22z"/></g></svg>';
-  var TONE_BG = { plain: "var(--card)", accent: "var(--purple)", soft: "var(--purple-soft)", ok: "var(--green-soft)", bad: "var(--red-soft)", ghost: "transparent" };
-  var TONE_INK = { plain: INK, accent: INK, soft: INK, ok: "#0f7a48", bad: "#b3263a", ghost: INK };
-  var PAINT = { none: "none", paper: "#f2e8ff", card: "#fdfaff", accent: "#bd85fb", soft: "#dcc2ff", ink: INK, ok: "#cff2de", bad: "#ffd9da" };
+  var CHECK = '<svg width="24" height="24" viewBox="0 0 22 22" fill="none" stroke="#0f7a48" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 L9 16 L18 6"/></svg>';
+  var CROSS = '<svg width="24" height="24" viewBox="0 0 22 22" fill="none" stroke="#b4232f" stroke-width="3.4" stroke-linecap="round"><path d="M5 5 L17 17 M17 5 L5 17"/></svg>';
+  // The GitDiagram mark (src/components/e6/brand-mark.tsx, the favicon): a
+  // purple block with its front corner cut away, lit inside.
+  function glyph(size) {
+    var s = size == null ? "100%" : String(size);
+    var face = function (points, fill) {
+      return '<polygon points="' + points + '" fill="' + fill + '" stroke="' + fill + '"/>';
+    };
+    return (
+      '<svg class="glyph" width="' + s + '" height="' + s + '" viewBox="2 2 60 60" overflow="visible" aria-hidden="true">' +
+      '<g stroke-width="1.6" stroke-linejoin="round">' +
+      face("32,4 56.25,18 32,32 7.75,18", "#d2a4fe") +
+      face("7.75,18 32,32 32,60 7.75,46", "#a060f1") +
+      face("32,32 56.25,18 56.25,46 32,60", "#6e22c9") +
+      face("19.88,25 32,18 32,32 19.88,39", "#d6bdf7") +
+      face("44.12,25 32,18 32,32 44.12,39", "#f0e4ff") +
+      face("32,46 19.88,39 32,32 44.12,39", "#fff") +
+      "</g>" +
+      '<path d="M7.75 18 32 4l24.25 14" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<polygon points="32,4 56.25,18 56.25,46 32,60 7.75,46 7.75,18" fill="none" stroke="rgba(76,29,149,0.5)" stroke-width="1.8" stroke-linejoin="round"/>' +
+      "</svg>"
+    );
+  }
+  // A part's tone is a class (engine.css: .t-plain … .t-ghost); these are
+  // its words' and its icon's colours, and the colour a highlight lights it to.
+  var TONE_BG = { plain: "#f3edfb", accent: "#c084fc", soft: "#e4cffe", ok: "#e2f4e9", bad: "#fbe4e7", ghost: "#ebe0fa" };
+  var TONE_INK = { plain: INK, accent: "#12081d", soft: INK, ok: "#0f7a48", bad: "#b4232f", ghost: "#7b6f8a" };
+  var TONE_ICON = { plain: "#7e22ce", accent: "#12081d", soft: "#7e22ce", ok: "#0f7a48", bad: "#b4232f", ghost: "#a597b6" };
+  var TONE_LIT = { plain: "#e6d1ff", accent: "#d9b6fe", soft: "#d8b8fe", ok: "#c9ecd8", bad: "#f7cdd3", ghost: "#e2d2fa" };
+  var PAINT = { none: "none", paper: "#f3e9fe", card: "#fdfbff", accent: "#c084fc", soft: "#e9d5ff", ink: INK, ok: "#d7f0e1", bad: "#fbdde1" };
   function toneOf(name) {
     return own(TONE_BG, name) ? name : "plain";
   }
@@ -186,6 +219,10 @@
 
   kit.U = U;
   kit.INK = INK;
+  kit.MONO = MONO;
+  kit.glyph = glyph;
+  kit.TONE_ICON = TONE_ICON;
+  kit.TONE_LIT = TONE_LIT;
   kit.dict = dict;
   kit.own = own;
   kit.esc = esc;
@@ -200,7 +237,6 @@
   kit.icon = icon;
   kit.CHECK = CHECK;
   kit.CROSS = CROSS;
-  kit.GLYPH = GLYPH;
   kit.TONE_BG = TONE_BG;
   kit.TONE_INK = TONE_INK;
   kit.PAINT = PAINT;

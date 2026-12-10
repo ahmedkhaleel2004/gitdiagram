@@ -1,6 +1,10 @@
 import { REPORT_PATH } from "~/features/architecture-report/content";
 import { describe, expect, it } from "vitest";
-import { GUIDE_INTRODUCTION, guideSections } from "~/features/guide/content";
+import {
+  GUIDE_INTRODUCTION,
+  GUIDE_TOOLS,
+  guideSections,
+} from "~/features/guide/content";
 import {
   COMPARE_PAGES,
   ROUNDUP_META_TITLE,
@@ -68,6 +72,7 @@ describe("comparison pages", () => {
   it("link only to pages this site has (repositories aside)", () => {
     const texts = [
       GUIDE_INTRODUCTION,
+      GUIDE_TOOLS,
       ...guideSections({ videos: true }).flatMap((section) => [
         ...section.paragraphs,
         ...(section.entries ?? []).map((entry) => entry.text),
@@ -89,11 +94,11 @@ describe("comparison pages", () => {
     }
   });
 
-  it("the guide's first paragraph answers the question and links the comparisons", () => {
+  it("the guide opens with the answer, then links the comparisons", () => {
     expect(GUIDE_INTRODUCTION).toMatch(/^To visualize a GitHub repository/);
-    expect(GUIDE_INTRODUCTION).toContain(ROUNDUP_PATH);
+    expect(GUIDE_TOOLS).toContain(ROUNDUP_PATH);
     for (const page of COMPARE_PAGES)
-      expect(GUIDE_INTRODUCTION).toContain(comparePath(page.slug));
+      expect(GUIDE_TOOLS).toContain(comparePath(page.slug));
   });
 
   it("render as Markdown with absolute links and a source line", () => {

@@ -45,11 +45,9 @@ function results(result: BrowsePageResult) {
       closeHoverPreview={() => {}}
       desktopHoverEnabled={false}
       handlePageChange={() => {}}
-      handleRepoHoverMove={() => {}}
       handleRepoHoverStart={() => {}}
       hoverPreview={null}
       hoverPreviewDiagram={null}
-      hoverPreviewElementRef={{ current: null }}
       hoverPreviewStatus="idle"
       result={result}
     />

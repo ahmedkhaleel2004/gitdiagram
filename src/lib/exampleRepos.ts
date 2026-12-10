@@ -1,4 +1,4 @@
-export const exampleRepos = {
+const exampleRepos = {
   FastAPI: "/fastapi/fastapi",
   GitDiagram: "/ahmedkhaleel2004/gitdiagram",
   Flask: "/pallets/flask",

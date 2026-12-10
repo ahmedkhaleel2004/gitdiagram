@@ -15,6 +15,11 @@ vi.mock("posthog-js/customizations", () => ({
     mocks.setDeviceProperties,
 }));
 
+/** The visitor's first press: PostHog loads once the page has settled. */
+function settlePage() {
+  window.dispatchEvent(new Event("pointerdown"));
+}
+
 describe("replay targeting initialization", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -33,6 +38,25 @@ describe("replay targeting initialization", () => {
     vi.unstubAllEnvs();
   });
 
+  it("loads nothing until the page has settled", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.fetch.mockResolvedValue(Response.json({}));
+      const { captureAnalyticsEvent } = await import("./analytics-client");
+      captureAnalyticsEvent("$pageview");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(mocks.fetch).not.toHaveBeenCalled();
+      expect(mocks.init).not.toHaveBeenCalled();
+      // Idle soon after load (no requestIdleCallback here: a 1 s timer).
+      await vi.advanceTimersByTimeAsync(600);
+      expect(mocks.fetch).toHaveBeenCalledOnce();
+      // Let it finish here, so nothing lands in the next test.
+      await vi.waitFor(() => expect(mocks.capture).toHaveBeenCalledOnce());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("waits for region and supplies it alongside device properties before capture", async () => {
     let completeLookup!: (response: Response) => void;
     mocks.fetch.mockReturnValue(
@@ -43,6 +67,7 @@ describe("replay targeting initialization", () => {
     const { captureAnalyticsEvent } = await import("./analytics-client");
     captureAnalyticsEvent("$pageview");
     captureAnalyticsEvent("second-event");
+    settlePage();
     expect(mocks.init).not.toHaveBeenCalled();
     completeLookup(Response.json({ country: "US", region: "WA" }));
 
@@ -69,6 +94,7 @@ describe("replay targeting initialization", () => {
     mocks.fetch.mockRejectedValue(new Error("request timed out"));
     const { captureAnalyticsEvent } = await import("./analytics-client");
     captureAnalyticsEvent("$pageview");
+    settlePage();
     await vi.waitFor(() => expect(mocks.capture).toHaveBeenCalledOnce());
     expect(mocks.setPersonPropertiesForFlags).toHaveBeenCalledWith(
       { replay_region_country: "", replay_region_code: "" },
@@ -82,6 +108,7 @@ describe("replay targeting initialization", () => {
     );
     const { captureAnalyticsEvent } = await import("./analytics-client");
     captureAnalyticsEvent("$pageview");
+    settlePage();
     await vi.waitFor(() => expect(mocks.capture).toHaveBeenCalledOnce());
     const config = mocks.init.mock.calls[0]![1] as PostHogConfig;
     const mask = config.session_recording.maskCapturedNetworkRequestFn!;

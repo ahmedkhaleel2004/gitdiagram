@@ -41,16 +41,17 @@ export function DiagramConnections({
         <span>Connections</span>
         <span className={notes.notesState}>
           {unchecked
-            ? `${rows.length}, not checked`
-            : `${cited}/${rows.length} with evidence`}
+            ? `${rows.length} arrows`
+            : `${cited} of ${rows.length} traced to a file`}
         </span>
         <ChevronDown size={15} className={notes.chevron} aria-hidden="true" />
       </button>
       <div id={id} hidden={!expanded}>
         {expanded && unchecked && (
           <p className={`${notes.prose} ${styles.note}`}>
-            This diagram was made before GitDiagram checked connections against
-            the code. Regenerate it to see the file behind each arrow.
+            This diagram is older than GitDiagram&apos;s file tracing, so its
+            arrows don&apos;t name the file they were read from. Diagrams made
+            now do.
           </p>
         )}
         {expanded && (
@@ -91,7 +92,7 @@ export function DiagramConnections({
                         </>
                       ) : (
                         <span className={styles.unverified}>
-                          no file cited; inferred
+                          no file named, inferred
                         </span>
                       )}
                     </span>

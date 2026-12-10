@@ -1,0 +1,722 @@
+/* The diagram's holder lays its rows out the same way in the page and
+   full screen: switching its display when the viewer opens would make the
+   browser build the drawing's hundreds of parts again (a hitch). */
+.canvasHost {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ───── the viewer in the page (a mouse or trackpad) ─────
+   As tall as the whole diagram fitted across the page (mermaid-diagram.tsx):
+   within the window under the page's header and the repository's keys, or
+   taller for a diagram that would read too small that way (the page
+   scrolls on). A plain wheel scrolls the page, so the frame never traps it. */
+.frame {
+  height: var(--frame-h, 70vh);
+}
+
+/* Beside the zoom keys: how to use the viewer, or the file of the key
+   under the pointer (its full path), like a browser's link status line. */
+.caption {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--e6-muted);
+  pointer-events: none;
+}
+
+.caption > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 400ms ease;
+}
+
+/* After the reader's first move the how-to has done its job: it fades,
+   so nothing sits over the drawing as it moves under the keys. */
+.caption[data-rest] > span {
+  opacity: 0;
+}
+
+/* A file's path sits on a plate of its own: the drawing may have been
+   moved under it. */
+.caption[data-file] {
+  flex: 0 1 auto;
+  margin-right: auto;
+  height: 32px;
+  margin-top: 4px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--e6-slab) 90%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 6px 14px -8px rgba(var(--e6-shade), 0.35);
+}
+
+.caption kbd {
+  font-family: var(--e6-mono);
+  font-size: 12px;
+}
+
+.caption b {
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--e6-ink);
+}
+
+.caption code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--e6-mono);
+  font-size: 12.5px;
+  letter-spacing: -0.01em;
+  color: var(--e6-ink-2);
+}
+
+.caption svg {
+  flex-shrink: 0;
+  color: var(--e6-accent);
+}
+
+.caption[data-file] > * {
+  animation: tip-in 120ms var(--ease-out);
+}
+
+/* ───── the frame's edges, where the drawing runs on past them ───── */
+.edges {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  --fade: 36px;
+  --fade-ink: var(--diagram-fade, var(--e6-pocket));
+  background:
+    linear-gradient(to right, var(--fade-ink), transparent) left / var(--fade)
+      100% no-repeat,
+    linear-gradient(to left, var(--fade-ink), transparent) right / var(--fade)
+      100% no-repeat,
+    linear-gradient(to bottom, var(--fade-ink), transparent) top / 100%
+      var(--fade) no-repeat,
+    linear-gradient(to top, var(--fade-ink), transparent) bottom / 100%
+      var(--fade) no-repeat;
+  --l: 0px;
+  --r: 0px;
+  --t: 0px;
+  --b: 0px;
+  background-size:
+    var(--l) 100%,
+    var(--r) 100%,
+    100% var(--t),
+    100% var(--b);
+}
+
+.edges[data-more~="l"] {
+  --l: var(--fade);
+}
+.edges[data-more~="r"] {
+  --r: var(--fade);
+}
+.edges[data-more~="t"] {
+  --t: var(--fade);
+}
+.edges[data-more~="b"] {
+  --b: var(--fade);
+}
+
+/* ───── full screen: the diagram on a sheet of its own ───── */
+.expanded[data-fullscreen] {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  gap: 10px;
+  width: 100%;
+  height: 100dvh;
+  padding: calc(10px + env(safe-area-inset-top, 0px))
+    calc(10px + env(safe-area-inset-right, 0px))
+    calc(10px + env(safe-area-inset-bottom, 0px))
+    calc(10px + env(safe-area-inset-left, 0px));
+  color: var(--e6-ink);
+  background:
+    radial-gradient(900px 600px at 22% 0%, var(--e6-slab-hi), transparent 70%),
+    linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo));
+  /* Nothing under the sheet scrolls while it is open (iOS ignores the
+     page's overflow lock for touches). */
+  touch-action: none;
+  overscroll-behavior: contain;
+  animation: sheet-in 200ms var(--ease-out);
+}
+
+/* Opened by a pinch: the drawing never leaves the fingers; the page around
+   it gives way to the sheet at once and the bar fades in. */
+.expanded[data-pinch-opened] {
+  animation: none;
+}
+.expanded[data-pinch-opened] > .expandedBar {
+  animation: bar-in 200ms var(--ease-out);
+}
+@keyframes bar-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.expanded[data-fullscreen] > [data-diagram-viewer] {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.expandedBar {
+  /* After the drawing in the page's order, first on screen. */
+  order: -2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 2px 0 8px;
+}
+
+.expandedTitle {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+}
+
+/* The repository, as the page writes it: the owner muted. */
+.expandedTitle strong {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 640;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--e6-ink);
+}
+
+.expandedTitle strong > span {
+  color: var(--e6-muted);
+}
+
+.close {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 16px 0 13px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+/* ───── full screen on a phone, the whole height ─────
+   The drawing runs under the title and the keys, from the top of the
+   screen to the bottom; they float on a soft blur that fades into it. */
+.expanded[data-full-height] {
+  padding: 0;
+}
+
+/* Behind the status bar it stays solid slab, with nothing blurred there:
+   Safari fills the band behind its status bar with the colour it reads
+   along that edge (a step where the drawing showed through). */
+.expanded[data-full-height]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 15;
+  height: calc(env(safe-area-inset-top, 0px) + 4px);
+  background-color: var(--e6-slab);
+  pointer-events: none;
+}
+
+/* It stops just short of the bottom edge: what Safari finds there is the
+   sheet's own slab, as in the card, which it carries on behind its
+   toolbar. (With the drawing's clear layer there it took the page's colour
+   instead: a darker strip under its toolbar.) */
+.expanded[data-fullscreen][data-full-height] > [data-diagram-viewer] {
+  position: absolute;
+  inset: 0 0 12px;
+  height: auto;
+  border-radius: 0;
+  clip-path: none;
+}
+
+.expanded[data-full-height] > .expandedBar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  padding: calc(10px + env(safe-area-inset-top, 0px))
+    calc(10px + env(safe-area-inset-right, 0px)) 0
+    calc(18px + env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+
+.expanded[data-full-height] .expandedTitle,
+.expanded[data-full-height] .close {
+  pointer-events: auto;
+}
+
+/* Only the sides fade where the drawing runs on: the top and bottom have
+   their bands. Each side fade is its own 18px strip instead of a full-screen
+   background so it never promotes a full-viewport overlap layer. */
+.edgeLeft,
+.edgeRight {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.edgeLeft {
+  left: 0;
+  z-index: 7;
+  background: linear-gradient(
+    to right,
+    var(--diagram-fade, var(--e6-pocket)),
+    transparent
+  );
+}
+
+.edgeRight {
+  right: 0;
+  z-index: 8;
+  background: linear-gradient(
+    to left,
+    var(--diagram-fade, var(--e6-pocket)),
+    transparent
+  );
+}
+
+.edgeLeft[data-more="true"],
+.edgeRight[data-more="true"] {
+  opacity: 1;
+}
+
+.edgeBands {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.edgeBands::before,
+.edgeBands::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+
+/* The top: the slab's own colour under the title, clearing into the
+   drawing (FADE_BAR in mermaid-diagram.tsx is its solid part). */
+.edgeBands::before {
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  height: 92px;
+  background: linear-gradient(
+    to bottom,
+    var(--e6-slab) 0%,
+    color-mix(in srgb, var(--e6-slab) 86%, transparent) 18%,
+    color-mix(in srgb, var(--e6-slab) 70%, transparent) 45%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent);
+  mask-image: linear-gradient(to bottom, #000 50%, transparent);
+}
+
+/* The bottom: the same under the zoom keys (FADE_KEYS), into the sheet's
+   own slab at the bottom edge. */
+.edgeBands::after {
+  bottom: 0;
+  height: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  /* Solid for its last stretch: Safari reads a band above its toolbar. */
+  background: linear-gradient(
+    to top,
+    var(--e6-slab-lo) 16px,
+    color-mix(in srgb, var(--e6-slab-lo) 86%, transparent) 34px,
+    color-mix(in srgb, var(--e6-slab-lo) 62%, transparent) 55%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+  mask-image: linear-gradient(to top, #000 45%, transparent);
+}
+
+/* The one-line hint sits under the title there. */
+.expanded[data-full-height] .touchHint {
+  top: calc(env(safe-area-inset-top, 0px) + 66px);
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ───── full screen: a key picked by a tap ─────
+   A purple ring around the key and, under it, a small purple key that
+   opens its file. Both keep their size on screen at any zoom. */
+.pickedRing {
+  position: absolute;
+  z-index: 2;
+  border: calc(2px / var(--view-scale, 1)) solid var(--e6-inlay);
+  border-radius: calc(12px + 3px / var(--view-scale, 1));
+  margin: calc(-3px / var(--view-scale, 1));
+  box-sizing: content-box;
+  pointer-events: none;
+  animation: picked-in 160ms var(--ease-out);
+}
+
+.pickedRing[data-round] {
+  border-radius: 999px;
+}
+
+.pickedOffer {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  margin-top: calc(10px / var(--view-scale, 1));
+  padding: 0 14px 0 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 640;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--e6-key-ink);
+  background: linear-gradient(180deg, var(--e6-key-top), var(--e6-key) 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 1px var(--e6-key-rim),
+    0 2px 0 0 var(--e6-key-side),
+    0 2px 0 1px var(--e6-key-rim),
+    0 8px 16px -6px rgba(var(--e6-key-shade), 0.45);
+  transform: translateX(-50%) scale(calc(1 / var(--view-scale, 1)));
+  transform-origin: top center;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+  animation: picked-in 160ms var(--ease-out);
+}
+
+.pickedOffer:active {
+  filter: brightness(0.96);
+}
+
+@keyframes picked-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ───── "Hold ⌘ and scroll to zoom": when a plain wheel passes over ───── */
+.wheelHint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 11;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  color: var(--e6-slab);
+  background: color-mix(in srgb, var(--e6-ink) 88%, transparent);
+  box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  pointer-events: none;
+  transition:
+    opacity 200ms ease,
+    transform 200ms var(--ease-out);
+}
+
+.wheelHint[data-visible="true"] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-duration: 150ms;
+}
+
+/* ───── a phone: a key under the diagram, and the drawing itself, open
+   it full screen ───── */
+/* A phone's drawing in the page: a room most of a screen tall, the
+   drawing centred in it, its sides and foot fading where it runs on. */
+[data-phone-room].phoneRoom {
+  display: flex;
+  justify-content: safe center;
+  align-items: safe center;
+  height: var(--phone-room);
+  overflow: hidden;
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 18px,
+      #000 calc(100% - 18px),
+      transparent
+    ),
+    linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  mask-composite: intersect;
+}
+.phoneRoom[data-phone-room] > * {
+  flex: none;
+}
+
+.exploreArea {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Full screen it only keeps the fingers that opened the viewer; collapsed
+   behind the drawing so it creates no full-screen overlap compositor layer. */
+.exploreArea[data-passive] {
+  pointer-events: none;
+  z-index: -1;
+  width: 0;
+  height: 0;
+}
+
+.explore {
+  /* A quiet key over the drawing's start, the way in (the page's purple
+     one is Video); the drawing under it opens the same view. */
+  /* After the drawing in the page's order, over it on screen. */
+  order: -1;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  margin-bottom: 14px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 15.5px;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.explore svg {
+  flex-shrink: 0;
+  color: var(--e6-accent);
+}
+
+.explore small {
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  font-variation-settings: "wdth" 100;
+  text-overflow: ellipsis;
+  color: var(--e6-muted);
+}
+
+.explore:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+/* ───── full screen on a phone: how to use it, once ───── */
+.touchHint {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 560;
+  white-space: nowrap;
+  color: var(--e6-slab);
+  background: color-mix(in srgb, var(--e6-ink) 88%, transparent);
+  box-shadow: 0 8px 20px -8px rgba(var(--e6-shade), 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -4px);
+  transition:
+    opacity 200ms ease,
+    transform 200ms var(--ease-out),
+    visibility 0s linear 200ms;
+}
+
+.touchHint[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition-delay: 0s;
+}
+
+.touchHint span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The ✕: a finger's target, a small mark. */
+.touchHint button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.touchHint button:active {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .touchHint {
+    transform: translate(-50%, 0);
+  }
+  .expanded,
+  .expanded > .expandedBar,
+  .caption[data-file] > *,
+  .pickedRing,
+  .pickedOffer {
+    animation: none;
+  }
+
+  .wheelHint {
+    transition: none;
+  }
+}
+
+/* ───── a file name that runs onto a second line (wrapFiles) ───── */
+.canvasHost [data-file-wrap] small > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  /* Only where wrapFiles allows: after a / _ . or - (a <wbr> each). */
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* ───── the overview map: the whole diagram, in the corner ─────
+   A small lit plate over the tray's bottom right, translucent enough to
+   keep the drawing under it in mind. It shows while part of the diagram is
+   out of view. */
+.overview {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+  padding: 6px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--e6-slab) 84%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1px var(--e6-edge),
+    0 2px 0 0 color-mix(in srgb, var(--e6-slab-lo), rgb(var(--e6-shade)) 12%),
+    0 2px 0 1px var(--e6-edge),
+    0 10px 20px -8px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a)));
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 200ms var(--ease-out),
+    visibility 0s linear 160ms;
+}
+
+.overview[data-shown="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.overview svg {
+  display: block;
+  border-radius: 8px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset 0 1px 2px rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.overview[data-dragging] svg {
+  cursor: grabbing;
+}
+
+.overviewGroup {
+  fill: rgba(var(--e6-shade), 0.035);
+  stroke: rgba(var(--e6-shade), 0.16);
+  stroke-width: 6;
+}
+
+.overviewLine {
+  fill: none;
+  stroke: color-mix(in srgb, var(--e6-muted) 55%, transparent);
+  stroke-width: 1;
+}
+
+.overviewKey {
+  stroke: color-mix(in srgb, var(--e6-muted) 45%, transparent);
+  stroke-width: 0.75;
+}
+
+/* The part in view: purple, like the keys that act. */
+.overviewWindow {
+  fill: color-mix(in srgb, var(--e6-inlay) 9%, transparent);
+  stroke: var(--e6-inlay);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overview {
+    transform: none;
+    transition:
+      opacity 120ms ease,
+      visibility 0s linear 120ms;
+  }
+}

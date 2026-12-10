@@ -43,9 +43,10 @@ function SponsorBanner({
         styles.banner,
         // A long button text leaves no room beside the logo on a small phone.
         creative.action.length > 20 && styles.longAction,
-        embedded && styles.embedded,
+        embedded ? styles.embedded : styles.tile,
         className,
       )}
+      data-surface={surface}
     >
       <span className={styles.content}>
         <span className={styles.brand}>
@@ -91,6 +92,10 @@ function SponsorBanner({
   );
 }
 
+/** The paid slot on the home and repository pages: one raised tile, the
+ *  same for every sponsor, with the sponsor's logo, line and a key. The
+ *  home page's sits on the slab, the repository page's on the table
+ *  (data-surface). */
 export function SponsorSlot({
   surface,
   className,
@@ -102,7 +107,11 @@ export function SponsorSlot({
   if (!campaign)
     return (
       <div className={className}>
-        <Link className={cn(styles.banner, styles.vacant)} href="/advertise">
+        <Link
+          className={cn(styles.banner, styles.vacant)}
+          href="/advertise"
+          data-surface={surface}
+        >
           Ad space · Advertise your product here.
         </Link>
       </div>

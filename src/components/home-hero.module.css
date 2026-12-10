@@ -1,0 +1,495 @@
+/* The home slab. Desktop: words in a 640px column on the left, the diagram
+   carved into the slab beside them (shown only through the strip there).
+   Narrow screens: words, then the sponsor, then the diagram. */
+
+/* The table around the slab: one screen tall on desktop, with the footer
+   line under it still on the screen. */
+.stage {
+  height: calc(100dvh - 72px - 76px);
+  min-height: 700px;
+  padding: 4px 24px 32px;
+}
+
+.slab {
+  display: grid;
+  grid-template-columns: 640px minmax(0, 1fr);
+  /* The words, the form and the sponsor; the slab grows rather than clip
+     them. */
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  overflow: hidden;
+  /* The slab's sheen stays put; the lamp's pool is what moves. */
+  --e6-glow-x: 22%;
+}
+
+.copy {
+  position: relative;
+  z-index: 3;
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 100px 0 40px 64px;
+  pointer-events: none;
+}
+
+.copy > * {
+  pointer-events: auto;
+}
+
+/* A raised pill to the videos: a small purple play key and a few words,
+   the one thing above the title. */
+.plate {
+  align-self: flex-start;
+  height: 38px;
+  gap: 10px;
+  margin: -54px 0 26px;
+  padding: 0 15px 0 5px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  color: var(--e6-ink);
+}
+
+.platePlay {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--e6-key-top), var(--e6-key) 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(var(--e6-key-shade), 0.16),
+    0 0 0 1px var(--e6-key-rim),
+    0 1.5px 0 0 var(--e6-key-side),
+    0 1.5px 0 1px var(--e6-key-rim);
+}
+
+.platePlay svg {
+  width: 24px;
+  height: 24px;
+  fill: var(--e6-key-ink);
+}
+
+.plateArrow {
+  display: inline-block;
+  color: var(--e6-muted);
+  transition: transform 200ms var(--ease-out);
+}
+
+.plate:focus-visible {
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .plate:hover .plateArrow {
+    transform: translateX(3px);
+  }
+}
+
+.title {
+  max-width: 7.2em;
+  margin: 0;
+  font-size: 80px;
+  line-height: 0.98;
+}
+
+.title em {
+  font-style: normal;
+}
+
+.lede {
+  max-width: 430px;
+  margin: 26px 0 40px;
+  font-size: 17px;
+  line-height: 1.5;
+  letter-spacing: -0.003em;
+  text-wrap: balance;
+  color: var(--e6-ink-2);
+}
+
+/* The sponsor tile sits at the foot of the words' column, as wide as the
+   field above it, over the relief (the diagram runs beside it). */
+.sponsor {
+  position: relative;
+  z-index: 3;
+  min-width: 0;
+  margin-top: 34px;
+}
+
+/* ───── the relief ───── */
+.relief {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* The plane of keys, carved straight into the slab: on wide screens it
+   runs off the slab's right and bottom edges; stacked, it shows only
+   inside its frame (--frame-*, set by home-hero.tsx). */
+.window {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+
+/* A new example settles in, so pointing at another pill reads as a
+   switch. */
+.planeHost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  animation: plane-in 220ms var(--ease-out) both;
+}
+
+/* From a faint start, not from nothing: a quick switch never blinks the
+   window empty. */
+@keyframes plane-in {
+  from {
+    opacity: 0.3;
+    translate: 0 5px;
+  }
+}
+
+/* The slab moving on by itself: the example on show drifts up a touch as
+   it fades (as long as LEAVE_MS in home-hero.tsx), then the next rises from a little
+   below, slower, its keys lifting into place behind it. Only opacity and
+   translate move, on the plane's own layer. */
+.window[data-leaving] .plane {
+  opacity: 0;
+  translate: 0 -6px;
+  transition:
+    opacity 260ms cubic-bezier(0.33, 0, 0.67, 1),
+    translate 260ms cubic-bezier(0.33, 0, 0.67, 1);
+}
+
+.window[data-arrival="auto"] .planeHost {
+  animation: plane-arrive 560ms var(--ease-out) both;
+}
+
+@keyframes plane-arrive {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+/* The lamp's box: where the diagram's shadows take the lamp's position
+   from (home-hero.tsx writes nothing else here). */
+.lampBox {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* The lamp's pool of light: a soft disc lighting the slab under the keys
+   and the words, never washing out their names. It rests up to the
+   right; useLampPool moves it after a mouse by its transform alone, so
+   it is a layer of its own (a small one, never the full frame). */
+.pool {
+  position: absolute;
+  z-index: 0;
+  left: 72%;
+  top: 20%;
+  width: 760px;
+  height: 760px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.46),
+    rgba(255, 255, 255, 0.3) 30%,
+    rgba(255, 255, 255, 0.12) 62%,
+    rgba(255, 255, 255, 0.03) 84%,
+    transparent
+  );
+  transform: translate(-50%, -50%);
+  will-change: transform;
+}
+
+:global(.dark) .pool {
+  background: radial-gradient(
+    closest-side,
+    rgba(214, 176, 254, 0.09),
+    rgba(214, 176, 254, 0.06) 30%,
+    rgba(214, 176, 254, 0.025) 62%,
+    rgba(214, 176, 254, 0.006) 84%,
+    transparent
+  );
+}
+
+/* Smaller laptops: a narrower column leaves the diagram room for whole
+   groups. */
+@media (max-width: 1399px) {
+  .slab {
+    grid-template-columns: 556px minmax(0, 1fr);
+  }
+
+  .copy {
+    padding: 92px 0 34px 48px;
+  }
+
+  .title {
+    font-size: 70px;
+  }
+
+  .lede {
+    max-width: 410px;
+    margin: 22px 0 34px;
+    font-size: 16px;
+  }
+
+  .sponsor {
+    margin-top: 32px;
+  }
+}
+
+/* With a row of recent diagrams under the examples, the words sit a
+   little higher and closer so the sponsor keeps its air. */
+@media (min-width: 1081px) {
+  .copy:has([data-recent]) {
+    padding-top: 84px;
+  }
+
+  .copy:has([data-recent]) .lede {
+    margin-bottom: 26px;
+  }
+}
+
+/* Short laptop screens (1280×800 and the like): the same slab, set
+   tighter, so it ends above the footer line instead of running under the
+   fold. */
+@media (min-width: 1081px) and (max-height: 860px) {
+  .stage {
+    --stage-floor: 600px;
+  }
+
+  .copy {
+    padding-top: 66px;
+    padding-bottom: 28px;
+  }
+
+  .plate {
+    margin: -38px 0 16px;
+  }
+
+  .lede {
+    margin: 14px 0 22px;
+  }
+
+  .sponsor {
+    margin-top: 22px;
+  }
+
+  .copy:has([data-recent]) {
+    padding-top: 52px;
+  }
+
+  .copy:has([data-recent]) .plate {
+    margin: -26px 0 14px;
+  }
+
+  .copy:has([data-recent]) .lede {
+    margin: 16px 0 18px;
+  }
+}
+
+/* Desktop: one screen tall, or taller when the words and the sponsor
+   need it (the footer line then follows below the fold). */
+@media (min-width: 1081px) {
+  .stage {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: max(var(--stage-floor, 700px), calc(100dvh - 72px - 76px));
+  }
+
+  .slab {
+    flex: 1 0 auto;
+    height: auto;
+  }
+
+  /* Where the plane runs off the slab's right and bottom edges it fades
+     into the slab, so a key cut by the edge reads as going on, not as
+     clipped. */
+  .window {
+    --fog: 72px;
+    mask-image:
+      linear-gradient(to left, transparent, #000 var(--fog)),
+      linear-gradient(to top, transparent, #000 var(--fog));
+    mask-composite: intersect;
+  }
+}
+
+/* ───── stacked: tablets and phones ───── */
+@media (max-width: 1080px) {
+  .stage {
+    height: auto;
+    min-height: calc(100svh - 72px);
+  }
+
+  .slab {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100%;
+  }
+
+  .copy {
+    width: 100%;
+    max-width: 700px;
+    padding: 56px 40px 0;
+  }
+
+  .plate {
+    margin: -30px 0 24px;
+  }
+
+  .relief {
+    position: relative;
+    inset: auto;
+    flex: none;
+    height: var(--relief-h, 460px);
+    margin-top: 32px;
+  }
+
+  .window {
+    clip-path: inset(
+      calc(var(--frame-top, 0px) + 1px)
+        calc(100% - var(--frame-left, 0px) - var(--frame-w, 0px) + 1px)
+        calc(100% - var(--frame-top, 0px) - var(--frame-h, 0px) + 1px)
+        calc(var(--frame-left, 0px) + 1px) round 21px
+    );
+  }
+
+  /* No mouse to follow on most of these screens: the slab keeps its
+     even light. */
+  .pool {
+    display: none;
+  }
+
+  /* Full width of the column: the tile sizes to its container, so it
+     must never shrink to fit (it has no width of its own). */
+  .sponsor {
+    align-self: stretch;
+    width: auto;
+    max-width: 620px;
+    margin-top: 30px;
+  }
+}
+
+@media (max-width: 760px) {
+  .stage {
+    min-height: 0;
+    padding: 2px 10px 16px;
+  }
+
+  .slab {
+    border-radius: 26px;
+  }
+
+  .copy {
+    padding: 30px 20px 0;
+  }
+
+  /* The pill to the videos, as on desktop: its tap area runs taller than
+     the pill it draws. */
+  .plate {
+    position: relative;
+    height: 36px;
+    gap: 9px;
+    margin: -10px 0 18px;
+    padding: 0 13px 0 4px;
+    font-size: 13.5px;
+  }
+
+  .plate::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  .platePlay {
+    width: 28px;
+    height: 28px;
+  }
+
+  .title {
+    font-size: 43px;
+    line-height: 1;
+  }
+
+  .lede {
+    margin: 14px 0 20px;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+
+  /* A phone shows no example diagram: a few keys this narrow read as a
+     mock-up. The words, the form and the sponsor are the slab. */
+  .relief {
+    display: none;
+  }
+
+  .copy {
+    padding-bottom: 20px;
+  }
+
+  .sponsor {
+    margin-top: 22px;
+  }
+}
+
+.plateNarrow {
+  display: none;
+}
+
+@media (max-width: 389px) {
+  .plateWide {
+    display: none;
+  }
+
+  .plateNarrow {
+    display: inline;
+  }
+
+  /* The smallest phones: the words set a touch tighter, so the first
+     screen still reaches a pair of the sample's keys. */
+  .title {
+    font-size: 40px;
+  }
+
+  .lede {
+    margin: 12px 0 14px;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+
+  .copy {
+    padding-top: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plateArrow {
+    transition: none;
+  }
+
+  .planeHost,
+  .window[data-arrival="auto"] .planeHost {
+    animation: none;
+  }
+}
+
+/* What fades out as the slab moves on (.window[data-leaving]). */
+.plane {
+  position: absolute;
+  left: 0;
+  top: 0;
+}

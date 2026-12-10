@@ -1,14 +1,43 @@
 import { readFileSync } from "node:fs";
+import {
+  computeCacheBustingSearchParam,
+  computeLegacyCacheBustingSearchParam,
+} from "next/dist/shared/lib/router/utils/cache-busting-search-param";
 import { describe, expect, it } from "vitest";
 import {
+  BROWSE_PAGE_SIZE,
+  RELEVANCE_ROTATION_POOL,
+} from "~/features/browse/catalog";
+import {
+  RECENT_BROWSE_INDEX_SIZE,
+  RELEVANT_BROWSE_INDEX_SIZE,
+  STARRED_BROWSE_INDEX_SIZE,
+} from "~/server/storage/browse-diagrams";
+import {
   CRON_ROUTES,
+  MANIFEST_BROWSE_PAGES,
+  RUN_LOCAL_HEADER,
+  WARM_SECRET_HEADER,
+  anonymousCredentialStatusAnswer,
+  asksToRunLocal,
+  deployWarmIndexPages,
+  deployWarmMinute,
+  hasValidRscCacheBuster,
+  nextRscCacheBuster,
+  browsePageEdgeKey,
+  browsePageEdgeVariant,
   containerRefusal,
   edgeAnswerKey,
   edgeDecision,
+  edgeMayGoDirectToServer,
+  isAuthorizedWarmRequest,
+  isEdgeCachedBrowsePage,
   runsWhereTheVisitorIs,
   isPagePath,
   isSharedCacheRequest,
   matchesEtag,
+  posthogProxyHeaders,
+  posthogProxyUrl,
   sharedLifetime,
   isContainerPath,
   isScannerPath,
@@ -90,6 +119,8 @@ describe("isContainerPath", () => {
     expect(isContainerPath("/api/video/generate")).toBe(true);
     expect(isContainerPath("/api/video/render")).toBe(true);
     expect(isContainerPath("/api/video/render/segment/")).toBe(true);
+    expect(isContainerPath("/api/internal/diagram-layout")).toBe(true);
+    expect(isContainerPath("/api/diagram-layout/acme/demo")).toBe(false);
     expect(isContainerPath("/api/video")).toBe(false);
     expect(isContainerPath("/api/video/file")).toBe(false);
     expect(isContainerPath("/api/video/catalog")).toBe(false);
@@ -387,6 +418,280 @@ describe("edgeAnswerKey", () => {
   });
 });
 
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+describe("isEdgeCachedBrowsePage, browsePageEdgeKey, and edgeMayGoDirectToServer", () => {
+  const canCache = (
+    path: string,
+    headers: Record<string, string> = { "user-agent": BROWSER_UA },
+    method = "GET",
+  ) =>
+    isEdgeCachedBrowsePage(
+      method,
+      new URL(path, "https://gitdiagram.com"),
+      new Headers(
+        "user-agent" in headers
+          ? headers
+          : { "user-agent": BROWSER_UA, ...headers },
+      ),
+    );
+  const key = (
+    path: string,
+    options: { buildId?: string; now?: number; sponsorSlot?: string } = {},
+  ) =>
+    browsePageEdgeKey(new URL(path, "https://gitdiagram.com"), {
+      buildId: options.buildId ?? "build-1",
+      now: options.now ?? Date.parse("2026-12-01T14:30:00.000Z"),
+      sponsorSlot: options.sponsorSlot,
+    });
+
+  it("caches only exact canonical unfiltered /browse HTML URLs up to page 50", () => {
+    expect(canCache("/browse")).toBe(true);
+    expect(canCache("/browse?page=2")).toBe(true);
+    expect(canCache("/browse?sort=recent_desc")).toBe(true);
+    expect(canCache("/browse?sort=recent_desc&page=50")).toBe(true);
+    expect(canCache("/browse?sort=stars_desc&minStars=100&page=50")).toBe(true);
+  });
+
+  it("rejects extra query params, aliases, redundant defaults, wrong param order, and trailing slashes", () => {
+    expect(canCache("/browse?utm_source=x")).toBe(false);
+    expect(canCache("/browse?page=2&fbclid=abc")).toBe(false);
+    expect(canCache("/browse?sort=newest")).toBe(false);
+    expect(canCache("/browse?sort=relevance")).toBe(false);
+    expect(canCache("/browse?page=1")).toBe(false);
+    expect(canCache("/browse?page=2&sort=stars_desc")).toBe(false);
+    expect(canCache("/browse/")).toBe(false);
+  });
+
+  it("skips HTML caching for search crawlers, link-preview bots, and missing User-Agent", () => {
+    for (const ua of [
+      "",
+      "Twitterbot/1.0",
+      "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+      "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+      "LinkedInBot/1.0",
+      "facebookexternalhit/1.1",
+      "WhatsApp/2.23.20.0",
+      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      "Mediapartners-Google",
+      "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+      "Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+      "curl/8.5.0",
+    ]) {
+      expect(
+        isEdgeCachedBrowsePage(
+          "GET",
+          new URL("https://gitdiagram.com/browse"),
+          ua ? new Headers({ "user-agent": ua }) : new Headers(),
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("skips searches, deep pages, invalid RSC headers, auth, and non-GET", () => {
+    expect(canCache("/browse?q=react")).toBe(false);
+    expect(canCache("/browse?page=51")).toBe(false);
+    expect(canCache("/browse?sort=recent_desc&page=101")).toBe(false);
+    // Without rsc: 1, prefetch header alone is not cached.
+    expect(canCache("/browse", { "next-router-prefetch": "1" })).toBe(false);
+    expect(canCache("/browse", { rsc: "2" })).toBe(false);
+    expect(canCache("/browse", { authorization: "Bearer x" })).toBe(false);
+    expect(canCache("/browse", { cookie: "__prerender_bypass=1" })).toBe(false);
+    expect(canCache("/browse", {}, "POST")).toBe(false);
+    expect(canCache("/videos")).toBe(false);
+  });
+
+  it("caches /browse App Router RSC navigations and prefetches with state-tree classification", () => {
+    const fromHomeTree = encodeURIComponent(
+      JSON.stringify([
+        "",
+        { children: ["__PAGE__", {}, null, null] },
+        null,
+        null,
+      ]),
+    );
+    const fromRepoTree = encodeURIComponent(
+      JSON.stringify([
+        "",
+        { children: [["username", "fastapi", "d"], {}, null, null] },
+        null,
+        null,
+      ]),
+    );
+    const fromBrowsePage1Tree = encodeURIComponent(
+      JSON.stringify([
+        "",
+        {
+          children: [
+            "browse",
+            { children: ["__PAGE__", {}, null, null, null, ""] },
+            null,
+            null,
+          ],
+        },
+        null,
+        null,
+      ]),
+    );
+    const variantOf = (path: string, headers: Record<string, string>) =>
+      browsePageEdgeVariant(
+        "GET",
+        new URL(path, "https://gitdiagram.com"),
+        new Headers({ "user-agent": BROWSER_UA, ...headers }),
+      );
+
+    // Clicking Browse from home or any repo page shares ONE canonical variant!
+    expect(
+      variantOf("/browse?_rsc=abc12", {
+        rsc: "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+    ).toBe("rsc:from-other");
+    expect(
+      variantOf("/browse?_rsc=def34", {
+        rsc: "1",
+        "next-router-state-tree": fromRepoTree,
+      }),
+    ).toBe("rsc:from-other");
+    expect(
+      variantOf("/browse?sort=stars_desc&_rsc=xyz", {
+        rsc: "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+    ).toBe("rsc:from-other");
+    expect(variantOf("/browse?_rsc=abc", { rsc: "1" })).toBe("rsc:root");
+    // Paging within /browse produces from-browse variant; same-URL no-op is skipped.
+    expect(
+      variantOf("/browse?page=2&_rsc=abc", {
+        rsc: "1",
+        "next-router-state-tree": fromBrowsePage1Tree,
+      }),
+    ).toBe("rsc:from-browse");
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-router-state-tree": fromBrowsePage1Tree,
+      }),
+    ).toBeNull();
+    // Prefetch and segment prefetch get their own variants.
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-router-prefetch": "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+    ).toBe("rsc-prefetch:from-other");
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-router-prefetch": "1",
+        "next-router-segment-prefetch": "/_tree",
+        "next-router-state-tree": fromHomeTree,
+      }),
+    ).toBe("rsc-seg:/_tree:from-other");
+    // Next only asks for a segment in the static prefetch mode; the runtime
+    // modes (rendered with the request's cookies) and development refreshes
+    // are never kept.
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-router-segment-prefetch": "/_tree",
+      }),
+    ).toBeNull();
+    for (const mode of ["2", "3", "4", "0", "yes"])
+      expect(
+        variantOf("/browse?_rsc=abc", {
+          rsc: "1",
+          "next-router-prefetch": mode,
+          "next-router-state-tree": fromHomeTree,
+        }),
+        mode,
+      ).toBeNull();
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-hmr-refresh": "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+    ).toBeNull();
+    // Extra non-_rsc params, searches, malformed trees, and metadata-only are rejected.
+    expect(
+      variantOf("/browse?utm_source=x&_rsc=abc", {
+        rsc: "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+    ).toBeNull();
+    expect(
+      variantOf("/browse?q=react&_rsc=abc", {
+        rsc: "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+    ).toBeNull();
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-router-state-tree": "{not-json",
+      }),
+    ).toBeNull();
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-router-state-tree": encodeURIComponent(
+          JSON.stringify(["", {}, null, "metadata-only"]),
+        ),
+      }),
+    ).toBeNull();
+  });
+
+  it("includes buildId in browsePageEdgeKey so deploys do not reuse previous release HTML", () => {
+    const t = Date.parse("2026-12-01T14:30:00.000Z");
+    const first = key("/browse", { buildId: "build-a", now: t });
+    const second = key("/browse", { buildId: "build-b", now: t });
+    expect(first).not.toBe(second);
+    expect(first).toContain("/build-a/");
+    expect(second).toContain("/build-b/");
+  });
+
+  it("scopes browsePageEdgeKey by paid sponsor rotation slot and campaign transitions", () => {
+    const beforeHour = Date.parse("2026-12-01T14:59:59.999Z");
+    const afterHour = Date.parse("2026-12-01T15:00:00.000Z");
+    expect(key("/browse", { now: beforeHour })).not.toBe(
+      key("/browse", { now: afterHour }),
+    );
+    // Same hour keeps the same key.
+    expect(
+      key("/browse", { now: Date.parse("2026-12-01T14:00:00.000Z") }),
+    ).toBe(key("/browse", { now: beforeHour }));
+    // Campaign rollover (nango/meteorops -> sentry/temporal at 2026-12-19T05:00:00Z).
+    const beforeRollover = Date.parse("2026-12-19T04:59:59.999Z");
+    const atRollover = Date.parse("2026-12-19T05:00:00.000Z");
+    expect(key("/browse", { now: beforeRollover })).not.toBe(
+      key("/browse", { now: atRollover }),
+    );
+  });
+
+  it("keeps edge-cached /browse HTML and RSC out of the generic direct-page path", () => {
+    const direct = (path: string, headers: Record<string, string> = {}) =>
+      edgeMayGoDirectToServer(
+        "GET",
+        new URL(path, "https://gitdiagram.com"),
+        new Headers({ "user-agent": BROWSER_UA, ...headers }),
+      );
+    expect(direct("/browse")).toBe(false);
+    expect(direct("/browse?sort=stars_desc")).toBe(false);
+    expect(direct("/browse?sort=recent_desc")).toBe(false);
+    expect(direct("/browse?sort=recent_desc&page=2")).toBe(false);
+    expect(direct("/browse?sort=recent_desc&page=100")).toBe(false);
+    // Edge-cached /browse RSC uses withEdgeAnswers direct path, not answerFromEntry.
+    expect(direct("/browse?sort=recent_desc", { rsc: "1" })).toBe(false);
+    // Non-canonical (e.g. utm_source) /browse still goes direct.
+    expect(direct("/browse?utm_source=x")).toBe(true);
+    expect(direct("/")).toBe(true);
+    expect(direct("/acme/demo")).toBe(true);
+  });
+});
+
 describe("matchesEtag", () => {
   it("compares weakly, across a list", () => {
     expect(matchesEtag('"abc"', '"abc"')).toBe(true);
@@ -416,28 +721,64 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("POST", "/api/generate/cancel")).toBe(false);
   });
 
+  it("matches the small browse manifest page limits exactly", () => {
+    expect(MANIFEST_BROWSE_PAGES).toEqual({
+      relevance: RELEVANT_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
+      stars_desc: STARRED_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
+      recent_desc: RECENT_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
+    });
+    expect(RELEVANT_BROWSE_INDEX_SIZE).toBe(RELEVANCE_ROTATION_POOL);
+  });
+
   it("keeps what loads the whole browse index out of it", () => {
     expect(local("GET", "/api/internal/browse-index/drain")).toBe(true);
     expect(local("GET", "/api/internal/video-payments/sweep")).toBe(true);
     expect(local("POST", "/mcp")).toBe(true);
     expect(local("GET", "/sitemap/0.xml")).toBe(true);
     expect(local("GET", "/sitemap-0.xml")).toBe(true);
-    expect(local("GET", "/browse?q=next")).toBe(true);
-    expect(local("GET", "/browse?sort=stars_desc")).toBe(true);
-    expect(local("GET", "/browse?minStars=100")).toBe(true);
-    expect(local("GET", "/browse?page=51")).toBe(true);
-    expect(local("GET", "/api/browse-index?q=next&_rsc=1")).toBe(true);
   });
 
-  it("leaves pages, the first browse pages and short API calls where the data is", () => {
+  it("runs every browse page and search on the warm placed server (its compact copy of the index fits)", () => {
+    expect(local("GET", "/browse?q=next")).toBe(false);
+    expect(local("GET", "/browse?minStars=100")).toBe(false);
+    expect(local("GET", "/browse?page=51")).toBe(false);
+    expect(local("GET", "/browse?sort=stars_desc&page=51")).toBe(false);
+    expect(local("GET", "/browse?sort=recent_desc&page=101")).toBe(false);
+    expect(local("GET", "/browse?sort=name_asc")).toBe(false);
+    expect(local("GET", "/browse?sort=stars_asc")).toBe(false);
+    expect(local("GET", "/browse?sort=recent_asc")).toBe(false);
+    expect(local("GET", "/api/browse-index?q=next&_rsc=1")).toBe(false);
+    expect(local("GET", "/api/browse-index?page=51")).toBe(false);
+    expect(local("GET", "/api/browse-index?sort=stars_desc&page=51")).toBe(
+      false,
+    );
+    expect(local("GET", "/api/browse-index?sort=recent_desc&page=101")).toBe(
+      false,
+    );
+  });
+
+  it("routes manifest-backed default, Most stars, and Newest browse pages to the warm placed server", () => {
     expect(local("GET", "/browse")).toBe(false);
-    expect(local("GET", "/browse?page=3&_rsc=abc")).toBe(false);
+    expect(local("GET", "/browse?page=50")).toBe(false);
+    expect(local("GET", "/browse?_rsc=abc12")).toBe(false);
+    expect(local("GET", "/browse?sort=stars_desc")).toBe(false);
+    expect(local("GET", "/browse?sort=stars&page=50")).toBe(false);
+    expect(local("GET", "/browse?sort=recent_desc")).toBe(false);
+    expect(local("GET", "/browse?sort=recent_desc&page=100")).toBe(false);
+    expect(local("GET", "/browse?sort=newest&page=3&_rsc=abc")).toBe(false);
     expect(local("GET", "/browse?sort=recent_desc&q=%20")).toBe(false);
     expect(local("GET", "/api/browse-index")).toBe(false);
+    expect(local("GET", "/api/browse-index?sort=stars_desc&page=50")).toBe(
+      false,
+    );
+    expect(local("GET", "/api/browse-index?sort=recent_desc&page=100")).toBe(
+      false,
+    );
     expect(local("GET", "/")).toBe(false);
     expect(local("GET", "/acme/demo")).toBe(false);
     expect(local("POST", "/api/diagram-state")).toBe(false);
     expect(local("GET", "/api/video?username=a&repo=b")).toBe(false);
+    expect(local("GET", "/api/internal/warm")).toBe(false);
     expect(local("GET", "/sitemap.xml")).toBe(false);
     expect(local("GET", "/mcp-app/diagram-view.js")).toBe(false);
   });
@@ -453,13 +794,30 @@ describe("the two server Workers", () => {
         .replace(/,(\s*[}\]])/g, "$1"),
     ) as Record<string, unknown>;
 
-  it("differ only in name and placement", () => {
-    const { name, placement, ...placed } = config("wrangler.server.jsonc");
-    const { name: localName, ...local } = config("wrangler.server-local.jsonc");
+  it("differ only in name, placement and the placed one's manifest-only browse index", () => {
+    const {
+      name,
+      placement,
+      vars: placedVars,
+      ...placed
+    } = config("wrangler.server.jsonc");
+    const {
+      name: localName,
+      vars: localVars,
+      ...local
+    } = config("wrangler.server-local.jsonc");
     expect(name).toBe("gitdiagram-server");
     expect(localName).toBe("gitdiagram-server-local");
     expect(placement).toBeDefined();
     expect(local).toEqual(placed);
+    // The placed server never reads the whole browse index (128 MB); the
+    // local copy does, for what the manifest lacks.
+    const { BROWSE_INDEX_MANIFEST_ONLY, ...sharedVars } = placedVars as Record<
+      string,
+      string
+    >;
+    expect(BROWSE_INDEX_MANIFEST_ONLY).toBe("1");
+    expect(localVars).toEqual(sharedVars);
   });
 
   it("the edge Worker counts repository pages on the site's Worker's limiter", () => {
@@ -490,6 +848,140 @@ describe("the two server Workers", () => {
       ]),
     );
   });
+
+  it("binds PAGE_CACHE_KV across all four Workers", () => {
+    for (const file of [
+      "wrangler.edge.jsonc",
+      "wrangler.jsonc",
+      "wrangler.server.jsonc",
+      "wrangler.server-local.jsonc",
+    ]) {
+      const kvs = config(file).kv_namespaces as {
+        binding: string;
+        id: string;
+      }[];
+      expect(kvs).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ binding: "PAGE_CACHE_KV" }),
+        ]),
+      );
+    }
+  });
+});
+
+describe("posthogProxyUrl, posthogProxyHeaders, and warm bypass", () => {
+  it("maps /phx9a/static/* to us-assets.i.posthog.com and everything else to us.i.posthog.com", () => {
+    expect(
+      posthogProxyUrl(
+        new URL("https://gitdiagram.com/phx9a/static/array.js?v=1"),
+      )?.toString(),
+    ).toBe("https://us-assets.i.posthog.com/static/array.js?v=1");
+    expect(
+      posthogProxyUrl(
+        new URL("https://gitdiagram.com/phx9a/decide/?v=3"),
+      )?.toString(),
+    ).toBe("https://us.i.posthog.com/decide/?v=3");
+    expect(
+      posthogProxyUrl(new URL("https://gitdiagram.com/phx9a/e/"))?.toString(),
+    ).toBe("https://us.i.posthog.com/e/");
+    expect(
+      posthogProxyUrl(new URL("https://gitdiagram.com/phx9a"))?.toString(),
+    ).toBe("https://us.i.posthog.com/");
+    expect(
+      posthogProxyUrl(new URL("https://gitdiagram.com/phx9a-other/e")),
+    ).toBeNull();
+    expect(
+      posthogProxyUrl(new URL("https://gitdiagram.com/browse")),
+    ).toBeNull();
+  });
+
+  it("forwards visitor IP for PostHog GeoIP and strips first-party auth/operator cookies", () => {
+    const url = new URL("https://gitdiagram.com/phx9a/e/");
+    const headers = posthogProxyHeaders(
+      new Headers({
+        host: "gitdiagram.com",
+        "cf-connecting-ip": "203.0.113.42",
+        "cf-ray": "ray-1",
+        "content-type": "application/json",
+        cookie:
+          "ph_abc=1; gitdiagram_github_pat=ghp_secret; __Host-gd_admin=tok; gd_visitor=v1; gd_admin=devtok",
+        [WARM_SECRET_HEADER]: "s3cret",
+      }),
+      { country: "CA", city: "Ancaster" },
+      url,
+    );
+    expect(headers.get("host")).toBeNull();
+    expect(headers.get("cf-connecting-ip")).toBeNull();
+    expect(headers.get("cf-ray")).toBeNull();
+    expect(headers.get(WARM_SECRET_HEADER)).toBeNull();
+    expect(headers.get("x-forwarded-for")).toBe("203.0.113.42");
+    expect(headers.get("x-real-ip")).toBe("203.0.113.42");
+    expect(headers.get("x-forwarded-host")).toBe("gitdiagram.com");
+    expect(headers.get("cookie")).toBeNull();
+    expect(headers.get("content-type")).toBe("application/json");
+  });
+
+  it("sends PostHog no credentials of ours", () => {
+    const headers = posthogProxyHeaders(
+      new Headers({
+        authorization: "Bearer tok",
+        "cf-access-jwt-assertion": "jwt",
+        cookie: "CF_Authorization=jwt; ph_abc=1",
+        "user-agent": "Mozilla/5.0",
+      }),
+      undefined,
+      new URL("https://gitdiagram.com/phx9a/e/"),
+    );
+    expect(headers.get("authorization")).toBeNull();
+    expect(headers.get("cf-access-jwt-assertion")).toBeNull();
+    expect(headers.get("cookie")).toBeNull();
+    expect(headers.get("user-agent")).toBe("Mozilla/5.0");
+  });
+
+  it("never proxies to a host other than PostHog's", () => {
+    for (const path of [
+      "/phx9a//evil.example/x",
+      "/phx9a//evil.example",
+      "/phx9a/\\evil.example/x",
+      "/phx9a/static//evil.example/x",
+    ]) {
+      const target = posthogProxyUrl(new URL(`https://gitdiagram.com${path}`));
+      expect(
+        target === null ||
+          target.origin === "https://us.i.posthog.com" ||
+          target.origin === "https://us-assets.i.posthog.com",
+      ).toBe(true);
+    }
+  });
+
+  it("verifies warm-up bypass secret in constant time and strips it from platformHeaders", () => {
+    expect(
+      isAuthorizedWarmRequest(
+        new Headers({ [WARM_SECRET_HEADER]: "secret-123" }),
+        "secret-123",
+      ),
+    ).toBe(true);
+    expect(
+      isAuthorizedWarmRequest(
+        new Headers({ [WARM_SECRET_HEADER]: "wrong" }),
+        "secret-123",
+      ),
+    ).toBe(false);
+    expect(isAuthorizedWarmRequest(new Headers(), "secret-123")).toBe(false);
+    expect(
+      isAuthorizedWarmRequest(
+        new Headers({ [WARM_SECRET_HEADER]: "secret-123" }),
+        undefined,
+      ),
+    ).toBe(false);
+    expect(
+      platformHeaders(
+        new Headers({ [WARM_SECRET_HEADER]: "secret-123" }),
+        undefined,
+        SITE,
+      ).has(WARM_SECRET_HEADER),
+    ).toBe(false);
+  });
 });
 
 describe("isPagePath", () => {
@@ -509,4 +1001,226 @@ describe("isPagePath", () => {
     "/acme/demo/tree/main",
     "/sitemap/0.xml/x/y",
   ])("%s is not", (path) => expect(isPagePath(path)).toBe(false));
+});
+
+describe("anonymousCredentialStatusAnswer", () => {
+  const url = new URL("https://gitdiagram.com/api/credentials");
+  const statusReq = (
+    headers: Record<string, string> = {},
+    body = JSON.stringify({ action: "status" }),
+    method = "POST",
+  ) =>
+    new Request(url, {
+      method,
+      headers: {
+        origin: "https://gitdiagram.com",
+        "content-type": "application/json",
+        ...headers,
+      },
+      body: method === "POST" ? body : undefined,
+    });
+
+  it("answers anonymous same-origin status checks at the edge", async () => {
+    // Cookies that hold no credential (the visitor's id) don't count.
+    const res = await anonymousCredentialStatusAnswer(
+      statusReq({ cookie: "gd_visitor=v1; gd_sponsor_visitor=s1" }),
+      url,
+    );
+    expect(res?.status).toBe(200);
+    expect(res?.headers.get("cache-control")).toBe("no-store");
+    expect(await res?.json()).toEqual({
+      ok: true,
+      credentials: {
+        openaiApiKeyConfigured: false,
+        githubPatConfigured: false,
+        githubAppConnected: false,
+        githubLogin: null,
+      },
+    });
+  });
+
+  it("passes through when any credential cookie, cross-origin, or non-status action is present", async () => {
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gitdiagram_openai_api_key=sk-1" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gitdiagram_github_pat=ghp_1" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gitdiagram_github_connection=sealed" }),
+        url,
+      ),
+    ).toBeNull();
+    // Any `gitdiagram_` cookie, wherever it sits, including ones added later.
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gd_visitor=v1; gitdiagram_github_pat=ghp_1" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ cookie: "gitdiagram_some_new_credential=1" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ "content-type": "text/plain" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ origin: "https://evil.example" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({ "sec-fetch-site": "cross-site" }),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq(
+          {},
+          JSON.stringify({ action: "clear", credential: "github_pat" }),
+        ),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(
+        statusReq({}, JSON.stringify({ action: "status", extra: 1 })),
+        url,
+      ),
+    ).toBeNull();
+    expect(
+      await anonymousCredentialStatusAnswer(statusReq({}, "", "GET"), url),
+    ).toBeNull();
+  });
+});
+
+describe("RSC cache-busting (`_rsc`), as Next.js 16.5 checks it", () => {
+  const tree = encodeURIComponent(
+    JSON.stringify([
+      "",
+      { children: ["__PAGE__", {}, null, null] },
+      null,
+      null,
+    ]),
+  );
+  const cases: Record<string, string>[] = [
+    {},
+    { "next-router-state-tree": tree },
+    { "next-router-prefetch": "1", "next-router-state-tree": tree },
+    { "next-router-prefetch": "1", "next-router-segment-prefetch": "/_tree" },
+    { "next-router-prefetch": "3", "next-url": "/fastapi/fastapi" },
+    { "next-router-prefetch": "junk", "next-router-state-tree": tree },
+  ];
+
+  it("computes the same value as Next's own function", async () => {
+    for (const headers of cases) {
+      const nodeHeaders = (name: string) => headers[name];
+      const routerPrefetch = ["1", "2", "3", "4"].includes(
+        headers["next-router-prefetch"] ?? "",
+      )
+        ? headers["next-router-prefetch"]
+        : undefined;
+      const ours = await nextRscCacheBuster(new Headers(headers));
+      expect(ours.hash, JSON.stringify(headers)).toBe(
+        await computeCacheBustingSearchParam(
+          routerPrefetch as "1" | undefined,
+          nodeHeaders("next-router-segment-prefetch"),
+          nodeHeaders("next-router-state-tree"),
+          nodeHeaders("next-url"),
+        ),
+      );
+      expect(ours.legacy).toBe(
+        computeLegacyCacheBustingSearchParam(
+          routerPrefetch as "1" | undefined,
+          nodeHeaders("next-router-segment-prefetch"),
+          nodeHeaders("next-router-state-tree"),
+          nodeHeaders("next-url"),
+        ),
+      );
+    }
+  });
+
+  it("accepts only the `_rsc` Next would accept", async () => {
+    const headers = new Headers({ rsc: "1", "next-router-state-tree": tree });
+    const { hash, legacy } = await nextRscCacheBuster(headers);
+    const at = (search: string) =>
+      hasValidRscCacheBuster(
+        new URL(`https://gitdiagram.com/browse${search}`),
+        headers,
+      );
+    expect(await at(`?_rsc=${hash}`)).toBe(true);
+    expect(await at(`?_rsc=${legacy}`)).toBe(true);
+    expect(await at("?_rsc=abc12")).toBe(false);
+    expect(await at("")).toBe(false);
+    // No router headers: Next expects an empty `_rsc`, never none.
+    expect(
+      await hasValidRscCacheBuster(
+        new URL("https://gitdiagram.com/browse?_rsc="),
+        new Headers({ rsc: "1" }),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("the placed server's browse pages", () => {
+  it("run on the local copy when the placed server asks for them so", () => {
+    const at = (path: string, method = "GET", header = "1") =>
+      asksToRunLocal(
+        method,
+        new URL(path, "https://gitdiagram.com"),
+        new Headers({ [RUN_LOCAL_HEADER]: header }),
+      );
+    expect(at("/api/browse-index?page=3")).toBe(true);
+    expect(at("/browse")).toBe(true);
+    expect(at("/fastapi/fastapi")).toBe(false);
+    expect(at("/api/generate/stream", "POST")).toBe(false);
+    expect(at("/browse", "GET", "0")).toBe(false);
+    expect(
+      asksToRunLocal(
+        "GET",
+        new URL("https://gitdiagram.com/browse"),
+        new Headers(),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("warming after a deploy", () => {
+  it("runs for the first twelve minutes after the upload, then stops", () => {
+    const uploaded = "2026-12-09T10:00:00.000Z";
+    const at = (iso: string) => deployWarmMinute(uploaded, Date.parse(iso));
+    expect(at("2026-12-09T09:59:59.000Z")).toBeNull();
+    expect(at("2026-12-09T10:00:30.000Z")).toBe(0);
+    expect(at("2026-12-09T10:11:59.000Z")).toBe(11);
+    expect(at("2026-12-09T10:12:00.000Z")).toBeNull();
+    expect(deployWarmMinute(undefined)).toBeNull();
+    expect(deployWarmMinute("not a date")).toBeNull();
+  });
+
+  it("covers every warm browse-index page exactly once", () => {
+    const pages = Array.from({ length: 12 }, (_, minute) =>
+      deployWarmIndexPages(minute),
+    ).flat();
+    expect(pages).toHaveLength(144);
+    expect(new Set(pages).size).toBe(144);
+    expect(pages).toContain("/api/browse-index?page=50");
+    expect(pages).toContain("/api/browse-index?sort=stars_desc&page=50");
+    expect(pages).toContain("/api/browse-index?sort=recent_desc&page=44");
+  });
 });

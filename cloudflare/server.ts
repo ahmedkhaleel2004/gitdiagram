@@ -10,20 +10,38 @@
 // wrangler.server.jsonc), so it is also where a Cloudflare location without
 // a copy of a cached page gets one (CACHE_ENTRY_PATH, src/lib/colo-cache.ts).
 
+import build from "../.open-next/build.json";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 import { handler } from "../.open-next/server-functions/default/handler.mjs";
+import { isSharedCacheRequest } from "../src/lib/cloudflare-edge";
 import {
   CACHE_ENTRY_PATH,
   ENTRY_WANTED,
   UNROUTED,
+  entryAbsentResponse,
   entryResponse,
+  isCurrentEntry,
+  setRouteCache,
   type EntrySource,
+  type KvNamespace,
+  type RouteCacheManifest,
 } from "../src/lib/colo-cache";
+import { withEdgeAnswers } from "./edge-answers";
 import "./outgoing-fetch";
+
+setRouteCache(
+  (build as { buildId: string; routeCache?: RouteCacheManifest | null })
+    .routeCache,
+);
 
 interface Env {
   CRON_SECRET?: string;
+  PAGE_CACHE_KV?: KvNamespace;
+}
+
+interface Context {
+  waitUntil(promise: Promise<unknown>): void;
 }
 
 const sameText = (given: string, wanted: string): boolean => {
@@ -71,9 +89,10 @@ async function cacheEntry(request: Request, env: Env, url: URL) {
     key,
     url.searchParams.has("fresh"),
   );
-  return entry
+  // Without one, the 404 says why (a revalidation, or nothing to read).
+  return isCurrentEntry(entry)
     ? entryResponse(entry)
-    : new Response(null, { status: 404, headers });
+    : entryAbsentResponse(entry);
 }
 
 // OpenNext's incremental cache, which is src/lib/colo-cache.ts's wrapper.
@@ -81,7 +100,7 @@ const entries = () =>
   (globalThis as { incrementalCache?: Partial<EntrySource> }).incrementalCache;
 
 const server = {
-  fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
+  fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     return runWithCloudflareRequestContext(request, env, ctx, async () => {
       const url = new URL(request.url);
       if (url.pathname === CACHE_ENTRY_PATH)
@@ -94,17 +113,34 @@ const server = {
         const entry = await entries()
           ?.entryForLocation?.(wanted, false)
           .catch(() => null);
-        if (entry) return entryResponse(entry);
+        if (isCurrentEntry(entry)) return entryResponse(entry);
       }
-      // Straight from the edge Worker (a page it had no copy of): OpenNext's
-      // routing layer has not seen the request yet, so it runs here, as it
-      // does in a one-Worker OpenNext deployment.
-      if (request.headers.has(UNROUTED)) {
-        const routed = await routingLayer(request, env, ctx);
-        if (routed instanceof Response) return routed;
-        return handler(routed, env, ctx, request.signal);
+      const execute = async (): Promise<Response> => {
+        // Straight from the edge Worker (a page or API it had no copy of):
+        // OpenNext's routing layer has not seen the request yet, so it runs
+        // here, as it does in a one-Worker OpenNext deployment.
+        if (request.headers.has(UNROUTED)) {
+          const routed = await routingLayer(request, env, ctx);
+          if (routed instanceof Response) return routed;
+          return handler(routed, env, ctx, request.signal);
+        }
+        return handler(request, env, ctx, request.signal);
+      };
+      // Origin-tier shared API cache (placed in aws:ca-central-1): when any
+      // global edge location misses a public cacheable API read (video
+      // posters/audio, diagram previews, catalog, browse index), this single
+      // origin location answers from its Cache API in ~2 ms instead of
+      // repeating R2/Redis reads for every PoP.
+      if (isSharedCacheRequest(request.method, url.pathname, request.headers)) {
+        return withEdgeAnswers(
+          request,
+          url,
+          ctx,
+          { buildId: build.buildId },
+          execute,
+        );
       }
-      return handler(request, env, ctx, request.signal);
+      return execute();
     });
   },
 };

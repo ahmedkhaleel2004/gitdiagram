@@ -7,6 +7,7 @@ export async function GET(request: Request) {
     sort: searchParams.get("sort"),
     minStars: searchParams.get("minStars"),
     page: searchParams.get("page"),
+    rotation: searchParams.get("rotation"),
   });
 
   if (!result) {

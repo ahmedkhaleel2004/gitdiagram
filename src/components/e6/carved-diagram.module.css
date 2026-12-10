@@ -1,0 +1,452 @@
+/* The carved diagram: groups milled into the slab as pockets, parts raised
+   as keys, connections engraved as channels. A part's shadow falls away
+   from the light (--lx, --ly: set per key when the lamp follows the
+   pointer, or the resting direction below). */
+
+.plane {
+  position: relative;
+  /* The text size (geometry.text): every size below grows with it. */
+  --t: var(--carve-text, 1);
+  --lx: 0.45;
+  --ly: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Text sizes here are matched by the geometry's constants
+   (carved-geometry.ts), at --t 1: change both together. */
+.measure {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  visibility: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.measure span {
+  display: inline-block;
+}
+
+/* ───── pockets ───── */
+.pocket {
+  position: absolute;
+  border-radius: 20px;
+  background: var(--e6-pocket);
+  box-shadow:
+    inset calc(var(--lx) * 1.5px) calc(var(--ly) * 3px) 3px
+      rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
+    inset calc(var(--lx) * 4px) calc(var(--ly) * 9px) 14px -4px
+      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
+    calc(var(--lx) * 0.6px) calc(var(--ly) * 1px) 0 var(--e6-lip);
+  transition: opacity 250ms ease;
+}
+
+.groupName {
+  position: absolute;
+  left: 16px;
+  top: calc(9px + 3px * var(--t));
+  font-family: var(--e6-mono);
+  font-size: calc(10px * var(--t));
+  line-height: calc(14px * var(--t));
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--e6-muted);
+  text-shadow: 0 1px 0 var(--e6-lip);
+}
+
+/* ───── channels ───── */
+.cuts {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Each layer of the channels is drawn solid and then laid on at its
+   strength as a whole, so where channels run together (a shared trunk)
+   they read as one line of the same weight, never a darker, heavier one. */
+.layerHi {
+  opacity: var(--e6-groove-hi-a);
+}
+
+.layerFloor {
+  opacity: var(--e6-groove-floor-a);
+}
+
+.layerGroove {
+  opacity: var(--e6-groove-a);
+}
+
+.grooveHi {
+  stroke: var(--e6-groove-hi-ink);
+}
+
+.grooveFloor {
+  stroke: var(--e6-groove-floor-ink);
+}
+
+.groove {
+  stroke: var(--e6-groove-ink);
+}
+
+.inlay {
+  stroke: var(--e6-inlay);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.inlay[data-on="true"] {
+  opacity: 1;
+}
+
+/* An arrow's head, unlit: the line's own ink, inside the line's layer. */
+.head {
+  fill: var(--e6-groove-ink);
+}
+
+/* The head lit as a pour arrives: laid over the unlit one. */
+.tip {
+  fill: var(--e6-inlay);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.tip[data-on="true"] {
+  opacity: 1;
+}
+
+/* Drawn for reading (the repository page): channels cut wider and deeper
+   (the line, its floor and its lit lip all grow, and the line darkens),
+   and the small mono text in a darker ink. */
+.plane[data-reading="true"] {
+  --line-a: 1.45;
+}
+:global(.dark) .plane[data-reading="true"] {
+  --line-a: 1.35;
+}
+.plane[data-reading="true"] .layerGroove {
+  opacity: calc(var(--e6-groove-a) * var(--line-a));
+}
+.plane[data-reading="true"] .grooveHi {
+  stroke-width: 2px;
+}
+.plane[data-reading="true"] .grooveFloor {
+  stroke-width: 5px;
+}
+.plane[data-reading="true"] .groove {
+  stroke-width: 1.75px;
+}
+.plane[data-reading="true"] .inlay {
+  stroke-width: 2.6px;
+}
+.plane[data-reading="true"] .label:not([data-on="true"]),
+.plane[data-reading="true"]
+  .tile:not(
+    :is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal)
+  )
+  small {
+  color: color-mix(in oklab, var(--e6-muted), var(--e6-ink-2) 55%);
+}
+.plane[data-reading="true"]
+  .tile:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal)
+  small {
+  color: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--e6-muted), var(--e6-ink-2) 55%),
+    var(--hue) 28%
+  );
+}
+
+/* ───── connection labels, stamped flat ───── */
+/* On a plate of the surface it sits on (a group's pocket, else whatever
+   the page sets as --e6-label-surface), and the channel under it is cut
+   short of its edges, so no line ever runs through a name. */
+.label {
+  position: absolute;
+  padding: calc(2px * var(--t)) calc(7px * var(--t));
+  border-radius: 6px;
+  background: var(--e6-label-surface, transparent);
+  font-family: var(--e6-mono);
+  font-size: calc(9.5px * var(--t));
+  line-height: calc(13px * var(--t));
+  letter-spacing: -0.01em;
+  word-spacing: -0.3em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--e6-muted);
+  text-shadow: 0 1px 0 var(--e6-lip);
+  transition:
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.label[data-surface="pocket"] {
+  background: var(--e6-pocket);
+}
+
+.label[data-on="true"] {
+  color: var(--e6-ink);
+}
+
+/* ───── keys ───── */
+.tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(4px * var(--t));
+  padding: 0 calc(12px * var(--t));
+  border-radius: 10px;
+  color: var(--e6-ink);
+  text-decoration: none;
+  --tile-top: var(--e6-tile-top);
+  --tile-bot: var(--e6-tile-bot);
+  --tile-side: color-mix(in srgb, var(--tile-bot), rgb(var(--e6-shade)) 13%);
+  background: linear-gradient(180deg, var(--tile-top), var(--tile-bot));
+  box-shadow:
+    inset calc(var(--lx) * -0.7px) calc(var(--ly) * -0.9px) 0 var(--e6-lip),
+    inset calc(var(--lx) * 1.5px * var(--e6-h))
+      calc(var(--ly) * 2.5px * var(--e6-h)) 0 rgba(var(--e6-shade), 0.045),
+    0 0 0 1px var(--ring, var(--e6-edge)),
+    0 calc(2.5px * var(--e6-h)) 0 0 var(--tile-side),
+    0 calc(2.5px * var(--e6-h)) 0 1px var(--e6-edge),
+    calc(var(--lx) * 0.6px * var(--e6-h)) calc(var(--ly) * 1px * var(--e6-h))
+      calc(1px * var(--e6-h))
+      rgba(var(--e6-shade), calc(0.2 * var(--e6-shade-a))),
+    calc(var(--lx) * 2px * var(--e6-h)) calc(var(--ly) * 3px * var(--e6-h))
+      calc(5px * var(--e6-h))
+      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
+    calc(var(--lx) * 9px * var(--e6-h)) calc(var(--ly) * 13px * var(--e6-h))
+      calc(18px * var(--e6-h)) calc(-4px * var(--e6-h))
+      rgba(var(--e6-shade), calc(0.17 * var(--e6-shade-a)));
+  /* The lift's pixel or two moves at once, never in between: a part caught
+     half a pixel up mid-slide draws its words blurred. The shadow eases. */
+  transition:
+    --e6-h 500ms var(--ease-out),
+    color 150ms ease,
+    opacity 250ms ease;
+}
+
+a.tile {
+  cursor: pointer;
+}
+
+.tile b {
+  overflow: hidden;
+  font-size: calc(12.5px * var(--t));
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variation-settings: "wdth" 102;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tile small {
+  display: flex;
+  align-items: center;
+  gap: calc(5px * var(--t));
+  min-width: 0;
+  font-family: var(--e6-mono);
+  font-size: calc(9.5px * var(--t));
+  line-height: calc(13px * var(--t));
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--e6-muted);
+}
+
+.tile small span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile small svg {
+  flex-shrink: 0;
+  width: calc(9px * var(--t));
+  height: calc(9px * var(--t));
+  opacity: 0;
+  transform: translate(-2px, 2px);
+  transition:
+    opacity 150ms ease,
+    transform 200ms var(--ease-out);
+}
+
+.wrap b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+/* No room for the ↗ beside a folded key's file. */
+.wrap small svg {
+  display: none;
+}
+
+.round {
+  align-items: center;
+  padding: 0 calc(8px * var(--t));
+  border-radius: 999px;
+  text-align: center;
+}
+
+.round b {
+  white-space: normal;
+}
+
+/* ───── colour ─────
+   The compiler colours keys by group (one tone per group, in order). Each
+   tone is a hue; a key's face, its side and its ring are the plain key's,
+   tinted with it, and its group's pocket and name take the same hue, so a
+   subsystem reads as one colour at a glance. */
+.toneBlue {
+  --hue: #4d7ff0;
+}
+.toneAmber {
+  --hue: #e59a24;
+}
+.toneMint {
+  --hue: #23a86e;
+}
+.toneRose {
+  --hue: #e2517c;
+}
+.toneIndigo {
+  --hue: #7a5cf2;
+}
+.toneTeal {
+  --hue: #13a0a6;
+}
+:global(.dark) .toneBlue {
+  --hue: #7ea4ff;
+}
+:global(.dark) .toneAmber {
+  --hue: #f2b54e;
+}
+:global(.dark) .toneMint {
+  --hue: #4cc98f;
+}
+:global(.dark) .toneRose {
+  --hue: #f27a9d;
+}
+:global(.dark) .toneIndigo {
+  --hue: #a28bff;
+}
+:global(.dark) .toneTeal {
+  --hue: #3cc4c9;
+}
+/* A tinted pocket starts from a near-white floor in light mode: lavender
+   under green or amber turns to mud. */
+.plane {
+  --tone-face: 10%;
+  --tone-base: 19%;
+  --tone-floor: #f7f4fb;
+  --tone-pocket: 17%;
+}
+:global(.dark) .plane {
+  --tone-face: 21%;
+  --tone-base: 17%;
+  --tone-floor: var(--e6-pocket);
+  --tone-pocket: 13%;
+}
+.tile:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal) {
+  --tile-top: color-mix(
+    in oklab,
+    var(--e6-tile-top),
+    var(--hue) var(--tone-face)
+  );
+  --tile-bot: color-mix(
+    in oklab,
+    var(--e6-tile-bot),
+    var(--hue) var(--tone-base)
+  );
+  --tile-side: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--e6-tile-bot), var(--hue) 34%),
+    rgb(var(--e6-shade)) 16%
+  );
+  --ring: color-mix(in oklab, var(--e6-edge), var(--hue) 22%);
+}
+.tile:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal)
+  small {
+  color: color-mix(in oklab, var(--e6-muted), var(--hue) 30%);
+}
+.pocket:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal),
+.label[data-surface="pocket"]:is(
+    .toneBlue,
+    .toneAmber,
+    .toneMint,
+    .toneRose,
+    .toneIndigo,
+    .toneTeal
+  ) {
+  background: color-mix(
+    in oklab,
+    var(--tone-floor),
+    var(--hue) var(--tone-pocket)
+  );
+}
+.pocket:is(.toneBlue, .toneAmber, .toneMint, .toneRose, .toneIndigo, .toneTeal)
+  .groupName {
+  color: color-mix(in oklab, var(--e6-ink-2), var(--hue) 62%);
+}
+
+/* Keys start flush with the slab and rise into place, nearest the entry
+   first (the delay is set per key). */
+.plane[data-flat="true"] .tile {
+  --e6-h: 0;
+  transition: none;
+}
+
+/* Parts the page has put out of view: gone, and out of the tab order. */
+.plane [data-ghost="true"] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.tile:hover {
+    --e6-h: 1.6;
+    --ring: color-mix(in srgb, var(--e6-inlay) 60%, transparent);
+    transform: translateY(-1px);
+  }
+
+  a.tile:hover small svg {
+    opacity: 1;
+    transform: none;
+  }
+
+  a.tile:active {
+    --e6-h: 0.25 !important;
+    transform: translateY(1.5px) !important;
+    transition: --e6-h 80ms ease;
+  }
+}
+
+a.tile:focus-visible {
+  --ring: color-mix(in srgb, var(--e6-inlay) 60%, transparent);
+  outline: 2px solid var(--e6-inlay);
+  outline-offset: 3px;
+}
+
+a.tile:focus-visible small svg {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .tile small svg {
+    transition: none;
+  }
+
+  a.tile:hover,
+  a.tile:active {
+    transform: none !important;
+  }
+}

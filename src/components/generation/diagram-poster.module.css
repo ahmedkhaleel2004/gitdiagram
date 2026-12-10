@@ -1,0 +1,207 @@
+/* The page's first drawing (diagram-poster.tsx): sized and placed by the
+   same sums the viewer does in script (mermaid-diagram.tsx,
+   use-mermaid-viewport.ts), so it sits exactly where the viewer will draw.
+   tan(atan2(a, b)) is a / b as a plain number; 100cqw is the drawing's
+   width across the page (the poster is the container). Each step is a
+   typed property, worked out once where it is set (not a growing sum
+   every key would work out again). */
+
+@property --poster-s {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --poster-wl {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --poster-across {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --poster-in-room {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --poster-whole {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --poster-frame-h {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --poster-tx {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --poster-ty {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --poster-dx {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --poster-dy {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --poster-ux {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --poster-uy {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+.poster {
+  container-type: inline-size;
+}
+
+/* One drawing, by the pointer the viewer will have (FINE_POINTER). */
+@media (hover: hover) and (pointer: fine) {
+  .phone {
+    display: none !important;
+  }
+}
+@media not all and (hover: hover) and (pointer: fine) {
+  .desk {
+    display: none !important;
+  }
+}
+
+/* ───── a touch screen: the phone's room ───── */
+.room {
+  /* PHONE_ROOM_SHARE of the window, within PHONE_ROOM_MIN and _MAX. */
+  --phone-room: round(clamp(380px, 70svh, 680px), 1px);
+}
+.phoneDrawing {
+  /* scaleDiagramForReading: fit the room (the slab's padding is 14px a
+     side), never past its own size, never under PHONE_READING_SCALE (then
+     the room crops it). */
+  --poster-s: clamp(
+    0.55,
+    min(
+      tan(atan2(calc(100cqw - 28px), var(--pw))),
+      tan(atan2(var(--phone-room), var(--ph)))
+    ),
+    1
+  );
+  width: calc(var(--pw) * var(--poster-s));
+  height: calc(var(--ph) * var(--poster-s));
+  /* Where the viewer scrolls the room to (bestCrop), in whole pixels as a
+     scroll lands. */
+  translate: calc(round(var(--crop-x) * var(--poster-s), 1px) * -1)
+    calc(round(var(--crop-y) * var(--poster-s), 1px) * -1);
+}
+.phoneDrawing > [data-diagram-canvas] {
+  transform: scale(var(--poster-s));
+  transform-origin: 0 0;
+}
+/* Without the page's code it would lead nowhere. */
+@media (scripting: none) {
+  .explore {
+    display: none !important;
+  }
+}
+
+/* ───── a mouse: the frame ───── */
+.desk {
+  --poster-wl: 100cqw;
+  /* The frame's height (frameHeight): the whole diagram across the page,
+     in the room the window leaves under the header and keys, or past it
+     at READING_SCALE when that would read too small. */
+  --room-h: clamp(420px, 100vh - 236px, 1100px);
+  --poster-across: min(1, tan(atan2(calc(var(--poster-wl) - 48px), var(--pw))));
+  --poster-in-room: min(
+    var(--poster-across),
+    tan(atan2(calc(var(--room-h) - 88px), var(--ph)))
+  );
+  /* 1 when it reads whole in the room (WHOLE_READABLE), else 0. */
+  --poster-whole: clamp(0, (var(--poster-in-room) - 0.72) * 1000000000 + 1, 1);
+  --poster-frame-h: round(
+    clamp(
+      360px,
+      var(--ph) *
+        (
+          var(--poster-whole) * var(--poster-in-room) +
+            (1 - var(--poster-whole)) * min(var(--poster-across), 0.82)
+        ) +
+        88px,
+      2600px
+    ),
+    1px
+  );
+  --frame-h: var(--poster-frame-h);
+}
+@media (max-width: 1080px) {
+  .desk {
+    /* The repository's keys stack under its name (STACKED_KEYS). */
+    --room-h: clamp(420px, 100vh - 292px, 1100px);
+  }
+}
+.deskDrawing {
+  /* fitDiagram, opening whole: inside the fit padding (24px a side) and
+     clear of the keys (40px at the top), never past its own size, centred
+     in the room they leave. */
+  --poster-s: min(
+    1,
+    tan(atan2(calc(var(--poster-wl) - 48px), var(--pw))),
+    tan(atan2(calc(var(--poster-frame-h) - 88px), var(--ph)))
+  );
+  --poster-tx: calc((var(--poster-wl) - var(--pw) * var(--poster-s)) / 2);
+  --poster-ty: calc(
+    40px + (var(--poster-frame-h) - 40px - var(--ph) * var(--poster-s)) / 2
+  );
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  transform: translate(var(--poster-tx), var(--poster-ty))
+    scale(var(--poster-s));
+}
+/* The lamp (CarvedDiagram's, with a mouse): each key's shadow falls away
+   from a light a quarter across the slab and 40% of its height above it,
+   as the viewer sets it when it draws. The slab is the viewer's width,
+   starts 76px above it (the repository's keys) and ends 108px below it
+   (the sponsor's place): keep in step with workspace.module.css. --kx,
+   --ky: the key's centre in its plane, as the viewer reads it. */
+.deskDrawing [data-depth] {
+  --poster-dx: calc(
+    var(--poster-tx) + var(--plane-x) * var(--poster-s) + var(--kx) - 0.25 *
+      var(--poster-wl)
+  );
+  --poster-dy: calc(
+    var(--poster-ty) + var(--plane-y) * var(--poster-s) + var(--ky) + 76px +
+      0.4 * (var(--poster-frame-h) + 184px)
+  );
+  --poster-ux: tan(
+    atan2(var(--poster-dx), hypot(var(--poster-dx), var(--poster-dy)))
+  );
+  /* The lamp stays above the slab: shadows always fall downward. */
+  --poster-uy: max(
+    tan(atan2(var(--poster-dy), hypot(var(--poster-dx), var(--poster-dy)))),
+    0.35
+  );
+  --lx: round(
+    var(--poster-ux) / hypot(var(--poster-ux), var(--poster-uy)) * 1.1,
+    0.001
+  );
+  --ly: round(
+    var(--poster-uy) / hypot(var(--poster-ux), var(--poster-uy)) * 1.1,
+    0.001
+  );
+}

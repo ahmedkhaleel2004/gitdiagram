@@ -5,6 +5,8 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 
 import { cn } from "~/lib/utils";
 
+import styles from "./tooltip.module.css";
+
 const TooltipProvider = TooltipPrimitive.Provider;
 
 const Tooltip = TooltipPrimitive.Root;
@@ -18,10 +20,7 @@ const TooltipContent = React.forwardRef<
   <TooltipPrimitive.Content
     ref={ref}
     sideOffset={sideOffset}
-    className={cn(
-      "tooltip-content bg-popover text-popover-foreground z-50 overflow-hidden rounded-md border px-3 py-1.5 text-sm shadow-md",
-      className,
-    )}
+    className={cn("tooltip-content", styles.content, className)}
     {...props}
   />
 ));

@@ -1,8 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("~/components/main-card", () => ({ default: () => null }));
-vi.mock("~/components/hero", () => ({ default: () => null }));
+vi.mock("~/components/home-hero", () => ({ HomeHero: () => null }));
 
 import { JsonLd } from "~/components/json-ld";
 import HomePage from "./page";

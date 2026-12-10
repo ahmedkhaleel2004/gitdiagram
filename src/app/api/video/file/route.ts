@@ -11,6 +11,7 @@ import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { probePicture } from "~/server/explainer/readme-images";
 import {
   hasRender,
+  hasVideoArtifact,
   readPicture,
   readRender,
   readVideoArtifact,
@@ -38,6 +39,11 @@ const querySchema = z.object({
   p: z
     .string()
     .regex(/^\d{1,16}$/)
+    .optional(),
+  // The engine that drew a poster or still: a new engine gets new URLs.
+  e: z
+    .string()
+    .regex(/^\d{1,4}$/)
     .optional(),
 });
 
@@ -83,15 +89,44 @@ export async function GET(request: Request): Promise<Response> {
       },
     });
   }
-  const artifact = await readVideoArtifact(username, repo);
-  if (!artifact) return jsonErrorResponse("This video does not exist.", 404);
-  const version = { ...artifact, createdAt: v ?? artifact.createdAt };
   const name = FILES[format];
-  const filename = `${artifact.meta.owner}-${artifact.meta.repo}-explained${format === "vertical" ? "-vertical" : ""}.mp4`;
+  const mp4 = format === "landscape" || format === "vertical";
   const missing = () =>
     jsonErrorResponse("This file has not been made yet.", 404);
 
-  const mp4 = format === "landscape" || format === "vertical";
+  // Versioned stills and posters already carry the exact folder timestamp `v`
+  // in their URL: run an exact artifact existence check (HeadObject) in
+  // parallel with reading the render so deleted videos still 404 without
+  // paying a second sequential R2 round trip or downloading artifact JSON.
+  if (!mp4 && v) {
+    const [exists, stored] = await Promise.all([
+      hasVideoArtifact(username, repo),
+      readRender({ createdAt: v, meta: { owner: username, repo } }, name),
+    ]);
+    if (!exists) return jsonErrorResponse("This video does not exist.", 404);
+    if (!stored) return missing();
+    const { body, current } = stored;
+    return new Response(new Uint8Array(body), {
+      headers: {
+        "Content-Type": "image/jpeg",
+        "Cache-Control":
+          p && current
+            ? // The URL names the video version and when the poster was made,
+              // so its bytes never change.
+              "public, max-age=31536000, s-maxage=31536000, immutable"
+            : // Without a stamp a remade poster would reuse this URL, and an
+              // older engine's poster is replaced once the current one is drawn.
+              "public, max-age=3600, s-maxage=86400",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
+  const artifact = await readVideoArtifact(username, repo);
+  if (!artifact) return jsonErrorResponse("This video does not exist.", 404);
+  const version = { ...artifact, createdAt: v ?? artifact.createdAt };
+  const filename = `${artifact.meta.owner}-${artifact.meta.repo}-explained${format === "vertical" ? "-vertical" : ""}.mp4`;
+
   if (mp4) {
     const signed = await renderDownloadUrl(version, name, filename);
     if (signed) {
@@ -103,8 +138,9 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
   }
-  const body = await readRender(version, name);
-  if (!body) return missing();
+  const stored = await readRender(version, name);
+  if (!stored) return missing();
+  const { body, current } = stored;
   return new Response(new Uint8Array(body), {
     headers: {
       "Content-Type": mp4 ? "video/mp4" : "image/jpeg",
@@ -118,11 +154,12 @@ export async function GET(request: Request): Promise<Response> {
         : latest
           ? // Whichever video is current; a new one purges the CDN's copy.
             "public, max-age=3600, s-maxage=86400"
-          : p
+          : p && current
             ? // The URL names the video version and when the poster was made,
               // so its bytes never change.
               "public, max-age=31536000, s-maxage=31536000, immutable"
-            : // Without a stamp a remade poster would reuse this URL.
+            : // Without a stamp a remade poster would reuse this URL, and an
+              // older engine's poster is replaced once the current one is drawn.
               "public, max-age=3600, s-maxage=86400",
       ...(latest
         ? { "Vercel-Cache-Tag": videoResponseTag(username, repo) }

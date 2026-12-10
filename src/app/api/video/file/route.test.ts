@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  hasVideoArtifact: vi.fn(),
   readVideoArtifact: vi.fn(),
   hasRender: vi.fn(),
   readPicture: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("~/server/explainer/cache", () => ({
 }));
 vi.mock("~/server/explainer/store", () => ({
   hasRender: mocks.hasRender,
+  hasVideoArtifact: mocks.hasVideoArtifact,
   readPicture: mocks.readPicture,
   readRender: mocks.readRender,
   readVideoArtifact: mocks.readVideoArtifact,
@@ -40,6 +42,7 @@ const get = (query: Record<string, string>) =>
   );
 
 beforeEach(() => {
+  mocks.hasVideoArtifact.mockResolvedValue(true);
   mocks.readVideoArtifact.mockResolvedValue({
     createdAt: v,
     meta: { owner: "acme", repo: "widget" },
@@ -62,16 +65,59 @@ describe("GET /api/video/file", () => {
   });
 
   it("caches a poster forever only when its URL names when it was made", async () => {
-    mocks.readRender.mockResolvedValue(Buffer.from("jpg"));
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("jpg"),
+      current: true,
+    });
     const stamped = await get({ format: "poster", p: "1790237205297" });
     expect(stamped.headers.get("cache-control")).toContain("immutable");
+    // Versioned stills and posters check existence via HEAD instead of reading the full artifact JSON.
+    expect(mocks.hasVideoArtifact).toHaveBeenCalledWith("acme", "widget");
+    expect(mocks.readVideoArtifact).not.toHaveBeenCalled();
     const bare = await get({ format: "still" });
     expect(bare.status).toBe(200);
     expect(bare.headers.get("cache-control")).not.toContain("immutable");
+    expect(mocks.readVideoArtifact).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for a leftover versioned still or poster when the video record is gone", async () => {
+    mocks.hasVideoArtifact.mockResolvedValue(false);
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("leftover-jpg"),
+      current: true,
+    });
+    const still = await get({ format: "still", p: "1790237205297" });
+    expect(still.status).toBe(404);
+    expect(still.headers.get("cache-control")).toBe("no-store");
+    await expect(still.json()).resolves.toEqual({
+      ok: false,
+      error: "This video does not exist.",
+    });
+
+    const poster = await get({ format: "poster", p: "1790237205297" });
+    expect(poster.status).toBe(404);
+    expect(poster.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("never caches an older engine's poster forever, since the current one replaces it", async () => {
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("jpg"),
+      current: false,
+    });
+    const fallback = await get({
+      format: "still",
+      p: "1790237205297",
+      e: "24",
+    });
+    expect(fallback.status).toBe(200);
+    expect(fallback.headers.get("cache-control")).not.toContain("immutable");
   });
 
   it("serves the latest video's poster without a version, and nothing else", async () => {
-    mocks.readRender.mockResolvedValue(Buffer.from("jpg"));
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("jpg"),
+      current: true,
+    });
     const latest = await get({ format: "poster", v: "" });
     expect(latest.status).toBe(400);
     const request = (format: string) =>
@@ -111,7 +157,10 @@ describe("GET /api/video/file", () => {
 
   it("never caches an MP4 streamed from local storage", async () => {
     mocks.renderDownloadUrl.mockResolvedValue(null);
-    mocks.readRender.mockResolvedValue(Buffer.from("mp4"));
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("mp4"),
+      current: true,
+    });
     const response = await get({ format: "vertical" });
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("content-disposition")).toContain(

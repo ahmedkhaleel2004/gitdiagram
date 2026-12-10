@@ -46,6 +46,11 @@ fi
 # Space-separated when given.
 read -r -a server_configs <<<"${CF_SERVER_CONFIGS:-wrangler.server.jsonc wrangler.server-local.jsonc}"
 
+# Every Worker this deploy uploads must bind a real KV namespace, not a
+# placeholder id (scripts/cf-page-cache-kv.mjs sets it in all four configs).
+# Checked before anything is built or uploaded.
+node scripts/cf-page-cache-kv.mjs check "$front_config" ${edge_config:+"$edge_config"} "${server_configs[@]}"
+
 # A deploy that changes what the render containers run builds their image
 # (the repo's Dockerfile); see scripts/cf-container-image.mjs.
 if [[ -z "${CF_NO_CONTAINERS:-}" ]] && ! docker info >/dev/null 2>&1; then
@@ -226,4 +231,14 @@ if [[ " $* " == *" --secrets "* ]]; then
       node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const {CRON_SECRET,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN}=JSON.parse(s);process.stdout.write(JSON.stringify({CRON_SECRET,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN}))})' |
       bunx wrangler secret bulk -c "$edge_config"
   fi
+fi
+
+# 5. Every deploy changes OPEN_NEXT_BUILD_ID and so empties the page caches.
+#    The site's Worker warms the new build itself: for its first minutes its
+#    every-minute cron asks for the core pages and the top ~2,000 repositories
+#    with the warm-up secret (warmAfterDeploy in cloudflare/worker.ts), so no
+#    secret leaves Cloudflare. CF_WARM_ORIGIN also runs the outside warmer
+#    against that origin (scripts/cf-warm.mjs; its own secret rules apply).
+if [[ -n "${CF_WARM_ORIGIN:-}" ]]; then
+  node scripts/cf-warm.mjs --origin "$CF_WARM_ORIGIN" || true
 fi

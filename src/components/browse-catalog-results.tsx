@@ -1,174 +1,250 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowRight, Clock3, Star } from "lucide-react";
+import { ArrowRight, Star } from "lucide-react";
 import { createPortal } from "react-dom";
-import type { RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
+import { readyLazy } from "~/components/ready-lazy";
+import { IntentLink } from "~/components/intent-link";
 import {
   buildBrowseHref,
   type BrowsePageResult,
   type BrowseIndexEntry,
 } from "~/features/browse/catalog";
+import { foldBrowseEntries } from "~/features/browse/renames";
 import { BrowseCatalogPagination } from "~/components/browse-catalog-pagination";
-import { BrowseDiagramPreview } from "~/components/browse-diagram-preview";
 import {
+  formatGeneratedAgo,
   formatGeneratedAt,
   formatGeneratedAtUtc,
   formatStarCount,
-  formatStarSummary,
-  HOVER_PREVIEW_WIDTH_PX,
   type HoverPreviewState,
   type HoverPreviewStatus,
 } from "~/components/browse-catalog-shared";
+import { RepoName } from "~/components/e6/repo-name";
+import { GitHubIcon } from "~/components/icons/github-icon";
 import { SponsorCatalogRow } from "~/components/sponsor-slot";
 import { useHydrated } from "~/hooks/use-hydrated";
+import styles from "./browse-catalog.module.css";
+
+// The hover preview only shows on a desktop, on hover: its drawing code
+// loads once hovering is possible, never with the page.
+const loadPreview = () =>
+  import("~/components/browse-diagram-preview").then(
+    (module) => module.BrowseDiagramPreview,
+  );
+const BrowseDiagramPreview = readyLazy(loadPreview, "BrowseDiagramPreview");
 
 interface BrowseCatalogResultsProps {
   closeHoverPreview: () => void;
+  /** Beside the count (the phone's quick order switch). */
+  countAside?: ReactNode;
   desktopHoverEnabled: boolean;
   handlePageChange: (nextPage: number) => void;
-  handleRepoHoverMove: (
-    item: BrowseIndexEntry,
-    pointerPosition: { clientX: number; clientY: number },
-  ) => void;
+  /** `nearby`: the listings above and below, made ready while it is open. */
   handleRepoHoverStart: (
     item: BrowseIndexEntry,
-    pointerPosition: { clientX: number; clientY: number },
+    row: HTMLElement,
+    nearby?: BrowseIndexEntry[],
   ) => void;
   hoverPreview: HoverPreviewState | null;
   hoverPreviewDiagram: string | null;
-  hoverPreviewElementRef: RefObject<HTMLDivElement | null>;
   hoverPreviewStatus: HoverPreviewStatus;
+  /** Where Previous and Next point (the address keeps the visitor's order). */
+  hrefForPage?: (page: number) => string;
+  onPrefetchPage?: (page: number) => void;
   result: BrowsePageResult;
+  /** The count line, where focus lands after Previous or Next. */
+  resultsStartRef?: RefObject<HTMLParagraphElement | null>;
+  /** A slow request for the next results is still on its way. */
+  updating?: boolean;
 }
 
 const totalCountFormatter = new Intl.NumberFormat("en");
 
-function GeneratedAtTime({ value }: { value: string }) {
+/** The current time, a minute at a time, so "3 min ago" stays true. */
+function useMinuteClock() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}
+
+/**
+ * How long ago, with the full date on hover. The server's copy may be cached
+ * for a while, so once hydrated the element is replaced with the visitor's
+ * own clock and time zone.
+ */
+function GeneratedAtTime({ now, value }: { now: number; value: string }) {
   const hydrated = useHydrated();
 
   return (
-    <time dateTime={value} title={formatGeneratedAtUtc(value)}>
-      <span className="block text-xs leading-snug text-[hsl(var(--neo-soft-text))] lg:text-sm lg:whitespace-nowrap dark:text-neutral-300">
-        {hydrated ? formatGeneratedAt(value) : formatGeneratedAtUtc(value)}
-      </span>
+    <time
+      key={hydrated ? "local" : "server"}
+      dateTime={value}
+      title={
+        hydrated
+          ? `Generated ${formatGeneratedAt(value)}`
+          : `Generated ${formatGeneratedAtUtc(value)}`
+      }
+      className={styles.when}
+      suppressHydrationWarning
+    >
+      {formatGeneratedAgo(value, now)}
     </time>
   );
 }
 
 export function BrowseCatalogResults({
   closeHoverPreview,
+  countAside,
   desktopHoverEnabled,
   handlePageChange,
-  handleRepoHoverMove,
   handleRepoHoverStart,
   hoverPreview,
   hoverPreviewDiagram,
-  hoverPreviewElementRef,
   hoverPreviewStatus,
+  hrefForPage,
+  onPrefetchPage,
   result,
+  resultsStartRef,
+  updating = false,
 }: BrowseCatalogResultsProps) {
+  const now = useMinuteClock();
+  useEffect(() => {
+    if (desktopHoverEnabled) void BrowseDiagramPreview.preload();
+  }, [desktopHoverEnabled]);
+  const listings = foldBrowseEntries(result.items, {
+    searching: result.q.trim() !== "",
+  });
   const showingStart =
     result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const showingEnd = Math.min(result.total, result.page * result.pageSize);
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-[hsl(var(--neo-soft-text))] dark:text-neutral-300">
-          {showingStart}–{showingEnd} of{" "}
-          {totalCountFormatter.format(result.total)} public diagrams
-        </p>
-      </div>
+      <p ref={resultsStartRef} tabIndex={-1} className={styles.count}>
+        <span>
+          <strong>
+            {showingStart}–{showingEnd}
+          </strong>{" "}
+          of <strong>{totalCountFormatter.format(result.total)}</strong>
+          <span className={styles.countNoun}> public diagrams</span>
+        </span>
+        {updating ? (
+          <span className={styles.updating}>Updating results...</span>
+        ) : null}
+        {countAside}
+      </p>
 
-      <div className="neo-panel overflow-hidden rounded-lg">
-        <table className="block w-full border-collapse lg:table lg:table-fixed">
+      <div className={`e6-pocket ${styles.tray}`} data-browse-tray>
+        <table className={styles.table}>
           <caption className="sr-only">Public repository diagrams</caption>
-          <colgroup className="hidden lg:table-column-group">
-            <col />
-            <col className="w-[104px]" />
-            <col className="w-[188px] xl:w-[220px]" />
-            <col className="w-[280px] xl:w-[304px]" />
-          </colgroup>
-          <thead className="hidden lg:table-header-group">
-            <tr className="border-b-[3px] border-black bg-[hsl(var(--neo-panel-muted))] text-left text-sm tracking-[0.16em] uppercase dark:border-[#0d0a19] dark:bg-[hsl(var(--neo-panel-muted))]">
-              <th className="px-5 py-4 font-semibold">Repository</th>
-              <th className="hidden px-5 py-4 font-semibold lg:table-cell lg:w-[104px]">
-                Stars
-              </th>
-              <th className="w-[188px] px-5 py-4 font-semibold lg:w-[188px] xl:w-[220px]">
-                Last Generated
-              </th>
-              <th className="w-[280px] px-5 py-4 font-semibold lg:pr-6 xl:w-[304px] xl:pr-7">
-                Actions
+          <thead>
+            <tr>
+              <th className="e6-kicker">Repository</th>
+              <th className="e6-kicker">Language</th>
+              <th className={`e6-kicker ${styles.num}`}>Stars</th>
+              <th className="e6-kicker">Generated</th>
+              <th>
+                <span className="sr-only">Links</span>
               </th>
             </tr>
           </thead>
-          <tbody className="block lg:table-row-group">
-            {result.items.flatMap((item, index) => {
+          <tbody>
+            {listings.flatMap(({ item, formerly, oldName }, index) => {
+              const label = `${item.username}/${item.repo}`;
               const diagramPath = `/${encodeURIComponent(item.username)}/${encodeURIComponent(item.repo)}`;
               const githubPath = `https://github.com/${item.username}/${item.repo}`;
 
               const row = (
                 <tr
-                  key={`${item.username}/${item.repo}`}
-                  className="block border-b border-black/15 align-middle last:border-b-0 lg:table-row dark:border-white/10"
+                  key={label}
+                  className={styles.row}
+                  onMouseEnter={(event) =>
+                    handleRepoHoverStart(item, event.currentTarget, [
+                      ...(listings[index + 1]
+                        ? [listings[index + 1]!.item]
+                        : []),
+                      ...(index > 0 ? [listings[index - 1]!.item] : []),
+                      ...(listings[index + 2]
+                        ? [listings[index + 2]!.item]
+                        : []),
+                    ])
+                  }
+                  onMouseLeave={closeHoverPreview}
                 >
-                  <td
-                    className="block p-0 lg:table-cell"
-                    onMouseEnter={(event) => handleRepoHoverStart(item, event)}
-                    onMouseMove={(event) => handleRepoHoverMove(item, event)}
-                    onMouseLeave={closeHoverPreview}
-                  >
-                    <div
-                      title={`${item.username}/${item.repo}`}
-                      className="flex h-full w-full min-w-0 flex-col px-4 pt-4 pb-2 lg:px-5 lg:py-4"
+                  <td className={styles.nameCell}>
+                    {/* The name is the row's link: the whole strip opens the diagram. */}
+                    <IntentLink
+                      href={diagramPath}
+                      title={
+                        formerly
+                          ? `${label} (formerly ${formerly.username}/${formerly.repo})`
+                          : label
+                      }
+                      className={styles.nameLink}
                     >
-                      <span className="block text-lg leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] lg:overflow-hidden lg:leading-tight lg:text-ellipsis lg:whitespace-nowrap">
-                        {item.username}/{item.repo}
-                      </span>
-                    </div>
+                      <RepoName
+                        owner={item.username}
+                        repo={item.repo}
+                        title={false}
+                        className={styles.name}
+                        ownerClassName={styles.owner}
+                        slashClassName={styles.slash}
+                        repoClassName={styles.repo}
+                        after={
+                          oldName ? (
+                            <span
+                              className={styles.renamed}
+                              title="GitHub knows this repository under a newer name now"
+                            >
+                              old name
+                            </span>
+                          ) : undefined
+                        }
+                      />
+                      {formerly && (
+                        <span className={styles.formerly}>
+                          formerly {formerly.username}/{formerly.repo}
+                        </span>
+                      )}
+                    </IntentLink>
                   </td>
-                  <td className="hidden px-5 py-4 text-sm font-semibold whitespace-nowrap lg:table-cell">
-                    {formatStarCount(item.stargazerCount)}
-                  </td>
-                  <td className="block px-4 text-[hsl(var(--neo-soft-text))] lg:table-cell lg:px-5 lg:py-4 lg:text-sm dark:text-neutral-300">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:block">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium lg:hidden">
-                        <Star aria-hidden="true" className="size-3.5" />
-                        {formatStarSummary(item.stargazerCount)}
+                  <td className={styles.languageCell}>
+                    {item.language ? (
+                      <span className={styles.language}>
+                        <span className="sr-only">Language: </span>
+                        {item.language}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 lg:block">
-                        <Clock3
-                          aria-hidden="true"
-                          className="size-3.5 lg:hidden"
-                        />
-                        <span className="sr-only">Last generated </span>
-                        <GeneratedAtTime value={item.lastSuccessfulAt} />
-                      </span>
-                    </div>
+                    ) : null}
                   </td>
-                  <td className="block px-4 py-4 lg:table-cell lg:px-5 lg:py-4 lg:pr-6 xl:px-6 xl:pr-7">
-                    <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:items-center xl:flex xl:gap-3 xl:whitespace-nowrap">
-                      <Link
-                        href={diagramPath}
-                        prefetch={false}
-                        className="neo-button inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-semibold whitespace-nowrap lg:min-h-0 lg:min-w-0 lg:px-3 lg:py-2 lg:text-sm xl:w-auto xl:min-w-[148px] xl:px-4"
-                      >
-                        Open Diagram
-                        <ArrowRight
-                          aria-hidden="true"
-                          className="size-4 lg:hidden"
-                        />
-                      </Link>
-                      <Link
-                        href={githubPath}
-                        className="browse-muted-button inline-flex min-h-11 w-full items-center justify-center rounded-md px-3 py-2 text-sm font-semibold whitespace-nowrap lg:min-h-0 lg:min-w-0 lg:px-3 lg:py-2 lg:text-sm xl:w-auto xl:min-w-[104px] xl:px-4"
-                      >
-                        GitHub
-                      </Link>
-                    </div>
+                  <td className={styles.starsCell} data-row-facts>
+                    <span className={styles.stars}>
+                      <Star aria-hidden="true" className={styles.starIcon} />
+                      <span className="sr-only">Stars: </span>
+                      {formatStarCount(item.stargazerCount)}
+                    </span>
+                  </td>
+                  <td className={styles.whenCell}>
+                    <span className="sr-only">Generated </span>
+                    <GeneratedAtTime now={now} value={item.lastSuccessfulAt} />
+                  </td>
+                  <td className={styles.linksCell}>
+                    <a
+                      href={githubPath}
+                      aria-label={`${label} on GitHub`}
+                      title="Open on GitHub"
+                      className={styles.github}
+                    >
+                      <GitHubIcon
+                        className={styles.githubIcon}
+                        aria-hidden="true"
+                      />
+                    </a>
+                    <ArrowRight aria-hidden="true" className={styles.go} />
                   </td>
                 </tr>
               );
@@ -183,8 +259,11 @@ export function BrowseCatalogResults({
       </div>
 
       <BrowseCatalogPagination
-        hrefForPage={(page) => buildBrowseHref({ ...result, page })}
+        hrefForPage={
+          hrefForPage ?? ((page) => buildBrowseHref({ ...result, page }))
+        }
         onPageChange={handlePageChange}
+        onPrefetchPage={onPrefetchPage}
         page={result.page}
         totalPages={result.totalPages}
       />
@@ -192,19 +271,20 @@ export function BrowseCatalogResults({
       {desktopHoverEnabled && hoverPreview && typeof document !== "undefined"
         ? createPortal(
             <div
-              ref={hoverPreviewElementRef}
-              className="pointer-events-none fixed z-40 hidden lg:block"
+              key={hoverPreview.key}
+              className={`pointer-events-none fixed z-40 hidden lg:block ${styles.previewAnchor}`}
+              data-instant={hoverPreview.instant || undefined}
+              data-placement={hoverPreview.placement}
               style={{
-                left: 0,
-                top: 0,
-                transform: `translate3d(${hoverPreview.left}px, ${hoverPreview.top}px, 0)`,
-                willChange: "transform",
-                width: `${HOVER_PREVIEW_WIDTH_PX}px`,
+                left: hoverPreview.left,
+                top: hoverPreview.top,
+                width: `${hoverPreview.width}px`,
               }}
             >
               <BrowseDiagramPreview
                 chart={hoverPreviewDiagram}
                 repoLabel={hoverPreview.repoLabel}
+                width={hoverPreview.width}
                 status={
                   hoverPreviewStatus === "idle" ? "loading" : hoverPreviewStatus
                 }

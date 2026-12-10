@@ -1,0 +1,347 @@
+/* The repository form, in E6: a milled field with its purple key, LED
+   example pills, recent diagrams. It has no surface of its own; the page
+   puts it on a slab. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.label {
+  display: block;
+  margin: 0 0 10px 2px;
+}
+
+.well {
+  height: 66px;
+  padding: 8px 8px 8px 22px;
+}
+
+.input {
+  font-size: 15px;
+}
+
+.key {
+  height: 50px;
+  padding: 0 16px 0 22px;
+  gap: 12px;
+  font-size: 16px;
+}
+
+.hint,
+.error {
+  margin: 12px 0 0 2px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.hint {
+  color: var(--e6-muted);
+}
+
+.hint code {
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  color: var(--e6-muted);
+}
+
+/* The swapped letters are only a shade darker than the line: there to be
+   found, not to shout. */
+.hint em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--e6-ink-2);
+}
+
+.error {
+  color: var(--e6-danger);
+  text-wrap: pretty;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 30px;
+}
+
+.rowLabel {
+  margin: 0 6px 0 2px;
+}
+
+/* A row's chips: part of the row on wide screens; on phones a line of
+   their own under the label, where they shrink (never wrap) to fit. */
+.chips {
+  display: contents;
+}
+
+/* Short laptop screens set the form a little tighter. */
+@media (min-width: 1081px) and (max-height: 860px) {
+  .row {
+    margin-top: 22px;
+  }
+}
+
+/* One chip for the examples and the recent diagrams: a quiet key with the
+   name and a faint arrow (pressing opens the diagram). The example whose
+   diagram is on show wears a thin purple rim; pointing at a pill shows
+   its diagram. No chip carries a dot. */
+.chip {
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px 0 13px;
+  gap: 8px;
+  font-size: 14px;
+}
+
+/* On show is not pressed: the pill keeps its height and its shadow. */
+.chip[data-active="true"] {
+  color: var(--e6-ink);
+}
+
+.chip[data-active="true"]:not(:active) {
+  transform: none;
+  box-shadow:
+    inset 0 1px 0 var(--e6-lip),
+    0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 55%, transparent),
+    0 2px 0 0 var(--e6-side),
+    0 2px 0 1px var(--e6-edge),
+    0 3px 2px rgba(var(--e6-shade), 0.12),
+    0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
+}
+
+.chipName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipOwner {
+  color: var(--e6-muted);
+  font-weight: 450;
+}
+
+.chipArrow {
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  margin-left: -1px;
+  color: var(--e6-faint);
+  transition:
+    color 150ms ease,
+    transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover .chipOwner {
+    color: var(--e6-muted);
+    font-weight: 450;
+  }
+
+  .chip:hover .chipArrow {
+    color: var(--e6-accent);
+    transform: translateX(2px);
+  }
+}
+
+.chip[data-active="true"] .chipArrow {
+  color: var(--e6-accent);
+}
+
+/* A touch screen has no ↵ to press. */
+@media (hover: none), (pointer: coarse) {
+  .key kbd {
+    display: none;
+  }
+}
+
+.recent {
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.recentChip {
+  max-width: 13rem;
+}
+
+.clear {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--e6-muted);
+  transition: color 150ms ease;
+}
+
+.clear svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .clear:hover {
+    color: var(--e6-ink);
+  }
+}
+
+.sponsor {
+  margin-top: 28px;
+}
+
+@media (max-width: 760px) {
+  .label {
+    margin-bottom: 8px;
+    font-size: 9.5px;
+  }
+
+  .well {
+    height: 58px;
+    padding: 6px 6px 6px 16px;
+    border-radius: 16px;
+  }
+
+  /* 16px keeps iOS from zooming into the field. */
+  .input {
+    font-size: 16px;
+    letter-spacing: -0.03em;
+  }
+
+  .key {
+    height: 46px;
+    padding: 0 16px;
+    gap: 8px;
+    border-radius: 11px;
+    font-size: 15px;
+  }
+
+  .key kbd {
+    display: none;
+  }
+
+  .hint {
+    margin-top: 10px;
+    font-size: 12.5px;
+  }
+
+  .hint code {
+    font-size: 11.5px;
+  }
+
+  /* Each row's label sits on its own line above its chips, TRY and
+     RECENT alike, so the chips get the full width. */
+  .row {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .rowLabel {
+    flex: 0 0 100%;
+    margin: 0 0 -1px 2px;
+    font-size: 9.5px;
+  }
+
+  .chips {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  /* The four examples two by two, each name whole, its arrow at the
+     pill's far end. */
+  .row:not(.recent) .chips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .row:not(.recent) .chip {
+    justify-content: space-between;
+    height: 44px;
+    padding: 0 14px 0 15px;
+    gap: 7px;
+  }
+
+  .recent {
+    margin-top: 14px;
+  }
+
+  /* The two recent chips share the line; the ✕ moves up beside its
+     label, out of their way. */
+  .recentChip {
+    flex: 1 1 0;
+    height: 44px;
+    max-width: none;
+  }
+
+  .recent .rowLabel {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  .recent .clear {
+    order: 1;
+    width: 44px;
+    height: 44px;
+    margin: -15px -10px -15px 0;
+  }
+
+  .recent .chips {
+    order: 2;
+  }
+}
+
+@media (max-width: 389px) {
+  .row {
+    margin-top: 12px;
+  }
+
+  .hint {
+    margin-top: 8px;
+    font-size: 12px;
+    letter-spacing: -0.01em;
+  }
+
+  .hint code {
+    font-size: 11px;
+  }
+}
+
+/* The ↵ keycap shows only while the field (or its key) has focus, when
+   Enter is what submits; otherwise the key's name sits centred. The key
+   keeps its width, so nothing beside it moves. */
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  .keyLabel {
+    transition: transform 200ms var(--ease-out);
+  }
+
+  .key kbd {
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 200ms var(--ease-out);
+  }
+
+  /* Half the cap and its gap, less the key's own lopsided padding. */
+  .well:not(:focus-within) .keyLabel {
+    transform: translateX(14px);
+  }
+
+  .well:not(:focus-within) .key kbd {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keyLabel,
+  .key kbd {
+    transition: opacity 160ms ease;
+  }
+}

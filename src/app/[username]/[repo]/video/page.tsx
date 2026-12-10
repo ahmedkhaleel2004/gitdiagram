@@ -8,6 +8,7 @@ import { videoSummaryTag } from "~/server/explainer/cache";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import {
   hasRender,
+  publicVideoArtifact,
   readVideoArtifact,
   renderStamp,
 } from "~/server/explainer/store";
@@ -57,9 +58,12 @@ function getVideoSummary(username: string, repo: string) {
         seconds: Math.round(video.timing.DURATION),
         poster,
         mp4,
+        // Stripped of cost fields via publicVideoArtifact; avoids a client
+        // /api/video waterfall before the watch page player can start loading.
+        artifact: publicVideoArtifact(video),
       };
     },
-    ["explainer-video-summary", username.toLowerCase(), repo.toLowerCase()],
+    ["explainer-video-summary-v2", username.toLowerCase(), repo.toLowerCase()],
     { revalidate, tags: [videoSummaryTag(username, repo)] },
   )();
 }
@@ -230,7 +234,11 @@ export default async function VideoWatchPage({ params }: VideoWatchPageProps) {
           }}
         />
       )}
-      <VideoWatchPageClient username={username} repo={repo} />
+      <VideoWatchPageClient
+        username={username}
+        repo={repo}
+        initialVideo={summary?.artifact ?? null}
+      />
     </>
   );
 }

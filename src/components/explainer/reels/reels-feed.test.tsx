@@ -76,7 +76,7 @@ describe("ReelsFeed", () => {
       />,
     );
     expect(screen.getAllByRole("region")).toHaveLength(2);
-    expect(screen.getByText("acme/rocket")).toBeTruthy();
+    expect(screen.getByTitle("acme/rocket").textContent).toBe("acme/rocket");
     expect(screen.getAllByText("12.3K")).toHaveLength(2);
     expect(
       screen
@@ -87,20 +87,53 @@ describe("ReelsFeed", () => {
     expect(window.location.search).toBe("?v=acme%2Frocket");
   });
 
-  it("unlocks the sound on the first tap, then taps pause", () => {
+  it("shows a nearby reel's still while its stage builds", () => {
+    const { container } = render(
+      <ReelsFeed
+        initial={page([card("acme", "rocket"), card("acme", "moon")])}
+      />,
+    );
+    const stills = [...container.querySelectorAll("img")].map(
+      (image) => new URL(image.src).searchParams,
+    );
+    expect(stills.map((params) => params.get("repo"))).toEqual([
+      "rocket",
+      "moon",
+    ]);
+    expect(stills.every((params) => params.get("format") === "still")).toBe(
+      true,
+    );
+    // The star count is GitHub's, under GitHub's mark.
+    expect(
+      screen.getByRole("link", {
+        name: "acme/rocket on GitHub, 12,300 stars",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("plays silently at once; the first tap brings the sound, then taps pause", () => {
     render(<ReelsFeed initial={page([card("acme", "rocket")])} />);
-    fireEvent.click(screen.getByRole("button", { name: /Tap to watch/ }));
+    // Playing already, without sound: the chip and the tap both offer it.
+    expect(
+      screen.getByRole("button", { name: "Turn on the sound" }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Turn on the sound for acme/rocket" }),
+    );
     expect(output.context.resume).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("button", { name: /Tap to watch/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Turn on the sound" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Pause acme/rocket" }));
     expect(
       screen.getByRole("button", { name: "Play acme/rocket" }),
     ).toBeTruthy();
   });
 
-  it("mutes every reel at once", () => {
+  it("turns the sound on from its key, then mutes every reel at once", () => {
     render(<ReelsFeed initial={page([card("acme", "rocket")])} />);
-    fireEvent.click(screen.getByRole("button", { name: /Tap to watch/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    expect(output.context.resume).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
     expect(output.destination.gain.value).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));

@@ -2,8 +2,20 @@
 
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { ArrowDown, ChevronDown, FileText } from "lucide-react";
-import { architectureLines } from "./architecture-prose";
+import { ProseBlocks, type ProseClasses } from "./architecture-prose";
+import { explanationOutline } from "./explanation-outline";
 import styles from "./generation.module.css";
+
+const PROSE: ProseClasses = {
+  heading: styles.noteHeading,
+  subheading: styles.noteGroup,
+  list: styles.list,
+  rows: styles.rows,
+  rowName: styles.rowName,
+  rowPath: styles.rowPath,
+  rowText: styles.rowText,
+  ends: styles.ends,
+};
 
 export const ArchitectureNotes = memo(function ArchitectureNotes({
   text = "",
@@ -30,7 +42,11 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
   }, [text, expanded, streaming]);
 
   return (
-    <div className={styles.notes} data-streaming={streaming && Boolean(text)}>
+    <div
+      className={styles.notes}
+      data-streaming={streaming && Boolean(text)}
+      data-waiting={(streaming && !text) || undefined}
+    >
       <button
         type="button"
         className={styles.notesToggle}
@@ -42,7 +58,13 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
         <FileText size={15} aria-hidden="true" />
         <span>Architecture overview</span>
         <span className={styles.notesState}>
-          {text ? (streaming ? "Live" : "Read") : "Up next"}
+          {text
+            ? streaming
+              ? "Live"
+              : "Read"
+            : streaming
+              ? "Thinking"
+              : "Up next"}
         </span>
         <ChevronDown size={15} className={styles.chevron} aria-hidden="true" />
       </button>
@@ -65,16 +87,27 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
           >
             {text ? (
               <div className={styles.prose}>
-                {architectureLines(text, styles.noteHeading)}
+                <ProseBlocks
+                  blocks={explanationOutline(text).blocks}
+                  classes={PROSE}
+                  headingLevel={4}
+                />
                 {streaming && (
                   <span className={styles.cursor} aria-hidden="true" />
                 )}
               </div>
             ) : (
               <div className={styles.notesEmpty}>
-                <p>
+                <p className={streaming ? "sr-only" : undefined}>
                   A live overview will appear here as we analyze the repository.
                 </p>
+                {/* Where the first words will land: they take its place. */}
+                {streaming && (
+                  <div className={styles.notesWaiting} aria-hidden="true">
+                    <i />
+                    <i />
+                  </div>
+                )}
               </div>
             )}
           </div>

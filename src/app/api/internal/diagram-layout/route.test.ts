@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Compute from "~/server/diagram-layout/compute";
+
+const { computeDiagramLayout, readStoredLayout, writeStoredLayout, artifact } =
+  vi.hoisted(() => ({
+    computeDiagramLayout: vi.fn(),
+    readStoredLayout: vi.fn(),
+    writeStoredLayout: vi.fn(),
+    artifact: vi.fn(),
+  }));
+vi.mock("server-only", () => ({}));
+vi.mock("~/server/diagram-layout/compute", async (importOriginal) => ({
+  ...(await importOriginal<typeof Compute>()),
+  computeDiagramLayout,
+}));
+vi.mock("~/server/diagram-layout/store", async () => ({
+  currentLayoutVersion: () => "lv1",
+  diagramChartHash: (await import("~/server/diagram-layout/keys"))
+    .diagramChartHash,
+  readStoredLayout,
+  writeStoredLayout,
+}));
+vi.mock("~/server/storage/artifact-store", () => ({
+  getPublicDiagramArtifact: artifact,
+}));
+vi.mock("~/server/explainer/render-origin", () => ({
+  internalOrigin: () => "http://127.0.0.1:3000",
+}));
+
+import { DiagramLayoutError } from "~/server/diagram-layout/compute";
+import { POST } from "./route";
+
+const ask = (body: Record<string, unknown> = {}) =>
+  POST(
+    new Request("http://x/api/internal/diagram-layout", {
+      method: "POST",
+      headers: { authorization: "Bearer secret" },
+      body: JSON.stringify({
+        username: "acme",
+        repo: "demo",
+        version: "lv1",
+        ...body,
+      }),
+    }),
+  );
+
+describe("POST /api/internal/diagram-layout", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("CRON_SECRET", "secret");
+    artifact.mockResolvedValue({
+      diagram: "flowchart TD",
+      visibility: "public",
+    });
+    readStoredLayout.mockResolvedValue(null);
+  });
+
+  it("answers busy at once, so the asker tries later", async () => {
+    computeDiagramLayout.mockRejectedValue(
+      new DiagramLayoutError("a film segment is rendering here", "busy"),
+    );
+    const response = await ask();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("60");
+    expect(writeStoredLayout).not.toHaveBeenCalled();
+  });
+
+  it("refuses a diagram this release cannot lay out", async () => {
+    computeDiagramLayout.mockRejectedValue(
+      new DiagramLayoutError(
+        "Laying the diagram out took over 45 s.",
+        "refused",
+      ),
+    );
+    const response = await ask();
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      ok: false,
+      reason: "Laying the diagram out took over 45 s.",
+    });
+  });
+
+  it("names the version it laid out, and refuses another", async () => {
+    computeDiagramLayout.mockResolvedValue({
+      layout: { nodes: [] },
+      text: {},
+    });
+    const response = await ask();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      status: "laid out",
+      version: "lv1",
+    });
+    expect((await ask({ version: "lv0" })).status).toBe(409);
+  });
+});

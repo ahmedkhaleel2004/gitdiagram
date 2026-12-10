@@ -4,8 +4,10 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useRef,
   useState,
+  type Ref,
 } from "react";
 import {
   CircleAlert,
@@ -17,6 +19,8 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { ExplainerAudio, type SfxCue } from "~/features/explainer/audio-mixer";
 import { ActivityMark } from "~/components/generation/activity-mark";
@@ -42,6 +46,11 @@ const HOLD_SPEED = 2;
 const HOLD_DELAY_MS = 300;
 // Arrow keys on the seek bar move this far.
 const SEEK_STEP_SECONDS = 5;
+// Full screen on a short screen (a phone on its side) the keys float over
+// the film and step aside this long after the last touch while it plays.
+// Keep in step with explainer-video.module.css (@container player).
+const COMPACT_HEIGHT = 520;
+const IDLE_MS = 2600;
 
 const formatTime = (seconds: number) => {
   const whole = Math.max(0, Math.floor(seconds));
@@ -93,13 +102,21 @@ function saveCaptionsPreference(on: boolean) {
  * audio mixes in this page, and every frame seeks the scene timeline to the
  * audio clock so picture and sound cannot drift.
  */
+/** What the page around the player may ask of it (a scene list). */
+export interface ExplainerPlayerHandle {
+  /** Play from `time` (seconds), once the video is ready. */
+  playFrom: (time: number) => void;
+}
+
 export function ExplainerPlayer({
   artifact,
   onTime,
+  handle,
 }: {
   artifact: VideoArtifact;
   /** Told the time on screen whenever it moves (feedback reads it). */
   onTime?: (time: number) => void;
+  handle?: Ref<ExplainerPlayerHandle>;
 }) {
   const shell = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -117,8 +134,22 @@ export function ExplainerPlayer({
   // iPhone Safari cannot put an element in fullscreen; fill the window instead.
   const [expanded, setExpanded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  // On its side with Safari's bars still showing: a hint that a swipe
+  // folds them away.
+  const [barsShowing, setBarsShowing] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(muted);
   const [holding, setHolding] = useState(false);
+  // The floating keys are hidden; the next touch only brings them back.
+  const [idle, setIdle] = useState(false);
+  const idleTimer = useRef(0);
+  const wokeByTouch = useRef(false);
+  // A touch on a side of the film may turn into a hold: the keys come back
+  // on its click (a tap), never during the press, so a 2x hold keeps them
+  // off the captions.
+  const wakeOnClick = useRef(false);
+  const pressingSide = useRef(false);
   const holdTimer = useRef(0);
   // A hold ends with a click; that click must not pause the video.
   const held = useRef(false);
@@ -148,7 +179,14 @@ export function ExplainerPlayer({
         { type: "seek", time },
         window.location.origin,
       );
-      if (scrubber.current) scrubber.current.value = String(time);
+      if (scrubber.current) {
+        scrubber.current.value = String(time);
+        // The groove's purple fill runs up to now.
+        scrubber.current.style.setProperty(
+          "--played",
+          `${duration > 0 ? Math.min(100, (time / duration) * 100) : 0}%`,
+        );
+      }
       onTime?.(time);
       // Runs every frame; the clock text only changes once a second.
       const shown = formatTime(time);
@@ -161,7 +199,7 @@ export function ExplainerPlayer({
         );
       }
     },
-    [onTime, totalTime],
+    [duration, onTime, totalTime],
   );
 
   useEffect(() => {
@@ -171,21 +209,66 @@ export function ExplainerPlayer({
     );
   }, [totalTime]);
 
-  // Full window: the page behind must not scroll or take focus, and Escape
-  // leaves.
+  // Full window: the page behind takes no focus, and Escape leaves. Held
+  // upright (the film turned sideways) the page must not scroll. On its side
+  // it may: a swipe over the film then scrolls the hidden page, which is
+  // what makes iPhone Safari fold its bars away, so the film fills the
+  // whole screen; the page goes back to where it was on the way out.
   useEffect(() => {
     if (!expanded) return;
     const element = shell.current;
     const root = document.documentElement;
     const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
+    const scrolledTo = window.scrollY;
+    const upright = window.matchMedia?.("(orientation: portrait)");
+    const lock = () => {
+      root.style.overflow = !upright || upright.matches ? "hidden" : overflow;
+    };
+    lock();
+    upright?.addEventListener?.("change", lock);
+    // A touch screen on its side, shorter than the screen itself: the
+    // browser's bars are taking part of it.
+    const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const measureBars = () =>
+      setBarsShowing(
+        touch &&
+          !upright?.matches &&
+          window.innerHeight <
+            Math.min(window.screen.width, window.screen.height) - 40,
+      );
+    measureBars();
+    const hintTimer = window.setTimeout(() => setBarsShowing(false), 5000);
+    window.addEventListener("resize", measureBars);
+    // The part of the window the browser's bars leave visible: on a phone
+    // on its side with Safari's bars showing, the full window runs under
+    // them and would cut off the foot of the film and its keys.
+    const visible = window.visualViewport;
+    const VISIBLE_KEYS = ["--vv-top", "--vv-left", "--vv-width", "--vv-height"];
+    const fitVisible = () => {
+      if (!element || !visible) return;
+      const { offsetTop, offsetLeft, width, height } = visible;
+      [offsetTop, offsetLeft, width, height].forEach((value, index) =>
+        element.style.setProperty(VISIBLE_KEYS[index]!, `${value}px`),
+      );
+    };
+    fitVisible();
+    visible?.addEventListener("resize", fitVisible);
+    visible?.addEventListener("scroll", fitVisible);
     const restoreInert = element ? inertAround(element) : () => undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setExpanded(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      window.clearTimeout(hintTimer);
+      window.removeEventListener("resize", measureBars);
+      visible?.removeEventListener("resize", fitVisible);
+      visible?.removeEventListener("scroll", fitVisible);
+      for (const key of VISIBLE_KEYS) element?.style.removeProperty(key);
+      setBarsShowing(false);
+      upright?.removeEventListener?.("change", lock);
       root.style.overflow = overflow;
+      if (window.scrollY !== scrolledTo) window.scrollTo(0, scrolledTo);
       restoreInert();
       window.removeEventListener("keydown", onKey);
       // Safari tints its status bar and toolbar from the full-window player
@@ -211,6 +294,45 @@ export function ExplainerPlayer({
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
+
+  const covered = expanded || fullscreen;
+  const scheduleIdle = () => {
+    window.clearTimeout(idleTimer.current);
+    const element = shell.current;
+    if (!playing || !covered || !element) return;
+    idleTimer.current = window.setTimeout(() => {
+      // Keys in use (a keyboard on them) stay.
+      if (
+        element.clientHeight <= COMPACT_HEIGHT &&
+        !element.querySelector(":focus-visible")
+      )
+        setIdle(true);
+    }, IDLE_MS);
+  };
+  const scheduleIdleOnChange = useEffectEvent(scheduleIdle);
+  useEffect(() => {
+    setIdle(false);
+    scheduleIdleOnChange();
+    return () => window.clearTimeout(idleTimer.current);
+  }, [playing, covered]);
+  const wake = (event?: React.PointerEvent) => {
+    if (event?.type === "pointermove" && pressingSide.current) return;
+    if (event?.type === "pointerdown") {
+      pressingSide.current =
+        playing &&
+        event.target instanceof HTMLElement &&
+        Boolean(event.target.dataset.side);
+      if (idle && event.pointerType !== "mouse") {
+        if (pressingSide.current) {
+          wakeOnClick.current = true;
+          return;
+        }
+        wokeByTouch.current = true;
+      }
+    }
+    if (idle) setIdle(false);
+    scheduleIdle();
+  };
 
   const currentArtifact = useEffectEvent(() => artifact);
 
@@ -264,6 +386,7 @@ export function ExplainerPlayer({
           window.location.origin,
         );
         const mixer = new ExplainerAudio(artifact, message.sfx, HOLD_SPEED);
+        mixer.setMuted(mutedRef.current);
         // A call or an app switch stopped the sound: show the video paused.
         mixer.onInterrupted = () => {
           if (cancelled) return;
@@ -299,6 +422,11 @@ export function ExplainerPlayer({
       audio.current = null;
     };
   }, [createdAt, attempt]);
+
+  useEffect(() => {
+    mutedRef.current = muted;
+    audio.current?.setMuted(muted);
+  }, [muted]);
 
   const rate = holding && playing ? HOLD_SPEED : speed;
   useEffect(() => {
@@ -375,15 +503,34 @@ export function ExplainerPlayer({
     holdTimer.current = window.setTimeout(() => {
       held.current = true;
       setHolding(true);
+      // Full screen, the keys step aside for the hold: the captions under
+      // them are what a viewer speeding through reads.
+      if (covered) {
+        window.clearTimeout(idleTimer.current);
+        wakeOnClick.current = false;
+        setIdle(true);
+      }
     }, HOLD_DELAY_MS);
   };
 
   const endHold = () => {
+    pressingSide.current = false;
     window.clearTimeout(holdTimer.current);
     setHolding(false);
   };
 
   const onSurfaceClick = (event: React.MouseEvent) => {
+    // A touch on the hidden keys' film brings them back, nothing more.
+    if (wokeByTouch.current) {
+      wokeByTouch.current = false;
+      return;
+    }
+    if (wakeOnClick.current) {
+      wakeOnClick.current = false;
+      setIdle(false);
+      scheduleIdle();
+      return;
+    }
     const afterHold = held.current;
     held.current = false;
     // Only the pointer's own click ends a hold; Enter or Space (a click with
@@ -435,6 +582,23 @@ export function ExplainerPlayer({
     }
   };
 
+  useImperativeHandle(
+    handle,
+    () => ({
+      playFrom: (time: number) => {
+        const mixer = audio.current;
+        if (!mixer || !ready) return;
+        const to = Math.min(duration, Math.max(0, time));
+        setEnded(false);
+        watch().pause();
+        mixer.seek(to);
+        seekStage(to);
+        void play(to);
+      },
+    }),
+    [duration, play, ready, seekStage, watch],
+  );
+
   // Arrow keys move a few seconds, not a range input's tiny step.
   const onScrubberKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
     const now = Number(event.currentTarget.value);
@@ -458,6 +622,11 @@ export function ExplainerPlayer({
       ref={shell}
       className={styles.shell}
       data-expanded={expanded ? "true" : undefined}
+      data-idle={(covered && idle) || undefined}
+      onPointerDownCapture={covered ? wake : undefined}
+      onPointerMove={covered ? wake : undefined}
+      onKeyDownCapture={covered ? () => wake() : undefined}
+      onFocusCapture={covered ? () => wake() : undefined}
     >
       <div className={styles.player}>
         <iframe
@@ -503,12 +672,20 @@ export function ExplainerPlayer({
             <span className={styles.holdZone} data-side="end" />
             {!playing &&
               (ready ? (
-                <span className={styles.bigPlay}>
+                <span
+                  className={styles.bigPlay}
+                  data-ended={ended || undefined}
+                >
                   {ended ? (
                     <RotateCcw size={30} />
                   ) : (
                     <Play size={34} fill="currentColor" />
                   )}
+                  {/* Phones: a small key in the corner, with the length,
+                      so the frame's own picture stays in view. */}
+                  <span className={styles.bigPlayTime} aria-hidden="true">
+                    {ended ? "Replay" : totalTime}
+                  </span>
                 </span>
               ) : (
                 <span className={styles.skeletonLabel}>
@@ -517,6 +694,11 @@ export function ExplainerPlayer({
                 </span>
               ))}
           </button>
+        )}
+        {expanded && barsShowing && (
+          <span className={styles.barsHint} aria-hidden="true">
+            Swipe up to fill the screen
+          </span>
         )}
         {holding && playing && (
           <span className={styles.holdBadge} aria-hidden="true">
@@ -528,7 +710,7 @@ export function ExplainerPlayer({
       <div className={styles.controls}>
         <button
           type="button"
-          className={styles.controlButton}
+          className={`e6-key-quiet ${styles.controlButton} ${styles.playButton}`}
           onClick={toggle}
           disabled={!ready}
           aria-label={playing ? "Pause" : "Play"}
@@ -554,7 +736,17 @@ export function ExplainerPlayer({
         </span>
         <button
           type="button"
-          className={`${styles.controlButton} ${styles.speedButton}`}
+          className={`e6-key-quiet ${styles.controlButton} ${styles.muteButton}`}
+          onClick={() => setMuted((value) => !value)}
+          aria-pressed={muted}
+          aria-label={muted ? "Unmute" : "Mute"}
+          title={muted ? "Unmute" : "Mute"}
+        >
+          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+        </button>
+        <button
+          type="button"
+          className={`e6-key-quiet ${styles.controlButton} ${styles.speedButton}`}
           onClick={cycleSpeed}
           aria-label={`Playback speed ${speed}×, change`}
           title="Playback speed"
@@ -563,7 +755,7 @@ export function ExplainerPlayer({
         </button>
         <button
           type="button"
-          className={styles.controlButton}
+          className={`e6-key-quiet ${styles.controlButton}`}
           onClick={toggleCaptions}
           aria-pressed={captions}
           aria-label={captions ? "Hide captions" : "Show captions"}
@@ -572,7 +764,7 @@ export function ExplainerPlayer({
         </button>
         <button
           type="button"
-          className={styles.controlButton}
+          className={`e6-key-quiet ${styles.controlButton}`}
           onClick={toggleFullscreen}
           aria-label={
             expanded || fullscreen ? "Exit full screen" : "Full screen"

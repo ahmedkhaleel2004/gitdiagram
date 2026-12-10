@@ -16,7 +16,10 @@ const routeBudgets = [
   {
     name: "repo",
     route: "/[username]/[repo]",
-    maxGzipBytes: 240_000,
+    // The diagram viewer is in the page's own code (it was a chunk the page
+    // preloaded anyway, so the same bytes reach the visitor): loaded apart,
+    // its first draw after a click waited ~300 ms. Measured 282 KB.
+    maxGzipBytes: 285_000,
   },
   {
     name: "advertise",
@@ -26,7 +29,8 @@ const routeBudgets = [
   {
     name: "videos",
     route: "/videos",
-    maxGzipBytes: 185_000,
+    // +1 KB for the header and footer links that load pages on intent.
+    maxGzipBytes: 186_000,
   },
   {
     name: "video",
@@ -54,13 +58,14 @@ const videoEngineBudgets = [
     name: "code (gzip)",
     extensions: [".js", ".css", ".html"],
     measure: "gzip",
-    maxBytes: 70_000,
+    // The E6 look added ~2 KB of styles; its Latin-only fonts saved ~100 KB.
+    maxBytes: 72_000,
   },
   {
     name: "fonts",
     extensions: [".woff2", ".woff", ".ttf", ".otf"],
     measure: "raw",
-    maxBytes: 200_000,
+    maxBytes: 150_000,
   },
   {
     name: "media",

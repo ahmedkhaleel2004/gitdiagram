@@ -103,68 +103,82 @@ function standaloneSvg(
   return new XMLSerializer().serializeToString(clone);
 }
 
+/** Something the PNG export can draw: its size, in diagram units, and how. */
+export interface PngDrawing {
+  width: number;
+  height: number;
+  /**
+   * Paints the diagram in diagram units: the context is already scaled by
+   * `scale` (pixels per unit). Leave its state as you found it.
+   */
+  draw: (
+    context: CanvasRenderingContext2D,
+    scale: number,
+  ) => void | Promise<void>;
+}
+
 async function renderPng(
-  svgElement: SVGSVGElement,
-  width: number,
-  height: number,
+  drawing: PngDrawing,
   scale: number,
   backgroundColor: string,
   footerText: string | undefined,
 ) {
+  const { width, height } = drawing;
   const footer = footerText ? getExportFooter(width, height) : null;
-  const svgBlob = new Blob([standaloneSvg(svgElement, width, height, scale)], {
-    type: "image/svg+xml;charset=utf-8",
-  });
-  const svgUrl = URL.createObjectURL(svgBlob);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.floor(width * scale));
+  canvas.height = Math.max(
+    1,
+    Math.floor((height + (footer?.height ?? 0)) * scale),
+  );
 
-  try {
-    const image = await loadSvgImage(svgUrl);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.floor(width * scale));
-    canvas.height = Math.max(
-      1,
-      Math.floor((height + (footer?.height ?? 0)) * scale),
-    );
-
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("Unable to create an image export canvas.");
-    }
-
-    context.fillStyle = backgroundColor;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.scale(scale, scale);
-    context.drawImage(image, 0, 0, width, height);
-    if (footer && footerText) {
-      context.fillStyle = footerTextColor(backgroundColor);
-      context.font = `500 ${footer.fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
-      context.textAlign = "right";
-      context.textBaseline = "middle";
-      context.fillText(
-        footerText,
-        width - footer.fontSize * 1.2,
-        height + footer.height / 2,
-      );
-    }
-
-    // Encoding is asynchronous, avoiding the large synchronous base64 string
-    // created by toDataURL for high-resolution diagrams.
-    return await encodeCanvasAsPng(canvas);
-  } finally {
-    URL.revokeObjectURL(svgUrl);
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("Unable to create an image export canvas.");
   }
+
+  context.fillStyle = backgroundColor;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.scale(scale, scale);
+  await drawing.draw(context, scale);
+  if (footer && footerText) {
+    context.fillStyle = footerTextColor(backgroundColor);
+    context.font = `500 ${footer.fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
+    context.textAlign = "right";
+    context.textBaseline = "middle";
+    context.fillText(
+      footerText,
+      width - footer.fontSize * 1.2,
+      height + footer.height / 2,
+    );
+  }
+
+  // Encoding is asynchronous, avoiding the large synchronous base64 string
+  // created by toDataURL for high-resolution diagrams.
+  return await encodeCanvasAsPng(canvas);
 }
 
-export async function exportMermaidSvgAsPng(
-  svgElement: SVGSVGElement,
+/** "owner-repo-diagram.png": a name that says whose diagram it is. */
+export function diagramFileName(repository?: string, extension = "png") {
+  const slug = (repository ?? "")
+    .split("/")
+    .map((part) => part.replace(/[^\w.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, ""))
+    .filter(Boolean)
+    .join("-");
+  return `${slug ? `${slug}-` : ""}diagram.${extension}`;
+}
+
+/**
+ * Downloads `drawing` as owner-repo-diagram.png: up to 4x, with a link strip
+ * to the repository's page under it.
+ */
+export async function exportDiagramPng(
+  drawing: PngDrawing,
   backgroundColor = "white",
   repository?: string,
 ): Promise<void> {
-  const bbox = svgElement.getBBox();
-  const viewBox = svgElement.viewBox.baseVal;
-  const width = viewBox?.width > 0 ? viewBox.width : bbox.width;
-  const height = viewBox?.height > 0 ? viewBox.height : bbox.height;
-  if (width <= 0 || height <= 0) {
+  const { width, height } = drawing;
+  if (!(width > 0) || !(height > 0)) {
     throw new Error("Diagram has no exportable dimensions.");
   }
   let scale = getPngExportScale(width, height);
@@ -177,21 +191,49 @@ export async function exportMermaidSvgAsPng(
   // resolution before giving up.
   for (;;) {
     try {
-      const png = await renderPng(
-        svgElement,
-        width,
-        height,
-        scale,
-        backgroundColor,
-        footerText,
-      );
-      downloadBlob(png, "diagram.png");
+      const png = await renderPng(drawing, scale, backgroundColor, footerText);
+      downloadBlob(png, diagramFileName(repository));
       return;
     } catch (error) {
       if (scale / 2 < 1) throw error;
       scale /= 2;
     }
   }
+}
+
+/** A Mermaid SVG as a drawing for exportDiagramPng. */
+function svgDrawing(svgElement: SVGSVGElement): PngDrawing {
+  const bbox = svgElement.getBBox();
+  const viewBox = svgElement.viewBox.baseVal;
+  const width = viewBox?.width > 0 ? viewBox.width : bbox.width;
+  const height = viewBox?.height > 0 ? viewBox.height : bbox.height;
+  return {
+    width,
+    height,
+    async draw(context, scale) {
+      // Rasterized at the pixels it is drawn at, so every browser keeps it
+      // sharp whatever the page's zoom.
+      const svgBlob = new Blob(
+        [standaloneSvg(svgElement, width, height, scale)],
+        { type: "image/svg+xml;charset=utf-8" },
+      );
+      const svgUrl = URL.createObjectURL(svgBlob);
+      try {
+        const image = await loadSvgImage(svgUrl);
+        context.drawImage(image, 0, 0, width, height);
+      } finally {
+        URL.revokeObjectURL(svgUrl);
+      }
+    },
+  };
+}
+
+export async function exportMermaidSvgAsPng(
+  svgElement: SVGSVGElement,
+  backgroundColor = "white",
+  repository?: string,
+): Promise<void> {
+  return exportDiagramPng(svgDrawing(svgElement), backgroundColor, repository);
 }
 
 /** The Mermaid source with a comment line crediting its page. */
