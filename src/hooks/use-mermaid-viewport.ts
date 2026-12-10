@@ -34,6 +34,8 @@ import { useDiagramPointerGestures } from "~/hooks/use-diagram-pointer-gestures"
 import { useDiagramWheelGestures } from "~/hooks/use-diagram-wheel-gestures";
 
 const ZOOM_LABEL_UPDATE_INTERVAL_MS = 100;
+// How long the drawing must sit still before it is drawn again sharp.
+const REST_MS = 140;
 // A diagram opened readable starts this far below the keys over its top
 // (the zoom toolbar in the page: 12px + 40px tall).
 const READABLE_TOP_GAP = 24;
@@ -133,6 +135,7 @@ function applyViewState(
     bounds?: { width: number; height: number } | null;
     fullHeight?: boolean;
     scaleChanged?: boolean;
+    moving?: boolean;
   },
 ) {
   if (!diagramElement) return;
@@ -157,7 +160,13 @@ function applyViewState(
     diagramElement.style.top = "0";
     diagramElement.style.transformOrigin = "0 0";
   }
-  diagramElement.style.transform = `translate3d(${viewState.x}px, ${viewState.y}px, 0) scale(${viewState.scale})`;
+  // Moving, the drawing is its own layer (translate3d) and the compositor
+  // slides and stretches it. At rest it is a flat transform, drawn into the
+  // page at the zoom it shows: iPhone Safari keeps a layer's pixels at the
+  // size they were first drawn, so a layer zoomed to 400% reads blurred.
+  diagramElement.style.transform = options?.moving
+    ? `translate3d(${viewState.x}px, ${viewState.y}px, 0) scale(${viewState.scale})`
+    : `translate(${viewState.x}px, ${viewState.y}px) scale(${viewState.scale})`;
   const sizeSource = options?.bounds ?? diagramElement.parentElement;
   if (options?.edgeLeftElement || options?.edgeRightElement) {
     markSideOverflow(
@@ -505,7 +514,7 @@ export function useMermaidViewport({
 
   /** Applies a view to the drawing and tells the overview map. */
   const apply = useCallback(
-    (nextView: ViewState | null) => {
+    (nextView: ViewState | null, moving = false) => {
       const layer = interactionLayerRef.current;
       const bounds =
         nextView && layer ? readBounds(layer, false) : boundsRef.current;
@@ -519,6 +528,7 @@ export function useMermaidViewport({
         bounds,
         fullHeight: fullHeightRef.current,
         scaleChanged,
+        moving,
       });
       const listener = viewListenerRef.current;
       if (!listener) return;
@@ -666,6 +676,45 @@ export function useMermaidViewport({
     animationTargetRef.current = null;
   }, []);
 
+  // Once the drawing stops (no finger down, no glide), it is drawn again
+  // sharp at the zoom it shows (applyViewState, at rest).
+  const restTimerRef = useRef<number | null>(null);
+  // Fingers still down (the pointer gestures, set up further on).
+  const fingersDownRef = useRef<() => boolean>(() => false);
+  const restSoon = useCallback(() => {
+    const wait = () => {
+      if (restTimerRef.current !== null)
+        window.clearTimeout(restTimerRef.current);
+      restTimerRef.current = window.setTimeout(() => {
+        restTimerRef.current = null;
+        if (
+          fingersDownRef.current() ||
+          animationFrameRef.current !== null ||
+          viewStateFrameRef.current !== null
+        ) {
+          wait();
+          return;
+        }
+        if (viewStateRef.current) apply(viewStateRef.current);
+      }, REST_MS);
+    };
+    wait();
+  }, [apply]);
+  useEffect(
+    () => () => {
+      if (restTimerRef.current !== null)
+        window.clearTimeout(restTimerRef.current);
+    },
+    [],
+  );
+  const applyMoving = useCallback(
+    (view: ViewState | null) => {
+      apply(view, true);
+      restSoon();
+    },
+    [apply, restSoon],
+  );
+
   const commitViewState = useCallback(
     (nextView: ViewState | null) => {
       cancelViewAnimation();
@@ -696,10 +745,10 @@ export function useMermaidViewport({
 
       viewStateFrameRef.current = requestAnimationFrame(() => {
         viewStateFrameRef.current = null;
-        apply(viewStateRef.current);
+        applyMoving(viewStateRef.current);
       });
     },
-    [apply, scheduleZoomLabel],
+    [applyMoving, scheduleZoomLabel],
   );
 
   const animateViewState = useCallback(
@@ -727,7 +776,7 @@ export function useMermaidViewport({
           scale: from.scale + (target.scale - from.scale) * eased,
         };
         viewStateRef.current = next;
-        apply(next);
+        applyMoving(next);
         scheduleZoomLabel(next);
         if (progress < 1)
           animationFrameRef.current = requestAnimationFrame(tick);
@@ -736,7 +785,7 @@ export function useMermaidViewport({
       animationFrameRef.current = requestAnimationFrame(tick);
     },
     [
-      apply,
+      applyMoving,
       cancelViewAnimation,
       cancelViewStateFrame,
       commitViewState,
@@ -1297,6 +1346,10 @@ export function useMermaidViewport({
     panBy,
     pinchTo,
   });
+
+  useEffect(() => {
+    fingersDownRef.current = hasActivePointers;
+  }, [hasActivePointers]);
 
   useDiagramWheelGestures({
     enabled: zoomingEnabled && isPanZoomReady,

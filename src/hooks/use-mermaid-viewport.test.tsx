@@ -171,9 +171,10 @@ describe("useMermaidViewport", () => {
 });
 
 function readView(element: HTMLDivElement) {
-  const match = /translate3d\((.*?)px, (.*?)px, 0(?:px)?\) scale\((.*?)\)/.exec(
-    element.style.transform,
-  )!;
+  const match =
+    /translate(?:3d)?\((.*?)px, (.*?)px(?:, 0(?:px)?)?\) scale\((.*?)\)/.exec(
+      element.style.transform,
+    )!;
   return { x: Number(match[1]), y: Number(match[2]), scale: Number(match[3]) };
 }
 
@@ -245,6 +246,45 @@ describe("viewport geometry and motion", () => {
     expect(after.scale).toBe(midway.scale);
     expect(after.x - midway.x).toBeCloseTo(20);
     expect(after.y - midway.y).toBeCloseTo(30);
+  });
+  it("draws the drawing flat (sharp) once it stops, a layer only while it moves", () => {
+    vi.useFakeTimers();
+    try {
+      const frame = controlFrames();
+      const { result, diagramElement } = setupInteractiveViewport(
+        CONTAINER_BOUNDS,
+        { viewBox: "0 0 2000 2000" },
+      );
+      expect(diagramElement.style.transform).not.toContain("translate3d");
+      act(() =>
+        result.current.handlePointerDown(
+          createTouchPointerEvent({ pointerId: 1, clientX: 300, clientY: 200 }),
+        ),
+      );
+      act(() =>
+        result.current.handlePointerMove(
+          createTouchPointerEvent({ pointerId: 1, clientX: 340, clientY: 230 }),
+        ),
+      );
+      frame(16);
+      expect(diagramElement.style.transform).toContain("translate3d");
+      // A finger held still keeps the layer.
+      act(() => vi.advanceTimersByTime(500));
+      expect(diagramElement.style.transform).toContain("translate3d");
+      const moved = readView(diagramElement);
+      act(() =>
+        result.current.handlePointerUp(
+          createTouchPointerEvent({ pointerId: 1, clientX: 340, clientY: 230 }),
+        ),
+      );
+      frame(32);
+      frame(400);
+      act(() => vi.advanceTimersByTime(500));
+      expect(diagramElement.style.transform).not.toContain("translate3d");
+      expect(readView(diagramElement)).toEqual(moved);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("applies toolbar changes immediately with reduced motion", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
