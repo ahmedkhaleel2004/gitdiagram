@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { IntentLink } from "~/components/intent-link";
 import {
   Editorial,
   EditorialHead,
@@ -97,22 +97,18 @@ function Featured({ hubs }: { hubs: HubSummary[] }) {
         if (!layout) throw new Error(`No stored layout for ${repo}.`);
         return (
           <li key={repo} className={`e6-card ${editorial.featuredCard}`}>
-            <Link
-              href={`/${repo}`}
-              prefetch={false}
-              className={editorial.featuredLink}
-            >
+            <IntentLink href={`/${repo}`} className={editorial.featuredLink}>
               <DiagramThumb layout={layout} />
               <span className={editorial.featuredName}>
                 <span>{owner}/</span>
                 {name}
               </span>
-            </Link>
+            </IntentLink>
             <p className={editorial.featuredMeta}>
               {hub ? (
-                <Link href={hubPath(hub.slug)} prefetch={false}>
+                <IntentLink href={hubPath(hub.slug)}>
                   More {language} examples
-                </Link>
+                </IntentLink>
               ) : (
                 language
               )}

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { IntentLink } from "~/components/intent-link";
 import { BrandMark } from "~/components/e6/brand-mark";
 import { useScrimKey } from "~/components/e6/scrim";
 import { GitHubIcon } from "~/components/icons/github-icon";
@@ -115,13 +116,12 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
       </Link>
 
       <nav className={styles.links} aria-label="Site">
-        <Link
+        <IntentLink
           href="/browse"
-          prefetch={false}
           aria-current={isCurrent("/browse") ? "page" : undefined}
         >
           <span className={styles.linkText}>Browse</span>
-        </Link>
+        </IntentLink>
         {VIDEOS_ENABLED && (
           <Link
             href="/videos"
@@ -158,14 +158,13 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
 
       <div className={styles.right}>
         {/* Phones: Browse keeps a place in the bar beside the stars. */}
-        <Link
+        <IntentLink
           href="/browse"
-          prefetch={false}
           className={cn(styles.phoneBrowse, "e6-focus")}
           aria-current={isCurrent("/browse") ? "page" : undefined}
         >
           <span className={styles.linkText}>Browse</span>
-        </Link>
+        </IntentLink>
         <a
           href={GITHUB_REPO_URL}
           className={cn("e6-key-quiet", styles.star)}
@@ -248,14 +247,13 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             >
               Home
             </Link>
-            <Link
+            <IntentLink
               href="/browse"
-              prefetch={false}
               onClick={closeMenu}
               aria-current={isCurrent("/browse") ? "page" : undefined}
             >
               Browse
-            </Link>
+            </IntentLink>
             {VIDEOS_ENABLED && (
               <Link
                 href="/videos"
@@ -321,15 +319,14 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
               ["/terms", "Terms"],
               ["/advertise", "Advertise"],
             ].map(([href, label]) => (
-              <Link
+              <IntentLink
                 key={href}
                 href={href!}
-                prefetch={false}
                 onClick={closeMenu}
                 aria-current={isCurrent(href!) ? "page" : undefined}
               >
                 {label}
-              </Link>
+              </IntentLink>
             ))}
           </nav>
         </div>

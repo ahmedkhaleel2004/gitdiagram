@@ -1,11 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { ArrowRight, Star } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
+import { IntentLink } from "~/components/intent-link";
 import {
   buildBrowseHref,
   type BrowsePageResult,
@@ -178,9 +178,8 @@ export function BrowseCatalogResults({
                 >
                   <td className={styles.nameCell}>
                     {/* The name is the row's link: the whole strip opens the diagram. */}
-                    <Link
+                    <IntentLink
                       href={diagramPath}
-                      prefetch={false}
                       title={
                         formerly
                           ? `${label} (formerly ${formerly.username}/${formerly.repo})`
@@ -212,7 +211,7 @@ export function BrowseCatalogResults({
                           formerly {formerly.username}/{formerly.repo}
                         </span>
                       )}
-                    </Link>
+                    </IntentLink>
                   </td>
                   <td className={styles.languageCell}>
                     {item.language ? (

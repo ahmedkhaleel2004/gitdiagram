@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntentLink } from "~/components/intent-link";
 import {
   Editorial,
   EditorialHead,
@@ -210,13 +211,12 @@ export function HubView({
               </span>
               <div className="min-w-0">
                 <p className={editorial.repoLine}>
-                  <Link
+                  <IntentLink
                     href={hubItemPath(item)}
-                    prefetch={false}
                     className={editorial.repoName}
                   >
                     {item.owner}/{item.repo}
-                  </Link>
+                  </IntentLink>
                   <span className={editorial.repoMeta}>
                     ★ {formatStars(item.stars)}
                     {item.language && ` · ${item.language}`}

@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { IntentLink } from "~/components/intent-link";
 import { DEFAULT_BROWSE_SORT, rankByName } from "~/features/browse/catalog";
 import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
 import type {
@@ -499,14 +499,13 @@ export function BrowseCatalog({
                 Open its page to make one. It takes about a minute.
               </p>
               <div className={styles.noticeKeys}>
-                <Link
+                <IntentLink
                   href={`/${encodeURIComponent(wantedRepo.username)}/${encodeURIComponent(wantedRepo.repo)}`}
-                  prefetch={false}
                   className={`e6-key ${styles.noticeKey}`}
                 >
                   Make a diagram for {wantedRepo.username}/{wantedRepo.repo}
                   <ArrowRight aria-hidden="true" />
-                </Link>
+                </IntentLink>
               </div>
             </div>
           ) : (

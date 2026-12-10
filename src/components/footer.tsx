@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { IntentLink } from "~/components/intent-link";
 import { BrandMark } from "~/components/e6/brand-mark";
 import { cn } from "~/lib/utils";
 
@@ -28,22 +29,21 @@ export function Footer() {
         </Link>
         {/* Sponsors find the slots from here: beside the maker, not in the
             list of small print. */}
-        <Link
+        <IntentLink
           href="/advertise"
-          prefetch={false}
           className={cn("e6-key-quiet", styles.advertise)}
         >
           Advertise here
           <span aria-hidden="true" className={styles.advertiseArrow}>
             →
           </span>
-        </Link>
+        </IntentLink>
       </span>
       <nav className={styles.links} aria-label="Footer">
         {LINKS.map(([href, label]) => (
-          <Link key={href} href={href} prefetch={false}>
+          <IntentLink key={href} href={href}>
             {label}
-          </Link>
+          </IntentLink>
         ))}
       </nav>
     </footer>
