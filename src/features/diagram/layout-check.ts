@@ -35,6 +35,27 @@ export function withGitHubLinksOnly(layout: CarvedLayout): CarvedLayout {
   };
 }
 
+// A diagram's own click lines (the form sanitizeMermaidSourceForRender lets
+// through): the only links a drawing of it may carry. Kept here, not in
+// mermaid-security.ts, whose code is part of the layout version.
+const CLICK_LINE =
+  /^\s*click\s+([a-z_][a-z0-9_-]*)\s+"(https:\/\/github\.com\/[^"\s]+)"\s*$/iu;
+
+/** Each part's link from the diagram's click lines, as the URL parser writes it. */
+function mermaidClickLinks(source: string): Map<string, string> {
+  const links = new Map<string, string>();
+  for (const line of source.split("\n")) {
+    const match = CLICK_LINE.exec(line);
+    if (!match) continue;
+    try {
+      links.set(match[1]!, new URL(match[2]!).href);
+    } catch {
+      // Not a URL: no link.
+    }
+  }
+  return links;
+}
+
 const TONES = new Set<CarvedTone>([
   "toneBlue",
   "toneAmber",
@@ -52,8 +73,9 @@ const SHAPES = new Set<CarvedShape>(["rect", "circle", "database", "hexagon"]);
 const MAX_ITEMS = 2000;
 const MAX_TEXT = 2000;
 const MAX_COORDINATE = 1e6;
-// An SVG path of absolute moves and lines, as polylinePath writes it.
-const PATH = /^(?:[ML]-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?)+$/;
+// An SVG path of absolute moves and lines, as polylinePath writes it; each
+// number short enough to stay finite and within MAX_COORDINATE.
+const PATH = /^(?:[ML]-?\d{1,7}(?:\.\d{1,8})?,-?\d{1,7}(?:\.\d{1,8})?)+$/;
 
 type Record_ = Record<string, unknown>;
 const isRecord = (value: unknown): value is Record_ =>
@@ -69,7 +91,9 @@ const isBox = (value: Record_) =>
   isNumber(value.x) &&
   isNumber(value.y) &&
   isNumber(value.w) &&
-  isNumber(value.h);
+  isNumber(value.h) &&
+  value.w >= 0 &&
+  value.h >= 0;
 const isList = (value: unknown): value is unknown[] =>
   Array.isArray(value) && value.length <= MAX_ITEMS;
 
@@ -193,5 +217,23 @@ export function checkLayout(value: unknown, chart: string): LayoutCheck {
   for (const edge of layout.edges)
     if (!ids.has(edge.from) || !ids.has(edge.to))
       return { problem: "connection to an unknown part" };
-  return { layout };
+  // No part the diagram doesn't name: every id is a word of its source.
+  const words = new Set(chart.match(/[A-Za-z][\w-]*/g) ?? []);
+  for (const id of ids) if (!words.has(id)) return { problem: "extra parts" };
+  // Each part links only where the diagram's own click line sends it; any
+  // other link is dropped, as a non-GitHub one is.
+  const links = mermaidClickLinks(chart);
+  const linked = (node: CarvedLayout["nodes"][number]) => {
+    if (node.href === null) return node;
+    let href: string | null = null;
+    try {
+      href = new URL(node.href).href;
+    } catch {
+      href = null;
+    }
+    return href !== null && links.get(node.id) === href
+      ? node
+      : { ...node, href: null };
+  };
+  return { layout: { ...layout, nodes: layout.nodes.map(linked) } };
 }

@@ -104,6 +104,13 @@ vi.mock("~/features/diagram/layout-cache", async () => {
 /** The zoom readout between − and +. */
 const readout = () => document.querySelector("[data-zoom-readout]");
 
+// A diagram whose parts the stored layouts below name, with its own link.
+const LINKED_CHART = [
+  "flowchart TD",
+  "  api --> db",
+  '  click api "https://github.com/acme/demo/blob/main/api.ts"',
+].join("\n");
+
 describe("MermaidChart", () => {
   afterEach(() => {
     cleanup();
@@ -836,7 +843,7 @@ describe("MermaidChart", () => {
       const first = vi.fn();
       render(
         <MermaidChart
-          chart="flowchart TD\nA-->B"
+          chart={LINKED_CHART}
           keepLayout
           onRenderComplete={first}
         />,
@@ -854,7 +861,7 @@ describe("MermaidChart", () => {
       const again = vi.fn();
       render(
         <MermaidChart
-          chart="flowchart TD\nA-->B"
+          chart={LINKED_CHART}
           keepLayout
           onRenderComplete={again}
         />,
@@ -890,7 +897,7 @@ describe("MermaidChart", () => {
         const done = vi.fn();
         render(
           <MermaidChart
-            chart="flowchart TD\nA-->B"
+            chart={LINKED_CHART}
             keepLayout
             storedLayout={`/api/diagram-layout/acme/demo?v=&h=${hash}`}
             onRenderComplete={done}

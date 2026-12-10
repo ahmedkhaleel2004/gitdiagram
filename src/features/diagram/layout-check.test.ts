@@ -7,6 +7,7 @@ const chart = [
   '  api["API<br/>[api.ts]"]',
   '  db[("Database")]',
   "  api --> db",
+  '  click api "https://github.com/acme/demo/blob/main/api.ts"',
 ].join("\n");
 
 const layout = () => ({
@@ -42,6 +43,34 @@ const layout = () => ({
   ],
   edges: [{ id: "L_api_db_0", from: "api", to: "db", d: "M60,50L60,200" }],
   labels: [{ id: "L_api_db_0", text: "reads", x: 40, y: 100, w: 40, h: 17 }],
+});
+
+describe("links and parts the diagram does not have", () => {
+  it("drops a link that isn't the part's own click line", () => {
+    const other = layout();
+    other.nodes[0]!.href = "https://github.com/attacker/repo";
+    expect(checkLayout(other, chart).layout!.nodes[0]!.href).toBeNull();
+    const db = layout();
+    db.nodes[1]!.href = "https://github.com/acme/demo/blob/main/api.ts";
+    expect(checkLayout(db, chart).layout!.nodes[1]!.href).toBeNull();
+    expect(checkLayout(layout(), chart).layout!.nodes[0]!.href).toBe(
+      "https://github.com/acme/demo/blob/main/api.ts",
+    );
+  });
+
+  it("refuses a part the diagram doesn't name, a negative size and an endless number", () => {
+    const extra = layout();
+    extra.nodes.push({ ...extra.nodes[1]!, id: "spoofed" });
+    expect(checkLayout(extra, chart).problem).toBe("extra parts");
+    const negative = layout();
+    negative.nodes[0]!.w = -5;
+    expect(checkLayout(negative, chart).layout).toBeUndefined();
+    const endless = layout() as ReturnType<typeof layout> & {
+      edges: { d: string }[];
+    };
+    endless.edges[0]!.d = `M${"9".repeat(400)},0L1,1`;
+    expect(checkLayout(endless, chart).layout).toBeUndefined();
+  });
 });
 
 describe("checkLayout", () => {
