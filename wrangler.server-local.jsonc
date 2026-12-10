@@ -87,7 +87,7 @@
   "kv_namespaces": [
     {
       "binding": "PAGE_CACHE_KV",
-      "id": "REPLACE_WITH_PAGE_CACHE_KV_ID",
+      "id": "77d1a4604002442fb5962bfa570f6ba7",
     },
   ],
   // The Durable Objects live in the site's Worker. A class must exist there

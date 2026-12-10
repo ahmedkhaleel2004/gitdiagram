@@ -174,7 +174,7 @@
   "kv_namespaces": [
     {
       "binding": "PAGE_CACHE_KV",
-      "id": "REPLACE_WITH_PAGE_CACHE_KV_ID",
+      "id": "77d1a4604002442fb5962bfa570f6ba7",
     },
   ],
   "durable_objects": {
