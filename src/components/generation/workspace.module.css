@@ -61,10 +61,15 @@
   grid-template-rows: 1fr;
   opacity: 1;
 }
+/* The clip leaves 2px of room under its panel (taken back by the margin), so
+   a pocket's white lip, drawn 1px below it, shows along the whole bottom edge
+   instead of being cut off and surviving only at the round corners. */
 .foldClip {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  padding-bottom: 2px;
+  margin-bottom: -2px;
 }
 .toolbarFold[data-open="true"] > .foldClip {
   overflow: visible;
