@@ -78,7 +78,9 @@ export function usePrefetchWhenIdle(paths: readonly string[]): void {
 }
 
 /** Handlers that fetch a link's page on intent: `intent(href)` on any link. */
-export function usePrefetchOnIntent(): (href: string) => IntentHandlers {
+export function usePrefetchOnIntent(
+  dwellMs = HOVER_DWELL_MS,
+): (href: string) => IntentHandlers {
   const prefetchPage = usePrefetchPage();
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -92,7 +94,7 @@ export function usePrefetchOnIntent(): (href: string) => IntentHandlers {
         onPointerEnter: (event) => {
           if (event.pointerType !== "mouse") return;
           window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(prefetch, HOVER_DWELL_MS);
+          timer.current = window.setTimeout(prefetch, dwellMs);
         },
         onPointerLeave: () => window.clearTimeout(timer.current),
         onPointerDown: prefetch,
@@ -101,7 +103,7 @@ export function usePrefetchOnIntent(): (href: string) => IntentHandlers {
         },
       };
     },
-    [prefetchPage],
+    [prefetchPage, dwellMs],
   );
 }
 
@@ -110,18 +112,25 @@ type IntentLinkProps = Omit<
   "href" | "prefetch"
 > & {
   href: string;
+  /**
+   * How long a mouse rests before the page is fetched. Long lists use the
+   * hover preview's own pause, so a pointer sweeping the rows fetches
+   * little (the site limits requests per address).
+   */
+  dwellMs?: number;
 };
 
 /** A `<Link>` that fetches its page on intent instead of on sight. */
 export function IntentLink({
   href,
+  dwellMs,
   onPointerEnter,
   onPointerLeave,
   onPointerDown,
   onFocus,
   ...props
 }: IntentLinkProps) {
-  const intent = usePrefetchOnIntent()(href);
+  const intent = usePrefetchOnIntent(dwellMs)(href);
   return (
     <Link
       {...props}

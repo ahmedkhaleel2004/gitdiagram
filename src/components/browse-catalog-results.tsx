@@ -18,6 +18,7 @@ import {
   formatGeneratedAt,
   formatGeneratedAtUtc,
   formatStarCount,
+  HOVER_PREVIEW_OPEN_DELAY_MS,
   type HoverPreviewState,
   type HoverPreviewStatus,
   type PreviewDiagram,
@@ -182,6 +183,9 @@ export function BrowseCatalogResults({
                     {/* The name is the row's link: the whole strip opens the diagram. */}
                     <IntentLink
                       href={diagramPath}
+                      // The preview's own pause: a sweep across the rows
+                      // fetches little (requests per address are limited).
+                      dwellMs={HOVER_PREVIEW_OPEN_DELAY_MS}
                       title={
                         formerly
                           ? `${label} (formerly ${formerly.username}/${formerly.repo})`
