@@ -4,8 +4,10 @@
 
 /* The table around the slab: one screen tall on desktop, with the footer
    line under it still on the screen. */
+/* The header is 72px and the footer 82px (its Advertise pill is 30px tall):
+   the page fits the window exactly, with nothing to scroll. */
 .stage {
-  height: calc(100dvh - 72px - 76px);
+  height: calc(100dvh - 72px - 82px);
   min-height: 700px;
   padding: 4px 24px 32px;
 }
@@ -322,7 +324,7 @@
     display: flex;
     flex-direction: column;
     height: auto;
-    min-height: max(var(--stage-floor, 700px), calc(100dvh - 72px - 76px));
+    min-height: max(var(--stage-floor, 700px), calc(100dvh - 72px - 82px));
   }
 
   .slab {
