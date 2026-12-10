@@ -13,6 +13,8 @@ export type RepoSocialMetadata = {
   stargazerCount: number | null;
   /** "owner/Repo" as GitHub spells it, when the stored diagram knows. */
   githubName: string | null;
+  /** The stored diagram's Mermaid source (the share card draws it). */
+  diagram: string | null;
 };
 
 export async function getRepoSocialMetadata(
@@ -40,6 +42,7 @@ export async function getRepoSocialMetadata(
       language: null,
       stargazerCount: stored.artifact.stargazerCount,
       githubName: stored.artifact.githubName ?? null,
+      diagram: stored.artifact.diagram || null,
     };
   } catch (error) {
     console.warn(

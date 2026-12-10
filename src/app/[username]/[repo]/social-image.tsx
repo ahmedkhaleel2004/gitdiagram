@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { createRepoSocialImage } from "~/server/og/cards";
+import { readCardDiagram } from "~/server/og/repo-card-diagram";
 import { getRepoSocialMetadata } from "~/server/og/repo-metadata";
 import { repositoryName } from "~/lib/repository-name";
 
@@ -20,9 +21,9 @@ export async function renderRepoSocialImage({ params }: RepoImageProps) {
   return createRepoSocialImage({
     username: name.owner,
     repo: name.repo,
-    defaultBranch: metadata.defaultBranch,
-    language: metadata.language,
     stargazerCount: metadata.stargazerCount,
-    isPrivate: metadata.isPrivate,
+    diagram: metadata.diagram
+      ? await readCardDiagram(username, repo, metadata.diagram)
+      : null,
   });
 }
