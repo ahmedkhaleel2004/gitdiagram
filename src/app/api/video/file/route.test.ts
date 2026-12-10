@@ -111,6 +111,11 @@ describe("GET /api/video/file", () => {
     });
     expect(fallback.status).toBe(200);
     expect(fallback.headers.get("cache-control")).not.toContain("immutable");
+    // Minutes, not a day: the URL names the current engine, whose picture
+    // replaces this one as soon as it is drawn.
+    expect(fallback.headers.get("cache-control")).toBe(
+      "public, max-age=60, s-maxage=300",
+    );
   });
 
   it("serves the latest video's poster without a version, and nothing else", async () => {

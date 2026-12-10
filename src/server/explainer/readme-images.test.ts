@@ -49,6 +49,14 @@ describe("README pictures", () => {
     ).toEqual(["https://example.com/chat.png"]);
   });
 
+  it("skips video thumbnails, which carry their own play button", () => {
+    expect(
+      pictures(
+        "[![demo](https://asciinema.org/a/12345.png)](https://asciinema.org/a/12345) ![talk](https://img.youtube.com/vi/abc/0.jpg) ![shot](https://example.com/shot.png)",
+      ),
+    ).toEqual(["https://example.com/shot.png"]);
+  });
+
   it("matches noise by whole host and whole word", () => {
     expect(
       pictures(

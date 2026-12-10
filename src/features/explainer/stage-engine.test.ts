@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import {
+  MARK_FACES,
+  MARK_OUTLINE,
+  MARK_RIM,
+  MARK_SHINE,
+} from "~/components/e6/brand-mark-drawing";
 import fixture from "./__fixtures__/gitdiagram-video.json";
 import { ENGINE_VERSION } from "./engine";
 import {
@@ -240,6 +246,19 @@ describe("video engine", () => {
     ].map((match) => match[1]);
     expect(versions.length).toBeGreaterThan(0);
     for (const version of versions) expect(version).toBe(ENGINE_VERSION);
+  });
+
+  it("draws the site's own mark", () => {
+    // The film's mark must be the one the site and favicon draw.
+    const kit = read("kit.js");
+    expect(kit).toContain(`"${MARK_OUTLINE}"`);
+    for (const [points, fill] of MARK_FACES)
+      expect(kit).toContain(`["${points}", "${fill}"]`);
+    for (const [d, width, opacity] of MARK_SHINE)
+      expect(kit).toContain(`["${d}", ${width}, ${opacity}]`);
+    expect(kit).toContain(
+      `{ width: ${MARK_RIM.width}, color: "${MARK_RIM.light}" }`,
+    );
   });
 
   it("versions every file the stage and its styles load", () => {

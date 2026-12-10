@@ -31,10 +31,11 @@ import {
   WatchTracker,
 } from "~/features/explainer/watch-analytics";
 import styles from "./explainer-video.module.css";
+import { pickKeySpot, stageObstacles, type KeySpot } from "./play-key-spot";
 
 type StageMessage =
   | { type: "stage-ready" }
-  | { type: "ready"; duration: number; sfx: SfxCue[] }
+  | { type: "ready"; duration: number; sfx: SfxCue[]; rest: number }
   | { type: "error"; message: string };
 
 const STAGE_TIMEOUT_MS = 20_000;
@@ -127,6 +128,13 @@ export function ExplainerPlayer({
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [ended, setEnded] = useState(false);
+  // Where the play key stands on the paused frame (see play-key-spot.ts);
+  // null until it has been placed, and the key waits unseen till then.
+  const [keySpot, setKeySpot] = useState<KeySpot | null>(null);
+  const playKey = useRef<HTMLSpanElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  // Bumped when a paused frame changes (a scrub), to place the key again.
+  const [framed, setFramed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Captions start on; only a visitor's own "off" choice is remembered.
@@ -377,12 +385,11 @@ export function ExplainerPlayer({
           { type: "captions", on: captionsRef.current },
           window.location.origin,
         );
-        // Poster: show the finished opening scene until the viewer presses play.
+        // Until the viewer presses play, the frame rests where the poster
+        // and the gallery still do: late in the opening scene, nothing
+        // moving, no caption.
         frame.current?.contentWindow?.postMessage(
-          {
-            type: "seek",
-            time: Math.max(0, (artifact.timing.beats[0]?.end ?? 4) - 0.2),
-          },
+          { type: "seek", time: message.rest, rest: true },
           window.location.origin,
         );
         const mixer = new ExplainerAudio(artifact, message.sfx, HOLD_SPEED);
@@ -459,6 +466,55 @@ export function ExplainerPlayer({
     frameId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frameId);
   }, [playing, duration, seekStage, watch]);
+
+  // Paused, the key finds a place on the frame where nothing is: on the
+  // resting frame, wherever a pause or a scrub leaves the film, at the end
+  // card, and again when the frame changes size. The stage applies a seek
+  // a moment after it is sent, so the frame is read once it has.
+  useEffect(() => {
+    if (!ready || playing) return;
+    const stage = frame.current;
+    const key = playKey.current;
+    if (!stage || !key) return;
+    let timer = 0;
+    const place = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const box = stage.getBoundingClientRect();
+        if (!box.width || !box.height) return;
+        const obstacles = stageObstacles(stage);
+        // Full screen on a short screen, the keys float over the frame's foot.
+        const bar = controls.current?.getBoundingClientRect();
+        if (bar && bar.top < box.bottom && bar.bottom > box.top)
+          obstacles.push({
+            left: bar.left - box.left,
+            top: bar.top - box.top,
+            width: bar.width,
+            height: bar.height,
+          });
+        // The whole key's size, words included, even while it is compact.
+        const compact = key.hasAttribute("data-compact");
+        key.removeAttribute("data-compact");
+        const size = { width: key.offsetWidth, height: key.offsetHeight };
+        if (compact) key.setAttribute("data-compact", "");
+        setKeySpot(
+          pickKeySpot(
+            { width: box.width, height: box.height },
+            size,
+            obstacles,
+          ),
+        );
+      }, 90);
+    };
+    place();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    observer?.observe(stage);
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
+  }, [ready, playing, ended, framed]);
 
   const play = useCallback(
     async (from?: number) => {
@@ -566,6 +622,7 @@ export function ExplainerPlayer({
     setReady(false);
     setPlaying(false);
     setEnded(false);
+    setKeySpot(null);
     setAttempt((value) => value + 1);
   };
 
@@ -573,6 +630,7 @@ export function ExplainerPlayer({
     const mixer = audio.current;
     if (!mixer) return;
     setEnded(false);
+    setFramed((value) => value + 1);
     // A jump is not watching; playing resumes the count from the new time.
     watch().pause();
     if (mixer.isPlaying) void play(time);
@@ -674,18 +732,30 @@ export function ExplainerPlayer({
               (ready ? (
                 <span
                   className={styles.bigPlay}
+                  ref={playKey}
                   data-ended={ended || undefined}
+                  data-placed={keySpot ? "" : undefined}
+                  data-compact={keySpot?.compact ? "" : undefined}
+                  style={
+                    keySpot
+                      ? {
+                          left: `${(keySpot.x * 100).toFixed(3)}%`,
+                          top: `${(keySpot.y * 100).toFixed(3)}%`,
+                        }
+                      : undefined
+                  }
                 >
                   {ended ? (
-                    <RotateCcw size={30} />
+                    <RotateCcw aria-hidden="true" />
                   ) : (
-                    <Play size={34} fill="currentColor" />
+                    <Play fill="currentColor" aria-hidden="true" />
                   )}
-                  {/* Phones: a small key in the corner, with the length,
-                      so the frame's own picture stays in view. */}
-                  <span className={styles.bigPlayTime} aria-hidden="true">
-                    {ended ? "Replay" : totalTime}
-                  </span>
+                  <span aria-hidden="true">{ended ? "Replay" : "Play"}</span>
+                  {!ended && (
+                    <span className={styles.bigPlayTime} aria-hidden="true">
+                      {totalTime}
+                    </span>
+                  )}
                 </span>
               ) : (
                 <span className={styles.skeletonLabel}>
@@ -707,7 +777,7 @@ export function ExplainerPlayer({
           </span>
         )}
       </div>
-      <div className={styles.controls}>
+      <div ref={controls} className={styles.controls}>
         <button
           type="button"
           className={`e6-key-quiet ${styles.controlButton} ${styles.playButton}`}

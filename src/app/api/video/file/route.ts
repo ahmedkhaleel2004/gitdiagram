@@ -18,6 +18,7 @@ import {
   renderDownloadUrl,
   type RenderName,
 } from "~/server/explainer/store";
+import { logEvent } from "~/server/log";
 import { recordAgentFetch } from "~/server/visibility/agent-fetch";
 
 export const runtime = "nodejs";
@@ -46,6 +47,21 @@ const querySchema = z.object({
     .regex(/^\d{1,4}$/)
     .optional(),
 });
+
+/**
+ * An older engine's poster or still, served while the current engine has
+ * not drawn this one yet. Its URL names the current engine, so it must not
+ * be kept: a day at the edge kept old pictures under new URLs long after the
+ * new ones were drawn. Logged, so a missing backfill shows.
+ */
+const FALLBACK_CACHE = "public, max-age=60, s-maxage=300";
+
+function logFallback(username: string, repo: string, name: RenderName) {
+  logEvent("warn", "video.render_fallback", {
+    repository: `${username}/${repo}`.toLowerCase(),
+    file: name,
+  });
+}
 
 const FILES: Record<"landscape" | "vertical" | "poster" | "still", RenderName> =
   {
@@ -106,16 +122,17 @@ export async function GET(request: Request): Promise<Response> {
     if (!exists) return jsonErrorResponse("This video does not exist.", 404);
     if (!stored) return missing();
     const { body, current } = stored;
+    if (!current) logFallback(username, repo, name);
     return new Response(new Uint8Array(body), {
       headers: {
         "Content-Type": "image/jpeg",
-        "Cache-Control":
-          p && current
+        "Cache-Control": !current
+          ? FALLBACK_CACHE
+          : p
             ? // The URL names the video version and when the poster was made,
               // so its bytes never change.
               "public, max-age=31536000, s-maxage=31536000, immutable"
-            : // Without a stamp a remade poster would reuse this URL, and an
-              // older engine's poster is replaced once the current one is drawn.
+            : // Without a stamp a remade poster would reuse this URL.
               "public, max-age=3600, s-maxage=86400",
         "X-Content-Type-Options": "nosniff",
       },
@@ -141,6 +158,7 @@ export async function GET(request: Request): Promise<Response> {
   const stored = await readRender(version, name);
   if (!stored) return missing();
   const { body, current } = stored;
+  if (!current) logFallback(username, repo, name);
   return new Response(new Uint8Array(body), {
     headers: {
       "Content-Type": mp4 ? "video/mp4" : "image/jpeg",
@@ -151,16 +169,17 @@ export async function GET(request: Request): Promise<Response> {
         ? // Only local storage streams MP4s, and its URL does not name the
           // engine that drew the file.
           "no-store"
-        : latest
-          ? // Whichever video is current; a new one purges the CDN's copy.
-            "public, max-age=3600, s-maxage=86400"
-          : p && current
-            ? // The URL names the video version and when the poster was made,
-              // so its bytes never change.
-              "public, max-age=31536000, s-maxage=31536000, immutable"
-            : // Without a stamp a remade poster would reuse this URL, and an
-              // older engine's poster is replaced once the current one is drawn.
-              "public, max-age=3600, s-maxage=86400",
+        : !current
+          ? FALLBACK_CACHE
+          : latest
+            ? // Whichever video is current; a new one purges the CDN's copy.
+              "public, max-age=3600, s-maxage=86400"
+            : p
+              ? // The URL names the video version and when the poster was
+                // made, so its bytes never change.
+                "public, max-age=31536000, s-maxage=31536000, immutable"
+              : // Without a stamp a remade poster would reuse this URL.
+                "public, max-age=3600, s-maxage=86400",
       ...(latest
         ? { "Vercel-Cache-Tag": videoResponseTag(username, repo) }
         : {}),

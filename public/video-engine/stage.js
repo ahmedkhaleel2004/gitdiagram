@@ -269,10 +269,11 @@
   // ---------- poster: a still with a play button, for link previews ----------
   function showPoster() {
     var overlay = el("div", "poster", document.getElementById("root"));
-    var button = el("div", "poster-play", overlay);
-        // The triangle's centroid, not its box, sits on the key's centre.
-    button.innerHTML = '<svg viewBox="0 0 24 24" width="92" height="92"><path d="M8.4 5.5v13l11-6.5z" fill="#12081d" stroke="#12081d" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-    el("div", "poster-tag", overlay, "Watch the one-minute video");
+    var tag = el("div", "poster-tag", overlay);
+    var button = el("div", "poster-play", tag);
+    // The triangle's centroid, not its box, sits on the key's centre.
+    button.innerHTML = '<svg viewBox="0 0 24 24" width="46" height="46"><path d="M8.4 5.5v13l11-6.5z" fill="#12081d" stroke="#12081d" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    el("span", "", tag, "Watch the one-minute video");
   }
 
   // ---------- live player: scale the stage to the frame ----------
@@ -302,10 +303,54 @@
     window.addEventListener("resize", fit);
   }
 
-  function seek(time) {
+  // A resting seek (the poster, the player before it plays) shows the frame
+  // as a picture: no caption (nothing is being said yet), no progress line.
+  function seek(time, resting) {
     var t = Math.max(0, Math.min(Number(time) || 0, timeline.duration()));
     timeline.seek(t);
     updateCaptions(t);
+    document.documentElement.classList.toggle("resting", resting === true);
+    if (resting === true && captions) showCaptions(false);
+  }
+
+  // When a tween starts on the film's clock (tweens may sit in nested timelines).
+  function startOf(tween) {
+    var t = tween.startTime();
+    for (var p = tween.parent; p && p !== timeline; p = p.parent) t = p.startTime() + t / (p.timeScale() || 1);
+    return t;
+  }
+
+  // The film's resting moment: the poster, the gallery still and the player
+  // before it plays all show it. Late in the opening scene, so most of it is
+  // on screen, and at an instant when nothing is moving: a value caught
+  // mid-swap or a card mid-entrance reads as broken in a still. Ambient
+  // motion that never settles (the slow drift, the glow, the progress
+  // hairline: anything over a few seconds) does not count, and neither does
+  // the camera: a frame caught as it reframes is still a whole picture.
+  var SETTLE_MAX = 3;
+  function restTime() {
+    var timed = window.TIMING.beats || [];
+    var plan = (window.SPEC && window.SPEC.beats) || [];
+    var last = 0;
+    while (plan[0] && plan[last + 1] && plan[last + 1].scene === plan[0].scene && timed[last + 1]) last++;
+    var end = Math.max(0, ((timed[last] && timed[last].end) || 3) - 0.2);
+    var start = Math.min(end, ((timed[0] && timed[0].start) || 0) + 0.8);
+    var moving = [];
+    timeline.getChildren(true, true, false).forEach(function (tween) {
+      var length = tween.totalDuration();
+      if (!(length > 0) || length > SETTLE_MAX) return;
+      var target = tween.targets()[0];
+      if (target && target.hasAttribute && target.hasAttribute("data-camera")) return;
+      var from = startOf(tween);
+      if (from + length > start && from < end) moving.push([from, from + length]);
+    });
+    var still = function (t) {
+      return moving.every(function (span) {
+        return t <= span[0] || t >= span[1] + 0.03;
+      });
+    };
+    for (var t = end; t >= start; t -= 1 / 30) if (still(t)) return Math.round(t * 1000) / 1000;
+    return end;
   }
 
   function waitForTimeline(options) {
@@ -329,7 +374,7 @@
     whenImagesReady(function () {
       // The renderer seeks directly, frame by frame, without a message round trip.
       window.__renderSeek = seek;
-      post({ type: "ready", duration: timeline.duration(), sfx: window.__SFX || [] });
+      post({ type: "ready", duration: timeline.duration(), sfx: window.__SFX || [], rest: restTime() });
     });
   }
 
@@ -390,7 +435,7 @@
         poster: Boolean(message.poster),
       });
     } else if (message.type === "seek" && timeline) {
-      seek(message.time);
+      seek(message.time, message.rest === true);
     } else if (message.type === "captions") {
       captionsWanted = Boolean(message.on);
       if (!captions) return;

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import styles from "~/components/explainer/explainer-video.module.css";
@@ -98,15 +99,27 @@ export default function VideoWatchPageClient({
           </Link>
           <header className={styles.watchHead}>
             <div className={styles.watchCopy}>
-              <h1 className={`e6-display ${styles.watchTitle}`}>
-                <Link
-                  href={`/${username}/${repo}`}
-                  className={styles.watchTitleLink}
-                >
-                  <span>{username}/</span>
-                  {repo}
-                </Link>
-              </h1>
+              {/* The name breaks only after the slash; a part too long for
+                  the line shrinks the whole title (--chars, in CSS). */}
+              <div
+                className={styles.watchTitleBox}
+                style={
+                  {
+                    "--chars": Math.max(username.length + 1, repo.length),
+                  } as CSSProperties
+                }
+              >
+                <h1 className={`e6-display ${styles.watchTitle}`}>
+                  <Link
+                    href={`/${username}/${repo}`}
+                    className={styles.watchTitleLink}
+                  >
+                    <span className={styles.watchTitleOwner}>{username}/</span>
+                    <wbr />
+                    {repo}
+                  </Link>
+                </h1>
+              </div>
               <p className={styles.watchSub}>explained in about a minute</p>
             </div>
             {/* Wide screens: beside the title. Phones: under the player. */}

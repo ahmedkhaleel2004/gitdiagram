@@ -299,7 +299,8 @@ function build() {
     var el = card(layer, e, tn, "display:flex;align-items:center;justify-content:center;padding:0 20px;font:550 " + fs + "px/1 " + MONO_FONT + ";letter-spacing:-0.01em;color:" + TONE_INK[tn] + ";white-space:nowrap", "pill");
     // The LED travels with the words, so a replaced label stays centred.
     var face = function (text) { return led(tn, dot) + '<span style="flex-shrink:0">' + esc(text) + "</span>"; };
-    var label = h("span", "", "display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;max-width:100%;overflow:hidden", el, face(e.text));
+    // Room above and below the words: clipped to a 1em line, descenders were cut.
+    var label = h("span", "", "display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;max-width:100%;overflow:hidden;line-height:1.35", el, face(e.text));
     fitText(label, null, 12);
     return { el: el, label: label, labelHost: el, face: face, enter: function (t) { popIn(el, t, { from: 0.6 }); } };
   };
@@ -372,7 +373,7 @@ function build() {
     function row(cells, i, header) {
       var r = h("div", "", "position:absolute;left:0;right:0;top:" + (8 + i * rh) + "px;height:" + rh + "px;display:flex;align-items:center;padding:0 22px;" + (header ? "box-shadow:0 1.5px 0 rgba(66,34,110,0.13),0 3px 0 rgba(255,255,255,0.8);" : ""), el);
       for (var c = 0; c < cols; c++)
-        h("div", "mono", "flex:" + widths[c] + ";min-width:0;padding-right:20px;font:" + (header ? 500 : 450) + " " + (header ? Math.max(12, fs - 3) : fs) + "px/1 " + MONO_FONT + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:" + (header ? "var(--muted)" : c === 0 ? INK : "var(--ink-2)") + (header ? ";text-transform:uppercase;letter-spacing:0.07em" : ";letter-spacing:-0.01em"), r, esc(cells[c] || ""));
+        h("div", "mono", "flex:" + widths[c] + ";min-width:0;padding-right:20px;font:" + (header ? 500 : 450) + " " + (header ? Math.max(12, fs - 3) : fs) + "px/1.3 " + MONO_FONT + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:" + (header ? "var(--muted)" : c === 0 ? INK : "var(--ink-2)") + (header ? ";text-transform:uppercase;letter-spacing:0.07em" : ";letter-spacing:-0.01em"), r, esc(cells[c] || ""));
       return r;
     }
     if (e.columns.length) row(e.columns, 0, true);
@@ -501,7 +502,7 @@ function build() {
     var fs = Math.max(15, Math.min(25, Math.floor(headH * 0.32), Math.floor((W - 280) / (Math.max(8, e.url.length) * MONO))));
     var head = h("div", "", "height:" + headH + "px;display:flex;align-items:center;gap:16px;padding:0 20px;" + (e.lines.length ? "box-shadow:0 1.5px 0 rgba(66,34,110,0.13),0 3px 0 rgba(255,255,255,0.8)" : ""), el);
     h("div", "", "padding:8px 14px;border-radius:10px;background:linear-gradient(180deg,#d6b0fe,#c084fc 72%);box-shadow:inset 0 1.5px 0 rgba(255,255,255,0.6),0 0 0 1.5px rgba(91,33,182,0.45),0 3px 0 0 #a670ec,0 3px 0 1.5px rgba(91,33,182,0.45);font:650 " + (fs - 3) + "px/1 " + MONO_FONT + ";color:#12081d", head, esc(e.method));
-    h("div", "mono", "flex:1;min-width:0;font:500 " + fs + "px/1 " + MONO_FONT + ";letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", head, esc(e.url));
+    h("div", "mono", "flex:1;min-width:0;font:500 " + fs + "px/1.3 " + MONO_FONT + ";letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", head, esc(e.url));
     var status = null;
     if (e.status != null) {
       var ok = e.status < 400;
@@ -969,6 +970,8 @@ function build() {
     var inner = h("div", "inner", "", sec);
     var drift = h("div", "", "position:absolute;inset:0;transform-origin:50% 46%", inner);
     var cam = h("div", "", "position:absolute;left:0;top:0;width:" + F.w + "px;height:" + F.h + "px;transform-origin:0 0", drift);
+    // The camera: a still (stage.js restTime) may catch it mid-move.
+    cam.setAttribute("data-camera", "");
     sc.cam = cam;
     sc.items = dict();
     sc.view = { s: 1, x: 0, y: 0 };

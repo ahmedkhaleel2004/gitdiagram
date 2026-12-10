@@ -19,7 +19,7 @@ import styles from "./reels.module.css";
 
 type StageMessage =
   | { type: "stage-ready" }
-  | { type: "ready"; duration: number; sfx: SfxCue[] }
+  | { type: "ready"; duration: number; sfx: SfxCue[]; rest: number }
   | { type: "error"; message: string };
 
 /** How much of each edge the page's own buttons and text cover (CSS pixels). */
@@ -98,15 +98,16 @@ export function ReelStage({
     resting.current = false;
     return at >= duration - 0.05 ? 0 : at;
   });
-  // A reel paused before it starts shows its opening scene built.
-  const opening = Math.max(0, (video.timing.beats[0]?.end ?? 4) - 0.2);
+  // A reel paused before it starts shows its opening scene built, at the
+  // moment the stage names: late in the scene, with nothing moving.
+  const [opening, setOpening] = useState(0);
   const paintedAt = (video.timing.beats[0]?.start ?? 0) + PAINTED_AFTER_S;
 
   const show = useCallback(
-    (time: number) => {
+    (time: number, rest = false) => {
       position.current = time;
       frame.current?.contentWindow?.postMessage(
-        { type: "seek", time },
+        { type: "seek", time, rest },
         window.location.origin,
       );
       // Once drawn it stays shown (a loop back to the start included)
@@ -152,6 +153,7 @@ export function ReelStage({
         );
       } else if (message.type === "ready") {
         show(0);
+        setOpening(message.rest);
         setDrawn(true);
         watch.current = new WatchTracker(video.timing.DURATION, (name, extra) =>
           captureVideoEvent(name, video, { ...extra, surface: "reels" }),
@@ -291,7 +293,7 @@ export function ReelStage({
       setPainted(false);
       setProgress(0);
     } else if (position.current === 0) {
-      show(opening);
+      show(opening, true);
       resting.current = true;
     }
   }, [active, drawn, playing, opening, show]);

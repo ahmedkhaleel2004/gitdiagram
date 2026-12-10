@@ -101,6 +101,7 @@ function Featured({ hubs }: { hubs: HubSummary[] }) {
               <DiagramThumb layout={layout} />
               <span className={editorial.featuredName}>
                 <span>{owner}/</span>
+                <wbr />
                 {name}
               </span>
             </IntentLink>

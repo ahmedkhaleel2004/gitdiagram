@@ -174,28 +174,45 @@
   }
   var CHECK = '<svg width="24" height="24" viewBox="0 0 22 22" fill="none" stroke="#0f7a48" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 L9 16 L18 6"/></svg>';
   var CROSS = '<svg width="24" height="24" viewBox="0 0 22 22" fill="none" stroke="#b4232f" stroke-width="3.4" stroke-linecap="round"><path d="M5 5 L17 17 M17 5 L5 17"/></svg>';
-  // The GitDiagram mark (src/components/e6/brand-mark.tsx, the favicon): a
-  // purple block with its front corner cut away, lit inside.
+  // The GitDiagram mark, drawn exactly as the site draws it
+  // (src/components/e6/brand-mark-drawing.ts, src/app/icon.svg; a test keeps
+  // them equal): a purple block with its front corner cut away, lit inside,
+  // its corners rounded and ringed in ink. Each copy clips to its own outline.
+  var MARK_OUTLINE =
+    "M29.23 5.6Q32 4 34.77 5.6L53.48 16.4Q56.25 18 56.25 21.2L56.25 42.8Q56.25 46 53.48 47.6L34.77 58.4Q32 60 29.23 58.4L10.52 47.6Q7.75 46 7.75 42.8L7.75 21.2Q7.75 18 10.52 16.4Z";
+  var MARK_FACES = [
+    ["32,4 56.25,18 32,32 7.75,18", "#c99bff"],
+    ["7.75,18 32,32 32,60 7.75,46", "#8d44ec"],
+    ["32,32 56.25,18 56.25,46 32,60", "#5116a8"],
+    ["19.39,24.72 32,17.44 32,32 19.39,39.28", "#d9bffc"],
+    ["44.61,24.72 32,17.44 32,32 44.61,39.28", "#f6eeff"],
+    ["32,46.56 19.39,39.28 32,32 44.61,39.28", "#ffffff"],
+  ];
+  var MARK_SHINE = [
+    ["M7.75 18L32 4L56.25 18", 1.1, 0.85],
+    ["M44.61 24.72L32 17.44L19.39 24.72", 1.3, 0.6],
+  ];
+  var MARK_RIM = { width: 2.6, color: "#2a0d57" };
+  var marks = 0;
   function glyph(size) {
     var s = size == null ? "100%" : String(size);
-    var face = function (points, fill) {
-      return '<polygon points="' + points + '" fill="' + fill + '" stroke="' + fill + '"/>';
-    };
+    var clip = "gd-mark-" + ++marks;
+    var body = "";
+    MARK_FACES.forEach(function (face) {
+      body += '<polygon points="' + face[0] + '" fill="' + face[1] + '" stroke="' + face[1] + '" stroke-width="1.6"/>';
+    });
+    MARK_SHINE.forEach(function (line) {
+      body += '<path d="' + line[0] + '" fill="none" stroke="#fff" stroke-opacity="' + line[2] + '" stroke-width="' + line[1] + '" stroke-linecap="round"/>';
+    });
     return (
       '<svg class="glyph" width="' + s + '" height="' + s + '" viewBox="2 2 60 60" overflow="visible" aria-hidden="true">' +
-      '<g stroke-width="1.6" stroke-linejoin="round">' +
-      face("32,4 56.25,18 32,32 7.75,18", "#d2a4fe") +
-      face("7.75,18 32,32 32,60 7.75,46", "#a060f1") +
-      face("32,32 56.25,18 56.25,46 32,60", "#6e22c9") +
-      face("19.88,25 32,18 32,32 19.88,39", "#d6bdf7") +
-      face("44.12,25 32,18 32,32 44.12,39", "#f0e4ff") +
-      face("32,46 19.88,39 32,32 44.12,39", "#fff") +
-      "</g>" +
-      '<path d="M7.75 18 32 4l24.25 14" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<polygon points="32,4 56.25,18 56.25,46 32,60 7.75,46 7.75,18" fill="none" stroke="rgba(76,29,149,0.5)" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<defs><clipPath id="' + clip + '"><path d="' + MARK_OUTLINE + '"/></clipPath></defs>' +
+      '<g clip-path="url(#' + clip + ')" stroke-linejoin="round">' + body + "</g>" +
+      '<path d="' + MARK_OUTLINE + '" fill="none" stroke="' + MARK_RIM.color + '" stroke-width="' + MARK_RIM.width + '" stroke-linejoin="round"/>' +
       "</svg>"
     );
   }
+  kit.MARK = { outline: MARK_OUTLINE, faces: MARK_FACES, shine: MARK_SHINE, rim: MARK_RIM };
   // A part's tone is a class (engine.css: .t-plain … .t-ghost); these are
   // its words' and its icon's colours, and the colour a highlight lights it to.
   var TONE_BG = { plain: "#f3edfb", accent: "#c084fc", soft: "#e4cffe", ok: "#e2f4e9", bad: "#fbe4e7", ghost: "#ebe0fa" };

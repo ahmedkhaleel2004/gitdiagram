@@ -26,6 +26,8 @@
 .player {
   position: relative;
   z-index: 0;
+  /* The play key is sized by the frame's width. */
+  container-type: inline-size;
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
@@ -267,48 +269,81 @@
   border-radius: 16px;
 }
 
-/* The play key: a round, translucent purple disc over the film, small
-   enough to leave the picture readable around it. */
+/* The play key: a purple keycap with the film's length. The player stands
+   it where nothing in the paused frame is (play-key-spot.ts: the bottom's
+   middle, its corners or the top right), so it never covers a card, code or
+   a caption; until then it waits unseen. Sized by the frame, so it is the
+   same key on a phone, a desk and full screen. The film is light in either
+   theme, so the key keeps the film's own colours. */
 .bigPlay {
+  --key-h: clamp(30px, 4.4cqw, 50px);
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 62px;
-  height: 62px;
-  padding-left: 3px;
-  border-radius: 50%;
+  gap: calc(var(--key-h) * 0.2);
+  height: var(--key-h);
+  padding: 0 calc(var(--key-h) * 0.46) 0 calc(var(--key-h) * 0.36);
+  border-radius: 999px;
   color: #12081d;
-  background: rgba(192, 132, 252, 0.74);
+  font-size: max(11px, var(--key-h) * 0.34);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-variation-settings: "wdth" 106;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 0 0 1px rgba(91, 33, 182, 0.3),
-    0 10px 22px -8px rgba(70, 22, 140, 0.45);
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -2px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 1px rgba(91, 33, 182, 0.45),
+    0 3px 0 0 #a670ec,
+    0 3px 0 1px rgba(91, 33, 182, 0.45),
+    0 4px 2px rgba(52, 22, 94, 0.16),
+    0 10px 18px -6px rgba(70, 22, 140, 0.42);
   transition:
-    transform 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+.bigPlay[data-placed] {
+  visibility: visible;
+}
+/* No room on the frame for the whole key: just its round play button. */
+.bigPlay[data-compact] {
+  justify-content: center;
+  width: var(--key-h);
+  padding: 0 0 0 calc(var(--key-h) * 0.06);
+}
+.bigPlay[data-compact] > span {
+  display: none;
 }
 .bigPlay > svg {
-  width: 24px;
-  height: 24px;
-}
-.bigPlay[data-ended] {
-  padding-left: 0;
+  flex-shrink: 0;
+  width: calc(var(--key-h) * 0.36);
+  height: calc(var(--key-h) * 0.36);
 }
 .bigPlayTime {
-  display: none;
   font-family: var(--e6-mono);
-  font-size: 12.5px;
+  font-size: 0.9em;
   font-weight: 600;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  opacity: 0.62;
 }
 @media (hover: hover) and (pointer: fine) {
   .surface:hover .bigPlay {
-    transform: scale(1.04);
+    transform: translateY(-1px);
   }
 }
 .surface:active .bigPlay {
-  transform: scale(0.96);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 1px rgba(91, 33, 182, 0.45),
+    0 1px 0 0 #a670ec,
+    0 1px 0 1px rgba(91, 33, 182, 0.45);
 }
 
 /* ───── the control bar ───── */
@@ -585,40 +620,6 @@
   .player {
     border-radius: 12px;
   }
-  /* The play key steps into the frame's top right corner as a small pill
-     with the film's length, off the picture's middle and clear of the
-     captions along the bottom (the frame's own badge is top left). */
-  .shell:not([data-expanded]):not(:fullscreen) .bigPlay {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    gap: 6px;
-    width: auto;
-    height: 34px;
-    padding: 0 12px 0 10px;
-    border-radius: 999px;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.6),
-      0 0 0 1px rgba(91, 33, 182, 0.42),
-      0 2px 0 0 #a670ec,
-      0 2px 0 1px rgba(91, 33, 182, 0.42),
-      0 6px 12px -4px rgba(70, 22, 140, 0.45);
-  }
-  .shell:not([data-expanded]):not(:fullscreen) .bigPlay svg {
-    width: 14px;
-    height: 14px;
-  }
-  .shell:not([data-expanded]):not(:fullscreen) .bigPlayTime {
-    display: inline;
-  }
-  .shell:not([data-expanded]):not(:fullscreen) .surface:active .bigPlay {
-    transform: translateY(1.5px);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.4),
-      0 0 0 1px rgba(91, 33, 182, 0.42),
-      0 0.5px 0 0 #a670ec,
-      0 0.5px 0 1px rgba(91, 33, 182, 0.42);
-  }
   .controls {
     gap: 6px;
     margin-top: 14px;
@@ -783,9 +784,13 @@
 .watchCopy {
   display: contents;
 }
-.watchHead .watchTitle {
+.watchHead .watchTitleBox {
   grid-area: title;
   min-width: 0;
+}
+/* The title's own width, for sizing a name too long for it. */
+.watchTitleBox {
+  container-type: inline-size;
 }
 .watchHead .watchSub {
   grid-area: sub;
@@ -793,9 +798,15 @@
 .watchHead .watchLinksWide {
   grid-area: links;
 }
+/* A long owner/name breaks after the slash (a <wbr>), never mid-word: a
+   part wider than the title shrinks it instead (about 0.6em a letter in this
+   face), and only a name too long even at 22px breaks where it must. */
 .watchTitle {
   margin: 0;
-  font-size: clamp(30px, 4.2vw, 46px);
+  font-size: min(
+    clamp(30px, 4.2vw, 46px),
+    max(22px, 100cqi / (var(--chars, 12) * 0.6))
+  );
   line-height: 1.04;
   overflow-wrap: anywhere;
 }
@@ -805,7 +816,7 @@
   border-radius: 6px;
   transition: color 150ms ease;
 }
-.watchTitleLink span {
+.watchTitleLink .watchTitleOwner {
   color: var(--e6-muted);
   transition: color 150ms ease;
 }

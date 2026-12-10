@@ -35,7 +35,9 @@ const FRAMES: Record<
  */
 const FEED_INSETS = { top: 140, bottom: 320, right: 150 };
 
-type StageWindow = Window & { __renderSeek: (time: number) => void };
+type StageWindow = Window & {
+  __renderSeek: (time: number, resting?: boolean) => void;
+};
 
 /** Launch Chromium with its profile in `dir`, which the caller removes. */
 async function launchBrowser(dir: string): Promise<Browser> {
@@ -186,7 +188,7 @@ async function openStage(
   artifact: VideoArtifact,
   options: { format: RenderFormat; captions: boolean; poster?: boolean },
   scale: number,
-): Promise<{ page: Page; sfx: SfxCue[] }> {
+): Promise<{ page: Page; sfx: SfxCue[]; rest: number | null }> {
   const frame = FRAMES[options.format];
   const page = await browser.newPage();
   await page.setViewport({
@@ -198,9 +200,9 @@ async function openStage(
     waitUntil: "load",
     timeout: 30_000,
   });
-  const sfx = await page.evaluate(
+  const { sfx, rest } = await page.evaluate(
     (payload) =>
-      new Promise<SfxCue[]>((resolve, reject) => {
+      new Promise<{ sfx: SfxCue[]; rest: number | null }>((resolve, reject) => {
         const timer = setTimeout(
           () => reject(new Error("The stage did not build in time.")),
           25_000,
@@ -209,11 +211,15 @@ async function openStage(
           const data = event.data as {
             type?: string;
             sfx?: SfxCue[];
+            rest?: number;
             message?: string;
           };
           if (data?.type === "ready") {
             clearTimeout(timer);
-            resolve(data.sfx ?? []);
+            resolve({
+              sfx: data.sfx ?? [],
+              rest: typeof data.rest === "number" ? data.rest : null,
+            });
           } else if (data?.type === "error") {
             clearTimeout(timer);
             reject(new Error(data.message ?? "Stage error"));
@@ -233,7 +239,7 @@ async function openStage(
         : { layout: options.format }),
     },
   );
-  return { page, sfx };
+  return { page, sfx, rest };
 }
 
 /**
@@ -337,21 +343,18 @@ export async function renderExplainerPoster(params: {
   let browser: Browser | null = null;
   try {
     browser = await launchBrowser(dir);
-    const { page } = await openStage(
+    const { page, rest } = await openStage(
       browser,
       origin,
       artifact,
       { format: "landscape", captions: false, poster: true },
       1200 / 1920,
     );
-    const beats = artifact.plan.beats;
-    let last = 0;
-    while (beats[last + 1] && beats[last + 1]!.scene === beats[0]!.scene)
-      last++;
-    const time = Math.max(0, (artifact.timing.beats[last]?.end ?? 3) - 0.2);
+    // The stage's resting moment: late in the first scene, nothing moving.
+    if (rest === null) throw new Error("The stage named no resting moment.");
     await page.evaluate(
-      (at) => (window as unknown as StageWindow).__renderSeek(at),
-      time,
+      (at) => (window as unknown as StageWindow).__renderSeek(at, true),
+      rest,
     );
     const poster = Buffer.from(
       await page.screenshot({ type: "jpeg", quality: 86 }),

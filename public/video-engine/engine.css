@@ -8,19 +8,19 @@
    axis, so the canvas measures (kit.js) and the page draw the same cut. */
 @font-face {
   font-family: "Archivo";
-  src: url("assets/fonts/Archivo-Variable.woff2?v=24") format("woff2");
+  src: url("assets/fonts/Archivo-Variable.woff2?v=25") format("woff2");
   font-weight: 100 900;
   font-stretch: 100%;
 }
 @font-face {
   font-family: "Archivo Display";
-  src: url("assets/fonts/Archivo-Variable.woff2?v=24") format("woff2");
+  src: url("assets/fonts/Archivo-Variable.woff2?v=25") format("woff2");
   font-weight: 100 900;
   font-stretch: 108%;
 }
 @font-face {
   font-family: "Martian Mono";
-  src: url("assets/fonts/MartianMono-Variable.woff2?v=24") format("woff2");
+  src: url("assets/fonts/MartianMono-Variable.woff2?v=25") format("woff2");
   font-weight: 100 800;
   font-stretch: 87.5%;
 }
@@ -186,7 +186,7 @@ svg.wires {
   inset: 0;
   opacity: 0.07;
   mix-blend-mode: multiply;
-  background: url("assets/grain.png?v=24") 0 0 / 128px 128px;
+  background: url("assets/grain.png?v=25") 0 0 / 128px 128px;
 }
 
 /* ───── parts ───── */
@@ -581,6 +581,11 @@ html.reel #brand,
 html.reel #rail {
   display: none;
 }
+/* At rest (the poster, the player before it plays) the frame is a picture:
+   no progress line. */
+html.resting #rail {
+  visibility: hidden;
+}
 html.reel #bg-glow {
   left: 180px;
   top: -520px;
@@ -663,42 +668,43 @@ html.reel #captions span.now {
   text-wrap: balance;
 }
 
-/* poster: a still with a play key, used for link previews */
+/* poster: a still with a play key, used for link previews. The key and its
+   words stand in the band the captions use, below everything a scene draws
+   (camera.js BOT), so nothing in the picture is covered. */
 #poster {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: 44px;
   z-index: 40;
   display: flex;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  gap: 40px;
-  background: rgba(243, 233, 254, 0.4);
+}
+#poster-tag {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 12px 44px 12px 12px;
+  border-radius: 999px;
+  background-color: #f3edfb;
+  background-image: var(--sheen);
+  box-shadow: var(--raise-low);
+  font: 600 44px/1 "Archivo", sans-serif;
+  letter-spacing: -0.015em;
+  color: var(--ink);
 }
 #poster-play {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 210px;
-  height: 210px;
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
   background: linear-gradient(180deg, var(--key-top), var(--key) 72%);
   box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -5px 0 rgba(70, 22, 140, 0.14),
-    0 0 0 2.5px var(--key-rim),
-    0 10px 0 0 var(--key-side),
-    0 10px 0 2.5px var(--key-rim),
-    0 16px 8px rgba(52, 22, 94, 0.16),
-    0 40px 60px -18px rgba(70, 22, 140, 0.5);
-}
-#poster-tag {
-  padding: 20px 34px;
-  border-radius: 999px;
-  background-color: #f3edfb;
-  background-image: var(--sheen);
-  box-shadow: var(--raise-low);
-  font: 600 38px/1 "Archivo", sans-serif;
-  letter-spacing: -0.01em;
-  color: var(--ink);
+    inset 0 2px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -3px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 2px var(--key-rim),
+    0 4px 0 0 var(--key-side),
+    0 4px 0 2px var(--key-rim);
 }

@@ -59,7 +59,8 @@ const videoEngineBudgets = [
     extensions: [".js", ".css", ".html"],
     measure: "gzip",
     // The E6 look added ~2 KB of styles; its Latin-only fonts saved ~100 KB.
-    maxBytes: 72_000,
+    // Engine 25 added the site's exact mark and the resting moment (~0.8 KB).
+    maxBytes: 73_500,
   },
   {
     name: "fonts",

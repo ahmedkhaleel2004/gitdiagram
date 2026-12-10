@@ -55,6 +55,12 @@ const NOISE_HOSTS = [
   "x.com",
   "avatars.githubusercontent.com",
   "herokucdn.com",
+  // Video thumbnails: they carry their own play button, which reads as a
+  // broken second player inside the film and on its poster.
+  "asciinema.org",
+  "img.youtube.com",
+  "i.ytimg.com",
+  "vumbnail.com",
 ];
 const NOISE_PATH =
   /(?:^|\/)workflows\/|(?:^|[^a-z])(?:badges?|sponsors?|avatars?)(?:[^a-z]|$)|(?:^|\/)button(?:\.svg)?$|deploy[-_]?(?:to[-_]?\w+[-_]?)?button/i;
