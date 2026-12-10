@@ -739,10 +739,15 @@ async function container(
   // A deploy replaces the container instances. For a few seconds the one a
   // request is sent to may be gone, which throws here rather than answering;
   // the next try reaches its replacement. The bodies are a few hundred bytes.
-  const body = await forwarded.arrayBuffer();
+  // A GET (the browse index drain) has no body, and a Request can't carry one.
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const body = hasBody ? await forwarded.arrayBuffer() : null;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await forwardToRender(new Request(forwarded, { body }), env);
+      return await forwardToRender(
+        body ? new Request(forwarded, { body }) : new Request(forwarded),
+        env,
+      );
     } catch (error) {
       console.error(
         JSON.stringify({

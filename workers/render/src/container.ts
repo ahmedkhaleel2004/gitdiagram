@@ -373,10 +373,14 @@ export async function forwardToRender(
   if (path === SEGMENT_PATH) return forwardSegment(request, env);
   if (path === GENERATE_PATH && env.GENERATE)
     return getContainer(env.GENERATE, "generate").fetch(request);
-  const body = await request.text();
+  // A GET (the browse index drain) has no body, and a Request can't carry one.
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const body = hasBody ? await request.text() : "";
   const index = renderInstance(body, poolSize(env));
   return from(
-    await instance(env, index).fetch(new Request(request, { body })),
+    await instance(env, index).fetch(
+      hasBody ? new Request(request, { body }) : new Request(request),
+    ),
     index,
   );
 }
