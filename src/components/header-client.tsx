@@ -5,7 +5,11 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { IntentLink } from "~/components/intent-link";
+import {
+  IntentLink,
+  usePrefetchPage,
+  usePrefetchWhenIdle,
+} from "~/components/intent-link";
 import { BrandMark } from "~/components/e6/brand-mark";
 import { useScrimKey } from "~/components/e6/scrim";
 import { GitHubIcon } from "~/components/icons/github-icon";
@@ -15,6 +19,9 @@ import { formatCompact } from "~/lib/format";
 import { GITHUB_REPO_URL } from "~/lib/site";
 import { cn } from "~/lib/utils";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
+
+/** The site's main sections: loaded ahead from every page. */
+const SECTIONS = VIDEOS_ENABLED ? ["/browse", "/videos"] : ["/browse"];
 
 import styles from "./header.module.css";
 import { NewBadge } from "./new-badge";
@@ -99,6 +106,14 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
   useScrollLock(isMenuOpen);
 
   const closeMenu = () => setIsMenuOpen(false);
+  // Browse and Videos are a tap away from every page: loaded once the page
+  // is idle, and again the moment the phone menu opens (in case a slow
+  // connection kept them back).
+  usePrefetchWhenIdle(SECTIONS);
+  const prefetchPage = usePrefetchPage();
+  useEffect(() => {
+    if (isMenuOpen) for (const path of SECTIONS) prefetchPage(path);
+  }, [isMenuOpen, prefetchPage]);
   // The section a page belongs to: /videos/... is Videos, and so is /reels
   // (reached from the Videos and Browse tabs, on every screen).
   // A repository's watch page (/owner/repo/video) is Videos too.
