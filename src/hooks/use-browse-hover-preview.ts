@@ -54,6 +54,10 @@ const PREVIEW_PREFETCH_DWELL_MS = 40;
 const PREVIEW_SWAP_WAIT_MS = 220;
 /** Brief pause before fetching nearby rows' diagrams while a preview rests open. */
 const NEARBY_FETCH_DELAY_MS = 80;
+/** The page is taken to have stopped scrolling after this long without a scroll. */
+const SCROLL_SETTLE_MS = 120;
+/** A preview request that hangs this long is given up and tried again. */
+const PREVIEW_REQUEST_TIMEOUT_MS = 10_000;
 /**
  * A preview that could not be fetched for a passing reason (the address's
  * request budget, a busy server, the network) is tried again after these
@@ -118,6 +122,7 @@ function requestPreviewDiagram(item: PreviewItem): Promise<PreviewDiagram> {
   const request = fetch(`/api/diagram-preview?${query}`, {
     credentials: "omit",
     method: "GET",
+    signal: AbortSignal.timeout(PREVIEW_REQUEST_TIMEOUT_MS),
   })
     .then(
       async (response) => {
@@ -305,6 +310,16 @@ export function useBrowseHoverPreview({
   const lastClosedAtRef = useRef(Number.NEGATIVE_INFINITY);
   /** Each row's failure logged once per reason. */
   const loggedFailuresRef = useRef(new Set<string>());
+  /** The row the pointer is on, to reopen its preview after a scroll. */
+  const pointerRowRef = useRef<{
+    item: BrowseIndexEntry;
+    row: HTMLElement;
+    nearby: PreviewItem[];
+  } | null>(null);
+  const scrollSettleRef = useRef<number | null>(null);
+  const hoverStartRef = useRef<
+    (item: BrowseIndexEntry, row: HTMLElement, nearby?: PreviewItem[]) => void
+  >(() => {});
 
   const clearHoverIntentTimeout = useCallback(() => {
     for (const ref of [hoverIntentTimeoutRef, prefetchTimeoutRef]) {
@@ -324,10 +339,10 @@ export function useBrowseHoverPreview({
     }
   }, []);
 
-  const closeHoverPreview = useCallback(() => {
+  /** Puts the card away; the row under the pointer is still known. */
+  const hideCard = useCallback(() => {
     cancelPendingClose();
     clearHoverIntentTimeout();
-    pointerKeyRef.current = null;
     if (activeHoverPreviewKeyRef.current !== null) {
       lastClosedAtRef.current = performance.now();
       activeHoverPreviewKeyRef.current = null;
@@ -336,6 +351,16 @@ export function useBrowseHoverPreview({
       setHoverPreviewStatus("idle");
     }
   }, [cancelPendingClose, clearHoverIntentTimeout]);
+
+  const closeHoverPreview = useCallback(() => {
+    hideCard();
+    pointerKeyRef.current = null;
+    pointerRowRef.current = null;
+    if (scrollSettleRef.current !== null) {
+      window.clearTimeout(scrollSettleRef.current);
+      scrollSettleRef.current = null;
+    }
+  }, [hideCard]);
 
   /**
    * The pointer left a row. Moving straight onto the next row hands the
@@ -381,20 +406,47 @@ export function useBrowseHoverPreview({
     closeHoverPreview();
   }, [closeHoverPreview, desktopHoverEnabled]);
 
+  // While the page scrolls (or the window resizes) the rows move under the
+  // card: it goes away, and comes back on the row under the pointer once
+  // they settle. (A row that stays under a resting pointer gets no new
+  // mouseenter, so without this its preview would never come back.)
   useEffect(() => {
-    if (!hoverPreview) {
-      return;
-    }
-
-    const hidePreview = () => closeHoverPreview();
-    window.addEventListener("scroll", hidePreview, true);
-    window.addEventListener("resize", hidePreview);
-
-    return () => {
-      window.removeEventListener("scroll", hidePreview, true);
-      window.removeEventListener("resize", hidePreview);
+    if (!desktopHoverEnabled) return;
+    const settle = () => {
+      scrollSettleRef.current = null;
+      const pointer = pointerRowRef.current;
+      if (pointer && pointer.row.isConnected && pointer.row.matches(":hover"))
+        hoverStartRef.current(pointer.item, pointer.row, pointer.nearby);
     };
-  }, [closeHoverPreview, hoverPreview]);
+    const onMove = (event: Event) => {
+      const pointer = pointerRowRef.current;
+      if (!pointer && activeHoverPreviewKeyRef.current === null) return;
+      // Only a scroll that moves the rows (the page's, or a box holding them).
+      const target = event.target;
+      if (
+        event.type === "scroll" &&
+        target instanceof Element &&
+        !target.contains(
+          pointer?.row ?? document.querySelector("[data-browse-tray]"),
+        )
+      )
+        return;
+      hideCard();
+      if (scrollSettleRef.current !== null)
+        window.clearTimeout(scrollSettleRef.current);
+      scrollSettleRef.current = window.setTimeout(settle, SCROLL_SETTLE_MS);
+    };
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
+    return () => {
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
+      if (scrollSettleRef.current !== null) {
+        window.clearTimeout(scrollSettleRef.current);
+        scrollSettleRef.current = null;
+      }
+    };
+  }, [desktopHoverEnabled, hideCard]);
 
   useEffect(() => {
     return () => {
@@ -480,6 +532,7 @@ export function useBrowseHoverPreview({
         // Logged when the idle load or the card itself fails.
       });
       cancelPendingClose();
+      pointerRowRef.current = { item, row, nearby };
       const key = previewKey(item);
       // Back onto the row whose preview is open (it never closed).
       if (activeHoverPreviewKeyRef.current === key) {
@@ -494,14 +547,10 @@ export function useBrowseHoverPreview({
         open ||
         performance.now() - lastClosedAtRef.current < HOVER_PREVIEW_WARM_MS;
 
-      /** Opens this row's preview where it fits (none where nothing fits). */
+      /** Opens this row's preview (there is always a place for it). */
       const show = () => {
         if (pointerKeyRef.current !== key || !row.isConnected) return;
         const anchor = anchorBesideRow(row);
-        if (!anchor) {
-          closeHoverPreview();
-          return;
-        }
         activeHoverPreviewKeyRef.current = key;
         setHoverPreview({ instant: warm, key, repoLabel, ...anchor });
         const cached = cachedPreview(item);
@@ -562,12 +611,15 @@ export function useBrowseHoverPreview({
     [
       cancelPendingClose,
       clearHoverIntentTimeout,
-      closeHoverPreview,
       desktopHoverEnabled,
       loadOpenPreview,
       prepareNearby,
     ],
   );
+
+  useEffect(() => {
+    hoverStartRef.current = handleRepoHoverStart;
+  }, [handleRepoHoverStart]);
 
   return {
     closeHoverPreview,

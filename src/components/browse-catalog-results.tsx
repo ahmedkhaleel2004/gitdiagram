@@ -186,11 +186,8 @@ export function BrowseCatalogResults({
                       // The preview's own pause: a sweep across the rows
                       // fetches little (requests per address are limited).
                       dwellMs={HOVER_PREVIEW_OPEN_DELAY_MS}
-                      title={
-                        formerly
-                          ? `${label} (formerly ${formerly.username}/${formerly.repo})`
-                          : label
-                      }
+                      // No title: the browser's own tooltip would cover the
+                      // preview, which already names the repository in full.
                       className={styles.nameLink}
                     >
                       <RepoName

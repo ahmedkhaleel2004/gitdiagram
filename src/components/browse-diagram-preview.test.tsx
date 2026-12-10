@@ -133,7 +133,7 @@ describe("BrowseDiagramPreview", () => {
     }
   });
 
-  it("never shows a card whose diagram cannot be had", () => {
+  it("opens a card that says so when its diagram cannot be had", () => {
     vi.useFakeTimers();
     try {
       render(
@@ -143,10 +143,13 @@ describe("BrowseDiagramPreview", () => {
           status="error"
         />,
       );
+      const card = screen.getByTestId("mermaid-preview");
+      // Shown at once (no wait), with words instead of a diagram.
+      expect(card).toHaveAttribute("data-unavailable");
+      expect(card).toHaveTextContent("No preview of this diagram right now.");
       act(() => {
         vi.advanceTimersByTime(1000);
       });
-      const card = screen.getByTestId("mermaid-preview");
       expect(card).not.toHaveAttribute("data-waiting");
       expect(card).not.toHaveAttribute("data-ready");
     } finally {
@@ -283,7 +286,7 @@ describe("BrowseDiagramPreview", () => {
     expect(mocks.keepLayout).not.toHaveBeenCalled();
   });
 
-  it("logs a diagram that can't be laid out and never shows its card", async () => {
+  it("logs a diagram that can't be laid out and says so on its card", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const chart = freshChart();
     mocks.computeCarvedLayout.mockRejectedValueOnce(new Error("bad source"));
@@ -308,6 +311,7 @@ describe("BrowseDiagramPreview", () => {
       const card = screen.getByTestId("mermaid-preview");
       expect(card).not.toHaveAttribute("data-ready");
       expect(card).not.toHaveAttribute("data-waiting");
+      expect(card).toHaveAttribute("data-unavailable");
     } finally {
       vi.useRealTimers();
       error.mockRestore();

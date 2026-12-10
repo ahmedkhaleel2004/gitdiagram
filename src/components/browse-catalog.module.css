@@ -837,10 +837,45 @@
 }
 
 /* Out of sight while its diagram is carved; a slow one shows the card
-   first, its light blinking, and the diagram fades in. */
-.preview:not([data-ready]):not([data-waiting]) {
+   first, its light blinking, and the diagram fades in. One that can't be
+   drawn shows at once and says so. */
+.preview:not([data-ready]):not([data-waiting]):not([data-unavailable]) {
   visibility: hidden;
   animation: none;
+}
+
+/* What the card says when it has no diagram to show (yet). */
+.previewNote {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 16px;
+  font-family: var(--e6-mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  text-align: center;
+  color: var(--e6-ink-2);
+}
+
+.previewNote > span {
+  color: var(--e6-muted);
+}
+
+/* A wait long enough to need words: fast ones never show them. */
+.previewNote[data-loading] {
+  color: var(--e6-muted);
+  animation: preview-note-in 200ms var(--ease-out) 600ms both;
+}
+
+@keyframes preview-note-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .preview[data-waiting] .previewHead :global(.e6-led) {

@@ -50,6 +50,8 @@ import styles from "./browse-catalog.module.css";
  * ever wait.
  */
 const PREVIEW_WAIT_FRAME_MS = 140;
+/** Longest a diagram is laid out here before its card says it can't be shown. */
+const CARVE_TIMEOUT_MS = 15_000;
 
 /** Room kept around the diagram inside its tray. */
 const PREVIEW_PADDING = 16;
@@ -115,7 +117,7 @@ function carvePreview(diagram: PreviewDiagram): Promise<CarvedGeometry> {
   const { chart } = diagram;
   const pending = carvings.get(chart);
   if (pending) return pending;
-  const carving = (async () => {
+  const work = (async () => {
     const measure = await getSharedTextMeasure();
     const ready = previewGeometryNow(diagram);
     if (ready) return ready;
@@ -125,7 +127,24 @@ function carvePreview(diagram: PreviewDiagram): Promise<CarvedGeometry> {
     // is drawn, never kept.
     if (computed.inLayoutFont) keepLayout(chart, computed.layout);
     return remember(chart, carveLayout(computed.layout, { scale: 1, measure }));
-  })().finally(() => carvings.delete(chart));
+  })();
+  // A layout that never finishes must not leave the card waiting for ever.
+  let timer: number | undefined;
+  const carving = Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = window.setTimeout(
+        () =>
+          reject(
+            new Error(`the layout took over ${CARVE_TIMEOUT_MS / 1000} s`),
+          ),
+        CARVE_TIMEOUT_MS,
+      );
+    }),
+  ]).finally(() => {
+    window.clearTimeout(timer);
+    carvings.delete(chart);
+  });
   carvings.set(chart, carving);
   return carving;
 }
@@ -233,8 +252,8 @@ interface BrowseDiagramPreviewProps {
  * The card beside a hovered listing. It opens with its diagram drawn when
  * the layout is at hand; one laid out here keeps the card out of sight a
  * moment (the row's own highlight answers the pointer at once), then shows
- * it with a blinking light until the diagram fades in. It never shows when
- * the diagram cannot be had.
+ * it with a blinking light until the diagram fades in. When the diagram
+ * can't be had it still opens, and says so.
  */
 export function BrowseDiagramPreview({
   diagram,
@@ -299,10 +318,11 @@ export function BrowseDiagramPreview({
       data-ready={shown || undefined}
       data-waiting={(!shown && !unavailable && waiting) || undefined}
       data-waited={(shown && waiting) || undefined}
+      data-unavailable={unavailable || undefined}
       className={styles.preview}
     >
       <div className={styles.previewHead}>
-        <span className="e6-led" data-on="true" />
+        <span className="e6-led" data-on={!unavailable} />
         <span className={styles.previewName}>
           <span className={styles.owner}>{repoLabel.slice(0, slash + 1)}</span>
           <span className={styles.repo}>{repoLabel.slice(slash + 1)}</span>
@@ -316,7 +336,17 @@ export function BrowseDiagramPreview({
       >
         {geometry && !unavailable ? (
           <PreviewPlane body={body} geometry={geometry} />
-        ) : null}
+        ) : unavailable ? (
+          <p className={styles.previewNote}>
+            No preview of this diagram right now.
+            <span>Open it to see the whole diagram.</span>
+          </p>
+        ) : (
+          // Only a slow one ever shows this (it fades in late).
+          <p className={styles.previewNote} data-loading>
+            Loading preview
+          </p>
+        )}
       </div>
     </div>
   );

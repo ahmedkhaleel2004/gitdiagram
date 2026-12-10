@@ -133,7 +133,7 @@ const BROWSE_SESSION_STORAGE_KEY = "gitdiagram:browse-query";
 export const HOVER_PREVIEW_MEDIA_QUERY =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
 export const HOVER_PREVIEW_WIDTH_PX = 460;
-/** Narrower than this the diagram turns to specks: no preview instead. */
+/** Narrower than this the diagram turns to specks: it goes elsewhere instead. */
 const HOVER_PREVIEW_MIN_WIDTH_PX = 300;
 /** The card's head (name, LED) and the tray's lip under its diagram. */
 const HOVER_PREVIEW_CHROME_PX = 46;
@@ -292,8 +292,10 @@ function hoverPreviewHeight(width: number) {
  * row's name or any part of the ad row. Beside the hovered row when it fits
  * between the names and the facts column (narrower if it must); otherwise
  * just below the row (or above it, near the bottom of the window), where it
- * may cover other rows' facts but never the hovered row's. Never over the
- * search and filters; no preview when none of that fits.
+ * may cover other rows' facts but never the hovered row's. When neither has
+ * room (a short window, the rows just under the search), beside the row over
+ * the facts columns; failing that, over the search and filters too. A row
+ * the pointer rests on always gets its preview: there is always a place.
  */
 export function getHoverPreviewAnchor({
   guardBottom,
@@ -304,7 +306,7 @@ export function getHoverPreviewAnchor({
   viewportHeight,
   viewportWidth,
 }: {
-  /** The bottom of the search and filters: the preview stays below it. */
+  /** The bottom of the search and filters: the preview stays below it if it can. */
   guardBottom: number;
   hovered: PreviewRowBounds;
   /** Every listing in the tray (the hovered one included). */
@@ -313,7 +315,7 @@ export function getHoverPreviewAnchor({
   trayRight: number;
   viewportHeight: number;
   viewportWidth: number;
-}): HoverPreviewAnchor | null {
+}): HoverPreviewAnchor {
   const margin = 16;
   // A row that was never laid out (nothing to measure): the default place.
   if (hovered.bottom <= hovered.top) {
@@ -325,17 +327,23 @@ export function getHoverPreviewAnchor({
     };
   }
   const tallest = hoverPreviewHeight(HOVER_PREVIEW_WIDTH_PX);
-  const minTop = Math.max(margin, guardBottom + 12);
-  const maxTop = viewportHeight - tallest - margin;
-  // No room between the controls and the bottom of the window: no preview,
-  // rather than one over the search field or cut off.
-  if (maxTop < minTop) return null;
+  const guardedTop = Math.max(margin, guardBottom + 12);
+  const bottomLimit = viewportHeight - margin;
   const outerRight = Math.min(trayRight - 8, viewportWidth - margin);
+  const centre = (hovered.top + hovered.bottom) / 2;
 
-  /** The card's left edge and width at this height, clear of what it spans. */
-  const fit = (top: number, coverFacts: boolean) => {
+  /**
+   * The card's left edge and width over this band, clear of what it spans:
+   * never a name or the ad row; it may cover no row's facts (`none`), other
+   * rows' facts but not the hovered row's (`others`), or any row's (`all`).
+   */
+  const fit = (
+    top: number,
+    height: number,
+    facts: "none" | "others" | "all",
+  ) => {
     const spanned = [hovered, ...rows].filter(
-      (row) => row.bottom > top && row.top < top + tallest,
+      (row) => row.bottom > top && row.top < top + height,
     );
     const left = Math.max(
       trayLeft + 8,
@@ -345,35 +353,80 @@ export function getHoverPreviewAnchor({
       outerRight,
       ...spanned
         .filter((row) => row.rightStart !== undefined)
-        .filter((row) => !coverFacts || row.sponsor || row === hovered)
+        .filter(
+          (row) =>
+            row.sponsor ||
+            facts === "none" ||
+            (facts === "others" && row === hovered),
+        )
         .map((row) => row.rightStart! - HOVER_PREVIEW_FACTS_GAP_PX),
     );
     const width = Math.min(HOVER_PREVIEW_WIDTH_PX, Math.floor(right - left));
     return width >= HOVER_PREVIEW_MIN_WIDTH_PX ? { left, width } : null;
   };
 
-  const centre = (hovered.top + hovered.bottom) / 2;
-  const besideTop = Math.min(maxTop, Math.max(minTop, centre - tallest / 2));
-  const beside = fit(besideTop, false);
-  if (beside) {
-    // A narrower card is shorter: centre that one on the row.
-    const height = hoverPreviewHeight(beside.width);
-    const top = Math.min(
-      viewportHeight - height - margin,
-      Math.max(minTop, centre - height / 2),
-    );
-    return { ...beside, top: Math.round(top), placement: "beside" };
-  }
+  /** Centred on the row, between `minTop` and the bottom of the window. */
+  const besideRow = (
+    minTop: number,
+    facts: "none" | "all",
+  ): HoverPreviewAnchor | null => {
+    const room = bottomLimit - minTop;
+    if (room < hoverPreviewHeight(HOVER_PREVIEW_MIN_WIDTH_PX)) return null;
+    const topFor = (height: number) =>
+      Math.min(bottomLimit - height, Math.max(minTop, centre - height / 2));
+    const band = Math.min(tallest, room);
+    const place = fit(topFor(band), band, facts);
+    if (!place) return null;
+    // A narrower card is shorter: centre that one on the row. In a short
+    // window it narrows until it fits.
+    let width = place.width;
+    while (hoverPreviewHeight(width) > room) width -= 4;
+    if (width < HOVER_PREVIEW_MIN_WIDTH_PX) return null;
+    return {
+      left: place.left,
+      width,
+      top: Math.round(topFor(hoverPreviewHeight(width))),
+      placement: "beside",
+    };
+  };
+
+  const beside = besideRow(guardedTop, "none");
+  if (beside) return beside;
 
   const below = hovered.bottom + HOVER_PREVIEW_ROW_GAP_PX;
-  if (below <= maxTop) {
-    const place = fit(below, true);
+  if (below + tallest <= bottomLimit) {
+    const place = fit(below, tallest, "others");
     if (place) return { ...place, top: below, placement: "below" };
   }
   const above = hovered.top - HOVER_PREVIEW_ROW_GAP_PX - tallest;
-  if (above >= minTop) {
-    const place = fit(above, true);
+  if (above >= guardedTop) {
+    const place = fit(above, tallest, "others");
     if (place) return { ...place, top: above, placement: "above" };
   }
-  return null;
+
+  // Neither below nor above has room: beside the row over the facts, and
+  // over the search and filters if that is the only way.
+  const overFacts = besideRow(guardedTop, "all") ?? besideRow(margin, "all");
+  if (overFacts) return overFacts;
+
+  // Nowhere clear (a very small window): beside the name all the same.
+  const width = Math.max(
+    HOVER_PREVIEW_MIN_WIDTH_PX,
+    Math.min(HOVER_PREVIEW_WIDTH_PX, outerRight - trayLeft - 8),
+  );
+  const height = hoverPreviewHeight(width);
+  return {
+    left: Math.max(
+      margin,
+      Math.min(
+        hovered.leftEnd + HOVER_PREVIEW_GAP_PX,
+        viewportWidth - margin - width,
+      ),
+    ),
+    width,
+    top: Math.round(
+      Math.max(margin, Math.min(bottomLimit - height, centre - height / 2)),
+    ),
+    placement: "beside",
+  };
 }

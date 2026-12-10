@@ -819,6 +819,61 @@ describe("BrowseCatalog", () => {
     warn.mockRestore();
   });
 
+  it("brings the preview back on the row under the pointer after a scroll", async () => {
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    // jsdom keeps no hover state: the pointer rests on this row.
+    const matches = row.matches.bind(row);
+    Object.defineProperty(row, "matches", {
+      value: (selector: string) => selector === ":hover" || matches(selector),
+    });
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toBeInTheDocument();
+
+    // The rows move under the card: it goes away while they do...
+    act(() => {
+      fireEvent.scroll(document);
+    });
+    expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
+    // ...and comes back, with no new mouseenter, once they settle.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/next.js",
+    );
+  });
+
+  it("ignores scrolling inside something that holds no rows", async () => {
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    act(() => {
+      fireEvent.scroll(screen.getByRole("searchbox"));
+    });
+    expect(screen.getByTestId("mermaid-preview")).toBeInTheDocument();
+  });
+
   it("closes the hover preview when the search field takes focus", async () => {
     window.matchMedia = vi
       .fn()
