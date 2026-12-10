@@ -2,8 +2,9 @@
 
 The images in `public/sponsor-previews` show each sponsor slot in place, as the
 advertise page's cards and lightbox show them. Every placement has four
-pictures, all at 2x pixel density, saved as lossless WebP (the same pixels
-as a PNG, about half the bytes), plus the small `-card.webp` the cards show
+pictures, all at 2x pixel density, saved as WebP at quality 92 with sharp
+YUV (colours within a shade of the PNG, about a sixth of lossless: the E6
+grain made lossless phone crops ~300 KB each), plus the small `-card.webp` the cards show
 on wider screens:
 
 | Image                    | What it shows                                              |
@@ -25,8 +26,9 @@ No branding or page content was substituted. The README pictures are GitHub's
 own rendering of that commit, in GitHub's light and dark themes.
 
 Refresh these when a placement or the page around it changes. Capture as
-PNG, then save lossless (Pillow: `save(out, "WEBP", lossless=True,
-method=6, exact=True)`; check the decoded pixels match the PNG). Keep personal
+PNG, then `cwebp -q 92 -sharp_yuv -m 6 in.png -o out.webp` (plain lossy WebP
+without sharp YUV greys the lavender; compare the decoded picture with the
+PNG). Keep personal
 browser chrome and development controls out of the crop. Each picture's
 `highlight` rectangle in `src/app/advertise/sponsor-content.ts` is in that
 picture's own pixels (light and dark share one; the phone crop has its own).
