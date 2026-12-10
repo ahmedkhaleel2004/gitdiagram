@@ -68,13 +68,14 @@ export async function POST(request: Request) {
     const kept = await readStoredLayout(username, repo, version);
     if (kept?.chartHash === chartHash)
       return answer(200, { ok: true, status: "kept", version, chartHash });
-    const layout = await trackWork(
+    const { layout, text } = await trackWork(
       computeDiagramLayout(artifact.diagram, internalOrigin(request)),
     );
     await writeStoredLayout(username, repo, {
       version,
       chartHash,
       layout,
+      text,
       laidOutAt: new Date().toISOString(),
     });
     const elapsed = Date.now() - startedAt;

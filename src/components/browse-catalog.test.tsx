@@ -8,7 +8,15 @@ import {
   within,
 } from "@testing-library/react";
 import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { BrowseCatalog } from "~/components/browse-catalog";
 import { clearDiagramPreviewCacheForTest } from "~/components/browse-catalog-shared";
@@ -85,6 +93,12 @@ function createEntry(
 }
 
 describe("BrowseCatalog", () => {
+  // The hover preview's code loads ahead of the first hover (readyLazy): in
+  // a busy test run that import can outlast the fake timers below.
+  beforeAll(async () => {
+    await import("~/components/browse-diagram-preview");
+  });
+
   let getEntriesByTypeSpy: ReturnType<typeof vi.spyOn>;
   let fetchSpy: ReturnType<typeof vi.spyOn> | undefined;
   let previewFetches = 0;

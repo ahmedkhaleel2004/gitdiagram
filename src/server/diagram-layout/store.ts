@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
+import type { StoredTextWidths } from "~/features/diagram/text-widths";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { readRequiredEnv } from "~/server/storage/config";
 import { getJsonObject, putJsonObject } from "~/server/storage/r2";
@@ -27,6 +28,8 @@ export interface StoredLayoutRecord {
   /** diagramChartHash of the diagram it was laid out from. */
   chartHash: string;
   layout: CarvedLayout;
+  /** Its text's widths as the repository page draws it (text-widths.ts). */
+  text?: StoredTextWidths;
   laidOutAt: string;
 }
 

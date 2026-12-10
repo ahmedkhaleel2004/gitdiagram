@@ -88,6 +88,8 @@ jobs:
         run: bun run check:video-tracing
       - name: Performance budgets
         run: bun run perf:budget
+      - name: Diagram layout fonts are the site's
+        run: bun run check:diagram-fonts
 
   # The render containers' image (the repo's Dockerfile). The deploy builds it
   # only when what goes into it changed; this builds it on every push. Nothing

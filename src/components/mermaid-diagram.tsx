@@ -28,6 +28,16 @@ import {
   pickCompactCarving,
   VIEWER_TEXT,
 } from "~/components/mermaid-diagram-carved";
+import {
+  carveCandidate,
+  chooseCompact,
+} from "~/components/mermaid-diagram-carving";
+import type { FirstDrawing } from "~/features/diagram/first-drawing";
+import {
+  checkTextWidths,
+  widthsDrift,
+  widthsMeasure,
+} from "~/features/diagram/text-widths";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
 import {
   createHiddenRenderTarget,
@@ -100,7 +110,23 @@ interface MermaidChartProps {
    * served from the public store (with `keepLayout`).
    */
   storedLayout?: string | null;
+  /**
+   * The stored diagram's layout, text widths and carvings, from the page's
+   * server (first-drawing.ts): drawn at once, without fetching, measuring
+   * or weighing 35 carvings. Only for the diagram served from the public
+   * store.
+   */
+  firstDrawing?: FirstDrawing | null;
+  /**
+   * The page's server drew this diagram already (diagram-poster.tsx): the
+   * viewer takes its place, so its keys do not rise again.
+   */
+  drawnAlready?: boolean;
 }
+
+/** How far (px) this browser's text may measure from the stored widths
+ *  before the diagram is carved again with its own. */
+const TEXT_DRIFT = 1;
 
 const INTERACTIVE_FIT_PADDING = 24;
 // The in-page viewer opens on the whole diagram, fitted across the page.
@@ -296,6 +322,8 @@ const MermaidChart = ({
   title,
   keepLayout: keepsLayout = false,
   storedLayout = null,
+  firstDrawing = null,
+  drawnAlready = false,
 }: MermaidChartProps) => {
   const carved = look === "carved";
   const viewing = zoomingEnabled || expanded;
@@ -323,7 +351,9 @@ const MermaidChart = ({
   const reportedRenderErrorRef = useRef<string | null>(null);
   const [renderMessage, setRenderMessage] = useState<string | null>(null);
   const [renderVersion, setRenderVersion] = useState(0);
-  const [layout, setLayout] = useState<CarvedLayout | null>(null);
+  const [layout, setLayout] = useState<CarvedLayout | null>(
+    firstDrawing?.layout ?? null,
+  );
   const [width, setWidth] = useState(0);
   const [wheelHint, setWheelHint] = useState(false);
   const zoomModifier = useZoomModifier();
@@ -475,7 +505,33 @@ const MermaidChart = ({
     return () => observer.disconnect();
   }, [carved, inPage, interactionLayerRef, viewing]);
 
-  const measure = useTextMeasure(VIEWER_TEXT);
+  // This browser's own measure: the carving's, unless the server sent the
+  // widths (then it only checks them, once the page is idle).
+  const domMeasure = useTextMeasure(VIEWER_TEXT);
+  const storedWidths = useMemo(() => {
+    if (!firstDrawing) return null;
+    const checked = checkTextWidths(
+      firstDrawing.text,
+      firstDrawing.layout,
+      VIEWER_TEXT,
+    );
+    if (!checked.widths)
+      console.info(
+        `[gitdiagram] The stored text widths can't be used (${checked.problem}); measuring in this browser.`,
+      );
+    return checked.widths ?? null;
+  }, [firstDrawing]);
+  const [widthsDrifted, setWidthsDrifted] = useState(false);
+  const fromServer =
+    storedWidths !== null &&
+    !widthsDrifted &&
+    firstDrawing !== null &&
+    layout === firstDrawing.layout;
+  const storedMeasure = useMemo(
+    () => (storedWidths ? widthsMeasure(storedWidths) : null),
+    [storedWidths],
+  );
+  const measure = fromServer ? storedMeasure : domMeasure;
   // In the page, a diagram too wide to read across it is carved narrower
   // and taller first (pickCompactCarving), so all of it fits bigger.
   // On a phone, the same, carved to fill most of a screen.
@@ -485,13 +541,34 @@ const MermaidChart = ({
     roomHeight !== null
       ? MAX_FRAME_HEIGHT - fitPadding * 2 - TOP_KEYS.top
       : (phoneRoom ?? 0);
-  const compactCarving = useMemo(
-    () =>
-      compact && layout && measure && compactWidth > 0
-        ? pickCompactCarving(layout, measure, compactWidth, compactHeight)
-        : null,
-    [compact, compactHeight, compactWidth, layout, measure],
-  );
+  const compactCarving = useMemo(() => {
+    if (!(compact && layout && measure && compactWidth > 0)) return null;
+    // The server weighed every carving: pick one for this room and carve
+    // only that.
+    if (fromServer && firstDrawing) {
+      const index = chooseCompact(
+        firstDrawing.candidates,
+        compactWidth,
+        compactHeight,
+      );
+      const candidate = firstDrawing.candidates[index]!;
+      return {
+        index,
+        scale: candidate.scale,
+        stretch: candidate.stretch,
+        geometry: carveCandidate(layout, candidate, measure),
+      };
+    }
+    return pickCompactCarving(layout, measure, compactWidth, compactHeight);
+  }, [
+    compact,
+    compactHeight,
+    compactWidth,
+    firstDrawing,
+    fromServer,
+    layout,
+    measure,
+  ]);
   // The room it is carved for, as plain numbers: opening or closing the
   // viewer changes its padding but not this room, and must never carve the
   // diagram again (five trial carvings: a visible hitch on a phone).
@@ -588,10 +665,51 @@ const MermaidChart = ({
   if (geometry && layout && firstCarving?.layout !== layout)
     setFirstCarving({ layout, geometry });
   const rise =
-    firstCarving?.layout !== layout || firstCarving.geometry === geometry;
+    (firstCarving?.layout !== layout || firstCarving.geometry === geometry) &&
+    // Drawn by the page's server: its keys are up already.
+    !(drawnAlready && layout === firstDrawing?.layout);
   useLayoutEffect(() => {
     if (geometry) setRenderVersion((currentVersion) => currentVersion + 1);
   }, [geometry]);
+
+  // The page's server drew a carving for a typical room
+  // (FIRST_DRAWING_ROOMS): a room it would carve differently gets its own,
+  // in the server's drawing's place.
+  const drawnIndex = firstDrawing
+    ? zoomingEnabled
+      ? firstDrawing.desk
+      : firstDrawing.phone
+    : null;
+  const carvedIndex =
+    compactCarving && "index" in compactCarving ? compactCarving.index : null;
+  useEffect(() => {
+    if (!drawnAlready || carvedIndex === null || carvedIndex === drawnIndex)
+      return;
+    console.info(
+      "[gitdiagram] This screen carves the diagram differently from the page's first drawing; drawing its own.",
+    );
+  }, [carvedIndex, drawnAlready, drawnIndex]);
+
+  // The stored widths, checked against this browser's own once it is
+  // idle: text that measures otherwise here (a font or a style they were
+  // not measured in) is carved again with this browser's widths.
+  useEffect(() => {
+    if (!fromServer || !storedWidths || !domMeasure || !isPanZoomReady) return;
+    const check = () => {
+      const { drift, text } = widthsDrift(storedWidths, domMeasure);
+      if (drift <= TEXT_DRIFT) return;
+      console.info(
+        `[gitdiagram] This browser measures the diagram's text ${drift.toFixed(2)}px off its stored widths ("${text ?? ""}"); carving it with its own.`,
+      );
+      setWidthsDrifted(true);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(check, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(check, 1000);
+    return () => window.clearTimeout(timer);
+  }, [domMeasure, fromServer, isPanZoomReady, storedWidths]);
 
   // ───── a linked key's full path, on hover (mouse only) ─────
   // Like a browser's link status line, beside the zoom keys in the band
@@ -909,6 +1027,11 @@ const MermaidChart = ({
       try {
         const safeChart = sanitizeMermaidSourceForRender(chart);
         if (carved) {
+          // Sent by the page's server with the page: draw that.
+          if (firstDrawing) {
+            setLayout(firstDrawing.layout);
+            return;
+          }
           // Laid out in this browser before: draw that.
           const known = keepsLayout ? readLayout(safeChart) : null;
           if (known) {
@@ -996,6 +1119,7 @@ const MermaidChart = ({
     containerRef,
     diagramRef,
     disconnectResizeObserver,
+    firstDrawing,
     isDark,
     keepsLayout,
     prepareForRender,

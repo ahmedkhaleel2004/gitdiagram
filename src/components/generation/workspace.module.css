@@ -38,6 +38,14 @@
 .slab[data-run-slab="false"] {
   padding: 14px 0 0;
 }
+/* Where the lamp starts, with a mouse (CarvedDiagram sets the same once it
+   draws): the server's drawing of the diagram is lit as it will be. */
+@media (hover: hover) and (pointer: fine) {
+  .slab:has([data-diagram-poster]) {
+    --e6-lamp-x: 25%;
+    --e6-lamp-y: -40%;
+  }
+}
 
 /* ───── folds: panels that open under the keys ───── */
 .fold {
@@ -766,6 +774,11 @@
   opacity: 1;
   transition: opacity 240ms ease;
 }
+/* Taking the place of the server's drawing (diagram-poster.tsx), which is
+   the same picture: a fade would flash it out and in. */
+.graphLayer[data-instant] {
+  transition: none;
+}
 .graphLayer[data-diagram-visible="false"] {
   position: absolute;
   inset: 0 0 auto;
@@ -1416,6 +1429,69 @@
     width: min(460px, calc(100vw - 72px));
     max-height: calc(100dvh - 120px);
     transform-origin: calc(100% - 50px) top;
+  }
+}
+
+/* The same before the page knows it is on a phone (its first paint, from
+   the server's HTML: RepositoryToolbar's narrow is null), by the window
+   (NARROW_LAYOUT). */
+@media (min-width: 641px) and (max-height: 500px) and (pointer: coarse) {
+  .workspace:has(.resultToolbar[data-narrow="auto"]) {
+    padding: 0 max(16px, env(safe-area-inset-right)) 24px
+      max(16px, env(safe-area-inset-left));
+  }
+  .workspace:has(.resultToolbar[data-narrow="auto"]) .slab {
+    padding: 16px 20px 20px;
+    border-radius: 24px;
+  }
+  .workspace:has(.resultToolbar[data-narrow="auto"]) .diagram {
+    margin-top: 14px;
+  }
+  .resultToolbar[data-narrow="auto"] {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 20px;
+  }
+  .resultToolbar[data-narrow="auto"] .identity {
+    flex: 1;
+  }
+  .resultToolbar[data-narrow="auto"] .repositoryTitle {
+    overflow: hidden;
+    font-size: 23px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .resultToolbar[data-narrow="auto"] .actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+  }
+  .resultToolbar[data-narrow="auto"] .actionButton {
+    min-height: 44px;
+  }
+  .resultToolbar[data-narrow="auto"] .infoPanel {
+    left: auto;
+    right: 0;
+    width: min(460px, calc(100vw - 72px));
+    max-height: calc(100dvh - 120px);
+    transform-origin: calc(100% - 50px) top;
+  }
+}
+
+/* Both sets of keys, before the page knows which it needs: the one that
+   fits the window (NARROW_LAYOUT) is shown. */
+.narrowKeys {
+  display: none;
+}
+.wideKeys {
+  display: contents;
+}
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  .narrowKeys {
+    display: contents;
+  }
+  .wideKeys {
+    display: none;
   }
 }
 

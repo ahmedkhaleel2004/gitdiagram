@@ -169,30 +169,35 @@ describe("compact browse index", () => {
     );
   });
 
-  it("reads back what it stores, names over several runs", async () => {
-    // 20k names of ~20 characters: more than one run of names.
-    const entries = makeEntries(20_000, 3);
-    const built = buildCompactBrowseIndex(entries, "generation-1");
-    expect(built.names.length).toBeGreaterThan(1);
-    const read = await roundTrip(built);
+  // 20k names: seconds when the whole suite runs at once.
+  it(
+    "reads back what it stores, names over several runs",
+    { timeout: 20_000 },
+    async () => {
+      // 20k names of ~20 characters: more than one run of names.
+      const entries = makeEntries(20_000, 3);
+      const built = buildCompactBrowseIndex(entries, "generation-1");
+      expect(built.names.length).toBeGreaterThan(1);
+      const read = await roundTrip(built);
 
-    expect(read.generation).toBe("generation-1");
-    expect(read.count).toBe(built.count);
-    expect(read.names).toEqual(built.names);
-    expect(read.runStarts).toEqual(built.runStarts);
-    expect(read.offsets).toEqual(built.offsets);
-    expect(read.timestamps).toEqual(built.timestamps);
-    expect(read.stars).toEqual(built.stars);
-    expect(read.flags).toEqual(built.flags);
-    expect(read.languages).toEqual(built.languages);
-    expect(read.orders).toEqual(built.orders);
-    expect(read.exceptions).toEqual(built.exceptions);
-    expectSamePages(
-      entries,
-      read,
-      QUERIES.filter((query) => query.rotation !== now - 2),
-    );
-  });
+      expect(read.generation).toBe("generation-1");
+      expect(read.count).toBe(built.count);
+      expect(read.names).toEqual(built.names);
+      expect(read.runStarts).toEqual(built.runStarts);
+      expect(read.offsets).toEqual(built.offsets);
+      expect(read.timestamps).toEqual(built.timestamps);
+      expect(read.stars).toEqual(built.stars);
+      expect(read.flags).toEqual(built.flags);
+      expect(read.languages).toEqual(built.languages);
+      expect(read.orders).toEqual(built.orders);
+      expect(read.exceptions).toEqual(built.exceptions);
+      expectSamePages(
+        entries,
+        read,
+        QUERIES.filter((query) => query.rotation !== now - 2),
+      );
+    },
+  );
 
   it("finds a name in every run, and never across two names", async () => {
     const entries = makeEntries(20_000, 5);

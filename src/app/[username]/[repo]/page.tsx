@@ -14,7 +14,12 @@ import {
 } from "~/features/seo/repository-page";
 import { SITE_URL } from "~/lib/site";
 import { storedLayoutPath } from "~/features/diagram/stored-layout";
-import { diagramChartHash } from "~/server/diagram-layout/store";
+import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
+import {
+  diagramChartHash,
+  readStoredLayout,
+} from "~/server/diagram-layout/store";
+import { errorText, logEvent } from "~/server/log";
 import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
 import { readRelatedDiagrams } from "~/server/storage/related-diagrams-read";
 import {
@@ -88,6 +93,55 @@ export async function generateMetadata({
   };
 }
 
+// The streamed page (a hidden segment at the end of the body) in its
+// place, before the footer, and no loading view: only without script. In
+// Tailwind's base layer, where its own rule hides [hidden] (an important
+// rule in a layer beats any outside one).
+const NO_SCRIPT_PAGE = `@layer base {
+  body > div[hidden][id^="S:"]:has([data-repository-workspace]) { display: block !important; order: 1; }
+  body:has(> div[hidden][id^="S:"] [data-repository-workspace]) > footer { order: 2; }
+  template[id^="B:"] + * { display: none !important; }
+}`;
+
+/**
+ * The stored diagram's first drawing from its stored layout record, or
+ * null (and the reason logged): the browser then draws as before.
+ */
+function firstDrawingOf(
+  owner: string,
+  repo: string,
+  diagram: string,
+  record: Awaited<ReturnType<typeof readStoredLayout>>,
+) {
+  const repository = `${owner}/${repo}`.toLowerCase();
+  const reason = !record
+    ? "not laid out yet"
+    : record.chartHash !== diagramChartHash(diagram)
+      ? "laid out for an older diagram"
+      : null;
+  if (reason) {
+    logEvent("info", "diagram_layout.first_drawing_miss", {
+      repository,
+      reason,
+    });
+    return null;
+  }
+  const startedAt = performance.now();
+  const prepared = prepareFirstDrawing(record!, diagram);
+  if (!prepared.drawing) {
+    logEvent("warn", "diagram_layout.first_drawing_miss", {
+      repository,
+      reason: prepared.problem,
+    });
+    return null;
+  }
+  logEvent("info", "diagram_layout.first_drawing", {
+    repository,
+    elapsed_ms: Math.round(performance.now() - startedAt),
+  });
+  return prepared.drawing;
+}
+
 export default async function Repo({ params }: RepoPageProps) {
   const { username, repo } = await params;
   if (username !== username.toLowerCase() || repo !== repo.toLowerCase()) {
@@ -105,22 +159,45 @@ export default async function Repo({ params }: RepoPageProps) {
   const relatedRead = readRelatedDiagrams(username, repo);
   relatedRead.catch(() => {});
   const hubsRead = readArchitectureHubs().catch(() => null);
+  // The stored diagram's layout, read alongside it too (it is kept by
+  // repository, not by diagram): the page draws the diagram from it.
+  const layoutRead = readStoredLayout(username, repo).catch((error) => {
+    logEvent("warn", "diagram_layout.first_drawing_read_failed", {
+      repository: `${username}/${repo}`,
+      error: errorText(error),
+    });
+    return null;
+  });
   const { state } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
   const [related, hubIndex] = readout
     ? await Promise.all([relatedRead, hubsRead])
     : [null, null];
   const hub = related ? languageHubFromIndex(related.language, hubIndex) : null;
-  // The stored diagram's layout, laid out ahead of time: fetched with the
-  // page's own code, so the viewer can draw without Mermaid or ELK.
-  const storedLayout = state?.diagram
-    ? storedLayoutPath(username, repo, diagramChartHash(state.diagram))
+  // The stored diagram, drawn into the page from its stored layout
+  // (diagram-poster.tsx), so it shows at first paint.
+  const firstDrawing = state?.diagram
+    ? firstDrawingOf(username, repo, state.diagram, await layoutRead)
     : null;
+  // Without one, its layout is fetched with the page's own code, so the
+  // viewer can still draw without Mermaid or ELK.
+  const storedLayout =
+    state?.diagram && !firstDrawing
+      ? storedLayoutPath(username, repo, diagramChartHash(state.diagram))
+      : null;
   if (storedLayout)
     preload(storedLayout, { as: "fetch", crossOrigin: "anonymous" });
 
   return (
     <>
+      {firstDrawing && (
+        // Without script, React's streamed page never takes the loading
+        // view's place (loading.tsx): show it, so the diagram drawn into
+        // it (diagram-poster.tsx) is seen.
+        <noscript>
+          <style>{NO_SCRIPT_PAGE}</style>
+        </noscript>
+      )}
       <JsonLd
         data={repositoryJsonLd({
           owner: username,
@@ -137,6 +214,7 @@ export default async function Repo({ params }: RepoPageProps) {
         initialState={state}
         initialStateIsAuthoritative={Boolean(state)}
         storedLayout={storedLayout}
+        firstDrawing={firstDrawing}
         readout={
           readout ? (
             <RepositoryReadout

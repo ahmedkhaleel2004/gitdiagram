@@ -21,10 +21,13 @@ import {
   tipSize,
   type CarvedGeometry,
   type CarvedGroove,
+  type CarvedTile,
   type CutoutBox,
   type Measure,
-  type MeasureKind,
+  type Rect,
 } from "./carved-geometry";
+import { pathCorners } from "~/features/diagram/carved-layout";
+import { createTextMeasure } from "./text-measure";
 import styles from "./carved-diagram.module.css";
 
 /*
@@ -41,7 +44,6 @@ import styles from "./carved-diagram.module.css";
  * (src/features/diagram/extract-layout.ts).
  */
 
-const MAX_SHARED_MEASURE_CACHE = 4_000;
 /** One shared measurer per text size (`--carve-text`), made once per visit. */
 const sharedMeasures = new Map<number, Measure>();
 const sharedMeasurePromises = new Map<number, Promise<Measure>>();
@@ -51,65 +53,7 @@ function createSharedMeasure(size = 1): Promise<Measure> {
   if (ready) return Promise.resolve(ready);
   const pending = sharedMeasurePromises.get(size);
   if (pending) return pending;
-
-  const host = document.createElement("div");
-  host.className = cn(styles.measure, styles.plane);
-  host.style.setProperty("--carve-text", String(size));
-  host.setAttribute("aria-hidden", "true");
-  host.style.contain = "layout style";
-  document.body.appendChild(host);
-
-  // Each probe sits where the real text does (a key's name and file line,
-  // a label, a group name), so it inherits the same font settings.
-  const probe = (kind: MeasureKind) => {
-    const wrapper = document.createElement("div");
-    const element = document.createElement(
-      kind === "title" ? "b" : kind === "file" ? "small" : "span",
-    );
-    if (kind === "title" || kind === "file") wrapper.className = styles.tile!;
-    else
-      element.className = (kind === "label" ? styles.label : styles.groupName)!;
-    wrapper.style.cssText = "position:static;display:block;padding:0";
-    element.style.cssText =
-      "position:static;display:inline-block;padding:0;overflow:visible";
-    wrapper.appendChild(element);
-    host.appendChild(wrapper);
-    return element;
-  };
-  const probes: Record<MeasureKind, HTMLElement> = {
-    title: probe("title"),
-    file: probe("file"),
-    label: probe("label"),
-    group: probe("group"),
-  };
-
-  const fontPromises: Promise<unknown>[] = [];
-  if (typeof document.fonts?.load === "function") {
-    for (const p of Object.values(probes)) {
-      fontPromises.push(document.fonts.load(getComputedStyle(p).font));
-    }
-    if (document.fonts.ready) fontPromises.push(document.fonts.ready);
-  }
-
-  const promise = Promise.allSettled(fontPromises).then(() => {
-    const cache = new Map<string, number>();
-    const fn: Measure = (text: string, kind: MeasureKind) => {
-      if (!host.isConnected) document.body.appendChild(host);
-      const key = `${kind}\u0000${text}`;
-      let width = cache.get(key);
-      if (width === undefined) {
-        const probeEl = probes[kind];
-        probeEl.textContent = text;
-        width = probeEl.getBoundingClientRect().width;
-        if (cache.size >= MAX_SHARED_MEASURE_CACHE) {
-          const oldest = cache.keys().next().value;
-          if (oldest !== undefined) cache.delete(oldest);
-        }
-        cache.set(key, width);
-      }
-      return width;
-    };
-    fn.size = size;
+  const promise = createTextMeasure(styles, size).then((fn) => {
     sharedMeasures.set(size, fn);
     return fn;
   });
@@ -186,6 +130,19 @@ interface CarvedDiagramProps {
    * darker, and the small mono text (files, labels) in a darker ink.
    */
   reading?: boolean;
+  /**
+   * A picture only, drawn once on the server (the repository page's first
+   * drawing): without the inlays and lit heads a pointer pours in, which
+   * show nothing until then.
+   */
+  still?: boolean;
+  /**
+   * Draw only what lies in this box (the plane's own units), as a picture
+   * cropped to it shows: the rest is left out of the page.
+   */
+  only?: Rect;
+  /** More style for a key (the page's first drawing places its lamp). */
+  tileStyle?: (tile: CarvedTile) => CSSProperties | undefined;
   className?: string;
   style?: CSSProperties;
 }
@@ -220,6 +177,9 @@ export function CarvedDiagram({
   rise = true,
   lamp = false,
   reading = false,
+  still = false,
+  only,
+  tileStyle,
   className,
   style,
 }: CarvedDiagramProps) {
@@ -423,13 +383,49 @@ export function CarvedDiagram({
     };
     update();
     window.addEventListener("pointermove", onMove, { passive: true });
+    // The slab still settling (what is under the diagram coming in) moves
+    // the lamp with it: shadows follow its real size, not a passing one.
+    const settle =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            if (!raf) update();
+          });
+    settle?.observe(frame());
     return () => {
       window.removeEventListener("pointermove", onMove);
       cancelAnimationFrame(raf);
+      settle?.disconnect();
     };
   }, [geometry, lamp]);
 
   const isHidden = (id: string) => hidden?.has(id) ?? false;
+  // What is drawn: all of it, or what lies in `only`.
+  const inView = (box: Rect) =>
+    !only ||
+    (box.x < only.x + only.w &&
+      box.x + box.w > only.x &&
+      box.y < only.y + only.h &&
+      box.y + box.h > only.y);
+  const shownPockets = only ? pockets.filter(inView) : pockets;
+  const shownLabels = only ? labels.filter(inView) : labels;
+  const shownTiles = only ? tiles.filter(inView) : tiles;
+  const shownGrooves = only
+    ? grooves.filter((groove) => {
+        const points = pathCorners(groove.d);
+        const xs = points.map((point) => point[0]);
+        const ys = points.map((point) => point[1]);
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        // Past its ends by a head's length.
+        return inView({
+          x: x - 10,
+          y: y - 10,
+          w: Math.max(...xs) - x + 20,
+          h: Math.max(...ys) - y + 20,
+        });
+      })
+    : grooves;
   // A group takes the colour its keys share (the compiler colours keys by
   // group): the commonest tone among them, neutral when there is none.
   const toneOf = new Map<string, string | undefined>();
@@ -481,7 +477,7 @@ export function CarvedDiagram({
         } as CSSProperties
       }
     >
-      {pockets.map((pocket) => (
+      {shownPockets.map((pocket) => (
         <div
           key={pocket.id}
           className={cn(styles.pocket, toneClass(toneOf.get(pocket.id)))}
@@ -511,7 +507,7 @@ export function CarvedDiagram({
         aria-hidden="true"
       >
         <g className={styles.layerHi} transform="translate(0.9 1.7)">
-          {grooves.map((groove) => (
+          {shownGrooves.map((groove) => (
             <path
               key={groove.id}
               d={shafts.get(groove.id)?.lip}
@@ -525,7 +521,7 @@ export function CarvedDiagram({
           ))}
         </g>
         <g className={styles.layerFloor}>
-          {grooves.map((groove) => (
+          {shownGrooves.map((groove) => (
             <path
               key={groove.id}
               d={shafts.get(groove.id)?.floor}
@@ -539,7 +535,7 @@ export function CarvedDiagram({
           ))}
         </g>
         <g className={styles.layerGroove} transform="translate(-0.5 -0.9)">
-          {grooves.map((groove) => (
+          {shownGrooves.map((groove) => (
             <path
               key={groove.id}
               d={shafts.get(groove.id)?.line}
@@ -554,7 +550,7 @@ export function CarvedDiagram({
           {/* The heads, in the same layer as their lines: the layer's
             one opacity covers both, so a head never doubles over its
             line's end. */}
-          {grooves.map((groove) => (
+          {shownGrooves.map((groove) => (
             <path
               key={groove.id}
               d={tipPath}
@@ -566,43 +562,47 @@ export function CarvedDiagram({
             />
           ))}
         </g>
-        <g>
-          {grooves.map((groove) => (
-            <path
-              key={groove.id}
-              ref={(el) => {
-                if (el) inlays.current.set(groove.id, el);
-                else inlays.current.delete(groove.id);
-              }}
-              d={shafts.get(groove.id)?.inlay}
-              className={styles.inlay}
-              data-ghost={isHidden(groove.id) || undefined}
-              fill="none"
-              strokeWidth={2.2}
-              strokeLinecap="round"
-            />
-          ))}
-        </g>
-        <g>
-          {grooves.map((groove) => (
-            <path
-              key={groove.id}
-              ref={(el) => {
-                if (el) tips.current.set(groove.id, el);
-                else tips.current.delete(groove.id);
-              }}
-              d={tipPath}
-              className={styles.tip}
-              data-ghost={
-                isHidden(groove.to) || isHidden(groove.id) || undefined
-              }
-              transform={`translate(${groove.tip.x.toFixed(1)} ${groove.tip.y.toFixed(1)}) rotate(${groove.tip.angle.toFixed(1)})`}
-            />
-          ))}
-        </g>
+        {!still && (
+          <>
+            <g>
+              {shownGrooves.map((groove) => (
+                <path
+                  key={groove.id}
+                  ref={(el) => {
+                    if (el) inlays.current.set(groove.id, el);
+                    else inlays.current.delete(groove.id);
+                  }}
+                  d={shafts.get(groove.id)?.inlay}
+                  className={styles.inlay}
+                  data-ghost={isHidden(groove.id) || undefined}
+                  fill="none"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                />
+              ))}
+            </g>
+            <g>
+              {shownGrooves.map((groove) => (
+                <path
+                  key={groove.id}
+                  ref={(el) => {
+                    if (el) tips.current.set(groove.id, el);
+                    else tips.current.delete(groove.id);
+                  }}
+                  d={tipPath}
+                  className={styles.tip}
+                  data-ghost={
+                    isHidden(groove.to) || isHidden(groove.id) || undefined
+                  }
+                  transform={`translate(${groove.tip.x.toFixed(1)} ${groove.tip.y.toFixed(1)}) rotate(${groove.tip.angle.toFixed(1)})`}
+                />
+              ))}
+            </g>
+          </>
+        )}
       </svg>
 
-      {labels.map((label) => {
+      {shownLabels.map((label) => {
         const pocket = pocketOf(label);
         return (
           <span
@@ -624,7 +624,7 @@ export function CarvedDiagram({
         );
       })}
 
-      {tiles.map((tile) => {
+      {shownTiles.map((tile) => {
         const ghost = isHidden(tile.id);
         const classes = cn(
           styles.tile,
@@ -637,6 +637,7 @@ export function CarvedDiagram({
           top: tile.y,
           width: tile.w,
           height: tile.h,
+          ...tileStyle?.(tile),
         };
         const body = (
           <>

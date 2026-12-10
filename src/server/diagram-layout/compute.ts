@@ -7,6 +7,12 @@ import type { Browser } from "puppeteer-core";
 
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { checkLayout } from "~/features/diagram/layout-check";
+import {
+  checkTextWidths,
+  storedTextWidths,
+  type StoredTextWidths,
+} from "~/features/diagram/text-widths";
+import { VIEWER_TEXT } from "~/components/mermaid-diagram-carving";
 import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-security";
 import { logEvent } from "~/server/log";
 import { videoSegmentsRunning } from "~/server/render-load";
@@ -56,6 +62,7 @@ export class DiagramLayoutError extends Error {
 interface EngineResult {
   version: string;
   layout: unknown;
+  text: unknown;
 }
 
 type EngineWindow = Window & {
@@ -179,15 +186,16 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
 
 /**
  * Lays `diagram` out with the engine page served from `origin` (this same
- * release). Throws with the reason when it cannot: a DiagramLayoutError when
- * this instance is busy or the diagram is refused (it does not check out, or
- * takes over LAYOUT_TIMEOUT_MS), a plain Error when the engine fails (another
- * version, the page did not load).
+ * release), and measures its text as the repository page draws it. Throws
+ * with the reason when it cannot: a DiagramLayoutError when this instance is
+ * busy or the diagram is refused (it does not check out, or takes over
+ * LAYOUT_TIMEOUT_MS), a plain Error when the engine fails (another version,
+ * the page or a font did not load, the widths do not check out).
  */
 export function computeDiagramLayout(
   diagram: string,
   origin: string,
-): Promise<CarvedLayout> {
+): Promise<{ layout: CarvedLayout; text: StoredTextWidths }> {
   return slot(async () => {
     const deadline = Date.now() + LAYOUT_TIMEOUT_MS;
     const instance = await browser();
@@ -251,7 +259,16 @@ export function computeDiagramLayout(
           `The layout does not check out: ${checked.problem}.`,
           "refused",
         );
-      return checked.layout;
+      const text = checkTextWidths(result.text, checked.layout, VIEWER_TEXT);
+      if (!text.widths)
+        throw new DiagramLayoutError(
+          `The text widths do not check out: ${text.problem}.`,
+          "refused",
+        );
+      return {
+        layout: checked.layout,
+        text: storedTextWidths(text.widths, checked.layout),
+      };
     } finally {
       // A page still busy laying out (a timed out evaluate) may not close:
       // then its Chromium goes, so the place is always given back.

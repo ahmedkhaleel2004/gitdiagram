@@ -29,6 +29,7 @@ import {
   CANVAS_PAD,
   carvedGeometryOf,
 } from "~/components/mermaid-diagram-carved";
+import { bestCropOf } from "~/components/mermaid-diagram-carving";
 import { openingWindow } from "~/components/mermaid-diagram-layout";
 import { useDiagramPointerGestures } from "~/hooks/use-diagram-pointer-gestures";
 import { useDiagramWheelGestures } from "~/hooks/use-diagram-wheel-gestures";
@@ -303,9 +304,8 @@ function getContentTopX(content: DiagramContent) {
 }
 
 /**
- * The window `w` by `h` (the canvas's own units) over the carved canvas
- * that holds the most whole keys, counting an entry key (depth 0) three
- * times; of equals, the highest, then the leftmost.
+ * The phone's crop over the carved canvas (bestCrop in
+ * mermaid-diagram-carving.ts), from the keys as the page lays them out.
  */
 function bestCrop(
   canvas: HTMLElement,
@@ -320,40 +320,10 @@ function bestCrop(
       y: key.offsetTop,
       w: key.offsetWidth,
       h: key.offsetHeight,
-      worth: key.dataset.depth === "0" ? 3 : 1,
+      entry: key.dataset.depth === "0",
     }),
   );
-  const MARGIN = 16;
-  // Clear of the room's faded sides and foot (mermaid-diagram.module.css).
-  const CLEAR = 36;
-  const clampX = (x: number) => Math.max(0, Math.min(width - w, x));
-  const clampY = (y: number) => Math.max(0, Math.min(height - h, y));
-  const xs = new Set([
-    0,
-    ...keys.flatMap((k) =>
-      [k.x - MARGIN - CLEAR, k.x + k.w / 2 - w / 2].map(clampX),
-    ),
-  ]);
-  const ys = new Set([0, ...keys.map((k) => clampY(k.y - MARGIN * 3))]);
-  let best = { x: 0, y: 0, score: -1 };
-  for (const y of ys)
-    for (const x of xs) {
-      let score = 0;
-      for (const k of keys)
-        if (
-          k.x >= x + CLEAR &&
-          k.y >= y &&
-          k.x + k.w <= x + w - CLEAR &&
-          k.y + k.h <= y + h - CLEAR * 2
-        )
-          score += k.worth;
-      if (
-        score > best.score ||
-        (score === best.score && (y < best.y || (y === best.y && x < best.x)))
-      )
-        best = { x, y, score };
-    }
-  return best;
+  return bestCropOf(keys, w, h, width, height);
 }
 
 /** The smallest a phone shows the drawing in the page before it crops. */

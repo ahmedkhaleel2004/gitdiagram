@@ -5,9 +5,15 @@ import { fetchStoredLayout } from "~/features/diagram/stored-layout";
  * Fetches the diagram viewer's code. With `storedLayout` (a public diagram
  * laid out ahead of time, stored-layout.ts) the viewer draws that, and the
  * code that lays diagrams out (Mermaid, ELK: most of the weight) is fetched
- * only if the stored layout turns out to be missing.
+ * only if the stored layout turns out to be missing. `drawn`: the page
+ * came with its layout (first-drawing.ts), so nothing more is fetched.
  */
-export const loadDiagramRenderer = (storedLayout?: string | null) => {
+export const loadDiagramRenderer = (
+  storedLayout?: string | null,
+  drawn = false,
+) => {
+  // Drawn from what the page came with: nothing more to fetch.
+  if (drawn) return import("~/components/mermaid-diagram");
   if (storedLayout)
     void fetchStoredLayout(storedLayout).then((stored) => {
       if (!stored.body) loadDiagramEngine();

@@ -14,6 +14,12 @@ vi.mock("~/server/render-load", () => ({
 vi.mock("~/features/diagram/layout-check", () => ({
   checkLayout: (layout: unknown) => ({ layout }),
 }));
+// The text widths are checked by their own tests (text-widths.test.ts).
+vi.mock("~/features/diagram/text-widths", () => ({
+  checkTextWidths: () => ({ widths: {} }),
+  storedTextWidths: () => "widths",
+}));
+vi.mock("~/components/mermaid-diagram-carving", () => ({ VIEWER_TEXT: {} }));
 vi.mock("~/features/diagram/mermaid-security", () => ({
   sanitizeMermaidSourceForRender: (chart: string) => chart,
 }));
@@ -107,7 +113,10 @@ describe("computeDiagramLayout", () => {
     const next = compute.computeDiagramLayout("flowchart TD", "http://x");
     await settle();
     fake.pending.at(-1)!({ version: "lv1", layout: { nodes: [] } });
-    await expect(next).resolves.toEqual({ nodes: [] });
+    await expect(next).resolves.toEqual({
+      layout: { nodes: [] },
+      text: "widths",
+    });
   });
 
   it("restarts a Chromium whose page will not close", async () => {
@@ -126,7 +135,10 @@ describe("computeDiagramLayout", () => {
     await settle();
     expect(launch).toHaveBeenCalledTimes(2);
     fresh.pending.at(-1)!({ version: "lv1", layout: { nodes: [] } });
-    await expect(next).resolves.toEqual({ nodes: [] });
+    await expect(next).resolves.toEqual({
+      layout: { nodes: [] },
+      text: "widths",
+    });
   });
 
   it("answers busy at once past a short queue", async () => {
@@ -149,7 +161,10 @@ describe("computeDiagramLayout", () => {
       await settle();
     }
     expect(await Promise.all(started)).toEqual(
-      Array.from({ length: 9 }, () => ({ nodes: [] })),
+      Array.from({ length: 9 }, () => ({
+        layout: { nodes: [] },
+        text: "widths",
+      })),
     );
   });
 });

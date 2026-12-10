@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -14,6 +15,8 @@ import type { DiagramStreamState } from "~/features/diagram/types";
 import { GenerationAuditPanel } from "~/components/generation-audit-panel";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { cn } from "~/lib/utils";
+import type { FirstDrawing } from "~/features/diagram/first-drawing";
+import { DiagramPoster } from "./diagram-poster";
 import { GenerationActivity } from "./generation-activity";
 import { CONNECTIONS_ID } from "./readout-ids";
 import { InfoFacts } from "./diagram-metadata";
@@ -25,6 +28,7 @@ import {
   FINE_POINTER,
   NARROW_LAYOUT,
   useDiagramMedia,
+  useDiagramMediaOnceKnown,
 } from "~/hooks/use-diagram-media";
 import styles from "./workspace.module.css";
 
@@ -50,6 +54,7 @@ export function RepositoryWorkspace({
   overviewBelow = false,
   publicDiagram = null,
   publicLayout = null,
+  firstDrawing = null,
 }: {
   repository: string;
   state: DiagramStreamState;
@@ -77,6 +82,11 @@ export function RepositoryWorkspace({
   publicDiagram?: string | null;
   /** Where `publicDiagram`'s layout is stored (stored-layout.ts). */
   publicLayout?: string | null;
+  /**
+   * `publicDiagram`'s first drawing (first-drawing.ts): the server draws it
+   * into the page (diagram-poster.tsx) and the viewer takes over from it.
+   */
+  firstDrawing?: FirstDrawing | null;
 }) {
   const {
     presented,
@@ -95,10 +105,24 @@ export function RepositoryWorkspace({
     complete,
     fail,
   } = useDiagramPresentation(state, loading, lastGenerated, onRenderError);
+  // The stored diagram, drawn by the server until the viewer has drawn it
+  // in its place (or a run or a failure replaces it).
+  const posterShown = Boolean(firstDrawing) && !presented && !hasGeneration;
+  // Whether this page's HTML came with that drawing (not a page reached
+  // in the browser, which draws as it always has): read once it is in
+  // place.
+  const poster = useRef<HTMLDivElement>(null);
+  const [drawnByServer, setDrawnByServer] = useState(false);
+  useLayoutEffect(() => {
+    if (poster.current?.querySelector("[data-diagram-canvas]"))
+      setDrawnByServer(true);
+  }, []);
+  const waiting = opening && !posterShown;
   // With a mouse the diagram is explored in the page; on a touch screen it
   // is read in the page and explored full screen.
   const finePointer = useDiagramMedia(FINE_POINTER);
-  const narrow = useDiagramMedia(NARROW_LAYOUT);
+  // Unknown on the server: its HTML has both sets of keys (the toolbar).
+  const narrow = useDiagramMediaOnceKnown(NARROW_LAYOUT);
   const [expanded, setExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
@@ -197,7 +221,7 @@ export function RepositoryWorkspace({
       // The server-rendered readout under the workspace follows these
       // (readout.module.css): it waits for the stored diagram to be drawn and
       // steps aside once a new run starts on the page.
-      data-opening={opening}
+      data-opening={waiting}
       data-live-run={state.startedAt !== undefined}
     >
       {/* A run with nothing to carve yet sits on a lit slab. Otherwise the
@@ -293,11 +317,14 @@ export function RepositoryWorkspace({
           {announcement}
         </span>
         <div
-          className={cn(styles.diagram, opening && "e6-slab")}
+          className={cn(styles.diagram, waiting && "e6-slab")}
           data-fullscreen={expanded}
-          data-opening={opening}
-          aria-busy={(active || opening) && !presented}
+          data-opening={waiting}
+          aria-busy={(active || waiting) && !presented}
         >
+          {posterShown && firstDrawing && (
+            <DiagramPoster ref={poster} drawing={firstDrawing} />
+          )}
           {layers.map((layer) => {
             const visible = presented?.key === layer.key;
             const candidate = candidateKey === layer.key;
@@ -306,6 +333,8 @@ export function RepositoryWorkspace({
                 key={layer.key}
                 className={styles.graphLayer}
                 data-diagram-visible={visible}
+                // Taking the server's drawing's place: at once, no fade.
+                data-instant={(drawnByServer && !hasGeneration) || undefined}
                 aria-hidden={!visible}
                 inert={!visible}
               >
@@ -319,6 +348,12 @@ export function RepositoryWorkspace({
                       ? publicLayout
                       : null
                   }
+                  firstDrawing={
+                    publicDiagram !== null && layer.diagram === publicDiagram
+                      ? firstDrawing
+                      : null
+                  }
+                  drawnAlready={drawnByServer}
                   zoomingEnabled={finePointer}
                   expanded={expanded && visible}
                   onExpand={() => setExpanded(true)}
@@ -341,7 +376,9 @@ export function RepositoryWorkspace({
             <GenerationAuditPanel audit={state.latestSessionAudit} />
           </details>
         )}
-        {ready && <SponsorSlot surface="diagram" className={styles.sponsor} />}
+        {(ready || posterShown) && (
+          <SponsorSlot surface="diagram" className={styles.sponsor} />
+        )}
       </div>
       {/* Ways to open a wide diagram, on trial (preview hosts, ?view=). */}
     </section>

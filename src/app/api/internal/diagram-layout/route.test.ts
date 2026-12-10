@@ -81,7 +81,10 @@ describe("POST /api/internal/diagram-layout", () => {
   });
 
   it("names the version it laid out, and refuses another", async () => {
-    computeDiagramLayout.mockResolvedValue({ nodes: [] });
+    computeDiagramLayout.mockResolvedValue({
+      layout: { nodes: [] },
+      text: {},
+    });
     const response = await ask();
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({

@@ -2,11 +2,8 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-/**
- * Whether a media query matches, kept live. The server (and a browser without
- * matchMedia) reads `fallback`, so the first paint matches the server's HTML.
- */
-export function useDiagramMedia(query: string, fallback = false): boolean {
+/** A media query, kept live; `server` while there is no browser to ask. */
+function useMedia<T>(query: string, server: T, fallback: boolean): boolean | T {
   const subscribe = useCallback(
     (onChange: () => void) => {
       if (typeof window === "undefined" || !window.matchMedia) return () => {};
@@ -16,14 +13,31 @@ export function useDiagramMedia(query: string, fallback = false): boolean {
     },
     [query],
   );
-  return useSyncExternalStore(
+  return useSyncExternalStore<boolean | T>(
     subscribe,
     () =>
       typeof window !== "undefined" && window.matchMedia
         ? window.matchMedia(query).matches
         : fallback,
-    () => fallback,
+    () => server,
   );
+}
+
+/**
+ * Whether a media query matches, kept live. The server (and a browser without
+ * matchMedia) reads `fallback`, so the first paint matches the server's HTML.
+ */
+export function useDiagramMedia(query: string, fallback = false): boolean {
+  return useMedia(query, fallback, fallback);
+}
+
+/**
+ * Whether a media query matches, kept live; null on the server and while
+ * the page hydrates (its HTML carries both answers and the stylesheet
+ * picks), then the browser's answer.
+ */
+export function useDiagramMediaOnceKnown(query: string): boolean | null {
+  return useMedia(query, null, false);
 }
 
 /** A mouse or trackpad: the diagram is explored in the page. */

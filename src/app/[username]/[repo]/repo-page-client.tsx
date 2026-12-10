@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { ExternalLink, Key, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import type { DiagramStateResponse } from "~/features/diagram/types";
+import type { FirstDrawing } from "~/features/diagram/first-drawing";
 import { RepositoryWorkspace } from "~/components/generation/repository-workspace";
 import { loadDiagramRenderer } from "~/components/generation/load-diagram-renderer";
 import { useDiagram } from "~/hooks/useDiagram";
@@ -52,6 +53,11 @@ type RepoPageClientProps = {
    * (src/features/diagram/stored-layout.ts). The page preloads it.
    */
   storedLayout?: string | null;
+  /**
+   * The stored diagram's first drawing (first-drawing.ts): drawn into the
+   * page by the server, and the viewer's to take over without fetching.
+   */
+  firstDrawing?: FirstDrawing | null;
 };
 
 export default function RepoPageClient({
@@ -61,6 +67,7 @@ export default function RepoPageClient({
   initialStateIsAuthoritative = false,
   readout,
   storedLayout = null,
+  firstDrawing = null,
 }: RepoPageClientProps) {
   const [showGithubAccess, setShowGithubAccess] = useState(false);
   const [connectResult, dismissConnectResult] = useGitHubConnectResult("repo");
@@ -106,9 +113,11 @@ export default function RepoPageClient({
 
   // The stored layout fits only the stored diagram.
   const publicLayout = initialStateIsAuthoritative ? storedLayout : null;
+  const publicDrawing = initialStateIsAuthoritative ? firstDrawing : null;
   useEffect(() => {
-    if (hasDiagram || loading) void loadDiagramRenderer(publicLayout);
-  }, [hasDiagram, loading, publicLayout]);
+    if (hasDiagram || loading)
+      void loadDiagramRenderer(publicLayout, Boolean(publicDrawing));
+  }, [hasDiagram, loading, publicDrawing, publicLayout]);
   // Back from "Continue with GitHub": the page load already retries the
   // diagram with the new sign-in; a sign-in that did not finish reopens the
   // dialog with the reason.
@@ -145,6 +154,7 @@ export default function RepoPageClient({
             initialStateIsAuthoritative ? (initialState?.diagram ?? null) : null
           }
           publicLayout={publicLayout}
+          firstDrawing={publicDrawing}
           video={
             VIDEOS_ENABLED ? (
               <ExplainerVideo

@@ -62,8 +62,13 @@ export function RepositoryToolbar({
   pending: boolean;
   video?: { id: string; open: boolean; toggle: () => void };
   readme?: { owner: string; repo: string };
-  /** A phone: Video, then everything else under More. */
-  narrow?: boolean;
+  /**
+   * A phone: Video, then everything else under More. Null while the page
+   * does not know yet (on its server, and as it hydrates): both, the
+   * stylesheet showing the one that fits, so a phone's first paint has its
+   * own keys.
+   */
+  narrow?: boolean | null;
 }) {
   const [owner, name] = repository.split("/");
   const infoKeyRef = useRef<HTMLButtonElement>(null);
@@ -106,11 +111,66 @@ export function RepositoryToolbar({
       Video
     </button>
   );
+  const narrowKeys = (
+    <>
+      {videoKey}
+      {!video && infoKey}
+      <MoreMenu
+        triggerRef={regenerateRef}
+        disabled={pending}
+        repository={repository}
+        diagram={diagram}
+        getDiagram={getDiagram}
+        readme={readme}
+        info={
+          video
+            ? {
+                id: historyId,
+                open: historyVisible,
+                toggle: toggleHistory,
+              }
+            : undefined
+        }
+        onRegenerate={onRegenerate}
+        regenerateDisabled={regenerateDisabled}
+      />
+    </>
+  );
+  const wideKeys = (
+    <>
+      {infoKey}
+      <DiagramExport
+        repository={repository}
+        diagram={diagram}
+        getDiagram={getDiagram}
+        disabled={pending}
+        readme={readme}
+      />
+      <EditInMermaid
+        repository={repository}
+        diagram={diagram}
+        disabled={pending}
+      />
+      {videoKey}
+      {/* Regenerate is a second thought, under More (as on a phone),
+          on every diagram: on featured examples it says why not. */}
+      <MoreMenu
+        desk
+        triggerRef={regenerateRef}
+        disabled={pending}
+        repository={repository}
+        diagram={diagram}
+        getDiagram={getDiagram}
+        onRegenerate={onRegenerate}
+        regenerateDisabled={regenerateDisabled}
+      />
+    </>
+  );
   return (
     <div
       className={styles.resultToolbar}
       data-video={Boolean(video)}
-      data-narrow={narrow}
+      data-narrow={narrow ?? "auto"}
     >
       <div className={styles.identity}>
         <h1 className={styles.repositoryTitle}>
@@ -132,59 +192,15 @@ export function RepositoryToolbar({
         </h1>
       </div>
       <div className={styles.actions}>
-        {narrow ? (
+        {narrow === null ? (
           <>
-            {videoKey}
-            {!video && infoKey}
-            <MoreMenu
-              triggerRef={regenerateRef}
-              disabled={pending}
-              repository={repository}
-              diagram={diagram}
-              getDiagram={getDiagram}
-              readme={readme}
-              info={
-                video
-                  ? {
-                      id: historyId,
-                      open: historyVisible,
-                      toggle: toggleHistory,
-                    }
-                  : undefined
-              }
-              onRegenerate={onRegenerate}
-              regenerateDisabled={regenerateDisabled}
-            />
+            <div className={styles.narrowKeys}>{narrowKeys}</div>
+            <div className={styles.wideKeys}>{wideKeys}</div>
           </>
+        ) : narrow ? (
+          narrowKeys
         ) : (
-          <>
-            {infoKey}
-            <DiagramExport
-              repository={repository}
-              diagram={diagram}
-              getDiagram={getDiagram}
-              disabled={pending}
-              readme={readme}
-            />
-            <EditInMermaid
-              repository={repository}
-              diagram={diagram}
-              disabled={pending}
-            />
-            {videoKey}
-            {/* Regenerate is a second thought, under More (as on a phone),
-                on every diagram: on featured examples it says why not. */}
-            <MoreMenu
-              desk
-              triggerRef={regenerateRef}
-              disabled={pending}
-              repository={repository}
-              diagram={diagram}
-              getDiagram={getDiagram}
-              onRegenerate={onRegenerate}
-              regenerateDisabled={regenerateDisabled}
-            />
-          </>
+          wideKeys
         )}
         <InfoPanel
           id={historyId}
