@@ -283,6 +283,50 @@ describe("ExplainerPlayer", () => {
     expect(mixer.pause).toHaveBeenCalled();
   });
 
+  it("keeps its keys off the captions through a 2x hold full window", async () => {
+    const { mixer, view } = await readyPlayer();
+    await press("Full screen");
+    await press("Play");
+    const shell = view.container.firstElementChild as HTMLElement;
+    const surface = screen.getByRole("button", { name: "Pause explainer" });
+    const side = document.querySelector("[data-side='end']")!;
+    // Keys showing: a hold puts them away.
+    expect(shell.dataset.idle).toBeUndefined();
+    fireEvent.pointerDown(side, {
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+    });
+    act(() => vi.advanceTimersByTime(400));
+    expect(shell.dataset.idle).toBe("true");
+    fireEvent.pointerMove(side, { pointerType: "touch" });
+    expect(shell.dataset.idle).toBe("true");
+    fireEvent.pointerUp(surface, { pointerType: "touch" });
+    fireEvent.click(surface, { detail: 1 });
+    expect(shell.dataset.idle).toBe("true");
+    // Keys hidden: a hold never flashes them up.
+    fireEvent.pointerDown(side, {
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+    });
+    expect(shell.dataset.idle).toBe("true");
+    act(() => vi.advanceTimersByTime(400));
+    fireEvent.pointerUp(surface, { pointerType: "touch" });
+    fireEvent.click(surface, { detail: 1 });
+    expect(shell.dataset.idle).toBe("true");
+    // A tap on a side still brings them back, and doesn't pause.
+    fireEvent.pointerDown(side, {
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+    });
+    fireEvent.pointerUp(surface, { pointerType: "touch" });
+    fireEvent.click(surface, { detail: 1 });
+    expect(shell.dataset.idle).toBeUndefined();
+    expect(mixer.pause).not.toHaveBeenCalled();
+  });
+
   it("keeps the same stage and sound for the same video", async () => {
     const { view, frame, mixer } = await readyPlayer();
     view.rerender(

@@ -145,6 +145,11 @@ export function ExplainerPlayer({
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef(0);
   const wokeByTouch = useRef(false);
+  // A touch on a side of the film may turn into a hold: the keys come back
+  // on its click (a tap), never during the press, so a 2x hold keeps them
+  // off the captions.
+  const wakeOnClick = useRef(false);
+  const pressingSide = useRef(false);
   const holdTimer = useRef(0);
   // A hold ends with a click; that click must not pause the video.
   const held = useRef(false);
@@ -311,8 +316,20 @@ export function ExplainerPlayer({
     return () => window.clearTimeout(idleTimer.current);
   }, [playing, covered]);
   const wake = (event?: React.PointerEvent) => {
-    if (idle && event?.type === "pointerdown" && event.pointerType !== "mouse")
-      wokeByTouch.current = true;
+    if (event?.type === "pointermove" && pressingSide.current) return;
+    if (event?.type === "pointerdown") {
+      pressingSide.current =
+        playing &&
+        event.target instanceof HTMLElement &&
+        Boolean(event.target.dataset.side);
+      if (idle && event.pointerType !== "mouse") {
+        if (pressingSide.current) {
+          wakeOnClick.current = true;
+          return;
+        }
+        wokeByTouch.current = true;
+      }
+    }
     if (idle) setIdle(false);
     scheduleIdle();
   };
@@ -486,10 +503,18 @@ export function ExplainerPlayer({
     holdTimer.current = window.setTimeout(() => {
       held.current = true;
       setHolding(true);
+      // Full screen, the keys step aside for the hold: the captions under
+      // them are what a viewer speeding through reads.
+      if (covered) {
+        window.clearTimeout(idleTimer.current);
+        wakeOnClick.current = false;
+        setIdle(true);
+      }
     }, HOLD_DELAY_MS);
   };
 
   const endHold = () => {
+    pressingSide.current = false;
     window.clearTimeout(holdTimer.current);
     setHolding(false);
   };
@@ -498,6 +523,12 @@ export function ExplainerPlayer({
     // A touch on the hidden keys' film brings them back, nothing more.
     if (wokeByTouch.current) {
       wokeByTouch.current = false;
+      return;
+    }
+    if (wakeOnClick.current) {
+      wakeOnClick.current = false;
+      setIdle(false);
+      scheduleIdle();
       return;
     }
     const afterHold = held.current;
