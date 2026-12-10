@@ -178,6 +178,30 @@ describe("repository share card", () => {
     expect(costly).toEqual([]);
   });
 
+  it("leaves the stars out when the stored diagram has none", () => {
+    const texts: string[] = [];
+    const collect = (node: ReactNode): void => {
+      if (typeof node === "string") texts.push(node);
+      if (Array.isArray(node)) return node.forEach(collect);
+      if (!node || typeof node !== "object" || !("type" in node)) return;
+      const element = node as ReactElement<Record<string, unknown>>;
+      if (typeof element.type === "function")
+        return collect(
+          (element.type as (props: unknown) => ReactNode)(element.props),
+        );
+      collect(element.props.children as ReactNode);
+    };
+    collect(
+      repoCardElement({
+        username: "a",
+        repo: "b",
+        // Diagrams stored before stars were recorded.
+        stargazerCount: undefined as unknown as null,
+      }),
+    );
+    expect(texts.some((text) => text.includes("stars"))).toBe(false);
+  });
+
   it("draws a PNG with the diagram and one with words only", async () => {
     const diagram = prepareCardDiagram(
       stored,

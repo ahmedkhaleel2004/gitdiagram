@@ -307,8 +307,10 @@ function DiagramWell({ diagram }: { diagram: CardDiagram }) {
 function RepoCard(data: RepoCardData) {
   const diagram = data.diagram ?? null;
   const columnWidth = diagram ? WELL_X - SIDE - 44 : SIZE.width - SIDE * 2;
+  // Diagrams stored before stars were recorded have none (not even null);
+  // a repository nobody has starred yet shows no count rather than "0".
   const stars =
-    data.stargazerCount !== null
+    typeof data.stargazerCount === "number" && data.stargazerCount > 0
       ? `${formatStarCount(data.stargazerCount)} stars`
       : null;
   const site = "gitdiagram.com";
