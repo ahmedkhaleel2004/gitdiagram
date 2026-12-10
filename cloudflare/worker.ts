@@ -28,9 +28,11 @@ import {
 } from "../src/lib/sponsor-campaign";
 import {
   CRON_ROUTES,
+  WARM_SECRET_HEADER,
   analyticsContext,
   containerRefusal,
   edgeDecision,
+  isAuthorizedWarmRequest,
   isContainerPath,
   runsWhereTheVisitorIs,
   isPlatformResponseHeader,
@@ -46,10 +48,12 @@ import {
   ENTRY_WANTED,
   UNROUTED,
   cacheTimings,
+  isManualEncodedResponse,
   keepEntryFromServer,
   markTiming,
   setRouteCache,
   takeWantedEntry,
+  type KvNamespace,
   type RouteCacheManifest,
 } from "../src/lib/colo-cache";
 import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
@@ -107,6 +111,8 @@ interface Env extends RateLimits, RenderEnv {
    * what is long or heavy: see `runsWhereTheVisitorIs`.
    */
   SERVER_LOCAL?: Fetcher;
+  /** Global second-tier page cache in Workers KV (pre-compressed). */
+  PAGE_CACHE_KV?: KvNamespace;
   /**
    * The server version uploaded with this version of the Worker, as a
    * Cloudflare-Workers-Version-Overrides value (scripts/cf-deploy.sh). While
@@ -130,8 +136,8 @@ const SITE_HOSTNAME = "gitdiagram.com";
 const WARM_CRON = "*/5 * * * *";
 
 // Core pages and APIs refreshed every 5 minutes by the scheduled trigger so
-// 300s ISR routes, /browse HTML, example repositories, and catalog APIs stay
-// hot in R2 and the placed server's cache rather than going stale between visits.
+// 300s ISR routes, /browse HTML & RSC, example repositories, and catalog APIs
+// stay hot in R2, KV, and the placed server's cache rather than going stale.
 const HOT_WARM_PATHS = [
   "/",
   "/browse",
@@ -140,29 +146,113 @@ const HOT_WARM_PATHS = [
   "/videos",
   "/reels",
   "/advertise",
+  "/most-starred-repositories",
+  "/architecture-examples",
+  "/visualize-codebase",
+  "/best-codebase-visualization-tools",
   "/fastapi/fastapi",
   "/ahmedkhaleel2004/gitdiagram",
   "/pallets/flask",
   "/monkeytypegame/monkeytype",
   "/api/browse-index",
+  "/api/browse-index?sort=stars_desc",
+  "/api/browse-index?sort=recent_desc",
   "/api/video/catalog",
+] as const;
+
+const HOT_BROWSE_RSC_PATHS = [
+  "/browse",
+  "/browse?sort=stars_desc",
+  "/browse?sort=recent_desc",
 ] as const;
 
 const WARM_BROWSER_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+// Canonical state tree for navigating to /browse from any other page (home, repo, videos).
+const BROWSE_FROM_OTHER_TREE = encodeURIComponent(
+  JSON.stringify(["", { children: ["__PAGE__", {}, null, null] }, null, null]),
+);
+// 72 five-minute ticks = 6 hours, matching repository ISR `revalidate = 21600`.
+// Two browse-index pages per tick (144 pages across Relevance 1-50, Most stars
+// 1-50, Newest 1-44) continuously refresh ~2,000+ busiest repos in KV + R2.
+const ROLLING_WARM_SLOTS = 72;
+
+function rollingBrowseIndexPages(slot: number): string[] {
+  const pageForIndex = (idx: number): string => {
+    if (idx < 50) return `/api/browse-index?page=${idx + 1}`;
+    if (idx < 100) return `/api/browse-index?sort=stars_desc&page=${idx - 49}`;
+    return `/api/browse-index?sort=recent_desc&page=${idx - 99}`;
+  };
+  return [pageForIndex(slot * 2), pageForIndex(slot * 2 + 1)];
+}
 
 async function warmHotPages(env: Env, origin: string): Promise<void> {
+  const warmHeaders = (extra: Record<string, string> = {}) => ({
+    "user-agent": WARM_BROWSER_UA,
+    ...(env.CRON_SECRET ? { [WARM_SECRET_HEADER]: env.CRON_SECRET } : {}),
+    ...extra,
+  });
+  const fetchOne = async (path: string, extra: Record<string, string> = {}) => {
+    const response = await env.WORKER_SELF_REFERENCE.fetch(
+      new Request(`${origin}${path}`, {
+        headers: warmHeaders(extra),
+        redirect: "manual",
+      }),
+    );
+    await response.body?.cancel();
+  };
+
   for (let i = 0; i < HOT_WARM_PATHS.length; i += 4) {
     await Promise.allSettled(
-      HOT_WARM_PATHS.slice(i, i + 4).map(async (path) => {
-        const response = await env.WORKER_SELF_REFERENCE.fetch(
-          new Request(`${origin}${path}`, {
-            headers: { "user-agent": WARM_BROWSER_UA },
-            redirect: "manual",
-          }),
-        );
-        await response.body?.cancel();
+      HOT_WARM_PATHS.slice(i, i + 4).map((path) => fetchOne(path)),
+    );
+  }
+  // Keep /browse RSC navigations warm alongside plain HTML visits.
+  await Promise.allSettled(
+    HOT_BROWSE_RSC_PATHS.map((path) =>
+      fetchOne(path, {
+        rsc: "1",
+        "next-router-state-tree": BROWSE_FROM_OTHER_TREE,
       }),
+    ),
+  );
+
+  // Rolling refresh of the top ~2,000+ repos from the small browse manifest.
+  const slot = Math.floor(Date.now() / (5 * 60 * 1000)) % ROLLING_WARM_SLOTS;
+  const repoPaths = new Set<string>();
+  for (const indexPath of rollingBrowseIndexPages(slot)) {
+    try {
+      const res = await env.WORKER_SELF_REFERENCE.fetch(
+        new Request(`${origin}${indexPath}`, {
+          headers: warmHeaders(),
+          redirect: "manual",
+        }),
+      );
+      if (!res.ok) {
+        await res.body?.cancel();
+        continue;
+      }
+      const data = (await res.json()) as {
+        items?: Array<{ username?: unknown; repo?: unknown }>;
+      };
+      for (const item of data.items ?? []) {
+        if (
+          typeof item?.username === "string" &&
+          typeof item?.repo === "string"
+        ) {
+          repoPaths.add(
+            `/${encodeURIComponent(item.username.toLowerCase())}/${encodeURIComponent(item.repo.toLowerCase())}`,
+          );
+        }
+      }
+    } catch {
+      // Best-effort rolling warm; next tick retries.
+    }
+  }
+  const batch = [...repoPaths];
+  for (let i = 0; i < batch.length; i += 5) {
+    await Promise.allSettled(
+      batch.slice(i, i + 5).map((path) => fetchOne(path)),
     );
   }
 }
@@ -374,11 +464,15 @@ function visitorResponse(
     !/\bnoindex\b/i.test(headers.get("x-robots-tag") ?? "")
   )
     headers.append("x-robots-tag", "noindex");
-  return new Response(response.body, {
+  const init: ResponseInit & { encodeBody?: "manual" } = {
     status: response.status,
     statusText: response.statusText,
     headers,
-  });
+  };
+  if (isManualEncodedResponse(response)) {
+    init.encodeBody = "manual";
+  }
+  return new Response(response.body, init);
 }
 
 /**
@@ -437,6 +531,12 @@ async function firewall(
       headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
     });
   if (decision?.action === "limit") {
+    if (
+      decision.limit === "LIMIT_REPO_PAGE" &&
+      isAuthorizedWarmRequest(request.headers, env.CRON_SECRET)
+    ) {
+      return null;
+    }
     const key = request.headers.get("cf-connecting-ip") ?? "unknown";
     // A limiter that cannot answer never blocks a visitor.
     const allowed = await env[decision.limit]
@@ -485,6 +585,7 @@ async function respond(
       {
         buildId: build.buildId,
         sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
+        kv: env.PAGE_CACHE_KV,
       },
       () => handler.fetch(forwarded, env, ctx),
     )

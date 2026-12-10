@@ -36,6 +36,7 @@ const HOST = process.env.PREVIEW_HOST ?? "gd.ahmedkhaleel.com";
 const ZONE = HOST.split(".").slice(-2).join(".");
 const ORIGIN = `https://${HOST}`;
 const CACHE_BUCKET = `${NAME}-next-cache`;
+const PAGE_CACHE_KV_TITLE = `${NAME}-page-cache`;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const configDir = join(homedir(), ".config/gitdiagram");
 const productionFile =
@@ -60,7 +61,7 @@ const CONFIGS = {
   "wrangler.edge.jsonc": "wrangler.preview-edge.jsonc",
 };
 
-function previewConfig(file) {
+function previewConfig(file, { kvId } = {}) {
   const base = readJsonc(join(root, file));
   const front = file === "wrangler.jsonc";
   const config = { ...base, name: previewName(base.name) };
@@ -85,6 +86,18 @@ function previewConfig(file) {
         ? { ...bucket, bucket_name: CACHE_BUCKET }
         : bucket,
     );
+  if (base.kv_namespaces)
+    config.kv_namespaces = base.kv_namespaces.map((namespace) =>
+      namespace.binding === "PAGE_CACHE_KV"
+        ? {
+            ...namespace,
+            id:
+              kvId ??
+              process.env.PREVIEW_KV_ID ??
+              "REPLACE_WITH_PREVIEW_PAGE_CACHE_KV_ID",
+          }
+        : namespace,
+    );
   if (base.durable_objects)
     config.durable_objects = {
       bindings: base.durable_objects.bindings.map((binding) =>
@@ -106,14 +119,52 @@ function previewConfig(file) {
   return config;
 }
 
-function writeConfigs() {
+function writeConfigs(options = {}) {
   for (const [file, out] of Object.entries(CONFIGS)) {
     writeFileSync(
       join(root, out),
-      `${JSON.stringify(previewConfig(file), null, 2)}\n`,
+      `${JSON.stringify(previewConfig(file, options), null, 2)}\n`,
     );
     console.log(`wrote ${out}`);
   }
+}
+
+async function cfApi(env, method, path, body) {
+  const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`,
+      ...(body !== undefined ? { "content-type": "application/json" } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const answer = await response.json();
+  if (!answer.success)
+    throw new Error(`${method} ${path}: ${JSON.stringify(answer.errors)}`);
+  return answer.result;
+}
+
+/** Ensures the preview has its own KV namespace, separate from production's. */
+async function ensurePreviewKvNamespace(env) {
+  if (process.env.PREVIEW_KV_ID) return process.env.PREVIEW_KV_ID;
+  for (let page = 1; page <= 10; page += 1) {
+    const list = await cfApi(
+      env,
+      "GET",
+      `/accounts/${ACCOUNT}/storage/kv/namespaces?per_page=100&page=${page}`,
+    );
+    const existing = list.find((ns) => ns.title === PAGE_CACHE_KV_TITLE);
+    if (existing?.id) return existing.id;
+    if (list.length < 100) break;
+  }
+  const created = await cfApi(
+    env,
+    "POST",
+    `/accounts/${ACCOUNT}/storage/kv/namespaces`,
+    { title: PAGE_CACHE_KV_TITLE },
+  );
+  console.log(`created KV namespace ${PAGE_CACHE_KV_TITLE} (${created.id})`);
+  return created.id;
 }
 
 /** Production's settings with the preview's changes; values never printed. */
@@ -165,9 +216,10 @@ const [action, ...flags] = process.argv.slice(2);
 if (action === "config") {
   writeConfigs();
 } else if (action === "deploy") {
-  writeConfigs();
   writeSettings();
   const env = wranglerEnv();
+  const kvId = await ensurePreviewKvNamespace(env);
+  writeConfigs({ kvId });
   const quiet = (args) =>
     spawnSync("bunx", ["wrangler", ...args], {
       cwd: root,
@@ -175,7 +227,11 @@ if (action === "config") {
       encoding: "utf8",
     });
   // Its own page cache, so the live site's is never touched.
-  if (!quiet(["r2", "bucket", "info", CACHE_BUCKET]).stdout?.includes(CACHE_BUCKET))
+  if (
+    !quiet(["r2", "bucket", "info", CACHE_BUCKET]).stdout?.includes(
+      CACHE_BUCKET,
+    )
+  )
     run("bunx", ["wrangler", "r2", "bucket", "create", CACHE_BUCKET], env);
   const [front, server, serverLocal, edge] = Object.values(CONFIGS);
   let skipBuild = flags.includes("--skip-build");
@@ -183,10 +239,11 @@ if (action === "config") {
     // The very first deploy: the servers bind Durable Objects the front
     // exports, and the front binds the servers, so the front goes up once
     // without its server bindings.
-    if (!skipBuild) run("bash", ["scripts/cf-build.sh"], { CF_ENV_FILE: envFile });
+    if (!skipBuild)
+      run("bash", ["scripts/cf-build.sh"], { CF_ENV_FILE: envFile });
     skipBuild = true;
     const bootstrap = "wrangler.preview-bootstrap.jsonc";
-    const config = previewConfig("wrangler.jsonc");
+    const config = previewConfig("wrangler.jsonc", { kvId });
     config.services = config.services.filter(
       (service) => !/-server/.test(service.service),
     );
@@ -198,7 +255,11 @@ if (action === "config") {
   }
   run(
     "bash",
-    ["scripts/cf-deploy.sh", "--secrets", ...(skipBuild ? ["--skip-build"] : [])],
+    [
+      "scripts/cf-deploy.sh",
+      "--secrets",
+      ...(skipBuild ? ["--skip-build"] : []),
+    ],
     {
       ...env,
       CF_ENV_FILE: envFile,
@@ -213,21 +274,15 @@ if (action === "config") {
   console.log(`deployed ${ORIGIN}`);
 } else if (action === "unroute") {
   const env = wranglerEnv();
-  const api = async (method, path) => {
-    const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
-      method,
-      headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` },
-    });
-    const answer = await response.json();
-    if (!answer.success)
-      throw new Error(`${method} ${path}: ${JSON.stringify(answer.errors)}`);
-    return answer.result;
-  };
-  const [zone] = await api("GET", `/zones?name=${ZONE}`);
-  const routes = await api("GET", `/zones/${zone.id}/workers/routes`);
+  const [zone] = await cfApi(env, "GET", `/zones?name=${ZONE}`);
+  const routes = await cfApi(env, "GET", `/zones/${zone.id}/workers/routes`);
   for (const route of routes)
     if (route.pattern === `${HOST}/*`) {
-      await api("DELETE", `/zones/${zone.id}/workers/routes/${route.id}`);
+      await cfApi(
+        env,
+        "DELETE",
+        `/zones/${zone.id}/workers/routes/${route.id}`,
+      );
       console.log(`${route.pattern} goes to its origin again`);
     }
 } else {

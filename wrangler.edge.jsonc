@@ -41,6 +41,16 @@
     // (src/lib/colo-cache.ts).
     { "binding": "SERVER", "service": "gitdiagram-server" },
   ],
+  // Global second-tier page cache (src/lib/colo-cache.ts,
+  // cloudflare/edge-answers.ts). Create once with:
+  //   bunx wrangler kv namespace create gitdiagram-page-cache
+  // and replace the placeholder id below across all four wrangler*.jsonc files.
+  "kv_namespaces": [
+    {
+      "binding": "PAGE_CACHE_KV",
+      "id": "REPLACE_WITH_PAGE_CACHE_KV_ID",
+    },
+  ],
   // The one firewall rule that applies to a page answered here; the same
   // counter as the site's Worker's (wrangler.jsonc).
   "ratelimits": [

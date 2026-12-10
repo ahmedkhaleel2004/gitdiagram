@@ -67,6 +67,14 @@
       "bucket_name": "gitdiagram-private-cache-8a4f309f",
     },
   ],
+  // Global second-tier page cache (src/lib/colo-cache.ts). Replace with the id
+  // from `bunx wrangler kv namespace create gitdiagram-page-cache`.
+  "kv_namespaces": [
+    {
+      "binding": "PAGE_CACHE_KV",
+      "id": "REPLACE_WITH_PAGE_CACHE_KV_ID",
+    },
+  ],
   // The Durable Objects live in the site's Worker. A class must exist there
   // before this Worker can bind it, and the deploy uploads this Worker first:
   // a new class has to ship in the site's Worker one deploy ahead of its

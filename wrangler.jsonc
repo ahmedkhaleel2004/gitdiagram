@@ -162,6 +162,15 @@
       "bucket_name": "gitdiagram-next-cache",
     },
   ],
+  // Global second-tier page cache (src/lib/colo-cache.ts,
+  // cloudflare/edge-answers.ts). Replace with the id from:
+  //   bunx wrangler kv namespace create gitdiagram-page-cache
+  "kv_namespaces": [
+    {
+      "binding": "PAGE_CACHE_KV",
+      "id": "REPLACE_WITH_PAGE_CACHE_KV_ID",
+    },
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },

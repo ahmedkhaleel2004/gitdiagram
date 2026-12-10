@@ -1,15 +1,17 @@
 // @vitest-environment node
+import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isManualEncodedResponse, type KvNamespace } from "./colo-cache";
 
 const BROWSER_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-function browserRequest(url: URL) {
-  return new Request(url, { headers: { "user-agent": BROWSER_UA } });
+function browserRequest(url: URL, extra: Record<string, string> = {}) {
+  return new Request(url, { headers: { "user-agent": BROWSER_UA, ...extra } });
 }
 
 interface StoredEntry {
-  body: string;
+  body: Uint8Array;
   headers: Headers;
   storedAt: number;
   maxAgeMs: number;
@@ -22,7 +24,7 @@ function createFakeCaches() {
       const cc = response.headers.get("cache-control") ?? "";
       const match = /max-age=(\d+)/i.exec(cc);
       const maxAgeMs = match ? Number(match[1]) * 1000 : 0;
-      const body = await response.text();
+      const body = new Uint8Array(await response.arrayBuffer());
       store.set(key, {
         body,
         headers: new Headers(response.headers),
@@ -37,7 +39,7 @@ function createFakeCaches() {
         store.delete(key);
         return undefined;
       }
-      return new Response(entry.body, {
+      return new Response(new Uint8Array(entry.body), {
         status: 200,
         headers: new Headers(entry.headers),
       });
@@ -49,6 +51,68 @@ function createFakeCaches() {
       open: vi.fn(async () => cache),
     },
   };
+}
+
+function createFakeKv() {
+  const store = new Map<
+    string,
+    { value: Uint8Array; metadata: unknown; expirationTtl?: number }
+  >();
+  const getWithMetadata = vi.fn(async (key: string) => {
+    const entry = store.get(key);
+    if (!entry) return { value: null, metadata: null };
+    return {
+      value: new Uint8Array(entry.value).buffer,
+      metadata: entry.metadata,
+    };
+  });
+  const put = vi.fn(
+    async (
+      key: string,
+      value: ArrayBuffer | ArrayBufferView | string,
+      options?: { expirationTtl?: number; metadata?: unknown },
+    ) => {
+      const bytes =
+        typeof value === "string"
+          ? new TextEncoder().encode(value)
+          : value instanceof ArrayBuffer
+            ? new Uint8Array(value.slice(0))
+            : new Uint8Array(
+                value.buffer.slice(
+                  value.byteOffset,
+                  value.byteOffset + value.byteLength,
+                ),
+              );
+      store.set(key, {
+        value: bytes,
+        metadata: options?.metadata ?? null,
+        expirationTtl: options?.expirationTtl,
+      });
+    },
+  );
+  const del = vi.fn(async (key: string) => {
+    store.delete(key);
+  });
+  return {
+    store,
+    getWithMetadata: getWithMetadata as KvNamespace["getWithMetadata"] &
+      typeof getWithMetadata,
+    put,
+    delete: del,
+  };
+}
+
+function browseRscResponse(tag: string, valid = true) {
+  const payload = valid
+    ? `0:["$","$L1",null,{"initialResult":{"items":[{"username":"acme","repo":"${tag}"}],"total":1}}]`
+    : `0:["$","$L1",null,{"initialResult":undefined}]`;
+  return new Response(payload, {
+    status: 200,
+    headers: {
+      "content-type": "text/x-component",
+      vary: "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url",
+    },
+  });
 }
 
 function browseHtmlResponse(tag: string) {
@@ -385,5 +449,129 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     const stored = [...fake.store.values()][0]!;
     expect(stored.headers.get("x-edge-fresh-for")).toBe("20");
     expect(stored.headers.get("cache-control")).toBe("max-age=620");
+  });
+
+  it("caches /browse RSC navigations in Cache API and global KV with pre-compressed gzip", async () => {
+    vi.setSystemTime(new Date("2026-12-01T14:30:00.000Z"));
+    const fake = createFakeCaches();
+    const kv = createFakeKv();
+    vi.stubGlobal("caches", fake.caches);
+    const { withEdgeAnswers, matchEdgeAnswer } =
+      await import("../../cloudflare/edge-answers");
+
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+    const tiers: string[] = [];
+    const options = {
+      buildId: "build-1",
+      kv,
+      onTier: (tier: string) => tiers.push(tier),
+    };
+    const fromHomeTree = encodeURIComponent(
+      JSON.stringify([
+        "",
+        { children: ["__PAGE__", {}, null, null] },
+        null,
+        null,
+      ]),
+    );
+    const fromRepoTree = encodeURIComponent(
+      JSON.stringify([
+        "",
+        { children: [["username", "fastapi", "d"], {}, null, null] },
+        null,
+        null,
+      ]),
+    );
+
+    // Miss on RSC click from home -> warms both local Cache API and global KV.
+    const urlHome = new URL("https://gitdiagram.com/browse?_rsc=111");
+    const miss = await withEdgeAnswers(
+      browserRequest(urlHome, {
+        rsc: "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+      urlHome,
+      ctx,
+      options,
+      async () => browseRscResponse("demo-repo"),
+    );
+    expect(miss.headers.get("x-edge-cache")).toBe("MISS");
+    expect(await miss.text()).toContain("demo-repo");
+    await Promise.all(pending.splice(0));
+    expect(fake.store.size).toBe(1);
+    expect(kv.store.size).toBe(1);
+
+    // Clicking Browse from a DIFFERENT page (/fastapi/fastapi, different `_rsc`)
+    // in a COLD colo (empty Cache API) hits KV and returns pre-compressed gzip!
+    fake.store.clear();
+    const urlRepo = new URL("https://gitdiagram.com/browse?_rsc=999");
+    const kvHit = await matchEdgeAnswer(
+      browserRequest(urlRepo, {
+        rsc: "1",
+        "next-router-state-tree": fromRepoTree,
+        "accept-encoding": "gzip, br",
+      }),
+      urlRepo,
+      ctx,
+      options,
+      async () => browseRscResponse("never"),
+    );
+    expect(kvHit).not.toBeNull();
+    expect(kvHit!.headers.get("x-edge-cache")).toBe("HIT");
+    expect(kvHit!.headers.get("content-type")).toBe("text/x-component");
+    expect(kvHit!.headers.get("content-encoding")).toBe("gzip");
+    expect(isManualEncodedResponse(kvHit!)).toBe(true);
+    expect(
+      gunzipSync(Buffer.from(await kvHit!.arrayBuffer())).toString("utf8"),
+    ).toContain("demo-repo");
+    expect(tiers).toEqual(["kv"]);
+
+    // KV hit promoted back into local Cache API.
+    await Promise.all(pending.splice(0));
+    expect(fake.store.size).toBe(1);
+
+    // Invalid RSC payload (missing initialResult.items) is never cached.
+    fake.store.clear();
+    kv.store.clear();
+    const failedUrl = new URL(
+      "https://gitdiagram.com/browse?sort=stars_desc&_rsc=bad",
+    );
+    await withEdgeAnswers(
+      browserRequest(failedUrl, {
+        rsc: "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+      failedUrl,
+      ctx,
+      options,
+      async () => browseRscResponse("empty", false),
+    );
+    await Promise.all(pending.splice(0));
+    expect(fake.store.size).toBe(0);
+    expect(kv.store.size).toBe(0);
+  });
+
+  it("logs and falls through cleanly when /browse KV read fails", async () => {
+    vi.setSystemTime(new Date("2026-12-01T14:30:00.000Z"));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = createFakeCaches();
+    const kv = createFakeKv();
+    kv.getWithMetadata.mockRejectedValueOnce(new Error("kv down"));
+    vi.stubGlobal("caches", fake.caches);
+    const { matchEdgeAnswer } = await import("../../cloudflare/edge-answers");
+
+    const url = new URL("https://gitdiagram.com/browse");
+    const hit = await matchEdgeAnswer(
+      browserRequest(url),
+      url,
+      { waitUntil: () => undefined },
+      { buildId: "build-1", kv },
+      async () => browseHtmlResponse("never"),
+    );
+    expect(hit).toBeNull();
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"event":"edge.browse_kv_read_failed"'),
+    );
   });
 });

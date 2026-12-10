@@ -45,6 +45,23 @@ interface ServerBinding {
 }
 
 /**
+ * Minimal Cloudflare Workers KV interface (kept free of `@cloudflare/workers-types`
+ * so the root Node/Next TypeScript build checks this file cleanly).
+ */
+export interface KvNamespace {
+  getWithMetadata<Metadata = unknown>(
+    key: string,
+    options: { type: "arrayBuffer"; cacheTtl?: number },
+  ): Promise<{ value: ArrayBuffer | null; metadata: Metadata | null }>;
+  put(
+    key: string,
+    value: ArrayBuffer | ArrayBufferView | string,
+    options?: { expirationTtl?: number; metadata?: unknown },
+  ): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+/**
  * What the wrappers need from the Worker runtime: the request in progress
  * (work may continue after its response through `waitUntil`) and the
  * Worker's bindings. OpenNext's `getCloudflareContext()` has this shape.
@@ -59,6 +76,8 @@ export type RequestContext = () => {
      * one whose copies every location without its own is answered from.
      */
     PLACED_SERVER?: ServerBinding;
+    /** Global second-tier page cache in Workers KV (pre-compressed). */
+    PAGE_CACHE_KV?: KvNamespace;
     SERVER_VERSION_OVERRIDE?: string;
     SITE_ORIGIN?: string;
     CRON_SECRET?: string;
@@ -124,6 +143,16 @@ const FRESH_WITHIN_MS = 10_000;
  * rewritten at every recheck; the Cache API evicts cold ones sooner anyway.
  */
 const KEEP_SECONDS = 24 * 60 * 60;
+const KV_EXPIRATION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const KV_CACHE_TTL_SECONDS = 60;
+const KV_MAX_KEY_BYTES = 512;
+const KV_MAX_META_BYTES = 1024;
+/**
+ * How long a purge tombstone stays in a location's Cache API after
+ * `revalidatePath` drops a page: slightly longer than KV's 60 s edge cache
+ * window so the regenerating location never serves a pre-purge KV copy.
+ */
+const PURGE_TOMBSTONE_SECONDS = 70;
 const CACHE_NAME = "page-cache";
 const SOFT_TAG_PREFIX = "_N_T_";
 
@@ -408,6 +437,102 @@ const NEXT_POSTPONED_HEADER = "x-nextjs-postponed";
 const READY_LAST_MODIFIED = "x-copy-last-modified";
 const READY_CHECKED_AT = "x-copy-checked-at";
 const READY_REVALIDATE = "x-copy-revalidate";
+const READY_CONTENT_TYPE = "x-copy-content-type";
+const READY_ENCODING = "x-copy-encoding";
+const READY_PURGED_AT = "x-copy-purged-at";
+
+// Responses whose body is already gzip-compressed and created with Cloudflare's
+// `encodeBody: "manual"`. Tracked on globalThis so `visitorResponse` preserves
+// `encodeBody: "manual"` when cloning headers without double-compressing.
+const manualEncoded = ((
+  globalThis as { __gitdiagramManualEncoded?: WeakSet<Response> }
+).__gitdiagramManualEncoded ??= new WeakSet<Response>());
+
+function markManualEncodedResponse(response: Response): Response {
+  manualEncoded.add(response);
+  return response;
+}
+
+export function isManualEncodedResponse(response: Response): boolean {
+  return manualEncoded.has(response);
+}
+
+function manualEncodedResponse(
+  body: BodyInit | null,
+  init: ResponseInit,
+): Response {
+  return markManualEncodedResponse(
+    new Response(body, {
+      ...init,
+      encodeBody: "manual",
+    } as ResponseInit),
+  );
+}
+
+/** Whether a request's `Accept-Encoding` accepts gzip (respecting `q=0`). */
+export function acceptsGzip(acceptEncoding: string | null): boolean {
+  if (!acceptEncoding) return false;
+  let wildcard = false;
+  for (const rawPart of acceptEncoding.split(",")) {
+    const [rawName, ...params] = rawPart.trim().toLowerCase().split(";");
+    const name = rawName?.trim();
+    if (!name) continue;
+    let q = 1;
+    for (const param of params) {
+      const match = /^q\s*=\s*([0-9.]+)$/.exec(param.trim());
+      if (match) q = Number(match[1]);
+    }
+    if (name === "gzip" || name === "x-gzip") return q > 0;
+    if (name === "*") wildcard = q > 0;
+  }
+  return wildcard;
+}
+
+export async function gzipText(text: string): Promise<Uint8Array> {
+  const stream = new Response(text).body!.pipeThrough(
+    new CompressionStream("gzip"),
+  );
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function gunzipResponseBody(
+  bytes: ArrayBuffer | Uint8Array | ReadableStream<Uint8Array>,
+): ReadableStream<Uint8Array> {
+  const stream =
+    bytes instanceof ReadableStream
+      ? bytes
+      : new Response(bytes as BodyInit).body!;
+  return stream.pipeThrough(
+    new DecompressionStream("gzip") as unknown as ReadableWritablePair<
+      Uint8Array,
+      Uint8Array
+    >,
+  );
+}
+
+/**
+ * Returns a response from pre-compressed gzip bytes: served directly with
+ * `Content-Encoding: gzip` + `encodeBody: "manual"` when the client accepts
+ * gzip (avoiding per-request re-compression), or decompressed on the fly when
+ * it does not.
+ */
+export function responseFromGzip(
+  request: Request,
+  gzipped: ArrayBuffer | Uint8Array | ReadableStream<Uint8Array>,
+  headers: Headers,
+): Response {
+  if (acceptsGzip(request.headers.get("accept-encoding"))) {
+    headers.set("content-encoding", "gzip");
+    const vary = headers.get("vary");
+    if (!vary) headers.set("vary", "Accept-Encoding");
+    else if (!/\baccept-encoding\b/i.test(vary))
+      headers.set("vary", `${vary}, Accept-Encoding`);
+    return manualEncodedResponse(gzipped as BodyInit, { status: 200, headers });
+  }
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  return new Response(gunzipResponseBody(gzipped), { status: 200, headers });
+}
 
 interface AppPageValue {
   type?: unknown;
@@ -523,12 +648,243 @@ const readyRscUrl = (key: string, where: Where = {}) =>
 const readySegmentsUrl = (key: string, where: Where = {}) =>
   `${copyUrl(key, "cache", where.prefix, where.build)}.seg.json`;
 
+interface KvPageMeta {
+  v: 1;
+  enc: "gzip";
+  lm: number;
+  wa: number;
+  rv: string;
+  et?: string;
+  lk?: string;
+  hd?: Record<string, string>;
+}
+
+export async function kvPageKey(
+  key: string,
+  kind: "html" | "rsc" | "segment",
+  where: Where = {},
+): Promise<string> {
+  const prefix =
+    where.prefix ?? setting("NEXT_INC_CACHE_R2_PREFIX") ?? "incremental-cache";
+  const build = where.build ?? setting("OPEN_NEXT_BUILD_ID") ?? "no-build-id";
+  const kindCode = kind === "html" ? "h" : kind === "rsc" ? "r" : "s";
+  const base = `p:${prefix}:${build}:${kindCode}:`;
+  const direct = `${base}${key}`;
+  if (new TextEncoder().encode(direct).byteLength <= KV_MAX_KEY_BYTES) {
+    return direct;
+  }
+  return `${base}md5:${await md5(key)}`;
+}
+
+function fitKvMetadata(key: string, meta: KvPageMeta): KvPageMeta | null {
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(JSON.stringify(meta)).byteLength;
+  if (bytes <= KV_MAX_META_BYTES) return meta;
+  if (meta.lk) {
+    const withoutLink: KvPageMeta = { ...meta };
+    delete withoutLink.lk;
+    if (
+      encoder.encode(JSON.stringify(withoutLink)).byteLength <=
+      KV_MAX_META_BYTES
+    )
+      return withoutLink;
+  }
+  console.error(
+    JSON.stringify({
+      event: "colo_cache.kv_metadata_too_large",
+      key,
+      bytes,
+    }),
+  );
+  return null;
+}
+
+// Tracks the lastModified already written to KV by this isolate so repeated
+// reads of the same page version never repeat KV writes.
+const kvWritten = new Map<string, number>();
+const KV_WRITTEN_MAX = 4_000;
+
+function kvDedupeId(key: string, where: Where = {}): string {
+  const prefix =
+    where.prefix ?? setting("NEXT_INC_CACHE_R2_PREFIX") ?? "incremental-cache";
+  const build = where.build ?? setting("OPEN_NEXT_BUILD_ID") ?? "no-build-id";
+  return `${prefix}|${build}|${key}`;
+}
+
+interface CompressedPage {
+  htmlGz: Uint8Array;
+  htmlEtag: string;
+  rscGz: Uint8Array | null;
+  rscEtag: string | null;
+  segmentsGz: Uint8Array | null;
+}
+
+async function compressPage(
+  page: NonNullable<Prepared["page"]>,
+): Promise<CompressedPage> {
+  const [htmlGz, htmlMd5, rscGz, rscMd5, segmentsGz] = await Promise.all([
+    gzipText(page.html),
+    md5(page.html),
+    page.rsc !== null ? gzipText(page.rsc) : Promise.resolve(null),
+    page.rsc !== null ? md5(page.rsc) : Promise.resolve(null),
+    page.segments
+      ? gzipText(JSON.stringify(page.segments))
+      : Promise.resolve(null),
+  ]);
+  return {
+    htmlGz,
+    htmlEtag: `"${htmlMd5}"`,
+    rscGz,
+    rscEtag: rscMd5 !== null ? `"${rscMd5}"` : null,
+    segmentsGz,
+  };
+}
+
+function currentKv(bindings?: {
+  PAGE_CACHE_KV?: KvNamespace;
+}): KvNamespace | undefined {
+  if (bindings) return bindings.PAGE_CACHE_KV;
+  try {
+    return requestContext().env.PAGE_CACHE_KV;
+  } catch {
+    return undefined;
+  }
+}
+
+async function writeKvPage(
+  kv: KvNamespace,
+  key: string,
+  page: NonNullable<Prepared["page"]>,
+  compressed: CompressedPage,
+  where: Where = {},
+  force = false,
+): Promise<void> {
+  const dedupe = kvDedupeId(key, where);
+  if (!force && kvWritten.get(dedupe) === page.lastModified) return;
+  const writtenAt = Date.now();
+  const baseHeaders = Object.keys(page.headers).length
+    ? page.headers
+    : undefined;
+  const writes: Promise<void>[] = [];
+
+  const htmlMeta = fitKvMetadata(key, {
+    v: 1,
+    enc: "gzip",
+    lm: page.lastModified,
+    wa: writtenAt,
+    rv: page.revalidate,
+    et: compressed.htmlEtag,
+    ...(page.earlyHintsLink && !("link" in page.headers)
+      ? { lk: page.earlyHintsLink }
+      : {}),
+    ...(baseHeaders ? { hd: baseHeaders } : {}),
+  });
+  if (htmlMeta) {
+    writes.push(
+      kvPageKey(key, "html", where).then((k) =>
+        kv.put(k, compressed.htmlGz, {
+          expirationTtl: KV_EXPIRATION_TTL_SECONDS,
+          metadata: htmlMeta,
+        }),
+      ),
+    );
+  }
+
+  if (compressed.rscGz !== null && compressed.rscEtag !== null) {
+    const rscMeta = fitKvMetadata(key, {
+      v: 1,
+      enc: "gzip",
+      lm: page.lastModified,
+      wa: writtenAt,
+      rv: page.revalidate,
+      et: compressed.rscEtag,
+      ...(baseHeaders ? { hd: baseHeaders } : {}),
+    });
+    if (rscMeta) {
+      writes.push(
+        kvPageKey(key, "rsc", where).then((k) =>
+          kv.put(k, compressed.rscGz!, {
+            expirationTtl: KV_EXPIRATION_TTL_SECONDS,
+            metadata: rscMeta,
+          }),
+        ),
+      );
+    }
+  }
+
+  if (compressed.segmentsGz !== null) {
+    const segMeta = fitKvMetadata(key, {
+      v: 1,
+      enc: "gzip",
+      lm: page.lastModified,
+      wa: writtenAt,
+      rv: page.revalidate,
+      ...(baseHeaders ? { hd: baseHeaders } : {}),
+    });
+    if (segMeta) {
+      writes.push(
+        kvPageKey(key, "segment", where).then((k) =>
+          kv.put(k, compressed.segmentsGz!, {
+            expirationTtl: KV_EXPIRATION_TTL_SECONDS,
+            metadata: segMeta,
+          }),
+        ),
+      );
+    }
+  }
+
+  if (!writes.length) return;
+  try {
+    await Promise.all(writes);
+    if (kvWritten.size >= KV_WRITTEN_MAX) kvWritten.clear();
+    kvWritten.set(dedupe, page.lastModified);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "colo_cache.kv_write_failed",
+        key,
+        error: error instanceof Error ? error.message : "unknown",
+      }),
+    );
+  }
+}
+
+async function deleteKvPages(
+  kv: KvNamespace | undefined,
+  keys: string[],
+  where: Where = {},
+): Promise<void> {
+  if (!kv || !keys.length) return;
+  await Promise.all(
+    keys.map(async (key) => {
+      kvWritten.delete(kvDedupeId(key, where));
+      try {
+        const kvKeys = await Promise.all([
+          kvPageKey(key, "html", where),
+          kvPageKey(key, "rsc", where),
+          kvPageKey(key, "segment", where),
+        ]);
+        await Promise.all(kvKeys.map((k) => kv.delete(k)));
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "colo_cache.kv_delete_failed",
+            key,
+            error: error instanceof Error ? error.message : "unknown",
+          }),
+        );
+      }
+    }),
+  );
+}
+
 async function writeCopy(
   key: string,
   cacheType: CacheEntryType | undefined,
   prepared: Prepared,
   where: Where = {},
-) {
+  options: { kv?: KvNamespace; forceKv?: boolean; writeKv?: boolean } = {},
+): Promise<CompressedPage | null> {
   const cache = await copies();
   const keep = { "cache-control": `max-age=${KEEP_SECONDS}` };
   const writes: Promise<unknown>[] = [
@@ -539,9 +895,11 @@ async function writeCopy(
       }),
     ),
   ];
+  let compressed: CompressedPage | null = null;
   if ((cacheType ?? "cache") === "cache") {
     const { page } = prepared;
     if (page) {
+      compressed = await compressPage(page);
       const checkedAt = String(Date.now());
       const sharedMeta = {
         "x-opennext-cache": "HIT",
@@ -550,12 +908,14 @@ async function writeCopy(
         [READY_LAST_MODIFIED]: String(page.lastModified),
         [READY_CHECKED_AT]: checkedAt,
         [READY_REVALIDATE]: page.revalidate,
+        [READY_ENCODING]: "gzip",
         ...keep,
       };
       const htmlHeaders: Record<string, string> = {
         ...sharedMeta,
-        etag: `"${await md5(page.html)}"`,
-        "content-type": "text/html; charset=utf-8",
+        etag: compressed.htmlEtag,
+        "content-type": "application/octet-stream",
+        [READY_CONTENT_TYPE]: "text/html; charset=utf-8",
       };
       if (page.earlyHintsLink && !("link" in page.headers)) {
         htmlHeaders.link = page.earlyHintsLink;
@@ -563,18 +923,19 @@ async function writeCopy(
       writes.push(
         cache.put(
           readyUrl(key, where),
-          new Response(page.html, { headers: htmlHeaders }),
+          new Response(compressed.htmlGz as BodyInit, { headers: htmlHeaders }),
         ),
       );
-      if (page.rsc !== null) {
+      if (compressed.rscGz !== null && compressed.rscEtag !== null) {
         writes.push(
           cache.put(
             readyRscUrl(key, where),
-            new Response(page.rsc, {
+            new Response(compressed.rscGz as BodyInit, {
               headers: {
                 ...sharedMeta,
-                etag: `"${await md5(page.rsc)}"`,
-                "content-type": "text/x-component",
+                etag: compressed.rscEtag,
+                "content-type": "application/octet-stream",
+                [READY_CONTENT_TYPE]: "text/x-component",
               },
             }),
           ),
@@ -582,14 +943,15 @@ async function writeCopy(
       } else {
         writes.push(cache.delete(readyRscUrl(key, where)));
       }
-      if (page.segments) {
+      if (compressed.segmentsGz !== null) {
         writes.push(
           cache.put(
             readySegmentsUrl(key, where),
-            new Response(JSON.stringify(page.segments), {
+            new Response(compressed.segmentsGz as BodyInit, {
               headers: {
                 ...sharedMeta,
-                "content-type": "application/json",
+                "content-type": "application/octet-stream",
+                [READY_CONTENT_TYPE]: "application/json",
               },
             }),
           ),
@@ -603,14 +965,62 @@ async function writeCopy(
         cache.delete(readyRscUrl(key, where)),
         cache.delete(readySegmentsUrl(key, where)),
       );
+      if (options.writeKv && options.kv) {
+        writes.push(deleteKvPages(options.kv, [key], where));
+      }
     }
   }
+  if (
+    options.writeKv &&
+    options.kv &&
+    (cacheType ?? "cache") === "cache" &&
+    prepared.page &&
+    compressed
+  ) {
+    writes.push(
+      writeKvPage(
+        options.kv,
+        key,
+        prepared.page,
+        compressed,
+        where,
+        Boolean(options.forceKv),
+      ),
+    );
+  }
   await Promise.all(writes);
+  return compressed;
 }
 
-/** Removes this location's copy of a page (all ready forms included). */
-async function dropCopy(key: string, where: Where = {}) {
+/**
+ * Removes this location's copy of a page (all ready forms included). When
+ * `tombstone` is true (KV tier active), leaves short-lived purge markers on
+ * the ready keys so this location ignores any unpropagated pre-purge KV copy.
+ */
+async function dropCopy(key: string, where: Where = {}, tombstone = false) {
   const cache = await copies();
+  if (tombstone) {
+    const purgedHeaders = {
+      "cache-control": `max-age=${PURGE_TOMBSTONE_SECONDS}`,
+      [READY_PURGED_AT]: String(Date.now()),
+    };
+    await Promise.all([
+      cache.delete(copyUrl(key, "cache", where.prefix, where.build)),
+      cache.put(
+        readyUrl(key, where),
+        new Response(null, { headers: purgedHeaders }),
+      ),
+      cache.put(
+        readyRscUrl(key, where),
+        new Response(null, { headers: purgedHeaders }),
+      ),
+      cache.put(
+        readySegmentsUrl(key, where),
+        new Response(null, { headers: purgedHeaders }),
+      ),
+    ]);
+    return;
+  }
   await Promise.all([
     cache.delete(copyUrl(key, "cache", where.prefix, where.build)),
     cache.delete(readyUrl(key, where)),
@@ -638,9 +1048,9 @@ function isTooBigToCopy(value: unknown): boolean {
 }
 
 /** Removes this location's copies of the given page keys. */
-async function dropCopies(keys: string[]) {
+async function dropCopies(keys: string[], tombstone = false) {
   try {
-    await Promise.all(keys.map((key) => dropCopy(key)));
+    await Promise.all(keys.map((key) => dropCopy(key, {}, tombstone)));
   } catch {
     // Rechecks catch up.
   }
@@ -863,10 +1273,17 @@ class ColoCache implements IncrementalCache {
       fallbackRevalidateForKey(key),
     );
     const lastModified = entry.lastModified;
+    const kv = currentKv();
     later(
       (async () => {
         if (!isPage || (await isCurrent(tags, lastModified)))
-          await writeCopy(key, cacheType, prepared);
+          await writeCopy(
+            key,
+            cacheType,
+            prepared,
+            {},
+            { kv, writeKv: isPage },
+          );
       })(),
     );
     return entry;
@@ -881,9 +1298,16 @@ class ColoCache implements IncrementalCache {
     cacheType: CacheEntryType | undefined,
     heldTags: string[],
   ): Promise<CurrentEntry | null> {
+    const kv = currentKv();
     const drop = async () => {
-      if ((cacheType ?? "cache") === "cache") await dropCopy(key);
-      else await (await copies()).delete(copyUrl(key, cacheType));
+      if ((cacheType ?? "cache") === "cache") {
+        await Promise.all([
+          dropCopy(key, {}, Boolean(kv)),
+          !routesOnly() ? deleteKvPages(kv, [key]) : Promise.resolve(),
+        ]);
+      } else {
+        await (await copies()).delete(copyUrl(key, cacheType));
+      }
       return null;
     };
     if (routesOnly()) {
@@ -916,6 +1340,8 @@ class ColoCache implements IncrementalCache {
         key,
         cacheType,
         prepare(entry.value, entry.lastModified, fallbackRevalidateForKey(key)),
+        {},
+        { kv, writeKv: (cacheType ?? "cache") === "cache" },
       );
     return { value: entry.value, lastModified: entry.lastModified };
   }
@@ -941,8 +1367,25 @@ class ColoCache implements IncrementalCache {
     // A location rechecking its own copy still takes one checked here in
     // the last few seconds: many locations recheck a popular page at once.
     const trustedFor = fresh ? FRESH_WITHIN_MS : RECHECK_MS;
-    if (copy && Date.now() - copy.checkedAt <= trustedFor)
+    if (copy && Date.now() - copy.checkedAt <= trustedFor) {
+      const kv = currentKv();
+      if (kv && kvWritten.get(kvDedupeId(key)) !== copy.lastModified) {
+        const prepared = prepare(
+          copy.value,
+          copy.lastModified,
+          fallbackRevalidateForKey(key),
+        );
+        if (prepared.page) {
+          const readyPage = prepared.page;
+          later(
+            compressPage(readyPage).then((compressed) =>
+              writeKvPage(kv, key, readyPage, compressed),
+            ),
+          );
+        }
+      }
       return { value: copy.value, lastModified: copy.lastModified };
+    }
     return this.recheck(key, "cache", copy ? pageTags(copy.value) : []);
   }
 
@@ -953,22 +1396,43 @@ class ColoCache implements IncrementalCache {
   ): Promise<void> {
     await this.store.set(key, value, cacheType);
     if (isTooBigToCopy(value)) return;
+    const kv = currentKv();
+    const isPage = (cacheType ?? "cache") === "cache";
+    const prepared = prepare(value, Date.now(), fallbackRevalidateForKey(key));
     // After the store, so the two serialized strings are never held at once.
-    await writeCopy(
-      key,
-      cacheType,
-      prepare(value, Date.now(), fallbackRevalidateForKey(key)),
-    ).catch(() => undefined);
+    // Cache API write is awaited locally; KV write runs in waitUntil using the
+    // already-compressed buffers so the visitor's render response is never
+    // delayed by KV latency and we never compress twice.
+    const compressed = await writeCopy(key, cacheType, prepared).catch(
+      () => null,
+    );
+    if (isPage && kv) {
+      if (prepared.page) {
+        const readyPage = prepared.page;
+        later(
+          (compressed
+            ? Promise.resolve(compressed)
+            : compressPage(readyPage)
+          ).then((ready) => writeKvPage(kv, key, readyPage, ready, {}, true)),
+        );
+      } else {
+        later(deleteKvPages(kv, [key]));
+      }
+    }
   }
 
   async delete(key: string): Promise<void> {
     await this.store.delete(key);
-    await dropCopies([key]);
+    const kv = currentKv();
+    await Promise.all([
+      dropCopies([key], Boolean(kv)),
+      deleteKvPages(kv, [key]),
+    ]);
   }
 
   /** Removes this location's copies of pages revalidated somewhere else. */
   dropCopies(keys: string[]): Promise<void> {
-    return dropCopies(keys);
+    return dropCopies(keys, Boolean(currentKv()));
   }
 }
 
@@ -1022,8 +1486,14 @@ export function withColoPurge(inner: NextModeTagCache): NextModeTagCache {
           }),
       ),
     ];
-    if (keys.length)
-      await Promise.all([dropCopies(keys), dropCopiesAtTheServer(keys)]);
+    if (keys.length) {
+      const kv = currentKv();
+      await Promise.all([
+        dropCopies(keys, Boolean(kv)),
+        dropCopiesAtTheServer(keys),
+        deleteKvPages(kv, keys),
+      ]);
+    }
   };
 
   const hasBeenRevalidated = inner.hasBeenRevalidated.bind(inner);
@@ -1110,6 +1580,8 @@ export interface EdgeCopyOptions {
   allowRsc?: boolean;
   /** Target computed by `edgePageRequest` (avoids recomputing it). */
   target?: EdgePageTarget;
+  /** Called on a cache hit so the edge Worker can record Server-Timing. */
+  onTier?: (tier: "colo" | "kv", durationMs: number) => void;
 }
 
 function pageTargetFor(
@@ -1251,6 +1723,111 @@ export async function warmCopyFromServer(
  * (at most once per RESTART_HOLD_MS per isolate), and the copy is replaced
  * as soon as the server holds the new render. Without `restart`: null.
  */
+async function writeReadyFromKv(
+  address: string,
+  kind: "html" | "rsc" | "segment",
+  gzipped: ArrayBuffer,
+  meta: KvPageMeta,
+): Promise<void> {
+  const headers: Record<string, string> = {
+    "x-opennext-cache": "HIT",
+    ...(meta.hd ?? {}),
+    vary: VARY_HEADER,
+    [READY_LAST_MODIFIED]: String(meta.lm),
+    [READY_CHECKED_AT]: String(meta.wa),
+    [READY_REVALIDATE]: meta.rv,
+    [READY_ENCODING]: "gzip",
+    "content-type": "application/octet-stream",
+    [READY_CONTENT_TYPE]:
+      kind === "html"
+        ? "text/html; charset=utf-8"
+        : kind === "rsc"
+          ? "text/x-component"
+          : "application/json",
+    "cache-control": `max-age=${KEEP_SECONDS}`,
+  };
+  if (meta.et) headers.etag = meta.et;
+  if (kind === "html" && meta.lk && !("link" in headers)) {
+    headers.link = meta.lk;
+  }
+  const cache = await copies();
+  await cache.put(address, new Response(gzipped, { headers }));
+}
+
+function scheduleCopyRefresh(
+  key: string,
+  dedupeKey: string,
+  lastModified: number,
+  checkedAt: number,
+  sMaxAge: number | null,
+  env: EdgeEnv,
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+  where: Where,
+  fallbackRevalidate: number | false | undefined,
+  restart?: () => Promise<unknown>,
+): void {
+  const hasKv = Boolean(env.PAGE_CACHE_KV);
+  if (sMaxAge === null) {
+    if (!restart) return;
+    if (!(Date.now() - (restarted.get(dedupeKey) ?? 0) <= RESTART_HOLD_MS)) {
+      restarted.set(dedupeKey, Date.now());
+      if (restarted.size > 500) restarted.clear();
+      ctx.waitUntil(
+        (async () => {
+          await restart();
+          // The re-render is queued: the copy follows it.
+          for (const wait of RESTART_LOOKS_MS) {
+            await new Promise((resolve) => setTimeout(resolve, wait));
+            const entry = await readFromServer(key, true, env);
+            if (entry === undefined) return;
+            if (!entry) {
+              await Promise.all([
+                dropCopy(key, where, hasKv),
+                deleteKvPages(env.PAGE_CACHE_KV, [key], where),
+              ]);
+              return;
+            }
+            if (entry.lastModified <= lastModified) continue;
+            return writeCopy(
+              key,
+              "cache",
+              prepare(entry.value, entry.lastModified, fallbackRevalidate),
+              where,
+            );
+          }
+        })().catch(() => undefined),
+      );
+    }
+  } else if (
+    !(Date.now() - checkedAt <= RECHECK_MS) &&
+    !rechecking.has(dedupeKey)
+  ) {
+    rechecking.add(dedupeKey);
+    ctx.waitUntil(
+      (async () => {
+        const entry = await readFromServer(key, true, env);
+        // The server could not be asked: the copy stays as it is.
+        if (entry === undefined) return;
+        if (!entry) {
+          await Promise.all([
+            dropCopy(key, where, hasKv),
+            deleteKvPages(env.PAGE_CACHE_KV, [key], where),
+          ]);
+        } else {
+          await writeCopy(
+            key,
+            "cache",
+            prepare(entry.value, entry.lastModified, fallbackRevalidate),
+            where,
+          );
+        }
+      })()
+        .catch(() => undefined)
+        .finally(() => rechecking.delete(dedupeKey)),
+    );
+  }
+}
+
 export async function answerFromCopy(
   request: Request,
   url: URL,
@@ -1276,76 +1853,176 @@ export async function answerFromCopy(
       : kind === "rsc"
         ? readyRscUrl(key, where)
         : readySegmentsUrl(key, where);
+  const dedupeKey = readyUrl(key, where);
+  const coloStart = Date.now();
   let held: Response | undefined;
+  let purgedAt: number | undefined;
   try {
     held = await (await copies()).match(address);
-  } catch {
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "edge.colo_cache_read_failed",
+        key,
+        kind,
+        error: error instanceof Error ? error.message : "unknown",
+      }),
+    );
     held = undefined;
   }
-  if (!held) return null;
+  if (held?.headers.has(READY_PURGED_AT)) {
+    const rawPurged = Number(held.headers.get(READY_PURGED_AT));
+    if (Number.isFinite(rawPurged)) purgedAt = rawPurged;
+    void held.body?.cancel();
+    held = undefined;
+  }
+
+  // Tier 2: Global Workers KV on a colo Cache API miss.
+  if (!held) {
+    const kv = env.PAGE_CACHE_KV;
+    if (!kv) return null;
+    const kvStart = Date.now();
+    let kvResult: { value: ArrayBuffer | null; metadata: KvPageMeta | null };
+    try {
+      const k = await kvPageKey(key, kind, where);
+      kvResult = await kv.getWithMetadata<KvPageMeta>(k, {
+        type: "arrayBuffer",
+        cacheTtl: KV_CACHE_TTL_SECONDS,
+      });
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "edge.kv_read_failed",
+          key,
+          kind,
+          error: error instanceof Error ? error.message : "unknown",
+        }),
+      );
+      return null;
+    }
+    const { value: gzipped, metadata: meta } = kvResult;
+    if (
+      !gzipped ||
+      !meta ||
+      meta.v !== 1 ||
+      meta.enc !== "gzip" ||
+      typeof meta.lm !== "number"
+    ) {
+      return null;
+    }
+    // If this location just purged this page (e.g. after regeneration),
+    // ignore any KV copy from before the purge so the visitor gets a fresh
+    // render immediately even before KV delete finishes propagating.
+    if (purgedAt !== undefined && meta.lm <= purgedAt) {
+      return null;
+    }
+    const sMaxAge = remainingLifetime(meta.rv, meta.lm);
+    if (sMaxAge === null && !restart) return null;
+
+    // Promote into this location's Cache API in the background so subsequent
+    // hits stay strictly local.
+    ctx.waitUntil(
+      writeReadyFromKv(address, kind, gzipped, meta).catch((error: unknown) =>
+        console.error(
+          JSON.stringify({
+            event: "edge.colo_promote_failed",
+            key,
+            kind,
+            error: error instanceof Error ? error.message : "unknown",
+          }),
+        ),
+      ),
+    );
+    scheduleCopyRefresh(
+      key,
+      dedupeKey,
+      meta.lm,
+      meta.wa,
+      sMaxAge,
+      env,
+      ctx,
+      where,
+      fallbackRevalidate,
+      restart,
+    );
+    options.onTier?.("kv", Date.now() - kvStart);
+
+    const answer = new Headers(meta.hd);
+    answer.set(
+      "cache-control",
+      `s-maxage=${sMaxAge ?? 1}, stale-while-revalidate=${ONE_MONTH_SECONDS}`,
+    );
+    answer.set("x-opennext-cache", sMaxAge === null ? "STALE" : "HIT");
+    answer.set("vary", VARY_HEADER);
+
+    if (kind === "segment") {
+      let segMap: Record<string, string> | null = null;
+      try {
+        segMap = (await new Response(
+          gunzipResponseBody(gzipped),
+        ).json()) as Record<string, string>;
+      } catch {
+        segMap = null;
+      }
+      if (
+        !segMap ||
+        !segment ||
+        !Object.prototype.hasOwnProperty.call(segMap, segment)
+      ) {
+        return null;
+      }
+      const segBody = segMap[segment]!;
+      answer.set("content-type", "text/x-component");
+      answer.set("etag", `"${await md5(segBody)}"`);
+      answer.set(NEXT_PRERENDER_HEADER, "1");
+      answer.set(NEXT_POSTPONED_HEADER, "2");
+      return new Response(segBody, { status: 200, headers: answer });
+    }
+
+    answer.set(
+      "content-type",
+      kind === "html" ? "text/html; charset=utf-8" : "text/x-component",
+    );
+    if (meta.et) answer.set("etag", meta.et);
+    if (kind === "html" && meta.lk && !answer.has("link")) {
+      answer.set("link", meta.lk);
+    }
+    return responseFromGzip(request, gzipped, answer);
+  }
+
   const answer = new Headers(held.headers);
   const lastModified = Number(answer.get(READY_LAST_MODIFIED));
   const checkedAt = Number(answer.get(READY_CHECKED_AT));
   const revalidate = answer.get(READY_REVALIDATE);
+  const readyContentType = answer.get(READY_CONTENT_TYPE);
+  const isGzipped = answer.get(READY_ENCODING) === "gzip";
   const sMaxAge = remainingLifetime(revalidate, lastModified);
-  const dedupeKey = readyUrl(key, where);
-  if (sMaxAge === null) {
-    if (!restart) {
-      void held.body?.cancel();
-      return null;
-    }
-    if (!(Date.now() - (restarted.get(dedupeKey) ?? 0) <= RESTART_HOLD_MS)) {
-      restarted.set(dedupeKey, Date.now());
-      if (restarted.size > 500) restarted.clear();
-      ctx.waitUntil(
-        (async () => {
-          await restart();
-          // The re-render is queued: the copy follows it.
-          for (const wait of RESTART_LOOKS_MS) {
-            await new Promise((resolve) => setTimeout(resolve, wait));
-            const entry = await readFromServer(key, true, env);
-            if (entry === undefined) return;
-            if (!entry) return dropCopy(key, where);
-            if (entry.lastModified <= lastModified) continue;
-            return writeCopy(
-              key,
-              "cache",
-              prepare(entry.value, entry.lastModified, fallbackRevalidate),
-              where,
-            );
-          }
-        })().catch(() => undefined),
-      );
-    }
-  } else if (
-    !(Date.now() - checkedAt <= RECHECK_MS) &&
-    !rechecking.has(dedupeKey)
-  ) {
-    rechecking.add(dedupeKey);
-    ctx.waitUntil(
-      (async () => {
-        const entry = await readFromServer(key, true, env);
-        // The server could not be asked: the copy stays as it is.
-        if (entry === undefined) return;
-        if (!entry) await dropCopy(key, where);
-        else
-          await writeCopy(
-            key,
-            "cache",
-            prepare(entry.value, entry.lastModified, fallbackRevalidate),
-            where,
-          );
-      })()
-        .catch(() => undefined)
-        .finally(() => rechecking.delete(dedupeKey)),
-    );
+  if (sMaxAge === null && !restart) {
+    void held.body?.cancel();
+    return null;
   }
+  scheduleCopyRefresh(
+    key,
+    dedupeKey,
+    lastModified,
+    checkedAt,
+    sMaxAge,
+    env,
+    ctx,
+    where,
+    fallbackRevalidate,
+    restart,
+  );
+  options.onTier?.("colo", Date.now() - coloStart);
 
   // Its own notes, and what the Cache API adds to a response it kept.
   for (const name of [
     READY_LAST_MODIFIED,
     READY_CHECKED_AT,
     READY_REVALIDATE,
+    READY_CONTENT_TYPE,
+    READY_ENCODING,
+    READY_PURGED_AT,
     "accept-ranges",
     "age",
     "cf-cache-status",
@@ -1353,6 +2030,7 @@ export async function answerFromCopy(
     "last-modified",
   ])
     answer.delete(name);
+  if (readyContentType) answer.set("content-type", readyContentType);
   answer.set(
     "cache-control",
     `s-maxage=${sMaxAge ?? 1}, stale-while-revalidate=${ONE_MONTH_SECONDS}`,
@@ -1362,7 +2040,11 @@ export async function answerFromCopy(
   if (kind === "segment") {
     let segMap: Record<string, string> | null = null;
     try {
-      segMap = (await held.json()) as Record<string, string>;
+      const source =
+        isGzipped && held.body
+          ? new Response(gunzipResponseBody(held.body))
+          : held;
+      segMap = (await source.json()) as Record<string, string>;
     } catch {
       segMap = null;
     }
@@ -1381,7 +2063,11 @@ export async function answerFromCopy(
     return new Response(segBody, { status: 200, headers: answer });
   }
 
-  // The body goes out as it comes from the cache: nothing is parsed.
+  if (isGzipped && held.body) {
+    return responseFromGzip(request, held.body, answer);
+  }
+
+  // Legacy uncompressed entry: body goes out as it comes from the cache.
   return new Response(held.body, { status: 200, headers: answer });
 }
 

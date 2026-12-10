@@ -1,6 +1,7 @@
 import {
   buildBrowseSearchParams,
   normalizeBrowseQuery,
+  type BrowseSort,
 } from "../features/browse/catalog";
 import { isUnknownComparePath } from "../features/compare/slugs";
 import { isUnknownGuidePath } from "../features/situations/slugs";
@@ -37,6 +38,7 @@ const PLATFORM_HEADERS = [
   "x-forwarded-host",
   "x-forwarded-proto",
   "x-real-ip",
+  "x-gitdiagram-warm",
 ];
 
 const text = (value: unknown, pattern: RegExp): string =>
@@ -369,60 +371,278 @@ const HTML_LIMITED_OR_BOT_UA_RE =
   /[\w-]-Google|Google-[\w-]|Googlebot(?!-)|Googlebot$|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|\b(?:bot|crawler|spider|preview|unfurl|curl|wget|python-requests|go-http-client|oai-searchbot|chatgpt-user|claudebot|claude-user|perplexitybot|amazonbot|bytespider|telegrambot|embedly|outbrain|pinterest|meta-externalagent)\b/i;
 
 /**
- * Whether a request is a plain HTML visit to `/browse` whose rendered page can
- * be kept in `EDGE_ANSWERS_CACHE` per Cloudflare location: only browser visits
- * to exact canonical unfiltered URLs up to page 50 (no extra/tracking query
- * params, no aliases, no bots/crawlers that need Next's blocking head metadata,
- * no RSC/prefetch headers, no auth/preview bypass), because Next.js embeds the
- * request URL into hydration payloads and varies metadata streaming by UA.
+ * Pages served from the small browse manifest (~110 KB) without loading the
+ * full 280k browse index: 50 pages (1,000 entries) for Relevance and Most
+ * stars, 100 pages (2,000 entries) for Newest. A test enforces equality with
+ * `src/server/storage/browse-diagrams.ts`.
  */
-export function isEdgeCachedBrowsePage(
+export const MANIFEST_BROWSE_PAGES: Partial<Record<BrowseSort, number>> = {
+  relevance: 50,
+  stars_desc: 50,
+  recent_desc: 100,
+};
+
+/**
+ * Header presented by internal/post-deploy warmers (value = `CRON_SECRET`) to
+ * bypass `LIMIT_REPO_PAGE` while still populating every public cache tier.
+ * Always stripped before forwarding to the server.
+ */
+export const WARM_SECRET_HEADER = "x-gitdiagram-warm";
+
+/** Constant-time verification of the warm-up bypass header. */
+export function isAuthorizedWarmRequest(
+  headers: Headers,
+  cronSecret: string | undefined,
+): boolean {
+  const secret = cronSecret?.trim();
+  const given = headers.get(WARM_SECRET_HEADER);
+  if (!secret || !given || given.length !== secret.length) return false;
+  let diff = 0;
+  for (let i = 0; i < given.length; i += 1) {
+    diff |= given.charCodeAt(i) ^ secret.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+const POSTHOG_API_ORIGIN = "https://us.i.posthog.com";
+const POSTHOG_ASSETS_ORIGIN = "https://us-assets.i.posthog.com";
+const POSTHOG_PREFIX = "/phx9a";
+
+/**
+ * Target upstream URL for PostHog's first-party reverse proxy (`/phx9a/*`),
+ * mirroring the rewrites in `next.config.js` so `gitdiagram-edge` can proxy
+ * PostHog directly without waking the heavier `gitdiagram` Worker.
+ */
+export function posthogProxyUrl(url: URL): URL | null {
+  const { pathname, search } = url;
+  if (pathname !== POSTHOG_PREFIX && !pathname.startsWith(`${POSTHOG_PREFIX}/`))
+    return null;
+  const rest = pathname.slice(POSTHOG_PREFIX.length) || "/";
+  if (rest === "/static" || rest.startsWith("/static/")) {
+    return new URL(`${rest}${search}`, POSTHOG_ASSETS_ORIGIN);
+  }
+  return new URL(`${rest}${search}`, POSTHOG_API_ORIGIN);
+}
+
+const SENSITIVE_COOKIE_RE = /^(?:gitdiagram_|__Host-gd_admin=|gd_admin=)/;
+
+/**
+ * Request headers forwarded to PostHog from `gitdiagram-edge`: keeps client IP
+ * (`x-forwarded-for`, `x-real-ip`) and `x-forwarded-host` (for GeoIP and
+ * attribution, matching OpenNext's fetch proxy behind `platformHeaders`),
+ * removes hop/Cloudflare headers, and strips first-party auth/operator cookies.
+ */
+export function posthogProxyHeaders(
+  incoming: Headers,
+  cf: CloudflareGeo | undefined,
+  url: URL,
+): Headers {
+  const headers = platformHeaders(incoming, cf, url);
+  for (const name of [
+    "host",
+    "cf-connecting-ip",
+    "cf-ipcountry",
+    "cf-ray",
+    "cf-visitor",
+    "cf-worker",
+    "x-gitdiagram-warm",
+  ]) {
+    headers.delete(name);
+  }
+  const cookie = headers.get("cookie");
+  if (cookie) {
+    const kept = cookie
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part && !SENSITIVE_COOKIE_RE.test(part));
+    if (kept.length) headers.set("cookie", kept.join("; "));
+    else headers.delete("cookie");
+  }
+  return headers;
+}
+
+export type BrowseEdgeVariant =
+  | "html"
+  | "rsc:root"
+  | "rsc:from-other"
+  | "rsc:from-browse"
+  | "rsc-prefetch:root"
+  | "rsc-prefetch:from-other"
+  | "rsc-prefetch:from-browse"
+  | `rsc-seg:${string}:root`
+  | `rsc-seg:${string}:from-other`
+  | `rsc-seg:${string}:from-browse`;
+
+type BrowseStateTreeClass = "root" | "from-other" | "from-browse";
+
+/**
+ * Classifies a Next.js App Router `Next-Router-State-Tree` header for `/browse`
+ * into the three canonical render entrypoints produced by
+ * `walkTreeWithFlightRouterState`:
+ * - `"root"`: no tree (or root refetch) -> renders from root layout `""`;
+ * - `"from-other"`: navigating from any non-`/browse` page -> skips root `""`,
+ *   renders from `"browse"`;
+ * - `"from-browse"`: navigating between `/browse` queries -> skips `""` and
+ *   `"browse"`, renders from `"__PAGE__"`.
+ * Returns null for `metadata-only`, malformed trees, or same-URL no-ops.
+ */
+function classifyBrowseStateTree(
+  rawHeader: string | null,
+  canonicalSearch: string,
+): BrowseStateTreeClass | null {
+  if (rawHeader === null || rawHeader.trim() === "") return "root";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decodeURIComponent(rawHeader));
+  } catch {
+    try {
+      parsed = JSON.parse(rawHeader);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(parsed) || parsed[0] !== "") return null;
+  if (parsed[3] === "metadata-only") return null;
+  if (parsed[3] === "refetch") return "root";
+  if (parsed[3] !== undefined && parsed[3] !== null) return null;
+
+  const parallel = parsed[1];
+  if (!parallel || typeof parallel !== "object") return null;
+  const child = (parallel as Record<string, unknown>).children;
+  if (!Array.isArray(child)) return null;
+  if (child[3] === "metadata-only") return null;
+
+  // Navigating from any page other than `/browse` (home, /videos, /owner/repo, etc.)
+  // always starts rendering at the `"browse"` segment.
+  if (child[0] !== "browse" || child[3] === "refetch") {
+    return "from-other";
+  }
+  if (child[3] !== undefined && child[3] !== null) return null;
+
+  // Already on `/browse`: Next.js walks to `"__PAGE__"` and re-renders when
+  // the search string changed or an explicit refetch was requested.
+  const browseParallel = child[1];
+  if (!browseParallel || typeof browseParallel !== "object") return null;
+  const pageChild = (browseParallel as Record<string, unknown>).children;
+  if (!Array.isArray(pageChild) || pageChild[0] !== "__PAGE__") return null;
+  if (pageChild[3] === "metadata-only") return null;
+  if (pageChild[3] === "refetch") return "from-browse";
+  if (pageChild[3] !== undefined && pageChild[3] !== null) return null;
+  const targetSearch = canonicalSearch ? `?${canonicalSearch}` : "";
+  const prevSearch = typeof pageChild[5] === "string" ? pageChild[5] : "";
+  return prevSearch !== targetSearch ? "from-browse" : null;
+}
+
+const SAFE_SEGMENT_PREFETCH_RE = /^\/[A-Za-z0-9_./-]{0,127}$/;
+
+/**
+ * Classifies a cacheable `/browse` GET (plain browser HTML visit OR App Router
+ * RSC navigation/prefetch) into its cache variant, or returns null when the
+ * request must bypass the edge cache.
+ */
+export function browsePageEdgeVariant(
   method: string,
   url: URL,
   headers: Headers,
-): boolean {
-  if (method !== "GET") return false;
-  if (url.pathname !== "/browse") return false;
+): BrowseEdgeVariant | null {
+  if (method !== "GET") return null;
+  if (url.pathname !== "/browse") return null;
   const userAgent = headers.get("user-agent") ?? "";
   if (!userAgent.trim() || HTML_LIMITED_OR_BOT_UA_RE.test(userAgent))
-    return false;
+    return null;
   if (
-    headers.has("rsc") ||
     headers.has("next-action") ||
-    headers.has("next-router-state-tree") ||
-    headers.has("next-router-prefetch") ||
-    headers.has("next-router-segment-prefetch") ||
     headers.has("x-prerender-revalidate") ||
     headers.has("authorization") ||
     headers.has("range")
   )
-    return false;
+    return null;
   const cookie = headers.get("cookie") ?? "";
   if (
     cookie.includes("__prerender_bypass") ||
     cookie.includes("__next_preview_data")
   )
-    return false;
+    return null;
+
+  const rsc = headers.get("rsc");
+  if (rsc !== null && rsc !== "1") return null;
+  const isRsc = rsc === "1";
+
   const query = normalizeBrowseQuery({
     q: url.searchParams.get("q"),
     sort: url.searchParams.get("sort"),
     minStars: url.searchParams.get("minStars"),
     page: url.searchParams.get("page"),
   });
-  if (query.q !== "" || query.page > 50) return false;
+  const maxPage =
+    query.sort === "recent_desc" && query.minStars === 0 ? 100 : 50;
+  if (query.q !== "" || query.page > maxPage) return null;
   const canonicalSearch = buildBrowseSearchParams(query).toString();
-  const actualSearch = url.search.startsWith("?") ? url.search.slice(1) : "";
-  return actualSearch === canonicalSearch;
+
+  if (!isRsc) {
+    if (
+      headers.has("next-router-state-tree") ||
+      headers.has("next-router-prefetch") ||
+      headers.has("next-router-segment-prefetch")
+    )
+      return null;
+    const actualSearch = url.search.startsWith("?") ? url.search.slice(1) : "";
+    return actualSearch === canonicalSearch ? "html" : null;
+  }
+
+  // For RSC navigations, Next.js appends `_rsc=<hash>` as a cache-buster;
+  // strip only `_rsc` before enforcing exact canonical browse parameters.
+  const withoutRsc = new URLSearchParams();
+  for (const [name, value] of url.searchParams.entries()) {
+    if (name !== "_rsc") withoutRsc.append(name, value);
+  }
+  if (withoutRsc.toString() !== canonicalSearch) return null;
+
+  const treeClass = classifyBrowseStateTree(
+    headers.get("next-router-state-tree"),
+    canonicalSearch,
+  );
+  if (!treeClass) return null;
+
+  const seg = headers.get("next-router-segment-prefetch");
+  if (seg !== null) {
+    if (!SAFE_SEGMENT_PREFETCH_RE.test(seg)) return null;
+    return `rsc-seg:${seg}:${treeClass}`;
+  }
+  if (headers.has("next-router-prefetch")) {
+    return `rsc-prefetch:${treeClass}`;
+  }
+  return `rsc:${treeClass}`;
 }
 
 /**
- * Cache key for a plain `/browse` HTML page, scoped by build id (so a deploy
- * never serves the previous release's HTML/hydration) and paid sponsor rotation
- * slot (so cached HTML never outlives its sponsor slot).
+ * Whether a request is a plain HTML visit or App Router RSC navigation to
+ * `/browse` whose response can be kept in `EDGE_ANSWERS_CACHE` (and KV):
+ * only browser visits to exact canonical unfiltered URLs within the cacheable
+ * page cap (no extra/tracking query params other than Next's `_rsc` on RSC
+ * requests, no aliases, no bots/crawlers, no auth/preview bypass).
+ */
+export function isEdgeCachedBrowsePage(
+  method: string,
+  url: URL,
+  headers: Headers,
+): boolean {
+  return browsePageEdgeVariant(method, url, headers) !== null;
+}
+
+/**
+ * Cache key for a `/browse` HTML or RSC response, scoped by build id (so a
+ * deploy never serves the previous release's HTML/RSC), paid sponsor rotation
+ * slot (so cached pages never outlive their sponsor slot), and variant.
  */
 export function browsePageEdgeKey(
   url: URL,
-  options: { buildId: string; now?: number; sponsorSlot?: string },
+  options: {
+    buildId: string;
+    now?: number;
+    sponsorSlot?: string;
+    variant?: BrowseEdgeVariant;
+  },
 ): string {
   const query = normalizeBrowseQuery({
     q: url.searchParams.get("q"),
@@ -433,7 +653,11 @@ export function browsePageEdgeKey(
   const params = buildBrowseSearchParams(query).toString();
   const slot =
     options.sponsorSlot ?? sponsorRotationSlot(options.now ?? Date.now()).key;
-  return `http://edge-answers.local/${url.host}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(slot)}/browse${params ? `?${params}` : ""}`;
+  const variantPrefix =
+    options.variant && options.variant !== "html"
+      ? `/${encodeURIComponent(options.variant)}`
+      : "";
+  return `http://edge-answers.local/${url.host}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(slot)}${variantPrefix}/browse${params ? `?${params}` : ""}`;
 }
 
 /**
@@ -611,22 +835,22 @@ export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
   if (path.startsWith("/api/internal/")) return true;
   if (path === "/mcp" || /^\/sitemap[/-]/.test(path)) return true;
   if (path === "/browse" || path === "/api/browse-index") {
-    // The first pages of the Newest order come from a small "recent" index
-    // (2,000 entries). Anything else, the default (Relevance) and Most stars
-    // included, runs here: their first pages come from the same small
-    // manifest once it carries their lists, and from the whole index until
-    // then.
+    // Unfiltered default (Relevance), Most stars, and Newest pages within the
+    // small manifest (50 / 50 / 100 pages) run on the warm placed server; any
+    // search, star filter, other sort, or deeper page reads the whole index on
+    // the local copy.
     const query = normalizeBrowseQuery({
       q: url.searchParams.get("q"),
       sort: url.searchParams.get("sort"),
       minStars: url.searchParams.get("minStars"),
       page: url.searchParams.get("page"),
     });
+    const manifestPages = MANIFEST_BROWSE_PAGES[query.sort];
     return (
       query.q !== "" ||
-      query.sort !== "recent_desc" ||
       query.minStars > 0 ||
-      query.page > 50
+      manifestPages === undefined ||
+      query.page > manifestPages
     );
   }
   return false;

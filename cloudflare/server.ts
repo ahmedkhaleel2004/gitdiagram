@@ -22,6 +22,7 @@ import {
   entryResponse,
   setRouteCache,
   type EntrySource,
+  type KvNamespace,
   type RouteCacheManifest,
 } from "../src/lib/colo-cache";
 import { withEdgeAnswers } from "./edge-answers";
@@ -34,6 +35,7 @@ setRouteCache(
 
 interface Env {
   CRON_SECRET?: string;
+  PAGE_CACHE_KV?: KvNamespace;
 }
 
 interface Context {

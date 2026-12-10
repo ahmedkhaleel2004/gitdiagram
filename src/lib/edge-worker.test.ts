@@ -1,0 +1,466 @@
+// @vitest-environment node
+import { createHash } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEdgeHandler } from "../../cloudflare/edge-handler";
+import { WARM_SECRET_HEADER } from "./cloudflare-edge";
+import { kvPageKey, type KvNamespace } from "./colo-cache";
+import { isNoindexRepositoryPath } from "./noindex-repos";
+
+const TEST_BUILD = {
+  buildId: "edge-test-build",
+  routeCache: {
+    staticRoutes: {
+      "/": {
+        key: "/route-cache/APP_PAGE/homehash/$/index",
+        revalidate: 300,
+      },
+    },
+    nonPrerenderedStatic: ["/browse"],
+    dynamicRoutes: [
+      {
+        regex: "^/([^/]+?)/([^/]+?)(?:/)?$",
+        prefix: "/route-cache/APP_PAGE/repohash/$",
+      },
+    ],
+  },
+};
+
+const TEST_SITE_HEADERS = {
+  "Content-Security-Policy": "default-src 'self'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
+
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+function loadEdgeWorker() {
+  return createEdgeHandler(TEST_BUILD, TEST_SITE_HEADERS);
+}
+
+function createFakeCaches() {
+  const buckets = new Map<
+    string,
+    Map<string, { body: Uint8Array; headers: [string, string][] }>
+  >();
+  return {
+    buckets,
+    caches: {
+      open: vi.fn(async (name: string) => {
+        let store = buckets.get(name);
+        if (!store) buckets.set(name, (store = new Map()));
+        return {
+          async match(key: string) {
+            const hit = store.get(key);
+            return hit
+              ? new Response(new Uint8Array(hit.body), {
+                  status: 200,
+                  headers: hit.headers,
+                })
+              : undefined;
+          },
+          async put(key: string, response: Response) {
+            store.set(key, {
+              body: new Uint8Array(await response.arrayBuffer()),
+              headers: [...response.headers],
+            });
+          },
+          async delete(key: string) {
+            return store.delete(key);
+          },
+        };
+      }),
+    },
+  };
+}
+
+function createFakeKv() {
+  const store = new Map<string, { value: Uint8Array; metadata: unknown }>();
+  const getWithMetadata = vi.fn(async (key: string) => {
+    const hit = store.get(key);
+    if (!hit) return { value: null, metadata: null };
+    return {
+      value: new Uint8Array(hit.value).buffer,
+      metadata: hit.metadata,
+    };
+  });
+  const put = vi.fn(
+    async (
+      key: string,
+      value: ArrayBuffer | ArrayBufferView | string,
+      options?: { metadata?: unknown },
+    ) => {
+      const bytes =
+        typeof value === "string"
+          ? new TextEncoder().encode(value)
+          : value instanceof ArrayBuffer
+            ? new Uint8Array(value.slice(0))
+            : new Uint8Array(
+                value.buffer.slice(
+                  value.byteOffset,
+                  value.byteOffset + value.byteLength,
+                ),
+              );
+      store.set(key, { value: bytes, metadata: options?.metadata ?? null });
+    },
+  );
+  const del = vi.fn(async (key: string) => {
+    store.delete(key);
+  });
+  return {
+    store,
+    getWithMetadata: getWithMetadata as KvNamespace["getWithMetadata"] &
+      typeof getWithMetadata,
+    put,
+    delete: del,
+  };
+}
+
+describe("cloudflare/edge Worker end-to-end", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T14:30:00.000Z"));
+    vi.spyOn(crypto.subtle, "digest").mockImplementation(
+      async (_alg, data) =>
+        new Uint8Array(
+          createHash("md5")
+            .update(new Uint8Array(data as ArrayBuffer))
+            .digest(),
+        ).buffer,
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("answers a cold-colo public page from KV pre-compressed without waking SITE or SERVER, and applies noindex rules", async () => {
+    const fakeCaches = createFakeCaches();
+    vi.stubGlobal("caches", fakeCaches.caches);
+    const kv = createFakeKv();
+    const optedOutPath = "/romhackman/minimsys";
+    expect(isNoindexRepositoryPath(optedOutPath)).toBe(true);
+    const routeKey = `/route-cache/APP_PAGE/repohash/$${optedOutPath}`;
+    const html = "<!doctype html><html><body>kv-page</body></html>";
+    const k = await kvPageKey(routeKey, "html", {
+      prefix: "incremental-cache",
+      build: TEST_BUILD.buildId,
+    });
+    await kv.put(k, gzipSync(html), {
+      metadata: {
+        v: 1,
+        enc: "gzip",
+        lm: Date.now() - 10_000,
+        wa: Date.now() - 5_000,
+        rv: "21600",
+        et: '"abc123"',
+      },
+    });
+
+    const siteFetch = vi.fn(async () => new Response("site"));
+    const serverFetch = vi.fn(async () => new Response("server"));
+    const env = {
+      SITE: { fetch: siteFetch },
+      SERVER: { fetch: serverFetch },
+      PAGE_CACHE_KV: kv,
+      LIMIT_REPO_PAGE: { limit: vi.fn(async () => ({ success: true })) },
+    };
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+    const edge = loadEdgeWorker();
+
+    const response = await edge.fetch(
+      new Request(`https://gitdiagram.com${optedOutPath}`, {
+        headers: {
+          "user-agent": BROWSER_UA,
+          "accept-encoding": "gzip, deflate, br",
+        },
+      }),
+      env,
+      ctx,
+    );
+
+    expect(response.status).toBe(200);
+    expect(siteFetch).not.toHaveBeenCalled();
+    expect(serverFetch).not.toHaveBeenCalled();
+    expect(response.headers.get("content-encoding")).toBe("gzip");
+    expect(response.headers.get("server-timing")).toContain("kv;dur=");
+    expect(response.headers.get("x-robots-tag")).toContain("noindex");
+    expect(response.headers.get("content-security-policy")).toBe(
+      TEST_SITE_HEADERS["Content-Security-Policy"],
+    );
+    expect(
+      gunzipSync(Buffer.from(await response.arrayBuffer())).toString("utf8"),
+    ).toBe(html);
+    await Promise.all(pending.splice(0));
+  });
+
+  it("handles /browse RSC directly via warm placed SERVER + KV without waking SITE", async () => {
+    const fakeCaches = createFakeCaches();
+    vi.stubGlobal("caches", fakeCaches.caches);
+    const kv = createFakeKv();
+    const siteFetch = vi.fn(async () => new Response("site-should-not-wake"));
+    const rscPayload =
+      '0:["$","$L1",null,{"initialResult":{"items":[{"username":"fastapi","repo":"fastapi"}],"total":1}}]';
+    const serverFetch = vi.fn(
+      async () =>
+        new Response(rscPayload, {
+          status: 200,
+          headers: { "content-type": "text/x-component" },
+        }),
+    );
+    const env = {
+      SITE: { fetch: siteFetch },
+      SERVER: { fetch: serverFetch },
+      PAGE_CACHE_KV: kv,
+    };
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+    const edge = loadEdgeWorker();
+
+    const fromHomeTree = encodeURIComponent(
+      JSON.stringify([
+        "",
+        { children: ["__PAGE__", {}, null, null] },
+        null,
+        null,
+      ]),
+    );
+
+    // 1. First click -> misses Cache API & KV -> goes straight to warm placed SERVER.
+    const miss = await edge.fetch(
+      new Request("https://gitdiagram.com/browse?_rsc=1a2b", {
+        headers: {
+          "user-agent": BROWSER_UA,
+          rsc: "1",
+          "next-router-state-tree": fromHomeTree,
+        },
+      }),
+      env,
+      ctx,
+    );
+    expect(miss.status).toBe(200);
+    expect(miss.headers.get("x-edge-cache")).toBe("MISS");
+    expect(siteFetch).not.toHaveBeenCalled();
+    expect(serverFetch).toHaveBeenCalledTimes(1);
+    expect(await miss.text()).toContain("fastapi");
+    await Promise.all(pending.splice(0));
+
+    // 2. Second click from a cold colo (Cache API cleared) -> hits KV!
+    for (const bucket of fakeCaches.buckets.values()) bucket.clear();
+    const kvHit = await edge.fetch(
+      new Request("https://gitdiagram.com/browse?_rsc=9z8y", {
+        headers: {
+          "user-agent": BROWSER_UA,
+          rsc: "1",
+          "next-router-state-tree": fromHomeTree,
+          "accept-encoding": "gzip",
+        },
+      }),
+      env,
+      ctx,
+    );
+    expect(kvHit.status).toBe(200);
+    expect(kvHit.headers.get("x-edge-cache")).toBe("HIT");
+    expect(kvHit.headers.get("server-timing")).toContain("kv;dur=");
+    expect(siteFetch).not.toHaveBeenCalled();
+    expect(serverFetch).toHaveBeenCalledTimes(1);
+    expect(
+      gunzipSync(Buffer.from(await kvHit.arrayBuffer())).toString("utf8"),
+    ).toBe(rscPayload);
+  });
+
+  it("proxies /phx9a/* directly to PostHog without waking SITE and overwrites security headers", async () => {
+    const fakeCaches = createFakeCaches();
+    vi.stubGlobal("caches", fakeCaches.caches);
+    const upstreamFetch = vi.fn(
+      async () =>
+        new Response('{"status":1}', {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "content-security-policy": "default-src *",
+          },
+        }),
+    );
+    vi.stubGlobal("fetch", upstreamFetch);
+
+    const siteFetch = vi.fn(async () => new Response("site-should-not-wake"));
+    const env = { SITE: { fetch: siteFetch } };
+    const ctx = { waitUntil: () => undefined };
+    const edge = loadEdgeWorker();
+
+    const postRes = await edge.fetch(
+      new Request("https://gitdiagram.com/phx9a/e/?v=3", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "cf-connecting-ip": "198.51.100.22",
+          cookie: "gitdiagram_github_pat=secret; ph_test=1",
+        },
+        body: JSON.stringify({ event: "$pageview" }),
+      }),
+      env,
+      ctx,
+    );
+
+    expect(postRes.status).toBe(200);
+    expect(siteFetch).not.toHaveBeenCalled();
+    expect(upstreamFetch).toHaveBeenCalledTimes(1);
+    const [targetUrl, init] = upstreamFetch.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(targetUrl).toBe("https://us.i.posthog.com/e/?v=3");
+    expect(init.method).toBe("POST");
+    const sentHeaders = init.headers as Headers;
+    expect(sentHeaders.get("x-forwarded-for")).toBe("198.51.100.22");
+    expect(sentHeaders.get("cookie")).toBe("ph_test=1");
+    expect(postRes.headers.get("content-security-policy")).toBe(
+      TEST_SITE_HEADERS["Content-Security-Policy"],
+    );
+    expect(postRes.headers.get("server-timing")).toContain("posthog;dur=");
+
+    // Static PostHog asset routes to us-assets.i.posthog.com
+    await edge.fetch(
+      new Request("https://gitdiagram.com/phx9a/static/array.js"),
+      env,
+      ctx,
+    );
+    expect((upstreamFetch.mock.calls[1] as unknown as [string])[0]).toBe(
+      "https://us-assets.i.posthog.com/static/array.js",
+    );
+  });
+
+  it("preserves markdown twin bypass, gitdiagram_* credential pass-through, and warm rate-limit bypass", async () => {
+    const fakeCaches = createFakeCaches();
+    vi.stubGlobal("caches", fakeCaches.caches);
+    const kv = createFakeKv();
+    const routeKey = "/route-cache/APP_PAGE/repohash/$/fastapi/fastapi";
+    const k = await kvPageKey(routeKey, "html", {
+      prefix: "incremental-cache",
+      build: TEST_BUILD.buildId,
+    });
+    await kv.put(k, gzipSync("<!doctype html><html><body>html</body></html>"), {
+      metadata: {
+        v: 1,
+        enc: "gzip",
+        lm: Date.now() - 1000,
+        wa: Date.now() - 1000,
+        rv: "21600",
+        et: '"e1"',
+      },
+    });
+
+    const siteFetch = vi.fn(async () => new Response("from-site"));
+    const limitMock = vi.fn(async () => ({ success: false }));
+    const env = {
+      SITE: { fetch: siteFetch },
+      PAGE_CACHE_KV: kv,
+      CRON_SECRET: "warm-secret-xyz",
+      LIMIT_REPO_PAGE: { limit: limitMock },
+    };
+    const ctx = { waitUntil: () => undefined };
+    const edge = loadEdgeWorker();
+
+    // 1. Markdown twin (.md & Accept: text/markdown) always goes to SITE.
+    const md1 = await edge.fetch(
+      new Request("https://gitdiagram.com/fastapi/fastapi.md"),
+      env,
+      ctx,
+    );
+    expect(await md1.text()).toBe("from-site");
+    const md2 = await edge.fetch(
+      new Request("https://gitdiagram.com/fastapi/fastapi", {
+        headers: { accept: "text/markdown" },
+      }),
+      env,
+      ctx,
+    );
+    expect(await md2.text()).toBe("from-site");
+    expect(siteFetch).toHaveBeenCalledTimes(2);
+
+    // 2. Credential cookie passes POST /api/credentials through to SITE.
+    const cred = await edge.fetch(
+      new Request("https://gitdiagram.com/api/credentials", {
+        method: "POST",
+        headers: {
+          origin: "https://gitdiagram.com",
+          "content-type": "application/json",
+          cookie: "gitdiagram_github_connection=sealed",
+        },
+        body: JSON.stringify({ action: "status" }),
+      }),
+      env,
+      ctx,
+    );
+    expect(await cred.text()).toBe("from-site");
+    expect(siteFetch).toHaveBeenCalledTimes(3);
+
+    // 3. Rate limit blocks ordinary caller, but authorized warm secret bypasses LIMIT_REPO_PAGE.
+    const limited = await edge.fetch(
+      new Request("https://gitdiagram.com/fastapi/fastapi", {
+        headers: { "user-agent": BROWSER_UA },
+      }),
+      env,
+      ctx,
+    );
+    expect(limited.status).toBe(429);
+
+    const warmed = await edge.fetch(
+      new Request("https://gitdiagram.com/fastapi/fastapi", {
+        headers: {
+          "user-agent": BROWSER_UA,
+          [WARM_SECRET_HEADER]: "warm-secret-xyz",
+        },
+      }),
+      env,
+      ctx,
+    );
+    expect(warmed.status).toBe(200);
+    expect(await warmed.text()).toContain("html");
+  });
+
+  it("logs and falls through to SERVER when KV throws on a public page", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fakeCaches = createFakeCaches();
+    vi.stubGlobal("caches", fakeCaches.caches);
+    const kv = createFakeKv();
+    kv.getWithMetadata.mockRejectedValueOnce(new Error("kv outage"));
+    const siteFetch = vi.fn(async () => new Response("site"));
+    const serverFetch = vi.fn(
+      async () =>
+        new Response("<!doctype html><html><body>from-server</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+    );
+    const env = {
+      SITE: { fetch: siteFetch },
+      SERVER: { fetch: serverFetch },
+      PAGE_CACHE_KV: kv,
+    };
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+    const edge = loadEdgeWorker();
+
+    const response = await edge.fetch(
+      new Request("https://gitdiagram.com/", {
+        headers: { "user-agent": BROWSER_UA },
+      }),
+      env,
+      ctx,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("from-server");
+    expect(serverFetch).toHaveBeenCalledTimes(1);
+    expect(siteFetch).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"event":"edge.kv_read_failed"'),
+    );
+  });
+});

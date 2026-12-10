@@ -129,6 +129,7 @@
       "scripts/cf-asset-headers.mjs",
       "scripts/cf-drop-proxy.mjs",
       "scripts/cf-routes.mjs",
+      "scripts/cf-preview.mjs",
       "scripts/cf-staging.mjs",
       "scripts/cf-preview.mjs",
       "scripts/cf-warm.mjs",

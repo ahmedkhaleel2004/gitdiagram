@@ -73,6 +73,15 @@ function stagingConfig(file) {
   const rest = { ...base, name: stagingName(base.name) };
   delete rest.routes;
   delete rest.tail_consumers;
+  if (process.env.STAGING_KV_ID && base.kv_namespaces) {
+    rest.kv_namespaces = base.kv_namespaces.map((namespace) =>
+      namespace.binding === "PAGE_CACHE_KV"
+        ? { ...namespace, id: process.env.STAGING_KV_ID }
+        : namespace,
+    );
+  } else {
+    delete rest.kv_namespaces;
+  }
   const [render, generate] = base.containers ?? [];
   return {
     ...rest,
