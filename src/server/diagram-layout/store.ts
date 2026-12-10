@@ -41,11 +41,12 @@ export function currentLayoutVersion(): string {
 export { diagramChartHash } from "./keys";
 
 /**
- * Where layouts live: next to the public diagrams, unless
- * DIAGRAM_LAYOUT_BUCKET names another bucket (the branch preview keeps its
- * own, so it never writes to the live one).
+ * Where layouts (and drawn README pictures, src/server/og/stored-picture.ts)
+ * live: next to the public diagrams, unless DIAGRAM_LAYOUT_BUCKET names
+ * another bucket (the branch preview keeps its own, so it never writes to
+ * the live one).
  */
-function layoutBucket(): string {
+export function layoutBucket(): string {
   return (
     process.env.DIAGRAM_LAYOUT_BUCKET?.trim() ||
     readRequiredEnv("R2_PUBLIC_BUCKET")

@@ -4,11 +4,11 @@ import {
   E6,
   Kicker,
   MONO,
+  Pocket,
   Slab,
+  Tile,
   Wordmark,
   getPictureFonts,
-  pocketStyle,
-  tileStyle,
   truncate,
 } from "~/server/og/e6";
 
@@ -79,20 +79,18 @@ function Star() {
 /** A small pill milled into the slab, holding one fact. */
 function FactPill({ children }: { children: ReactNode }) {
   return (
-    <div
+    <Pocket
+      radius={23}
       style={{
-        display: "flex",
         alignItems: "center",
         height: 46,
         padding: "0 20px",
-        borderRadius: 999,
         fontSize: 21,
         color: E6.ink2,
-        ...pocketStyle,
       }}
     >
       {children}
-    </div>
+    </Pocket>
   );
 }
 
@@ -200,10 +198,15 @@ function RepoCard(data: RepoCardData) {
   );
 }
 
+/** The repository card as Satori elements (tests and benchmarks draw this). */
+export function repoCardElement(data: RepoCardData) {
+  return <RepoCard {...data} />;
+}
+
 export async function createRepoSocialImage(data: RepoCardData) {
   const fonts = await getPictureFonts();
 
-  return new ImageResponse(<RepoCard {...data} />, {
+  return new ImageResponse(repoCardElement(data), {
     ...socialImageSize,
     fonts,
     headers: SOCIAL_IMAGE_CACHE_HEADERS,
@@ -251,15 +254,15 @@ function ReportCard({ kicker, title, figures }: ReportCardData) {
         }}
       >
         {figures.map((figure) => (
-          <div
+          <Tile
             key={figure.label}
+            top={E6.tileTop}
+            bottom={E6.tileBot}
+            radius={18}
             style={{
-              display: "flex",
               alignItems: "center",
               flex: 1,
               padding: "20px 24px",
-              borderRadius: 18,
-              ...tileStyle(E6.tileTop, E6.tileBot),
             }}
           >
             <div
@@ -286,7 +289,7 @@ function ReportCard({ kicker, title, figures }: ReportCardData) {
             >
               {figure.label}
             </div>
-          </div>
+          </Tile>
         ))}
       </div>
     </Slab>

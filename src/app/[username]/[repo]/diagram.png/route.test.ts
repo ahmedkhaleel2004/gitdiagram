@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getDiagramPictureData: vi.fn(),
-  createDiagramPicture: vi.fn(),
+  diagramPictureResponse: vi.fn(),
   createRepoSocialImage: vi.fn(),
 }));
 
@@ -11,8 +11,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("~/server/og/diagram-picture-data", () => ({
   getDiagramPictureData: mocks.getDiagramPictureData,
 }));
-vi.mock("~/server/og/diagram-picture", () => ({
-  createDiagramPicture: mocks.createDiagramPicture,
+vi.mock("~/server/og/stored-picture", () => ({
+  diagramPictureResponse: mocks.diagramPictureResponse,
 }));
 vi.mock("~/server/og/cards", () => ({
   createRepoSocialImage: mocks.createRepoSocialImage,
@@ -42,10 +42,10 @@ describe("GET /[username]/[repo]/diagram.png", () => {
     const graph = { groups: [], nodes: [], edges: [] };
     const picture = new Response("png");
     mocks.getDiagramPictureData.mockResolvedValue({ kind: "graph", graph });
-    mocks.createDiagramPicture.mockResolvedValue(picture);
+    mocks.diagramPictureResponse.mockResolvedValue(picture);
 
     await expect(call("acme", "demo")).resolves.toBe(picture);
-    expect(mocks.createDiagramPicture).toHaveBeenCalledWith({
+    expect(mocks.diagramPictureResponse).toHaveBeenCalledWith({
       username: "acme",
       repo: "demo",
       graph,
@@ -55,7 +55,7 @@ describe("GET /[username]/[repo]/diagram.png", () => {
   it("answers 404 without a public diagram", async () => {
     mocks.getDiagramPictureData.mockResolvedValue(null);
     await expect(call("acme", "private")).rejects.toThrow("not-found");
-    expect(mocks.createDiagramPicture).not.toHaveBeenCalled();
+    expect(mocks.diagramPictureResponse).not.toHaveBeenCalled();
   });
 
   it("redirects mixed case to the one cached lowercase URL", async () => {

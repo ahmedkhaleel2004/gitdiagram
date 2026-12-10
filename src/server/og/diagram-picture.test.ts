@@ -1,9 +1,13 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
+import type { ReactElement, ReactNode } from "react";
+
 import type { DiagramGraph } from "~/features/diagram/graph";
+import { repoCardElement } from "./cards";
 import {
   createDiagramPicture,
+  diagramPictureElement,
   pictureBlocks,
   pictureColumns,
   truncate,
@@ -88,6 +92,44 @@ describe("README diagram picture", () => {
       expect(drawnOrCounted).toBe(source.nodes.length);
     },
   );
+
+  it("draws with plain fills only: no shadows or filters", () => {
+    // Satori draws every box-shadow as a mask the size of the whole picture
+    // plus a blur, which took a picture past the Worker's CPU limit.
+    const costly: string[] = [];
+    const walk = (node: ReactNode): void => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== "object" || !("type" in node)) return;
+      const element = node as ReactElement<Record<string, unknown>>;
+      if (typeof element.type === "function") {
+        walk((element.type as (props: unknown) => ReactNode)(element.props));
+        return;
+      }
+      const style = (element.props.style ?? {}) as Record<string, unknown>;
+      for (const property of ["boxShadow", "textShadow", "filter"])
+        if (style[property]) costly.push(`${String(element.type)} ${property}`);
+      if (element.type === "filter") costly.push("svg filter");
+      walk(element.props.children as ReactNode);
+    };
+    walk(
+      diagramPictureElement({
+        username: "acme",
+        repo: "demo",
+        graph: graph([6, 5, 4, 4, 3, 3, 3, 2, 2], 2),
+      }),
+    );
+    walk(
+      repoCardElement({
+        username: "acme",
+        repo: "demo",
+        defaultBranch: "main",
+        language: "TypeScript",
+        stargazerCount: 1200,
+        isPrivate: false,
+      }),
+    );
+    expect(costly).toEqual([]);
+  });
 
   it("shortens long labels with an ellipsis", () => {
     expect(truncate("A  very long   label", 8)).toBe("A very…");

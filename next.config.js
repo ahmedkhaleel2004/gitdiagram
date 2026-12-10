@@ -1,4 +1,5 @@
 import { diagramLayoutVersion as diagramLayoutVersionOf } from "./scripts/diagram-layout-version.mjs";
+import { diagramPictureVersion as diagramPictureVersionOf } from "./scripts/diagram-picture-version.mjs";
 
 const isDevelopment = process.env.NODE_ENV !== "production";
 
@@ -79,10 +80,20 @@ const diagramLayoutVersion = diagramLayoutVersionOf(
   new URL("./", import.meta.url),
 );
 
+// The version of the code that draws README pictures
+// (scripts/diagram-picture-version.mjs): storage keeps a picture for exactly
+// one version.
+const diagramPictureVersion = diagramPictureVersionOf(
+  new URL("./", import.meta.url),
+);
+
 /** @type {import("next").NextConfig} */
 const config = {
   reactStrictMode: false,
-  env: { NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION: diagramLayoutVersion },
+  env: {
+    NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION: diagramLayoutVersion,
+    DIAGRAM_PICTURE_VERSION: diagramPictureVersion,
+  },
   serverExternalPackages: ["puppeteer-core", "ffmpeg-static"],
   outputFileTracingIncludes: {
     "/api/video/render": ffmpegFiles,

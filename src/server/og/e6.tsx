@@ -106,6 +106,113 @@ export function truncate(text: string, maxLength: number): string {
   return `${value.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
 }
 
+/*
+ * No box-shadows. Satori turns each one into a mask the size of the whole
+ * picture plus a blur filter, and resvg then paints every one of them: a
+ * README picture carried over 200, which cost a second of CPU in Node and
+ * well over the 30 s limit on Workers. The same light is built here from
+ * plain fills instead (a rim, a side below, a soft contact band, gradients
+ * for lips and recesses), drawn just outside each face with negative margins
+ * so the layout is the one the shadows had.
+ */
+
+/** A style without its unset properties (Satori fails on an undefined). */
+const defined = (style: CSSProperties): CSSProperties =>
+  Object.fromEntries(
+    Object.entries(style).filter(([, value]) => value !== undefined),
+  );
+
+/** A one-pixel lip of light along the top of a face (a gradient layer). */
+const lip = (color: string, width: number) =>
+  `linear-gradient(180deg, ${color} 0px, ${color} ${width}px, rgba(255, 255, 255, 0) ${width}px)`;
+
+/**
+ * A raised face: `rim` around it, `side` showing below it, and a softer
+ * `contact` band under that, each a plain rounded fill.
+ */
+function Raised({
+  radius,
+  rim,
+  side,
+  sideDepth,
+  contact,
+  contactDepth,
+  face,
+  style,
+  children,
+}: {
+  radius: number;
+  rim: string;
+  side: string;
+  sideDepth: number;
+  contact: string;
+  contactDepth: number;
+  face: CSSProperties;
+  style?: CSSProperties;
+  children?: ReactNode;
+}) {
+  const outset = (bottom: number): CSSProperties => ({
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "stretch",
+    flexGrow: 1,
+    margin: `-1px -1px -${bottom}px`,
+    padding: `1px 1px ${bottom}px`,
+  });
+  return (
+    <div
+      style={defined({
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "stretch",
+        ...style,
+      })}
+    >
+      <div
+        style={{
+          ...outset(contactDepth),
+          margin: `0 0 -${contactDepth}px`,
+          padding: `0 0 ${contactDepth}px`,
+          borderRadius: radius + 2,
+          backgroundColor: contact,
+        }}
+      >
+        <div
+          style={{
+            ...outset(sideDepth + 1),
+            borderRadius: radius + 1,
+            backgroundColor: rim,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "stretch",
+              flexGrow: 1,
+              margin: `0 0 -${sideDepth}px`,
+              padding: `0 0 ${sideDepth}px`,
+              borderRadius: radius,
+              backgroundColor: side,
+            }}
+          >
+            <div
+              style={defined({
+                display: "flex",
+                flexGrow: 1,
+                borderRadius: radius,
+                ...face,
+              })}
+            >
+              {children}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The lavender table and the lit slab standing on it. */
 export function Slab({
   children,
@@ -126,27 +233,23 @@ export function Slab({
         color: E6.ink,
       }}
     >
-      <div
-        style={{
-          display: "flex",
+      <Raised
+        radius={28}
+        rim={E6.edge}
+        side={E6.slabSide}
+        sideDepth={6}
+        contact={shade(0.07)}
+        contactDepth={4}
+        style={{ width: "100%", height: "100%" }}
+        face={{
           flexDirection: "column",
-          width: "100%",
-          height: "100%",
           padding,
-          borderRadius: 28,
           backgroundColor: E6.slab,
-          backgroundImage: `radial-gradient(900px 520px at 24% 0%, ${E6.slabHi}, rgba(248, 242, 255, 0) 70%), linear-gradient(180deg, ${E6.slab}, ${E6.slabLo})`,
-          boxShadow: [
-            `inset 0 1.5px 0 ${E6.lip}`,
-            `0 0 0 1px ${E6.edge}`,
-            `0 6px 0 0 ${E6.slabSide}`,
-            `0 6px 0 1px ${E6.edge}`,
-            `0 9px 4px ${shade(0.1)}`,
-          ].join(", "),
+          backgroundImage: `${lip(E6.lip, 1.5)}, radial-gradient(900px 520px at 24% 0%, ${E6.slabHi}, rgba(248, 242, 255, 0) 70%), linear-gradient(180deg, ${E6.slab}, ${E6.slabLo})`,
         }}
       >
         {children}
-      </div>
+      </Raised>
     </div>
   );
 }
@@ -219,8 +322,9 @@ export function Wordmark({ size }: { size: number }) {
   );
 }
 
-/** A lit LED: a purple bead with a soft glow. */
+/** A lit LED: a purple bead with a soft glow (a radial halo, not a blur). */
 function Led({ size = 9 }: { size?: number }) {
+  const halo = size;
   return (
     <div
       style={{
@@ -228,11 +332,47 @@ function Led({ size = 9 }: { size?: number }) {
         flexShrink: 0,
         width: size,
         height: size,
-        borderRadius: 999,
-        backgroundColor: E6.ledOn,
-        boxShadow: `0 0 0 1.5px rgba(126, 34, 206, 0.22), 0 0 ${size}px rgba(168, 85, 247, 0.7)`,
+        position: "relative",
       }}
-    />
+    >
+      <div
+        style={{
+          display: "flex",
+          position: "absolute",
+          left: -halo,
+          top: -halo,
+          width: size + halo * 2,
+          height: size + halo * 2,
+          borderRadius: 999,
+          backgroundImage:
+            "radial-gradient(circle, rgba(168, 85, 247, 0.55) 0%, rgba(168, 85, 247, 0.22) 38%, rgba(168, 85, 247, 0) 70%)",
+        }}
+      />
+      <div
+        style={{
+          display: "flex",
+          position: "absolute",
+          left: -1.5,
+          top: -1.5,
+          width: size + 3,
+          height: size + 3,
+          borderRadius: 999,
+          backgroundColor: "rgba(126, 34, 206, 0.22)",
+        }}
+      />
+      <div
+        style={{
+          display: "flex",
+          position: "absolute",
+          left: 0,
+          top: 0,
+          width: size,
+          height: size,
+          borderRadius: 999,
+          backgroundColor: E6.ledOn,
+        }}
+      />
+    </div>
   );
 }
 
@@ -275,21 +415,19 @@ export function PurpleKey({
   size?: number;
 }) {
   return (
-    <div
-      style={{
-        display: "flex",
+    <Raised
+      radius={Math.round(size * 0.6)}
+      rim={E6.keyRim}
+      side={E6.keySide}
+      sideDepth={3}
+      contact="rgba(70, 22, 140, 0.16)"
+      contactDepth={3}
+      face={{
         alignItems: "center",
         height: Math.round(size * 2.4),
         padding: `0 ${Math.round(size * 1.05)}px`,
-        borderRadius: Math.round(size * 0.6),
-        backgroundImage: `linear-gradient(180deg, ${E6.keyTop}, ${E6.key} 72%)`,
-        boxShadow: [
-          "inset 0 1px 0 rgba(255, 255, 255, 0.55)",
-          `0 0 0 1px ${E6.keyRim}`,
-          `0 3px 0 0 ${E6.keySide}`,
-          `0 3px 0 1px ${E6.keyRim}`,
-          "0 8px 14px -4px rgba(70, 22, 140, 0.35)",
-        ].join(", "),
+        backgroundColor: E6.key,
+        backgroundImage: `${lip("rgba(255, 255, 255, 0.55)", 1)}, linear-gradient(180deg, ${E6.keyTop}, ${E6.key} 72%)`,
         fontSize: size,
         fontWeight: 700,
         letterSpacing: "-0.005em",
@@ -297,31 +435,104 @@ export function PurpleKey({
       }}
     >
       {children}
+    </Raised>
+  );
+}
+
+/**
+ * A recessed area milled into the slab: a faint rim, a shade that falls
+ * from its top edge, and the slab's lit lip just below it.
+ */
+export function Pocket({
+  radius,
+  style,
+  children,
+}: {
+  radius: number;
+  style: CSSProperties;
+  children?: ReactNode;
+}) {
+  const { width, height, flex, flexShrink, ...inner } = style;
+  const fill: CSSProperties = {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "stretch",
+    flexGrow: 1,
+  };
+  return (
+    <div
+      style={defined({ ...fill, flexGrow: 0, width, height, flex, flexShrink })}
+    >
+      <div
+        style={{
+          ...fill,
+          margin: "0 0 -2px",
+          padding: "0 0 2px",
+          borderRadius: radius + 1,
+          backgroundColor: "rgba(255, 255, 255, 0.7)",
+        }}
+      >
+        <div
+          style={{
+            ...fill,
+            margin: "-1px -1px 0",
+            padding: 1,
+            borderRadius: radius + 1,
+            backgroundColor: shade(0.08),
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexGrow: 1,
+              borderRadius: radius,
+              backgroundColor: E6.pocket,
+              // The recess's shade: deepest under its top edge, a little
+              // along its sides.
+              backgroundImage: `linear-gradient(180deg, ${shade(0.15)} 0px, ${shade(0.08)} 4px, ${shade(0.03)} 10px, ${shade(0)} 16px), linear-gradient(90deg, ${shade(0.05)} 0%, ${shade(0)} 3%, ${shade(0)} 97%, ${shade(0.03)} 100%)`,
+              ...inner,
+            }}
+          >
+            {children}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-/** A recessed area milled into the slab. */
-export const pocketStyle: CSSProperties = {
-  backgroundColor: E6.pocket,
-  boxShadow: [
-    `inset 0.5px 3px 3px ${shade(0.1)}`,
-    `inset 1.5px 9px 14px -4px ${shade(0.12)}`,
-    `inset 0 0 0 1px ${shade(0.07)}`,
-    `0 1px 0 ${E6.lip}`,
-  ].join(", "),
-};
-
 /** A part raised from the slab, in its tone's two lights. */
-export function tileStyle(top: string, bottom: string): CSSProperties {
-  return {
-    backgroundImage: `linear-gradient(180deg, ${top}, ${bottom})`,
-    boxShadow: [
-      `inset 0 1px 0 ${E6.lip}`,
-      `0 0 0 1px ${E6.edge}`,
-      `0 2.5px 0 0 ${shade(0.13)}`,
-      `0 2.5px 0 1px ${E6.edge}`,
-      `0 5px 6px -2px ${shade(0.16)}`,
-    ].join(", "),
-  };
+export function Tile({
+  top,
+  bottom,
+  radius,
+  style,
+  children,
+}: {
+  top: string;
+  bottom: string;
+  radius: number;
+  style?: CSSProperties;
+  children?: ReactNode;
+}) {
+  const { width, height, flex, flexShrink, ...face } = style ?? {};
+  return (
+    <Raised
+      radius={radius}
+      rim={E6.edge}
+      side={shade(0.13)}
+      sideDepth={2.5}
+      contact={shade(0.06)}
+      contactDepth={2.5}
+      style={{ width, flex, flexShrink }}
+      face={{
+        height,
+        backgroundColor: bottom,
+        backgroundImage: `${lip(E6.lip, 1)}, linear-gradient(180deg, ${top}, ${bottom})`,
+        ...face,
+      }}
+    >
+      {children}
+    </Raised>
+  );
 }

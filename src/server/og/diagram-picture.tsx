@@ -6,12 +6,12 @@ import {
   E6,
   Kicker,
   MONO,
+  Pocket,
   PurpleKey,
   Slab,
+  Tile,
   Wordmark,
   getPictureFonts,
-  pocketStyle,
-  tileStyle,
   truncate,
 } from "~/server/og/e6";
 
@@ -19,14 +19,15 @@ export { truncate } from "~/server/og/e6";
 
 // A README picture of a repository's diagram, in the site's look: its groups
 // milled into the slab as pockets and its parts raised in them as keys, in
-// the diagram's own tones. Drawn without a browser (Satori), so it stays
-// cheap to serve and is redrawn whenever the diagram is.
+// the diagram's own tones. Drawn without a browser (Satori, then resvg), once
+// per diagram and picture version (stored-picture.ts). Keep it free of
+// box-shadows and filters: e6.tsx says why.
 
 const DIAGRAM_PICTURE_SIZE = { width: 1200, height: 630 } as const;
 
 // Camo (GitHub's image proxy) and browsers check back hourly; the CDN keeps a
 // day and is refreshed on demand when the diagram is made again.
-const PICTURE_CACHE_HEADERS = {
+export const DIAGRAM_PICTURE_CACHE_HEADERS = {
   "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
   "CDN-Cache-Control": "public, max-age=86400, stale-while-revalidate=86400",
   "Vercel-CDN-Cache-Control":
@@ -186,15 +187,15 @@ function NodeLine({
   width: number;
 }) {
   return (
-    <div
+    <Tile
+      top={tone.top}
+      bottom={tone.bottom}
+      radius={10}
       style={{
-        display: "flex",
         alignItems: "center",
         width,
         height: LINE_HEIGHT,
         padding: "0 12px",
-        borderRadius: 10,
-        ...tileStyle(tone.top, tone.bottom),
         color: E6.ink,
         fontSize: FONT_SIZE,
         fontWeight: 600,
@@ -205,7 +206,7 @@ function NodeLine({
       }}
     >
       {truncate(label, Math.floor((width - 24) / CHARACTER_WIDTH))}
-    </div>
+    </Tile>
   );
 }
 
@@ -246,16 +247,14 @@ function Block({
   const hidden = block.nodes.length - nodes.length;
 
   return (
-    <div
+    <Pocket
+      radius={18}
       style={{
-        display: "flex",
         flexDirection: "column",
         width,
         flexShrink: 0,
         padding: GROUP_PADDING,
         paddingTop: block.label ? 12 : GROUP_PADDING,
-        borderRadius: 18,
-        ...pocketStyle,
       }}
     >
       {block.label && (
@@ -295,7 +294,7 @@ function Block({
         ))}
         {hidden > 0 && <MoreLine count={hidden} only={nodes.length === 0} />}
       </div>
-    </div>
+    </Pocket>
   );
 }
 
@@ -411,15 +410,22 @@ function DiagramPicture({
   );
 }
 
-export async function createDiagramPicture(data: {
+type DiagramPictureData = {
   username: string;
   repo: string;
   graph: DiagramGraph;
-}) {
+};
+
+/** The picture as Satori elements (tests and benchmarks draw this). */
+export function diagramPictureElement(data: DiagramPictureData) {
+  return <DiagramPicture {...data} />;
+}
+
+export async function createDiagramPicture(data: DiagramPictureData) {
   const fonts = await getPictureFonts();
-  return new ImageResponse(<DiagramPicture {...data} />, {
+  return new ImageResponse(diagramPictureElement(data), {
     ...DIAGRAM_PICTURE_SIZE,
     fonts,
-    headers: PICTURE_CACHE_HEADERS,
+    headers: DIAGRAM_PICTURE_CACHE_HEADERS,
   });
 }
