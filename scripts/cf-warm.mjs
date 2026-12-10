@@ -12,9 +12,20 @@
 //   node scripts/cf-warm.mjs [--origin https://gitdiagram.com]
 //                            [--repos 2000] [--concurrency 6] [--max-seconds 180]
 //
-// When CRON_SECRET is available (env, CF_ENV_FILE, or ~/.config/gitdiagram/
-// cloudflare/production.env.json), sends `x-gitdiagram-warm` so warming >120
-// repo pages/min bypasses LIMIT_REPO_PAGE while still populating all caches.
+// The site's Worker already warms every new build itself (warmAfterDeploy in
+// cloudflare/worker.ts); this is the outside check, by hand or with
+// CF_WARM_ORIGIN on a deploy.
+//
+// With a warm-up secret it sends `x-gitdiagram-warm`, so warming >120 repo
+// pages/min bypasses LIMIT_REPO_PAGE. The secret belongs to its origin:
+// production's (CRON_SECRET in the environment, or
+// ~/.config/gitdiagram/cloudflare/production.env.json) is only ever sent to
+// https://gitdiagram.com. Any other origin gets a secret only when one is
+// given for it: CF_WARM_SECRET, or CF_ENV_FILE naming that origin's env file.
+//
+// A URL counts as warmed only when it answered 200 with the expected content
+// type (a redirect or an error page warmed nothing).
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -25,15 +36,13 @@ const option = (name, fallback) => {
   return index === -1 ? fallback : (args[index + 1] ?? fallback);
 };
 
-function loadCronSecret() {
-  if (process.env.CRON_SECRET?.trim()) return process.env.CRON_SECRET.trim();
-  if (process.env.CI) return "";
-  const candidate =
-    process.env.CF_ENV_FILE ??
-    join(homedir(), ".config/gitdiagram/cloudflare/production.env.json");
-  if (!existsSync(candidate)) return "";
+const PRODUCTION_ORIGIN = "https://gitdiagram.com";
+
+/** CRON_SECRET from an env file, or "". */
+function secretFromFile(file) {
+  if (!existsSync(file)) return "";
   try {
-    const parsed = JSON.parse(readFileSync(candidate, "utf8"));
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
     return typeof parsed?.CRON_SECRET === "string"
       ? parsed.CRON_SECRET.trim()
       : "";
@@ -42,8 +51,33 @@ function loadCronSecret() {
   }
 }
 
-const ORIGIN = option("origin", "https://gitdiagram.com").replace(/\/+$/, "");
-const CRON_SECRET = loadCronSecret();
+/** The warm-up secret for this origin, or "" (see the top of this file). */
+function loadWarmSecret(origin) {
+  // Given explicitly for this run: whatever the origin.
+  if (process.env.CF_WARM_SECRET?.trim())
+    return process.env.CF_WARM_SECRET.trim();
+  if (process.env.CF_ENV_FILE) return secretFromFile(process.env.CF_ENV_FILE);
+  // Production's own secret, for production only.
+  if (origin !== PRODUCTION_ORIGIN) return "";
+  if (process.env.CRON_SECRET?.trim()) return process.env.CRON_SECRET.trim();
+  if (process.env.CI) return "";
+  return secretFromFile(
+    join(homedir(), ".config/gitdiagram/cloudflare/production.env.json"),
+  );
+}
+
+let ORIGIN;
+try {
+  ORIGIN = new URL(option("origin", PRODUCTION_ORIGIN)).origin;
+} catch {
+  console.error(`Not an origin: ${option("origin", PRODUCTION_ORIGIN)}`);
+  process.exit(1);
+}
+const CRON_SECRET = loadWarmSecret(ORIGIN);
+if (!CRON_SECRET && ORIGIN !== PRODUCTION_ORIGIN)
+  console.log(
+    `No warm-up secret for ${ORIGIN} (CF_WARM_SECRET or CF_ENV_FILE): repo pages stay under the per-address limit.`,
+  );
 const CONCURRENCY = Math.max(
   1,
   Math.min(12, Number(option("concurrency", "6")) || 6),
@@ -109,10 +143,53 @@ const CORE_APIS = [
   "/api/video/catalog",
 ];
 
-async function fetchOne(path, { wantJson = false, headers = {} } = {}) {
+/**
+ * The `_rsc` Next.js 16.5 expects for an RSC request with these headers
+ * (`computeCacheBustingSearchParam`; nextRscCacheBuster in
+ * src/lib/cloudflare-edge.ts). Without it Next answers with a redirect.
+ */
+function rscCacheBuster(headers) {
+  const prefetch = ["1", "2", "3", "4"].includes(
+    headers["next-router-prefetch"],
+  )
+    ? headers["next-router-prefetch"]
+    : undefined;
+  const segment = headers["next-router-segment-prefetch"];
+  const tree = headers["next-router-state-tree"];
+  const nextUrl = headers["next-url"];
+  if (!prefetch && !segment && !tree && !nextUrl) return "";
+  const input = [
+    prefetch ?? "0",
+    segment ?? "0",
+    tree ?? "0",
+    nextUrl ?? "0",
+  ].join(",");
+  return createHash("sha256")
+    .update(input)
+    .digest()
+    .subarray(0, 12)
+    .toString("base64url");
+}
+
+const EXPECTED_TYPES = {
+  html: "text/html",
+  rsc: "text/x-component",
+  json: "application/json",
+};
+
+async function fetchOne(
+  path,
+  {
+    wantJson = false,
+    headers = {},
+    kind = wantJson || path.startsWith("/api/") ? "json" : "html",
+  } = {},
+) {
   const startedAt = Date.now();
+  const url = new URL(path, ORIGIN);
+  if (kind === "rsc") url.searchParams.set("_rsc", rscCacheBuster(headers));
   try {
-    const response = await fetch(`${ORIGIN}${path}`, {
+    const response = await fetch(url, {
       headers: {
         "user-agent": BROWSER_UA,
         "accept-encoding": "gzip",
@@ -122,8 +199,13 @@ async function fetchOne(path, { wantJson = false, headers = {} } = {}) {
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    const warmed =
+      response.status === 200 &&
+      (response.headers.get("content-type") ?? "").startsWith(
+        EXPECTED_TYPES[kind],
+      );
     const json =
-      wantJson && response.ok
+      wantJson && warmed
         ? await response.json().catch(() => null)
         : (await response.body?.cancel(), null);
     const timing = response.headers.get("server-timing") ?? "";
@@ -135,6 +217,7 @@ async function fetchOne(path, { wantJson = false, headers = {} } = {}) {
     return {
       path,
       status: response.status,
+      warmed,
       ms: Date.now() - startedAt,
       cache: tier,
       json,
@@ -142,6 +225,7 @@ async function fetchOne(path, { wantJson = false, headers = {} } = {}) {
   } catch (error) {
     return {
       path,
+      warmed: false,
       status: 0,
       ms: Date.now() - startedAt,
       cache: "ERR",
@@ -236,6 +320,7 @@ const primaryItems = [
   ...BROWSE_RSC_TARGETS.flatMap((path) => [
     {
       path,
+      kind: "rsc",
       headers: {
         rsc: "1",
         "next-router-state-tree": BROWSE_FROM_OTHER_TREE,
@@ -243,6 +328,7 @@ const primaryItems = [
     },
     {
       path,
+      kind: "rsc",
       headers: {
         rsc: "1",
         "next-router-prefetch": "1",
@@ -313,6 +399,7 @@ const confirmPass = await runBatch([
   { path: "/browse" },
   {
     path: "/browse",
+    kind: "rsc",
     headers: { rsc: "1", "next-router-state-tree": BROWSE_FROM_OTHER_TREE },
   },
   { path: "/videos" },
@@ -321,7 +408,11 @@ const confirmPass = await runBatch([
 ]);
 
 const all = [...firstPass, ...secondPass, ...repoPass];
-const ok = all.filter((r) => r.status >= 200 && r.status < 400).length;
+const ok = all.filter((r) => r.warmed).length;
+const failures = all
+  .filter((r) => !r.warmed)
+  .slice(0, 10)
+  .map((r) => `${r.path} ${r.status}${r.error ? ` ${r.error}` : ""}`);
 const sortedMs = all.map((r) => r.ms).sort((a, b) => a - b);
 const p50 = sortedMs[Math.floor(sortedMs.length / 2)] ?? 0;
 const max = sortedMs[sortedMs.length - 1] ?? 0;
@@ -333,6 +424,7 @@ console.log(
   `Warmed ${all.length} URLs (${repoPass.length}/${topRepos.length} top repos) on ${ORIGIN} in ${Date.now() - startedAt}ms (${ok}/${all.length} ok, p50=${p50}ms, max=${max}ms${CRON_SECRET ? ", auth=warm" : ""}).`,
 );
 console.log(`Confirm: ${confirmSummary}`);
+if (failures.length) console.log(`Not warmed: ${failures.join(", ")}`);
 
 if (STRICT && ok < all.length) {
   process.exitCode = 1;

@@ -18,6 +18,7 @@ import {
   posthogProxyUrl,
   runsWhereTheVisitorIs,
   visitorCacheControl,
+  WARM_SECRET_HEADER,
   type CloudflareGeo,
   type EdgeRateLimit,
 } from "../src/lib/cloudflare-edge";
@@ -212,6 +213,8 @@ export function createEdgeHandler(
 ) {
   // How long the trip to the server (or KV / PostHog) took, for Server-Timing.
   const serverTrips = new WeakMap<Request, string>();
+  // Requests this Worker already counted against the per-address limit.
+  const limitCounted = new WeakSet<Request>();
   let isolateHasServed = false;
 
   /**
@@ -437,6 +440,13 @@ export function createEdgeHandler(
     const target = edgePageRequest(request, url, routeCache);
     if (!target) return null;
     const { key } = target;
+    // The firewall first (the per-address limit on repository pages): a
+    // caller over the limit costs no cache read, from this location or
+    // Workers KV, and starts no refresh. Every request is counted, hit or
+    // not, as before the global tier.
+    const refused = await firewall(request, env, url.pathname);
+    if (refused) return refused;
+    limitCounted.add(request);
     // A page past its lifetime is answered as it is; the site's Worker gets
     // the request afterwards and queues the re-render, as it always has.
     const held = await answerFromCopy(
@@ -464,14 +474,7 @@ export function createEdgeHandler(
         },
       },
     );
-    // The page is here; the firewall still has its say (a blocked crawler, the
-    // per-address limit on repository pages), and counts the request once.
     if (held) {
-      const refused = await firewall(request, env, url.pathname);
-      if (refused) {
-        void held.body?.cancel();
-        return refused;
-      }
       counted();
       return held;
     }
@@ -485,8 +488,6 @@ export function createEdgeHandler(
       !edgeMayGoDirectToServer(request.method, url, request.headers)
     )
       return null;
-    const refused = await firewall(request, env, url.pathname);
-    if (refused) return refused;
     // The request as the app saw it on Vercel, marked as the edge Worker's.
     const headers = platformHeaders(request.headers, cf, url);
     headers.set(ENTRY_WANTED, key);
@@ -570,13 +571,17 @@ export function createEdgeHandler(
         refusal(request, url) ?? (await ownAnswer(request, env, ctx, url));
       // Not this Worker's: the request goes on as it came (`cf`, the visitor's
       // place and network, by name).
-      if (!own)
-        return env.SITE.fetch(
-          new Request(request, {
-            redirect: "manual",
-            cf: (request as Request & { cf?: object }).cf,
-          } as RequestInit),
-        );
+      if (!own) {
+        const onward = new Request(request, {
+          redirect: "manual",
+          cf: (request as Request & { cf?: object }).cf,
+        } as RequestInit);
+        // Counted here already: the site's Worker does not count it again
+        // (it honours the warm-up secret on the repository-page limit only).
+        if (limitCounted.has(request) && env.CRON_SECRET)
+          onward.headers.set(WARM_SECRET_HEADER, env.CRON_SECRET);
+        return env.SITE.fetch(onward);
+      }
       const answer = notModified(request, visitorResponse(own, url));
       // For anyone measuring from outside, as the site's Worker does for its
       // own answers: the time until the answer's headers were ready (I/O only;

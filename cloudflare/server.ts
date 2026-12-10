@@ -19,7 +19,9 @@ import {
   CACHE_ENTRY_PATH,
   ENTRY_WANTED,
   UNROUTED,
+  entryAbsentResponse,
   entryResponse,
+  isCurrentEntry,
   setRouteCache,
   type EntrySource,
   type KvNamespace,
@@ -87,9 +89,10 @@ async function cacheEntry(request: Request, env: Env, url: URL) {
     key,
     url.searchParams.has("fresh"),
   );
-  return entry
+  // Without one, the 404 says why (a revalidation, or nothing to read).
+  return isCurrentEntry(entry)
     ? entryResponse(entry)
-    : new Response(null, { status: 404, headers });
+    : entryAbsentResponse(entry);
 }
 
 // OpenNext's incremental cache, which is src/lib/colo-cache.ts's wrapper.
@@ -110,7 +113,7 @@ const server = {
         const entry = await entries()
           ?.entryForLocation?.(wanted, false)
           .catch(() => null);
-        if (entry) return entryResponse(entry);
+        if (isCurrentEntry(entry)) return entryResponse(entry);
       }
       const execute = async (): Promise<Response> => {
         // Straight from the edge Worker (a page or API it had no copy of):

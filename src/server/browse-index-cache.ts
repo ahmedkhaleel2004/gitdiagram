@@ -1,5 +1,6 @@
 import {
   BROWSE_PAGE_SIZE,
+  buildBrowseSearchParams,
   getBrowsePageFromRecentIndex,
   getBrowsePageFromPreparedIndex,
   normalizeBrowseQuery,
@@ -13,8 +14,11 @@ import type {
   RecentBrowseIndex,
 } from "~/features/browse/catalog";
 import { getBrowsePageFromCompactIndex } from "~/features/browse/compact-index";
+import { RUN_LOCAL_HEADER } from "~/lib/cloudflare-edge";
+import { cloudflareContext } from "~/server/cloudflare-context";
 import { sharedRead } from "~/server/shared-read";
 import {
+  browseIndexHasCompactCopy,
   readBrowseIndex,
   type BrowseIndexSource,
   readRecentBrowseIndex,
@@ -94,6 +98,72 @@ const sharedBrowseIndexRead = sharedRead(() => {
   });
 });
 
+interface Fetcher {
+  fetch(request: Request): Promise<Response>;
+}
+
+/**
+ * On `gitdiagram-server`, the placed server (BROWSE_INDEX_MANIFEST_ONLY in
+ * wrangler.server.jsonc), only the small manifest is ever read. Its few
+ * isolates run the whole site at once, and the whole index (300,000 entries,
+ * tens of MB once parsed) can take one past 128 MB, which kills every
+ * request in it. What the manifest cannot answer comes from the copy of the
+ * server that runs where the visitor is (`gitdiagram-server-local`), which
+ * reads the whole index for searches anyway.
+ */
+function manifestOnly(): boolean {
+  return cloudflareContext()?.env?.BROWSE_INDEX_MANIFEST_ONLY === "1";
+}
+
+/**
+ * A browse page the manifest could not answer, from `gitdiagram-server-local`:
+ * asked through the site's Worker as `/api/browse-index`, marked so it runs
+ * there (RUN_LOCAL_HEADER). Null, logged, when it cannot be had.
+ */
+async function browsePageFromLocalServer(
+  query: ReturnType<typeof normalizeBrowseQuery>,
+): Promise<BrowsePageResult | null> {
+  const env = cloudflareContext()?.env as
+    { WORKER_SELF_REFERENCE?: Fetcher; SITE_ORIGIN?: unknown } | undefined;
+  const fail = (reason: string) => {
+    console.error(
+      JSON.stringify({
+        event: "browse.local_page_failed",
+        sort: query.sort,
+        page: query.page,
+        reason,
+      }),
+    );
+    return null;
+  };
+  if (!env?.WORKER_SELF_REFERENCE) return fail("no WORKER_SELF_REFERENCE");
+  const params = buildBrowseSearchParams(query);
+  // The same hour's draw of the default order as this render.
+  if (query.rotation !== null) params.set("rotation", String(query.rotation));
+  const origin =
+    typeof env.SITE_ORIGIN === "string"
+      ? env.SITE_ORIGIN
+      : "https://gitdiagram.com";
+  const url = new URL(`/api/browse-index?${params}`, origin);
+  try {
+    const response = await env.WORKER_SELF_REFERENCE.fetch(
+      new Request(url, {
+        headers: { [RUN_LOCAL_HEADER]: "1" },
+        redirect: "manual",
+      }),
+    );
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return fail(`status ${response.status}`);
+    }
+    const result = (await response.json()) as BrowsePageResult;
+    if (!result || !Array.isArray(result.items)) return fail("bad answer");
+    return result;
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : "unknown");
+  }
+}
+
 export async function getCachedRecentBrowseIndex(): Promise<RecentBrowseIndex | null> {
   const now = Date.now();
   if (cachedRecentBrowseIndex && cachedRecentBrowseIndex.expiresAt > now) {
@@ -104,6 +174,17 @@ export async function getCachedRecentBrowseIndex(): Promise<RecentBrowseIndex | 
 
 /** The whole index (`BrowseIndexSource`): only where it is allowed to load. */
 export async function getCachedBrowseIndex(): Promise<BrowseIndexSource | null> {
+  // On the placed server only the compact copy may load (about 25 MB);
+  // getCachedBrowsePage sends anything else to the local server first.
+  if (manifestOnly()) {
+    const recent = cachedRecentBrowseIndex?.index;
+    if (!recent || !browseIndexHasCompactCopy(recent)) {
+      console.error(JSON.stringify({ event: "browse.full_index_refused" }));
+      throw new Error(
+        "The JSON browse index is never read on the placed server.",
+      );
+    }
+  }
   const now = Date.now();
 
   if (cachedBrowseIndex && cachedBrowseIndex.expiresAt > now) {
@@ -157,6 +238,15 @@ export async function getCachedBrowsePage(
         return recentPage;
       }
     }
+  }
+
+  // The placed server answers from the compact copy (about 25 MB, kept
+  // warm); without one in storage yet it never reads the JSON snapshot
+  // (about 100 MB parsed) and the local server answers instead.
+  if (manifestOnly()) {
+    const recent = await getCachedRecentBrowseIndex();
+    if (!recent || !browseIndexHasCompactCopy(recent))
+      return browsePageFromLocalServer(normalizedQuery);
   }
 
   const source = await getCachedBrowseIndex();

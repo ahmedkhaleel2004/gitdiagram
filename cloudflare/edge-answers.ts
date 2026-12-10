@@ -11,6 +11,7 @@ import {
   browsePageEdgeKey,
   browsePageEdgeVariant,
   edgeAnswerKey,
+  hasValidRscCacheBuster,
   isSharedCacheRequest,
   sharedLifetime,
   type BrowseEdgeVariant,
@@ -371,18 +372,27 @@ async function matchBrowseKv(
   return responseFromGzip(request, gzipped, headers);
 }
 
-function browseVariantFor(
+async function browseVariantFor(
   request: Request,
   url: URL,
   options: EdgeAnswerOptions,
-): BrowseEdgeVariant | null {
+): Promise<BrowseEdgeVariant | null> {
   if (
     options.sponsorPreviewCampaign &&
     !isProductionSponsorHost(url.hostname)
   ) {
     return null;
   }
-  return browsePageEdgeVariant(request.method, url, request.headers);
+  const variant = browsePageEdgeVariant(request.method, url, request.headers);
+  // An RSC request whose `_rsc` Next.js would not accept is the server's to
+  // answer (with its redirect to the right one), never a kept copy.
+  if (
+    variant !== null &&
+    variant !== "html" &&
+    !(await hasValidRscCacheBuster(url, request.headers))
+  )
+    return null;
+  return variant;
 }
 
 /**
@@ -398,7 +408,7 @@ export async function matchEdgeAnswer(
   options: EdgeAnswerOptions,
   refresh: () => Promise<Response>,
 ): Promise<Response | null> {
-  const browseVariant = browseVariantFor(request, url, options);
+  const browseVariant = await browseVariantFor(request, url, options);
   if (
     !browseVariant &&
     !isSharedCacheRequest(request.method, url.pathname, request.headers)
@@ -446,7 +456,7 @@ export async function withEdgeAnswers(
   options: EdgeAnswerOptions,
   app: () => Promise<Response>,
 ): Promise<Response> {
-  const browseVariant = browseVariantFor(request, url, options);
+  const browseVariant = await browseVariantFor(request, url, options);
   if (
     !browseVariant &&
     !isSharedCacheRequest(request.method, url.pathname, request.headers)

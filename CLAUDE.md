@@ -53,7 +53,7 @@ curl -s https://gitdiagram.com/api/healthz    # redis false = every free generat
 on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/cloudflare-api-token)` and `CLOUDFLARE_ACCOUNT_ID`.
 
 ### deploy and roll back
-- deploy: push to `main`. by hand: `bun run cf:deploy` (`--skip-build`, `--secrets`).
+- deploy: push to `main`. by hand: `bun run cf:deploy` (`--skip-build`, `--secrets`). it refuses to start while any config binds a placeholder KV id: `node scripts/cf-page-cache-kv.mjs set <id>` sets the page cache namespace in all four. the site's worker warms each new build itself for its first 12 minutes (cron).
 - a new durable object class the server binds must ship in `gitdiagram` one deploy earlier.
 - every deploy empties the page cache and cuts open streams. many deploys in a day cost R2 writes and slow first views.
 - `workers/presence` and `workers/errors` deploy by hand (`bunx wrangler deploy` in the folder), before a site deploy that needs them. bump `PRESENCE_PROTOCOL` with any protocol change, worker first.

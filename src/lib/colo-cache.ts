@@ -118,6 +118,34 @@ export const UNROUTED = "x-gitdiagram-unrouted";
  */
 export const ENTRY_ENCODING = "x-gitdiagram-entry-encoding";
 
+/**
+ * On the server Worker's 404 for an entry: why it has none. "invalidated":
+ * the tag cache says the page changed (a revalidation), so every copy of it
+ * goes, Workers KV's too. "missing": nothing could be read (a page nobody
+ * has rendered, a failed read, an entry that must not be shared): the
+ * asking location drops its own copy and nothing else.
+ */
+const ENTRY_ABSENT = "x-gitdiagram-entry-absent";
+
+/** Why a location has no current entry to hand out (see ENTRY_ABSENT). */
+export interface EntryAbsence {
+  absent: "missing" | "invalidated";
+}
+
+export function isCurrentEntry(
+  lookup: CurrentEntry | EntryAbsence | null | undefined,
+): lookup is CurrentEntry {
+  return Boolean(lookup && !("absent" in lookup));
+}
+
+/** The server Worker's answer when it has no current entry. */
+export function entryAbsentResponse(absence: EntryAbsence): Response {
+  return new Response(null, {
+    status: 404,
+    headers: { "cache-control": "no-store", [ENTRY_ABSENT]: absence.absent },
+  });
+}
+
 /** An entry as the server Worker sends it to another location. */
 export function entryResponse(entry: CurrentEntry): Response {
   const json = new Response(JSON.stringify(entry)).body!;
@@ -488,6 +516,20 @@ export function acceptsGzip(acceptEncoding: string | null): boolean {
   return wildcard;
 }
 
+/**
+ * What the visitor's browser said it accepts. Cloudflare rewrites a Worker's
+ * `Accept-Encoding` to what it can encode itself and keeps the visitor's own
+ * in `request.cf.clientAcceptEncoding`.
+ */
+function visitorAcceptEncoding(request: Request): string | null {
+  const client = (
+    request as Request & { cf?: { clientAcceptEncoding?: unknown } }
+  ).cf?.clientAcceptEncoding;
+  return typeof client === "string"
+    ? client
+    : request.headers.get("accept-encoding");
+}
+
 export async function gzipText(text: string): Promise<Uint8Array> {
   const stream = new Response(text).body!.pipeThrough(
     new CompressionStream("gzip"),
@@ -521,12 +563,13 @@ export function responseFromGzip(
   gzipped: ArrayBuffer | Uint8Array | ReadableStream<Uint8Array>,
   headers: Headers,
 ): Response {
-  if (acceptsGzip(request.headers.get("accept-encoding"))) {
+  // Either way the body depends on what the visitor accepts.
+  const vary = headers.get("vary");
+  if (!vary) headers.set("vary", "Accept-Encoding");
+  else if (!/\baccept-encoding\b/i.test(vary))
+    headers.set("vary", `${vary}, Accept-Encoding`);
+  if (acceptsGzip(visitorAcceptEncoding(request))) {
     headers.set("content-encoding", "gzip");
-    const vary = headers.get("vary");
-    if (!vary) headers.set("vary", "Accept-Encoding");
-    else if (!/\baccept-encoding\b/i.test(vary))
-      headers.set("vary", `${vary}, Accept-Encoding`);
     return manualEncodedResponse(gzipped as BodyInit, { status: 200, headers });
   }
   headers.delete("content-encoding");
@@ -552,6 +595,12 @@ interface AppPageValue {
  */
 interface Prepared {
   body: string;
+  /**
+   * False for an entry that carries a cookie or says it is private or not
+   * to be stored: no location keeps a copy of it and Workers KV never sees
+   * it, so it is never answered to anyone but the request that made it.
+   */
+  shareable: boolean;
   page: {
     html: string;
     rsc: string | null;
@@ -563,11 +612,37 @@ interface Prepared {
   } | null;
 }
 
+/**
+ * Whether a cached page's headers mark it as one visitor's: a cookie set, or
+ * a cache directive that forbids shared copies.
+ */
+function isPersonalHeaders(
+  headers: Record<string, unknown> | null | undefined,
+): boolean {
+  for (const [name, held] of Object.entries(headers ?? {})) {
+    const lower = name.toLowerCase();
+    if (lower === "set-cookie") return true;
+    if (
+      lower === "cache-control" &&
+      /\b(?:private|no-store)\b/i.test(
+        Array.isArray(held) ? held.join(",") : String(held),
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
+function isPersonalEntry(value: unknown): boolean {
+  return isPersonalHeaders((value as AppPageValue)?.meta?.headers);
+}
+
 function prepare(
   value: unknown,
   lastModified: number,
   fallbackRevalidate?: number | false,
 ): Prepared {
+  if (isPersonalEntry(value)) return { body: "", shareable: false, page: null };
   const body = JSON.stringify({
     value,
     lastModified,
@@ -588,7 +663,7 @@ function prepare(
       (typeof revalidate === "number" && revalidate > 0)
     )
   )
-    return { body, page: null };
+    return { body, shareable: true, page: null };
   const headers: Record<string, string> = {};
   for (const [name, held] of Object.entries(entry.meta?.headers ?? {})) {
     const lower = name.toLowerCase();
@@ -613,6 +688,7 @@ function prepare(
   }
   return {
     body,
+    shareable: true,
     page: {
       html: entry.html,
       rsc: typeof entry.rsc === "string" ? entry.rsc : null,
@@ -886,6 +962,20 @@ async function writeCopy(
   options: { kv?: KvNamespace; forceKv?: boolean; writeKv?: boolean } = {},
 ): Promise<CompressedPage | null> {
   const cache = await copies();
+  if (!prepared.shareable) {
+    // One visitor's page: whatever this location held of it goes, and no
+    // copy is made (Workers KV is never written).
+    console.error(
+      JSON.stringify({ event: "colo_cache.personal_entry_not_shared", key }),
+    );
+    await Promise.all([
+      cache.delete(copyUrl(key, cacheType, where.prefix, where.build)),
+      cache.delete(readyUrl(key, where)),
+      cache.delete(readyRscUrl(key, where)),
+      cache.delete(readySegmentsUrl(key, where)),
+    ]);
+    return null;
+  }
   const keep = { "cache-control": `max-age=${KEEP_SECONDS}` };
   const writes: Promise<unknown>[] = [
     cache.put(
@@ -1153,14 +1243,14 @@ export async function keepEntryFromServer(
 
 /**
  * Asks the server Worker for a page's entry, to recheck this location's
- * copy. Null: there is none, or it is no longer current. Undefined: the
+ * copy. An absence says why there is none (see ENTRY_ABSENT). Undefined: the
  * server could not be asked.
  */
 async function readFromServer(
   key: string,
   fresh: boolean,
   bindings?: ReturnType<RequestContext>["env"],
-): Promise<CurrentEntry | null | undefined> {
+): Promise<CurrentEntry | EntryAbsence | undefined> {
   try {
     const env = bindings ?? requestContext().env;
     if (!env.SERVER || !env.CRON_SECRET) return undefined;
@@ -1181,13 +1271,20 @@ async function readFromServer(
     const response = await env.SERVER.fetch(new Request(url, { headers }));
     if (response.status === 404) {
       await response.body?.cancel();
-      return null;
+      // A server without the header (an older version during a deploy) is
+      // taken at its weakest word: nothing could be read.
+      return {
+        absent:
+          response.headers.get(ENTRY_ABSENT) === "invalidated"
+            ? "invalidated"
+            : "missing",
+      };
     }
     if (response.status !== 200) {
       await response.body?.cancel();
       return undefined;
     }
-    return await readEntry(response);
+    return (await readEntry(response)) ?? undefined;
   } catch {
     return undefined;
   }
@@ -1291,30 +1388,41 @@ class ColoCache implements IncrementalCache {
 
   /**
    * Brings this location's copy in line with the store and the tag cache,
-   * and returns the entry if it is current.
+   * and returns the entry if it is current, else why not.
+   *
+   * Only a revalidation (the tag cache's word, or the server's) removes the
+   * page's copies in Workers KV: a page R2 has nothing for (never rendered,
+   * or a read that failed) only loses this location's own copy, so a
+   * failing read never empties the global tier.
    */
   private async recheck(
     key: string,
     cacheType: CacheEntryType | undefined,
     heldTags: string[],
-  ): Promise<CurrentEntry | null> {
+  ): Promise<CurrentEntry | EntryAbsence> {
     const kv = currentKv();
-    const drop = async () => {
-      if ((cacheType ?? "cache") === "cache") {
+    const isPage = (cacheType ?? "cache") === "cache";
+    const drop = async (
+      absent: EntryAbsence["absent"],
+    ): Promise<EntryAbsence> => {
+      if (isPage) {
+        const invalidated = absent === "invalidated";
         await Promise.all([
-          dropCopy(key, {}, Boolean(kv)),
-          !routesOnly() ? deleteKvPages(kv, [key]) : Promise.resolve(),
+          dropCopy(key, {}, invalidated && Boolean(kv)),
+          invalidated && !routesOnly()
+            ? deleteKvPages(kv, [key])
+            : Promise.resolve(),
         ]);
       } else {
         await (await copies()).delete(copyUrl(key, cacheType));
       }
-      return null;
+      return { absent };
     };
     if (routesOnly()) {
       const entry = await readFromServer(key, true);
       // The server could not be asked: the copy stays as it is.
-      if (entry === undefined) return null;
-      if (!entry) return drop();
+      if (entry === undefined) return { absent: "missing" };
+      if (!isCurrentEntry(entry)) return drop(entry.absent);
       await writeCopy(
         key,
         cacheType,
@@ -1326,37 +1434,39 @@ class ColoCache implements IncrementalCache {
     if (!entry?.value || typeof entry.lastModified !== "number") {
       const request = requestContext().ctx;
       absent.set(request, (absent.get(request) ?? new Set()).add(key));
-      return drop();
+      return drop("missing");
     }
     const tags = pageTags(entry.value);
     const current =
-      (cacheType ?? "cache") !== "cache" ||
+      !isPage ||
       (await isCurrent(tags.length ? tags : heldTags, entry.lastModified));
     // Revalidated: the next request reads R2 and takes the tag cache's
     // verdict (a fresh render, or the old page while one is made).
-    if (!current) return drop();
+    if (!current) return drop("invalidated");
+    // One visitor's page is never handed to another location.
+    if (isPage && isPersonalEntry(entry.value)) return drop("missing");
     if (!isTooBigToCopy(entry.value))
       await writeCopy(
         key,
         cacheType,
         prepare(entry.value, entry.lastModified, fallbackRevalidateForKey(key)),
         {},
-        { kv, writeKv: (cacheType ?? "cache") === "cache" },
+        { kv, writeKv: isPage },
       );
     return { value: entry.value, lastModified: entry.lastModified };
   }
 
   /**
    * A page's entry for another location (the routing Worker asks through
-   * CACHE_ENTRY_PATH), or null when there is none or the tag cache no longer
-   * calls it current. It comes from this location's copy while that is
-   * trusted, else from R2 and the tag cache (which also brings the copy here
-   * in line). `fresh`: the asking location is rechecking its own copy.
+   * CACHE_ENTRY_PATH), or why there is none (see ENTRY_ABSENT). It comes
+   * from this location's copy while that is trusted, else from R2 and the
+   * tag cache (which also brings the copy here in line). `fresh`: the asking
+   * location is rechecking its own copy.
    */
   async entryForLocation(
     key: string,
     fresh: boolean,
-  ): Promise<CurrentEntry | null> {
+  ): Promise<CurrentEntry | EntryAbsence> {
     let copy: Copy | undefined;
     try {
       const held = await (await copies()).match(copyUrl(key, "cache"));
@@ -1367,7 +1477,11 @@ class ColoCache implements IncrementalCache {
     // A location rechecking its own copy still takes one checked here in
     // the last few seconds: many locations recheck a popular page at once.
     const trustedFor = fresh ? FRESH_WITHIN_MS : RECHECK_MS;
-    if (copy && Date.now() - copy.checkedAt <= trustedFor) {
+    if (
+      copy &&
+      Date.now() - copy.checkedAt <= trustedFor &&
+      !isPersonalEntry(copy.value)
+    ) {
       const kv = currentKv();
       if (kv && kvWritten.get(kvDedupeId(key)) !== copy.lastModified) {
         const prepared = prepare(
@@ -1438,7 +1552,10 @@ class ColoCache implements IncrementalCache {
 
 /** What the server Worker's entry calls on OpenNext's incremental cache. */
 export interface EntrySource {
-  entryForLocation(key: string, fresh: boolean): Promise<CurrentEntry | null>;
+  entryForLocation(
+    key: string,
+    fresh: boolean,
+  ): Promise<CurrentEntry | EntryAbsence>;
   dropCopies(keys: string[]): Promise<void>;
 }
 
@@ -1594,7 +1711,14 @@ function pageTargetFor(
   const headers = request.headers;
   const rsc = headers.get("rsc");
   if (rsc !== null && (!allowRsc || rsc !== "1")) return null;
+  // A kept page is its HTML, its full RSC payload and its segments: what a
+  // visit, a navigation and a static prefetch get. Runtime prefetch modes
+  // ("2" to "4", rendered with the request's cookies) and development
+  // refreshes are the routing layer's.
+  const prefetch = headers.get("next-router-prefetch");
+  if (prefetch !== null && prefetch !== "1") return null;
   if (
+    headers.has("next-hmr-refresh") ||
     headers.has("next-action") ||
     headers.has("x-prerender-revalidate") ||
     headers.has(FULL_PATH_HEADER)
@@ -1699,7 +1823,7 @@ export async function warmCopyFromServer(
   fallbackRevalidate?: number | false,
 ): Promise<void> {
   const entry = await readFromServer(key, false, env);
-  if (!entry) return;
+  if (!isCurrentEntry(entry)) return;
   const where = {
     prefix: env.NEXT_INC_CACHE_R2_PREFIX ?? "incremental-cache",
     build,
@@ -1729,6 +1853,7 @@ async function writeReadyFromKv(
   gzipped: ArrayBuffer,
   meta: KvPageMeta,
 ): Promise<void> {
+  if (isPersonalHeaders(meta.hd)) return;
   const headers: Record<string, string> = {
     "x-opennext-cache": "HIT",
     ...(meta.hd ?? {}),
@@ -1754,6 +1879,25 @@ async function writeReadyFromKv(
   await cache.put(address, new Response(gzipped, { headers }));
 }
 
+/**
+ * The server has no current entry for a page this location holds: its copy
+ * goes. Only a revalidation also removes the page from Workers KV (and
+ * leaves a tombstone, so this location never takes the old KV copy back);
+ * a page R2 had nothing for, or could not read, keeps its global copy.
+ */
+function dropAbsentCopy(
+  key: string,
+  where: Where,
+  absence: EntryAbsence,
+  kv: KvNamespace | undefined,
+): Promise<unknown> {
+  if (absence.absent !== "invalidated") return dropCopy(key, where, false);
+  return Promise.all([
+    dropCopy(key, where, Boolean(kv)),
+    deleteKvPages(kv, [key], where),
+  ]);
+}
+
 function scheduleCopyRefresh(
   key: string,
   dedupeKey: string,
@@ -1766,7 +1910,6 @@ function scheduleCopyRefresh(
   fallbackRevalidate: number | false | undefined,
   restart?: () => Promise<unknown>,
 ): void {
-  const hasKv = Boolean(env.PAGE_CACHE_KV);
   if (sMaxAge === null) {
     if (!restart) return;
     if (!(Date.now() - (restarted.get(dedupeKey) ?? 0) <= RESTART_HOLD_MS)) {
@@ -1780,11 +1923,8 @@ function scheduleCopyRefresh(
             await new Promise((resolve) => setTimeout(resolve, wait));
             const entry = await readFromServer(key, true, env);
             if (entry === undefined) return;
-            if (!entry) {
-              await Promise.all([
-                dropCopy(key, where, hasKv),
-                deleteKvPages(env.PAGE_CACHE_KV, [key], where),
-              ]);
+            if (!isCurrentEntry(entry)) {
+              await dropAbsentCopy(key, where, entry, env.PAGE_CACHE_KV);
               return;
             }
             if (entry.lastModified <= lastModified) continue;
@@ -1808,11 +1948,8 @@ function scheduleCopyRefresh(
         const entry = await readFromServer(key, true, env);
         // The server could not be asked: the copy stays as it is.
         if (entry === undefined) return;
-        if (!entry) {
-          await Promise.all([
-            dropCopy(key, where, hasKv),
-            deleteKvPages(env.PAGE_CACHE_KV, [key], where),
-          ]);
+        if (!isCurrentEntry(entry)) {
+          await dropAbsentCopy(key, where, entry, env.PAGE_CACHE_KV);
         } else {
           await writeCopy(
             key,
@@ -1870,6 +2007,13 @@ export async function answerFromCopy(
     );
     held = undefined;
   }
+  if (held?.headers.has("set-cookie")) {
+    console.error(
+      JSON.stringify({ event: "edge.colo_personal_copy_refused", key, kind }),
+    );
+    void held.body?.cancel();
+    return null;
+  }
   if (held?.headers.has(READY_PURGED_AT)) {
     const rawPurged = Number(held.headers.get(READY_PURGED_AT));
     if (Number.isFinite(rawPurged)) purgedAt = rawPurged;
@@ -1908,6 +2052,14 @@ export async function answerFromCopy(
       meta.enc !== "gzip" ||
       typeof meta.lm !== "number"
     ) {
+      return null;
+    }
+    // Never written for one visitor's page; refused all the same, before it
+    // is answered or kept in this location.
+    if (isPersonalHeaders(meta.hd)) {
+      console.error(
+        JSON.stringify({ event: "edge.kv_personal_copy_refused", key, kind }),
+      );
       return null;
     }
     // If this location just purged this page (e.g. after regeneration),

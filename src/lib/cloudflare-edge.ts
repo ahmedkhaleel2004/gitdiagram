@@ -583,6 +583,11 @@ export function browsePageEdgeVariant(
   const rsc = headers.get("rsc");
   if (rsc !== null && rsc !== "1") return null;
   const isRsc = rsc === "1";
+  // Development refreshes, and every prefetch mode but the static one
+  // (runtime prefetches render with the request's cookies): the server's.
+  if (headers.has("next-hmr-refresh")) return null;
+  const prefetch = headers.get("next-router-prefetch");
+  if (prefetch !== null && prefetch !== NEXT_STATIC_PREFETCH) return null;
 
   const query = normalizeBrowseQuery({
     q: url.searchParams.get("q"),
@@ -622,13 +627,77 @@ export function browsePageEdgeVariant(
 
   const seg = headers.get("next-router-segment-prefetch");
   if (seg !== null) {
-    if (!SAFE_SEGMENT_PREFETCH_RE.test(seg)) return null;
+    // Next only asks for a segment with the static prefetch mode.
+    if (
+      prefetch !== NEXT_STATIC_PREFETCH ||
+      !SAFE_SEGMENT_PREFETCH_RE.test(seg)
+    )
+      return null;
     return `rsc-seg:${seg}:${treeClass}`;
   }
-  if (headers.has("next-router-prefetch")) {
+  if (prefetch === NEXT_STATIC_PREFETCH) {
     return `rsc-prefetch:${treeClass}`;
   }
   return `rsc:${treeClass}`;
+}
+
+/** `Next-Router-Prefetch: 1`, the only prefetch mode a shared cache keeps. */
+const NEXT_STATIC_PREFETCH = "1";
+
+/**
+ * The `_rsc` value Next.js 16.5 expects on an RSC request with these headers
+ * (`computeCacheBustingSearchParam` and its legacy short form): a hash of the
+ * prefetch mode, segment, router state tree and Next-Url. Next answers a
+ * request whose `_rsc` does not match with a 307 to the right one, so a
+ * shared cache only answers one that matches, and warmers send it.
+ */
+export async function nextRscCacheBuster(
+  headers: Headers,
+): Promise<{ hash: string; legacy: string }> {
+  const raw = headers.get("next-router-prefetch");
+  const prefetch =
+    raw === "1" || raw === "2" || raw === "3" || raw === "4" ? raw : null;
+  const segment = headers.get("next-router-segment-prefetch");
+  const tree = headers.get("next-router-state-tree");
+  const nextUrl = headers.get("next-url");
+  if (
+    prefetch === null &&
+    segment === null &&
+    tree === null &&
+    nextUrl === null
+  )
+    return { hash: "", legacy: "" };
+  const input = [
+    prefetch ?? "0",
+    segment ?? "0",
+    tree ?? "0",
+    nextUrl ?? "0",
+  ].join(",");
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input)),
+  ).subarray(0, 12);
+  let binary = "";
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  const hash = btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  // Next's `hexHash`: 32-bit djb2, base 36, 5 characters.
+  let djb2 = 5381;
+  for (let index = 0; index < input.length; index += 1)
+    djb2 = ((djb2 << 5) + djb2 + input.charCodeAt(index)) & 0xffffffff;
+  return { hash, legacy: (djb2 >>> 0).toString(36).slice(0, 5) };
+}
+
+/** Whether an RSC request carries the `_rsc` Next.js would accept for it. */
+export async function hasValidRscCacheBuster(
+  url: URL,
+  headers: Headers,
+): Promise<boolean> {
+  const given = url.searchParams.get("_rsc");
+  if (given === null) return false;
+  const expected = await nextRscCacheBuster(headers);
+  return given === expected.hash || (given !== "" && given === expected.legacy);
 }
 
 /**
@@ -850,26 +919,77 @@ export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
   if (path === "/api/internal/warm") return false;
   if (path.startsWith("/api/internal/")) return true;
   if (path === "/mcp" || /^\/sitemap[/-]/.test(path)) return true;
-  if (path === "/browse" || path === "/api/browse-index") {
-    // Unfiltered default (Relevance), Most stars, and Newest pages within the
-    // small manifest (50 / 50 / 100 pages) run on the warm placed server; any
-    // search, star filter, other sort, or deeper page reads the whole index on
-    // the local copy.
-    const query = normalizeBrowseQuery({
-      q: url.searchParams.get("q"),
-      sort: url.searchParams.get("sort"),
-      minStars: url.searchParams.get("minStars"),
-      page: url.searchParams.get("page"),
-    });
-    const manifestPages = MANIFEST_BROWSE_PAGES[query.sort];
-    return (
-      query.q !== "" ||
-      query.minStars > 0 ||
-      manifestPages === undefined ||
-      query.page > manifestPages
-    );
-  }
+  // Browse pages and searches run on the warm placed server: the manifest
+  // answers the plain lists, and the whole index is read there only as its
+  // compact copy (about 25 MB, src/features/browse/compact-index.ts). Until
+  // storage has that copy, the placed server asks the local copy for what
+  // its manifest lacks (RUN_LOCAL_HEADER), never reading the JSON index.
+  if (path === "/browse" || path === "/api/browse-index") return false;
   return false;
+}
+
+/**
+ * On a request for a browse page or `/api/browse-index`: run it in
+ * `gitdiagram-server-local`. The placed server asks this way for what its
+ * small manifest cannot answer (src/server/browse-index-cache.ts), so the
+ * whole index is never read there. A visitor sending it only moves their own
+ * request to the copy that runs every search.
+ */
+export const RUN_LOCAL_HEADER = "x-gitdiagram-run-local";
+
+export function asksToRunLocal(
+  method: string,
+  url: URL,
+  headers: Headers,
+): boolean {
+  const path = url.pathname.replace(/\/+$/, "");
+  return (
+    (method === "GET" || method === "HEAD") &&
+    (path === "/browse" || path === "/api/browse-index") &&
+    headers.get(RUN_LOCAL_HEADER) === "1"
+  );
+}
+
+// The browse-index pages whose repositories the site's Worker keeps warm
+// (cloudflare/worker.ts): Relevance 1-50, Most stars 1-50, Newest 1-44 (the
+// small manifest's lists), about 2,000 distinct repositories.
+const WARM_INDEX_PAGES = 144;
+// After a deploy (a new build: every page cache is empty) the every-minute
+// cron warms them all at once, twelve index pages a minute for twelve
+// minutes: about 250 page renders a minute, well inside one invocation's
+// subrequests.
+const DEPLOY_WARM_MINUTES = 12;
+const DEPLOY_WARM_PAGES_PER_MINUTE = WARM_INDEX_PAGES / DEPLOY_WARM_MINUTES;
+
+/** The `idx`th (0 to 143) browse-index page of the warm set. */
+export function warmIndexPage(idx: number): string {
+  if (idx < 50) return `/api/browse-index?page=${idx + 1}`;
+  if (idx < 100) return `/api/browse-index?sort=stars_desc&page=${idx - 49}`;
+  return `/api/browse-index?sort=recent_desc&page=${idx - 99}`;
+}
+
+/**
+ * Which minute after this version of the site's Worker was uploaded
+ * (`version_metadata`) it is, during the first DEPLOY_WARM_MINUTES: the
+ * every-minute cron warms that minute's share of the repositories. Null
+ * when this minute warms nothing.
+ */
+export function deployWarmMinute(
+  uploadedAt: string | undefined,
+  now = Date.now(),
+): number | null {
+  const at = uploadedAt ? Date.parse(uploadedAt) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const minute = Math.floor((now - at) / 60_000);
+  return minute >= 0 && minute < DEPLOY_WARM_MINUTES ? minute : null;
+}
+
+/** The browse-index pages a minute after a deploy warms the repositories of. */
+export function deployWarmIndexPages(minute: number): string[] {
+  const first = minute * DEPLOY_WARM_PAGES_PER_MINUTE;
+  return Array.from({ length: DEPLOY_WARM_PAGES_PER_MINUTE }, (_, offset) =>
+    warmIndexPage(first + offset),
+  );
 }
 
 /**

@@ -29,6 +29,10 @@
   "vars": {
     "INDEXNOW_ENABLED": "1",
     "SITE_ORIGIN": "https://gitdiagram.com",
+    // This copy never reads the whole browse index, only its small manifest;
+    // what that lacks comes from gitdiagram-server-local
+    // (src/server/browse-index-cache.ts). Not in wrangler.server-local.jsonc.
+    "BROWSE_INDEX_MANIFEST_ONLY": "1",
   },
   // Only what server code reads through the ASSETS binding: the fonts of the
   // social pictures (src/server/og/cards.tsx). The site's own static files
@@ -61,8 +65,11 @@
       "bucket_name": "gitdiagram-private-cache-8a4f309f",
     },
   ],
-  // Global second-tier page cache (src/lib/colo-cache.ts). Replace with the id
-  // from `bunx wrangler kv namespace create gitdiagram-page-cache`.
+  // Global second-tier page cache (src/lib/colo-cache.ts,
+  // cloudflare/edge-answers.ts), bound by all four Workers. Create it once
+  // (`bunx wrangler kv namespace create gitdiagram-page-cache`) and set its id
+  // in all four configs with `node scripts/cf-page-cache-kv.mjs set <id>`;
+  // the deploy refuses to start while any config holds a placeholder.
   "kv_namespaces": [
     {
       "binding": "PAGE_CACHE_KV",

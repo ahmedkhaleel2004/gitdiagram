@@ -1,4 +1,8 @@
 import { readFileSync } from "node:fs";
+import {
+  computeCacheBustingSearchParam,
+  computeLegacyCacheBustingSearchParam,
+} from "next/dist/shared/lib/router/utils/cache-busting-search-param";
 import { describe, expect, it } from "vitest";
 import {
   BROWSE_PAGE_SIZE,
@@ -12,8 +16,14 @@ import {
 import {
   CRON_ROUTES,
   MANIFEST_BROWSE_PAGES,
+  RUN_LOCAL_HEADER,
   WARM_SECRET_HEADER,
   anonymousCredentialStatusAnswer,
+  asksToRunLocal,
+  deployWarmIndexPages,
+  deployWarmMinute,
+  hasValidRscCacheBuster,
+  nextRscCacheBuster,
   browsePageEdgeKey,
   browsePageEdgeVariant,
   containerRefusal,
@@ -575,10 +585,36 @@ describe("isEdgeCachedBrowsePage, browsePageEdgeKey, and edgeMayGoDirectToServer
     expect(
       variantOf("/browse?_rsc=abc", {
         rsc: "1",
+        "next-router-prefetch": "1",
         "next-router-segment-prefetch": "/_tree",
         "next-router-state-tree": fromHomeTree,
       }),
     ).toBe("rsc-seg:/_tree:from-other");
+    // Next only asks for a segment in the static prefetch mode; the runtime
+    // modes (rendered with the request's cookies) and development refreshes
+    // are never kept.
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-router-segment-prefetch": "/_tree",
+      }),
+    ).toBeNull();
+    for (const mode of ["2", "3", "4", "0", "yes"])
+      expect(
+        variantOf("/browse?_rsc=abc", {
+          rsc: "1",
+          "next-router-prefetch": mode,
+          "next-router-state-tree": fromHomeTree,
+        }),
+        mode,
+      ).toBeNull();
+    expect(
+      variantOf("/browse?_rsc=abc", {
+        rsc: "1",
+        "next-hmr-refresh": "1",
+        "next-router-state-tree": fromHomeTree,
+      }),
+    ).toBeNull();
     // Extra non-_rsc params, searches, malformed trees, and metadata-only are rejected.
     expect(
       variantOf("/browse?utm_source=x&_rsc=abc", {
@@ -700,21 +736,24 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("POST", "/mcp")).toBe(true);
     expect(local("GET", "/sitemap/0.xml")).toBe(true);
     expect(local("GET", "/sitemap-0.xml")).toBe(true);
-    expect(local("GET", "/browse?q=next")).toBe(true);
-    expect(local("GET", "/browse?minStars=100")).toBe(true);
-    expect(local("GET", "/browse?page=51")).toBe(true);
-    expect(local("GET", "/browse?sort=stars_desc&page=51")).toBe(true);
-    expect(local("GET", "/browse?sort=recent_desc&page=101")).toBe(true);
-    expect(local("GET", "/browse?sort=name_asc")).toBe(true);
-    expect(local("GET", "/browse?sort=stars_asc")).toBe(true);
-    expect(local("GET", "/browse?sort=recent_asc")).toBe(true);
-    expect(local("GET", "/api/browse-index?q=next&_rsc=1")).toBe(true);
-    expect(local("GET", "/api/browse-index?page=51")).toBe(true);
+  });
+
+  it("runs every browse page and search on the warm placed server (its compact copy of the index fits)", () => {
+    expect(local("GET", "/browse?q=next")).toBe(false);
+    expect(local("GET", "/browse?minStars=100")).toBe(false);
+    expect(local("GET", "/browse?page=51")).toBe(false);
+    expect(local("GET", "/browse?sort=stars_desc&page=51")).toBe(false);
+    expect(local("GET", "/browse?sort=recent_desc&page=101")).toBe(false);
+    expect(local("GET", "/browse?sort=name_asc")).toBe(false);
+    expect(local("GET", "/browse?sort=stars_asc")).toBe(false);
+    expect(local("GET", "/browse?sort=recent_asc")).toBe(false);
+    expect(local("GET", "/api/browse-index?q=next&_rsc=1")).toBe(false);
+    expect(local("GET", "/api/browse-index?page=51")).toBe(false);
     expect(local("GET", "/api/browse-index?sort=stars_desc&page=51")).toBe(
-      true,
+      false,
     );
     expect(local("GET", "/api/browse-index?sort=recent_desc&page=101")).toBe(
-      true,
+      false,
     );
   });
 
@@ -755,13 +794,30 @@ describe("the two server Workers", () => {
         .replace(/,(\s*[}\]])/g, "$1"),
     ) as Record<string, unknown>;
 
-  it("differ only in name and placement", () => {
-    const { name, placement, ...placed } = config("wrangler.server.jsonc");
-    const { name: localName, ...local } = config("wrangler.server-local.jsonc");
+  it("differ only in name, placement and the placed one's manifest-only browse index", () => {
+    const {
+      name,
+      placement,
+      vars: placedVars,
+      ...placed
+    } = config("wrangler.server.jsonc");
+    const {
+      name: localName,
+      vars: localVars,
+      ...local
+    } = config("wrangler.server-local.jsonc");
     expect(name).toBe("gitdiagram-server");
     expect(localName).toBe("gitdiagram-server-local");
     expect(placement).toBeDefined();
     expect(local).toEqual(placed);
+    // The placed server never reads the whole browse index (128 MB); the
+    // local copy does, for what the manifest lacks.
+    const { BROWSE_INDEX_MANIFEST_ONLY, ...sharedVars } = placedVars as Record<
+      string,
+      string
+    >;
+    expect(BROWSE_INDEX_MANIFEST_ONLY).toBe("1");
+    expect(localVars).toEqual(sharedVars);
   });
 
   it("the edge Worker counts repository pages on the site's Worker's limiter", () => {
@@ -1051,5 +1107,120 @@ describe("anonymousCredentialStatusAnswer", () => {
     expect(
       await anonymousCredentialStatusAnswer(statusReq({}, "", "GET"), url),
     ).toBeNull();
+  });
+});
+
+describe("RSC cache-busting (`_rsc`), as Next.js 16.5 checks it", () => {
+  const tree = encodeURIComponent(
+    JSON.stringify([
+      "",
+      { children: ["__PAGE__", {}, null, null] },
+      null,
+      null,
+    ]),
+  );
+  const cases: Record<string, string>[] = [
+    {},
+    { "next-router-state-tree": tree },
+    { "next-router-prefetch": "1", "next-router-state-tree": tree },
+    { "next-router-prefetch": "1", "next-router-segment-prefetch": "/_tree" },
+    { "next-router-prefetch": "3", "next-url": "/fastapi/fastapi" },
+    { "next-router-prefetch": "junk", "next-router-state-tree": tree },
+  ];
+
+  it("computes the same value as Next's own function", async () => {
+    for (const headers of cases) {
+      const nodeHeaders = (name: string) => headers[name];
+      const routerPrefetch = ["1", "2", "3", "4"].includes(
+        headers["next-router-prefetch"] ?? "",
+      )
+        ? headers["next-router-prefetch"]
+        : undefined;
+      const ours = await nextRscCacheBuster(new Headers(headers));
+      expect(ours.hash, JSON.stringify(headers)).toBe(
+        await computeCacheBustingSearchParam(
+          routerPrefetch as "1" | undefined,
+          nodeHeaders("next-router-segment-prefetch"),
+          nodeHeaders("next-router-state-tree"),
+          nodeHeaders("next-url"),
+        ),
+      );
+      expect(ours.legacy).toBe(
+        computeLegacyCacheBustingSearchParam(
+          routerPrefetch as "1" | undefined,
+          nodeHeaders("next-router-segment-prefetch"),
+          nodeHeaders("next-router-state-tree"),
+          nodeHeaders("next-url"),
+        ),
+      );
+    }
+  });
+
+  it("accepts only the `_rsc` Next would accept", async () => {
+    const headers = new Headers({ rsc: "1", "next-router-state-tree": tree });
+    const { hash, legacy } = await nextRscCacheBuster(headers);
+    const at = (search: string) =>
+      hasValidRscCacheBuster(
+        new URL(`https://gitdiagram.com/browse${search}`),
+        headers,
+      );
+    expect(await at(`?_rsc=${hash}`)).toBe(true);
+    expect(await at(`?_rsc=${legacy}`)).toBe(true);
+    expect(await at("?_rsc=abc12")).toBe(false);
+    expect(await at("")).toBe(false);
+    // No router headers: Next expects an empty `_rsc`, never none.
+    expect(
+      await hasValidRscCacheBuster(
+        new URL("https://gitdiagram.com/browse?_rsc="),
+        new Headers({ rsc: "1" }),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("the placed server's browse pages", () => {
+  it("run on the local copy when the placed server asks for them so", () => {
+    const at = (path: string, method = "GET", header = "1") =>
+      asksToRunLocal(
+        method,
+        new URL(path, "https://gitdiagram.com"),
+        new Headers({ [RUN_LOCAL_HEADER]: header }),
+      );
+    expect(at("/api/browse-index?page=3")).toBe(true);
+    expect(at("/browse")).toBe(true);
+    expect(at("/fastapi/fastapi")).toBe(false);
+    expect(at("/api/generate/stream", "POST")).toBe(false);
+    expect(at("/browse", "GET", "0")).toBe(false);
+    expect(
+      asksToRunLocal(
+        "GET",
+        new URL("https://gitdiagram.com/browse"),
+        new Headers(),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("warming after a deploy", () => {
+  it("runs for the first twelve minutes after the upload, then stops", () => {
+    const uploaded = "2026-12-09T10:00:00.000Z";
+    const at = (iso: string) => deployWarmMinute(uploaded, Date.parse(iso));
+    expect(at("2026-12-09T09:59:59.000Z")).toBeNull();
+    expect(at("2026-12-09T10:00:30.000Z")).toBe(0);
+    expect(at("2026-12-09T10:11:59.000Z")).toBe(11);
+    expect(at("2026-12-09T10:12:00.000Z")).toBeNull();
+    expect(deployWarmMinute(undefined)).toBeNull();
+    expect(deployWarmMinute("not a date")).toBeNull();
+  });
+
+  it("covers every warm browse-index page exactly once", () => {
+    const pages = Array.from({ length: 12 }, (_, minute) =>
+      deployWarmIndexPages(minute),
+    ).flat();
+    expect(pages).toHaveLength(144);
+    expect(new Set(pages).size).toBe(144);
+    expect(pages).toContain("/api/browse-index?page=50");
+    expect(pages).toContain("/api/browse-index?sort=stars_desc&page=50");
+    expect(pages).toContain("/api/browse-index?sort=recent_desc&page=44");
   });
 });

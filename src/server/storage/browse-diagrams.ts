@@ -375,6 +375,11 @@ const manifestSnapshotHints = new WeakMap<
  * `BrowseIndexSource`). Given the manifest's recent index, it is not read
  * again.
  */
+/** Whether the manifest this recent index came from names a compact copy. */
+export function browseIndexHasCompactCopy(recent: RecentBrowseIndex): boolean {
+  return Boolean(manifestSnapshotHints.get(recent)?.compactKey);
+}
+
 export async function readBrowseIndex(
   recentHint?: RecentBrowseIndex | null,
 ): Promise<BrowseIndexSource | null> {

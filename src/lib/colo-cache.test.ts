@@ -7,7 +7,7 @@ import type {
   Queue,
 } from "@opennextjs/aws/types/overrides.js";
 
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import {
   CACHE_ENTRY_PATH,
   FULL_PATH_HEADER,
@@ -15,14 +15,18 @@ import {
   answerFromCopy,
   answerFromEntry,
   edgePageRequest,
+  entryAbsentResponse,
   entryResponse,
   extractEarlyHintsLink,
+  isCurrentEntry,
   isManualEncodedResponse,
   keepEntryFromServer,
   kvPageKey,
   plainPageKey,
   resolveRouteCacheEntry,
+  responseFromGzip,
   setRouteCache,
+  type CurrentEntry,
   type KvNamespace,
   type RequestContext,
   type RouteCacheManifest,
@@ -314,9 +318,13 @@ describe("withColoCache", () => {
     expect(judge.hasBeenRevalidated).toHaveBeenCalled();
     await settle();
     // Then from this location's copy.
-    expect(await cache.entryForLocation("/acme/demo", false)).not.toBeNull();
+    expect(
+      isCurrentEntry(await cache.entryForLocation("/acme/demo", false)),
+    ).toBe(true);
     expect(store.get).toHaveBeenCalledTimes(1);
-    expect(await cache.entryForLocation("/missing/page", false)).toBeNull();
+    expect(await cache.entryForLocation("/missing/page", false)).toEqual({
+      absent: "missing",
+    });
 
     // A location rechecking its copy takes this one only if it was checked
     // in the last ten seconds; otherwise R2 and the tag cache are asked, and
@@ -324,19 +332,23 @@ describe("withColoCache", () => {
     entries["/acme/demo"] = { value: page("two"), lastModified: 2000 };
     vi.advanceTimersByTime(9_000);
     const recent = await cache.entryForLocation("/acme/demo", true);
-    expect((recent!.value as { html: string }).html).toBe("one");
+    expect((recent as CurrentEntry).value).toMatchObject({ html: "one" });
     vi.advanceTimersByTime(2_000);
     const fresh = await cache.entryForLocation("/acme/demo", true);
-    expect((fresh!.value as { html: string }).html).toBe("two");
+    expect((fresh as CurrentEntry).value).toMatchObject({ html: "two" });
     expect(
       ((await cache.get("/acme/demo"))!.value as { html: string }).html,
     ).toBe("two");
 
     vi.advanceTimersByTime(11_000);
     judge.revalidated = true;
-    expect(await cache.entryForLocation("/acme/demo", true)).toBeNull();
+    expect(await cache.entryForLocation("/acme/demo", true)).toEqual({
+      absent: "invalidated",
+    });
     expect(held.size).toBe(0);
-    expect(await cache.entryForLocation("/acme/demo", false)).toBeNull();
+    expect(await cache.entryForLocation("/acme/demo", false)).toEqual({
+      absent: "invalidated",
+    });
   });
 
   it("looks in R2 once for a page that is not there", async () => {
@@ -344,7 +356,9 @@ describe("withColoCache", () => {
     const cache = withColoCache(store);
     // The server looks for the visitor's location, then renders: the render
     // asks the cache again.
-    expect(await cache.entryForLocation("/acme/new", false)).toBeNull();
+    expect(await cache.entryForLocation("/acme/new", false)).toEqual({
+      absent: "missing",
+    });
     expect(await cache.get("/acme/new")).toBeNull();
     expect(store.get).toHaveBeenCalledTimes(1);
   });
@@ -672,7 +686,8 @@ describe("answerFromCopy", () => {
       "content-type": "text/html; charset=utf-8",
       // md5 of the body, quoted.
       etag: '"d3700297557844f664c6d740fa566557"',
-      vary: "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url",
+      // The body depends on what the visitor accepts (gzip or not).
+      vary: "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url, Accept-Encoding",
       "x-nextjs-stale-time": "300",
       "x-opennext-cache": "HIT",
     });
@@ -1437,5 +1452,219 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     });
     expect(new TextEncoder().encode(k).byteLength).toBeLessThanOrEqual(512);
     expect(k).toContain(":md5:");
+  });
+});
+
+describe("review fixes: what is shared, what is purged, how it is encoded", () => {
+  const appValue = (headers: Record<string, unknown> = {}) => ({
+    type: "app",
+    html: "<!DOCTYPE html><p>hello</p>",
+    rsc: "0:{}",
+    revalidate: 300,
+    meta: {
+      status: 200,
+      headers: { "x-next-cache-tags": "_N_T_/acme/demo", ...headers },
+    },
+  });
+
+  it("never copies a page that sets a cookie or is private, to a location or KV", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    for (const headers of [
+      { "set-cookie": "session=abc; Path=/" },
+      { "Set-Cookie": ["a=1", "b=2"] },
+      { "cache-control": "private, max-age=0" },
+      { "Cache-Control": "no-store" },
+    ]) {
+      held.clear();
+      kv.store.clear();
+      const entries: Record<string, { value: unknown; lastModified: number }> =
+        {};
+      const cache = withColoCache(fakeStore(entries));
+      await cache.set("/acme/demo", appValue(headers) as never);
+      await settle();
+      expect(held.size, JSON.stringify(headers)).toBe(0);
+      expect(kv.put).not.toHaveBeenCalled();
+      // Read back from R2: still no copy, and no other location gets it.
+      await cache.get("/acme/demo");
+      await settle();
+      expect(held.size).toBe(0);
+      expect(await cache.entryForLocation("/acme/demo", false)).toEqual({
+        absent: "missing",
+      });
+    }
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("colo_cache.personal_entry_not_shared"),
+    );
+  });
+
+  it("refuses a KV copy carrying a cookie: not answered, not promoted", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const kv = createFakeKv();
+    const where = { prefix: "incremental-cache", build: "no-build-id" };
+    kv.store.set(await kvPageKey("/acme/demo", "html", where), {
+      value: new Uint8Array(gzipSync("<p>someone's page</p>")),
+      metadata: {
+        v: 1,
+        enc: "gzip",
+        lm: Date.now(),
+        wa: Date.now(),
+        rv: "300",
+        hd: { "set-cookie": "session=abc" },
+      },
+    });
+    const waiting: Promise<unknown>[] = [];
+    const url = new URL("https://gitdiagram.com/acme/demo");
+    const answer = await answerFromCopy(
+      new Request(url),
+      url,
+      { PAGE_CACHE_KV: kv },
+      { waitUntil: (work) => void waiting.push(work) },
+      "no-build-id",
+    );
+    await Promise.all(waiting);
+    expect(answer).toBeNull();
+    expect(held.size).toBe(0);
+  });
+
+  it("answers a page's RSC to a static prefetch, never to a runtime prefetch mode", () => {
+    const target = (headers: Record<string, string>) => {
+      const url = new URL("https://gitdiagram.com/acme/demo");
+      return edgePageRequest(new Request(url, { headers }), url)?.kind ?? null;
+    };
+    expect(target({ rsc: "1" })).toBe("rsc");
+    expect(target({ rsc: "1", "next-router-prefetch": "1" })).toBe("rsc");
+    for (const mode of ["2", "3", "4"])
+      expect(target({ rsc: "1", "next-router-prefetch": mode })).toBeNull();
+    expect(target({ rsc: "1", "next-hmr-refresh": "1" })).toBeNull();
+  });
+
+  it("negotiates gzip on the visitor's own Accept-Encoding and always varies on it", async () => {
+    const gz = gzipSync("<p>hi</p>");
+    const visitor = (cfAccepts: string | undefined, header: string) => {
+      const request = new Request("https://gitdiagram.com/", {
+        headers: { "accept-encoding": header },
+      });
+      if (cfAccepts !== undefined)
+        Object.defineProperty(request, "cf", {
+          value: { clientAcceptEncoding: cfAccepts },
+        });
+      return request;
+    };
+    // Cloudflare rewrote the header to what it can encode; the visitor's
+    // browser only takes identity.
+    const plain = responseFromGzip(
+      visitor("identity", "gzip, br"),
+      gz,
+      new Headers(),
+    );
+    expect(plain.headers.get("content-encoding")).toBeNull();
+    expect(plain.headers.get("vary")).toBe("Accept-Encoding");
+    expect(await plain.text()).toBe("<p>hi</p>");
+
+    const zipped = responseFromGzip(
+      visitor("gzip, deflate", "br"),
+      gz,
+      new Headers({ vary: "RSC" }),
+    );
+    expect(zipped.headers.get("content-encoding")).toBe("gzip");
+    expect(zipped.headers.get("vary")).toBe("RSC, Accept-Encoding");
+
+    // No `cf` (tests, a Worker calling itself): the header decides.
+    const header = responseFromGzip(
+      visitor(undefined, "gzip"),
+      gz,
+      new Headers(),
+    );
+    expect(header.headers.get("content-encoding")).toBe("gzip");
+  });
+
+  it("keeps the global copy when R2 has nothing for a page; drops it when the page was revalidated", async () => {
+    const kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    const entries: Record<string, { value: unknown; lastModified: number }> = {
+      "/acme/demo": { value: appValue(), lastModified: Date.now() },
+    };
+    const cache = withColoCache(fakeStore(entries));
+    await cache.get("/acme/demo");
+    await settle();
+    expect(kv.store.size).toBeGreaterThan(0);
+
+    // A cold miss or a failed read: only this location's copy goes.
+    delete entries["/acme/demo"];
+    vi.advanceTimersByTime(31_000);
+    expect(await cache.entryForLocation("/acme/demo", true)).toEqual({
+      absent: "missing",
+    });
+    await settle();
+    expect(kv.delete).not.toHaveBeenCalled();
+    expect(kv.store.size).toBeGreaterThan(0);
+
+    // A revalidation: every copy goes, KV's too.
+    entries["/acme/demo"] = { value: appValue(), lastModified: Date.now() };
+    judge.revalidated = true;
+    expect(await cache.entryForLocation("/acme/demo", true)).toEqual({
+      absent: "invalidated",
+    });
+    await settle();
+    expect(kv.delete).toHaveBeenCalled();
+    expect(kv.store.size).toBe(0);
+  });
+
+  it("at the edge, deletes KV copies only when the server says the page was revalidated", async () => {
+    const kv = createFakeKv();
+    const where = { prefix: "incremental-cache", build: "no-build-id" };
+    const writtenAt = Date.now();
+    const seed = async () =>
+      kv.store.set(await kvPageKey("/acme/demo", "html", where), {
+        value: new Uint8Array(gzipSync("<p>hello</p>")),
+        metadata: {
+          v: 1,
+          enc: "gzip",
+          lm: writtenAt,
+          wa: writtenAt,
+          rv: "3000",
+        },
+      });
+    let absent: string | null = "missing";
+    const env = {
+      PAGE_CACHE_KV: kv,
+      CRON_SECRET: "s3cret",
+      SERVER: {
+        fetch: async () =>
+          absent === "missing" || absent === "invalidated"
+            ? entryAbsentResponse({ absent })
+            : new Response(null, { status: 404 }),
+      },
+    };
+    const ask = async () => {
+      const waiting: Promise<unknown>[] = [];
+      const url = new URL("https://gitdiagram.com/acme/demo");
+      const answer = await answerFromCopy(
+        new Request(url),
+        url,
+        env,
+        { waitUntil: (work) => void waiting.push(work) },
+        "no-build-id",
+      );
+      while (waiting.length) await Promise.all(waiting.splice(0));
+      return answer;
+    };
+    await seed();
+    vi.advanceTimersByTime(31_000);
+    // Missing (or an older server without the header): the KV copy stays.
+    for (const header of ["missing", null]) {
+      absent = header;
+      held.clear();
+      expect(await ask()).not.toBeNull();
+      expect(kv.delete).not.toHaveBeenCalled();
+    }
+    // Revalidated: the KV copy goes.
+    absent = "invalidated";
+    held.clear();
+    expect(await ask()).not.toBeNull();
+    expect(kv.delete).toHaveBeenCalled();
+    expect(kv.store.size).toBe(0);
   });
 });

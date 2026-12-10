@@ -1,14 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   RELEVANCE_ROTATION_POOL,
   relevanceRotation,
   type BrowseIndexEntry,
 } from "~/features/browse/catalog";
+import { RUN_LOCAL_HEADER } from "~/lib/cloudflare-edge";
 
 const mocks = vi.hoisted(() => ({
   readBrowseIndex: vi.fn(),
   readRecentBrowseIndex: vi.fn(),
+  browseIndexHasCompactCopy: vi.fn(() => false),
 }));
 
 // A stale-while-revalidate data cache here once froze the Newest list: the
@@ -23,6 +25,7 @@ vi.mock("~/server/storage/browse-diagrams", () => ({
   RELEVANT_BROWSE_INDEX_SIZE: 1_000,
   readBrowseIndex: mocks.readBrowseIndex,
   readRecentBrowseIndex: mocks.readRecentBrowseIndex,
+  browseIndexHasCompactCopy: mocks.browseIndexHasCompactCopy,
 }));
 
 vi.mock("~/server/storage/artifact-store", () => ({
@@ -242,5 +245,117 @@ describe("browse data cache", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("on the placed server (manifest only)", () => {
+    const CONTEXT = Symbol.for("__cloudflare-context__");
+    const globals = globalThis as Record<symbol, unknown>;
+    let asked: Request[] = [];
+    const localAnswer = {
+      items: freshEntries,
+      total: 300_000,
+      page: 1,
+      pageSize: 20,
+      totalPages: 15_000,
+      sort: "relevance",
+      q: "",
+      minStars: 0,
+    };
+
+    beforeEach(() => {
+      asked = [];
+      globals[CONTEXT] = {
+        env: {
+          BROWSE_INDEX_MANIFEST_ONLY: "1",
+          SITE_ORIGIN: "https://gitdiagram.com",
+          WORKER_SELF_REFERENCE: {
+            fetch: async (request: Request) => {
+              asked.push(request);
+              return Response.json(localAnswer);
+            },
+          },
+        },
+        ctx: { waitUntil: () => undefined },
+      };
+    });
+
+    afterEach(() => {
+      delete globals[CONTEXT];
+    });
+
+    it("asks the local copy for a page its manifest lacks, and never reads the whole index", async () => {
+      // A manifest written before it carried the Relevance list.
+      mocks.readRecentBrowseIndex.mockResolvedValue({
+        entries: oldEntries,
+        total: 300_000,
+      });
+      const data = await import("~/server/browse-index-cache");
+
+      const result = await data.getCachedBrowsePage({ rotation: "490000" });
+      expect(result).toEqual(localAnswer);
+      expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
+      expect(asked).toHaveLength(1);
+      const url = new URL(asked[0]!.url);
+      expect(url.pathname).toBe("/api/browse-index");
+      expect(asked[0]!.headers.get(RUN_LOCAL_HEADER)).toBe("1");
+
+      // A search reads the whole index: on the local copy, never here.
+      await data.getCachedBrowsePage({ q: "react" });
+      expect(new URL(asked[1]!.url).searchParams.get("q")).toBe("react");
+      await expect(data.getCachedBrowseIndex()).rejects.toThrow();
+      expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
+    });
+
+    it("answers searches itself from the compact copy, once storage has one", async () => {
+      mocks.readRecentBrowseIndex.mockResolvedValue({
+        entries: oldEntries,
+        total: 300_000,
+      });
+      mocks.browseIndexHasCompactCopy.mockReturnValue(true);
+      // Stands in for the compact copy: an empty one answers an empty page.
+      mocks.readBrowseIndex.mockResolvedValue({
+        compact: true,
+      } as unknown as never);
+      const data = await import("~/server/browse-index-cache");
+      await data.getCachedBrowsePage({ q: "react" }).catch(() => undefined);
+      expect(mocks.readBrowseIndex).toHaveBeenCalled();
+      expect(asked).toHaveLength(0);
+      mocks.browseIndexHasCompactCopy.mockReturnValue(false);
+    });
+
+    it("still answers what the manifest holds itself", async () => {
+      const recentEntries = Array.from({ length: 20 }, (_, index) => ({
+        username: "recent",
+        repo: `repo-${index}`,
+        lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+        stargazerCount: index,
+      }));
+      mocks.readRecentBrowseIndex.mockResolvedValue({
+        entries: recentEntries,
+        total: 20,
+      });
+      const data = await import("~/server/browse-index-cache");
+      await expect(
+        data.getCachedBrowsePage({ sort: "recent_desc" }),
+      ).resolves.toMatchObject({ items: recentEntries });
+      expect(asked).toHaveLength(0);
+    });
+
+    it("logs and answers nothing when the local copy cannot answer", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      mocks.readRecentBrowseIndex.mockResolvedValue(null);
+      (
+        globals[CONTEXT] as { env: Record<string, unknown> }
+      ).env.WORKER_SELF_REFERENCE = {
+        fetch: async () => new Response(null, { status: 503 }),
+      };
+      const data = await import("~/server/browse-index-cache");
+      await expect(data.getCachedBrowsePage({})).resolves.toBeNull();
+      expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('"event":"browse.local_page_failed"'),
+      );
+      errorSpy.mockRestore();
+    });
   });
 });

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEdgeHandler } from "../../cloudflare/edge-handler";
-import { WARM_SECRET_HEADER } from "./cloudflare-edge";
+import { WARM_SECRET_HEADER, nextRscCacheBuster } from "./cloudflare-edge";
 import { kvPageKey, type KvNamespace } from "./colo-cache";
 import { isNoindexRepositoryPath } from "./noindex-repos";
 
@@ -231,9 +231,14 @@ describe("cloudflare/edge Worker end-to-end", () => {
       ]),
     );
 
+    const rsc = (
+      await nextRscCacheBuster(
+        new Headers({ rsc: "1", "next-router-state-tree": fromHomeTree }),
+      )
+    ).hash;
     // 1. First click -> misses Cache API & KV -> goes straight to warm placed SERVER.
     const miss = await edge.fetch(
-      new Request("https://gitdiagram.com/browse?_rsc=1a2b", {
+      new Request(`https://gitdiagram.com/browse?_rsc=${rsc}`, {
         headers: {
           "user-agent": BROWSER_UA,
           rsc: "1",
@@ -253,7 +258,7 @@ describe("cloudflare/edge Worker end-to-end", () => {
     // 2. Second click from a cold colo (Cache API cleared) -> hits KV!
     for (const bucket of fakeCaches.buckets.values()) bucket.clear();
     const kvHit = await edge.fetch(
-      new Request("https://gitdiagram.com/browse?_rsc=9z8y", {
+      new Request(`https://gitdiagram.com/browse?_rsc=${rsc}`, {
         headers: {
           "user-agent": BROWSER_UA,
           rsc: "1",
@@ -423,6 +428,99 @@ describe("cloudflare/edge Worker end-to-end", () => {
     );
     expect(warmed.status).toBe(200);
     expect(await warmed.text()).toContain("html");
+  });
+
+  it("refuses a caller over the repository-page limit before any cache read, and counts each request once", async () => {
+    const fakeCaches = createFakeCaches();
+    vi.stubGlobal("caches", fakeCaches.caches);
+    const kv = createFakeKv();
+    let allowed = false;
+    const limit = vi.fn(async () => ({ success: allowed }));
+    const siteFetch = vi.fn(async (_request: Request) => new Response("site"));
+    // The placed server cannot answer: the site's Worker does.
+    const serverFetch = vi.fn(async () => new Response(null, { status: 503 }));
+    const env = {
+      SITE: { fetch: siteFetch },
+      SERVER: { fetch: serverFetch },
+      PAGE_CACHE_KV: kv,
+      CRON_SECRET: "warm-secret-xyz",
+      LIMIT_REPO_PAGE: { limit },
+    };
+    const ctx = { waitUntil: () => undefined };
+    const edge = loadEdgeWorker();
+    const visit = () =>
+      edge.fetch(
+        new Request("https://gitdiagram.com/limited-owner/limited-repo", {
+          headers: { "user-agent": BROWSER_UA },
+        }),
+        env,
+        ctx,
+      );
+
+    const limited = await visit();
+    expect(limited.status).toBe(429);
+    expect(limit).toHaveBeenCalledTimes(1);
+    // Nothing read from KV, no server asked.
+    expect(kv.getWithMetadata).not.toHaveBeenCalled();
+    expect(serverFetch).not.toHaveBeenCalled();
+
+    // Allowed, and passed on to the site's Worker: it is told the request
+    // was counted (the warm-up secret), so it is not counted twice.
+    allowed = true;
+    expect(await (await visit()).text()).toBe("site");
+    expect(limit).toHaveBeenCalledTimes(2);
+    const onward = siteFetch.mock.calls[0]![0];
+    expect(onward.headers.get(WARM_SECRET_HEADER)).toBe("warm-secret-xyz");
+  });
+
+  it("never answers a /browse RSC request whose `_rsc` Next would redirect from a kept copy", async () => {
+    const fakeCaches = createFakeCaches();
+    vi.stubGlobal("caches", fakeCaches.caches);
+    const kv = createFakeKv();
+    const rscPayload = '0:{"initialResult":{"items":[{"repo":"fastapi"}]}}';
+    const serverFetch = vi.fn(
+      async () =>
+        new Response(rscPayload, {
+          status: 200,
+          headers: { "content-type": "text/x-component" },
+        }),
+    );
+    const env = {
+      SITE: { fetch: vi.fn(async () => new Response("site")) },
+      SERVER: { fetch: serverFetch },
+      PAGE_CACHE_KV: kv,
+    };
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+    const edge = loadEdgeWorker();
+    // No router headers: Next expects `_rsc=` (empty); anything else it
+    // redirects, so it is never answered from, or kept in, a copy.
+    for (const rsc of ["wrong", "abc12"]) {
+      const response = await edge.fetch(
+        new Request(`https://gitdiagram.com/browse?_rsc=${rsc}`, {
+          headers: { "user-agent": BROWSER_UA, rsc: "1" },
+        }),
+        env,
+        ctx,
+      );
+      await response.text();
+      await Promise.all(pending.splice(0));
+      expect(response.headers.get("x-edge-cache")).toBeNull();
+    }
+    expect(kv.put).not.toHaveBeenCalled();
+    expect(serverFetch).toHaveBeenCalledTimes(2);
+    // The `_rsc` Next accepts is kept as before.
+    const kept = await edge.fetch(
+      new Request("https://gitdiagram.com/browse?_rsc=", {
+        headers: { "user-agent": BROWSER_UA, rsc: "1" },
+      }),
+      env,
+      ctx,
+    );
+    await kept.text();
+    await Promise.all(pending.splice(0));
+    expect(kept.headers.get("x-edge-cache")).toBe("MISS");
+    expect(kv.put).toHaveBeenCalledTimes(1);
   });
 
   it("logs and falls through to SERVER when KV throws on a public page", async () => {

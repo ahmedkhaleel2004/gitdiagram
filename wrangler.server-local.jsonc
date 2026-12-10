@@ -67,8 +67,11 @@
       "bucket_name": "gitdiagram-private-cache-8a4f309f",
     },
   ],
-  // Global second-tier page cache (src/lib/colo-cache.ts). Replace with the id
-  // from `bunx wrangler kv namespace create gitdiagram-page-cache`.
+  // Global second-tier page cache (src/lib/colo-cache.ts,
+  // cloudflare/edge-answers.ts), bound by all four Workers. Create it once
+  // (`bunx wrangler kv namespace create gitdiagram-page-cache`) and set its id
+  // in all four configs with `node scripts/cf-page-cache-kv.mjs set <id>`;
+  // the deploy refuses to start while any config holds a placeholder.
   "kv_namespaces": [
     {
       "binding": "PAGE_CACHE_KV",

@@ -1,7 +1,18 @@
 // @vitest-environment node
 import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextRscCacheBuster } from "./cloudflare-edge";
 import { isManualEncodedResponse, type KvNamespace } from "./colo-cache";
+
+/** The address Next's router asks for: the path with the `_rsc` it expects. */
+async function rscUrl(path: string, headers: Record<string, string>) {
+  const url = new URL(path, "https://gitdiagram.com");
+  url.searchParams.set(
+    "_rsc",
+    (await nextRscCacheBuster(new Headers(headers))).hash,
+  );
+  return url;
+}
 
 const BROWSER_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -485,7 +496,10 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     );
 
     // Miss on RSC click from home -> warms both local Cache API and global KV.
-    const urlHome = new URL("https://gitdiagram.com/browse?_rsc=111");
+    const urlHome = await rscUrl("/browse", {
+      rsc: "1",
+      "next-router-state-tree": fromHomeTree,
+    });
     const miss = await withEdgeAnswers(
       browserRequest(urlHome, {
         rsc: "1",
@@ -505,7 +519,10 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     // Clicking Browse from a DIFFERENT page (/fastapi/fastapi, different `_rsc`)
     // in a COLD colo (empty Cache API) hits KV and returns pre-compressed gzip!
     fake.store.clear();
-    const urlRepo = new URL("https://gitdiagram.com/browse?_rsc=999");
+    const urlRepo = await rscUrl("/browse", {
+      rsc: "1",
+      "next-router-state-tree": fromRepoTree,
+    });
     const kvHit = await matchEdgeAnswer(
       browserRequest(urlRepo, {
         rsc: "1",
@@ -534,9 +551,10 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     // Invalid RSC payload (missing initialResult.items) is never cached.
     fake.store.clear();
     kv.store.clear();
-    const failedUrl = new URL(
-      "https://gitdiagram.com/browse?sort=stars_desc&_rsc=bad",
-    );
+    const failedUrl = await rscUrl("/browse?sort=stars_desc", {
+      rsc: "1",
+      "next-router-state-tree": fromHomeTree,
+    });
     await withEdgeAnswers(
       browserRequest(failedUrl, {
         rsc: "1",
