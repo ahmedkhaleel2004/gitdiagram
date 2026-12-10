@@ -9,7 +9,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import dynamic from "next/dynamic";
 import { ChevronDown } from "lucide-react";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { GenerationAuditPanel } from "~/components/generation-audit-panel";
@@ -31,13 +30,11 @@ import {
   useDiagramMediaOnceKnown,
 } from "~/hooks/use-diagram-media";
 import styles from "./workspace.module.css";
-
-// The import is written out here (not loadDiagramRenderer) so Next can see
-// it: the server then puts the viewer's code in the page as preloads, and a
-// phone starts fetching it with the page's own code instead of after it.
-const MermaidChart = dynamic(() => import("~/components/mermaid-diagram"), {
-  loading: () => null,
-});
+// The viewer is part of the page's own code (it was preloaded with it
+// anyway): loaded apart, it suspended on its first draw after a click
+// between pages and React held the reveal ~300 ms. Mermaid and ELK still
+// load only when a diagram has no stored layout.
+import MermaidChart from "~/components/mermaid-diagram";
 
 export function RepositoryWorkspace({
   repository,

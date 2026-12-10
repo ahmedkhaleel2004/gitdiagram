@@ -31,30 +31,17 @@ type ChartProps = {
   onRenderComplete?: () => void;
   onRenderError?: (message: string) => void;
 };
-// The diagram renderer is a stand-in; anything else loaded on demand (the
-// phone's More sheet) is the real thing.
-vi.mock("next/dynamic", async () => {
-  const { lazy, Suspense } = await import("react");
-  return {
-    default: (load: () => Promise<React.ComponentType<object>>) => {
-      const Loaded = lazy(async () => ({ default: await load() }));
-      return function Dynamic(props: ChartProps | object) {
-        if (!("chart" in props))
-          return (
-            <Suspense fallback={null}>
-              <Loaded {...props} />
-            </Suspense>
-          );
-        renders.set(props.chart, props);
-        return (
-          <div data-testid={`chart-${props.chart}`} className="mermaid">
-            <svg data-chart={props.chart} />
-          </div>
-        );
-      };
-    },
-  };
-});
+// The diagram renderer is a stand-in.
+vi.mock("~/components/mermaid-diagram", () => ({
+  default: function Chart(props: ChartProps) {
+    renders.set(props.chart, props);
+    return (
+      <div data-testid={`chart-${props.chart}`} className="mermaid">
+        <svg data-chart={props.chart} />
+      </div>
+    );
+  },
+}));
 afterEach(() => {
   cleanup();
   renders.clear();

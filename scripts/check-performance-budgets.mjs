@@ -16,7 +16,10 @@ const routeBudgets = [
   {
     name: "repo",
     route: "/[username]/[repo]",
-    maxGzipBytes: 240_000,
+    // The diagram viewer is in the page's own code (it was a chunk the page
+    // preloaded anyway, so the same bytes reach the visitor): loaded apart,
+    // its first draw after a click waited ~300 ms. Measured 282 KB.
+    maxGzipBytes: 285_000,
   },
   {
     name: "advertise",
