@@ -203,11 +203,12 @@ describe("repository page", () => {
     expect(permanentRedirect).not.toHaveBeenCalled();
     expect(client.props.initialState).toBe(storedState);
     expect(client.props.initialStateIsAuthoritative).toBe(true);
-    // A good page keeps the 6-hour lifetime.
+    // A good page keeps the 6-hour lifetime. The three reads start
+    // together, so a page nobody has opened waits on one round trip.
     expect(cachedReads).toEqual([
-      { key: "public-diagram-state", revalidate: 21600 },
       { key: "related-shard-v1", revalidate: 21600 },
       { key: "architecture-hubs-index-v1", revalidate: 21600 },
+      { key: "public-diagram-state", revalidate: 21600 },
     ]);
   });
 
@@ -378,8 +379,11 @@ describe("repository page", () => {
     expect(client.props.initialStateIsAuthoritative).toBe(false);
     expect(client.props.readout).toBeUndefined();
     expect(jsonLd.props.data["@graph"][0]!["@type"]).toBe("WebPage");
-    // The shortest revalidate read during a render sets the page's lifetime.
+    // The shortest revalidate read during a render sets the page's lifetime
+    // (the related shard and hubs, read alongside, are long-lived).
     expect(cachedReads).toEqual([
+      { key: "related-shard-v1", revalidate: 21600 },
+      { key: "architecture-hubs-index-v1", revalidate: 21600 },
       { key: "public-diagram-state", revalidate: 21600 },
       { key: "repo-page-storage-failure", revalidate: 60 },
     ]);

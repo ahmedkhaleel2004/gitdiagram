@@ -96,15 +96,16 @@ export default async function Repo({ params }: RepoPageProps) {
   }
   // Without a stored state (none yet, or R2 failed) the client loads the
   // diagram itself, as it does for a new repo.
+  // The related shard and the language hubs are read alongside the stored
+  // state, not after it: a page nobody has opened waits for one storage
+  // round trip instead of two. They are used only when there is a diagram.
+  const relatedRead = readRelatedDiagrams(username, repo);
+  relatedRead.catch(() => {});
+  const hubsRead = readArchitectureHubs().catch(() => null);
   const { state } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
-  // Fetch the related shard and language hub index concurrently rather than
-  // sequentially; only runs when a stored diagram exists.
   const [related, hubIndex] = readout
-    ? await Promise.all([
-        readRelatedDiagrams(username, repo),
-        readArchitectureHubs().catch(() => null),
-      ])
+    ? await Promise.all([relatedRead, hubsRead])
     : [null, null];
   const hub = related ? languageHubFromIndex(related.language, hubIndex) : null;
 

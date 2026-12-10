@@ -50,6 +50,8 @@ describe("replay targeting initialization", () => {
       // Idle soon after load (no requestIdleCallback here: a 1 s timer).
       await vi.advanceTimersByTimeAsync(600);
       expect(mocks.fetch).toHaveBeenCalledOnce();
+      // Let it finish here, so nothing lands in the next test.
+      await vi.waitFor(() => expect(mocks.capture).toHaveBeenCalledOnce());
     } finally {
       vi.useRealTimers();
     }
