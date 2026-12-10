@@ -73,7 +73,7 @@ describe("video watch page without a video", () => {
   it("keeps the page out of search and does not promise a video", async () => {
     const metadata = await generateMetadata({ params });
     expect(metadata.robots).toEqual({ index: false, follow: true });
-    expect(metadata.title).toBe("Acme/demo video tour | GitDiagram");
+    expect(metadata.title).toBe("Video tour of acme/demo | GitDiagram");
     expect(metadata.openGraph).toMatchObject({ type: "website" });
     expect(metadata.openGraph).not.toHaveProperty("videos");
   });
@@ -94,7 +94,7 @@ describe("video watch page with a video", () => {
     const metadata = await generateMetadata({ params });
     expect(metadata.robots).toBeUndefined();
     expect(metadata.title).toBe(
-      "Acme/demo, explained in a minute | GitDiagram",
+      "Watch acme/demo, explained in a minute | GitDiagram",
     );
     expect(metadata.description).toBe(
       "Demo draws diagrams. It reads the code first.",
@@ -122,7 +122,7 @@ describe("video watch page with a video", () => {
     const demo = Promise.resolve({ username: "acme", repo: "demokit" });
     const metadata = await generateMetadata({ params: demo });
     expect(metadata.title).toBe(
-      "Acme/DemoKit, explained in a minute | GitDiagram",
+      "Watch Acme/DemoKit, explained in a minute | GitDiagram",
     );
     // The addresses stay lowercase.
     expect(metadata.alternates).toEqual({ canonical: "/acme/demokit/video" });

@@ -24,7 +24,7 @@ describe("repository page titles", () => {
       "Transformers architecture diagram (huggingface/transformers)",
     );
     expect(architectureTitle("langchain-ai", "langchain-community")).toBe(
-      "Langchain-ai/langchain-community architecture diagram",
+      "langchain-ai/langchain-community architecture diagram",
     );
     for (const [owner, repo] of [
       ["denoland", "deno"],
@@ -62,11 +62,11 @@ describe("repository page titles", () => {
     );
   });
 
-  it("capitalises a long all-lowercase name that opens the title", () => {
+  it("keeps a long owner/repo path that opens the title as written", () => {
     expect(
       architectureTitle("a-very-long-owner-name", "an-extremely-long-name"),
     ).toBe(
-      "A-very-long-owner-name/an-extremely-long-name architecture diagram",
+      "a-very-long-owner-name/an-extremely-long-name architecture diagram",
     );
     expect(
       whatIsTitle(

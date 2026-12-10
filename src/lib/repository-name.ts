@@ -46,14 +46,17 @@ export function sameRepositoryName(
 }
 
 /**
- * Text that starts a title. A name in lowercase only ("gleam",
- * "gleam-lang/gleam") gets a capital first letter, so the title does not
+ * Text that starts a title. A name in lowercase only ("gleam") gets a
+ * capital first letter, so the title does not
  * open in lowercase; a name with any capital of its own ("eBPF", "iOS") is the project's spelling and
- * is kept. Only the first word (up to a space or "/") decides, so
- * "microsoft/TypeScript" opens "Microsoft/TypeScript".
+ * is kept. A title that opens with an owner/repo path keeps it as written:
+ * capitalising "gleam-lang/gleam" would invent a name.
  */
 export function titleStart(text: string): string {
-  const first = text.split(/[\s/]/, 1)[0] ?? "";
-  if (first !== first.toLowerCase()) return text;
+  const word = text.split(/\s/, 1)[0] ?? "";
+  // An owner/repo path is an identifier: "Gleam-lang/gleam" would be a name
+  // nobody has.
+  if (word.includes("/")) return text;
+  if (word !== word.toLowerCase()) return text;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

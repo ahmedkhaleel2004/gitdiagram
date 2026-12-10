@@ -54,11 +54,14 @@ describe("titleStart", () => {
     expect(titleStart("gleam architecture diagram")).toBe(
       "Gleam architecture diagram",
     );
+  });
+
+  it("leaves an owner/repo path as written: it is an identifier", () => {
     expect(titleStart("gleam-lang/gleam, explained")).toBe(
-      "Gleam-lang/gleam, explained",
+      "gleam-lang/gleam, explained",
     );
     expect(titleStart("microsoft/TypeScript, explained")).toBe(
-      "Microsoft/TypeScript, explained",
+      "microsoft/TypeScript, explained",
     );
   });
 

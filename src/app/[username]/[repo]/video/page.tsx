@@ -3,11 +3,7 @@ import { unstable_cache } from "next/cache";
 import { notFound, permanentRedirect } from "next/navigation";
 import { videoFileUrl } from "~/features/explainer/file-url";
 import { isNoindexRepository } from "~/lib/noindex-repos";
-import {
-  repositoryName,
-  titleStart,
-  type RepositoryName,
-} from "~/lib/repository-name";
+import { repositoryName, type RepositoryName } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import { videoSummaryTag } from "~/server/explainer/cache";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
@@ -130,7 +126,7 @@ export async function generateMetadata({
 
   // No video yet: nothing to preview or index until one is made.
   if (!summary) {
-    const title = `${titleStart(shown)} video tour | GitDiagram`;
+    const title = `Video tour of ${shown} | GitDiagram`;
     const description = `Watch or make a one-minute video tour of ${shown} on GitDiagram.`;
     return {
       title,
@@ -155,7 +151,7 @@ export async function generateMetadata({
     };
   }
 
-  const title = `${titleStart(shown)}, explained in a minute | GitDiagram`;
+  const title = `Watch ${shown}, explained in a minute | GitDiagram`;
   const description =
     summary.opening ||
     `A narrated one-minute video tour of ${shown}: what it does and how it works.`;
@@ -218,7 +214,7 @@ function videoJsonLd(
   return {
     "@context": "https://schema.org",
     "@type": "VideoObject",
-    name: `${titleStart(shown)}, explained in a minute`,
+    name: `${shown}, explained in a minute`,
     description:
       summary.opening || `A narrated one-minute video tour of ${shown}.`,
     thumbnailUrl: [
