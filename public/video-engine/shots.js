@@ -81,6 +81,7 @@ function build() {
   // an element may arrive before the camera frames the beat without it first.
   var ANCHOR_WAIT = 0.5;
   var LATE_FRAME = 1.5;
+  var MIN_SHOWN = 1.1;
   var endAt = Math.min(DUR - 2.4, T.SPEECH_END + 0.5);
   // A feed cut (the vertical MP4, stage.js) opens on its first beat already
   // built, and its end card comes in under the last spoken line instead of
@@ -962,7 +963,9 @@ function build() {
         sfx("tick", t, -18);
         break;
       case "flow":
-        if (first && first.built.flow) first.built.flow(t, sc.tOut - 0.3);
+        // Packets never run along an arrow before it is drawn: they would
+        // float across empty slab.
+        if (first && first.built.flow) first.built.flow(Math.max(t, first.t + 0.45), sc.tOut - 0.3);
         break;
       case "scan":
         if (!first) return;
@@ -1056,7 +1059,9 @@ function build() {
       var timed = beat.elements.map(function (e) {
         if (opening) return { e: e, t: 0 };
         var cued = cueTime(bi, e.at);
-        return { e: e, t: Math.max(floor, cued == null ? TB[bi].start + 0.06 + 0.13 * stagger++ : cued - 0.04) };
+        var at = cued == null ? TB[bi].start + 0.06 + 0.13 * stagger++ : cued - 0.04;
+        // Nothing arrives too late to be seen before its scene leaves.
+        return { e: e, t: Math.max(floor, Math.min(at, sc.tOut - MIN_SHOWN)) };
       });
       // A scene never opens on an empty slab: when its first element is cued
       // well after the cut, it is there from the cut.

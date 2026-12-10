@@ -845,6 +845,66 @@ describe("video engine", () => {
     expect(lowest).toBeCloseTo(780 - 420, 0);
   });
 
+  it("shows a part cued on a scene's last word for a moment before the scene leaves", async () => {
+    const narrations = [
+      "the request goes to the model",
+      "a second scene follows here",
+    ];
+    const timing = timingFor(narrations);
+    const stage = await openStage(
+      plan([
+        {
+          narration: narrations[0]!,
+          elements: [box("req", 1, 3), box("model", 8, 3, { at: "model" })],
+        },
+        {
+          narration: narrations[1]!,
+          scene: "two",
+          elements: [box("next", 1, 3)],
+        },
+      ]),
+      timing,
+    );
+    const leaves = timing.beats[1]!.start - 0.22;
+    stage.seek(leaves - 0.5);
+    expect(stage.opacity(stage.node("model"))).toBe(1);
+  });
+
+  it("never runs packets along an arrow before it is drawn", async () => {
+    const narration = "a prompt goes out and reaches the model at last";
+    const timing = timingFor([narration]);
+    const stage = await openStage(
+      plan([
+        {
+          narration,
+          elements: [
+            box("route", 1, 3, { at: "prompt" }),
+            box("model", 9, 3, { at: "model" }),
+            arrow("wire", "route", "model", { at: "prompt" }),
+          ],
+          actions: [{ do: "flow", at: "prompt", target: ["wire"] }],
+        },
+      ]),
+      timing,
+    );
+    const packet = stage
+      .node("wire")
+      .parentElement!.querySelector<HTMLElement>(
+        "div > div[style*='border-radius: 50%']",
+      )!;
+    const model = timing.beats[0]!.words.find((word) => word.w === "model")!.s;
+    let early = 0;
+    let later = 0;
+    for (let t = 0; t < stage.duration; t += 0.05) {
+      stage.seek(t);
+      if (stage.opacity(packet) === 0) continue;
+      if (t < model) early++;
+      else later++;
+    }
+    expect(early).toBe(0);
+    expect(later).toBeGreaterThan(0);
+  });
+
   it("sends packets already planned for a flowing arrow along its new route", async () => {
     const first = "api calls worker";
     const second = "then worker moves down while packets keep flowing along";
