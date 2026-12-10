@@ -20,6 +20,7 @@ import {
   formatStarCount,
   type HoverPreviewState,
   type HoverPreviewStatus,
+  type PreviewDiagram,
 } from "~/components/browse-catalog-shared";
 import { RepoName } from "~/components/e6/repo-name";
 import { GitHubIcon } from "~/components/icons/github-icon";
@@ -36,11 +37,12 @@ const loadPreview = () =>
 const BrowseDiagramPreview = readyLazy(loadPreview, "BrowseDiagramPreview");
 
 interface BrowseCatalogResultsProps {
-  closeHoverPreview: () => void;
   /** Beside the count (the phone's quick order switch). */
   countAside?: ReactNode;
   desktopHoverEnabled: boolean;
   handlePageChange: (nextPage: number) => void;
+  /** The pointer left a row (the next row it enters keeps the card open). */
+  handleRepoHoverEnd: () => void;
   /** `nearby`: the listings above and below, made ready while it is open. */
   handleRepoHoverStart: (
     item: BrowseIndexEntry,
@@ -48,7 +50,7 @@ interface BrowseCatalogResultsProps {
     nearby?: BrowseIndexEntry[],
   ) => void;
   hoverPreview: HoverPreviewState | null;
-  hoverPreviewDiagram: string | null;
+  hoverPreviewDiagram: PreviewDiagram | null;
   hoverPreviewStatus: HoverPreviewStatus;
   /** Where Previous and Next point (the address keeps the visitor's order). */
   hrefForPage?: (page: number) => string;
@@ -98,10 +100,10 @@ function GeneratedAtTime({ now, value }: { now: number; value: string }) {
 }
 
 export function BrowseCatalogResults({
-  closeHoverPreview,
   countAside,
   desktopHoverEnabled,
   handlePageChange,
+  handleRepoHoverEnd,
   handleRepoHoverStart,
   hoverPreview,
   hoverPreviewDiagram,
@@ -174,7 +176,7 @@ export function BrowseCatalogResults({
                         : []),
                     ])
                   }
-                  onMouseLeave={closeHoverPreview}
+                  onMouseLeave={handleRepoHoverEnd}
                 >
                   <td className={styles.nameCell}>
                     {/* The name is the row's link: the whole strip opens the diagram. */}
@@ -282,7 +284,7 @@ export function BrowseCatalogResults({
               }}
             >
               <BrowseDiagramPreview
-                chart={hoverPreviewDiagram}
+                diagram={hoverPreviewDiagram}
                 repoLabel={hoverPreview.repoLabel}
                 width={hoverPreview.width}
                 status={

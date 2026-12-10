@@ -70,6 +70,11 @@ export function getSharedTextMeasure(): Promise<Measure> {
   return createSharedMeasure(1);
 }
 
+/** The shared measurer at the standard size if it is made already, else null. */
+export function readySharedTextMeasure(): Measure | null {
+  return sharedMeasures.get(1) ?? null;
+}
+
 /**
  * Text widths from the real fonts and styles, measured once per string;
  * null until the fonts are in (and on the server). Pass it to carveLayout

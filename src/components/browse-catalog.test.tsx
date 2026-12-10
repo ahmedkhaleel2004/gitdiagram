@@ -47,11 +47,20 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("~/components/browse-diagram-preview", () => ({
-  BrowseDiagramPreview: ({ repoLabel }: { repoLabel: string }) => (
-    <div data-testid="mermaid-preview">{repoLabel}</div>
+  BrowseDiagramPreview: ({
+    repoLabel,
+    status,
+  }: {
+    repoLabel: string;
+    status: string;
+  }) => (
+    <div data-testid="mermaid-preview" data-status={status}>
+      {repoLabel}
+    </div>
   ),
   preloadCarvedPreview: () => {},
-  carvePreviewAhead: () => {},
+  carvePreviewAhead: async () => true,
+  previewDrawsAtOnce: () => false,
   warmPreviewCarver: () => {},
 }));
 
@@ -103,6 +112,8 @@ describe("BrowseCatalog", () => {
   let fetchSpy: ReturnType<typeof vi.spyOn> | undefined;
   let previewFetches = 0;
   let previewRequestInits: Array<RequestInit | undefined> = [];
+  /** The preview API's next answers' statuses (200 once they run out). */
+  let previewStatuses: number[] = [];
 
   const createMatchMediaResult = (matches: boolean): MediaQueryList =>
     ({
@@ -131,11 +142,14 @@ describe("BrowseCatalog", () => {
       if (url.pathname === "/api/diagram-preview") {
         previewFetches += 1;
         previewRequestInits.push(init);
+        const status = previewStatuses.shift() ?? 200;
         return Promise.resolve(
-          new Response(JSON.stringify({ diagram: "flowchart TD\nA-->B" }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
+          status === 200
+            ? new Response(JSON.stringify({ diagram: "flowchart TD\nA-->B" }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              })
+            : new Response("Too Many Requests", { status }),
         );
       }
 
@@ -173,6 +187,7 @@ describe("BrowseCatalog", () => {
     fetchSpy?.mockRestore();
     previewFetches = 0;
     previewRequestInits = [];
+    previewStatuses = [];
     vi.useRealTimers();
     window.sessionStorage.clear();
   });
@@ -685,7 +700,11 @@ describe("BrowseCatalog", () => {
       expect.objectContaining({ credentials: "omit", method: "GET" }),
     );
 
-    fireEvent.mouseLeave(repoRow!);
+    // Leaving the row for anywhere but another row closes it.
+    act(() => {
+      fireEvent.mouseLeave(repoRow!);
+      vi.advanceTimersByTime(0);
+    });
     expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
 
     await act(async () => {
@@ -696,6 +715,108 @@ describe("BrowseCatalog", () => {
     await Promise.resolve();
 
     expect(previewFetches).toBe(1);
+  });
+
+  it("hands the open card to the next row instead of closing it", async () => {
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() =>
+      createBrowseResult([createEntry("next.js"), createEntry("swr")]),
+    );
+    render(<BrowseCatalog initialQuery={{}} />);
+    const first = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    const second = screen.getByText(repoName("vercel/swr")).closest("tr")!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(first);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/next.js",
+    );
+
+    // Straight onto the next row: the card stays until that row's opens.
+    act(() => {
+      fireEvent.mouseLeave(first);
+      fireEvent.mouseEnter(second);
+      vi.advanceTimersByTime(0);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/next.js",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/swr",
+    );
+  });
+
+  it("tries a preview again after a passing failure, and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    // Fetched ahead (refused), then again as the card opens (refused).
+    previewStatuses = [429, 429];
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "No preview of vercel/next.js: the preview API answered 429",
+      ),
+    );
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "loading",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(previewFetches).toBe(3);
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "ready",
+    );
+    warn.mockRestore();
+  });
+
+  it("gives up on a preview that has no diagram, and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    previewStatuses = [404];
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(previewFetches).toBe(1);
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "error",
+    );
+    expect(warn).toHaveBeenCalledWith(
+      "[gitdiagram] No preview of vercel/next.js: no diagram (404).",
+    );
+    warn.mockRestore();
   });
 
   it("closes the hover preview when the search field takes focus", async () => {

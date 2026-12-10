@@ -91,6 +91,7 @@ export function BrowseCatalog({
   const {
     closeHoverPreview,
     desktopHoverEnabled,
+    handleRepoHoverEnd,
     handleRepoHoverStart,
     hoverPreview,
     hoverPreviewDiagram,
@@ -530,7 +531,6 @@ export function BrowseCatalog({
         </>
       ) : (
         <BrowseCatalogResults
-          closeHoverPreview={closeHoverPreview}
           countAside={
             <BrowseSortSwitch
               onPrefetchSort={handlePrefetchSort}
@@ -542,6 +542,7 @@ export function BrowseCatalog({
           }
           desktopHoverEnabled={desktopHoverEnabled}
           handlePageChange={handlePageChange}
+          handleRepoHoverEnd={handleRepoHoverEnd}
           handleRepoHoverStart={handleRepoHoverStart}
           hoverPreview={hoverPreview}
           hoverPreviewDiagram={hoverPreviewDiagram}

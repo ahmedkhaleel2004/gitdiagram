@@ -62,6 +62,17 @@ export function buildBrowseStateHref(
 
 export type HoverPreviewStatus = "idle" | "loading" | "ready" | "error";
 
+/** A listing's diagram, as its hover preview draws it. */
+export interface PreviewDiagram {
+  /** The Mermaid source. */
+  chart: string;
+  /**
+   * Its layout stored on the server (src/server/diagram-layout/), drawn
+   * without Mermaid once checked (layout-check.ts); absent when it has none.
+   */
+  layout?: unknown;
+}
+
 export interface HoverPreviewAnchor {
   left: number;
   top: number;
@@ -140,7 +151,7 @@ export const HOVER_PREVIEW_OPEN_DELAY_MS = 150;
 export const HOVER_PREVIEW_WARM_MS = 400;
 
 const MAX_CACHED_DIAGRAM_PREVIEWS = 60;
-const diagramPreviewCache = new Map<string, string>();
+const diagramPreviewCache = new Map<string, PreviewDiagram>();
 
 export function getCachedDiagramPreview(key: string) {
   const diagram = diagramPreviewCache.get(key);
@@ -153,7 +164,7 @@ export function getCachedDiagramPreview(key: string) {
   return diagram;
 }
 
-export function cacheDiagramPreview(key: string, diagram: string) {
+export function cacheDiagramPreview(key: string, diagram: PreviewDiagram) {
   diagramPreviewCache.delete(key);
   diagramPreviewCache.set(key, diagram);
 

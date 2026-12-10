@@ -1,6 +1,6 @@
 import { after } from "next/server";
 
-import { cloudflareContext } from "~/server/cloudflare-context";
+import { layoutMissAllowed } from "~/server/diagram-layout/miss-limit";
 import { requestDiagramLayout } from "~/server/diagram-layout/request";
 import {
   currentLayoutVersion,
@@ -11,15 +11,10 @@ import {
   githubRepoSchema,
   githubUsernameSchema,
 } from "~/server/generate/types";
-import { getClientIp } from "~/server/http/client-ip";
 import { errorText, logEvent } from "~/server/log";
 import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
 
 type Params = { params: Promise<{ owner: string; repo: string }> };
-
-interface RateLimitBinding {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
 
 // A day at every location: long enough that nearly every visit is answered
 // from the cache, short enough that a deleted diagram's layout (its owner
@@ -39,31 +34,6 @@ const miss = (status: number, reason: string, retryAfter?: number) =>
       },
     },
   );
-
-/**
- * Whether this address may cause another miss this minute (wrangler's
- * LIMIT_DIAGRAM_LAYOUT_MISS on the servers). A miss may ask a render
- * container to lay the diagram out. Without the binding (a local run) or
- * when the limiter fails, it lets the miss through and says so: the asks
- * themselves are still held to a budget (request.ts).
- */
-async function missAllowed(request: Request, repository: string) {
-  const limiter = cloudflareContext()?.env.LIMIT_DIAGRAM_LAYOUT_MISS as
-    RateLimitBinding | undefined;
-  if (!limiter) return true;
-  try {
-    const { success } = await limiter.limit({
-      key: getClientIp(request) ?? "unknown",
-    });
-    return success;
-  } catch (error) {
-    logEvent("warn", "diagram_layout.miss_limiter_failed", {
-      repository,
-      error: errorText(error),
-    });
-    return true;
-  }
-}
 
 /**
  * A public diagram's stored layout (src/server/diagram-layout/), for the
@@ -141,7 +111,7 @@ export async function GET(request: Request, { params }: Params) {
       },
     );
   const reason = record ? "laid out for an older diagram" : "not laid out yet";
-  if (!(await missAllowed(request, repository))) {
+  if (!(await layoutMissAllowed(request, repository))) {
     logEvent("warn", "diagram_layout.miss_limited", { repository, reason });
     return miss(429, "too many misses from this address", 60);
   }

@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  startTransition,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { BrowseIndexEntry } from "~/features/browse/catalog";
 import {
@@ -20,20 +14,30 @@ import {
   hoverPreviewBodyHeight,
   type HoverPreviewState,
   type HoverPreviewStatus,
+  type PreviewDiagram,
   type PreviewRowBounds,
 } from "~/components/browse-catalog-shared";
+import type * as PreviewModuleExports from "~/components/browse-diagram-preview";
 import { useDiagramMedia } from "~/hooks/use-diagram-media";
 
-function preloadBrowseDiagramPreviewChart() {
-  void import("~/components/browse-diagram-preview").then((module) =>
-    module.preloadCarvedPreview(),
-  );
-}
+type PreviewModule = typeof PreviewModuleExports;
 
-function carveAhead(diagram: string) {
-  void import("~/components/browse-diagram-preview").then((module) =>
-    module.carvePreviewAhead(diagram),
+/** The preview's drawing code, once it is in (loaded on idle, or on a hover). */
+let previewModule: PreviewModule | null = null;
+let previewModuleLoad: Promise<PreviewModule> | null = null;
+
+function loadPreviewModule(): Promise<PreviewModule> {
+  previewModuleLoad ??= import("~/components/browse-diagram-preview").then(
+    (module) => {
+      previewModule = module;
+      return module;
+    },
+    (error: unknown) => {
+      previewModuleLoad = null;
+      throw error;
+    },
   );
+  return previewModuleLoad;
 }
 
 /**
@@ -41,15 +45,25 @@ function carveAhead(diagram: string) {
  * its diagram is fetched and carved from here, while the preview still
  * waits out the rest of its hover intent.
  */
-const PREVIEW_PREFETCH_DWELL_MS = 25;
+const PREVIEW_PREFETCH_DWELL_MS = 40;
 /**
- * When warm (moving between rows), an already-cached row opens at once; an
- * uncached row waits this beat so sweeping across intermediate rows does not
- * kick off wasted fetches and main-thread Mermaid renders.
+ * Moving from one open preview to the next row, the open card stays until
+ * the next row's diagram is drawn (instead of blinking out and back), for
+ * this long at most; then the next row's card opens, waiting.
  */
-const WARM_UNCACHED_OPEN_DELAY_MS = 35;
+const PREVIEW_SWAP_WAIT_MS = 220;
 /** Brief pause before fetching nearby rows' diagrams while a preview rests open. */
 const NEARBY_FETCH_DELAY_MS = 80;
+/**
+ * A preview that could not be fetched for a passing reason (the address's
+ * request budget, a busy server, the network) is tried again after these
+ * pauses while the pointer stays on its row: past the 10 s the site's
+ * per-address guard blocks for (docs/operations/traffic-protection.md).
+ */
+const RETRY_DELAYS_MS = [1500, 4000, 8000];
+
+/** The layout version this build draws: the preview asks for its stored layout. */
+const LAYOUT_VERSION = process.env.NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION ?? "";
 
 type PreviewItem = Pick<
   BrowseIndexEntry,
@@ -58,40 +72,99 @@ type PreviewItem = Pick<
 
 const previewKey = (item: PreviewItem) =>
   `${item.username}/${item.repo}@${item.lastSuccessfulAt}`;
+const repoLabelOf = (item: PreviewItem) => `${item.username}/${item.repo}`;
+
+/** Why a listing's diagram could not be fetched; `passing` may be retried. */
+class PreviewUnavailable extends Error {
+  constructor(
+    message: string,
+    readonly passing: boolean,
+  ) {
+    super(message);
+  }
+}
 
 /** Diagrams on their way, so a row fetched ahead is not fetched twice. */
-const pendingDiagrams = new Map<string, Promise<string>>();
+const pendingDiagrams = new Map<string, Promise<PreviewDiagram>>();
+/** Listings with no diagram to preview (404), not asked again this visit. */
+const missingDiagrams = new Set<string>();
+
+function cachedPreview(item: PreviewItem): PreviewDiagram | undefined {
+  return (
+    getCachedDiagramPreview(previewKey(item)) ??
+    getCachedDiagramPreview(repoLabelOf(item))
+  );
+}
 
 /**
- * A listing's diagram, from this visit's cache or the preview API. Not
- * cancelled when the pointer moves on: it lands in the cache for the next
- * hover.
+ * A listing's diagram (with its stored layout, when it has one), from this
+ * visit's cache or the preview API. Not cancelled when the pointer moves
+ * on: it lands in the cache for the next hover.
  */
-function requestPreviewDiagram(item: PreviewItem): Promise<string> {
+function requestPreviewDiagram(item: PreviewItem): Promise<PreviewDiagram> {
   const key = previewKey(item);
-  const cached =
-    getCachedDiagramPreview(key) ??
-    getCachedDiagramPreview(`${item.username}/${item.repo}`);
+  const cached = cachedPreview(item);
   if (cached) return Promise.resolve(cached);
+  if (missingDiagrams.has(key))
+    return Promise.reject(new PreviewUnavailable("no diagram (404)", false));
   const pending = pendingDiagrams.get(key);
   if (pending) return pending;
-  const request = fetch(
-    `/api/diagram-preview?username=${encodeURIComponent(item.username)}&repo=${encodeURIComponent(item.repo)}&lastSuccessfulAt=${encodeURIComponent(item.lastSuccessfulAt)}`,
-    { credentials: "omit", method: "GET" },
-  )
-    .then(async (response) => {
-      if (!response.ok) {
-        throw new Error(`Failed to load preview (${response.status}).`);
-      }
-      const payload = (await response.json()) as { diagram?: string };
-      const diagram = payload.diagram?.trim();
-      if (!diagram) throw new Error("Preview diagram missing.");
-      cacheDiagramPreview(key, diagram);
-      return diagram;
-    })
+  const query = new URLSearchParams({
+    username: item.username,
+    repo: item.repo,
+    lastSuccessfulAt: item.lastSuccessfulAt,
+  });
+  if (LAYOUT_VERSION) query.set("layout", LAYOUT_VERSION);
+  const request = fetch(`/api/diagram-preview?${query}`, {
+    credentials: "omit",
+    method: "GET",
+  })
+    .then(
+      async (response) => {
+        if (!response.ok) {
+          if (response.status === 404) missingDiagrams.add(key);
+          throw new PreviewUnavailable(
+            `the preview API answered ${response.status}`,
+            response.status === 429 || response.status >= 500,
+          );
+        }
+        const payload = (await response.json()) as {
+          diagram?: string;
+          layout?: unknown;
+        };
+        const chart = payload.diagram?.trim();
+        if (!chart)
+          throw new PreviewUnavailable("the answer has no diagram", false);
+        const diagram: PreviewDiagram =
+          payload.layout === undefined
+            ? { chart }
+            : { chart, layout: payload.layout };
+        cacheDiagramPreview(key, diagram);
+        return diagram;
+      },
+      (error: unknown) => {
+        throw new PreviewUnavailable(
+          `the request failed (${error instanceof Error ? error.message : String(error)})`,
+          true,
+        );
+      },
+    )
     .finally(() => pendingDiagrams.delete(key));
   pendingDiagrams.set(key, request);
   return request;
+}
+
+/** Fetched and carved: resolves once the row's preview would draw at once. */
+function prepareRow(item: PreviewItem): Promise<boolean> {
+  return Promise.all([requestPreviewDiagram(item), loadPreviewModule()]).then(
+    ([diagram, module]) => module.carvePreviewAhead(diagram),
+  );
+}
+
+/** Whether the row's preview would open with its diagram drawn. */
+function rowDrawsAtOnce(item: PreviewItem): boolean {
+  const diagram = cachedPreview(item);
+  return Boolean(diagram && previewModule?.previewDrawsAtOnce(diagram));
 }
 
 /** Runs when the page has a moment to spare (soon, at the latest). */
@@ -215,13 +288,14 @@ export function useBrowseHoverPreview({
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewState | null>(
     null,
   );
-  const [hoverPreviewDiagram, setHoverPreviewDiagram] = useState<string | null>(
-    null,
-  );
+  const [hoverPreviewDiagram, setHoverPreviewDiagram] =
+    useState<PreviewDiagram | null>(null);
   const [hoverPreviewStatus, setHoverPreviewStatus] =
     useState<HoverPreviewStatus>("idle");
   const hoverIntentTimeoutRef = useRef<number | null>(null);
   const prefetchTimeoutRef = useRef<number | null>(null);
+  /** A row left for another: closes unless the next row takes over first. */
+  const closeTimeoutRef = useRef<number | null>(null);
   /** Work queued for idle moments while a preview is open (rows beside it). */
   const cancelIdleWorkRef = useRef<(() => void) | null>(null);
   /** The row under the pointer, whether or not its preview has opened. */
@@ -229,21 +303,29 @@ export function useBrowseHoverPreview({
   const activeHoverPreviewKeyRef = useRef<string | null>(null);
   /** When the last preview closed: a row hovered soon after opens at once. */
   const lastClosedAtRef = useRef(Number.NEGATIVE_INFINITY);
+  /** Each row's failure logged once per reason. */
+  const loggedFailuresRef = useRef(new Set<string>());
 
   const clearHoverIntentTimeout = useCallback(() => {
-    if (hoverIntentTimeoutRef.current !== null) {
-      window.clearTimeout(hoverIntentTimeoutRef.current);
-      hoverIntentTimeoutRef.current = null;
-    }
-    if (prefetchTimeoutRef.current !== null) {
-      window.clearTimeout(prefetchTimeoutRef.current);
-      prefetchTimeoutRef.current = null;
+    for (const ref of [hoverIntentTimeoutRef, prefetchTimeoutRef]) {
+      if (ref.current !== null) {
+        window.clearTimeout(ref.current);
+        ref.current = null;
+      }
     }
     cancelIdleWorkRef.current?.();
     cancelIdleWorkRef.current = null;
   }, []);
 
+  const cancelPendingClose = useCallback(() => {
+    if (closeTimeoutRef.current !== null) {
+      window.clearTimeout(closeTimeoutRef.current);
+      closeTimeoutRef.current = null;
+    }
+  }, []);
+
   const closeHoverPreview = useCallback(() => {
+    cancelPendingClose();
     clearHoverIntentTimeout();
     pointerKeyRef.current = null;
     if (activeHoverPreviewKeyRef.current !== null) {
@@ -253,26 +335,47 @@ export function useBrowseHoverPreview({
       setHoverPreviewDiagram(null);
       setHoverPreviewStatus("idle");
     }
-  }, [clearHoverIntentTimeout]);
+  }, [cancelPendingClose, clearHoverIntentTimeout]);
+
+  /**
+   * The pointer left a row. Moving straight onto the next row hands the
+   * open card over to it (no blink); anywhere else, it closes.
+   */
+  const handleRepoHoverEnd = useCallback(() => {
+    cancelPendingClose();
+    closeTimeoutRef.current = window.setTimeout(closeHoverPreview, 0);
+  }, [cancelPendingClose, closeHoverPreview]);
+
+  const logFailure = useCallback((label: string, reason: string) => {
+    const id = `${label}\u0000${reason}`;
+    if (loggedFailuresRef.current.has(id)) return;
+    loggedFailuresRef.current.add(id);
+    console.warn(`[gitdiagram] No preview of ${label}: ${reason}.`);
+  }, []);
 
   useEffect(() => {
     if (!initialPreviewDiagrams) {
       return;
     }
 
-    for (const [key, diagram] of Object.entries(initialPreviewDiagrams)) {
-      cacheDiagramPreview(key, diagram);
+    for (const [key, chart] of Object.entries(initialPreviewDiagrams)) {
+      cacheDiagramPreview(key, { chart });
     }
   }, [initialPreviewDiagrams]);
 
   useEffect(() => {
     if (desktopHoverEnabled) {
       // The carver is ready before the first hover, once the page is idle.
-      return whenIdle(() =>
-        import("~/components/browse-diagram-preview").then((module) =>
-          module.warmPreviewCarver(),
-        ),
-      );
+      return whenIdle(() => {
+        loadPreviewModule().then(
+          (module) => module.warmPreviewCarver(),
+          (error: unknown) =>
+            console.warn(
+              "[gitdiagram] The browse preview's code could not load:",
+              error,
+            ),
+        );
+      });
     }
 
     closeHoverPreview();
@@ -309,14 +412,16 @@ export function useBrowseHoverPreview({
       requestPreviewDiagram(item)
         .then((diagram) => {
           if (activeHoverPreviewKeyRef.current !== key) return;
-          // One carving per idle moment: each holds the page for a beat.
+          // One carving per idle moment: one laid out here (no stored
+          // layout) holds the page for a beat.
           cancelIdleWorkRef.current = whenIdle(() => {
             if (activeHoverPreviewKeyRef.current !== key) return;
-            carveAhead(diagram);
+            void previewModule?.carvePreviewAhead(diagram);
             cancelIdleWorkRef.current = whenIdle(next);
           });
         })
         .catch(() => {
+          // Reported if that row's own preview opens.
           if (activeHoverPreviewKeyRef.current === key) next();
         });
     };
@@ -324,83 +429,150 @@ export function useBrowseHoverPreview({
     cancelIdleWorkRef.current = () => window.clearTimeout(handle);
   }, []);
 
+  /** Fetches the open row's diagram, again after a passing failure. */
+  const loadOpenPreview = useCallback(
+    (item: BrowseIndexEntry, key: string, nearby: PreviewItem[]) => {
+      const attempt = (index: number) => {
+        requestPreviewDiagram(item).then(
+          (diagram) => {
+            if (activeHoverPreviewKeyRef.current !== key) return;
+            setHoverPreviewDiagram(diagram);
+            setHoverPreviewStatus("ready");
+            prepareNearby(key, nearby);
+          },
+          (error: unknown) => {
+            if (activeHoverPreviewKeyRef.current !== key) return;
+            const delay =
+              error instanceof PreviewUnavailable && error.passing
+                ? RETRY_DELAYS_MS[index]
+                : undefined;
+            const reason =
+              error instanceof Error ? error.message : String(error);
+            logFailure(
+              repoLabelOf(item),
+              delay === undefined ? reason : `${reason}; trying again`,
+            );
+            if (delay !== undefined) {
+              hoverIntentTimeoutRef.current = window.setTimeout(() => {
+                hoverIntentTimeoutRef.current = null;
+                if (activeHoverPreviewKeyRef.current === key)
+                  attempt(index + 1);
+              }, delay);
+              return;
+            }
+            setHoverPreviewDiagram(null);
+            setHoverPreviewStatus("error");
+          },
+        );
+      };
+      attempt(0);
+    },
+    [logFailure, prepareNearby],
+  );
+
   const handleRepoHoverStart = useCallback(
     (item: BrowseIndexEntry, row: HTMLElement, nearby: PreviewItem[] = []) => {
       if (!desktopHoverEnabled) {
         return;
       }
 
-      preloadBrowseDiagramPreviewChart();
-      clearHoverIntentTimeout();
-      const repoLabel = `${item.username}/${item.repo}`;
+      void loadPreviewModule().catch(() => {
+        // Logged when the idle load or the card itself fails.
+      });
+      cancelPendingClose();
       const key = previewKey(item);
-      pointerKeyRef.current = key;
-      const warm =
-        performance.now() - lastClosedAtRef.current < HOVER_PREVIEW_WARM_MS;
-      const alreadyCachedDiagram =
-        getCachedDiagramPreview(key) ?? getCachedDiagramPreview(repoLabel);
-      const openDelay = warm
-        ? alreadyCachedDiagram
-          ? 0
-          : WARM_UNCACHED_OPEN_DELAY_MS
-        : HOVER_PREVIEW_OPEN_DELAY_MS;
-
-      // Fetch and carve once the pointer rests, ahead of the intent.
-      if (!alreadyCachedDiagram && openDelay > PREVIEW_PREFETCH_DWELL_MS) {
-        prefetchTimeoutRef.current = window.setTimeout(() => {
-          prefetchTimeoutRef.current = null;
-          requestPreviewDiagram(item)
-            .then((diagram) => {
-              if (pointerKeyRef.current === key) carveAhead(diagram);
-            })
-            .catch(() => {
-              // The preview's own request reports it, if it opens.
-            });
-        }, PREVIEW_PREFETCH_DWELL_MS);
+      // Back onto the row whose preview is open (it never closed).
+      if (activeHoverPreviewKeyRef.current === key) {
+        pointerKeyRef.current = key;
+        return;
       }
+      clearHoverIntentTimeout();
+      const repoLabel = repoLabelOf(item);
+      pointerKeyRef.current = key;
+      const open = activeHoverPreviewKeyRef.current !== null;
+      const warm =
+        open ||
+        performance.now() - lastClosedAtRef.current < HOVER_PREVIEW_WARM_MS;
 
-      hoverIntentTimeoutRef.current = window.setTimeout(() => {
-        hoverIntentTimeoutRef.current = null;
+      /** Opens this row's preview where it fits (none where nothing fits). */
+      const show = () => {
+        if (pointerKeyRef.current !== key || !row.isConnected) return;
         const anchor = anchorBesideRow(row);
         if (!anchor) {
+          closeHoverPreview();
           return;
         }
         activeHoverPreviewKeyRef.current = key;
         setHoverPreview({ instant: warm, key, repoLabel, ...anchor });
+        const cached = cachedPreview(item);
+        setHoverPreviewDiagram(cached ?? null);
+        setHoverPreviewStatus(cached ? "ready" : "loading");
+        if (cached) prepareNearby(key, nearby);
+        else loadOpenPreview(item, key, nearby);
+      };
 
-        const cachedDiagram =
-          getCachedDiagramPreview(key) ?? getCachedDiagramPreview(repoLabel);
-        if (cachedDiagram) {
-          setHoverPreviewDiagram(cachedDiagram);
-          setHoverPreviewStatus("ready");
-          prepareNearby(key, nearby);
-          return;
-        }
+      // Drawn already: the card opens (or moves over) at once when warm.
+      if (rowDrawsAtOnce(item)) {
+        if (warm) show();
+        else
+          hoverIntentTimeoutRef.current = window.setTimeout(() => {
+            hoverIntentTimeoutRef.current = null;
+            show();
+          }, HOVER_PREVIEW_OPEN_DELAY_MS);
+        return;
+      }
 
-        setHoverPreviewDiagram(null);
-        setHoverPreviewStatus("loading");
-        requestPreviewDiagram(item)
-          .then((diagram) => {
-            if (activeHoverPreviewKeyRef.current !== key) return;
-            startTransition(() => {
-              setHoverPreviewDiagram(diagram);
-              setHoverPreviewStatus("ready");
-            });
-            prepareNearby(key, nearby);
-          })
-          .catch(() => {
-            if (activeHoverPreviewKeyRef.current !== key) return;
-            setHoverPreviewDiagram(null);
-            setHoverPreviewStatus("error");
-          });
-      }, openDelay);
+      // Fetched and carved once the pointer rests a beat, ahead of the
+      // intent; a card already open moves over as soon as it is drawn.
+      prefetchTimeoutRef.current = window.setTimeout(() => {
+        prefetchTimeoutRef.current = null;
+        prepareRow(item).then(
+          (drawn) => {
+            if (
+              drawn &&
+              open &&
+              pointerKeyRef.current === key &&
+              activeHoverPreviewKeyRef.current !== key
+            ) {
+              if (hoverIntentTimeoutRef.current !== null) {
+                window.clearTimeout(hoverIntentTimeoutRef.current);
+                hoverIntentTimeoutRef.current = null;
+              }
+              show();
+            }
+          },
+          () => {
+            // Reported by the preview's own request, if it opens.
+          },
+        );
+      }, PREVIEW_PREFETCH_DWELL_MS);
+
+      hoverIntentTimeoutRef.current = window.setTimeout(
+        () => {
+          hoverIntentTimeoutRef.current = null;
+          show();
+        },
+        open
+          ? PREVIEW_SWAP_WAIT_MS
+          : warm
+            ? PREVIEW_PREFETCH_DWELL_MS
+            : HOVER_PREVIEW_OPEN_DELAY_MS,
+      );
     },
-    [clearHoverIntentTimeout, desktopHoverEnabled, prepareNearby],
+    [
+      cancelPendingClose,
+      clearHoverIntentTimeout,
+      closeHoverPreview,
+      desktopHoverEnabled,
+      loadOpenPreview,
+      prepareNearby,
+    ],
   );
 
   return {
     closeHoverPreview,
     desktopHoverEnabled,
+    handleRepoHoverEnd,
     handleRepoHoverStart,
     hoverPreview,
     hoverPreviewDiagram,
