@@ -179,7 +179,8 @@ export function RepositoryToolbar({
             target="_blank"
             rel="noopener noreferrer"
           >
-            <span className={styles.owner}>{owner}/</span>
+            <span className={styles.owner}>{owner}</span>
+            <span className={styles.slash}>/</span>
             <wbr />
             <span className={styles.name}>{name}</span>
             <ArrowUpRight

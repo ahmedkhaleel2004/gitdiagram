@@ -121,11 +121,10 @@ export default function VideoWatchPageClient({
                     href={`/${username}/${repo}`}
                     className={styles.watchTitleLink}
                   >
-                    <span className={styles.watchTitleOwner}>
-                      {name.owner}/
-                    </span>
+                    <span className={styles.watchTitleOwner}>{name.owner}</span>
+                    <span className={styles.watchTitleSlash}>/</span>
                     <wbr />
-                    {name.repo}
+                    <span className={styles.watchTitleName}>{name.repo}</span>
                   </Link>
                 </h1>
               </div>

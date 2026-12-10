@@ -799,16 +799,17 @@
   grid-area: links;
 }
 /* A long owner/name breaks after the slash (a <wbr>), never mid-word: a
-   part wider than the title shrinks it instead (about 0.6em a letter in this
+   part wider than the title shrinks it instead (about 0.64em a letter in this
    face), and only a name too long even at 22px breaks where it must. */
 .watchTitle {
   margin: 0;
   font-size: min(
     clamp(30px, 4.2vw, 46px),
-    max(22px, 100cqi / (var(--chars, 12) * 0.6))
+    max(22px, 100cqi / (var(--chars, 12) * 0.64))
   );
   line-height: 1.04;
   overflow-wrap: anywhere;
+  text-shadow: none;
 }
 .watchTitleLink {
   color: inherit;
@@ -816,9 +817,30 @@
   border-radius: 6px;
   transition: color 150ms ease;
 }
-.watchTitleLink .watchTitleOwner {
-  color: var(--e6-muted);
+/* The repository page's lockup: a quiet narrow owner, a hairline slash, the
+   name wide and bold. */
+.watchTitleLink .watchTitleOwner,
+.watchTitleLink .watchTitleSlash {
+  color: color-mix(in oklab, var(--e6-muted), var(--e6-accent) 16%);
   transition: color 150ms ease;
+}
+.watchTitleOwner {
+  font-weight: 380;
+  letter-spacing: -0.008em;
+  font-variation-settings: "wdth" 96;
+}
+.watchTitleSlash {
+  margin: 0 0.14em 0 0.1em;
+  font-size: 1.16em;
+  font-weight: 100;
+  line-height: 0;
+  font-variation-settings: "wdth" 62;
+  vertical-align: -0.05em;
+}
+.watchTitleName {
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variation-settings: "wdth" 116;
 }
 .watchTitleLink:focus-visible {
   outline: 2px solid var(--e6-inlay);

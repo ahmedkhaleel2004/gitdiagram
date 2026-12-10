@@ -96,9 +96,6 @@
   letter-spacing: -0.03em;
   font-variation-settings: "wdth" 106;
   color: var(--e6-ink);
-  text-shadow:
-    0 1px 0 var(--e6-lip),
-    0 -1px 0 rgba(var(--e6-shade), 0.06);
   overflow-wrap: break-word;
 }
 .repositoryTitle a {
@@ -106,12 +103,39 @@
   text-decoration: none;
   color: inherit;
 }
-/* As on the watch page: the owner and its slash muted, the name in ink. */
-.owner {
-  color: var(--e6-muted);
+/* One lockup, as on the watch page: the owner quiet, light and a touch
+   narrow (tinted toward the accent), a tall hairline slash, the name wide and
+   bold in ink. No engraved edge: at this size it read as an outline. */
+.owner,
+.slash {
+  color: color-mix(in oklab, var(--e6-muted), var(--e6-accent) 16%);
 }
+.owner {
+  font-weight: 380;
+  letter-spacing: -0.008em;
+  font-variation-settings: "wdth" 96;
+}
+.slash {
+  margin: 0 0.14em 0 0.1em;
+  font-size: 1.16em;
+  font-weight: 100;
+  line-height: 0;
+  font-variation-settings: "wdth" 62;
+  vertical-align: -0.05em;
+}
+/* inline-block: a long name drops whole under the owner, never mid-word. */
 .name {
+  display: inline-block;
+  max-width: 100%;
   color: var(--e6-ink);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variation-settings: "wdth" 116;
+}
+@media (max-width: 640px) {
+  .name {
+    letter-spacing: -0.03em;
+  }
 }
 .titleArrow {
   display: inline-block;
