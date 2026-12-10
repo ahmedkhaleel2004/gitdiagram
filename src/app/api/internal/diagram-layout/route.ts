@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import { computeDiagramLayout } from "~/server/diagram-layout/compute";
+import {
+  computeDiagramLayout,
+  DiagramLayoutError,
+} from "~/server/diagram-layout/compute";
 import {
   currentLayoutVersion,
   diagramChartHash,
@@ -36,6 +39,8 @@ const answer = (status: number, body: Record<string, unknown>) =>
  * Chromium (the site's Worker hands this route to one); asked for with
  * CRON_SECRET by requestDiagramLayout and the backfill script. The diagram
  * is always the one in the public store: nothing a caller sends is laid out.
+ * 503: this instance is busy (try later); 422: the diagram is refused (it
+ * does not check out, or takes too long); 409: another layout version.
  */
 export async function POST(request: Request) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -88,6 +93,29 @@ export async function POST(request: Request) {
       elapsed_ms: elapsed,
     });
   } catch (error) {
+    // Busy (a full queue, a film rendering here): the asker tries later.
+    // Refused: this diagram cannot be laid out by this release.
+    if (error instanceof DiagramLayoutError) {
+      logEvent(
+        error.kind === "busy" ? "info" : "warn",
+        `diagram_layout.${error.kind}`,
+        {
+          repository,
+          elapsed_ms: Date.now() - startedAt,
+          reason: error.message,
+        },
+      );
+      return Response.json(
+        { ok: false, reason: error.message },
+        {
+          status: error.kind === "busy" ? 503 : 422,
+          headers: {
+            "Cache-Control": "no-store",
+            ...(error.kind === "busy" ? { "Retry-After": "60" } : {}),
+          },
+        },
+      );
+    }
     logEvent("error", "diagram_layout.failed", {
       repository,
       elapsed_ms: Date.now() - startedAt,

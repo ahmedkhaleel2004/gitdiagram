@@ -1,17 +1,17 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
-
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { readRequiredEnv } from "~/server/storage/config";
 import { getJsonObject, putJsonObject } from "~/server/storage/r2";
+import { storedLayoutKey } from "./keys";
 
 /*
  * Public diagrams' layouts, laid out ahead of time (compute.ts) and kept in
  * the public bucket next to the diagram: one object per repository and
  * layout version, naming the diagram it was laid out from by the hash of
- * its Mermaid source. A new diagram (a hash that differs) or new layout
+ * its Mermaid source (keys.ts: one folder per repository, so a deleted
+ * diagram's layouts go with it). A new diagram (a hash that differs) or new layout
  * code (another version) is a miss, and the browser lays the diagram out
  * itself, as it does without one. Only public diagrams are ever laid out
  * here; a private diagram never comes near this bucket.
@@ -35,17 +35,7 @@ export function currentLayoutVersion(): string {
   return process.env.NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION ?? "";
 }
 
-/** A diagram's Mermaid source as a short, URL-safe hash. */
-export function diagramChartHash(diagram: string): string {
-  return createHash("sha256").update(diagram).digest("hex").slice(0, 32);
-}
-
-const segment = (value: string) =>
-  encodeURIComponent(value.trim().toLowerCase());
-
-function storedLayoutKey(version: string, owner: string, repo: string): string {
-  return `diagram-layout/v1/${segment(version)}/${segment(owner)}/${segment(repo)}.json`;
-}
+export { diagramChartHash } from "./keys";
 
 /**
  * Where layouts live: next to the public diagrams, unless

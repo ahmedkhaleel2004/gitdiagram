@@ -150,6 +150,7 @@ describe("persistGenerationResult", () => {
     expect(mocks.requestDiagramLayout).toHaveBeenCalledWith(
       "Acme",
       "Demo",
+      expect.stringMatching(/^[0-9a-f]{32}$/),
       "new diagram",
     );
   });

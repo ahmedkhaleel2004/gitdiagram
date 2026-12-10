@@ -1,12 +1,15 @@
 /**
  * Deletes a repository's stored public diagram (an owner asked for it):
- * the artifact, its preview sidecar, its failure status and its browse index
- * entry. Dry run unless --apply. Needs the R2 and Upstash settings in the
+ * the artifact, its preview sidecar, its stored layouts (every layout
+ * version; src/server/diagram-layout/keys.ts), its failure status and its
+ * browse index entry. Shared caches may keep a layout a day more, but the
+ * layout route stops answering it once the pages are revalidated. Dry run unless --apply. Needs the R2 and Upstash settings in the
  * environment; afterwards POST { diagram: { username, repo } } to
  * /api/internal/revalidate with CRON_SECRET to drop the cached pages.
  *
  *   bun scripts/delete-diagram.ts owner/repo [--apply]
  */
+import { storedLayoutPrefix } from "../src/server/diagram-layout/keys";
 import { removeBrowseIndexEntry } from "../src/server/storage/browse-diagrams";
 import {
   getPublicLocation,
@@ -30,6 +33,24 @@ for (const key of keys) {
   console.log(`${exists ? "found  " : "missing"} ${key}`);
   if (exists && apply) {
     await deleteObject(location.bucket, key);
+    console.log(`deleted ${key}`);
+  }
+}
+
+// Layouts live next to the diagram unless DIAGRAM_LAYOUT_BUCKET names
+// another bucket (src/server/diagram-layout/store.ts).
+const layoutBucket =
+  process.env.DIAGRAM_LAYOUT_BUCKET?.trim() || location.bucket;
+const layouts = await listObjects(
+  layoutBucket,
+  storedLayoutPrefix(username, repo),
+);
+if (layouts.length === 0)
+  console.log(`missing ${storedLayoutPrefix(username, repo)}*`);
+for (const { key } of layouts) {
+  console.log(`found   ${key}`);
+  if (apply) {
+    await deleteObject(layoutBucket, key);
     console.log(`deleted ${key}`);
   }
 }

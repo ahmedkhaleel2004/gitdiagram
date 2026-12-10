@@ -127,7 +127,11 @@ function stagingConfig(file) {
                 parse("STAGING_GENERATE_INSTANCE") ?? generate.instance_type,
             },
           ],
-          // Counted apart from the live site's limits.
+        }
+      : {}),
+    // Counted apart from the live site's limits (the servers have one too).
+    ...(base.ratelimits
+      ? {
           ratelimits: base.ratelimits.map((limit) => ({
             ...limit,
             namespace_id: String(Number(limit.namespace_id) + 1000),

@@ -4,11 +4,13 @@
 // Every deploy used to build the image afresh, and a fresh build is a new
 // image even when nothing in it changed, so every push to main replaced the
 // running containers (and the next render waited for the new image to be
-// pulled). Here the image's tag is a hash of the files the containers run:
-// the container routes and everything they import, the video engine, the
-// page that lays diagrams out, and the build's own inputs. A deploy that changes none of them finds the
-// image already in the registry, points at the same reference, and Cloudflare
-// starts no rollout; one that does change them builds and pushes it once.
+// pulled). Here the image's tag is a hash of the files the containers run
+// (scripts/container-image-files.mjs): the container routes and everything
+// they import, the video engine, the page that lays diagrams out and every
+// file of its layout version, and the build's own inputs. A deploy that
+// changes none of them finds the image already in the registry, points at
+// the same reference, and Cloudflare starts no rollout; one that does change
+// them builds and pushes it once.
 //
 //   node scripts/cf-container-image.mjs --tag    print the tag for this tree
 //   node scripts/cf-container-image.mjs          build and push if the registry lacks it; print the reference
@@ -23,86 +25,23 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   mkdirSync,
-  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { containerImageFiles } from "./container-image-files.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY = "gitdiagram-site";
 const ACCOUNT =
   process.env.CLOUDFLARE_ACCOUNT_ID ?? "8a4f309f2639721dc9f4f0d1790fd6d5";
 
-/** Every file under `path` (relative to the repo), tests left out. */
-function filesUnder(path) {
-  const full = join(root, path);
-  if (!statSync(full, { throwIfNoEntry: false })) return [];
-  if (statSync(full).isFile()) return [path];
-  return readdirSync(full, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && !/\.test\.tsx?$/.test(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name).slice(root.length + 1));
-}
-
-/** The source files the container routes run: their whole import graph. */
-async function routeSources() {
-  const entryPoints = [
-    ...filesUnder("src/app/api/video").filter((file) =>
-      file.endsWith("/route.ts"),
-    ),
-    "src/app/api/internal/diagram-layout/route.ts",
-    // The page Chromium lays diagrams out in (built into the image).
-    "src/features/diagram/layout-engine.ts",
-    "src/proxy.ts",
-    "src/instrumentation.ts",
-  ];
-  const result = await build({
-    absWorkingDir: root,
-    entryPoints,
-    bundle: true,
-    write: false,
-    metafile: true,
-    platform: "node",
-    format: "esm",
-    packages: "external",
-    outdir: "out",
-    logLevel: "silent",
-    loader: { ".css": "empty", ".svg": "empty" },
-  });
-  return Object.keys(result.metafile.inputs).filter(
-    (file) => !file.includes("node_modules"),
-  );
-}
-
 async function imageTag() {
-  const files = [
-    ...(await routeSources()),
-    // What Chromium loads to draw a film, and the sounds mixed into it.
-    ...filesUnder("public/video-engine"),
-    // The layout engine's page and font (its code is built in the image).
-    ...filesUnder("public/diagram-layout").filter(
-      (file) => !file.startsWith("public/diagram-layout/engine/"),
-    ),
-    "scripts/diagram-layout-version.mjs",
-    "scripts/build-diagram-layout-engine.mjs",
-    // What the image is built from and with.
-    ...[
-      "Dockerfile",
-      ".dockerignore",
-      "package.json",
-      "bun.lock",
-      "next.config.js",
-      "tsconfig.json",
-      "patches",
-    ].flatMap(filesUnder),
-  ];
   const hash = createHash("sha256");
-  for (const file of [...new Set(files)].sort()) {
+  for (const file of await containerImageFiles(root)) {
     hash.update(file);
     hash.update("\0");
     hash.update(readFileSync(join(root, file)));

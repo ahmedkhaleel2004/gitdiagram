@@ -9,6 +9,7 @@ import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { checkLayout } from "~/features/diagram/layout-check";
 import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-security";
 import { logEvent } from "~/server/log";
+import { videoSegmentsRunning } from "~/server/render-load";
 import { currentLayoutVersion } from "./store";
 
 /*
@@ -20,13 +21,37 @@ import { currentLayoutVersion } from "./store";
  * site ships, so the layout is the one every browser would work out.
  *
  * One Chromium serves every layout on an instance, a few at once, and
- * closes a minute after the last.
+ * closes a minute after the last. The same instances render paid films, so
+ * a layout never waits long: past a short queue, or while a film segment
+ * renders here, it is turned away at once (busy), and the asker tries again
+ * later.
  */
 
 const ENGINE_PATH = "/diagram-layout/engine.html";
 const AT_ONCE = 3;
+/** Layouts that may wait for a place; past this one is turned away. */
+const MAX_WAITING = 6;
 const IDLE_CLOSE_MS = 60_000;
+/** The whole layout: opening the engine page and laying the diagram out. */
 const LAYOUT_TIMEOUT_MS = 45_000;
+/** A page that will not close in this long takes its Chromium with it. */
+const PAGE_CLOSE_TIMEOUT_MS = 5_000;
+
+/**
+ * Why a layout was not worked out, when it is not a fault of this instance:
+ * "busy" (try again later: the queue is full or a film is rendering here)
+ * or "refused" (this diagram cannot be laid out by this release: it does not
+ * check out, or it takes too long).
+ */
+export class DiagramLayoutError extends Error {
+  constructor(
+    message: string,
+    readonly kind: "busy" | "refused",
+  ) {
+    super(message);
+    this.name = "DiagramLayoutError";
+  }
+}
 
 interface EngineResult {
   version: string;
@@ -91,6 +116,30 @@ function browser(): Promise<Browser> {
   return shared;
 }
 
+class TooLate extends Error {}
+
+/** Waits at most `ms` for `promise`; rejects with TooLate after. */
+function within<T>(promise: Promise<T>, ms: number, message: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new TooLate(message)), Math.max(0, ms));
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/** Closes a Chromium that stopped answering; the next layout starts another. */
+function restart(instance: Browser) {
+  void shared?.then((current) => {
+    if (current === instance) shared = null;
+  });
+  logEvent("warn", "diagram_layout.browser_restarted", {
+    reason: "a page would not close",
+  });
+  void within(instance.close(), PAGE_CLOSE_TIMEOUT_MS, "close timed out")
+    .catch(() => instance.process()?.kill("SIGKILL"))
+    .catch(() => undefined);
+}
+
 function closeWhenIdle() {
   if (idleTimer) clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
@@ -103,7 +152,20 @@ function closeWhenIdle() {
 }
 
 async function slot<T>(work: () => Promise<T>): Promise<T> {
-  if (running >= AT_ONCE) await new Promise<void>((go) => queue.push(go));
+  const films = videoSegmentsRunning();
+  if (films > 0)
+    throw new DiagramLayoutError(
+      `${films} film segment${films === 1 ? " is" : "s are"} rendering here`,
+      "busy",
+    );
+  if (running >= AT_ONCE) {
+    if (queue.length >= MAX_WAITING)
+      throw new DiagramLayoutError(
+        `${running} layouts running and ${queue.length} waiting here`,
+        "busy",
+      );
+    await new Promise<void>((go) => queue.push(go));
+  }
   running += 1;
   if (idleTimer) clearTimeout(idleTimer);
   try {
@@ -117,15 +179,19 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
 
 /**
  * Lays `diagram` out with the engine page served from `origin` (this same
- * release). Throws with the reason when it cannot: the engine is another
- * version, the font did not load, the layout does not check out.
+ * release). Throws with the reason when it cannot: a DiagramLayoutError when
+ * this instance is busy or the diagram is refused (it does not check out, or
+ * takes over LAYOUT_TIMEOUT_MS), a plain Error when the engine fails (another
+ * version, the page did not load).
  */
 export function computeDiagramLayout(
   diagram: string,
   origin: string,
 ): Promise<CarvedLayout> {
   return slot(async () => {
-    const page = await (await browser()).newPage();
+    const deadline = Date.now() + LAYOUT_TIMEOUT_MS;
+    const instance = await browser();
+    const page = await instance.newPage();
     try {
       page.setDefaultTimeout(LAYOUT_TIMEOUT_MS);
       // Mermaid's error and warning lines, for the failure log.
@@ -142,16 +208,30 @@ export function computeDiagramLayout(
         throw new Error(
           `The layout engine page answered ${response?.status() ?? "nothing"}.`,
         );
-      await page.waitForFunction(() =>
-        Boolean((window as EngineWindow).gitdiagramLayoutEngine),
+      await page.waitForFunction(
+        () => Boolean((window as EngineWindow).gitdiagramLayoutEngine),
+        { timeout: Math.max(1, deadline - Date.now()) },
       );
       let result: EngineResult;
       try {
-        result = await page.evaluate(
-          (chart) =>
-            (window as EngineWindow).gitdiagramLayoutEngine!.layout(chart),
-          diagram,
-        );
+        // Puppeteer bounds evaluate only by its protocol timeout (minutes),
+        // not the page's default: the layout gets what is left of its own.
+        result = await within(
+          page.evaluate(
+            (chart) =>
+              (window as EngineWindow).gitdiagramLayoutEngine!.layout(chart),
+            diagram,
+          ),
+          deadline - Date.now(),
+          "timed out",
+        ).catch((error: unknown) => {
+          if (error instanceof TooLate)
+            throw new DiagramLayoutError(
+              `Laying the diagram out took over ${LAYOUT_TIMEOUT_MS / 1000} s.`,
+              "refused",
+            );
+          throw error;
+        });
       } catch (error) {
         logEvent("warn", "diagram_layout.engine_console", {
           lines: console.slice(-5),
@@ -167,10 +247,21 @@ export function computeDiagramLayout(
         sanitizeMermaidSourceForRender(diagram),
       );
       if (!checked.layout)
-        throw new Error(`The layout does not check out: ${checked.problem}.`);
+        throw new DiagramLayoutError(
+          `The layout does not check out: ${checked.problem}.`,
+          "refused",
+        );
       return checked.layout;
     } finally {
-      await page.close().catch(() => undefined);
+      // A page still busy laying out (a timed out evaluate) may not close:
+      // then its Chromium goes, so the place is always given back.
+      await within(
+        page.close(),
+        PAGE_CLOSE_TIMEOUT_MS,
+        "close timed out",
+      ).catch((error: unknown) => {
+        if (error instanceof TooLate) restart(instance);
+      });
     }
   });
 }

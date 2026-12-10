@@ -14,7 +14,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-const DIAGRAM_LAYOUT_FILES = [
+// scripts/container-image-files.mjs puts every one of these in the render
+// containers' image tag, so a new version always reaches the containers.
+export const DIAGRAM_LAYOUT_FILES = [
   "node_modules/mermaid/package.json",
   "node_modules/elkjs/package.json",
   "node_modules/dompurify/package.json",
