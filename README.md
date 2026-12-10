@@ -4,7 +4,7 @@ Visualize any codebase: turn any public or private GitHub repository into an int
 
 **[Try GitDiagram →](https://gitdiagram.com/)** · Or replace `hub` with `diagram` in any GitHub repository URL.
 
-[![GitDiagram front page](./docs/readme_img.png)](https://gitdiagram.com/)
+<a href="https://gitdiagram.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/readme_img_dark.png"><img alt="GitDiagram's home page: paste a repository and get its architecture diagram, here FastAPI's" src="./docs/readme_img.png"></picture></a>
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-F16061.svg?logo=ko-fi&logoColor=white)](https://ko-fi.com/ahmedkhaleel2004)

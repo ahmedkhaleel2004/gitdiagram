@@ -30,7 +30,9 @@ method=6, exact=True)`; check the decoded pixels match the PNG). Keep personal
 browser chrome and development controls out of the crop. Each picture's
 `highlight` rectangle in `src/app/advertise/sponsor-content.ts` is in that
 picture's own pixels (light and dark share one; the phone crop has its own).
-Update the dimensions and rectangles when replacing a capture.
+Update the dimensions and rectangles when replacing a capture. Each
+rectangle is the slot's box grown by 6 CSS px on every side (doubled for the
+2x pixels), and a phone crop runs 110 CSS px above and below the slot.
 
 These are static placement illustrations. The sponsor page gets its audience
 and placement metrics separately from the live stats source.

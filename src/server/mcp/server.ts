@@ -60,11 +60,18 @@ const SERVER_INFO = {
   description:
     "Architecture diagrams and explanations of public GitHub repositories.",
   websiteUrl: SITE_URL,
+  // The mark as the site draws it: the SVG (its rim turns pale on a dark
+  // page) and the app icon for hosts that take only a bitmap.
   icons: [
     {
-      src: `${SITE_URL}/favicon.ico`,
-      mimeType: "image/x-icon",
+      src: `${SITE_URL}/icon.svg`,
+      mimeType: "image/svg+xml",
       sizes: ["any"],
+    },
+    {
+      src: `${SITE_URL}/apple-icon.png`,
+      mimeType: "image/png",
+      sizes: ["180x180"],
     },
   ],
 };

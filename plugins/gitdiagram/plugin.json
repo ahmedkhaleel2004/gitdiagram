@@ -42,7 +42,7 @@
           "How is vercel/next.js organized? Show me its diagram.",
           "Which langchain repositories have architecture diagrams?"
         ],
-        "brandColor": "#9333EA",
+        "brandColor": "#7E22CE",
         "brandColorDark": "#C084FC",
         "composerIcon": "./assets/logo.png",
         "logo": "./assets/logo.png"
