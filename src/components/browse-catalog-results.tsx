@@ -1,10 +1,10 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { ArrowRight, Star } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
+import { readyLazy } from "~/components/ready-lazy";
 import { IntentLink } from "~/components/intent-link";
 import {
   buildBrowseHref,
@@ -33,7 +33,7 @@ const loadPreview = () =>
   import("~/components/browse-diagram-preview").then(
     (module) => module.BrowseDiagramPreview,
   );
-const BrowseDiagramPreview = dynamic(loadPreview, { ssr: false });
+const BrowseDiagramPreview = readyLazy(loadPreview, "BrowseDiagramPreview");
 
 interface BrowseCatalogResultsProps {
   closeHoverPreview: () => void;
@@ -114,7 +114,7 @@ export function BrowseCatalogResults({
 }: BrowseCatalogResultsProps) {
   const now = useMinuteClock();
   useEffect(() => {
-    if (desktopHoverEnabled) void loadPreview();
+    if (desktopHoverEnabled) void BrowseDiagramPreview.preload();
   }, [desktopHoverEnabled]);
   const listings = foldBrowseEntries(result.items, {
     searching: result.q.trim() !== "",

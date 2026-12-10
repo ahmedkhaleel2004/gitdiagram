@@ -17,6 +17,7 @@ import { isExampleRepo } from "~/lib/exampleRepos";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
 import { githubAccessTitle } from "~/features/diagram/github-access";
 import controls from "~/components/generation/workspace.module.css";
+import { readyLazy } from "~/components/ready-lazy";
 
 const ExplainerVideo = dynamic(
   () =>
@@ -29,14 +30,14 @@ const ExplainerVideo = dynamic(
 const loadApiKeyDialog = () =>
   import("~/components/api-key-dialog").then((module) => module.ApiKeyDialog);
 // Loaded when first wanted; stays mounted after so it can animate closed.
-const ApiKeyDialog = dynamic(loadApiKeyDialog, { ssr: false });
+const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
 
-const PrivateReposDialog = dynamic(
+const PrivateReposDialog = readyLazy(
   () =>
     import("~/components/private-repos-dialog").then(
       (module) => module.PrivateReposDialog,
     ),
-  { ssr: false },
+  "PrivateReposDialog",
 );
 
 type RepoPageClientProps = {
@@ -168,8 +169,8 @@ export default function RepoPageClient({
                 <button
                   type="button"
                   onClick={handleOpenApiKeyDialog}
-                  onFocus={() => void loadApiKeyDialog()}
-                  onPointerEnter={() => void loadApiKeyDialog()}
+                  onFocus={() => void ApiKeyDialog.preload()}
+                  onPointerEnter={() => void ApiKeyDialog.preload()}
                   className={`${controls.actionButton} ${controls.primary}`}
                 >
                   <Key size={14} aria-hidden="true" />

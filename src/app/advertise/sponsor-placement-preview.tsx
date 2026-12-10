@@ -1,19 +1,23 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useRef, useState, type CSSProperties } from "react";
 import { preload } from "react-dom";
 import { Expand } from "lucide-react";
 import { Highlight } from "./placement-highlight";
 import type { SponsorSurface } from "./sponsor-content";
 import styles from "./sponsor-placement-preview.module.css";
+import { readyLazy } from "~/components/ready-lazy";
 
 type Preview = SponsorSurface["preview"];
 type Theme = "light" | "dark";
 
-const loadLightbox = () => import("./sponsor-placement-lightbox");
+const loadLightbox = () =>
+  import("./sponsor-placement-lightbox").then((module) => module.default);
 // Mounted on the first open (its chunk is fetched on hover or focus first).
-const SponsorPlacementLightbox = dynamic(loadLightbox, { ssr: false });
+const SponsorPlacementLightbox = readyLazy(
+  loadLightbox,
+  "SponsorPlacementLightbox",
+);
 
 /** The phone crop takes over at the page's phone layout. */
 const PHONE_MEDIA = "(max-width: 760px)";
@@ -92,7 +96,7 @@ export function SponsorPlacementPreview({
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   function preloadImage() {
-    void loadLightbox();
+    void SponsorPlacementLightbox.preload();
     const dark = document.documentElement.classList.contains("dark");
     preload(dark ? preview.darkSrc : preview.src, { as: "image" });
   }

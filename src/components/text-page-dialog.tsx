@@ -1,17 +1,20 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 
+import { readyLazy } from "~/components/ready-lazy";
 import { editorial } from "~/components/e6/editorial";
 
 const loadApiKeyDialog = () =>
   import("./api-key-dialog").then((module) => module.ApiKeyDialog);
 const loadPrivateReposDialog = () =>
   import("./private-repos-dialog").then((module) => module.PrivateReposDialog);
-const ApiKeyDialog = dynamic(loadApiKeyDialog, { ssr: false });
-const PrivateReposDialog = dynamic(loadPrivateReposDialog, { ssr: false });
+const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
+const PrivateReposDialog = readyLazy(
+  loadPrivateReposDialog,
+  "PrivateReposDialog",
+);
 
 /** The header's dialogs a page of text can open in place. */
 export type TextPageDialog = "openai-key" | "private-repos";

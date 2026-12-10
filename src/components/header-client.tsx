@@ -1,10 +1,10 @@
 "use client";
 
 import { Suspense, use, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { readyLazy } from "~/components/ready-lazy";
 import {
   IntentLink,
   usePrefetchPage,
@@ -20,8 +20,11 @@ import { GITHUB_REPO_URL } from "~/lib/site";
 import { cn } from "~/lib/utils";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
 
-/** The site's main sections: loaded ahead from every page. */
-const SECTIONS = VIDEOS_ENABLED ? ["/browse", "/videos"] : ["/browse"];
+/** The site's main sections (and Advertise, which every footer and ad slot
+ * links to): loaded ahead from every page. */
+const SECTIONS = VIDEOS_ENABLED
+  ? ["/browse", "/videos", "/advertise"]
+  : ["/browse", "/advertise"];
 
 import styles from "./header.module.css";
 import { NewBadge } from "./new-badge";
@@ -32,8 +35,11 @@ const loadApiKeyDialog = () =>
 const loadPrivateReposDialog = () =>
   import("./private-repos-dialog").then((module) => module.PrivateReposDialog);
 
-const ApiKeyDialog = dynamic(loadApiKeyDialog, { ssr: false });
-const PrivateReposDialog = dynamic(loadPrivateReposDialog, { ssr: false });
+const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
+const PrivateReposDialog = readyLazy(
+  loadPrivateReposDialog,
+  "PrivateReposDialog",
+);
 
 interface HeaderClientProps {
   starCount: Promise<number | null>;
@@ -149,8 +155,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
         )}
         <button
           type="button"
-          onFocus={() => void loadPrivateReposDialog()}
-          onPointerEnter={() => void loadPrivateReposDialog()}
+          onFocus={() => void PrivateReposDialog.preload()}
+          onPointerEnter={() => void PrivateReposDialog.preload()}
           onClick={(event) =>
             openFrom(event.currentTarget, () =>
               setIsPrivateReposDialogOpen(true),
@@ -161,8 +167,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
         </button>
         <button
           type="button"
-          onFocus={() => void loadApiKeyDialog()}
-          onPointerEnter={() => void loadApiKeyDialog()}
+          onFocus={() => void ApiKeyDialog.preload()}
+          onPointerEnter={() => void ApiKeyDialog.preload()}
           onClick={(event) =>
             openFrom(event.currentTarget, () => setIsApiKeyDialogOpen(true))
           }
@@ -281,8 +287,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             )}
             <button
               type="button"
-              onFocus={() => void loadPrivateReposDialog()}
-              onPointerEnter={() => void loadPrivateReposDialog()}
+              onFocus={() => void PrivateReposDialog.preload()}
+              onPointerEnter={() => void PrivateReposDialog.preload()}
               onClick={() => {
                 openFrom(menuButtonRef.current, () =>
                   setIsPrivateReposDialogOpen(true),
@@ -294,8 +300,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             </button>
             <button
               type="button"
-              onFocus={() => void loadApiKeyDialog()}
-              onPointerEnter={() => void loadApiKeyDialog()}
+              onFocus={() => void ApiKeyDialog.preload()}
+              onPointerEnter={() => void ApiKeyDialog.preload()}
               onClick={() => {
                 openFrom(menuButtonRef.current, () =>
                   setIsApiKeyDialogOpen(true),

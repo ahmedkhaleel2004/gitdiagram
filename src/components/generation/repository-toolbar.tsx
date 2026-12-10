@@ -10,7 +10,6 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import dynamic from "next/dynamic";
 import {
   ArrowUpRight,
   ChevronDown,
@@ -23,12 +22,13 @@ import type { GetExportableDiagram } from "./diagram-export";
 import { DiagramExport, ExportOptions } from "./diagram-export";
 import { EditInMermaid } from "./edit-in-mermaid";
 import styles from "./workspace.module.css";
+import { readyLazy } from "~/components/ready-lazy";
 
 // The phone's More sheet (and the dialog it is made of) loads with the
 // first press of More, never with the page.
 const loadMoreSheet = () =>
   import("./more-sheet").then((module) => module.MoreSheet);
-const MoreSheet = dynamic(loadMoreSheet, { ssr: false });
+const MoreSheet = readyLazy(loadMoreSheet, "MoreSheet");
 
 export function RepositoryToolbar({
   repository,
@@ -341,12 +341,12 @@ function MoreMenu({
   useEffect(() => {
     if (desk || disabled) return;
     if (typeof window.requestIdleCallback === "function") {
-      const idle = window.requestIdleCallback(() => void loadMoreSheet(), {
+      const idle = window.requestIdleCallback(() => void MoreSheet.preload(), {
         timeout: 4000,
       });
       return () => window.cancelIdleCallback(idle);
     }
-    const timer = window.setTimeout(() => void loadMoreSheet(), 1500);
+    const timer = window.setTimeout(() => void MoreSheet.preload(), 1500);
     return () => window.clearTimeout(timer);
   }, [desk, disabled]);
   if (open && !desk && !sheetWanted) setSheetWanted(true);
@@ -447,8 +447,8 @@ function MoreMenu({
         aria-haspopup="dialog"
         aria-expanded={open}
         // Fetched as the finger lands, so the sheet is there for the tap.
-        onPointerDown={() => void loadMoreSheet()}
-        onFocus={() => void loadMoreSheet()}
+        onPointerDown={() => void MoreSheet.preload()}
+        onFocus={() => void MoreSheet.preload()}
         onClick={() => setOpen(!open)}
       >
         <Ellipsis size={16} aria-hidden="true" /> More
