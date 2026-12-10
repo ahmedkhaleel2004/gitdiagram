@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+// A branch preview on Cloudflare: the whole site, built from this checkout,
+// on its own four Workers (`gitdiagram-preview-edge`, `gitdiagram-preview`,
+// `gitdiagram-preview-server`, `-server-local`) and its own page cache
+// bucket, reading the live diagrams and videos. It answers at one hostname
+// behind Cloudflare Access (default gd.ahmedkhaleel.com, PREVIEW_HOST).
+//
+//   node scripts/cf-preview.mjs config    write the four wrangler.preview*.jsonc
+//   node scripts/cf-preview.mjs deploy    build, then deploy
+//   node scripts/cf-preview.mjs deploy --skip-build
+//   node scripts/cf-preview.mjs unroute   give the hostname back to its origin
+//
+// Unlike staging (scripts/cf-staging.mjs) it reads production storage, so it
+// is made to never change it on its own: no crons but the one-minute warm-up
+// (no browse-index drain, payment sweep, panels or hub builds), no render
+// containers, VIDEO_PRUNE=off, IndexNow and PostHog off, a test-mode Stripe
+// key, its own CRON_SECRET and rate-limit counters. Its settings are
+// production's (CF_ENV_FILE, default production.env.json) with those changes,
+// written to ~/.config/gitdiagram/preview/env.json (never printed).
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const NAME = "gitdiagram-preview";
+const ACCOUNT = "8a4f309f2639721dc9f4f0d1790fd6d5";
+const HOST = process.env.PREVIEW_HOST ?? "gd.ahmedkhaleel.com";
+const ZONE = HOST.split(".").slice(-2).join(".");
+const ORIGIN = `https://${HOST}`;
+const CACHE_BUCKET = `${NAME}-next-cache`;
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const configDir = join(homedir(), ".config/gitdiagram");
+const productionFile =
+  process.env.CF_ENV_FILE ?? join(configDir, "cloudflare/production.env.json");
+const stagingFile = join(configDir, "staging/env.json");
+const envFile = join(configDir, "preview/env.json");
+
+function readJsonc(path) {
+  const text = readFileSync(path, "utf8").replace(
+    /("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (_, string) => string ?? "",
+  );
+  return JSON.parse(text.replace(/,(\s*[}\]])/g, "$1"));
+}
+
+const previewName = (name) => name.replace(/^gitdiagram/, NAME);
+
+const CONFIGS = {
+  "wrangler.jsonc": "wrangler.preview.jsonc",
+  "wrangler.server.jsonc": "wrangler.preview-server.jsonc",
+  "wrangler.server-local.jsonc": "wrangler.preview-server-local.jsonc",
+  "wrangler.edge.jsonc": "wrangler.preview-edge.jsonc",
+};
+
+function previewConfig(file) {
+  const base = readJsonc(join(root, file));
+  const front = file === "wrangler.jsonc";
+  const config = { ...base, name: previewName(base.name) };
+  delete config.routes;
+  delete config.tail_consumers;
+  config.workers_dev = false;
+  config.vars = {
+    ...base.vars,
+    SITE_ORIGIN: ORIGIN,
+    ...(base.vars && "INDEXNOW_ENABLED" in base.vars
+      ? { INDEXNOW_ENABLED: "" }
+      : {}),
+  };
+  if (base.services)
+    config.services = base.services.map((service) => ({
+      ...service,
+      service: previewName(service.service),
+    }));
+  if (base.r2_buckets)
+    config.r2_buckets = base.r2_buckets.map((bucket) =>
+      bucket.binding === "NEXT_INC_CACHE_R2_BUCKET"
+        ? { ...bucket, bucket_name: CACHE_BUCKET }
+        : bucket,
+    );
+  if (base.durable_objects)
+    config.durable_objects = {
+      bindings: base.durable_objects.bindings.map((binding) =>
+        binding.script_name
+          ? { ...binding, script_name: previewName(binding.script_name) }
+          : binding,
+      ),
+    };
+  if (base.ratelimits)
+    config.ratelimits = base.ratelimits.map((limit) => ({
+      ...limit,
+      namespace_id: String(Number(limit.namespace_id) + 2000),
+    }));
+  if (front) {
+    // The one-minute warm-up only: every other cron changes live data.
+    config.triggers = { crons: ["* * * * *"] };
+    delete config.containers;
+  }
+  return config;
+}
+
+function writeConfigs() {
+  for (const [file, out] of Object.entries(CONFIGS)) {
+    writeFileSync(
+      join(root, out),
+      `${JSON.stringify(previewConfig(file), null, 2)}\n`,
+    );
+    console.log(`wrote ${out}`);
+  }
+}
+
+/** Production's settings with the preview's changes; values never printed. */
+function writeSettings() {
+  const settings = JSON.parse(readFileSync(productionFile, "utf8"));
+  const staging = existsSync(stagingFile)
+    ? JSON.parse(readFileSync(stagingFile, "utf8"))
+    : {};
+  if (!/^sk_test_/.test(staging.STRIPE_SECRET_KEY ?? ""))
+    throw new Error(`No test-mode Stripe key in ${stagingFile}.`);
+  const previous = existsSync(envFile)
+    ? JSON.parse(readFileSync(envFile, "utf8"))
+    : {};
+  settings.STRIPE_SECRET_KEY = staging.STRIPE_SECRET_KEY;
+  settings.CRON_SECRET =
+    previous.CRON_SECRET && previous.CRON_SECRET !== settings.CRON_SECRET
+      ? previous.CRON_SECRET
+      : randomBytes(32).toString("hex");
+  settings.VIDEO_PRUNE = "off";
+  delete settings.INDEXNOW_KEY;
+  delete settings.NEXT_PUBLIC_POSTHOG_KEY;
+  delete settings.POSTHOG_PERSONAL_API_KEY;
+  mkdirSync(dirname(envFile), { recursive: true, mode: 0o700 });
+  writeFileSync(envFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
+}
+
+function wranglerEnv() {
+  const tokenFile = join(configDir, "cloudflare-api-token");
+  const token =
+    process.env.CLOUDFLARE_API_TOKEN ?? readFileSync(tokenFile, "utf8").trim();
+  return {
+    CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
+    CLOUDFLARE_API_TOKEN: token,
+    XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "wrangler-")),
+  };
+}
+
+function run(command, args, env = {}) {
+  const result = spawnSync(command, args, {
+    cwd: root,
+    stdio: "inherit",
+    env: { ...process.env, ...env },
+  });
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+const [action, ...flags] = process.argv.slice(2);
+
+if (action === "config") {
+  writeConfigs();
+} else if (action === "deploy") {
+  writeConfigs();
+  writeSettings();
+  const env = wranglerEnv();
+  const quiet = (args) =>
+    spawnSync("bunx", ["wrangler", ...args], {
+      cwd: root,
+      env: { ...process.env, ...env },
+      encoding: "utf8",
+    });
+  // Its own page cache, so the live site's is never touched.
+  if (!quiet(["r2", "bucket", "info", CACHE_BUCKET]).stdout?.includes(CACHE_BUCKET))
+    run("bunx", ["wrangler", "r2", "bucket", "create", CACHE_BUCKET], env);
+  const [front, server, serverLocal, edge] = Object.values(CONFIGS);
+  let skipBuild = flags.includes("--skip-build");
+  if (quiet(["deployments", "status", "-c", server]).status !== 0) {
+    // The very first deploy: the servers bind Durable Objects the front
+    // exports, and the front binds the servers, so the front goes up once
+    // without its server bindings.
+    if (!skipBuild) run("bash", ["scripts/cf-build.sh"], { CF_ENV_FILE: envFile });
+    skipBuild = true;
+    const bootstrap = "wrangler.preview-bootstrap.jsonc";
+    const config = previewConfig("wrangler.jsonc");
+    config.services = config.services.filter(
+      (service) => !/-server/.test(service.service),
+    );
+    writeFileSync(join(root, bootstrap), JSON.stringify(config, null, 2));
+    run("bunx", ["wrangler", "deploy", "-c", bootstrap], {
+      ...env,
+      OPEN_NEXT_DEPLOY: "true",
+    });
+  }
+  run(
+    "bash",
+    ["scripts/cf-deploy.sh", "--secrets", ...(skipBuild ? ["--skip-build"] : [])],
+    {
+      ...env,
+      CF_ENV_FILE: envFile,
+      CF_FRONT_CONFIG: front,
+      CF_SERVER_CONFIGS: `${server} ${serverLocal}`,
+      CF_EDGE_CONFIG: edge,
+      CF_EDGE_ROUTES: `--zone ${ZONE} ${HOST}/*`,
+      CF_NO_CONTAINERS: "1",
+      CF_SKIP_WARM: "1",
+    },
+  );
+  console.log(`deployed ${ORIGIN}`);
+} else if (action === "unroute") {
+  const env = wranglerEnv();
+  const api = async (method, path) => {
+    const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+      method,
+      headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` },
+    });
+    const answer = await response.json();
+    if (!answer.success)
+      throw new Error(`${method} ${path}: ${JSON.stringify(answer.errors)}`);
+    return answer.result;
+  };
+  const [zone] = await api("GET", `/zones?name=${ZONE}`);
+  const routes = await api("GET", `/zones/${zone.id}/workers/routes`);
+  for (const route of routes)
+    if (route.pattern === `${HOST}/*`) {
+      await api("DELETE", `/zones/${zone.id}/workers/routes/${route.id}`);
+      console.log(`${route.pattern} goes to its origin again`);
+    }
+} else {
+  console.error("usage: node scripts/cf-preview.mjs config|deploy|unroute");
+  process.exit(1);
+}

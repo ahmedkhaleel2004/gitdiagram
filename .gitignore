@@ -79,4 +79,5 @@ venv
 # local explainer video artifacts (development)
 .video-cache/
 /wrangler.staging*.jsonc
+/wrangler.preview*.jsonc
 /wrangler.deploy.jsonc
