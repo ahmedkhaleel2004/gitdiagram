@@ -67,6 +67,32 @@ export function fitRepoName(
   };
 }
 
+/**
+ * Letter widths measured so far, by the classes that set their face: every
+ * row of a list shares them, so a list measures once, not once per row (each
+ * probe forces a layout; a 25-row list did 75 of them on every render).
+ * Emptied when a face finishes loading, which changes the widths.
+ */
+const letterWidths = new Map<string, number>();
+let watchingFonts = false;
+
+function cachedLetterWidth(like: HTMLElement) {
+  if (
+    !watchingFonts &&
+    typeof document.fonts?.addEventListener === "function"
+  ) {
+    watchingFonts = true;
+    document.fonts.addEventListener("loadingdone", () => letterWidths.clear());
+  }
+  const key = `${like.className}|${like.parentElement?.className ?? ""}|${document.fonts?.status ?? ""}`;
+  let width = letterWidths.get(key);
+  if (width === undefined) {
+    width = letterWidth(like);
+    if (width > 0) letterWidths.set(key, width);
+  }
+  return width;
+}
+
 /** The width of one letter of `like`'s face (a monospaced one). */
 function letterWidth(like: HTMLElement) {
   const probe = document.createElement("span");
@@ -121,33 +147,38 @@ export function RepoName({
     ) as Array<HTMLElement | undefined>;
     if (!ownerPart || !slashPart || !repoPart) return;
     let letter: { owner: number; slash: number; repo: number } | null = null;
-    const fit = () => {
-      let width = element.clientWidth;
-      if (!width) return;
+    let fittedWidth = -1;
+    const fit = (force = false) => {
+      const boxWidth = element.clientWidth;
+      if (!boxWidth) return;
+      // The observer's first call repeats the fit just done.
+      if (!force && boxWidth === fittedWidth && letter) return;
+      fittedWidth = boxWidth;
+      let width = boxWidth;
       if (afterPart)
         width -=
           afterPart.getBoundingClientRect().width +
           (Number.parseFloat(getComputedStyle(afterPart).marginLeft) || 0);
       letter ??= {
-        owner: letterWidth(ownerPart),
-        slash: letterWidth(slashPart),
-        repo: letterWidth(repoPart),
+        owner: cachedLetterWidth(ownerPart),
+        slash: cachedLetterWidth(slashPart),
+        repo: cachedLetterWidth(repoPart),
       };
       const next = fitRepoName(owner, repo, width, letter);
       setShown((last) =>
         last?.owner === next.owner && last.repo === next.repo ? last : next,
       );
     };
-    fit();
+    fit(true);
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => fit());
     observer.observe(element);
     // The names' own face changes every letter's width once it arrives.
     let live = true;
     void document.fonts?.ready.then(() => {
       if (!live) return;
       letter = null;
-      fit();
+      fit(true);
     });
     return () => {
       live = false;
