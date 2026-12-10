@@ -26,7 +26,8 @@ const routeBudgets = [
   {
     name: "videos",
     route: "/videos",
-    maxGzipBytes: 185_000,
+    // +1 KB for the header and footer links that load pages on intent.
+    maxGzipBytes: 186_000,
   },
   {
     name: "video",
