@@ -40,7 +40,8 @@ export async function getRepoSocialMetadata(
       defaultBranch: null,
       isPrivate: false,
       language: null,
-      stargazerCount: stored.artifact.stargazerCount,
+      // Diagrams stored before the count was kept have no field at all.
+      stargazerCount: knownCount(stored.artifact.stargazerCount),
       githubName: stored.artifact.githubName ?? null,
       diagram: stored.artifact.diagram || null,
     };
@@ -54,4 +55,8 @@ export async function getRepoSocialMetadata(
 
     return null;
   }
+}
+
+function knownCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }

@@ -28,7 +28,10 @@ async function readPictureData(
   if (!stored || stored.artifact.visibility !== "public") return null;
   if (!stored.artifact.diagram) return null;
   const graph = diagramGraphSchema.safeParse(stored.artifact.graph);
-  const stargazerCount = stored.artifact.stargazerCount;
+  // Diagrams stored before the count was kept have no field at all.
+  const raw: unknown = stored.artifact.stargazerCount;
+  const stargazerCount =
+    typeof raw === "number" && Number.isFinite(raw) ? raw : null;
   return graph.success
     ? { kind: "graph", graph: graph.data, stargazerCount }
     : { kind: "card", stargazerCount };
