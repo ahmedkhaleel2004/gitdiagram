@@ -73,7 +73,7 @@ the full set is `~/.config/gitdiagram/cloudflare/production.env.json` on `ahmed-
 - the next.js proxy is not in the cloudflare build. change the rules in `src/lib/proxy-rules.ts`, not `proxy.ts`.
 - keep workers-only behaviour behind `cloudflareContext()`: the same code runs in the render containers and locally.
 - give a new public `GET` route a shared cache lifetime only if its answer is the same for everyone.
-- pictures drawn with next/og (`src/server/og/`) use no box-shadows or filters: Satori turns each into a full-picture mask and blur, and README pictures went past the 30 s CPU limit (a test enforces it). the README picture is stored once per diagram (`stored-picture.ts`).
+- pictures drawn with next/og (`src/server/og/`) use no box-shadows or filters: Satori turns each into a full-picture mask and blur, and README pictures went past the 30 s CPU limit (a test enforces it). clips cost the same way: `overflow: hidden` masks every element inside it, about 85% of the share card's CPU, so the card draws whole and covers what runs past its edges. the README picture is stored once per diagram (`stored-picture.ts`).
 
 ### credits
 $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<id>/billing/credits`). switched on because of them: every request logged, and the enterprise zone plan at $0. turn those back before the credits end. `RENDER_KEEP_AWAKE` is built and off: about $230 a month of credits, my call.

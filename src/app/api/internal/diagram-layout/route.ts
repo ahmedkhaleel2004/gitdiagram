@@ -18,6 +18,7 @@ import {
 } from "~/server/generate/types";
 import { errorText, logEvent } from "~/server/log";
 import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
+import { refreshShareCard } from "~/server/storage/repo-page-refresh";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,6 +79,9 @@ export async function POST(request: Request) {
       text,
       laidOutAt: new Date().toISOString(),
     });
+    // The share card draws this layout: a card cached without it would show
+    // words only for a day.
+    await refreshShareCard(username, repo);
     const elapsed = Date.now() - startedAt;
     logEvent("info", "diagram_layout.stored", {
       repository,

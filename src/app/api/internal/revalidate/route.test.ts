@@ -6,8 +6,10 @@ const dropEdgeAnswers = vi.fn(async (_urls: URL[]) => undefined);
 vi.mock("~/server/edge-answers", () => ({ dropEdgeAnswers }));
 
 const refreshDiagramPagesHere = vi.fn();
+const refreshShareCardHere = vi.fn();
 vi.mock("~/server/storage/repo-page-refresh", () => ({
   refreshDiagramPagesHere,
+  refreshShareCardHere,
 }));
 const revalidateBrowseIndexCache = vi.fn();
 vi.mock("~/server/browse-index-cache", () => ({ revalidateBrowseIndexCache }));
@@ -28,6 +30,7 @@ describe("POST /api/internal/revalidate", () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     refreshVideoPagesHere.mockClear();
     refreshDiagramPagesHere.mockClear();
+    refreshShareCardHere.mockClear();
     revalidateBrowseIndexCache.mockClear();
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -43,6 +46,23 @@ describe("POST /api/internal/revalidate", () => {
       "https://gitdiagram.com/api/video?username=Vercel&repo=next.js",
       "https://gitdiagram.com/api/video?username=vercel&repo=next.js",
     ]);
+  });
+
+  it("refreshes only the share card once a layout is stored", async () => {
+    const response = await call({
+      card: { username: "Vercel", repo: "next.js" },
+    });
+    expect(response.status).toBe(200);
+    expect(refreshShareCardHere).toHaveBeenCalledWith("Vercel", "next.js");
+    expect(refreshDiagramPagesHere).not.toHaveBeenCalled();
+    expect(revalidateBrowseIndexCache).not.toHaveBeenCalled();
+    expect((await call({ card: { username: "a/b", repo: "c" } })).status).toBe(
+      400,
+    );
+    expect(
+      (await call({ card: { username: "a", repo: "b" } }, "nope")).status,
+    ).toBe(401);
+    expect(refreshShareCardHere).toHaveBeenCalledOnce();
   });
 
   it("refreshes a replaced diagram's pages and the browse index", async () => {

@@ -2,7 +2,10 @@ import { timingSafeEqual } from "node:crypto";
 import { dropEdgeAnswers } from "~/server/edge-answers";
 import { refreshVideoPagesHere } from "~/server/explainer/cache";
 import { revalidateBrowseIndexCache } from "~/server/browse-index-cache";
-import { refreshDiagramPagesHere } from "~/server/storage/repo-page-refresh";
+import {
+  refreshDiagramPagesHere,
+  refreshShareCardHere,
+} from "~/server/storage/repo-page-refresh";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +31,8 @@ const isName = (value: unknown): value is string =>
  * refreshVideoPages. `{ diagram: { username, repo } }` is for a diagram that
  * was replaced in storage from outside the site (an operator repair): it does
  * what a finished diagram run does to the caches, without an IndexNow ping.
+ * `{ card: { username, repo } }` drops only the share card: a layout was
+ * just stored for the diagram, which the card draws (refreshShareCard).
  */
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
@@ -39,7 +44,13 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     video?: { username?: unknown; repo?: unknown };
     diagram?: { username?: unknown; repo?: unknown };
+    card?: { username?: unknown; repo?: unknown };
   } | null;
+  const card = body?.card;
+  if (card && isName(card.username) && isName(card.repo)) {
+    refreshShareCardHere(card.username, card.repo);
+    return Response.json({ ok: true }, { headers });
+  }
   const diagram = body?.diagram;
   if (diagram && isName(diagram.username) && isName(diagram.repo)) {
     refreshDiagramPagesHere(diagram.username, diagram.repo);
@@ -52,7 +63,8 @@ export async function POST(request: Request) {
     return Response.json(
       {
         ok: false,
-        error: "Expected { video: { username, repo } } or { diagram: … }.",
+        error:
+          "Expected { video: { username, repo } }, { diagram: … } or { card: … }.",
       },
       { status: 400, headers },
     );

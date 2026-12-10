@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Compute from "~/server/diagram-layout/compute";
 
-const { computeDiagramLayout, readStoredLayout, writeStoredLayout, artifact } =
-  vi.hoisted(() => ({
-    computeDiagramLayout: vi.fn(),
-    readStoredLayout: vi.fn(),
-    writeStoredLayout: vi.fn(),
-    artifact: vi.fn(),
-  }));
+const {
+  computeDiagramLayout,
+  readStoredLayout,
+  writeStoredLayout,
+  artifact,
+  refreshShareCard,
+} = vi.hoisted(() => ({
+  computeDiagramLayout: vi.fn(),
+  readStoredLayout: vi.fn(),
+  writeStoredLayout: vi.fn(),
+  artifact: vi.fn(),
+  refreshShareCard: vi.fn(async () => undefined),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("~/server/diagram-layout/compute", async (importOriginal) => ({
   ...(await importOriginal<typeof Compute>()),
@@ -23,6 +29,7 @@ vi.mock("~/server/diagram-layout/store", async () => ({
 vi.mock("~/server/storage/artifact-store", () => ({
   getPublicDiagramArtifact: artifact,
 }));
+vi.mock("~/server/storage/repo-page-refresh", () => ({ refreshShareCard }));
 vi.mock("~/server/explainer/render-origin", () => ({
   internalOrigin: () => "http://127.0.0.1:3000",
 }));
@@ -91,6 +98,9 @@ describe("POST /api/internal/diagram-layout", () => {
       status: "laid out",
       version: "lv1",
     });
+    // The share card draws the layout: its cached copy is dropped.
+    expect(refreshShareCard).toHaveBeenCalledWith("acme", "demo");
     expect((await ask({ version: "lv0" })).status).toBe(409);
+    expect(refreshShareCard).toHaveBeenCalledOnce();
   });
 });
