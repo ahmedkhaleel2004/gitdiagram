@@ -120,12 +120,28 @@ export function isContainerPath(pathname: string): boolean {
     path === "/api/video/generate" ||
     path === "/api/video/render" ||
     path === "/api/video/render/segment" ||
-    path === DIAGRAM_LAYOUT_CONTAINER_PATH
+    path === DIAGRAM_LAYOUT_CONTAINER_PATH ||
+    path === BROWSE_INDEX_DRAIN_PATH
   );
 }
 
 /** The internal route that lays diagrams out (asked for with CRON_SECRET). */
-export const DIAGRAM_LAYOUT_CONTAINER_PATH = "/api/internal/diagram-layout";
+const DIAGRAM_LAYOUT_CONTAINER_PATH = "/api/internal/diagram-layout";
+
+/**
+ * The five-minute cron that writes the queued browse index entries (asked
+ * for with CRON_SECRET). It runs on a render container: rewriting the whole
+ * index takes more memory than a Worker isolate has.
+ */
+const BROWSE_INDEX_DRAIN_PATH = "/api/internal/browse-index/drain";
+
+/** Container routes only the site itself asks for, with CRON_SECRET. */
+export function isInternalContainerPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  return (
+    path === DIAGRAM_LAYOUT_CONTAINER_PATH || path === BROWSE_INDEX_DRAIN_PATH
+  );
+}
 
 /**
  * What the Worker can answer for a container route without waking a
@@ -139,8 +155,11 @@ export function containerRefusal(
   origin: string | null,
   url: URL,
 ): { status: number; error?: string } | null {
-  if (method !== "POST") return { status: 405 };
   const path = pathname.replace(/\/+$/, "");
+  // A GET (the cron), its bearer token checked by the Worker.
+  if (path === BROWSE_INDEX_DRAIN_PATH)
+    return method === "GET" ? null : { status: 405 };
+  if (method !== "POST") return { status: 405 };
   if (path === "/api/video/render/segment") return null;
   // Its bearer token is checked by the Worker before a container wakes.
   if (path === DIAGRAM_LAYOUT_CONTAINER_PATH) return null;

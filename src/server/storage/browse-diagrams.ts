@@ -20,6 +20,7 @@ import type {
   BrowseQuery,
   RecentBrowseIndex,
 } from "~/features/browse/catalog";
+import { cloudflareContext } from "~/server/cloudflare-context";
 import { readRequiredEnv } from "./config";
 import { withDistributedLock } from "./distributed-lock";
 import {
@@ -726,11 +727,20 @@ async function materializePendingBrowseIndex(params: {
   return materializedEntries;
 }
 
+/**
+ * Adds a repository to the browse index. On a Worker it is only queued:
+ * rewriting the index (300k entries, the compact copy and the lists) takes
+ * more memory than a 128 MB isolate has beside a diagram run, and one killed
+ * mid-write holds the lock until it expires. The five-minute drain writes
+ * the queue on a render container (BROWSE_INDEX_DRAIN_PATH), which has room.
+ * Returns the entries written, or null when only queued.
+ */
 export async function upsertBrowseIndexEntry(
   entry: BrowseIndexEntry,
-): Promise<BrowseIndexEntry[]> {
+): Promise<BrowseIndexEntry[] | null> {
   const normalizedEntry = normalizeBrowseIndexEntry(entry);
   await enqueuePendingBrowseIndexEntry(normalizedEntry);
+  if (cloudflareContext()) return null;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= BROWSE_INDEX_WRITE_ATTEMPTS; attempt++) {

@@ -40,6 +40,7 @@ import {
   posthogProxyUrl,
   sharedLifetime,
   isContainerPath,
+  isInternalContainerPath,
   isScannerPath,
   platformHeaders,
   visitorCacheControl,
@@ -706,6 +707,21 @@ describe("matchesEtag", () => {
     expect(matchesEtag(null, '"abc"')).toBe(false);
     expect(matchesEtag('"abc"', null)).toBe(false);
     expect(matchesEtag("abc", "abc")).toBe(false);
+  });
+});
+
+describe("the browse index drain on a container", () => {
+  it("goes to a container, as a GET only the cron's token opens", () => {
+    const url = new URL(
+      "https://gitdiagram.com/api/internal/browse-index/drain",
+    );
+    expect(isContainerPath(url.pathname)).toBe(true);
+    expect(isInternalContainerPath(url.pathname)).toBe(true);
+    expect(containerRefusal("GET", url.pathname, null, url)).toBeNull();
+    expect(containerRefusal("POST", url.pathname, null, url)).toEqual({
+      status: 405,
+    });
+    expect(isInternalContainerPath("/api/video/generate")).toBe(false);
   });
 });
 

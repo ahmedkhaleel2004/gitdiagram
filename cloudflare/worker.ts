@@ -39,7 +39,7 @@ import {
   edgeDecision,
   isAuthorizedWarmRequest,
   isContainerPath,
-  DIAGRAM_LAYOUT_CONTAINER_PATH,
+  isInternalContainerPath,
   runsWhereTheVisitorIs,
   isPlatformResponseHeader,
   matchesEtag,
@@ -718,10 +718,10 @@ async function container(
           { status: refusal.status, headers: { "Cache-Control": "no-store" } },
         )
       : new Response(null, { status: refusal.status });
-  // Laying a diagram out is asked for by the site itself, with CRON_SECRET:
-  // a stranger never wakes a container for it.
+  // Laying a diagram out and writing the browse index are asked for by the
+  // site itself, with CRON_SECRET: a stranger never wakes a container for it.
   if (
-    url.pathname.replace(/\/+$/, "") === DIAGRAM_LAYOUT_CONTAINER_PATH &&
+    isInternalContainerPath(url.pathname) &&
     (!env.CRON_SECRET ||
       request.headers.get("authorization") !== `Bearer ${env.CRON_SECRET}`)
   )

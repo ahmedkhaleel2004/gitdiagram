@@ -171,6 +171,25 @@ describe("browse diagram storage", () => {
     );
   });
 
+  it("on a Worker, only queues the entry (the drain writes the index on a container)", async () => {
+    const CONTEXT = Symbol.for("__cloudflare-context__");
+    const globals = globalThis as Record<symbol, unknown>;
+    globals[CONTEXT] = { env: {}, ctx: { waitUntil: () => undefined } };
+    try {
+      const written = await upsertBrowseIndexEntry({
+        username: "Acme",
+        repo: "Queued",
+        lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
+        stargazerCount: 1,
+      });
+      expect(written).toBeNull();
+      expect(pendingMocks.enqueuePendingBrowseIndexEntry).toHaveBeenCalled();
+      expect(storageMocks.putGzipJsonObject).not.toHaveBeenCalled();
+    } finally {
+      delete globals[CONTEXT];
+    }
+  });
+
   it("publishes a full snapshot before atomically committing its recent manifest", async () => {
     jsonObjects.set(LEGACY_KEY, {
       version: 1,
@@ -192,10 +211,9 @@ describe("browse diagram storage", () => {
       stargazerCount: 42,
     });
 
-    expect(entries.map(({ username, repo }) => `${username}/${repo}`)).toEqual([
-      "acme/demo",
-      "older/repo",
-    ]);
+    expect(entries!.map(({ username, repo }) => `${username}/${repo}`)).toEqual(
+      ["acme/demo", "older/repo"],
+    );
     const snapshotCall = storageMocks.putGzipJsonObject.mock.calls[0];
     const manifestCall = storageMocks.putGzipJsonObject.mock.calls[1];
     expect(snapshotCall?.[0]).toBe(BUCKET);
@@ -212,7 +230,7 @@ describe("browse diagram storage", () => {
         total: 2,
         entries,
         // The first pages of Most stars and of the default, Relevance.
-        starred: [entries[0], entries[1]],
+        starred: [entries![0], entries![1]],
         relevant: expect.any(Array),
       }),
       { ifNoneMatch: true },
@@ -416,7 +434,7 @@ describe("browse diagram storage", () => {
       stargazerCount: 99,
     });
 
-    expect(entries[0]?.stargazerCount).toBe(42);
+    expect(entries![0]?.stargazerCount).toBe(42);
     expect(storageMocks.putGzipJsonObject).not.toHaveBeenCalled();
     expect(storageMocks.deleteObject).not.toHaveBeenCalled();
   });
@@ -705,7 +723,7 @@ describe("browse diagram storage", () => {
     await expect(readBrowseIndexEntries()).resolves.toEqual(entries);
     await expect(getBrowsePage({ q: "acme" })).resolves.toMatchObject({
       total: 1,
-      items: [entries[0]],
+      items: [entries![0]],
     });
 
     // The manifest's recent index hands the columns' key on.
