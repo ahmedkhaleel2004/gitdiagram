@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type DragEvent,
@@ -483,6 +484,13 @@ export function useMermaidViewport({
   useEffect(() => {
     firstMoveRef.current = onFirstMove;
   });
+  // Read when a view is applied, not a reason to make `apply` anew: a new
+  // one starts the whole drawing over (prepareForRender hangs off it), and
+  // opening the viewer flips this.
+  const fullHeightRef = useRef(fullHeight);
+  useLayoutEffect(() => {
+    fullHeightRef.current = fullHeight;
+  }, [fullHeight]);
 
   const readBounds = useCallback(
     (element: HTMLDivElement, fresh = false): ViewportBounds => {
@@ -509,7 +517,7 @@ export function useMermaidViewport({
         edgeLeftElement: edgeLeftRef.current,
         edgeRightElement: edgeRightRef.current,
         bounds,
-        fullHeight,
+        fullHeight: fullHeightRef.current,
         scaleChanged,
       });
       const listener = viewListenerRef.current;
@@ -520,7 +528,7 @@ export function useMermaidViewport({
       }
       listener({ view: nextView, width: bounds.width, height: bounds.height });
     },
-    [fullHeight, readBounds],
+    [readBounds],
   );
   /** Hands each view to `listener` (the overview map), from now on. */
   const watchView = useCallback(

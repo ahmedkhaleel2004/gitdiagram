@@ -568,6 +568,24 @@ const MermaidChart = ({
     !fitToContainer &&
     isPanZoomReady;
   const canExplore = explorable && !viewing;
+  // The phone's crop scrolls the layer, and an absolute cover scrolls with
+  // it: keep it over what is in view, so a tap on any part opens the viewer
+  // and never the part's file.
+  const exploreAreaRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const layer = interactionLayerRef.current;
+    const area = exploreAreaRef.current;
+    if (!explorable || !layer || !area) return;
+    const follow = () => {
+      area.style.transform =
+        layer.scrollLeft || layer.scrollTop
+          ? `translate(${layer.scrollLeft}px, ${layer.scrollTop}px)`
+          : "";
+    };
+    follow();
+    layer.addEventListener("scroll", follow, { passive: true });
+    return () => layer.removeEventListener("scroll", follow);
+  }, [explorable, interactionLayerRef]);
   // Full screen on a touch screen the page is not pinned under the sheet
   // (pinning it lays the whole page out again going in and coming out: a
   // hitch each way); the sheet holds every touch itself. The drawing's place
@@ -1252,6 +1270,7 @@ const MermaidChart = ({
           // The whole drawing is a target too: a tap on a part too small to
           // read never opens its file by mistake.
           <button
+            ref={exploreAreaRef}
             type="button"
             tabIndex={-1}
             aria-hidden="true"
