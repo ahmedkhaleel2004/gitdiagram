@@ -8,8 +8,7 @@
   background: var(--e6-pocket);
   box-shadow:
     inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.06);
 }
 
 .window {

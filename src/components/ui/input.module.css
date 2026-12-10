@@ -16,8 +16,7 @@
   box-shadow:
     inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
     inset 0 1px 1px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
-    0 1px 0 var(--e6-lip);
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.05);
   transition: box-shadow 150ms ease;
 }
 
@@ -30,8 +29,7 @@
   box-shadow:
     inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
     inset 0 1px 1px rgba(var(--e6-shade), 0.1),
-    inset 0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 70%, transparent),
-    0 1px 0 var(--e6-lip);
+    inset 0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 70%, transparent);
 }
 
 .input:disabled {

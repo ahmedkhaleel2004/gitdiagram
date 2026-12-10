@@ -91,9 +91,7 @@
   letter-spacing: -0.03em;
   font-variation-settings: "wdth" 106;
   color: var(--e6-ink);
-  text-shadow:
-    0 1px 0 var(--e6-lip),
-    0 -1px 0 rgba(var(--e6-shade), 0.06);
+  /* Plain ink: an engraved lip at this size reads as a white outline. */
   overflow-wrap: break-word;
 }
 .repositoryTitle a {
@@ -538,8 +536,7 @@
   background: var(--e6-well);
   box-shadow:
     inset 0 1px 3px rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
-    0 1px 0 var(--e6-lip);
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.05);
 }
 .exportAction {
   min-width: 0;
@@ -859,8 +856,7 @@
   box-shadow:
     inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
     inset 0 1px 1px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
-    0 1px 0 var(--e6-lip);
+    inset 0 0 0 1px rgba(var(--e6-shade), 0.05);
 }
 .repositoryControl > svg {
   flex-shrink: 0;
@@ -1224,9 +1220,8 @@
   height: 30px;
   border-radius: 9px;
   background: var(--e6-well);
-  box-shadow:
-    inset 0 1px 2px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-    0 1px 0 var(--e6-lip);
+  box-shadow: inset 0 1px 2px
+    rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a)));
 }
 .loadingBody {
   display: flex;
