@@ -189,11 +189,12 @@
   // first element and widens as it builds. Focus pushes in from there; reset
   // returns to it.
   var AUTO_MAX = 1.45;
-  function autoView(sc) {
+  // `upTo`: frame only what is on screen by then.
+  function autoView(sc, upTo) {
     var box = null;
     Object.keys(sc.items).forEach(function (id) {
       var it = sc.items[id];
-      if (it.gone) return;
+      if (it.gone || (upTo != null && it.t > upTo)) return;
       var q = rectOf(it);
       box = box ? { x0: Math.min(box.x0, q.x), y0: Math.min(box.y0, q.y), x1: Math.max(box.x1, q.x + q.w), y1: Math.max(box.y1, q.y + q.h) } : { x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h };
     });

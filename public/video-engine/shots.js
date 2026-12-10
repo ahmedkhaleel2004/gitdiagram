@@ -77,6 +77,10 @@ function build() {
     else scenes.push({ id: b.scene, beats: [i], transition: b.transition });
   });
   var CYCLE = ["slide", "push", "zoom", "slide", "cut", "push", "zoom"];
+  // How long a scene may stand empty after its cut, and how late in a beat
+  // an element may arrive before the camera frames the beat without it first.
+  var ANCHOR_WAIT = 0.5;
+  var LATE_FRAME = 1.5;
   var endAt = Math.min(DUR - 2.4, T.SPEECH_END + 0.5);
   // A feed cut (the vertical MP4, stage.js) opens on its first beat already
   // built, and its end card comes in under the last spoken line instead of
@@ -206,8 +210,10 @@ function build() {
     var lineEls = [];
     function line(text, i) {
       var y = 13 + i * fs * lh;
-      h("div", "mono", "position:absolute;left:14px;top:" + y + "px;width:42px;text-align:right;font:400 " + (fs - 4) + "px/" + fs * lh + "px " + MONO_FONT + ";color:var(--faint)", body, String(i + 1));
-      return h("div", "code", "position:absolute;left:72px;top:" + y + "px;font-size:" + fs + "px;line-height:" + fs * lh + "px;white-space:pre;width:max-content", body, text.trim() === "…" ? '<span class="tk-c">…</span>' : tint(text, hash));
+      var num = h("div", "mono", "position:absolute;left:14px;top:" + y + "px;width:42px;text-align:right;font:400 " + (fs - 4) + "px/" + fs * lh + "px " + MONO_FONT + ";color:var(--faint)", body, String(i + 1));
+      var code = h("div", "code", "position:absolute;left:72px;top:" + y + "px;font-size:" + fs + "px;line-height:" + fs * lh + "px;white-space:pre;width:max-content", body, text.trim() === "…" ? '<span class="tk-c">…</span>' : tint(text, hash));
+      code.lineNumber = num;
+      return code;
     }
     function bar(n) {
       if (n < 1 || n > all.length) return null;
@@ -216,7 +222,14 @@ function build() {
       return bars[n];
     }
     e.lines.forEach(function (l, i) { lineEls.push(line(l, i)); });
-    var pending = extra.map(function (l, i) { var n = line(l, e.lines.length + i); n.style.opacity = 0; return n; });
+    // A line still to be typed has no number yet: a column of numbers beside
+    // nothing reads as a broken panel.
+    var pending = extra.map(function (l, i) {
+      var n = line(l, e.lines.length + i);
+      n.style.opacity = 0;
+      n.lineNumber.style.opacity = 0;
+      return n;
+    });
     return {
       el: el,
       bar: bar,
@@ -485,14 +498,28 @@ function build() {
     };
   };
   // A browser: a raised frame around a screen milled into it.
+  // One that never holds anything (its content was dropped, or never given)
+  // is only its address bar, where its middle was: an empty window is a
+  // blank frame.
+  var BARE_H = 84;
   B.browser = function (e, layer) {
+    var bare = Boolean(e.bare);
+    if (bare) e = Object.assign({}, e, { y: e.y + (e.h - BARE_H / U) / 2, h: BARE_H / U });
     var el = card(layer, e, "plain");
-    h("div", "", "position:absolute;left:10px;right:10px;top:58px;bottom:10px;border-radius:14px;background:var(--pocket);box-shadow:inset 1.5px 5px 6px rgba(52,22,94,0.1),inset 4px 16px 26px -8px rgba(52,22,94,0.12),inset 0 0 0 1.5px rgba(52,22,94,0.07),0 2px 0 var(--lip)", el);
-    var bar = h("div", "", "position:relative;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px", el);
+    if (!bare) h("div", "", "position:absolute;left:10px;right:10px;top:58px;bottom:10px;border-radius:14px;background:var(--pocket);box-shadow:inset 1.5px 5px 6px rgba(52,22,94,0.1),inset 4px 16px 26px -8px rgba(52,22,94,0.12),inset 0 0 0 1.5px rgba(52,22,94,0.07),0 2px 0 var(--lip)", el);
+    var bar = h("div", "", "position:relative;height:" + (bare ? BARE_H : 58) + "px;display:flex;align-items:center;gap:14px;padding:0 18px", el);
     bar.innerHTML = '<div class="dots">' + led("soft", 11) + led("plain", 11) + led("plain", 11) + "</div>";
-    var field = h("div", "mono", "position:relative;flex:1;min-width:0;height:34px;border-radius:999px;background:var(--well);box-shadow:inset 0 2px 4px rgba(52,22,94,0.16),inset 0 0 0 1.5px rgba(52,22,94,0.05),0 1.5px 0 var(--lip);overflow:hidden", bar);
-    var url = h("div", "", "position:absolute;left:18px;right:18px;top:0;font:450 17px/34px " + MONO_FONT + ";letter-spacing:-0.01em;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis", field, esc(e.url || ""));
-    return { el: el, label: url, labelHost: field, enter: function (t) { riseIn(el, t, { y: 40 }); sfx("pop", t, -17, 0.8); } };
+    // A bare bar is the subject, so its address is set large.
+    var fh = bare ? 50 : 34;
+    var field = h("div", "mono", "position:relative;flex:1;min-width:0;height:" + fh + "px;border-radius:999px;background:var(--well);box-shadow:inset 0 2px 4px rgba(52,22,94,0.16),inset 0 0 0 1.5px rgba(52,22,94,0.05),0 1.5px 0 var(--lip);overflow:hidden", bar);
+    var url = h("div", "", "position:absolute;left:18px;right:18px;top:0;font:450 " + (bare ? 26 : 17) + "px/" + fh + "px " + MONO_FONT + ";letter-spacing:-0.01em;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis", field, esc(e.url || ""));
+    return {
+      el: el,
+      label: url,
+      labelHost: field,
+      box: bare ? { x: e.x, y: e.y, w: e.w, h: e.h } : null,
+      enter: function (t) { riseIn(el, t, { y: 40 }); sfx("pop", t, -17, 0.8); },
+    };
   };
   B.request = function (e, layer) {
     var W = e.w * U;
@@ -925,7 +952,7 @@ function build() {
       case "type":
         if (!first || !first.built.pending || !first.built.pending.length) return;
         var n = first.built.pending.shift();
-        tl.set(n, { opacity: 1 }, t);
+        tl.set(n.lineNumber ? [n, n.lineNumber] : n, { opacity: 1 }, t);
         typeIn(n, t, Math.min(0.6, 0.05 + (n.textContent || "").length * 0.015));
         sfx("tick", t, -18);
         break;
@@ -999,6 +1026,18 @@ function build() {
         if (e.kind !== "arrow" && e.kind !== "browser") cards.push({ id: e.id, x: e.x * U, y: e.y * U, w: e.w * U, h: e.h * U });
       });
     });
+    // Browser windows nothing in the scene sits inside.
+    var bare = dict();
+    sc.beats.forEach(function (bi) {
+      beats[bi].elements.forEach(function (e) {
+        if (e.kind !== "browser") return;
+        var held = cards.some(function (c) {
+          var cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+          return cx > e.x * U && cx < (e.x + e.w) * U && cy > e.y * U && cy < (e.y + e.h) * U;
+        });
+        if (!held) bare[e.id] = true;
+      });
+    });
 
     var empty = true;
     sc.beats.forEach(function (bi, j) {
@@ -1014,6 +1053,13 @@ function build() {
         var cued = cueTime(bi, e.at);
         return { e: e, t: Math.max(floor, cued == null ? TB[bi].start + 0.06 + 0.13 * stagger++ : cued - 0.04) };
       });
+      // A scene never opens on an empty slab: when its first element is cued
+      // well after the cut, it is there from the cut.
+      if (j === 0 && !opening) {
+        var anchor = null;
+        timed.forEach(function (x) { if (x.e.kind !== "arrow" && (!anchor || x.t < anchor.t)) anchor = x; });
+        if (anchor && anchor.t > floor + ANCHOR_WAIT) anchor.t = floor;
+      }
       var arrowsLast = timed.filter(function (x) { return x.e.kind !== "arrow"; }).concat(timed.filter(function (x) { return x.e.kind === "arrow"; }));
       arrowsLast.forEach(function (x) {
         var e = x.e;
@@ -1023,7 +1069,7 @@ function build() {
           built = buildArrow(e, cam, sc.items, cards);
           // Never drawn before both of its ends are on screen.
           if (built) t = Math.max(t, sc.items[e.from].t, sc.items[e.to].t);
-        } else if (B[e.kind]) built = B[e.kind](e, cam, future[e.id] || []);
+        } else if (B[e.kind]) built = B[e.kind](bare[e.id] ? Object.assign({}, e, { bare: true }) : e, cam, future[e.id] || []);
         if (!built) return;
         empty = false;
         var pos = built.box || { x: e.x, y: e.y, w: e.w, h: e.h };
@@ -1070,8 +1116,20 @@ function build() {
       });
       // Every beat is framed as it starts, unless the camera is pushed in and
       // nothing new appears (a focus holds across such beats).
+      // Something that arrives late in a long beat is framed when it comes:
+      // until then the camera holds what is on screen, not the empty room
+      // it will take (unless the beat moves the camera itself).
       if (!(j > 0 && sc.focused && !beat.elements.length)) {
-        camTo(sc, autoView(sc), j === 0 ? null : TB[bi].start - 0.3);
+        var shown = j === 0 ? sc.tIn : TB[bi].start;
+        var late = null;
+        beat.elements.forEach(function (e) {
+          var it = sc.items[e.id];
+          if (it && !it.arrow && it.t > shown + LATE_FRAME && (late == null || it.t < late)) late = it.t;
+        });
+        if (late != null && !beat.actions.some(function (a) { return a.do === "focus" || a.do === "reset"; })) {
+          camTo(sc, autoView(sc, late - 0.01), j === 0 ? null : TB[bi].start - 0.3);
+          camTo(sc, autoView(sc), late - 0.3, 0.8);
+        } else camTo(sc, autoView(sc), j === 0 ? null : TB[bi].start - 0.3);
         sc.focused = false;
       }
       var left = null;

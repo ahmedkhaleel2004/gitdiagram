@@ -507,8 +507,17 @@ describe("video engine", () => {
   it("cues the exact spoken word before a longer one that starts with it", async () => {
     const narration = "the database keeps rows and the data flows";
     const timing = timingFor([narration]);
+    // The scene's first element opens it; the one under test comes later.
     const stage = await openStage(
-      plan([{ narration, elements: [box("data", 1, 3, { at: "data" })] }]),
+      plan([
+        {
+          narration,
+          elements: [
+            box("first", 8, 3, { at: "the" }),
+            box("data", 1, 3, { at: "data" }),
+          ],
+        },
+      ]),
       timing,
     );
     const words = timing.beats[0]!.words;
@@ -518,6 +527,142 @@ describe("video engine", () => {
     expect(stage.opacity(stage.node("data"))).toBe(0);
     stage.seek(data + 0.6);
     expect(stage.opacity(stage.node("data"))).toBe(1);
+  });
+
+  it("opens a scene on its first element even when that is cued late", async () => {
+    const narrations = [
+      "one two three four five six seven database",
+      "and the next scene starts with a late cache",
+    ];
+    const timing = timingFor(narrations);
+    const stage = await openStage(
+      plan([
+        {
+          narration: narrations[0]!,
+          elements: [box("db", 1, 3, { at: "database" })],
+        },
+        {
+          narration: narrations[1]!,
+          scene: "two",
+          elements: [
+            box("cache", 1, 3, { at: "cache" }),
+            box("later", 6, 3, { at: "cache" }),
+          ],
+        },
+      ]),
+      timing,
+    );
+    stage.seek(1.2);
+    expect(stage.opacity(stage.node("db"))).toBe(1);
+    const second = timing.beats[1]!;
+    stage.seek(second.start + 0.9);
+    expect(stage.opacity(stage.node("cache"))).toBe(1);
+    // Only the opening element is brought forward; the rest keep their word.
+    expect(stage.opacity(stage.node("later"))).toBe(0);
+  });
+
+  it("draws a browser window that holds nothing as its address bar", async () => {
+    const narration = "open the page and change the address";
+    const stage = await openStage(
+      plan([
+        {
+          narration,
+          elements: [
+            {
+              ...box("win", 1, 2, { at: "page" }),
+              kind: "browser",
+              w: 7,
+              h: 4,
+              url: "github.com/acme/demo",
+            },
+            {
+              ...box("chip", 9, 3, { at: "address" }),
+              kind: "chip",
+              text: "hub → diagram",
+              h: 0.7,
+            },
+          ],
+        },
+      ]),
+      timingFor([narration]),
+    );
+    const win = stage.node("win");
+    expect(win.style.height).toBe("84px");
+    expect(win.textContent).toContain("github.com/acme/demo");
+  });
+
+  it("numbers a code line only once it is typed", async () => {
+    const narration = "the first line and then another one types";
+    const timing = timingFor([narration]);
+    const stage = await openStage(
+      plan([
+        {
+          narration,
+          elements: [
+            {
+              ...box("c", 1, 2, { at: "first" }),
+              kind: "code",
+              w: 6,
+              h: 3,
+              title: "src/a.ts",
+              lines: ["const a = 1;"],
+              focus: [],
+            },
+          ],
+          actions: [
+            { do: "type", at: "types", target: ["c"], line: "const b = 2;" },
+          ],
+        },
+      ]),
+      timing,
+    );
+    const second = Array.from(
+      stage.node("c").querySelectorAll<HTMLElement>(".mono"),
+    ).find((node) => node.textContent === "2")!;
+    const types = timing.beats[0]!.words.find((word) => word.w === "types")!.s;
+    stage.seek(types - 0.3);
+    expect(stage.opacity(second)).toBe(0);
+    stage.seek(types + 0.3);
+    expect(stage.opacity(second)).toBe(1);
+  });
+
+  it("rests the poster where nothing stands dimmed", async () => {
+    const narrations = [
+      "the api and the worker both appear here",
+      "then the worker dims away and later it comes back",
+      "a second scene follows",
+    ];
+    const timing = timingFor(narrations);
+    let rest = -1;
+    const stage = await openStage(
+      plan([
+        {
+          narration: narrations[0]!,
+          elements: [
+            box("api", 1, 3, { at: "api" }),
+            box("worker", 6, 3, { at: "worker" }),
+          ],
+        },
+        {
+          narration: narrations[1]!,
+          actions: [
+            { do: "dim", at: "dims", target: ["worker"] },
+            { do: "restore", at: "back", target: ["worker"] },
+          ],
+        },
+        { narration: narrations[2]!, scene: "two" },
+      ]),
+      timing,
+      {
+        onMessage: (data) => {
+          if (data.type === "ready")
+            rest = Number((data as { rest?: number }).rest);
+        },
+      },
+    );
+    stage.seek(rest);
+    expect(stage.opacity(stage.node("worker"))).toBe(1);
+    expect(stage.opacity(stage.node("api"))).toBe(1);
   });
 
   it("frames an arrow's route when the camera focuses on it", async () => {
@@ -1196,8 +1341,11 @@ describe("feed cut (the vertical MP4)", () => {
     const stage = await openStage(spec(), timing, { load: REEL });
     const { document } = stage.window;
     expect(document.getElementById("feed-head")).toBeNull();
-    stage.seek(timing.beats[0]!.start - 0.06);
+    stage.seek(0);
     expect(stage.opacity(stage.node("request"))).toBe(0);
+    const router = timing.beats[0]!.words.find((word) => word.w === "router");
+    stage.seek(router!.s - 0.06);
+    expect(stage.opacity(stage.node("router"))).toBe(0);
     stage.seek(timing.SPEECH_END);
     expect(visible(stage, endCard(stage))).toBe(false);
     stage.seek(timing.SPEECH_END + 0.6);

@@ -328,12 +328,29 @@
   // hairline: anything over a few seconds) does not count, and neither does
   // the camera: a frame caught as it reframes is still a whole picture.
   var SETTLE_MAX = 3;
+  // How many of the opening scene's parts stand half faded at the current
+  // time (dimmed, struck out): a still that shows them reads as a frame
+  // caught mid-change. Gone parts (fully faded) do not count.
+  function fadedParts() {
+    var scene = document.querySelector("#scenes section.scene");
+    if (!scene) return 0;
+    var count = 0;
+    Array.prototype.forEach.call(scene.querySelectorAll(".shot"), function (el) {
+      var o = 1;
+      for (var n = el; n && n !== scene; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+      if (o > 0.05 && o < 0.9) count++;
+    });
+    return count;
+  }
   function restTime() {
     var timed = window.TIMING.beats || [];
     var plan = (window.SPEC && window.SPEC.beats) || [];
     var last = 0;
     while (plan[0] && plan[last + 1] && plan[last + 1].scene === plan[0].scene && timed[last + 1]) last++;
     var end = Math.max(0, ((timed[last] && timed[last].end) || 3) - 0.2);
+    // The pause before the next scene counts too, up to its exit: a part
+    // restored on the scene's last word has settled by then.
+    if (timed[last + 1]) end = Math.max(end, timed[last + 1].start - 0.22 - 0.4);
     var start = Math.min(end, ((timed[0] && timed[0].start) || 0) + 0.8);
     var moving = [];
     timeline.getChildren(true, true, false).forEach(function (tween) {
@@ -349,8 +366,27 @@
         return t <= span[0] || t >= span[1] + 0.03;
       });
     };
-    for (var t = end; t >= start; t -= 1 / 30) if (still(t)) return Math.round(t * 1000) / 1000;
-    return end;
+    // The latest still instant of each still stretch, latest first; the first
+    // with nothing half faded wins, else the one with the fewest.
+    var candidates = [];
+    var inStill = false;
+    for (var t = end; t >= start; t -= 1 / 30) {
+      var ok = still(t);
+      if (ok && !inStill) candidates.push(t);
+      inStill = ok;
+    }
+    var best = null;
+    var bestFaded = Infinity;
+    for (var k = 0; k < candidates.length && bestFaded > 0; k++) {
+      timeline.seek(candidates[k]);
+      var faded = fadedParts();
+      if (faded < bestFaded) {
+        best = candidates[k];
+        bestFaded = faded;
+      }
+    }
+    timeline.seek(0);
+    return Math.round((best == null ? end : best) * 1000) / 1000;
   }
 
   function waitForTimeline(options) {
