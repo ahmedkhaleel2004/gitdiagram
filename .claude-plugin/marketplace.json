@@ -2,18 +2,32 @@
   "name": "gitdiagram",
   "owner": {
     "name": "GitDiagram",
-    "email": "ahmed@gitdiagram.com"
+    "email": "ahmed@gitdiagram.com",
+    "url": "https://gitdiagram.com"
   },
   "metadata": {
-    "description": "GitDiagram's plugin: architecture diagrams of any public GitHub repository."
+    "description": "GitDiagram's agent-skills plugin: architecture diagrams, Mermaid source and explainer videos of any public GitHub repository."
   },
   "plugins": [
     {
       "name": "gitdiagram",
+      "displayName": "GitDiagram",
       "source": "./plugins/gitdiagram",
       "description": "Architecture diagrams, explanations and Mermaid source for any public GitHub repository, from gitdiagram.com.",
+      "homepage": "https://gitdiagram.com",
+      "repository": "https://github.com/ahmedkhaleel2004/gitdiagram",
+      "license": "MIT",
+      "keywords": [
+        "architecture",
+        "diagram",
+        "mermaid",
+        "github",
+        "codebase",
+        "mcp",
+        "skills"
+      ],
       "category": "development",
-      "tags": ["architecture", "diagram", "mermaid", "github"]
+      "tags": ["architecture", "diagram", "mermaid", "github", "mcp", "skills"]
     }
   ]
 }
