@@ -1,4 +1,5 @@
 import { ENGINE_VERSION } from "./engine";
+import type { VideoArtifact } from "./types";
 
 /** A stored file of a repository's video, as served by /api/video/file. */
 export type VideoFileFormat = "landscape" | "vertical" | "poster" | "still";
@@ -33,4 +34,14 @@ export function videoFileUrl(
     if (video.posterAt) params.set("p", String(video.posterAt));
   }
   return `${origin}/api/video/file?${params.toString()}`;
+}
+
+export function voiceClipUrl(artifact: VideoArtifact, index: number): string {
+  const params = new URLSearchParams({
+    username: artifact.meta.owner,
+    repo: artifact.meta.repo,
+    beat: String(index),
+    v: artifact.createdAt,
+  });
+  return `/api/video/audio?${params.toString()}`;
 }

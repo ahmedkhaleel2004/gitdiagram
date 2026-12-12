@@ -10,7 +10,7 @@ function readVolume() {
   } catch {
     // Storage may be blocked.
   }
-  return 90;
+  return 70;
 }
 
 /** Zero mutes. The speaker key always brings back the last audible level. */

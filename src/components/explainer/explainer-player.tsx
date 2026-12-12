@@ -31,6 +31,7 @@ import {
   WatchTracker,
 } from "~/features/explainer/watch-analytics";
 import styles from "./explainer-video.module.css";
+import { preloadVideo } from "./preload-video";
 import { useVideoVolume, VolumeSlider } from "./video-volume";
 import { pickKeySpot, stageObstacles, type KeySpot } from "./play-key-spot";
 
@@ -120,6 +121,7 @@ export function ExplainerPlayer({
   onTime?: (time: number) => void;
   handle?: Ref<ExplainerPlayerHandle>;
 }) {
+  preloadVideo(artifact);
   const shell = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const audio = useRef<ExplainerAudio | null>(null);

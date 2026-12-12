@@ -45,6 +45,7 @@ export function RepositoryWorkspace({
   regenerateDisabled = false,
   recovery,
   video,
+  preloadVideoPlayer,
   readme,
   overviewBelow = false,
   publicDiagram = null,
@@ -62,6 +63,8 @@ export function RepositoryWorkspace({
   recovery?: ReactNode;
   /** Optional explainer video panel; the diagram stays the default view. */
   video?: ReactNode;
+  /** Load just the player code on intent. Media waits for the click. */
+  preloadVideoPlayer?: () => void;
   /** A stored public diagram, which the Export menu offers for READMEs. */
   readme?: { owner: string; repo: string };
   /**
@@ -257,6 +260,7 @@ export function RepositoryWorkspace({
                   ? {
                       id: videoId,
                       open: videoVisible,
+                      preload: preloadVideoPlayer,
                       toggle: () => {
                         setShowHistory(false);
                         setShowVideo((value) => !value);

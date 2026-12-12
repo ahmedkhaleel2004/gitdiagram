@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import styles from "~/components/explainer/explainer-video.module.css";
 import type { ExplainerVideoExtras } from "~/components/explainer/explainer-video";
+import { preloadVideo } from "~/components/explainer/preload-video";
 import { MoreVideos } from "~/components/explainer/more-videos";
 import { VideoChapters } from "~/components/explainer/video-chapters";
 import type { VideoArtifact } from "~/features/explainer/types";
@@ -93,6 +94,8 @@ export default function VideoWatchPageClient({
   name?: RepositoryName;
   initialVideo?: VideoArtifact | null;
 }) {
+  // Include the hints in the initial HTML, before the player code arrives.
+  if (initialVideo) preloadVideo(initialVideo);
   return (
     <main className={styles.watch}>
       <div className={`e6-slab ${styles.watchSlab}`}>

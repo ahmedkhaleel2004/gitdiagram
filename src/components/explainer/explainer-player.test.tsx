@@ -141,7 +141,7 @@ describe("ExplainerPlayer", () => {
 
   it("mutes and unmutes the sound from the bar without pausing", async () => {
     const { mixer } = await readyPlayer();
-    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.9);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.7);
     await press("Play");
     await press("Mute");
     expect(mixer.setVolume).toHaveBeenLastCalledWith(0);
@@ -152,7 +152,7 @@ describe("ExplainerPlayer", () => {
     ).toBe("true");
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     await press("Unmute");
-    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.9);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.7);
   });
 
   it("adjusts both before loading and during playback, keeping the last audible level", async () => {

@@ -145,7 +145,7 @@ describe("ReelsFeed", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
     expect(output.destination.gain.setTargetAtTime).toHaveBeenLastCalledWith(
-      0.9,
+      0.7,
       3,
       0.005,
     );

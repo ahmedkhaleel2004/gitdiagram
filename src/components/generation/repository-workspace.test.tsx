@@ -426,14 +426,20 @@ describe("repository generation workspace", () => {
     expect(
       screen.queryByRole("button", { name: /^Video/ }),
     ).not.toBeInTheDocument();
+    const preload = vi.fn();
     rerender(
       <RepositoryWorkspace
         {...props}
         state={cached}
         video={<p>explainer panel</p>}
+        preloadVideoPlayer={preload}
       />,
     );
     const toggle = screen.getByRole("button", { name: /^Video/ });
+    expect(preload).not.toHaveBeenCalled();
+    fireEvent.pointerEnter(toggle);
+    fireEvent.focus(toggle);
+    expect(preload).toHaveBeenCalledTimes(2);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("explainer panel")).not.toBeInTheDocument();
     visible("old");

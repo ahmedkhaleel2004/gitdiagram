@@ -15,6 +15,7 @@ import {
   captureVideoEvent,
   WatchTracker,
 } from "~/features/explainer/watch-analytics";
+import { preloadVideo } from "../preload-video";
 import styles from "./reels.module.css";
 
 type StageMessage =
@@ -75,6 +76,7 @@ export function ReelStage({
   onProgress: (fraction: number) => void;
   onFailed: () => void;
 }) {
+  if (active) preloadVideo(video);
   const frame = useRef<HTMLIFrameElement>(null);
   const mixer = useRef<ExplainerAudio | null>(null);
   // How much of this reel has been watched, for the same analytics as the

@@ -163,6 +163,7 @@ export default function RepoPageClient({
           }
           publicLayout={publicLayout}
           firstDrawing={publicDrawing}
+          preloadVideoPlayer={ExplainerVideo.preload}
           video={
             VIDEOS_ENABLED ? (
               <ExplainerVideo

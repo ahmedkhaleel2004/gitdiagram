@@ -1,4 +1,5 @@
 import { ENGINE_VERSION, MASTER_GAIN, SFX_PEAK_DB, sfxGain } from "./engine";
+import { voiceClipUrl } from "./file-url";
 import { stretchChannels } from "./time-stretch";
 import type { StretchResponse } from "./time-stretch.worker";
 import type { VideoArtifact } from "./types";
@@ -17,16 +18,6 @@ export interface SfxCue {
 
 /** Sound is scheduled this far ahead of the call that starts it. */
 const START_DELAY = 0.05;
-
-function voiceClipUrl(artifact: VideoArtifact, index: number): string {
-  const params = new URLSearchParams({
-    username: artifact.meta.owner,
-    repo: artifact.meta.repo,
-    beat: String(index),
-    v: artifact.createdAt,
-  });
-  return `/api/video/audio?${params.toString()}`;
-}
 
 /** Work cut short because the player closed. */
 const closed = () => new DOMException("The player closed.", "AbortError");

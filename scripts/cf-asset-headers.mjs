@@ -19,6 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { ENGINE_VERSION } from "../src/features/explainer/engine.ts";
 
 const assetsDir = ".open-next/assets";
 const MAX_RULES = 100; // Cloudflare's limit for a _headers file.
@@ -69,6 +70,21 @@ function headersFor(path) {
     if (rule.test.test(path))
       for (const { key, value } of rule.headers)
         headers.set(key.toLowerCase(), [key, value]);
+  // The stage normally discovers shots.js after its handshake and the
+  // fonts only once shots.js runs. Fetch all three with the frame's HTML.
+  if (path === "/video-engine/stage.html") {
+    const fonts = ["Archivo-Variable", "MartianMono-Variable"];
+    headers.set("link", [
+      "Link",
+      [
+        `</video-engine/shots.js?v=${ENGINE_VERSION}>; rel=preload; as=script`,
+        ...fonts.map(
+          (font) =>
+            `</video-engine/assets/fonts/${font}.woff2?v=${ENGINE_VERSION}>; rel=preload; as=font; crossorigin`,
+        ),
+      ].join(", "),
+    ]);
+  }
   return [...headers.values()].sort(([a], [b]) => a.localeCompare(b));
 }
 

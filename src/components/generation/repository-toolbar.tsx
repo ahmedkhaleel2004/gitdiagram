@@ -44,7 +44,12 @@ export function RepositoryToolbar({
   regenerateRef: RefObject<HTMLButtonElement | null>;
   getDiagram: GetExportableDiagram;
   pending: boolean;
-  video?: { id: string; open: boolean; toggle: () => void };
+  video?: {
+    id: string;
+    open: boolean;
+    toggle: () => void;
+    preload?: () => void;
+  };
   readme?: { owner: string; repo: string };
 }) {
   const [owner, name] = repository.split("/");
@@ -72,6 +77,8 @@ export function RepositoryToolbar({
       aria-expanded={video.open}
       aria-controls={video.id}
       aria-label={video.open ? "Hide video" : "Video"}
+      onPointerEnter={video.preload}
+      onFocus={video.preload}
       onClick={video.toggle}
     >
       <span className={styles.playDisc} aria-hidden="true">
