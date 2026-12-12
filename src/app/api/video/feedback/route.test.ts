@@ -133,7 +133,7 @@ describe("POST /api/video/feedback", () => {
   });
 
   it("says so when the email could not be sent", async () => {
-    mocks.send.mockRejectedValue(new Error("Resend refused"));
+    mocks.send.mockRejectedValue(new Error("Email refused"));
     expect((await post(feedback)).status).toBe(502);
     expect(mocks.emit).not.toHaveBeenCalled();
   });

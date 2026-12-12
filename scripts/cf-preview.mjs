@@ -67,6 +67,7 @@ function previewConfig(file, { kvId } = {}) {
   const front = file === "wrangler.jsonc";
   const config = { ...base, name: previewName(base.name) };
   delete config.routes;
+  delete config.send_email;
   delete config.tail_consumers;
   config.workers_dev = false;
   config.vars = {

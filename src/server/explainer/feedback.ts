@@ -1,29 +1,21 @@
 import "server-only";
 
-import { Resend } from "resend";
-
+import { cloudflareContext } from "~/server/cloudflare-context";
 import { readAdmissionControls } from "~/server/admin/controls";
 import { requestOrigin } from "~/server/admin/live-events";
 import { SITE_URL } from "~/lib/site";
 import { isInVideoRegion } from "./audience";
 import { isVideoAdmin } from "./limits";
 
-// Feedback on a video goes straight to the operator's inbox as a plain-text
-// email through Resend (RESEND_API_KEY and RESEND_EMAIL_DOMAIN). Only people in the priority places
-// see the button, the audience whose opinion matters most during early access.
+// Both server Workers restrict this binding to the same verified sender.
+// The visitor can set Reply-To, but never the envelope sender or recipient.
+const FROM = { name: "GitDiagram", email: "feedback@mail.gitdiagram.com" };
 
-interface FeedbackConfig {
-  apiKey: string;
-  from: string;
-  to: string;
-}
-
-function feedbackConfig(): FeedbackConfig | null {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const domain = process.env.RESEND_EMAIL_DOMAIN?.trim();
+function feedbackConfig() {
+  const mail = cloudflareContext()?.env.VIDEO_FEEDBACK_EMAIL;
   const to = process.env.VIDEO_FEEDBACK_TO?.trim();
-  if (!apiKey || !domain || !to) return null;
-  return { apiKey, from: `GitDiagram <feedback@${domain}>`, to };
+  if (!to || !mail || typeof mail.send !== "function") return null;
+  return { mail, to };
 }
 
 /**
@@ -89,7 +81,7 @@ export function feedbackEmail(feedback: VideoFeedback, request: Request) {
   };
 }
 
-/** Send it. Throws when email is not set up or Resend refuses. */
+/** Send it. Only report success after Cloudflare accepts the email. */
 export async function sendVideoFeedback(
   feedback: VideoFeedback,
   request: Request,
@@ -97,12 +89,23 @@ export async function sendVideoFeedback(
   const config = feedbackConfig();
   if (!config) throw new Error("Feedback email is not set up.");
   const { subject, text } = feedbackEmail(feedback, request);
-  const { error } = await new Resend(config.apiKey).emails.send({
-    from: config.from,
-    to: config.to,
-    subject,
-    text,
-    ...(feedback.email ? { replyTo: feedback.email } : {}),
-  });
-  if (error) throw new Error(`${error.name}: ${error.message}`);
+  try {
+    const sent = await config.mail.send({
+      from: FROM,
+      to: config.to,
+      subject,
+      text,
+      ...(feedback.email ? { replyTo: feedback.email } : {}),
+    });
+    if (!sent?.messageId) throw new Error("Missing message ID");
+  } catch (error) {
+    // Provider errors may quote an address or other message content.
+    const code =
+      error && typeof error === "object" && "code" in error ? error.code : null;
+    throw new Error(
+      typeof code === "string" && /^E_[A-Z_]+$/.test(code)
+        ? `Feedback delivery failed (${code})`
+        : "Feedback delivery failed",
+    );
+  }
 }

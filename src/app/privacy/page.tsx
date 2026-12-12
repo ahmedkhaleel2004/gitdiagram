@@ -56,7 +56,7 @@ const sections: TextPageSection[] = [
   {
     heading: "Who processes data",
     body: [
-      "Cloudflare (hosting, storage, rate limits and live visitor counts), Upstash (a backup of earlier counters, account and video records), PostHog (analytics), Resend (delivering feedback emails), Stripe (payments), GitHub (repository data), and the AI providers that write diagrams, videos and narration (OpenAI, Anthropic, Meta and OpenRouter). Repository content is sent to those AI providers only to make what you asked for.",
+      "Cloudflare (hosting, storage, rate limits, live visitor counts and feedback email), Upstash (a backup of earlier counters, account and video records), PostHog (analytics), Stripe (payments), GitHub (repository data), and the AI providers that write diagrams, videos and narration (OpenAI, Anthropic, Meta and OpenRouter). Repository content is sent to those AI providers only to make what you asked for.",
     ],
   },
   {

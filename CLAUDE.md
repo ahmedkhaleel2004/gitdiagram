@@ -92,6 +92,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 
 ## explainer videos (`src/{server,features,components}/explainer/`)
 - which model does which role: `planner.ts` and the `VIDEO_*` settings in `.env.example`.
+- video feedback goes to VIDEO_FEEDBACK_TO through Cloudflare Email Sending on both server workers. only feedback@mail.gitdiagram.com can send. staging and previews have no email binding.
 - one narrator through openrouter, one take, no fallback voice and no delivery tags. whisper gives the word timings and is never prompted with the script (it hallucinated).
 - who may start one is set live in the dashboard. the limits are per person (a browser cookie), never per IP as the main limit, and a limit message never says "network". only the operator may regenerate a video; `VIDEO_TEST_ORIGIN=https://gitdiagram.com node scripts/video-pipeline-test.mjs generate owner/repo --opus` does it with opus 5.5 at high effort in every role (paid, one video at a time).
 - paid videos: every failure refunds. don't change refund or claim logic without tests.

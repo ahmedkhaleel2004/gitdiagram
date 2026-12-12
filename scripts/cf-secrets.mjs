@@ -40,6 +40,7 @@ const secrets = Object.fromEntries(
     ([name, value]) =>
       /^[A-Z0-9_]+$/.test(name) &&
       !VERCEL_ONLY.test(name) &&
+      !name.startsWith("RESEND_") &&
       typeof value === "string",
   ),
 );

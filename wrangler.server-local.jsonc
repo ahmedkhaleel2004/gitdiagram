@@ -44,6 +44,12 @@
     "binding": "ASSETS",
     "html_handling": "none",
   },
+  "send_email": [
+    {
+      "name": "VIDEO_FEEDBACK_EMAIL",
+      "allowed_sender_addresses": ["feedback@mail.gitdiagram.com"],
+    },
+  ],
   "services": [
     // Calls the app makes to itself (the revalidation queue, the container's
     // page refresh) enter through the site's Worker, as a visitor's would.

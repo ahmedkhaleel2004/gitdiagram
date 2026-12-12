@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { feedbackEmail } from "./feedback";
+import { canSendFeedback, feedbackEmail, sendVideoFeedback } from "./feedback";
 
 const request = new Request("https://gitdiagram.com/api/video/feedback", {
   headers: {
@@ -54,5 +54,63 @@ describe("feedbackEmail", () => {
     expect(text).toContain("Length 1:04");
     expect(text).toContain("From: unknown place · mobile");
     expect(text).toContain("No email left");
+  });
+});
+
+describe("Cloudflare video feedback", () => {
+  const send = vi.fn();
+  function setup() {
+    vi.stubEnv("VIDEO_FEEDBACK_TO", "owner@example.com");
+    vi.stubGlobal(Symbol.for("__cloudflare-context__"), {
+      env: { VIDEO_FEEDBACK_EMAIL: { send } },
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    send.mockReset();
+  });
+
+  it("only allows a visitor's email in Reply-To", async () => {
+    setup();
+    send.mockResolvedValue({ messageId: "accepted" });
+    const visitor = { ...feedback, email: "dev@example.com" };
+    expect(await canSendFeedback(request)).toBe(true);
+    await sendVideoFeedback(visitor, request);
+    expect(send).toHaveBeenCalledWith({
+      from: { name: "GitDiagram", email: "feedback@mail.gitdiagram.com" },
+      to: "owner@example.com",
+      replyTo: visitor.email,
+      ...feedbackEmail(visitor, request),
+    });
+    await sendVideoFeedback(feedback, request);
+    expect(send.mock.calls[1]?.[0]).not.toHaveProperty("replyTo");
+  });
+
+  it("hides and refuses delivery without both the binding and inbox", async () => {
+    vi.stubEnv("VIDEO_FEEDBACK_TO", "owner@example.com");
+    expect(await canSendFeedback(request)).toBe(false);
+    setup();
+    vi.stubEnv("VIDEO_FEEDBACK_TO", " ");
+    expect(await canSendFeedback(request)).toBe(false);
+    await expect(sendVideoFeedback(feedback, request)).rejects.toThrow(
+      "not set up",
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not report failure as success or log private provider details", async () => {
+    setup();
+    send.mockResolvedValueOnce({}).mockRejectedValueOnce({
+      code: "E_SENDER_NOT_VERIFIED",
+      message: "private@example.com",
+    });
+    await expect(sendVideoFeedback(feedback, request)).rejects.toThrow(
+      /^Feedback delivery failed$/,
+    );
+    await expect(sendVideoFeedback(feedback, request)).rejects.toThrow(
+      /^Feedback delivery failed \(E_SENDER_NOT_VERIFIED\)$/,
+    );
   });
 });
