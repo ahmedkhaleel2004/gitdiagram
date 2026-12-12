@@ -107,7 +107,12 @@ describe("private repositories dialog with Continue with GitHub", () => {
     ).toHaveAttribute("href", "/api/github/connect?from=menu&return=%2Fbrowse");
   });
 
-  it("explains a missing installation and links to pick repositories", () => {
+  it("explains a missing installation and links to pick repositories", async () => {
+    mocks.getCredentialStatus.mockResolvedValue({
+      ...disconnected,
+      githubAppConnected: true,
+      githubLogin: "octocat",
+    });
     render(
       <PrivateReposDialog
         isOpen
@@ -120,9 +125,29 @@ describe("private repositories dialog with Continue with GitHub", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "GitDiagram can’t see this repository yet.",
     );
+    const pick = screen.getByRole("link", {
+      name: /Choose repositories on GitHub/u,
+    });
+    await waitFor(() => expect(pick).toHaveFocus());
+    expect(screen.getByRole("alert")).toHaveTextContent("octo/app");
+    expect(screen.getByRole("link", { name: "Sign in again" })).toHaveAttribute(
+      "href",
+      "/api/github/connect?repo=octo%2Fapp",
+    );
+    fireEvent.click(pick);
+    expect(mocks.captureAnalyticsEvent).toHaveBeenCalledWith(
+      "github_connect_started",
+      { source: "repo", mode: "install" },
+    );
+    expect(pick).toHaveAttribute(
+      "href",
+      "/api/github/connect?repo=octo%2Fapp&install=1",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
     expect(
-      screen.getByRole("link", { name: /Choose repositories on GitHub/u }),
-    ).toHaveAttribute("href", "/api/github/connect?repo=octo%2Fapp&install=1");
+      await screen.findByRole("link", { name: "Continue with GitHub" }),
+    ).toHaveAttribute("href", "/api/github/connect?repo=octo%2Fapp");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows the connected account and disconnects it", async () => {

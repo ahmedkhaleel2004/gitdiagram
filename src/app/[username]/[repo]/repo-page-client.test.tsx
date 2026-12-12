@@ -1,17 +1,28 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as GitHubConnectModule from "~/features/credentials/github-connect";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import RepoPageClient from "./repo-page-client";
 import controls from "~/components/generation/workspace.module.css";
 const { warningToast } = vi.hoisted(() => ({ warningToast: vi.fn() }));
 const useDiagram = vi.fn();
+const status = vi.hoisted(() => vi.fn());
+vi.mock("~/features/credentials/api", () => ({ getCredentialStatus: status }));
 const retry = vi.fn();
+const push = vi.fn();
+const flags = vi.hoisted(() => ({ connect: false }));
+vi.mock("~/features/credentials/github-connect", async (importOriginal) => ({
+  ...(await importOriginal<typeof GitHubConnectModule>()),
+  get GITHUB_CONNECT_ENABLED() {
+    return flags.connect;
+  },
+}));
 const openKey = vi.fn();
 vi.mock("sonner", () => ({
   Toaster: () => null,
   toast: { warning: warningToast },
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("~/hooks/useDiagram", () => ({
   useDiagram: (...args: unknown[]) => useDiagram(...args),
 }));
@@ -46,8 +57,50 @@ function setup(state: DiagramStreamState) {
   });
 }
 describe("RepoPageClient", () => {
-  beforeEach(() => vi.clearAllMocks());
-  afterEach(cleanup);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    status.mockResolvedValue({ githubAppConnected: false });
+  });
+  afterEach(() => {
+    flags.connect = false;
+    cleanup();
+  });
+  it("offers direct GitHub sign-in and accepts a corrected repository without retrying the typo", () => {
+    flags.connect = true;
+    setup({ status: "error", errorCode: "REPOSITORY_NOT_FOUND" });
+    render(<RepoPageClient username="Acme" repo="Demo" />);
+    expect(
+      screen.getByRole("link", { name: "Continue with GitHub" }),
+    ).toHaveAttribute("href", "/api/github/connect?repo=acme%2Fdemo");
+    expect(
+      screen.getByRole("button", { name: "Access options" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit URL" }));
+    const input = screen.getByRole("textbox");
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("acme/demo");
+    fireEvent.change(input, { target: { value: "bad/.." } });
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(input).toBeInvalid();
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.change(input, {
+      target: { value: "https://github.com/acme/example/tree/main" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(push).toHaveBeenCalledWith("/acme/example");
+    expect(retry).not.toHaveBeenCalled();
+  });
+  it("takes an existing sign-in directly to repository selection", async () => {
+    flags.connect = true;
+    status.mockResolvedValue({ githubAppConnected: true });
+    setup({ status: "error", errorCode: "REPOSITORY_NOT_FOUND" });
+    render(<RepoPageClient username="Acme" repo="Demo" />);
+    expect(
+      await screen.findByRole("link", {
+        name: "Choose repositories on GitHub",
+      }),
+    ).toHaveAttribute("href", "/api/github/connect?repo=acme%2Fdemo&install=1");
+  });
   it("keeps a cached diagram available alongside latest failure recovery", async () => {
     setup({
       status: "error",

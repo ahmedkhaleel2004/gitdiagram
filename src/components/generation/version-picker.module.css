@@ -1,0 +1,68 @@
+.picker {
+  margin: -7px 0 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 5px;
+  color: var(--e6-ink);
+}
+.trigger,
+.list button {
+  display: flex;
+  width: calc(100% + 12px);
+  margin-inline: -6px;
+  padding: 0 8px;
+  align-items: center;
+  gap: 9px;
+  border-radius: 8px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 590;
+}
+.trigger svg:first-child {
+  color: var(--e6-accent);
+}
+.trigger span {
+  font-size: 13px;
+  color: var(--e6-muted);
+  font-weight: 480;
+}
+.trigger svg:last-child {
+  margin-left: auto;
+  color: var(--e6-ink-2);
+}
+.trigger[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.list button {
+  font-size: 14px;
+  font-weight: 510;
+  text-align: left;
+}
+.list button[aria-pressed="false"] svg {
+  visibility: hidden;
+}
+.list button[aria-pressed="true"] svg {
+  color: var(--e6-accent);
+}
+.list button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--e6-accent) 8%, transparent);
+}
+.list time {
+  margin-left: auto;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--e6-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.list p {
+  margin: 7px 2px;
+  color: var(--e6-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+@media (hover: hover) {
+  .trigger:hover,
+  .list button[aria-pressed="false"]:hover {
+    background: rgba(var(--e6-shade), 0.055);
+  }
+}

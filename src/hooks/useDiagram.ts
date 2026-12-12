@@ -354,6 +354,7 @@ export function useDiagram(
         setState((prev) => ({
           ...prev,
           status: "idle",
+          startedAt: undefined,
           error: undefined,
           errorCode: undefined,
         }));
@@ -610,6 +611,7 @@ export function useDiagram(
     handleCloseApiKeyDialog,
     handleOpenApiKeyDialog,
     handleRegenerate,
+    handleAccessSaved: getDiagram,
     handleCancel,
     handleDiagramRenderError,
     state,

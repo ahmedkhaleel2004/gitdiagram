@@ -1,5 +1,6 @@
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { githubAccessTitle } from "~/features/diagram/github-access";
+import { GITHUB_CONNECT_ENABLED } from "~/features/credentials/github-connect";
 import { generationStep } from "./progress";
 
 function generationTitle(state: DiagramStreamState) {
@@ -62,7 +63,13 @@ export function feedbackState(
           ? "Couldn’t display the diagram"
           : (githubAccessTitle(state.errorCode) ??
             "Couldn’t generate the diagram"),
-      description: cancelled ? "" : state.error,
+      description: cancelled
+        ? ""
+        : GITHUB_CONNECT_ENABLED && state.errorCode === "REPOSITORY_NOT_FOUND"
+          ? "Check the URL above. If it’s right, connect GitHub and select this repository."
+          : GITHUB_CONNECT_ENABLED && state.errorCode === "GITHUB_AUTH_REQUIRED"
+            ? "Connect GitHub and select this repository to generate your diagram."
+            : state.error,
     };
   return {
     failed,

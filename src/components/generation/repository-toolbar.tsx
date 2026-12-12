@@ -13,6 +13,8 @@ import type { GetExportableDiagram } from "./diagram-export";
 import { DiagramExport } from "./diagram-export";
 import { EditInMermaid } from "./edit-in-mermaid";
 import styles from "./workspace.module.css";
+import { VersionPicker } from "./version-picker";
+import type { DiagramVersion } from "./use-diagram-presentation";
 import { MoreMenu } from "./more-menu";
 
 export function RepositoryToolbar({
@@ -23,6 +25,9 @@ export function RepositoryToolbar({
   toggleHistory,
   closeHistory,
   infoPanel,
+  versions,
+  selectedVersion,
+  onSelectVersion,
   onRegenerate,
   regenerateDisabled,
   regenerateRef,
@@ -39,6 +44,9 @@ export function RepositoryToolbar({
   closeHistory: () => void;
   /** What Info shows, in a panel under the keys. */
   infoPanel: ReactNode;
+  versions: DiagramVersion[];
+  selectedVersion?: number;
+  onSelectVersion: (number: number) => void;
   onRegenerate: () => void;
   regenerateDisabled: boolean;
   regenerateRef: RefObject<HTMLButtonElement | null>;
@@ -148,6 +156,17 @@ export function RepositoryToolbar({
           toggle={infoKeyRef}
           onClose={closeHistory}
         >
+          {versions.length > 1 && historyVisible && (
+            <VersionPicker
+              versions={versions}
+              selected={selectedVersion}
+              onSelect={(number) => {
+                onSelectVersion(number);
+                closeHistory();
+                infoKeyRef.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
           {infoPanel}
         </InfoPanel>
       </div>
@@ -218,7 +237,7 @@ function InfoPanel({
       if (event.pointerType !== "touch") outside(event);
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") close(true);
+      if (event.key === "Escape" && !event.defaultPrevented) close(true);
     }
     document.addEventListener("pointerdown", press);
     document.addEventListener("click", outside);

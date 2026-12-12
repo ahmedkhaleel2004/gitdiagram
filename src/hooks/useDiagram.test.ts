@@ -161,6 +161,29 @@ describe("useDiagram", () => {
     expect(result.current.diagram).toContain("flowchart TD");
   });
 
+  it("checks for a saved private diagram after access is granted before generating again", async () => {
+    runGeneration.mockRejectedValueOnce(
+      new DiagramStreamHttpError("Check access", 404, "REPOSITORY_NOT_FOUND"),
+    );
+    const { result } = renderHook(() => useDiagram("acme", "demo"));
+    await waitFor(() =>
+      expect(result.current.state.errorCode).toBe("REPOSITORY_NOT_FOUND"),
+    );
+    getDiagramState.mockResolvedValueOnce({
+      diagram: "flowchart TD\nA-->B",
+      visibility: "private",
+      latestSessionAudit: null,
+      graph: null,
+      lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
+    });
+    await act(() => result.current.handleAccessSaved());
+    expect(result.current.state.status).toBe("complete");
+    expect(result.current.state.errorCode).toBeUndefined();
+    expect(result.current.state.startedAt).toBeUndefined();
+    expect(getDiagramState).toHaveBeenCalledTimes(2);
+    expect(runGeneration).toHaveBeenCalledOnce();
+  });
+
   it("renders an old diagram without surfacing a latest failed audit on refresh", async () => {
     const { result } = renderHook(() =>
       useDiagram("acme", "demo", {

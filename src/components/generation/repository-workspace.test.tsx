@@ -70,6 +70,29 @@ const visible = (chart: string) =>
     "true",
   );
 
+const openVersions = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Info" }));
+  const trigger = screen.getByRole("button", { name: /^Version \d/ });
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(trigger);
+  return trigger;
+};
+const selectVersion = (number: number) => {
+  openVersions();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^Version ${number}`),
+      pressed: false,
+    }),
+  );
+  expect(screen.getByRole("button", { name: "Info" })).toHaveFocus();
+  expect(screen.queryByRole("region", { name: "Info" })).toBeNull();
+};
+const expectNoVersions = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Info" }));
+  expect(screen.queryByRole("button", { name: /^Version / })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Info" }));
+};
 describe("repository generation workspace", () => {
   it("tells the readout below when the stored diagram is drawn and when a run starts", () => {
     const { container, rerender } = render(
@@ -292,7 +315,95 @@ describe("repository generation workspace", () => {
     finish("new");
     visible("new");
     expect(screen.getByRole("button", { name: "More" })).toHaveFocus();
-    expect(screen.queryByTestId("chart-old")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chart-old").parentElement).toHaveAttribute(
+      "inert",
+    );
+    expect(screen.queryByRole("button", { name: /^Version / })).toBeNull();
+    const trigger = openVersions();
+    expect(
+      screen.getByRole("button", { name: /Version 2 · Latest/, pressed: true }),
+    ).toBeVisible();
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Version 1", pressed: false }),
+    );
+    visible("old");
+    expect(screen.getByTestId("chart-new").parentElement).toHaveAttribute(
+      "inert",
+    );
+    selectVersion(2);
+    visible("new");
+    expect(props.onRegenerate).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the selected version on failure and through bounded history", () => {
+    const readme = { owner: "acme", repo: "demo" };
+    const view = (state: DiagramStreamState) => (
+      <RepositoryWorkspace
+        {...props}
+        overviewBelow
+        readme={readme}
+        state={state}
+      />
+    );
+    const { rerender, container } = render(view(cached));
+    finish("old");
+    expectNoVersions();
+    rerender(view({ ...cached, startedAt: 10, diagram: "new" }));
+    finish("new");
+    selectVersion(1);
+    visible("old");
+    expect(container.querySelector("[data-live-run]")).toHaveAttribute(
+      "data-live-run",
+      "false",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(screen.queryByText("README picture")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    rerender(
+      view({
+        status: "error",
+        startedAt: 20,
+        errorCode: "GENERATION_CANCELLED",
+        diagram: "partial",
+      }),
+    );
+    visible("old");
+    expect(screen.queryByTestId("chart-partial")).toBeNull();
+    selectVersion(2);
+    visible("new");
+    selectVersion(1);
+    rerender(view({ ...cached, startedAt: 30, diagram: "third" }));
+    finish("third");
+    visible("third");
+    selectVersion(2);
+    visible("new");
+    selectVersion(1);
+    rerender(view({ ...cached, startedAt: 40, diagram: "fourth" }));
+    finish("fourth");
+    visible("fourth");
+    expect(screen.queryByTestId("chart-new")).toBeNull();
+    expect(screen.getAllByTestId(/^chart-/)).toHaveLength(3);
+    selectVersion(1);
+    visible("old");
+    expect(props.onRegenerate).not.toHaveBeenCalled();
+  });
+  it("does not create versions from background updates", () => {
+    const { rerender } = render(
+      <RepositoryWorkspace {...props} state={cached} />,
+    );
+    finish("old");
+    rerender(
+      <RepositoryWorkspace
+        {...props}
+        state={{ ...cached, diagram: "synced" }}
+      />,
+    );
+    finish("synced");
+    visible("synced");
+    expectNoVersions();
   });
   it("requires a fresh render for identical output from another run", () => {
     const { rerender } = render(
@@ -308,6 +419,7 @@ describe("repository generation workspace", () => {
     expect(screen.getAllByTestId("chart-old")).toHaveLength(2);
     finish("old");
     expect(screen.getAllByTestId("chart-old")).toHaveLength(1);
+    expectNoVersions();
     expect(screen.getByRole("status")).toHaveTextContent("Diagram ready");
   });
   it.each(["GENERATION_CANCELLED", "STREAM_FAILED"])(

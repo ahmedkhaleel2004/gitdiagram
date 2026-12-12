@@ -88,6 +88,9 @@ export function RepositoryWorkspace({
 }) {
   const {
     presented,
+    versions,
+    viewingPrevious,
+    selectVersion,
     result,
     layers,
     ready,
@@ -133,7 +136,10 @@ export function RepositoryWorkspace({
   const focusResult = useRef(false);
   const historyId = useId();
   const historyVisible = toolbarVisible && showHistory;
-  const storedOverviewBelow = overviewBelow && state.startedAt === undefined;
+  const showStoredReadout =
+    state.startedAt === undefined ||
+    (viewingPrevious && presented?.state.startedAt === undefined && !active);
+  const storedOverviewBelow = overviewBelow && showStoredReadout;
   const runSlab = !presented && hasGeneration;
   // The stored diagram's connections are listed under the workspace: Info
   // points there (opening that list) instead of repeating it.
@@ -220,7 +226,7 @@ export function RepositoryWorkspace({
       // (readout.module.css): it waits for the stored diagram to be drawn and
       // steps aside once a new run starts on the page.
       data-opening={waiting}
-      data-live-run={state.startedAt !== undefined}
+      data-live-run={!showStoredReadout}
     >
       {/* A run with nothing to carve yet sits on a lit slab. Otherwise the
           name and keys sit on the page, and the diagram, across the page,
@@ -249,12 +255,15 @@ export function RepositoryWorkspace({
               }}
               closeHistory={() => setShowHistory(false)}
               infoPanel={infoPanel}
+              versions={versions}
+              selectedVersion={presented?.number}
+              onSelectVersion={selectVersion}
               onRegenerate={regenerateDiagram}
               regenerateDisabled={regenerateDisabled}
               regenerateRef={regenerate}
               getDiagram={getDiagram}
               pending={!presented}
-              readme={readme}
+              readme={viewingPrevious ? undefined : readme}
               video={
                 video
                   ? {
@@ -303,6 +312,7 @@ export function RepositoryWorkspace({
                     stopRef={stop}
                     onCancel={cancelGeneration}
                     onRetry={regenerateDiagram}
+                    editable={state.errorCode === "REPOSITORY_NOT_FOUND"}
                   />
                 )}
                 <GenerationFeedback
@@ -318,7 +328,9 @@ export function RepositoryWorkspace({
           </div>
         </div>
         <span className="sr-only" role="status">
-          {announcement}
+          {ready && versions.length > 1
+            ? `Viewing diagram version ${presented?.number}`
+            : announcement}
         </span>
         <div
           className={cn(styles.diagram, waiting && "e6-slab")}
@@ -338,7 +350,11 @@ export function RepositoryWorkspace({
                 className={styles.graphLayer}
                 data-diagram-visible={visible}
                 // Taking the server's drawing's place: at once, no fade.
-                data-instant={(drawnByServer && !hasGeneration) || undefined}
+                data-instant={
+                  versions.length > 1 ||
+                  (drawnByServer && !hasGeneration) ||
+                  undefined
+                }
                 aria-hidden={!visible}
                 inert={!visible}
               >

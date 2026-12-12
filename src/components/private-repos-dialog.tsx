@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
 
-import { GitHubIcon } from "~/components/icons/github-icon";
+import { GitHubConnectLink } from "./github-connect-link";
 import {
   GITHUB_CONNECT_ENABLED,
   GITHUB_CONNECT_FAILURES,
@@ -45,45 +44,57 @@ function GitHubConnect({
   returnTo?: string;
   connectError?: GitHubConnectFailure;
 }) {
-  const needsInstall = connectError === "no_access" && Boolean(repository);
-  const start = (mode: "authorize" | "install") => {
-    captureAnalyticsEvent("github_connect_started", { source, mode });
-  };
+  const needsInstall =
+    connectError === "no_access" &&
+    Boolean(repository) &&
+    status?.githubAppConnected !== false;
+  const showError =
+    connectError && (connectError !== "no_access" || needsInstall);
 
   return (
     <div className={styles.stack}>
-      <a
-        href={githubConnectUrl({ repository, source, returnTo })}
-        data-dialog-autofocus
-        onClick={() => start("authorize")}
-        className={`e6-key ${styles.key} ${styles.wide}`}
-      >
-        <GitHubIcon aria-hidden="true" />
-        Continue with GitHub
-      </a>
-      <p className={styles.note}>
-        Read-only, for just the repositories you pick.
-      </p>
-      {connectError && (
-        <p role="alert" className={styles.alert}>
-          {GITHUB_CONNECT_FAILURES[connectError]}
+      {showError && (
+        <p role="alert" className={needsInstall ? styles.note : styles.alert}>
+          {needsInstall ? (
+            <>
+              GitDiagram can’t see this repository yet. Select{" "}
+              <strong className="ph-no-capture wrap-anywhere">
+                {repository}
+              </strong>{" "}
+              on GitHub. Your organization may need to approve access.
+            </>
+          ) : (
+            GITHUB_CONNECT_FAILURES[connectError]
+          )}
         </p>
       )}
-      {needsInstall && (
-        <a
-          href={githubConnectUrl({
-            repository,
-            source,
-            returnTo,
-            install: true,
-          })}
-          onClick={() => start("install")}
-          className={`e6-key-quiet ${styles.quiet} ${styles.wide}`}
-        >
-          Choose repositories on GitHub
-          <ExternalLink aria-hidden="true" />
-        </a>
-      )}
+      <GitHubConnectLink
+        repository={repository}
+        source={source}
+        returnTo={returnTo}
+        install={needsInstall}
+        inDialog
+        className={`e6-key ${styles.key} ${styles.wide}`}
+      />
+      <p className={styles.note}>
+        {needsInstall
+          ? "Read-only access."
+          : "Read-only, for just the repositories you pick."}{" "}
+        {needsInstall && (
+          <a
+            href={githubConnectUrl({ repository, source, returnTo })}
+            onClick={() =>
+              captureAnalyticsEvent("github_connect_started", {
+                source,
+                mode: "authorize",
+              })
+            }
+            className={styles.textButton}
+          >
+            Sign in again
+          </a>
+        )}
+      </p>
       {status?.githubAppConnected && (
         <p className={`${styles.note} ${styles.connected}`}>
           <span className="e6-led" data-on="true" aria-hidden="true" />
@@ -138,11 +149,17 @@ export function PrivateReposDialog({
     <CredentialDialog
       {...props}
       credential="github_pat"
-      title="Private repositories"
+      title={
+        connectError === "no_access" && repository
+          ? "Allow repository access"
+          : "Private repositories"
+      }
       description={
-        GITHUB_CONNECT_ENABLED
-          ? "Connect GitHub to let GitDiagram read your private repositories."
-          : "Use a token to let GitDiagram read your private repositories."
+        GITHUB_CONNECT_ENABLED && connectError === "no_access" && repository
+          ? "You choose which repositories GitDiagram can read."
+          : GITHUB_CONNECT_ENABLED
+            ? "Connect GitHub to let GitDiagram read your private repositories."
+            : "Use a token to let GitDiagram read your private repositories."
       }
       primary={
         GITHUB_CONNECT_ENABLED

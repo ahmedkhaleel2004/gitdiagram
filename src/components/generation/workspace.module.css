@@ -720,6 +720,11 @@
   line-height: 1.35;
   color: var(--e6-muted);
 }
+.graphLayer[data-instant][data-diagram-visible="false"] {
+  overflow: clip;
+  max-height: 100%;
+}
+
 /* ───── the diagram ───── */
 .diagram {
   position: relative;
@@ -856,6 +861,62 @@
   outline-offset: 3px;
   border-radius: 4px;
 }
+.repositoryName[data-editable] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.repositoryControl input.repositoryName {
+  font-size: 16px;
+  min-height: 44px;
+  background: transparent;
+}
+.accessActions {
+  max-width: 440px;
+  min-width: 0;
+}
+.accessActions > a {
+  min-height: 46px;
+  white-space: normal;
+  text-align: center;
+}
+.accessLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  margin-block: 5px;
+}
+.accessLinks > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--e6-ink-2);
+}
+.accessLinks > *:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .accessActions > a {
+    width: 100%;
+  }
+  .accessLinks {
+    justify-content: center;
+  }
+}
+.accessNote {
+  color: var(--e6-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.accessNote a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Try again (purple) and Stop (a quiet square) inside the well. */
 .repositoryControl .primary,
 .stop {
