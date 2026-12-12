@@ -953,7 +953,7 @@
     margin-top: 44px;
   }
 
-  /* Three to a row, a shorter row centred under them. */
+  /* Keep a partial last row centred. */
   .advertisers > ul {
     display: flex;
     flex-wrap: wrap;
@@ -1187,6 +1187,31 @@
   .nextStep {
     max-width: none;
     padding-left: 2px;
+  }
+}
+
+@media (width < 640px) {
+  .advertisers img {
+    width: calc(var(--w) * 0.92);
+  }
+}
+
+@media (width < 520px) {
+  .advertisers > ul {
+    padding: 10px 8px;
+  }
+
+  /* Leave more room for the wider wordmarks on the right. */
+  .advertisers li {
+    flex-basis: 54%;
+  }
+
+  .advertisers li:nth-child(odd):not(:last-child) {
+    flex-basis: 46%;
+  }
+
+  .advertisers a {
+    height: 56px;
   }
 }
 
