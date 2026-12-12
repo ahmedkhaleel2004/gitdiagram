@@ -1,3 +1,4 @@
+import { BROWSE_PAGE_SIZE } from "~/features/browse/catalog";
 import {
   getCachedRecentBrowseIndex,
   warmBrowseSearchIndex,
@@ -35,9 +36,10 @@ export async function GET(request: Request) {
     );
   }
 
+  const latest = new URL(request.url).searchParams.get("latest") === "1";
   const videoEnabled = isVideoExplainerEnabled();
   const [browseResult, videoResult, searchResult] = await Promise.allSettled([
-    getCachedRecentBrowseIndex(),
+    getCachedRecentBrowseIndex({ refresh: latest }),
     videoEnabled ? warmVideoCatalogFromIndex() : Promise.resolve(null),
     // Searches answer from this instance's copy of the index at once.
     warmBrowseSearchIndex(),
@@ -57,6 +59,12 @@ export async function GET(request: Request) {
       ok,
       browse_ok: browseOk,
       browse_total: browse?.total ?? null,
+      ...(latest &&
+        browse && {
+          recent: browse.entries
+            .slice(0, BROWSE_PAGE_SIZE)
+            .map(({ username, repo }) => ({ username, repo })),
+        }),
       browse_has_relevant: Boolean(browse?.relevant?.length),
       browse_has_starred: Boolean(browse?.starred?.length),
       ...(browseResult.status === "rejected" && {

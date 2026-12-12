@@ -261,6 +261,8 @@ async function inBatches<T>(
     await Promise.allSettled(items.slice(i, i + size).map(work));
 }
 
+type WarmRepo = { username?: unknown; repo?: unknown };
+
 /** Collect public links from the same responses used to warm the catalogs. */
 async function warmPages(
   env: Env,
@@ -269,10 +271,12 @@ async function warmPages(
   core: boolean,
   accelerated: boolean,
   deployMinute: number | null,
+  recent: Promise<WarmRepo[]>,
 ): Promise<void> {
   const startedAt = Date.now();
   const tally: WarmTally = { ok: 0, failed: 0, failures: [] };
   const paths = new Set<string>();
+  const backlog = new Set<string>();
   if (core) {
     await inBatches(HOT_WARM_PAGES, 4, (path) =>
       warmOne(env, origin, tally, path, "html"),
@@ -284,6 +288,11 @@ async function warmPages(
       }),
     );
     if (accelerated) {
+      // The public listing can lag the underlying manifest by minutes.
+      for (const item of await recent) {
+        const path = warmRepositoryPath(item?.username, item?.repo);
+        if (path) paths.add(path);
+      }
       paths.add("/facebook/react/video");
       paths.add("/ahmedkhaleel2004/gitdiagram/video");
     }
@@ -292,19 +301,16 @@ async function warmPages(
   if (accelerated) apis.add("/api/video/catalog?sort=stars_desc");
   await inBatches([...apis], 4, async (api) => {
     const data = (await warmOne(env, origin, tally, api, "json")) as {
-      items?: Array<{ username?: unknown; repo?: unknown }>;
+      items?: WarmRepo[];
       cards?: Array<{ owner?: unknown; repo?: unknown }>;
     } | null;
     // Follow the first screen of each sort as listings rotate, plus every
     // repo in the rolling slice. Deduplicate across sorts and deploy jobs.
-    const count = indexPaths.includes(api)
-      ? data?.items?.length
-      : accelerated
-        ? 8
-        : 0;
-    for (const item of data?.items?.slice(0, count) ?? []) {
+    const rolling = indexPaths.includes(api);
+    const items = data?.items ?? [];
+    for (const item of rolling ? items : items.slice(0, accelerated ? 8 : 0)) {
       const path = warmRepositoryPath(item?.username, item?.repo);
-      if (path) paths.add(path);
+      if (path) (rolling ? backlog : paths).add(path);
     }
     if (accelerated) {
       for (const card of data?.cards?.slice(0, 24) ?? []) {
@@ -313,6 +319,9 @@ async function warmPages(
       }
     }
   });
+  // A deploy can take minutes to render its hundreds of lower-ranked
+  // pages. Keep them behind the first screens even if their APIs won the race.
+  for (const path of backlog) paths.add(path);
   if (core) {
     for (const path of HOT_WARM_PAGES) paths.delete(path);
   }
@@ -831,18 +840,38 @@ const worker = {
       return;
     }
     const origin = env.SITE_ORIGIN ?? "https://gitdiagram.com";
-    const run = (async () => {
+    // Use the scheduled time so a delayed cron doesn't skip a slice.
+    const { accelerated, indexPaths } = warmSchedule(
+      controller.cron,
+      env.SITE_ORIGIN,
+      env.WARM_UNTIL,
+      controller.scheduledTime,
+    );
+    const rolling = indexPaths.length > 0;
+    const latest = accelerated && rolling && path === "/api/internal/warm";
+    const run = (async (): Promise<WarmRepo[]> => {
       const startedAt = Date.now();
       try {
         const response = await env.WORKER_SELF_REFERENCE.fetch(
-          new Request(`${origin}${path}`, {
+          new Request(`${origin}${path}${latest ? "?latest=1" : ""}`, {
             headers: {
               authorization: `Bearer ${env.CRON_SECRET ?? ""}`,
               "user-agent": "cloudflare-cron/1.0",
             },
           }),
         );
-        const body = (await response.text()).slice(0, 300);
+        let body = await response.text();
+        let names: WarmRepo[] = [];
+        if (
+          latest &&
+          response.headers.get("content-type")?.includes("application/json")
+        ) {
+          const { recent, ...summary } = JSON.parse(body) as {
+            recent?: WarmRepo[];
+          };
+          if (Array.isArray(recent)) names = recent;
+          body = JSON.stringify(summary);
+        }
         console.log(
           JSON.stringify({
             event: "cron.finished",
@@ -850,9 +879,10 @@ const worker = {
             path,
             status: response.status,
             elapsed_ms: Date.now() - startedAt,
-            body,
+            body: body.slice(0, 300),
           }),
         );
+        return names;
       } catch (error) {
         console.error(
           JSON.stringify({
@@ -862,6 +892,7 @@ const worker = {
             error: error instanceof Error ? error.message : "unknown",
           }),
         );
+        return [];
       }
     })();
     ctx.waitUntil(run);
@@ -872,14 +903,6 @@ const worker = {
       controller.cron === "* * * * *" && origin === `https://${SITE_HOSTNAME}`
         ? deployWarmMinute(env.CF_VERSION_METADATA?.timestamp)
         : null;
-    // Use the scheduled time so a delayed cron doesn't skip a slice.
-    const { accelerated, indexPaths } = warmSchedule(
-      controller.cron,
-      env.SITE_ORIGIN,
-      env.WARM_UNTIL,
-      controller.scheduledTime,
-    );
-    const rolling = indexPaths.length > 0;
     if (rolling || deployMinute !== null) {
       const indexes =
         deployMinute === null ? indexPaths : deployWarmIndexPages(deployMinute);
@@ -891,6 +914,7 @@ const worker = {
           rolling || deployMinute === 0,
           accelerated,
           deployMinute,
+          run,
         ).catch((error: unknown) =>
           console.error(
             JSON.stringify({

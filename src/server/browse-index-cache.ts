@@ -164,7 +164,12 @@ async function browsePageFromLocalServer(
   }
 }
 
-export async function getCachedRecentBrowseIndex(): Promise<RecentBrowseIndex | null> {
+export async function getCachedRecentBrowseIndex({
+  refresh = false,
+}: { refresh?: boolean } = {}): Promise<RecentBrowseIndex | null> {
+  // The production warmer needs the new manifest before the first visitor
+  // to Newest. Keep serving the existing copy while the refresh is in flight.
+  if (refresh) return sharedRecentBrowseIndexRead();
   const now = Date.now();
   if (cachedRecentBrowseIndex && cachedRecentBrowseIndex.expiresAt > now) {
     return cachedRecentBrowseIndex.index;

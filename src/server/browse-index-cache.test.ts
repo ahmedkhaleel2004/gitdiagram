@@ -56,6 +56,18 @@ describe("browse data cache", () => {
     mocks.readRecentBrowseIndex.mockResolvedValue(null);
   });
 
+  it("refreshes Newest ahead of expiry without reading the full index", async () => {
+    const { getCachedRecentBrowseIndex } = await import("./browse-index-cache");
+    mocks.readRecentBrowseIndex
+      .mockResolvedValueOnce({ entries: oldEntries, total: 1 })
+      .mockResolvedValueOnce({ entries: freshEntries, total: 1 });
+    expect((await getCachedRecentBrowseIndex())?.entries).toEqual(oldEntries);
+    await getCachedRecentBrowseIndex({ refresh: true });
+    expect((await getCachedRecentBrowseIndex())?.entries).toEqual(freshEntries);
+    expect(mocks.readRecentBrowseIndex).toHaveBeenCalledTimes(2);
+    expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
+  });
+
   it("serves default pages from the small recent shard", async () => {
     const recentEntries = Array.from({ length: 20 }, (_, index) => ({
       username: "recent",

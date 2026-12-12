@@ -77,6 +77,28 @@ describe("GET /api/internal/warm", () => {
     expect(mocks.warmVideoCatalogFromIndex).toHaveBeenCalledOnce();
   });
 
+  it("provides only the first page of public names for the production warmer", async () => {
+    mocks.getCachedRecentBrowseIndex.mockResolvedValueOnce({
+      entries: Array.from({ length: 25 }, (_, i) => ({
+        username: "owner",
+        repo: String(i),
+        stargazerCount: 10,
+      })),
+      total: 25,
+    });
+    const response = await GET(
+      new Request("https://gitdiagram.com/api/internal/warm?latest=1", {
+        headers: { authorization: "Bearer test-cron-secret" },
+      }),
+    );
+    expect(mocks.getCachedRecentBrowseIndex).toHaveBeenCalledWith({
+      refresh: true,
+    });
+    const data = (await response.json()) as { recent: unknown[] };
+    expect(data.recent).toHaveLength(20);
+    expect(data.recent[0]).toEqual({ username: "owner", repo: "0" });
+  });
+
   it("reports ok: false and 503 when video catalog warming fails or is not ready", async () => {
     mocks.warmVideoCatalogFromIndex.mockRejectedValueOnce(
       new Error("Redis unavailable"),
