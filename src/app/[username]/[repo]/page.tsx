@@ -63,7 +63,7 @@ export async function generateMetadata({
     height: 630,
     alt: `${name.owner}/${name.repo} architecture diagram`,
   };
-  const title = repositoryPageTitle(name.owner, name.repo);
+  const title = repositoryPageTitle(name.owner, name.repo, Boolean(readout));
   const description = repositoryPageDescription(name.owner, name.repo, readout);
 
   return {

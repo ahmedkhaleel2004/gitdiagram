@@ -36,13 +36,36 @@ bare-name searches.
   `src/features/seo/repository-page.ts`). OG and JSON-LD titles follow.
 - Score: `bun experiments/distribution-hillclimb/title-test-report.ts` on
   ahmed-vps. Use finalized days. Read it after about 10 days (Google has to
-  re-crawl the pages first). If the variant wins, make it the title for every
-  page and start the next round; if it loses, set `TITLE_TEST` to the next
-  variant or `null`.
+  re-crawl the pages first). Apply decisions only outside the 500 pages
+  reserved for t2. From Dec 11 the report excludes all 500 from both periods
+  and adds clicks and impressions across spellings of each URL.
 - Still open. Through Dec 9, 331 matched pages show no clear winner. The
   old ±4% estimate was invalid. Changing the prefix of an FNV hash and
   taking its last bit only repeated or flipped the same split. Keep the
   live t1 groups fixed and mix the hash for every other draw.
+
+### t2-project-titles (launched Dec 11, 2026)
+
+Does explaining a specific feature in the title earn more clicks? For example,
+“How Obamify Turns One Image Into Another”.
+
+- The 500 public repos with the most Google Web impressions Dec 3–9,
+  grouped by their t1 title style and paired by adjacent traffic rank.
+  Within each pair a coin flip selected one custom title, written from
+  the public explanation. For reproducibility the first byte of SHA-256 of
+  `t2:0:<higher-ranked zero-based rank>` picks the first page if odd.
+- Keep the 250 pairs in `src/features/seo/project-titles.json` fixed. The
+  controls keep their t1 titles even if other pages change. The custom titles
+  also appear in social previews and article headlines.
+- Run `bun experiments/distribution-hillclimb/project-title-report.ts`
+  after Dec 12–Jan 1 inclusive is final. Use `--baseline` for Dec 3–9 alone.
+  Compare the change in click rate in percentage points within each pair.
+  Weight pairs equally. Count zero clicks. Report missing pages separately
+  and score complete pairs. The totals alone can be skewed by one hot repo.
+- Check the 95% interval, two-sided paired randomization test (p < 0.05),
+  missing pages, recrawls and total clicks before expanding. If the evidence
+  is unclear, say so. Only a clear win warrants generating titles for new
+  diagrams.
 
 ### i1-diagram-png (Google Images, Dec 11, 2026)
 

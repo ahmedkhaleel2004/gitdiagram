@@ -1,0 +1,1252 @@
+[
+  {
+    "control": "4gray/iptvnator",
+    "variant": "shashvat1965/slidesense",
+    "title": "How SlideSense Maps macOS Trackpad Edges to Controls"
+  },
+  {
+    "control": "a2x/cs2-dumper",
+    "variant": "raiwin111/-checklist-",
+    "title": "Inside the Checklist App for Personal Tasks and Research"
+  },
+  {
+    "control": "aditya9122002/yojanagpt",
+    "variant": "bkerler/loaders",
+    "title": "Inside the Qualcomm EDL Loader Collection"
+  },
+  {
+    "control": "afk-surf/xnulinux",
+    "variant": "rygt-team/rygt",
+    "title": "How RyGT Runs Gran Turismo Sport and GT7 on Windows"
+  },
+  {
+    "control": "aiob3/gitdiagram",
+    "variant": "grqz/bgutil-ytdlp-pot-provider",
+    "title": "Inside the BgUtils Provider Plugin for yt-dlp"
+  },
+  {
+    "control": "akitaonrails/ai-memory",
+    "variant": "itsfitts/axmanager",
+    "title": "Inside Axeron Manager’s Android App and Service"
+  },
+  {
+    "control": "alain00/blobatar",
+    "variant": "shivraste23/vulnclaw",
+    "title": "Inside VulnClaw’s Security Testing Interface"
+  },
+  {
+    "control": "alardware/loggia",
+    "variant": "chipsalliance/caliptra",
+    "title": "Inside Caliptra, a Root of Trust for Data Center Chips"
+  },
+  {
+    "control": "alexays/waybar",
+    "variant": "dannymcc/bluehood",
+    "title": "Passive Bluetooth Scanning and Analytics in Bluehood"
+  },
+  {
+    "control": "alibaba/opensandbox",
+    "variant": "fahadalijaved/samfonts",
+    "title": "Inside the SamFonts Collection for Samsung Phones"
+  },
+  {
+    "control": "ankitjha67/jarvis",
+    "variant": "exteraless/exteraless",
+    "title": "How exteraless Extends Telegram for Android With Plugins"
+  },
+  {
+    "control": "anomalyco/opentui",
+    "variant": "google/breakpad",
+    "title": "How Breakpad Turns a Crash Into a Stack Trace"
+  },
+  {
+    "control": "ansys/pyaedt",
+    "variant": "keyauth/keyauth-csharp-example",
+    "title": "How the KeyAuth C# Example Handles Authentication"
+  },
+  {
+    "control": "antgroup/ditto-talkinghead",
+    "variant": "vuejs/vue",
+    "title": "How Vue 2 Turns Templates Into Reactive DOM Updates"
+  },
+  {
+    "control": "antithesishq/bombadil",
+    "variant": "anil-matcha/open-generative-ai",
+    "title": "How Open Generative AI Runs Media Jobs Locally and Online"
+  },
+  {
+    "control": "apps2samsung/apps2samsung",
+    "variant": "xiaobutiaoer/vcampro",
+    "title": "Inside VCAMPRO’s Virtual Camera for Android"
+  },
+  {
+    "control": "aquasecurity/trivy",
+    "variant": "wyattblue/auto-editor",
+    "title": "How Auto-Editor Finds and Cuts Inactive Parts of a Video"
+  },
+  {
+    "control": "arcadia-1/virtuoso-bridge-lite",
+    "variant": "hsgod/ps5-fpsunlocker-gta6",
+    "title": "Inside the PS5 FPS Unlocker Project for GTA VI"
+  },
+  {
+    "control": "arcanelantern/a7iii-open-gate-test",
+    "variant": "googlyblox/auto-mcgraw",
+    "title": "Inside Auto-McGraw’s Chrome Extension for SmartBook"
+  },
+  {
+    "control": "ashthecoder918/deepdive",
+    "variant": "merricx/qrazybox",
+    "title": "How QRazyBox Recovers Data From Damaged QR Codes"
+  },
+  {
+    "control": "astral-sh/uv",
+    "variant": "karem505/whatrust",
+    "title": "How whatRust Keeps WhatsApp Accounts in Separate Windows"
+  },
+  {
+    "control": "autumn-27/scopesentry-scan",
+    "variant": "overlayplugin/cactbot",
+    "title": "How Cactbot Turns FFXIV Raid Events Into Live Alerts"
+  },
+  {
+    "control": "auxxxilium/arc",
+    "variant": "cdsmatheus/winxshell-for-arm",
+    "title": "Inside WinXShell’s Windows Desktop Shell for ARM"
+  },
+  {
+    "control": "awarexone/agentic-bug-hunter",
+    "variant": "kimocoder/wifite2",
+    "title": "Inside Wifite2’s Python Command-Line Architecture"
+  },
+  {
+    "control": "backslashxx/ksu_toolkit",
+    "variant": "ashishpatel26/500-ai-agents-projects",
+    "title": "Inside the 500 AI Agents Projects Catalog"
+  },
+  {
+    "control": "belluxx/sharp-search",
+    "variant": "mattpocock/sandcastle",
+    "title": "How Sandcastle Gives Coding Agents Isolated Workspaces"
+  },
+  {
+    "control": "bjornmelin/tripsage-ai",
+    "variant": "iic-jku/iic-osic-tools",
+    "title": "How IIC-OSIC-TOOLS Packages an Open Source Chip Design Lab"
+  },
+  {
+    "control": "blader/napkin",
+    "variant": "koimsurai/arke",
+    "title": "How Arke Loads Folders in Its Windows File Explorer"
+  },
+  {
+    "control": "blend2d/blend2d",
+    "variant": "akiralereal/iptv",
+    "title": "How iPTV Combines Channels Into a Single Playlist"
+  },
+  {
+    "control": "bou7mara/pbrt-v4",
+    "variant": "oruk-ai/orukeet",
+    "title": "How Orukeet Turns Audio Recordings Into Text"
+  },
+  {
+    "control": "bouncingelf10/animated-mojang-logo",
+    "variant": "aninsomniacy/rayburst",
+    "title": "How Rayburst Manages Desktop Downloads With Aria2"
+  },
+  {
+    "control": "bpwhelan/gamesentenceminer",
+    "variant": "arcanelantern/a7iv-open-gate-test",
+    "title": "Inside the Sony A7 IV Open Gate Recording Project"
+  },
+  {
+    "control": "brightbeanxyz/brightbean-studio",
+    "variant": "fsociety-team/fsociety",
+    "title": "How fsociety Organizes Security Tool Wrappers by Category"
+  },
+  {
+    "control": "burntsushi/ripgrep",
+    "variant": "algolia/hn-search",
+    "title": "How HN Search Indexes Hacker News With Algolia and Rails"
+  },
+  {
+    "control": "c0braaaa/cflix-backend",
+    "variant": "yosyshq/oss-cad-suite-build",
+    "title": "How OSS CAD Suite Packages Digital Design Tools"
+  },
+  {
+    "control": "cagritaskn/goodbyedpi-turkey",
+    "variant": "ggml-org/llama.cpp",
+    "title": "How llama.cpp Runs Language Models on Your Computer"
+  },
+  {
+    "control": "charmbracelet/bubbletea",
+    "variant": "sq00ky/supra-idrive6-android-auto",
+    "title": "How NBT-AAD Adds Wireless Android Auto to the Toyota Supra"
+  },
+  {
+    "control": "cheipstudio-cmyk/cheip-os",
+    "variant": "mitcad/mitcad",
+    "title": "How MitCad Turns Sketches Into Editable 3D Models"
+  },
+  {
+    "control": "chopinregis/creabim",
+    "variant": "inavflight/inav",
+    "title": "Inside INAV’s Flight Controller Firmware"
+  },
+  {
+    "control": "chukhraiartur/dropshipping-tool-demo",
+    "variant": "kalyanks-nlp/llm-engineer-toolkit",
+    "title": "A Map of the LLM Engineer Toolkit’s Libraries"
+  },
+  {
+    "control": "cluic/wxauto",
+    "variant": "construktdev/noriskclient-launcher",
+    "title": "How NoRisk Client Launches Minecraft and Manages Mods"
+  },
+  {
+    "control": "concord-net/flclash",
+    "variant": "obra/superpowers",
+    "title": "How Superpowers Takes Coding Agents From Plan to Tests"
+  },
+  {
+    "control": "covesa/dlt-viewer",
+    "variant": "debevv/nanomodbus",
+    "title": "How nanoMODBUS Handles RTU and TCP in Embedded C"
+  },
+  {
+    "control": "crmne/spotifast",
+    "variant": "yuukiy/javsp",
+    "title": "How JavSP Scrapes Metadata and Organizes Video Libraries"
+  },
+  {
+    "control": "cschneegans/unattend-generator",
+    "variant": "stevearc/aerial.nvim",
+    "title": "How aerial.nvim Turns Source Code Into a Neovim Outline"
+  },
+  {
+    "control": "cyberdrop-dl/cyberdrop-dl",
+    "variant": "luxalgo/vela",
+    "title": "How Vela Turns Market Data Into Financial Charts"
+  },
+  {
+    "control": "danielpaulus/go-ios",
+    "variant": "lordbasex/lordos",
+    "title": "How LordOS Builds a Desktop With Its Own Display Server"
+  },
+  {
+    "control": "dazacode/vilauncher",
+    "variant": "lnpandy/nx2apple",
+    "title": "How NX2Apple Packages Switch Games for Mac and iOS"
+  },
+  {
+    "control": "dbisu/pico-ducky",
+    "variant": "karpathy/nanogpt",
+    "title": "How nanoGPT Trains and Samples GPT Models in Plain PyTorch"
+  },
+  {
+    "control": "delta-kronecker/delta-tor",
+    "variant": "microsoft/cascadia-code",
+    "title": "How Cascadia Code Builds Fonts With Coding Ligatures"
+  },
+  {
+    "control": "denoland/deno",
+    "variant": "odin-lang/odin",
+    "title": "How the Odin Compiler and Core Libraries Fit Together"
+  },
+  {
+    "control": "devnoname120/vhbb",
+    "variant": "os6/nospeaker",
+    "title": "How No Speaker Makes a Mac Trackpad Talk"
+  },
+  {
+    "control": "doodlum/skyrim-community-shaders",
+    "variant": "anomalyco/opencode",
+    "title": "How OpenCode Routes Coding Agent Requests to Model Providers"
+  },
+  {
+    "control": "dowenai/jasna-ltx-site",
+    "variant": "microsoft/freehand",
+    "title": "How Microsoft Freehand Runs an AI Agent With One Tool"
+  },
+  {
+    "control": "dreamwall-animation/dwpicker",
+    "variant": "open-jarvis/openjarvis",
+    "title": "How OpenJarvis Runs a Personal AI Assistant Locally"
+  },
+  {
+    "control": "dsh-market/dsh-market",
+    "variant": "morluto/rea",
+    "title": "Inside REA’s Local Analysis Tools for Coding Agents"
+  },
+  {
+    "control": "edgetype/better-deepseek",
+    "variant": "openscenegraph/openscenegraph",
+    "title": "How OpenSceneGraph Builds and Renders 3D Scenes in C++"
+  },
+  {
+    "control": "ekimiateam/libertix",
+    "variant": "zlmediakit/zlmediakit",
+    "title": "How ZLMediaKit Connects RTSP, RTMP and WebRTC Streams"
+  },
+  {
+    "control": "elder-plinius/cl4r1t4s",
+    "variant": "magenta/magenta",
+    "title": "How Magenta Generates Music and Art With TensorFlow Models"
+  },
+  {
+    "control": "elder-plinius/g0dm0d3",
+    "variant": "ingelibre/ingetrazo",
+    "title": "How IngeTrazo Builds 3D Models in a Desktop Viewport"
+  },
+  {
+    "control": "elidickinson/pi-claude-bridge",
+    "variant": "webrecorder/pywb",
+    "title": "How pywb Replays Archived Web Pages in the Browser"
+  },
+  {
+    "control": "emilianavt/openseeface",
+    "variant": "mrifqidaffaaditya/wa-akg",
+    "title": "How WA-AKG Runs Multiple WhatsApp Sessions Behind One API"
+  },
+  {
+    "control": "equicord/equibop",
+    "variant": "artcraft-android/lightcraft-android",
+    "title": "How LightCraft Edits Photos on Android With a Rust Engine"
+  },
+  {
+    "control": "equicord/equicord",
+    "variant": "honojs/examples",
+    "title": "A Map of Hono Examples From Routing to Authentication"
+  },
+  {
+    "control": "erkamyaman/unslop-anything",
+    "variant": "bve/openosc",
+    "title": "Inside OpenOSC, a Scope and Multimeter in One Device"
+  },
+  {
+    "control": "eugeny/tabby",
+    "variant": "blueedgetechno/win11react",
+    "title": "How win11React Recreates the Windows 11 Desktop in React"
+  },
+  {
+    "control": "excalidraw/excalidraw",
+    "variant": "nour9264/cosmic-recomp-work",
+    "title": "How Cosmic Recomp Patches an Xbox 360 Ben 10 Game for PC"
+  },
+  {
+    "control": "fabricmc/mcsrc",
+    "variant": "usnistgov/sp800-90b_entropyassessment",
+    "title": "Inside NIST’s SP 800-90B Entropy Assessment Tools"
+  },
+  {
+    "control": "fanch-hui/agy-lab",
+    "variant": "qeqqe/vencord",
+    "title": "How Vencord Works Across Discord’s Web and Desktop Apps"
+  },
+  {
+    "control": "fatihmakes/jarvis-mk37",
+    "variant": "orfiteam/orpheusdl",
+    "title": "How OrpheusDL Archives Music Through Service Modules"
+  },
+  {
+    "control": "fatihmakes/mark-xxxix",
+    "variant": "cadquery/cadquery",
+    "title": "How CadQuery Turns Python Scripts Into 3D Models"
+  },
+  {
+    "control": "firehol/blocklist-ipsets",
+    "variant": "natively-ai-assistant/natively-cluely-ai-assistant",
+    "title": "How Natively Transcribes Meetings and Generates Live Answers"
+  },
+  {
+    "control": "fission-ai/openspec",
+    "variant": "aristocratos/btop4win",
+    "title": "How btop4win Monitors a Windows System From the Terminal"
+  },
+  {
+    "control": "flashml-org/freetoken",
+    "variant": "folke/lazy.nvim",
+    "title": "How lazy.nvim Loads Neovim Plugins on Demand"
+  },
+  {
+    "control": "fna-xna/fna",
+    "variant": "deepseek-ai/deepseek-harness",
+    "title": "How DeepSeek Harness Builds Coding Agents From Plugins"
+  },
+  {
+    "control": "forth32/balongflash",
+    "variant": "lenarddumalagan/ricks-clip",
+    "title": "How Ricks Clip Makes Stick Figure Shorts With Remotion"
+  },
+  {
+    "control": "francisconeves97/jxscout",
+    "variant": "hkuds/deeptutor",
+    "title": "How DeepTutor Turns Study Materials Into Practice Questions"
+  },
+  {
+    "control": "freelensapp/freelens",
+    "variant": "spicetify/spicetify-themes",
+    "title": "Inside Spicetify’s Collection of Spotify Desktop Themes"
+  },
+  {
+    "control": "friuns2/blackfriday-gpts-prompts",
+    "variant": "jmfederico/pi-web",
+    "title": "How PI WEB Keeps Coding Sessions Running in a Browser"
+  },
+  {
+    "control": "fuckmaz/flipperui",
+    "variant": "diegosouzapw/omniroute",
+    "title": "How OmniRoute Connects One API to Multiple AI Providers"
+  },
+  {
+    "control": "gary23w/f-ck_data_brokers",
+    "variant": "megadose/holehe",
+    "title": "Inside Holehe’s Python Modules and Command Line"
+  },
+  {
+    "control": "gastownhall/beads",
+    "variant": "navaniarts007/reel-factory",
+    "title": "How Reel Factory Turns a Topic Into a Narrated Video"
+  },
+  {
+    "control": "gelenmedya/rustyfiles",
+    "variant": "massgravel/microsoft-activation-scripts",
+    "title": "Inside Microsoft Activation Scripts for Windows and Office"
+  },
+  {
+    "control": "gentleman-programming/engram",
+    "variant": "ranaroussi/quantstats",
+    "title": "How QuantStats Turns Portfolio Returns Into Reports"
+  },
+  {
+    "control": "gentleman-programming/gentle-ai",
+    "variant": "arelle/ixbrl-viewer",
+    "title": "How iXBRL Viewer Makes Inline XBRL Reports Interactive"
+  },
+  {
+    "control": "geoffwatts/ninfer-v100",
+    "variant": "tozxart/epidemic-sound-downloader",
+    "title": "Inside the Epidemic Sound Downloader Chrome Extension"
+  },
+  {
+    "control": "github/gh-stack",
+    "variant": "alanrsoares/mochi",
+    "title": "How Mochi Compiles Functional Code to TypeScript and JS"
+  },
+  {
+    "control": "gitoxidelabs/gitoxide",
+    "variant": "flightctl/flightctl",
+    "title": "How Flight Control Keeps Edge Devices in Sync"
+  },
+  {
+    "control": "gkjohnson/three-mesh-bvh",
+    "variant": "pradiptanararayaa/prsocial-task-automation",
+    "title": "Inside the PR.SOCIAL Task Automation Worker"
+  },
+  {
+    "control": "glzr-io/glazewm",
+    "variant": "k4sth4/printspoofer",
+    "title": "Inside the PrintSpoofer Windows Project"
+  },
+  {
+    "control": "gomazk/openlr2",
+    "variant": "chylex/discord-history-tracker",
+    "title": "How Discord History Tracker Saves Chats to a Local Database"
+  },
+  {
+    "control": "google-research/harness2",
+    "variant": "abdeealfarizi/abra",
+    "title": "Inside ABRA’s Desktop Shell for Windows 11"
+  },
+  {
+    "control": "google/android-emulator-hypervisor-driver",
+    "variant": "xtekky/tiktok-viewbot",
+    "title": "Inside the Python Scripts in TikTok-ViewBot"
+  },
+  {
+    "control": "google/artemis",
+    "variant": "overkilllabs3/driveclub-recomp",
+    "title": "How DriveClub Recomp Runs the PS4 Racer Natively With Vulkan"
+  },
+  {
+    "control": "gpui-ce/gpui-ce",
+    "variant": "portapack-mayhem/mayhem-firmware",
+    "title": "How PortaPack Mayhem Organizes Radio Apps on the HackRF"
+  },
+  {
+    "control": "guillaumesd/chesskit",
+    "variant": "iceboerg00/larp-amd",
+    "title": "How larp-amd Runs Xbox Series Games on Windows PCs"
+  },
+  {
+    "control": "h4lfheart/ueformat",
+    "variant": "bytepioneer-ai/codex-host",
+    "title": "How CodexHost Runs Multiple Agents in Codex Desktop"
+  },
+  {
+    "control": "hammadzaigham/preysense",
+    "variant": "letox4/osinthunter",
+    "title": "How OsintHunter Organizes Search Results Into a Case Graph"
+  },
+  {
+    "control": "herdodp/snapgent-connector",
+    "variant": "shadesofdeath/shadetube",
+    "title": "How ShadeTube Plays Your Spotify Library Using YouTube Audio"
+  },
+  {
+    "control": "hillya51/lunatranslator",
+    "variant": "joyguey/heyclicky",
+    "title": "How Clicky Answers Spoken Questions About Your Mac Screen"
+  },
+  {
+    "control": "hkuds/nanobot",
+    "variant": "armink/flashdb",
+    "title": "How FlashDB Stores Key-Value and Time-Series Data on Flash"
+  },
+  {
+    "control": "hotwired/stimulus",
+    "variant": "ashish0kumar/stormy",
+    "title": "How stormy Displays the Weather in Your Terminal"
+  },
+  {
+    "control": "hrk-exex/h-slice",
+    "variant": "oyvindln/vhs-decode",
+    "title": "How vhs-decode Turns Raw VHS RF Captures Into Video"
+  },
+  {
+    "control": "htr-tech/nexphisher",
+    "variant": "biolend83/tubehaus",
+    "title": "How TubeHaus Builds a Shared YouTube Library for Your TV"
+  },
+  {
+    "control": "iamajmeena/neonclipping",
+    "variant": "arusaky/dynamic-island-",
+    "title": "How Dynamic Island Turns Android Notifications Into Cards"
+  },
+  {
+    "control": "iamrajatroy/movys",
+    "variant": "usebruno/bruno",
+    "title": "How Bruno Stores API Collections as Plain Text Files"
+  },
+  {
+    "control": "ihaideez/wineps4",
+    "variant": "lowskilldeveloper/wifi-frankenstein",
+    "title": "Inside WiFi Frankenstein’s Android App and Databases"
+  },
+  {
+    "control": "instapy/instapy",
+    "variant": "iculizhi/textarena-selfplay-qwen",
+    "title": "How TextArena Trains Qwen to Play Tic-Tac-Toe"
+  },
+  {
+    "control": "isaac-btw/americaslauncher",
+    "variant": "rukamori/archivetune",
+    "title": "How ArchiveTune Plays YouTube Music and Local Files"
+  },
+  {
+    "control": "isair/jarvis",
+    "variant": "mozman/ezdxf",
+    "title": "Reading, Validating, and Writing DXF Files With ezdxf"
+  },
+  {
+    "control": "isod89/sloop-fm1",
+    "variant": "avatarmanz/victory-7900xtx",
+    "title": "Inside Victory’s Xbox Graphics Layer for the RX 7900 XTX"
+  },
+  {
+    "control": "ivall/xcl",
+    "variant": "shopify/skeleton-theme",
+    "title": "How the Shopify Skeleton Theme Structures a Minimal Store"
+  },
+  {
+    "control": "jackyzy823/rajiko",
+    "variant": "openmontageinc/openmontage",
+    "title": "How OpenMontage Turns a Written Brief Into a Finished Video"
+  },
+  {
+    "control": "jagt/clumsy",
+    "variant": "onekb/openuu",
+    "title": "How OpenUU Shares a Single App Window Across Computers"
+  },
+  {
+    "control": "jakeschincariol/youtube-agent-skill",
+    "variant": "renzyxreal/wacos",
+    "title": "How WacOS Brings the Mac Desktop to Windows"
+  },
+  {
+    "control": "jdx/mise",
+    "variant": "cloudwego/eino",
+    "title": "How Eino Builds AI Agents as Graphs in Go"
+  },
+  {
+    "control": "jina-ai/reader",
+    "variant": "henriquesebastiao/downtify",
+    "title": "How Downtify Downloads, Tags and Streams Your Music Library"
+  },
+  {
+    "control": "jmk-labs/jmk-gen5w",
+    "variant": "yuangongnd/gopt",
+    "title": "How GOPT Uses a Transformer to Score Pronunciation"
+  },
+  {
+    "control": "johnheibel/claudeanimationbase",
+    "variant": "sp00nznet/recomp-launcher",
+    "title": "How Recomp Launcher Builds Games From Your Own Files"
+  },
+  {
+    "control": "jouer50/gemini-tradingagents",
+    "variant": "andrewyng/openworker",
+    "title": "How OpenWorker Checks an AI Agent’s Actions Locally"
+  },
+  {
+    "control": "jpcsp/jpcsp",
+    "variant": "johnbatey/bible-song-pro",
+    "title": "How Bible Song Pro Sends Lyrics and Scripture to OBS"
+  },
+  {
+    "control": "jpitty03/pgrazor",
+    "variant": "ph33nx/winmasterblocker",
+    "title": "WinMasterBlocker Batch Script for netsh Firewall Rules"
+  },
+  {
+    "control": "kasroudra2/maxphisher",
+    "variant": "aeron-io/aeron",
+    "title": "How Aeron Sends, Records and Replays Messages"
+  },
+  {
+    "control": "kenkaiii/roamies",
+    "variant": "xoureldeen/vectras-vm-android",
+    "title": "How Vectras VM Runs Windows and Linux on Android"
+  },
+  {
+    "control": "kimocoder/oneshot",
+    "variant": "lhy-pkueecs/test_repository",
+    "title": "Inside a Python Shell That Parses and Runs Commands"
+  },
+  {
+    "control": "kpdecker/jsdiff",
+    "variant": "mjmirza/app-store-compliance",
+    "title": "How App Store Compliance Checks iOS and Android Projects"
+  },
+  {
+    "control": "ksaifstack/searchtern-listings",
+    "variant": "signalwire/freeswitch",
+    "title": "How FreeSWITCH Routes Calls Through Its Core and Modules"
+  },
+  {
+    "control": "lightnigfast/project-lightning",
+    "variant": "openorbis/openorbis-ps4-toolchain",
+    "title": "How OpenOrbis Builds Homebrew Apps for the PS4"
+  },
+  {
+    "control": "mak5er/aircard",
+    "variant": "inaciops/hyprmod-nix",
+    "title": "How HyprMod Edits Hyprland Settings With a GTK Interface"
+  },
+  {
+    "control": "make-all/tuya-local",
+    "variant": "cockroachdb/pebble",
+    "title": "How Pebble Stores Keys and Values in Go"
+  },
+  {
+    "control": "marmotdata/marmot",
+    "variant": "boltdb/bolt",
+    "title": "How Bolt Stores a Go Database in One File"
+  },
+  {
+    "control": "maxgraph/maxgraph",
+    "variant": "microsoft/qlib",
+    "title": "From Market Data to Portfolio Backtests in Qlib"
+  },
+  {
+    "control": "mduartelima/standard_project_defaults",
+    "variant": "opengigantic/hachi",
+    "title": "How Hachi Keeps AI Agents Within a Budget"
+  },
+  {
+    "control": "meguminbot/textureatlas-toolbox",
+    "variant": "lerocha/chinook-database",
+    "title": "How Chinook Generates Sample Databases for SQL Engines"
+  },
+  {
+    "control": "menacehecker/huntai",
+    "variant": "hembramnishant50-glitch/catppuccin-wallpapers",
+    "title": "How the Catppuccin Wallpaper Library Is Organized"
+  },
+  {
+    "control": "mendixlabs/mxcli",
+    "variant": "goldmansachs/gs-quant",
+    "title": "How GS Quant Models Risk and Tests Strategies in Python"
+  },
+  {
+    "control": "microsoft/aiopslab",
+    "variant": "ronakmaheshwari/drizzle-orm",
+    "title": "How Drizzle ORM Supports Multiple SQL Dialects"
+  },
+  {
+    "control": "microsoft/apm",
+    "variant": "christoph2/pyxcp",
+    "title": "How pyXCP Connects Python to Vehicle Control Units"
+  },
+  {
+    "control": "microsoft/intelligent-terminal",
+    "variant": "hoangp8/tokless",
+    "title": "How Tokless Connects Coding Agents to New Tools"
+  },
+  {
+    "control": "minecraft-timeline/minecraft-timeline.github.io",
+    "variant": "niazmorshed2007/reanimate",
+    "title": "How Reanimate Reconstructs Animations From Live Pages"
+  },
+  {
+    "control": "mnemonic-seed-phrase-generator/seed-phrase-generator",
+    "variant": "pyo3/maturin",
+    "title": "How Maturin Builds Rust Crates Into Python Wheels"
+  },
+  {
+    "control": "mobile-artificial-intelligence/maid",
+    "variant": "plastikman/orbis-win",
+    "title": "Inside orbis-win, a Windows Compatibility Layer for PS4"
+  },
+  {
+    "control": "monkeytypegame/monkeytype",
+    "variant": "mathewsbinny/xenolith",
+    "title": "Converting Xbox 360 Assets to PC Formats With Xenolith"
+  },
+  {
+    "control": "moulberry/pandoralauncher",
+    "variant": "mezeporta/erupe",
+    "title": "How Erupe Emulates Monster Hunter Frontier Servers"
+  },
+  {
+    "control": "mruniquehacker/knightbot-md",
+    "variant": "traceapps/nutritrace",
+    "title": "How NutriTrace Tracks Meals on the Web and Android"
+  },
+  {
+    "control": "multica-ai/andrej-karpathy-skills",
+    "variant": "mod-playerbots/mod-playerbots",
+    "title": "How mod-playerbots Runs AI Players on AzerothCore"
+  },
+  {
+    "control": "mustardchef/wsabuilds",
+    "variant": "ikemen-engine/ikemen-go",
+    "title": "How Ikemen GO Runs 2D Fighting Games in Go"
+  },
+  {
+    "control": "muxuejc/sapper-v2",
+    "variant": "k0valik/pi-blackhole",
+    "title": "How pi-blackhole Keeps Context as Chat History Shrinks"
+  },
+  {
+    "control": "nateherkai/roast-room",
+    "variant": "santinic/audiblez",
+    "title": "How Audiblez Turns EPUB Books Into M4B Audiobooks"
+  },
+  {
+    "control": "neka-nat/freecad-mcp",
+    "variant": "oh-my-fish/oh-my-fish",
+    "title": "How Oh My Fish Manages Plugins and Themes for the Fish Shell"
+  },
+  {
+    "control": "neofreebird/app",
+    "variant": "gastownhall/gascity",
+    "title": "How Gas City Coordinates Teams of Coding Agents"
+  },
+  {
+    "control": "nexu-io/openmotion",
+    "variant": "lilithrainbows/habboairplus",
+    "title": "How HabboAir Adds Chat Commands to the Habbo AIR Client"
+  },
+  {
+    "control": "nicobailon/pi-subagents",
+    "variant": "supabase/supabase",
+    "title": "How Supabase Connects Its Dashboard to Postgres"
+  },
+  {
+    "control": "nmvteam/nightmarevision",
+    "variant": "patrislav1/unisoc-unlock",
+    "title": "Inside the unisoc-unlock Python Project"
+  },
+  {
+    "control": "o-gs/dji-firmware-tools",
+    "variant": "varun7009/obsidian-music",
+    "title": "A Map of Obsidian Music’s Documented Android Features"
+  },
+  {
+    "control": "oaleex/openshao",
+    "variant": "llonebot/luckylilliabot",
+    "title": "How LLBot Connects QQ Bots to OneBot and Satori"
+  },
+  {
+    "control": "ollama/ollama",
+    "variant": "mayocream/koharu",
+    "title": "How Koharu Translates Manga and Redraws the Page"
+  },
+  {
+    "control": "open-ani/animeko",
+    "variant": "lsposed/lspatch",
+    "title": "Inside LSPatch’s Android App and Command-Line Tool"
+  },
+  {
+    "control": "openipc/firmware",
+    "variant": "vicharak-in/shrike",
+    "title": "Inside Shrike’s FPGA Board and Web-Based Tools"
+  },
+  {
+    "control": "opensensor/lightnvr",
+    "variant": "signalapp/libsignal",
+    "title": "How libsignal Connects Its Rust Core to Other Languages"
+  },
+  {
+    "control": "opentibiabr/otclient",
+    "variant": "ethanramli/fly-chess-research",
+    "title": "Can a Fruit Fly Brain Model Learn Chess? Inside FlyChess"
+  },
+  {
+    "control": "orange-cyberdefense/ocd-mindmaps",
+    "variant": "fastgitorg/fgit",
+    "title": "How fgit Routes GitHub Clones Through a Mirror"
+  },
+  {
+    "control": "phantomptr/ps5upload",
+    "variant": "pixeltris/twitchadsolutions",
+    "title": "Inside the Scripts and Filters of TwitchAdSolutions"
+  },
+  {
+    "control": "pluggyai/meu-pluggy",
+    "variant": "kototoro-app/kototoro",
+    "title": "Inside Kototoro’s Reader for Manga and Novels"
+  },
+  {
+    "control": "pollymc-continued/launcher",
+    "variant": "o1-labs/o1js",
+    "title": "How o1js Builds Zero-Knowledge Proofs in TypeScript"
+  },
+  {
+    "control": "practical-tutorials/project-based-learning",
+    "variant": "jgraph/mxgraph-js",
+    "title": "How mxGraph Turns JavaScript Data Into Diagrams"
+  },
+  {
+    "control": "proconsule/nxmp",
+    "variant": "romainpen/end_to_end_project_example",
+    "title": "Inside a Python Web App for Diabetes Prediction"
+  },
+  {
+    "control": "propulsion-team/create-propulsion-simulated",
+    "variant": "ant981228/cardmirror",
+    "title": "How CardMirror Turns Word Files Into Debate Evidence"
+  },
+  {
+    "control": "pspete/pspas",
+    "variant": "pasarguard/panel",
+    "title": "How PasarGuard Manages Multiple Xray Servers"
+  },
+  {
+    "control": "pulldown-cmark/pulldown-cmark",
+    "variant": "visioncortex/vtracer",
+    "title": "How VTracer Converts Raster Images Into SVG Vectors"
+  },
+  {
+    "control": "pursae/pursae",
+    "variant": "raysan5/raygui",
+    "title": "How raygui Draws Interactive Controls With raylib"
+  },
+  {
+    "control": "pythops/bluetui",
+    "variant": "sipcapture/homer",
+    "title": "How HOMER 10 Collects and Analyzes VoIP Traffic"
+  },
+  {
+    "control": "quandz24-ui/originos_web",
+    "variant": "arthurheitmann/arctic_shift",
+    "title": "How Arctic Shift Processes and Serves Reddit Archives"
+  },
+  {
+    "control": "quantumnous/new-api",
+    "variant": "soul-ailab/soulx-singer",
+    "title": "How SoulX-Singer Turns a Melody Into a Singing Voice"
+  },
+  {
+    "control": "r1sh0315/moviefix-v01.1",
+    "variant": "zenhosta/9drive",
+    "title": "How 9Drive Combines Google Drive and S3 in One Place"
+  },
+  {
+    "control": "ratscanner/ratscanner",
+    "variant": "rustdesk/rustdesk",
+    "title": "How RustDesk Connects Remote Desktops Through Relays"
+  },
+  {
+    "control": "recastnavigation/recastnavigation",
+    "variant": "apollo-reborn/apollo-reborn",
+    "title": "How Apollo Reborn Reconnects Apollo to Reddit"
+  },
+  {
+    "control": "reedgaooo/fcmguard-hyperos",
+    "variant": "himanshu3889/acd-ladders",
+    "title": "How ACD-Ladders Filters Codeforces Problems"
+  },
+  {
+    "control": "renzyxx/wacos",
+    "variant": "spu7nix/obamify",
+    "title": "How Obamify Turns One Image Into Another"
+  },
+  {
+    "control": "rgthree/rgthree-comfy",
+    "variant": "asabeneh/30-days-of-python",
+    "title": "How 30 Days of Python Pairs Lessons With Practice"
+  },
+  {
+    "control": "robbert-vdh/nih-plug",
+    "variant": "ajsahni/agents-office",
+    "title": "Inside Agents Office, a 3D Workspace for AI Teams"
+  },
+  {
+    "control": "robcarver17/pysystemtrade",
+    "variant": "mryungceo/infinibot-os",
+    "title": "How InfiniBot Connects AI Agents Across Devices"
+  },
+  {
+    "control": "rodrigomoliani/sistemas-distribuidos",
+    "variant": "ilyhalight/voice-over-translation",
+    "title": "How VOT Adds Voice-Over Translation to Web Videos"
+  },
+  {
+    "control": "rushiranpise/shizuku-next",
+    "variant": "quixiai/nvdriver",
+    "title": "Inside nvdriver, a Linux Driver for NVIDIA GPUs in Rust"
+  },
+  {
+    "control": "rutupatil34/downbot-ai",
+    "variant": "pywebio/pordle",
+    "title": "Inside PORDLE, a Word Game in One Python File"
+  },
+  {
+    "control": "saimotv/saimo-site",
+    "variant": "kododake/aabrowser",
+    "title": "How AA Browser Brings Web Pages to Android Auto"
+  },
+  {
+    "control": "saltstack/salt",
+    "variant": "firecrawl/firecrawl",
+    "title": "How Firecrawl Turns Web Pages Into Data for AI Agents"
+  },
+  {
+    "control": "sameerasw/essentials",
+    "variant": "siduck/chadwm",
+    "title": "How chadwm Pairs a Window Manager With eww and rofi"
+  },
+  {
+    "control": "samimsu/queens-game",
+    "variant": "jiwoochris/artex-global",
+    "title": "Inside the ARTEX Web Interface and Go Backend"
+  },
+  {
+    "control": "sassoftware/saspy",
+    "variant": "strongt1me/ps5-dump-image-converter",
+    "title": "Inside PS5 Dump & Image Converter’s Desktop and CLI Tools"
+  },
+  {
+    "control": "sbcl/sbcl",
+    "variant": "herder-sh/herder",
+    "title": "How Herder Runs Coding Agents Across Multiple Machines"
+  },
+  {
+    "control": "scanopy/scanopy",
+    "variant": "farhanashrafdev/90daysofcybersecurity",
+    "title": "A Map of the 90 Days of Cybersecurity Curriculum"
+  },
+  {
+    "control": "screentinker/screentinker",
+    "variant": "easytier/easytier",
+    "title": "How EasyTier Builds a Decentralized VPN Across Peers"
+  },
+  {
+    "control": "sergeydigl3/zapret-discord-youtube-linux",
+    "variant": "junzhuodu/design-patterns",
+    "title": "A Visual Guide to 23 Design Patterns in C++"
+  },
+  {
+    "control": "shadowysphinx/opencode-unlimited-limit-bypass-",
+    "variant": "shrinerb/shrine",
+    "title": "How Shrine Handles File Uploads in Ruby"
+  },
+  {
+    "control": "sharkpool-sp/sharkpools-extensions",
+    "variant": "affaan-m/ecc",
+    "title": "How ECC Tracks Multiple Coding Sessions in the Terminal"
+  },
+  {
+    "control": "shinyflvre/mate-engine",
+    "variant": "infermatrixlab/inferrsi",
+    "title": "How InferRSI Tests Inference Engine Changes Before Adoption"
+  },
+  {
+    "control": "sindresorhus/p-limit",
+    "variant": "cachyos/linux-cachyos",
+    "title": "How linux-cachyos Packages Tuned Kernels for Arch Linux"
+  },
+  {
+    "control": "sparkle-project/sparkle",
+    "variant": "trugamr/wol",
+    "title": "How wol Sends Wake-on-LAN Packets From a Browser or CLI"
+  },
+  {
+    "control": "spotifyd/spotifyd",
+    "variant": "b00merang-project/redmond-themes",
+    "title": "How Redmond Themes Bring a Windows Look to Linux"
+  },
+  {
+    "control": "stalwartlabs/stalwart",
+    "variant": "pdfmathtranslate/pdfmathtranslate-next",
+    "title": "How PDFMathTranslate Preserves Math Across Languages"
+  },
+  {
+    "control": "steamautocracks/wallpaperengineworkshopdownloader",
+    "variant": "doubleghosty/cool_fox",
+    "title": "How cool_fox Translates Xbox Shaders for Direct3D 12"
+  },
+  {
+    "control": "steamre/steamkit",
+    "variant": "alchaincyf/nuwa-skill",
+    "title": "How Nuwa Builds Claude Skills Around a Persona"
+  },
+  {
+    "control": "stink-o/orbital-laser",
+    "variant": "tgyt-dev/board",
+    "title": "How Board Runs a Terminal Message Board Over SSH"
+  },
+  {
+    "control": "storytold/photocraft",
+    "variant": "awesomeassertions/awesomeassertions",
+    "title": "How AwesomeAssertions Builds Fluent Test Assertions in .NET"
+  },
+  {
+    "control": "superkeka/kytyps5-native",
+    "variant": "jp-btrd/cinebai",
+    "title": "How Cine Bai Takes a Moviegoer From Showtimes to Tickets"
+  },
+  {
+    "control": "sype0/libertyrecompandroid",
+    "variant": "hoangsvit/google-ai",
+    "title": "Inside the ePlus Toolkit for Google AI Subscriptions"
+  },
+  {
+    "control": "syssi/esphome-jk-bms",
+    "variant": "lowrisc/ibex",
+    "title": "Inside the Ibex 32-Bit RISC-V CPU Core Pipeline"
+  },
+  {
+    "control": "techycsr/opencluely",
+    "variant": "yahya-azeem/shadps5",
+    "title": "How shadPS5 Maps PS5 Calls to Windows and Linux"
+  },
+  {
+    "control": "tegal1337/cilocks",
+    "variant": "spygram/awsproject",
+    "title": "How Spygram’s AWS Project Deploys Hello World to EKS"
+  },
+  {
+    "control": "tendsty/gooboo",
+    "variant": "michael-denyer/pstack-claude",
+    "title": "How pstack Routes Coding Tasks to Agent Skills"
+  },
+  {
+    "control": "thakur2309/pegasus-pro",
+    "variant": "nwave-ai/nwave",
+    "title": "How nWave Organizes Claude Code Work Into Seven Stages"
+  },
+  {
+    "control": "thespeedx/proxy-list",
+    "variant": "bdring/fluidnc",
+    "title": "How FluidNC Turns G-Code Into Motion on the ESP32"
+  },
+  {
+    "control": "tile-ai/tilelang",
+    "variant": "auties00/reboot-launcher",
+    "title": "Inside Reboot Launcher for Early Fortnite Seasons"
+  },
+  {
+    "control": "timmo001/system-bridge",
+    "variant": "zedeus/nitter",
+    "title": "How Nitter Renders Twitter Feeds Server-Side in Nim"
+  },
+  {
+    "control": "tjy-gitnub/win12",
+    "variant": "vpn-vendor/vpn-panel",
+    "title": "How VPN Panel Sets Up and Manages an Office VPN Gateway"
+  },
+  {
+    "control": "tldraw/tldraw",
+    "variant": "megadose/toutatis",
+    "title": "Inside Toutatis, a Python Tool for Instagram Profile Data"
+  },
+  {
+    "control": "turbo-devv/openomsi",
+    "variant": "mebus/cupp",
+    "title": "Inside CUPP’s Python Command-Line Interface"
+  },
+  {
+    "control": "unetworking/uwebsockets",
+    "variant": "monapdx/bdsmlr-archive-builder",
+    "title": "How bdsmlr-archive Builds a Static Site From JSON Exports"
+  },
+  {
+    "control": "vaultite/vaultite",
+    "variant": "ventoy/ventoy",
+    "title": "How Ventoy Boots Many ISO Files From One USB Drive"
+  },
+  {
+    "control": "vega-org/vega-desktop",
+    "variant": "whitebelyash/adrenotoolsdrivers",
+    "title": "How AdrenoToolsDrivers Packages Turnip Drivers"
+  },
+  {
+    "control": "vencord/vendroid",
+    "variant": "tonkyraccoon/yapfast",
+    "title": "Inside YapFast’s Native Discord Client, Yap Energy"
+  },
+  {
+    "control": "vglalala/revictory-rdna3",
+    "variant": "braden-w/whispering",
+    "title": "How Whispering Turns Speech Into Text on Web and Desktop"
+  },
+  {
+    "control": "vhanla/winxcorners",
+    "variant": "cutefishos/cutefish",
+    "title": "A Map of the Cutefish Linux Desktop"
+  },
+  {
+    "control": "victorgbd/nfsmw-recompiled",
+    "variant": "butterscotchrunner/butterscotch",
+    "title": "How Butterscotch Reimplements the GameMaker Runner in C"
+  },
+  {
+    "control": "victoriametrics/victorialogs",
+    "variant": "budecosystem/bud-microframe",
+    "title": "How budmicroframe Connects Python Services to Dapr"
+  },
+  {
+    "control": "vinceliuice/whitesur-gtk-theme",
+    "variant": "stablyai/orca",
+    "title": "How Orca Runs Coding Agents in Parallel Git Worktrees"
+  },
+  {
+    "control": "virtualcable/openuds",
+    "variant": "storytold/anicraft",
+    "title": "How AniCraft Edits Vector Animations on Desktop and Web"
+  },
+  {
+    "control": "virtualvinodh/avalokitam",
+    "variant": "n0-computer/iroh",
+    "title": "How iroh Dials Peers by Public Key Over QUIC"
+  },
+  {
+    "control": "vtoruyamaguchi/hotel-example-site",
+    "variant": "hooke007/mpv_lazy",
+    "title": "How MPV_lazy Packages a Ready-to-Use mpv Setup for Windows"
+  },
+  {
+    "control": "waelhechmi/industrialcontroller",
+    "variant": "umio-yasuno/amdgpu_top",
+    "title": "How AMDGPU_TOP Reads and Displays AMD GPU Usage on Linux"
+  },
+  {
+    "control": "wei-shaw/sub2api",
+    "variant": "fluxerapp/fluxer",
+    "title": "How Fluxer Handles Chat and Voice Calls in Real Time"
+  },
+  {
+    "control": "williamvenner/gmpublisher",
+    "variant": "optijuegos/apboptimizer",
+    "title": "Inside APBOptimizer’s Windows Configuration Presets"
+  },
+  {
+    "control": "wimpysworld/sidra",
+    "variant": "zack-morpho/projet-hotel",
+    "title": "How Projet Hotel Forecasts Room Availability"
+  },
+  {
+    "control": "wixtoolset/wix3",
+    "variant": "larpcity/larp",
+    "title": "How LarpCity Translates Xbox Shaders for Windows"
+  },
+  {
+    "control": "wowsims/wotlk",
+    "variant": "barty-bart/motion-graphics",
+    "title": "Inside the Motion Graphics Skills for Claude Code"
+  },
+  {
+    "control": "wrong-nebula/forma",
+    "variant": "ahmedkhaleel2004/gitdiagram",
+    "title": "How GitDiagram Turns a GitHub Repo Into a Diagram"
+  },
+  {
+    "control": "wyx2685/v2bx",
+    "variant": "rt-detrs/rt-detrv4",
+    "title": "How RT-DETRv4 Uses DINO Teachers for Object Detection"
+  },
+  {
+    "control": "xaitax/chrome-app-bound-encryption-decryption",
+    "variant": "ibangedmytoaster/rule34.us.downloader",
+    "title": "Inside the Rule34.us Downloader Media Catalog"
+  },
+  {
+    "control": "xbapps/xbvr",
+    "variant": "areofyl/fetch",
+    "title": "How Fetch Draws a Spinning 3D Logo in Your Terminal"
+  },
+  {
+    "control": "xenodium/agent-shell",
+    "variant": "illusionmods/kkmanager",
+    "title": "How KKManager Organizes Cards, Mods and Plugin Updates"
+  },
+  {
+    "control": "xortroll/emuiibo",
+    "variant": "elytrium/limboauth",
+    "title": "How LimboAuth Handles Minecraft Logins on Velocity"
+  },
+  {
+    "control": "yannickboog/ransomwatch",
+    "variant": "emaaadev/knova_hub",
+    "title": "How Knova Hub Searches Company Documents With Claude"
+  },
+  {
+    "control": "yidirk/nikflix",
+    "variant": "electroheavenvn/morphe-patches",
+    "title": "Inside the Morphe Patch Collection for Zalo on Android"
+  },
+  {
+    "control": "yioneko/vtsls",
+    "variant": "nanomsg/nng",
+    "title": "How NNG Layers Messaging Protocols Over Pluggable Transports"
+  },
+  {
+    "control": "yoursel71/brucebutbetter",
+    "variant": "h6rd/dota2pornfxweb",
+    "title": "Inside a Static Dota 2 Mod Catalog With Video Previews"
+  },
+  {
+    "control": "zardoy/minecraft-web-client",
+    "variant": "saur-deshmukh/hackohire-hashhackers",
+    "title": "How FortiPhrase Measures Password Strength Offline"
+  },
+  {
+    "control": "zerochocobo/thru3d-media-server",
+    "variant": "hypostasis-cat/hypomux",
+    "title": "How HypoMux Spreads Connections Across Network Adapters"
+  },
+  {
+    "control": "zhoushoujianwork/easyeda-agent",
+    "variant": "yt-dlp/yt-dlp",
+    "title": "Inside yt-dlp's Site Extractors and Download Pipeline"
+  },
+  {
+    "control": "zugferd/mustangproject",
+    "variant": "oven-sh/bun",
+    "title": "How Bun Fits a Runtime and Build Tools Into One File"
+  }
+]

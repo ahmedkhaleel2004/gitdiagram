@@ -1,3 +1,4 @@
+import projectTitles from "./project-titles.json";
 import { describe, expect, it } from "vitest";
 import {
   repositoryMarkdownPath,
@@ -137,9 +138,33 @@ describe("repository page titles", () => {
       expect(repositoryPageTitle("guillaumesd", "chesskit")).toBe(
         whatIsTitle("guillaumesd", "chesskit"),
       );
-      expect(repositoryPageTitle("spu7nix", "obamify")).toBe(
+      expect(repositoryPageTitle("spu7nix", "obamify", false)).toBe(
         architectureTitle("spu7nix", "obamify"),
       );
+    }
+  });
+
+  it("changes exactly one title per matched pair and preserves every control", () => {
+    expect(projectTitles).toHaveLength(250);
+    expect(
+      new Set(
+        projectTitles.flatMap(({ control, variant }) => [control, variant]),
+      ).size,
+    ).toBe(500);
+    expect(new Set(projectTitles.map(({ title }) => title)).size).toBe(250);
+    for (const { control, variant, title: expected } of projectTitles) {
+      const [owner, repo] = control.split("/") as [string, string];
+      const [other, project] = variant.split("/") as [string, string];
+      const arm = titleTestArm(owner, repo, "t1-what-is");
+      expect(titleTestArm(other, project, "t1-what-is")).toBe(arm);
+      const prior = arm ? whatIsTitle : architectureTitle;
+      expect(repositoryPageTitle(owner, repo)).toBe(prior(owner, repo));
+      const title = repositoryPageTitle(other, project);
+      expect(title).toBe(expected);
+      expect(title).not.toBe(prior(other, project));
+      expect(title.length).toBeLessThanOrEqual(65);
+      expect(title).not.toMatch(/[<>\n]/);
+      expect(repositoryPageTitle(other.toUpperCase(), project)).toBe(title);
     }
   });
 

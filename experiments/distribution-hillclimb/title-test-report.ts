@@ -10,7 +10,8 @@
 // and compares arm 1 (variant) with arm 0 (control). The same estimate over
 // 400 random reshuffles of the pages gives the range chance alone produces.
 
-import { spawnSync } from "node:child_process";
+import { pages, query } from "./search-pages";
+import cohort from "../../src/features/seo/project-titles.json";
 import {
   TITLE_TEST,
   titleTestArm,
@@ -46,55 +47,19 @@ if (postDays < 3)
 const preEnd = day(startedOn, -1);
 const preStart = day(preEnd, -Math.max(postDays, 7) + 1);
 
-type Row = { keys: string[]; clicks: number; impressions: number };
-const NOT_REPOS = new Set([
-  "guides",
-  "compare",
-  "architecture",
-  "architecture-examples",
-  "browse",
-  "api",
-  "blog",
-]);
-
-function query(start: string, end: string, dimension: "date" | "page"): Row[] {
-  const body = JSON.stringify({
-    startDate: start,
-    endDate: end,
-    dimensions: [dimension],
-    dataState: "final",
-    rowLimit: 25000,
-  });
-  const run = spawnSync("gsc", ["query", body], {
-    encoding: "utf8",
-    maxBuffer: 1 << 28,
-  });
-  if (run.status !== 0)
-    throw new Error(`gsc failed (${run.status ?? run.error}): ${run.stderr}`);
-  return JSON.parse(run.stdout).rows ?? [];
-}
-
-function pages(start: string, end: string) {
-  const rows = query(start, end, "page");
-  const out = new Map<
-    string,
-    { clicks: number; impressions: number; owner: string; repo: string }
-  >();
-  for (const row of rows) {
-    const match = /^https:\/\/gitdiagram\.com\/([^/]+)\/([^/?#]+)$/.exec(
-      row.keys[0]!,
-    );
-    if (!match || NOT_REPOS.has(match[1]!) || /\.md$/i.test(match[2]!))
-      continue;
-    const owner = decodeURIComponent(match[1]!);
-    const repo = decodeURIComponent(match[2]!);
-    out.set(`${owner}/${repo}`.toLowerCase(), { ...row, owner, repo });
-  }
-  return out;
-}
-
 const pre = pages(preStart, preEnd);
 const post = pages(postStart, postEnd);
+
+// Once t2 begins, keep its entire cohort out of both sides of the t1 report.
+if (postEnd >= "2026-12-11") {
+  for (const key of cohort.flatMap(({ control, variant }) => [
+    control,
+    variant,
+  ])) {
+    pre.delete(key);
+    post.delete(key);
+  }
+}
 
 const MIN_IMPRESSIONS = 50;
 const WEIGHT_CAP = Math.sqrt(2000);

@@ -159,6 +159,21 @@ describe("repository page", () => {
     ]);
   });
 
+  it("keeps a tested diagram's title consistent across search and previews", async () => {
+    getStoredDiagramState.mockResolvedValue({
+      ...storedState,
+      githubName: "Spu7Nix/obamify",
+    });
+    const params = Promise.resolve({ username: "spu7nix", repo: "obamify" });
+    const metadata = await generateMetadata({ params });
+    const { jsonLd } = parts(await Repo({ params }));
+    expect(metadata.title).toBe("How Obamify Turns One Image Into Another");
+    expect(metadata.openGraph?.title).toBe(metadata.title);
+    expect(metadata.twitter?.title).toBe(metadata.title);
+    expect(jsonLd.props.data["@graph"][0]?.headline).toBe(metadata.title);
+    expect(metadata.alternates?.canonical).toBe("/spu7nix/obamify");
+  });
+
   it("spells the repository as GitHub does when the stored diagram knows", async () => {
     getStoredDiagramState.mockResolvedValue({
       ...storedState,

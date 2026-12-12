@@ -1,3 +1,4 @@
+import projectTitles from "./project-titles.json";
 import { searchTestArm } from "./search-test";
 import { titleStart } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
@@ -54,14 +55,25 @@ export function whatIsTitle(owner: string, repo: string): string {
   );
 }
 
-/**
- * "Deno architecture diagram: how denoland/deno is structured": the plain
- * repository name first, because that is how people ask ("deno architecture",
- * "how is deno structured"), shortened to fit about 60 characters. Half the
- * pages get the running title test's variant instead.
- */
-export function repositoryPageTitle(owner: string, repo: string): string {
-  if (TITLE_TEST && titleTestArm(owner, repo, TITLE_TEST.id) === 1) {
+// The second test changes only the selected pages with a public diagram.
+// The other half keeps its exact earlier title, as does every nonparticipant.
+// No inference or storage read on a page request.
+const titles = new Map<string, string | null>();
+for (const { control, variant, title } of projectTitles) {
+  titles.set(control, null);
+  titles.set(variant, title);
+}
+
+export function repositoryPageTitle(
+  owner: string,
+  repo: string,
+  hasDiagram = true,
+): string {
+  const title = titles.get(`${owner}/${repo}`.toLowerCase());
+  if (hasDiagram && title) return title;
+  // Preserve the old split on both members even if the sitewide test ends.
+  const test = title !== undefined ? "t1-what-is" : TITLE_TEST?.id;
+  if (test && titleTestArm(owner, repo, test) === 1) {
     return whatIsTitle(owner, repo);
   }
   return architectureTitle(owner, repo);
