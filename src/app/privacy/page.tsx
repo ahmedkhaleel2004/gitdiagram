@@ -56,7 +56,7 @@ const sections: TextPageSection[] = [
   {
     heading: "Who processes data",
     body: [
-      "Cloudflare (hosting, storage and live visitor counts), Upstash (rate-limit counters), PostHog (analytics), Resend (delivering feedback emails), Stripe (payments), GitHub (repository data), and the AI providers that write diagrams, videos and narration (OpenAI, Anthropic and OpenRouter). Repository content is sent to those AI providers only to make what you asked for.",
+      "Cloudflare (hosting, storage, rate limits and live visitor counts), Upstash (a backup of earlier counters, account and video records), PostHog (analytics), Resend (delivering feedback emails), Stripe (payments), GitHub (repository data), and the AI providers that write diagrams, videos and narration (OpenAI, Anthropic, Meta and OpenRouter). Repository content is sent to those AI providers only to make what you asked for.",
     ],
   },
   {
@@ -82,7 +82,7 @@ export default function PrivacyPage() {
     <TextPage
       kicker="Legal"
       title="Privacy Policy"
-      updated="December 3, 2026"
+      updated="December 11, 2026"
       sections={sections}
       contents
     />

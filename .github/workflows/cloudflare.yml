@@ -28,6 +28,7 @@ on:
       - "workers/presence/**"
       # The operator dashboard runs on the operator's own server.
       - "workers/admin/**"
+      - "workers/state/**"
       - "scripts/bench.mjs"
       # The staging copy and the video pipeline's test tools.
       - "cloudflare/staging.ts"

@@ -9,7 +9,7 @@ production is cloudflare workers (opennext). vercel no longer builds or serves i
 - commit to `main`, no branches or PRs unless i ask. `git pull --rebase` first: the sponsor readme workflow commits to `main` by itself.
 - secrets never go in the repo, ci, logs or chat. they live in the workers and in `~/.config/gitdiagram/` on `ahmed-vps`.
 - no real stripe charges while testing (staging has a test key). keep paid model, voice and video calls small. cloudflare has no hard spending cap, and i want no spend alerts on it.
-- never delete production R2 objects, redis keys or workers without my say-so. `bun run diagram:delete owner/repo` is for an owner's request only (dry run without `--apply`).
+- never delete production R2 objects, state records, redis keys or workers without my say-so. `bun run diagram:delete owner/repo` is for an owner's request only (dry run without `--apply`).
 - **sponsor campaigns** (`src/lib/sponsor-campaign.ts`, `sponsor-creative.ts`) are paid bookings with fixed dates. change them only when i say. `docs/operations/sponsor-clicks.md` records each booking.
 - **the live switches in the dashboard** change what visitors get. flip them only when asked, and read them live (`HGETALL admin:v1:controls`), never from a note.
 - private repos: public reads use only the public R2 namespace. a visitor's github token travels per request and is never stored. private diagrams from a sign-in are stored under a key made with `CACHE_KEY_SECRET` (`githubConnectionStorageKey`), never a readable `github-user:<id>`.
@@ -35,7 +35,7 @@ environment: copy `.env.example` to `.env` (`docs/dev-setup.md`). path alias `~`
 account `8a4f309f2639721dc9f4f0d1790fd6d5`. four workers from one build:
 - `gitdiagram-edge` (`wrangler.edge.jsonc`): the routes and static files. answers cached pages at each location.
 - `gitdiagram` (`wrangler.jsonc`): the site's worker: firewall, routing, page cache, render containers, crons.
-- `gitdiagram-server` (`wrangler.server.jsonc`): the next.js server, placed near redis and R2.
+- `gitdiagram-server` (`wrangler.server.jsonc`): the next.js server, placed near the state worker in Virginia.
 - `gitdiagram-server-local` (`wrangler.server-local.jsonc`): the same server where the visitor is, for long or memory-heavy work.
 
 **an isolate over 128 MB is killed with everything it is running.** a new route that loads the whole browse index, runs long or holds tens of MB goes in `runsWhereTheVisitorIs` (`src/lib/cloudflare-edge.ts`).
@@ -56,6 +56,7 @@ on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/c
 - deploy: push to `main`. by hand: `bun run cf:deploy` (`--skip-build`, `--secrets`). it refuses to start while any config binds a placeholder KV id: `node scripts/cf-page-cache-kv.mjs set <id>` sets the page cache namespace in all four. the site's worker warms each new build itself for its first 12 minutes (cron).
 - a new durable object class the server binds must ship in `gitdiagram` one deploy earlier.
 - every deploy empties the page cache and cuts open streams. many deploys in a day cost R2 writes and slow first views.
+- `workers/state` owns live counters, locks, payments, controls and sign-in and video indexes. the four site workers call its one SQLite durable object directly. the dashboard, containers and scripts use its authenticated HTTP endpoint under the old `UPSTASH_REDIS_REST_*` names. ship it by hand before a site change that needs it. see `workers/state/README.md`.
 - `workers/presence` and `workers/errors` deploy by hand (`bunx wrangler deploy` in the folder), before a site deploy that needs them. bump `PRESENCE_PROTOCOL` with any protocol change, worker first.
 - roll back all four, servers first: `bunx wrangler rollback -c wrangler.server.jsonc`, `-c wrangler.server-local.jsonc`, plain, then `-c wrangler.edge.jsonc`.
 - vercel is not a rollback any more.
@@ -86,7 +87,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - `mermaid-validator.ts` and `mermaid.ts` are test-only: never import them into production code.
 - the client renders with `securityLevel: "antiscript"`. `strict` breaks the click links the diagram needs.
 - public diagrams are laid out ahead of time on a render container and stored next to the diagram (`src/server/diagram-layout/`, `docs/architecture.md` step 8); the page draws that without Mermaid or ELK. a miss is logged, the browser lays out as before and the miss asks for one. the layout version hashes the files in `scripts/diagram-layout-version.mjs`: a change there lays out everything afresh, so after such a deploy run `bun run layouts:backfill` (dry run without `--apply`), then `bun run home:layouts` so the home page's four examples match their repository pages. layouts are measured in the shipped Archivo copy, never the device's fonts. the stored layout also carries its text widths, measured in copies of the site's own fonts (`public/diagram-layout/site-fonts/`), and the repository page draws the diagram into its HTML from them (`diagram-poster.tsx`), so it shows at first paint. the gate's `fonts` check fails when next/font's files change: copy the new ones in (a new layout version, so backfill after that deploy).
-- the abuse limiters fail open on redis errors because the daily quota still bounds spend. mutating routes require same-origin requests.
+- the abuse limiters fail open on state errors because the daily quota still bounds spend. mutating routes require same-origin requests.
 - `AI_PROVIDER` picks openai, openrouter or meta. meta is on (muse ember 1.1, free) until dec 15, 2026, when a scheduled task flips it back to openai. otherwise flipping to meta spends my card, so only on my word.
 
 ## explainer videos (`src/{server,features,components}/explainer/`)
@@ -103,7 +104,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 ## ai visibility, admin, mcp
 - never reword or drop the 12 `AI_VISIBILITY_PROMPTS`: their history is the trend. the weekly panel is capped by `AI_PANEL_MAX_USD`.
 - the dashboard is not on gitdiagram.com: it runs on `ahmed-vps` (`workers/admin`, user service `gitdiagram-admin`) at `vps.ahmedkhaleel.com/gitdiagram/`, signing in to the admin api with `VIDEO_ADMIN_TOKEN` (`~/.config/gitdiagram/video-admin-token`). ship it with `workers/admin/deploy.sh`. operator mode on gitdiagram.com (regenerate, no limits) comes from its one-time "open as operator" link.
-- its Usage tab (`workers/admin/src/usage.ts`) keeps every count's history in `~/.local/state/gitdiagram-admin/usage.json`, read from PostHog (me in Ancaster left out), Redis, Stripe and GitHub. money paid outside Stripe (a bank transfer) goes in by hand in `workers/admin/src/off-stripe.ts`. its People card lists every account that installed the GitHub app (`workers/admin/src/people.ts`, key `~/.config/gitdiagram/github-connect-app.pem`), with their public GitHub profiles. diagrams before PostHog counted them (Sep 29, 2026) come from the browse index: one per public repo, on the day it was last made. deleting the file re-reads all of PostHog (about 2 minutes). PostHog runs only a few queries at once: keep any new reader in its queue.
+- its Usage tab (`workers/admin/src/usage.ts`) keeps every count's history in `~/.local/state/gitdiagram-admin/usage.json`, read from PostHog (me in Ancaster left out), the state worker, Stripe and GitHub. money paid outside Stripe (a bank transfer) goes in by hand in `workers/admin/src/off-stripe.ts`. its People card lists every account that installed the GitHub app (`workers/admin/src/people.ts`, key `~/.config/gitdiagram/github-connect-app.pem`), with their public GitHub profiles. diagrams before PostHog counted them (Sep 29, 2026) come from the browse index: one per public repo, on the day it was last made. deleting the file re-reads all of PostHog (about 2 minutes). PostHog runs only a few queries at once: keep any new reader in its queue.
 - `/mcp` is public, read-only and never starts a generation. **the tool descriptions are what make agents pick gitdiagram: edit them with care.** keep `server.json`'s version equal to `MCP_SERVER_VERSION`.
 - the markdown twin is chosen by `.md` or `Accept: text/markdown`, never by user agent.
 - a repo page whose read succeeded with no diagram is `noindex`. a failed read never is.

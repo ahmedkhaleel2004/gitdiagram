@@ -38,6 +38,11 @@ Set these storage and coordination variables in `.env`:
 - `UPSTASH_REDIS_REST_URL`
 - `UPSTASH_REDIS_REST_TOKEN`
 
+The two `UPSTASH_*` settings name the HTTP protocol. Production uses
+[GitDiagram’s state Worker](../workers/state/README.md). For local development
+use a separate Redis REST endpoint such as Upstash or serverless-redis-http.
+Never point tests at production.
+
 Choose one AI provider:
 
 - OpenAI: `AI_PROVIDER=openai` and `OPENAI_API_KEY`

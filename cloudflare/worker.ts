@@ -1,3 +1,4 @@
+import { stateRequest, type StateNamespace } from "../src/lib/runtime-state";
 // The site's entry on Cloudflare Workers: the small Worker every request
 // reaches first (`gitdiagram`, wrangler.jsonc). It holds OpenNext's routing
 // layer (`bun run cf:build` writes .open-next/): the proxy, redirects, and
@@ -128,6 +129,7 @@ interface Env extends RateLimits, RenderEnv {
    */
   SERVER_VERSION_OVERRIDE?: string;
   SPONSOR_PREVIEW_CAMPAIGN?: string;
+  RUNTIME_STATE?: StateNamespace;
   UPSTASH_REDIS_REST_URL?: string;
   UPSTASH_REDIS_REST_TOKEN?: string;
   CRON_SECRET?: string;
@@ -365,7 +367,7 @@ function countAgentFetch(
   const base = env.UPSTASH_REDIS_REST_URL?.replace(/\/$/, "");
   if (!commands || !base || !env.UPSTASH_REDIS_REST_TOKEN) return;
   ctx.waitUntil(
-    fetch(`${base}/pipeline`, {
+    stateRequest(env.RUNTIME_STATE, `${base}/pipeline`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.UPSTASH_REDIS_REST_TOKEN}`,

@@ -35,6 +35,15 @@
     "directory": ".open-next/assets",
     "html_handling": "none",
   },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RUNTIME_STATE",
+        "class_name": "RuntimeState",
+        "script_name": "gitdiagram-state",
+      },
+    ],
+  },
   "services": [
     { "binding": "SITE", "service": "gitdiagram" },
     // A copy of a page is rechecked against the placed server

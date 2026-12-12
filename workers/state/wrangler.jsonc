@@ -1,0 +1,15 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "gitdiagram-state",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "placement": { "region": "aws:us-east-1" },
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 0.05 },
+  "durable_objects": {
+    "bindings": [{ "name": "STATE", "class_name": "RuntimeState" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RuntimeState"] }],
+}

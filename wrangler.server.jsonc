@@ -13,12 +13,12 @@
   "workers_dev": false,
   "preview_urls": false,
   "limits": { "cpu_ms": 30000 },
-  // Every request here talks to Redis (Upstash, AWS ca-central-1), R2 and
-  // GitHub, often several times, so the Worker runs next to them instead of
+  // The runtime state object is in eastern North America. Calls to it and
+  // GitHub often repeat, so the Worker runs next to them instead of
   // next to the visitor: one long hop from the visitor's location, then short
   // ones. It also keeps the isolates of this 32 MB script in one place, where
   // the whole site's traffic keeps them warm (a new one takes 1 to 2.6 s).
-  "placement": { "region": "aws:ca-central-1" },
+  "placement": { "region": "aws:us-east-1" },
   // As for the site's Worker: every request logged while the credits last.
   "observability": {
     "enabled": true,
@@ -94,6 +94,11 @@
   // binding here.
   "durable_objects": {
     "bindings": [
+      {
+        "name": "RUNTIME_STATE",
+        "class_name": "RuntimeState",
+        "script_name": "gitdiagram-state",
+      },
       {
         "name": "NEXT_CACHE_DO_QUEUE",
         "class_name": "DOQueueHandler",

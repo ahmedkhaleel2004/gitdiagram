@@ -7,7 +7,7 @@
 - **Application:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, and Radix UI
 - **Generation API:** same-origin Next.js Route Handlers
 - **Storage:** Cloudflare R2 for diagram artifacts
-- **Coordination:** Upstash Redis for quota accounting, cancellation, locks, and short-lived failure state
+- **Coordination:** a SQLite-backed Cloudflare Durable Object for quota accounting, cancellation, locks, and short-lived failure state
 - **AI:** OpenAI, OpenRouter or Meta through `AI_PROVIDER`
 - **Analytics:** PostHog
 - **Deployment:** Cloudflare Workers through OpenNext (four Workers from one build), with Cloudflare Containers for MP4 renders; an offline Railway/Docker recipe is retained for disaster recovery
@@ -50,7 +50,7 @@ The full Mermaid parser remains in the test suite as a compiler contract test. I
 
 - **Successful public generations:** R2 object keyed by repository
 - **Successful private generations:** separate R2 namespace derived with a server-side secret
-- **Complimentary quota and active cancellation tokens:** Upstash Redis
-- **Terminal failures without a saved artifact:** short-lived Upstash state
+- **Complimentary quota and active cancellation tokens:** a SQLite-backed Cloudflare Durable Object
+- **Terminal failures without a saved artifact:** short-lived records in the same object
 - **Concurrent writes:** distributed lock plus newest-session-wins persistence
 - **Browse index:** one generation at a time in the public bucket, committed by its manifest (`public/v3/_meta/browse-index-manifest.json.gz`: the count, the newest 2,000, the first 1,000 of Most stars and of Relevance). Each generation is written twice: a JSON snapshot (every entry) and the same entries in columns (`browse-index-compact-<generation>.bin.gz`, `src/features/browse/compact-index.ts`: the names in a few long strings, typed arrays, every order worked out when written). Searches and deep pages read the columns, about 25 MB in memory at 300k entries where the parsed JSON took about 100 MB of a 128 MB isolate; the JSON answers only for a generation written before the columns existed. The columns give back exactly what the JSON holds.

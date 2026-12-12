@@ -102,12 +102,14 @@ function stagingConfig(file) {
       bucket_name: "gitdiagram-staging",
     })),
     durable_objects: base.durable_objects && {
-      bindings: base.durable_objects.bindings.map((binding) => ({
-        ...binding,
-        ...(binding.script_name
-          ? { script_name: stagingName(binding.script_name) }
-          : {}),
-      })),
+      bindings: base.durable_objects.bindings
+        .filter((binding) => binding.name !== "RUNTIME_STATE")
+        .map((binding) => ({
+          ...binding,
+          ...(binding.script_name
+            ? { script_name: stagingName(binding.script_name) }
+            : {}),
+        })),
     },
     ...(front
       ? {

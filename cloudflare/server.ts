@@ -6,7 +6,7 @@
 // Vercel-style headers the Workers in front wrote. The edge Worker
 // (cloudflare/edge.ts) calls it directly for a page it has no copy of.
 //
-// It runs in one place, next to Redis and R2 (`placement` in
+// It runs in one place, near the runtime state object (`placement` in
 // wrangler.server.jsonc), so it is also where a Cloudflare location without
 // a copy of a cached page gets one (CACHE_ENTRY_PATH, src/lib/colo-cache.ts).
 
@@ -126,11 +126,11 @@ const server = {
         }
         return handler(request, env, ctx, request.signal);
       };
-      // Origin-tier shared API cache (placed in aws:ca-central-1): when any
+      // Origin-tier shared API cache (placed in aws:us-east-1): when any
       // global edge location misses a public cacheable API read (video
       // posters/audio, diagram previews, catalog, browse index), this single
       // origin location answers from its Cache API in ~2 ms instead of
-      // repeating R2/Redis reads for every PoP.
+      // repeating R2 and state reads for every PoP.
       if (isSharedCacheRequest(request.method, url.pathname, request.headers)) {
         return withEdgeAnswers(
           request,

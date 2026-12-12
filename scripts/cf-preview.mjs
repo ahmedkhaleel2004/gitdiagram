@@ -103,7 +103,7 @@ function previewConfig(file, { kvId } = {}) {
   if (base.durable_objects)
     config.durable_objects = {
       bindings: base.durable_objects.bindings.map((binding) =>
-        binding.script_name
+        binding.script_name && binding.name !== "RUNTIME_STATE"
           ? { ...binding, script_name: previewName(binding.script_name) }
           : binding,
       ),

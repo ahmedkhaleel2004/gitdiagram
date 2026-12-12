@@ -1,3 +1,4 @@
+import { stateRequest, type StateNamespace } from "../src/lib/runtime-state";
 // Core fetch handler for `gitdiagram-edge` (cloudflare/edge.ts). Separated from
 // the build-time JSON imports (`.open-next/build.json`, `site-headers.json`) so
 // unit tests can exercise the full edge Worker directly without a Cloudflare
@@ -68,6 +69,7 @@ export interface EdgeWorkerEnv extends RateLimits {
   SERVER_VERSION_OVERRIDE?: string;
   SPONSOR_PREVIEW_CAMPAIGN?: string;
   NEXT_INC_CACHE_R2_PREFIX?: string;
+  RUNTIME_STATE?: StateNamespace;
   UPSTASH_REDIS_REST_URL?: string;
   UPSTASH_REDIS_REST_TOKEN?: string;
   CRON_SECRET?: string;
@@ -117,7 +119,7 @@ function countAgentFetch(
   const base = env.UPSTASH_REDIS_REST_URL?.replace(/\/$/, "");
   if (!commands || !base || !env.UPSTASH_REDIS_REST_TOKEN) return;
   ctx.waitUntil(
-    fetch(`${base}/pipeline`, {
+    stateRequest(env.RUNTIME_STATE, `${base}/pipeline`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.UPSTASH_REDIS_REST_TOKEN}`,

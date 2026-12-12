@@ -1,3 +1,5 @@
+import { stateRequest, type StateNamespace } from "~/lib/runtime-state";
+import { cloudflareContext } from "~/server/cloudflare-context";
 import {
   assertLiveStorageAllowedForTests,
   readRequiredEnv,
@@ -22,12 +24,16 @@ async function execute<T>(path: string, body: unknown): Promise<T> {
   const timeoutSignal = AbortSignal.timeout(UPSTASH_REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
-    response = await fetch(`${getBaseUrl()}${path}`, {
-      method: "POST",
-      headers: getHeaders(),
-      body: JSON.stringify(body),
-      signal: timeoutSignal,
-    });
+    response = await stateRequest(
+      cloudflareContext()?.env.RUNTIME_STATE as StateNamespace | undefined,
+      `${getBaseUrl()}${path}`,
+      {
+        method: "POST",
+        headers: getHeaders(),
+        body: JSON.stringify(body),
+        signal: timeoutSignal,
+      },
+    );
   } catch (error) {
     if (timeoutSignal.aborted) {
       throw new Error("Upstash request timed out. Please retry.");
@@ -61,12 +67,16 @@ export async function upstashPipeline(
   commands: unknown[][],
 ): Promise<Array<{ result?: unknown; error?: string }>> {
   assertLiveStorageAllowedForTests("Upstash");
-  const response = await fetch(`${getBaseUrl()}/pipeline`, {
-    method: "POST",
-    headers: getHeaders(),
-    body: JSON.stringify(commands),
-    signal: AbortSignal.timeout(UPSTASH_REQUEST_TIMEOUT_MS),
-  });
+  const response = await stateRequest(
+    cloudflareContext()?.env.RUNTIME_STATE as StateNamespace | undefined,
+    `${getBaseUrl()}/pipeline`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(commands),
+      signal: AbortSignal.timeout(UPSTASH_REQUEST_TIMEOUT_MS),
+    },
+  );
   if (!response.ok)
     throw new Error(
       `Upstash pipeline failed (${response.status}): ${await response.text()}`,

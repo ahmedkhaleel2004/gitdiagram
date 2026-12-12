@@ -168,6 +168,11 @@
   ],
   "durable_objects": {
     "bindings": [
+      {
+        "name": "RUNTIME_STATE",
+        "class_name": "RuntimeState",
+        "script_name": "gitdiagram-state",
+      },
       { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
       {
         "name": "NEXT_TAG_CACHE_DO_SHARDED",
