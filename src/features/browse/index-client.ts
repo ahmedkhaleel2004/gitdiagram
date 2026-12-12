@@ -1,5 +1,6 @@
 "use client";
 
+import { readSiteData } from "~/lib/read-site-data";
 import {
   buildBrowseSearchParams,
   normalizeBrowseQuery,
@@ -136,20 +137,21 @@ async function fetchBrowsePage(
   query: BrowseQuery,
   signal: AbortSignal,
 ): Promise<BrowsePageResult | null> {
-  const response = await fetch(getBrowsePageUrl(query), {
-    credentials: "omit",
-    signal,
-  });
+  return readSiteData(
+    getBrowsePageUrl(query),
+    async (response) => {
+      if (response.status === 404) {
+        return null;
+      }
 
-  if (response.status === 404) {
-    return null;
-  }
+      if (!response.ok) {
+        throw new Error(`Failed to load browse index (${response.status}).`);
+      }
 
-  if (!response.ok) {
-    throw new Error(`Failed to load browse index (${response.status}).`);
-  }
-
-  return (await response.json()) as BrowsePageResult;
+      return (await response.json()) as BrowsePageResult;
+    },
+    { credentials: "omit", signal },
+  );
 }
 
 function waitForBrowsePage(
@@ -204,7 +206,8 @@ export async function loadBrowsePage(
   }
 
   const pendingPage = browsePagePromises.get(url);
-  if (pendingPage) {
+  // A new search may arrive before the cancelled request has settled.
+  if (pendingPage && !pendingPage.controller.signal.aborted) {
     return waitForBrowsePage(pendingPage, signal);
   }
 
@@ -217,6 +220,7 @@ export async function loadBrowsePage(
   };
   const promise = fetchBrowsePage(query, controller.signal)
     .then((result) => {
+      controller.signal.throwIfAborted();
       keepVisitRotation(result);
       cacheBrowsePage(url, result);
       return result;

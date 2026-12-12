@@ -2,12 +2,9 @@ type NetworkInformation = { saveData?: boolean; effectiveType?: string };
 
 /**
  * On a page that leads to diagrams (browse, home): once it has loaded and
- * the browser is idle, fetch the diagram viewer's code, so opening one
- * draws without first waiting on its ~700 KB (seconds on a slow phone).
- * Not with Data Saver on, nor on a connection the browser knows is slower
- * than 4G (metered data on a weak phone is most of our audience). Returns a
- * cancel. (Its own file, so those pages carry only this until they are
- * idle.)
+ * the browser is idle, warm just the viewer. Public diagrams usually come
+ * with a drawing. The layout engine and its worker are needed only for a
+ * missing layout or a new diagram. Skip slow connections and Data Saver.
  */
 export function warmDiagramRenderer(): () => void {
   const connection = (navigator as { connection?: NetworkInformation })
@@ -18,9 +15,9 @@ export function warmDiagramRenderer(): () => void {
   let cancelIdle = () => {};
   const start = () => {
     const warm = () =>
-      void import("./load-diagram-renderer").then((module) =>
-        module.loadDiagramRenderer(),
-      );
+      void import("~/components/mermaid-diagram").catch((error: unknown) => {
+        console.warn("[gitdiagram] Could not warm the diagram viewer:", error);
+      });
     if (typeof window.requestIdleCallback === "function") {
       const handle = window.requestIdleCallback(warm, { timeout: 3000 });
       cancelIdle = () => window.cancelIdleCallback(handle);

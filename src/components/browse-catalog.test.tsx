@@ -61,7 +61,6 @@ vi.mock("~/components/browse-diagram-preview", () => ({
   preloadCarvedPreview: () => {},
   carvePreviewAhead: async () => true,
   previewDrawsAtOnce: () => false,
-  warmPreviewCarver: () => {},
 }));
 
 /** A repository name as a listing shows it: owner and name on one line. */

@@ -11,7 +11,7 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import Link from "next/link";
+import { IntentLink } from "~/components/intent-link";
 
 import { CarvedDiagram, useTextMeasure } from "~/components/e6/carved-diagram";
 import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
@@ -354,7 +354,7 @@ function useLampPool(poolRef: RefObject<HTMLDivElement | null>) {
  *  small purple play key and a few words. */
 function VideosPlate() {
   return (
-    <Link href="/videos" className={cn("e6-key-quiet", styles.plate)}>
+    <IntentLink href="/videos" className={cn("e6-key-quiet", styles.plate)}>
       <span className={styles.platePlay} aria-hidden="true">
         {/* The triangle's centroid sits a touch right of the key's centre,
             where the eye reads a play mark as centred. */}
@@ -371,7 +371,7 @@ function VideosPlate() {
       <span aria-hidden="true" className={styles.plateArrow}>
         →
       </span>
-    </Link>
+    </IntentLink>
   );
 }
 

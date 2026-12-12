@@ -43,40 +43,6 @@ export function usePrefetchPage(): (href: string) => void {
   );
 }
 
-/** Whether the browser says the connection is slow or saving data. */
-function connectionIsCostly(): boolean {
-  const connection = (
-    navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }
-  ).connection;
-  return Boolean(
-    connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? ""),
-  );
-}
-
-/**
- * Fetches pages almost every visit opens next (the site's main sections, the
- * home examples) once the browser is idle, so opening one is instant. Not on
- * a connection the browser reports as slow or saving data.
- */
-export function usePrefetchWhenIdle(paths: readonly string[]): void {
-  const prefetchPage = usePrefetchPage();
-  const key = paths.join("\n");
-  useEffect(() => {
-    if (connectionIsCostly()) return;
-    const fetchAll = () => {
-      for (const path of key.split("\n")) if (path) prefetchPage(path);
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(fetchAll, { timeout: 3000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = setTimeout(fetchAll, 1500);
-    return () => clearTimeout(id);
-  }, [key, prefetchPage]);
-}
-
 /** Handlers that fetch a link's page on intent: `intent(href)` on any link. */
 export function usePrefetchOnIntent(
   dwellMs = HOVER_DWELL_MS,

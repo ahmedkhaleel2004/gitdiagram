@@ -393,7 +393,7 @@ export function useBrowseHoverPreview({
       // The carver is ready before the first hover, once the page is idle.
       return whenIdle(() => {
         loadPreviewModule().then(
-          (module) => module.warmPreviewCarver(),
+          (module) => module.preloadCarvedPreview(),
           (error: unknown) =>
             console.warn(
               "[gitdiagram] The browse preview's code could not load:",

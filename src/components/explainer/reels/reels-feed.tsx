@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink } from "~/components/intent-link";
 import {
   useCallback,
   useEffect,
@@ -23,6 +23,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { loadVideoPage } from "~/features/explainer/load-video-page";
 import type { VideoCard, VideoPage } from "~/features/explainer/catalog-types";
 import {
   cardOf,
@@ -265,11 +266,7 @@ export function ReelsFeed({
       sort: "stars_desc",
       page: String(more.next),
     });
-    fetch(`/api/video/catalog?${params.toString()}`, { credentials: "omit" })
-      .then((response) => {
-        if (!response.ok) throw new Error("More videos could not be loaded.");
-        return response.json() as Promise<VideoPage>;
-      })
+    loadVideoPage(params.toString())
       .then((page) => {
         more.next = page.page + 1;
         more.total = page.totalPages;
@@ -437,7 +434,7 @@ export function ReelsFeed({
         <div className={styles.column}>
           <div className={styles.empty}>
             <p>No videos yet.</p>
-            <Link href="/videos">Back to videos</Link>
+            <IntentLink href="/videos">Back to videos</IntentLink>
           </div>
         </div>
       </div>
@@ -487,13 +484,13 @@ export function ReelsFeed({
           })}
         </div>
         <div ref={topBar} className={styles.topBar}>
-          <Link
+          <IntentLink
             href="/videos"
             className={styles.back}
             aria-label="Back to videos"
           >
             <ChevronLeft size={24} strokeWidth={2.5} aria-hidden="true" />
-          </Link>
+          </IntentLink>
           <h1 className={styles.wordmark}>
             <BrandMark className={styles.brand} />
             <span className="sr-only">GitDiagram </span>
@@ -570,10 +567,10 @@ export function ReelsFeed({
 /** Wide screens: the way back to the gallery, beside the phone-shaped feed. */
 function AllVideosLink() {
   return (
-    <Link href="/videos" className={`e6-key-quiet ${styles.allVideos}`}>
+    <IntentLink href="/videos" className={`e6-key-quiet ${styles.allVideos}`}>
       <ArrowLeft size={16} aria-hidden="true" />
       Videos
-    </Link>
+    </IntentLink>
   );
 }
 
@@ -781,9 +778,9 @@ function ReelSlide({
         <p className={styles.title}>{card.title}</p>
         <p className={styles.meta}>
           {card.language && <span>{card.language}</span>}
-          <Link href={`${diagram}/video`} className={styles.metaLink}>
+          <IntentLink href={`${diagram}/video`} className={styles.metaLink}>
             Full video
-          </Link>
+          </IntentLink>
         </p>
       </div>
       <div ref={rail} className={styles.rail}>
@@ -807,7 +804,7 @@ function ReelSlide({
             {formatCompact(card.stars)}
           </span>
         </a>
-        <Link
+        <IntentLink
           href={diagram}
           className={styles.railItem}
           aria-label={`Diagram of ${name}`}
@@ -816,7 +813,7 @@ function ReelSlide({
             <Network size={21} />
           </span>
           <span className={styles.railLabel}>Diagram</span>
-        </Link>
+        </IntentLink>
         <button
           type="button"
           className={styles.railItem}

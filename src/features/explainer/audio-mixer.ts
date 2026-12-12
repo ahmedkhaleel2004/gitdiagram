@@ -1,3 +1,4 @@
+import { readSiteData } from "~/lib/read-site-data";
 import { ENGINE_VERSION, MASTER_GAIN, SFX_PEAK_DB, sfxGain } from "./engine";
 import { voiceClipUrl } from "./file-url";
 import { stretchChannels } from "./time-stretch";
@@ -124,6 +125,7 @@ export interface SharedAudioOutput {
 export class ExplainerAudio {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
+  private readonly downloads = new AbortController();
   private voices: AudioBuffer[] = [];
   private effects = new Map<string, AudioBuffer>();
   private sources: AudioScheduledSourceNode[] = [];
@@ -187,11 +189,17 @@ export class ExplainerAudio {
       compressor.connect(this.output).connect(context.destination);
     }
 
-    const decode = async (url: string) => {
-      const response = await fetch(url);
-      if (!response.ok)
-        throw new Error(`Audio ${url} failed (${response.status})`);
-      return context.decodeAudioData(await response.arrayBuffer());
+    const decode = async (url: string, timeout: number) => {
+      const data = await readSiteData(
+        url,
+        async (response) => {
+          if (!response.ok)
+            throw new Error(`Audio ${url} failed (${response.status})`);
+          return response.arrayBuffer();
+        },
+        { signal: this.downloads.signal, timeout },
+      );
+      return context.decodeAudioData(data);
     };
     const names = [...new Set(this.cues.map((cue) => cue.name))].filter(
       (name) => name in SFX_PEAK_DB,
@@ -199,23 +207,31 @@ export class ExplainerAudio {
     const [voices, effects] = await Promise.all([
       Promise.all(
         this.artifact.voices.map((_, index) =>
-          decode(voiceClipUrl(this.artifact, index)),
+          decode(voiceClipUrl(this.artifact, index), 60_000),
         ),
       ),
       Promise.all(
-        names.map(
-          async (name) =>
-            [
-              name,
-              await decode(
-                `${ENGINE}/assets/sfx/${name}.mp3?v=${ENGINE_VERSION}`,
-              ),
-            ] as const,
-        ),
+        names.map(async (name) => {
+          // A missing click or whoosh must never take the narration down.
+          try {
+            const buffer = await decode(
+              `${ENGINE}/assets/sfx/${name}.mp3?v=${ENGINE_VERSION}`,
+              4000,
+            );
+            return [name, buffer] as const;
+          } catch (error) {
+            if (this.downloads.signal.aborted) throw error;
+            console.warn(
+              `[gitdiagram] Could not load the ${name} sound effect:`,
+              error,
+            );
+            return null;
+          }
+        }),
       ),
     ]);
     this.voices = voices;
-    this.effects = new Map(effects);
+    this.effects = new Map(effects.filter((entry) => entry !== null));
   }
 
   get isPlaying() {
@@ -422,6 +438,7 @@ export class ExplainerAudio {
   }
 
   dispose() {
+    this.downloads.abort();
     this.ticket++;
     this.playing = false;
     this.stopSources();

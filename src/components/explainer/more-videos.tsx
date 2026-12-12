@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink } from "~/components/intent-link";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import type { VideoCard, VideoPage } from "~/features/explainer/catalog-types";
+import { loadVideoPage } from "~/features/explainer/load-video-page";
+import type { VideoCard } from "~/features/explainer/catalog-types";
 import {
   isAliasOf,
   isFeaturable,
@@ -51,14 +52,7 @@ export function MoreVideos({ current }: { current: VideoCard }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/video/catalog", {
-      credentials: "omit",
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error("More videos could not be loaded.");
-        return response.json() as Promise<VideoPage>;
-      })
+    loadVideoPage("", controller.signal)
       .then((page) => setCards(pickMoreVideos(page.cards, currentCard())))
       // Without them the page simply ends with the film.
       .catch(() => {
@@ -74,10 +68,10 @@ export function MoreVideos({ current }: { current: VideoCard }) {
         <h2 id="more-videos" className={`e6-display ${styles.moreVideosTitle}`}>
           More videos
         </h2>
-        <Link href="/videos" className={styles.moreVideosAll}>
+        <IntentLink href="/videos" className={styles.moreVideosAll}>
           All videos
           <ArrowRight size={14} aria-hidden="true" />
-        </Link>
+        </IntentLink>
       </div>
       <VideoGrid cards={cards} strip />
     </section>

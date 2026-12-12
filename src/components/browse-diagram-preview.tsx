@@ -17,11 +17,8 @@ import {
   type PreviewDiagram,
 } from "~/components/browse-catalog-shared";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
-import {
-  computeCarvedLayout,
-  loadLayoutFont,
-  loadMermaid,
-} from "~/features/diagram/compute-layout";
+import { computeCarvedLayout } from "~/features/diagram/compute-layout";
+import { loadDiagramEngine } from "~/components/generation/load-diagram-renderer";
 import { keepLayout, readLayout } from "~/features/diagram/layout-cache";
 import { checkLayout } from "~/features/diagram/layout-check";
 import styles from "./browse-catalog.module.css";
@@ -121,6 +118,8 @@ function carvePreview(diagram: PreviewDiagram): Promise<CarvedGeometry> {
     const measure = await getSharedTextMeasure();
     const ready = previewGeometryNow(diagram);
     if (ready) return ready;
+    // Only a real miss needs the layout engine. Start its dependencies together.
+    loadDiagramEngine();
     const computed = await computeCarvedLayout(chart);
     if (!computed) throw new Error("The layout was cancelled.");
     // A layout measured in this device's fonts (the site's did not load)
@@ -152,28 +151,6 @@ function carvePreview(diagram: PreviewDiagram): Promise<CarvedGeometry> {
 /** Loads what a carving needs, ahead of the first hover. */
 export function preloadCarvedPreview() {
   if (typeof document !== "undefined") void getSharedTextMeasure();
-}
-
-/** A diagram small enough to lay out in a moment, to warm the layout code with. */
-const WARM_UP_CHART = 'flowchart TD\n  a["a"] --> b["b"]';
-let warmedUp = false;
-
-/**
- * Gets the carver ready before the first hover, once the page is idle: the
- * text measurer, and for diagrams with no stored layout Mermaid's first
- * drawing (it also loads the flowchart code and starts ELK's worker), which
- * made the first such preview of a visit take about a second longer.
- */
-export function warmPreviewCarver() {
-  if (warmedUp || typeof document === "undefined") return;
-  warmedUp = true;
-  void getSharedTextMeasure();
-  void Promise.all([loadMermaid(), loadLayoutFont()])
-    .then(() => computeCarvedLayout(WARM_UP_CHART))
-    .catch((error: unknown) => {
-      // The real preview reports its own failure; this only primes it.
-      console.warn("[gitdiagram] Browse preview warm-up failed:", error);
-    });
 }
 
 /**

@@ -23,7 +23,7 @@ export const loadDiagramRenderer = (
 };
 
 /** Mermaid, its flowchart, ELK (in its worker) and the layout font. */
-function loadDiagramEngine() {
+export function loadDiagramEngine() {
   startElkWorker();
   void import("~/features/diagram/compute-layout")
     .then((module) =>

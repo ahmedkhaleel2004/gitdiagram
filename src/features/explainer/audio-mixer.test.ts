@@ -139,6 +139,29 @@ afterEach(() => {
 });
 
 describe("ExplainerAudio", () => {
+  it("keeps the narration playable when an effect is unavailable", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      String(url).includes("/sfx/")
+        ? new Response(null, { status: 429 })
+        : new Response(new ArrayBuffer(8)),
+    );
+    const mixer = new ExplainerAudio(artifact, [
+      { name: "tick", gain: 0, t: 0 },
+    ]);
+    await mixer.load();
+    await mixer.play(0);
+    expect(voiceSource(FakeContext.last).start).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    mixer.dispose();
+  });
+
+  it("still reports missing narration", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await expect(loaded()).rejects.toThrow("failed (404)");
+  });
+
   it("sets the output level before playback and smooths live adjustments", async () => {
     const gains = vi.spyOn(FakeContext.prototype, "createGain");
     const mixer = new ExplainerAudio(artifact, []);

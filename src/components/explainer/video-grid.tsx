@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { IntentLink } from "~/components/intent-link";
 import { Play, Star } from "lucide-react";
 import { RepoName } from "~/components/e6/repo-name";
 import type { FoldedItem } from "~/features/browse/renames";
@@ -192,7 +192,7 @@ export function VideoGrid({
             style={{ animationDelay: `${Math.min(index, 9) * 35}ms` }}
             className={styles.item}
           >
-            <Link
+            <IntentLink
               href={`/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}/video`}
               className={`e6-card ${styles.card}`}
               title={
@@ -239,7 +239,7 @@ export function VideoGrid({
                   )}
                 </div>
               </div>
-            </Link>
+            </IntentLink>
           </li>
         );
       })}

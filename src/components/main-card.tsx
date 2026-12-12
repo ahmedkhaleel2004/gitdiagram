@@ -1,15 +1,12 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
 import { HOME_EXAMPLES } from "~/features/home/examples";
 
-import {
-  usePrefetchOnIntent,
-  usePrefetchWhenIdle,
-} from "~/components/intent-link";
+import { usePrefetchOnIntent, usePrefetchPage } from "~/components/intent-link";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import {
   clearRecentDiagrams,
@@ -30,7 +27,34 @@ import { cn } from "~/lib/utils";
 
 import styles from "./main-card.module.css";
 
-const EXAMPLE_PATHS = HOME_EXAMPLES.map(({ path }) => path);
+/** Whether the browser says the connection is slow or saving data. */
+function connectionIsCostly(): boolean {
+  const connection = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  return Boolean(
+    connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? ""),
+  );
+}
+
+/** Only the home examples are fetched in advance without a gesture. */
+function useWarmExamples() {
+  const prefetchPage = usePrefetchPage();
+  useEffect(() => {
+    if (connectionIsCostly()) return;
+    const fetchAll = () => {
+      for (const { path } of HOME_EXAMPLES) prefetchPage(path);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(fetchAll, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(fetchAll, 1500);
+    return () => clearTimeout(id);
+  }, [prefetchPage]);
+}
 
 // The field narrows with the screen; so does its placeholder.
 const PLACEHOLDERS = [
@@ -162,7 +186,7 @@ export default function MainCard({
   const intent = usePrefetchOnIntent();
   // The examples are a tap away from most first visits: fetched once the
   // browser is idle, so opening one is instant.
-  usePrefetchWhenIdle(EXAMPLE_PATHS);
+  useWarmExamples();
 
   // Real links, so search engines follow them to the diagrams; a plain
   // click still navigates in the app, a new-tab click opens a tab.

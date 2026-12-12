@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     edges: [],
   })),
   computeCarvedLayout: vi.fn(),
+  loadDiagramEngine: vi.fn(),
   keepLayout: vi.fn(),
   readLayout: vi.fn((_chart: string): unknown => null),
 }));
@@ -28,8 +29,10 @@ vi.mock("~/components/e6/carved-geometry", () => ({
 
 vi.mock("~/features/diagram/compute-layout", () => ({
   computeCarvedLayout: mocks.computeCarvedLayout,
-  loadLayoutFont: async () => true,
-  loadMermaid: async () => ({}),
+}));
+
+vi.mock("~/components/generation/load-diagram-renderer", () => ({
+  loadDiagramEngine: mocks.loadDiagramEngine,
 }));
 
 vi.mock("~/features/diagram/layout-cache", () => ({
@@ -185,6 +188,7 @@ describe("BrowseDiagramPreview", () => {
 
     expect(screen.getByTestId("mermaid-preview")).toHaveAttribute("data-ready");
     expect(screen.getByTestId("carved-diagram")).toBeInTheDocument();
+    expect(mocks.loadDiagramEngine).not.toHaveBeenCalled();
     expect(mocks.computeCarvedLayout).not.toHaveBeenCalled();
     // Checked before drawn: the layout carved is the checked copy.
     expect(mocks.carveLayout).toHaveBeenCalledOnce();
@@ -204,6 +208,7 @@ describe("BrowseDiagramPreview", () => {
       />,
     );
     expect(screen.getByTestId("mermaid-preview")).toHaveAttribute("data-ready");
+    expect(mocks.loadDiagramEngine).not.toHaveBeenCalled();
     expect(mocks.computeCarvedLayout).not.toHaveBeenCalled();
   });
 
@@ -234,6 +239,7 @@ describe("BrowseDiagramPreview", () => {
         "data-ready",
       ),
     );
+    expect(mocks.loadDiagramEngine).toHaveBeenCalledOnce();
     expect(mocks.computeCarvedLayout).toHaveBeenCalledWith(chart);
     expect(info).toHaveBeenCalledWith(
       expect.stringContaining("stored layout can't be drawn"),

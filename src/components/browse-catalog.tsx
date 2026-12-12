@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { IntentLink } from "~/components/intent-link";
 import { DEFAULT_BROWSE_SORT, rankByName } from "~/features/browse/catalog";
@@ -104,8 +104,8 @@ export function BrowseCatalog({
   const pageTurnPendingRef = useRef(false);
 
   // A preview belongs to the listing it was opened on: any new search, sort,
-  // filter, page or result closes it.
-  useEffect(() => {
+  // filter, page or result closes it before the new rows accept a hover.
+  useLayoutEffect(() => {
     closeHoverPreview();
   }, [closeHoverPreview, minStars, page, result, searchInput, sort]);
 

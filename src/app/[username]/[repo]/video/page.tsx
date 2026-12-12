@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { unstable_cache } from "next/cache";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -72,11 +73,15 @@ function getVideoSummary(username: string, repo: string) {
 
 type VideoSummary = NonNullable<Awaited<ReturnType<typeof getVideoSummary>>>;
 
-function readSummary(username: string, repo: string) {
+// Metadata and the page share one lookup, including on a cold cache.
+const readSummary = cache((username: string, repo: string) => {
   return isVideoExplainerEnabled()
-    ? getVideoSummary(username, repo).catch(() => null)
+    ? getVideoSummary(username, repo).catch((error: unknown) => {
+        console.error("[gitdiagram] Could not read video summary:", error);
+        return null;
+      })
     : Promise.resolve(null);
-}
+});
 
 /**
  * The repository as GitHub spells it, from its stored diagram (the same

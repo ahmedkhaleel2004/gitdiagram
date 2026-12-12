@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { toRepoKey } from "./catalog";
-import { loadBrowsePage } from "./index-client";
 import type { RepoNameParts } from "./renames";
 
 /**
@@ -16,7 +15,9 @@ function lookUpOldName(name: RepoNameParts): Promise<boolean | undefined> {
   const key = toRepoKey(name);
   let pending = known.get(key);
   if (!pending) {
-    pending = loadBrowsePage({ q: key })
+    // The video gallery needs the diagram index only to resolve duplicates.
+    pending = import("./index-client")
+      .then(({ loadBrowsePage }) => loadBrowsePage({ q: key }))
       .then((page) => {
         const entry = page?.items.find((item) => toRepoKey(item) === key);
         return entry ? entry.renamed === true : undefined;

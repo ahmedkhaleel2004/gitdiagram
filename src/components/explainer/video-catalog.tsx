@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   BrowseCatalogControls,
@@ -13,6 +13,7 @@ import {
   buildBrowseStateHref,
   type BrowseCatalogState,
 } from "~/components/browse-catalog-shared";
+import { loadVideoPage } from "~/features/explainer/load-video-page";
 import { VideoGrid } from "~/components/explainer/video-grid";
 import {
   buildBrowseSearchParams,
@@ -47,18 +48,6 @@ function readUrlQuery() {
 /** The query's search parameters: its URL on /videos and the API alike. */
 const queryKey = (query: VideoQuery) =>
   buildBrowseSearchParams({ ...query, q: query.q.trim() }).toString();
-
-async function loadVideoPage(
-  key: string,
-  signal: AbortSignal,
-): Promise<VideoPage> {
-  const response = await fetch(
-    key ? `/api/video/catalog?${key}` : "/api/video/catalog",
-    { credentials: "omit", signal },
-  );
-  if (!response.ok) throw new Error("The videos could not be loaded.");
-  return (await response.json()) as VideoPage;
-}
 
 const nameOf = (card: VideoCard) => ({ username: card.owner, repo: card.repo });
 
@@ -142,42 +131,34 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   const settledSearch = useRef("");
   const topRef = useRef<HTMLDivElement>(null);
 
-  const fetchCachedVideoPage = (
-    targetKey: string,
-    signal?: AbortSignal,
-  ): Promise<VideoPage> => {
-    const known = pages.current.get(targetKey);
-    if (known) return Promise.resolve(known);
-    const pending = inFlightPages.current.get(targetKey);
-    if (pending) return pending;
-    const request = loadVideoPage(
-      targetKey,
-      signal ?? new AbortController().signal,
-    )
-      .then((page) => {
-        pages.current.set(targetKey, page);
-        setPageCache((cache) => ({ ...cache, [targetKey]: page }));
-        return page;
-      })
-      .finally(() => {
-        if (inFlightPages.current.get(targetKey) === request) {
-          inFlightPages.current.delete(targetKey);
-        }
-      });
-    inFlightPages.current.set(targetKey, request);
-    return request;
-  };
+  // A neighbouring page may be needed to fill a gap and then be opened
+  // before it arrives. Both uses share the same request.
+  const fetchCachedVideoPage = useCallback(
+    (targetKey: string): Promise<VideoPage> => {
+      const known = pages.current.get(targetKey);
+      if (known) return Promise.resolve(known);
+      const pending = inFlightPages.current.get(targetKey);
+      if (pending) return pending;
+      const request = loadVideoPage(targetKey)
+        .then((page) => {
+          pages.current.set(targetKey, page);
+          setPageCache((cache) => ({ ...cache, [targetKey]: page }));
+          return page;
+        })
+        .finally(() => {
+          if (inFlightPages.current.get(targetKey) === request) {
+            inFlightPages.current.delete(targetKey);
+          }
+        });
+      inFlightPages.current.set(targetKey, request);
+      return request;
+    },
+    [],
+  );
 
   const prefetchVideoQuery = (target: VideoQuery) => {
     const targetKey = queryKey(target);
-    if (
-      !targetKey ||
-      pages.current.has(targetKey) ||
-      inFlightPages.current.has(targetKey)
-    ) {
-      return;
-    }
-    fetchCachedVideoPage(targetKey).catch(() => undefined);
+    if (targetKey) void fetchCachedVideoPage(targetKey).catch(() => undefined);
   };
 
   // The page is statically rendered, so the URL is read after hydration.
@@ -272,17 +253,8 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   );
 
   useEffect(() => {
-    if (!needsNext || pages.current.has(nextKey)) return;
-    const controller = new AbortController();
-    loadVideoPage(nextKey, controller.signal)
-      .then((page) => {
-        pages.current.set(nextKey, page);
-        setPageCache((cache) => ({ ...cache, [nextKey]: page }));
-      })
-      // Without it the page shows a card or two fewer.
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [needsNext, nextKey]);
+    if (needsNext) void fetchCachedVideoPage(nextKey).catch(() => undefined);
+  }, [needsNext, nextKey, fetchCachedVideoPage]);
 
   if (!initial.total) return <VideoGrid cards={[]} />;
 

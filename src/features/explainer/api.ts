@@ -1,3 +1,4 @@
+import { readSiteData } from "~/lib/read-site-data";
 import { readSSEStream } from "~/features/diagram/sse";
 import { videoFileUrl, type VideoFileFormat } from "./file-url";
 import type {
@@ -66,31 +67,38 @@ export async function fetchExplainerVideo(
   signal?: AbortSignal,
 ): Promise<ExplainerVideoState> {
   const params = new URLSearchParams({ username, repo });
-  const response = await fetch(`/api/video?${params.toString()}`, { signal });
-  const body = (await response.json().catch(() => ({}))) as {
-    ok?: boolean;
-    video?: VideoArtifact | null;
-    canGenerate?: boolean;
-    paused?: VideoPausedReason | null;
-    anyDevice?: boolean;
-    generating?: boolean;
-    payable?: boolean;
-    priceCents?: number | null;
-    error?: string;
-  };
-  if (!response.ok || !body.ok)
-    throw new Error(body.error ?? "Could not load the explainer video.");
-  const video = body.video ?? null;
-  return {
-    video,
-    canGenerate: Boolean(body.canGenerate),
-    paused: body.paused ?? null,
-    anyDevice: Boolean(body.anyDevice),
-    generating: !video && body.generating === true,
-    payable: !video && body.payable === true,
-    priceCents:
-      !video && typeof body.priceCents === "number" ? body.priceCents : null,
-  };
+  return readSiteData(
+    `/api/video?${params.toString()}`,
+    async (response) => {
+      const body = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        video?: VideoArtifact | null;
+        canGenerate?: boolean;
+        paused?: VideoPausedReason | null;
+        anyDevice?: boolean;
+        generating?: boolean;
+        payable?: boolean;
+        priceCents?: number | null;
+        error?: string;
+      };
+      if (!response.ok || !body.ok)
+        throw new Error(body.error ?? "Could not load the explainer video.");
+      const video = body.video ?? null;
+      return {
+        video,
+        canGenerate: Boolean(body.canGenerate),
+        paused: body.paused ?? null,
+        anyDevice: Boolean(body.anyDevice),
+        generating: !video && body.generating === true,
+        payable: !video && body.payable === true,
+        priceCents:
+          !video && typeof body.priceCents === "number"
+            ? body.priceCents
+            : null,
+      };
+    },
+    { signal },
+  );
 }
 
 /** A price in US cents as the page shows it: "$3", or "$2.50". */
