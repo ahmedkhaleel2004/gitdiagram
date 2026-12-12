@@ -22,7 +22,7 @@ const mixers = vi.hoisted(
       pause: ReturnType<typeof vi.fn>;
       prewarm: ReturnType<typeof vi.fn>;
       seek: ReturnType<typeof vi.fn>;
-      setMuted: ReturnType<typeof vi.fn>;
+      setVolume: ReturnType<typeof vi.fn>;
       dispose: ReturnType<typeof vi.fn>;
     }>,
 );
@@ -47,7 +47,7 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
       return 0;
     });
     setRate = vi.fn(async () => {});
-    setMuted = vi.fn();
+    setVolume = vi.fn();
     prewarm = vi.fn();
     seek = vi.fn();
     currentTime = () => 0;
@@ -91,6 +91,7 @@ async function press(name: string) {
 }
 
 beforeEach(() => {
+  window.localStorage.removeItem("gitdiagram.video.volume");
   mixers.length = 0;
   vi.useFakeTimers();
 });
@@ -140,10 +141,10 @@ describe("ExplainerPlayer", () => {
 
   it("mutes and unmutes the sound from the bar without pausing", async () => {
     const { mixer } = await readyPlayer();
-    expect(mixer.setMuted).toHaveBeenLastCalledWith(false);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.9);
     await press("Play");
     await press("Mute");
-    expect(mixer.setMuted).toHaveBeenLastCalledWith(true);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0);
     expect(
       screen
         .getByRole("button", { name: "Unmute" })
@@ -151,7 +152,36 @@ describe("ExplainerPlayer", () => {
     ).toBe("true");
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     await press("Unmute");
-    expect(mixer.setMuted).toHaveBeenLastCalledWith(false);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.9);
+  });
+
+  it("adjusts both before loading and during playback, keeping the last audible level", async () => {
+    const { fromStage, view } = renderPlayer();
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    const adjust = (value: number) =>
+      fireEvent.change(slider, { target: { value } });
+    adjust(40);
+    fromStage({ type: "ready", duration: 20, sfx: [] });
+    const mixer = mixers[0]!;
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.4);
+    await act(async () => mixer.finish());
+    await press("Play");
+    adjust(0);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0);
+    await press("Unmute");
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.4);
+    await press("Mute");
+    adjust(65);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.65);
+    expect(mixer.pause).not.toHaveBeenCalled();
+    expect(mixer.play).toHaveBeenCalledOnce();
+    view.unmount();
+    renderPlayer();
+    expect(
+      screen
+        .getByRole("slider", { name: "Volume" })
+        .getAttribute("aria-valuetext"),
+    ).toBe("65%");
   });
 
   it("shows the video paused when the system stops the sound", async () => {

@@ -16,8 +16,9 @@ const output = vi.hoisted(() => ({
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     state: "suspended",
+    currentTime: 3,
   },
-  destination: { gain: { value: 1 } },
+  destination: { gain: { setTargetAtTime: vi.fn() } },
 }));
 
 vi.mock("next/link", () => ({
@@ -62,6 +63,8 @@ const page = (cards: VideoCard[]): VideoPage => ({
 });
 
 beforeEach(() => {
+  window.localStorage.removeItem("gitdiagram.video.volume");
+  output.destination.gain.setTargetAtTime.mockClear();
   output.context.resume.mockClear();
   window.history.replaceState(null, "", "/reels");
 });
@@ -135,9 +138,38 @@ describe("ReelsFeed", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
     expect(output.context.resume).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
-    expect(output.destination.gain.value).toBe(0);
+    expect(output.destination.gain.setTargetAtTime).toHaveBeenLastCalledWith(
+      0,
+      3,
+      0.005,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
-    expect(output.destination.gain.value).toBe(1);
+    expect(output.destination.gain.setTargetAtTime).toHaveBeenLastCalledWith(
+      0.9,
+      3,
+      0.005,
+    );
+  });
+
+  it("unlocks silent reels at the chosen volume and restores it after mute", () => {
+    render(<ReelsFeed initial={page([card("acme", "rocket")])} />);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(output.context.resume).not.toHaveBeenCalled();
+    fireEvent.change(slider, { target: { value: 36 } });
+    expect(output.context.resume).toHaveBeenCalledOnce();
+    expect(output.destination.gain.setTargetAtTime).toHaveBeenLastCalledWith(
+      0.36,
+      3,
+      0.005,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    expect(slider.getAttribute("aria-valuetext")).toBe("0%");
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    expect(output.destination.gain.setTargetAtTime).toHaveBeenLastCalledWith(
+      0.36,
+      3,
+      0.005,
+    );
   });
 
   it("says so when there are no videos yet", () => {

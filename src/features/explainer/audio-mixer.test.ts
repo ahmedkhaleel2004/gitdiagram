@@ -77,7 +77,7 @@ class FakeContext {
   }
   createGain() {
     return {
-      gain: { value: 1 },
+      gain: { value: 1, setTargetAtTime: vi.fn() },
       connect: (node: unknown) => node,
       disconnect: vi.fn(),
     };
@@ -139,6 +139,20 @@ afterEach(() => {
 });
 
 describe("ExplainerAudio", () => {
+  it("sets the output level before playback and smooths live adjustments", async () => {
+    const gains = vi.spyOn(FakeContext.prototype, "createGain");
+    const mixer = new ExplainerAudio(artifact, []);
+    mixer.setVolume(0.9);
+    await mixer.load();
+    const output = gains.mock.results.at(-1)!.value.gain;
+    expect(output.value).toBe(0.9);
+    await mixer.play(0);
+    FakeContext.last.currentTime = 1;
+    mixer.setVolume(0.35);
+    expect(output.setTargetAtTime).toHaveBeenCalledWith(0.35, 1, 0.005);
+    expect(mixer.isPlaying).toBe(true);
+  });
+
   it("never runs the clock back before the point playback starts from", async () => {
     const { mixer, context } = await loaded();
     context.currentTime = 10;

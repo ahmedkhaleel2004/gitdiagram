@@ -332,6 +332,7 @@
 }
 
 .topBar {
+  container-type: inline-size;
   position: absolute;
   inset: 0 0 auto;
   z-index: 3;
@@ -760,6 +761,18 @@
   }
   .topBar {
     padding-left: 16px;
+  }
+}
+
+/* On short desktops, leave room for the slider beside the wordmark. */
+@media (min-width: 641px) and (pointer: fine) {
+  @container (min-width: 190px) and (max-width: 260px) {
+    .wordmark {
+      font-size: 20px;
+    }
+    .brand {
+      display: none;
+    }
   }
 }
 

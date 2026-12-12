@@ -143,8 +143,8 @@ export class ExplainerAudio {
   /** The latest time reported while playing; the clock never goes back. */
   private heard = 0;
   private playing = false;
-  /** Silenced by the player's mute key; the clock keeps running. */
-  private muted = false;
+  private volume = 1;
+  private output: GainNode | null = null;
   /** Video seconds per real second. */
   private rate = 1;
   /** The latest speed asked for; an older request still preparing yields. */
@@ -185,10 +185,16 @@ export class ExplainerAudio {
     compressor.threshold.value = -10;
     compressor.ratio.value = 4;
     this.master = context.createGain();
-    this.master.gain.value = this.muted ? 0 : MASTER_GAIN;
-    this.master
-      .connect(compressor)
-      .connect(this.shared?.destination ?? context.destination);
+    this.master.gain.value = MASTER_GAIN;
+    this.master.connect(compressor);
+    // Adjust the finished mix so the compressor never fights the slider.
+    // Reels have one volume control on the feed's shared output.
+    if (this.shared) compressor.connect(this.shared.destination);
+    else {
+      this.output = context.createGain();
+      this.output.gain.value = this.volume;
+      compressor.connect(this.output).connect(context.destination);
+    }
 
     const decode = async (url: string) => {
       const response = await fetch(url);
@@ -225,10 +231,11 @@ export class ExplainerAudio {
     return this.playing;
   }
 
-  /** Silences (or restores) every sound without pausing the video. */
-  setMuted(muted: boolean) {
-    this.muted = muted;
-    if (this.master) this.master.gain.value = muted ? 0 : MASTER_GAIN;
+  /** Smooth changes over a few milliseconds to avoid clicks during a drag. */
+  setVolume(volume: number) {
+    this.volume = volume;
+    if (this.output && this.context)
+      this.output.gain.setTargetAtTime(volume, this.context.currentTime, 0.005);
   }
 
   /**
@@ -434,6 +441,7 @@ export class ExplainerAudio {
       if (this.context) this.context.onstatechange = null;
       void this.context?.close();
     }
+    this.output = null;
     this.master = null;
     this.context = null;
   }

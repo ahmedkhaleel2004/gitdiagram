@@ -31,6 +31,7 @@ import {
   WatchTracker,
 } from "~/features/explainer/watch-analytics";
 import styles from "./explainer-video.module.css";
+import { useVideoVolume, VolumeSlider } from "./video-volume";
 import { pickKeySpot, stageObstacles, type KeySpot } from "./play-key-spot";
 
 type StageMessage =
@@ -146,8 +147,8 @@ export function ExplainerPlayer({
   // folds them away.
   const [barsShowing, setBarsShowing] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(muted);
+  const { volume, muted, setMuted, changeVolume } = useVideoVolume();
+  const readVolume = useEffectEvent(() => volume);
   const [holding, setHolding] = useState(false);
   // The floating keys are hidden; the next touch only brings them back.
   const [idle, setIdle] = useState(false);
@@ -393,7 +394,7 @@ export function ExplainerPlayer({
           window.location.origin,
         );
         const mixer = new ExplainerAudio(artifact, message.sfx, HOLD_SPEED);
-        mixer.setMuted(mutedRef.current);
+        mixer.setVolume(readVolume() / 100);
         // A call or an app switch stopped the sound: show the video paused.
         mixer.onInterrupted = () => {
           if (cancelled) return;
@@ -431,9 +432,8 @@ export function ExplainerPlayer({
   }, [createdAt, attempt]);
 
   useEffect(() => {
-    mutedRef.current = muted;
-    audio.current?.setMuted(muted);
-  }, [muted]);
+    audio.current?.setVolume(volume / 100);
+  }, [volume]);
 
   const rate = holding && playing ? HOLD_SPEED : speed;
   useEffect(() => {
@@ -789,7 +789,7 @@ export function ExplainerPlayer({
         </button>
         <input
           ref={scrubber}
-          className={styles.scrubber}
+          className={`${styles.slider} ${styles.scrubber}`}
           type="range"
           min={0}
           max={duration}
@@ -806,7 +806,7 @@ export function ExplainerPlayer({
         </span>
         <button
           type="button"
-          className={`e6-key-quiet ${styles.controlButton} ${styles.muteButton}`}
+          className={`e6-key-quiet ${styles.controlButton}`}
           onClick={() => setMuted((value) => !value)}
           aria-pressed={muted}
           aria-label={muted ? "Unmute" : "Mute"}
@@ -814,6 +814,7 @@ export function ExplainerPlayer({
         >
           {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
         </button>
+        <VolumeSlider volume={volume} onChange={changeVolume} />
         <button
           type="button"
           className={`e6-key-quiet ${styles.controlButton} ${styles.speedButton}`}

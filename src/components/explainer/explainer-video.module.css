@@ -378,24 +378,45 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The seek bar: a groove milled in the slab, purple poured up to now. */
+/* The volume control shares the seek bar's groove and key. */
 .scrubber {
-  --played: 0%;
   flex: 1;
+  margin-inline: 4px;
+}
+.volume {
+  display: none;
+}
+@media (min-width: 641px) and (pointer: fine) {
+  @container (min-width: 190px) {
+    .volume {
+      display: block;
+      flex: 0 0 clamp(72px, 10cqw, 96px);
+      --track: 6px;
+      --thumb: 16px;
+    }
+  }
+  @container (max-width: 500px) {
+    .controls .volume {
+      display: none;
+    }
+  }
+}
+
+.slider {
+  --played: 0%;
   min-width: 0;
   height: 44px;
-  margin: 0 4px;
   padding: 0;
   background: transparent;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
 }
-.scrubber:disabled {
+.slider:disabled {
   cursor: default;
 }
-.scrubber::-webkit-slider-runnable-track {
-  height: 8px;
+.slider::-webkit-slider-runnable-track {
+  height: var(--track, 8px);
   border-radius: 999px;
   background:
     linear-gradient(
@@ -411,23 +432,23 @@
     inset 0 0 0 1px rgba(var(--e6-shade), 0.1),
     0 1px 0 var(--e6-lip);
 }
-.scrubber::-moz-range-track {
-  height: 8px;
+.slider::-moz-range-track {
+  height: var(--track, 8px);
   border-radius: 999px;
   background: var(--e6-well);
   box-shadow:
     inset 0 1px 2px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
     0 1px 0 var(--e6-lip);
 }
-.scrubber::-moz-range-progress {
-  height: 8px;
+.slider::-moz-range-progress {
+  height: var(--track, 8px);
   border-radius: 999px;
   background: var(--e6-key);
 }
-.scrubber::-webkit-slider-thumb {
-  width: 20px;
-  height: 20px;
-  margin-top: -6px;
+.slider::-webkit-slider-thumb {
+  width: var(--thumb, 20px);
+  height: var(--thumb, 20px);
+  margin-top: calc((var(--track, 8px) - var(--thumb, 20px)) / 2);
   border: 0;
   border-radius: 50%;
   background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
@@ -441,9 +462,9 @@
   -webkit-appearance: none;
   transition: transform 140ms var(--ease-out);
 }
-.scrubber::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+.slider::-moz-range-thumb {
+  width: var(--thumb, 20px);
+  height: var(--thumb, 20px);
   border: 0;
   border-radius: 50%;
   background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
@@ -452,10 +473,10 @@
     0 0 0 1px var(--e6-edge),
     0 3px 6px rgba(var(--e6-shade), 0.22);
 }
-.scrubber:active::-webkit-slider-thumb {
+.slider:active::-webkit-slider-thumb {
   transform: scale(0.92);
 }
-.scrubber:focus-visible {
+.slider:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 2px;
   border-radius: 8px;
@@ -1424,7 +1445,7 @@
     background: none;
   }
   .bigPlay,
-  .scrubber::-webkit-slider-thumb {
+  .slider::-webkit-slider-thumb {
     transition: none;
   }
 }

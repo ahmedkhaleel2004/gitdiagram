@@ -43,6 +43,7 @@ import { formatCompact } from "~/lib/format";
 import { BrandMark } from "~/components/e6/brand-mark";
 import { RepoName } from "~/components/e6/repo-name";
 import { GitHubIcon } from "~/components/icons/github-icon";
+import { useVideoVolume, VolumeSlider } from "../video-volume";
 import { VideoFeedbackForm } from "../video-feedback";
 import { REEL_HOLD_SPEED, ReelStage, type ReelInsets } from "./reel-stage";
 import styles from "./reels.module.css";
@@ -99,7 +100,7 @@ export function ReelsFeed({
     count: number;
     paused: boolean;
   } | null>(null);
-  const [muted, setMuted] = useState(false);
+  const { volume, muted, setMuted, changeVolume } = useVideoVolume();
   // A press and hold on a side of the reel on screen: 2x while it lasts.
   const [holding, setHolding] = useState(false);
   // A press on a side began: the narration gets ready for a hold.
@@ -300,8 +301,10 @@ export function ReelsFeed({
   }, [soundOn]);
 
   useEffect(() => {
-    if (soundOn) reelOutput().destination.gain.value = muted ? 0 : 1;
-  }, [muted, soundOn]);
+    if (!soundOn) return;
+    const { context, destination } = reelOutput();
+    destination.gain.setTargetAtTime(volume / 100, context.currentTime, 0.005);
+  }, [volume, soundOn]);
 
   // Another tab or app in front: the silent reel stops too.
   useEffect(() => {
@@ -496,6 +499,13 @@ export function ReelsFeed({
             <span className="sr-only">GitDiagram </span>
             Reels
           </h1>
+          <VolumeSlider
+            volume={soundOn ? volume : 0}
+            onChange={(value) => {
+              if (!soundOn && value > 0) turnSoundOn();
+              changeVolume(value);
+            }}
+          />
           {/* The sound key: silent until it (or a tap on the reel) turns
               the sound on, then mute and unmute. */}
           <button

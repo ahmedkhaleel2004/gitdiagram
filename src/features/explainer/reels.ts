@@ -119,10 +119,10 @@ export function loadReelVideo(card: {
   return pending;
 }
 
-/** The feed's sound output: one context, unlocked by the first tap, and a mute. */
+/** The feed's sound output: one context, unlocked by the first tap, and one volume control. */
 export interface ReelOutput {
   context: AudioContext;
-  /** Where every reel's mix goes; its gain is the mute. */
+  /** Where every reel's mix goes; its gain sets the feed volume. */
   destination: GainNode;
 }
 
@@ -133,6 +133,7 @@ export function reelOutput(): ReelOutput {
   if (!output) {
     const context = new AudioContext();
     const destination = context.createGain();
+    destination.gain.value = 0;
     destination.connect(context.destination);
     output = { context, destination };
   }
