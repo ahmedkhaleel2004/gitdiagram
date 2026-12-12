@@ -143,6 +143,17 @@ describe("repository page titles", () => {
     }
   });
 
+  it("reshuffles pages across rounds without moving the live title test", () => {
+    const repos = Array.from({ length: 100 }, (_, i) => `repo-${i}`);
+    const split = (id: string) =>
+      repos.map((repo) => titleTestArm("owner", repo, id)).join("");
+    const draws = Array.from({ length: 400 }, (_, i) => split(`aa-${i}`));
+    expect(new Set(draws).size).toBe(400);
+    // Repeated owner and repo names all share the original low bit.
+    expect(titleTestArm("foo", "foo", "t1-what-is")).toBe(1);
+    expect(titleTestArm("bar", "bar", "t1-what-is")).toBe(1);
+  });
+
   it("describes a repository without a diagram plainly", () => {
     expect(repositoryPageDescription("acme", "demo", null)).toMatch(
       /^Interactive architecture diagram of acme\/demo/,

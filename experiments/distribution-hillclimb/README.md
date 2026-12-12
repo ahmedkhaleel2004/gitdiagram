@@ -1,6 +1,6 @@
 # Distribution hillclimb
 
-One change at a time, each measured against a control, keep what wins.
+Test one change per search surface against a control. Keep what wins.
 
 ## Where visitors come from (2026-12-04)
 
@@ -35,9 +35,26 @@ bare-name searches.
 - Half the pages each, by a stable hash (`TITLE_TEST`,
   `src/features/seo/repository-page.ts`). OG and JSON-LD titles follow.
 - Score: `bun experiments/distribution-hillclimb/title-test-report.ts` on
-  ahmed-vps. A dry run over two earlier weeks with no change put chance at
-  about ±4% for one week of data. Read it after about 10 days (Google has to
+  ahmed-vps. Use finalized days. Read it after about 10 days (Google has to
   re-crawl the pages first). If the variant wins, make it the title for every
   page and start the next round; if it loses, set `TITLE_TEST` to the next
   variant or `null`.
-- Result: pending.
+- Still open. Through Dec 9, 331 matched pages show no clear winner. The
+  old ±4% estimate was invalid. Changing the prefix of an FNV hash and
+  taking its last bit only repeated or flipped the same split. Keep the
+  live t1 groups fixed and mix the hash for every other draw.
+
+### i1-diagram-png (Google Images, Dec 11, 2026)
+
+- The sitemap names the existing diagram PNG for 493 of the 1,000 public
+  graphs in the Nov 9 most-starred list. The other 507 keep plain entries.
+  No change to page titles, previews or HTML. Only listed pages qualify.
+- Run `bun experiments/distribution-hillclimb/image-test-report.ts START END`
+  with inclusive dates (YYYY-MM-DD). Keep the list fixed during the test.
+- Baseline Nov 12 to Dec 9, 28 days. Google Images showed 24 of the 493
+  test pages (616 impressions) and 12 of the 507 controls (528). Neither
+  group got a click. Across the site there were 9 clicks.
+- Compare the change in share of pages shown from baseline for each group
+  after four full weeks. The groups started at different levels. Check
+  clicks separately before expanding. More impressions alone do not
+  establish a traffic gain.

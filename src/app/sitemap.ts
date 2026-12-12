@@ -20,6 +20,7 @@ import {
   REPORT_PUBLISHED,
 } from "~/features/architecture-report/content";
 import { POPULAR, POPULAR_PATH } from "~/features/popular-repos/content";
+import { IMAGE_TEST_ID, searchTestArm } from "~/features/seo/search-test";
 import { GUIDE_UPDATED } from "~/features/guide/content";
 import {
   SITUATIONS_CHECKED,
@@ -38,6 +39,15 @@ import {
 } from "~/lib/sitemaps";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { listVideoCards } from "~/server/explainer/catalog";
+
+// The curated list was checked for public graphs (scripts/popular-repos).
+// Older diagrams without a graph only have a generic share card. Test the
+// PNG on half this fixed list, and only while the page itself is listed.
+const diagramImages = new Set(
+  POPULAR.entries
+    .map(({ repository }) => repository.toLowerCase())
+    .filter((key) => searchTestArm(key, IMAGE_TEST_ID) === 1),
+);
 
 // Watch pages render their video client-side, so the sitemap is how search
 // engines find them. The list is small and changes slowly.
@@ -206,12 +216,17 @@ export default async function sitemap(props: {
     (await getCachedBrowseIndex().catch(() => null)) ?? [],
   );
   const latestBrowseUpdate = getLatestBrowseUpdate(browseIndex);
-  const repoRoute = (entry: BrowseIndexEntry, priority: number) => ({
-    url: `${SITE_URL}/${entry.username}/${entry.repo}`,
-    lastModified: toValidDate(entry.lastSuccessfulAt) ?? latestBrowseUpdate,
-    changeFrequency: "monthly" as const,
-    priority,
-  });
+  const repoRoute = (entry: BrowseIndexEntry, priority: number) => {
+    const key = `${entry.username}/${entry.repo}`.toLowerCase();
+    const url = `${SITE_URL}/${key}`;
+    return {
+      url,
+      ...(diagramImages.has(key) ? { images: [`${url}/diagram.png`] } : {}),
+      lastModified: toValidDate(entry.lastSuccessfulAt) ?? latestBrowseUpdate,
+      changeFrequency: "monthly" as const,
+      priority,
+    };
+  };
 
   // The order of every listed page across all shards: the fixed routes, the
   // most-starred repositories, the video watch pages, then every other

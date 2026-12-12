@@ -195,6 +195,25 @@ describe("sitemap", () => {
     expect(without).not.toContain("https://gitdiagram.com/videos");
   });
 
+  it("lists a diagram image only for selected public pages, even on later shards", async () => {
+    store.browse = [
+      ...Array.from({ length: 30 }, (_, i) => entry(i)),
+      { ...entry(30), username: "public-apis", repo: "public-apis" },
+      { ...entry(31), username: "sindresorhus", repo: "awesome" },
+    ];
+    const first = await sitemap({ id: Promise.resolve("0") });
+    const second = await sitemap({ id: Promise.resolve("1") });
+    const pages = [...first, ...second];
+    const url = "https://gitdiagram.com/public-apis/public-apis";
+    expect(second.find((page) => page.url === url)?.images).toEqual([
+      `${url}/diagram.png`,
+    ]);
+    expect(pages.filter((page) => page.images)).toHaveLength(1);
+    expect(
+      pages.some((page) => page.url.endsWith("/sindresorhus/awesome")),
+    ).toBe(true);
+  });
+
   it("lists the architecture hubs and each of their pages", async () => {
     store.hubs = {
       updatedAt: "2026-11-09T07:45:00.000Z",
