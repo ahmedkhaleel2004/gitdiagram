@@ -913,7 +913,8 @@ const MermaidChart = ({
   // iOS Safari zooms the whole page on a pinch unless its gesture events
   // and two-finger moves are refused. Over the page's drawing one finger
   // still scrolls the page; full screen, nothing behind the sheet moves.
-  useEffect(() => {
+  // Attach before the first frame in which the drawing is interactive.
+  useLayoutEffect(() => {
     const target = expanded
       ? containerRef.current
       : canExplore
@@ -1246,7 +1247,7 @@ const MermaidChart = ({
         data-diagram-viewer=""
         data-phone-room={(phoneRoom !== null && !viewing) || undefined}
         style={
-          phoneRoom !== null && !viewing
+          phoneRoom !== null
             ? ({ "--phone-room": `${phoneRoom}px` } as CSSProperties)
             : undefined
         }

@@ -28,6 +28,7 @@ function setup({
   }));
 
   const canvases: HTMLCanvasElement[] = [];
+  const sizes: { width: number; height: number }[] = [];
   const context = {
     drawImage: vi.fn(),
     fillRect: vi.fn(),
@@ -51,6 +52,7 @@ function setup({
       context as unknown as CanvasRenderingContext2D,
     );
     vi.spyOn(canvas, "toBlob").mockImplementation((callback) => {
+      sizes.push({ width: canvas.width, height: canvas.height });
       const fail = failures > 0;
       failures -= 1;
       queueMicrotask(() => callback(fail ? null : pngBlob));
@@ -96,6 +98,7 @@ function setup({
   return {
     svg,
     canvases,
+    sizes,
     context,
     click,
     createObjectURL,
@@ -118,7 +121,7 @@ describe("exportMermaidSvgAsPng", () => {
 
       await exportMermaidSvgAsPng(page.svg, background);
 
-      const [canvas] = page.canvases;
+      const [canvas] = page.sizes;
       expect(canvas!.width).toBe(400);
       expect(canvas!.height).toBe(200);
       expect(page.context.fillStyle).toBe(background ?? "white");
@@ -152,7 +155,7 @@ describe("exportMermaidSvgAsPng", () => {
     expect(source).toContain('height="4000"');
     expect(source).not.toContain("300px");
     expect(source).not.toContain("scale(0.2)");
-    expect(page.canvases[0]!.width).toBe(8000);
+    expect(page.sizes[0]!.width).toBe(8000);
     // The page's own element is untouched.
     expect(page.svg.style.width).toBe("300px");
   });
@@ -162,7 +165,7 @@ describe("exportMermaidSvgAsPng", () => {
     await exportMermaidSvgAsPng(page.svg, "rgb(31, 38, 49)", "acme/demo");
 
     const footer = getExportFooter(100, 50);
-    expect(page.canvases[0]!.height).toBe((50 + footer.height) * 4);
+    expect(page.sizes[0]!.height).toBe((50 + footer.height) * 4);
     // One fill covers diagram and strip alike.
     expect(page.context.fillRect).toHaveBeenCalledWith(
       0,
@@ -186,10 +189,21 @@ describe("exportMermaidSvgAsPng", () => {
     expect(page.context.fillStyle).toBe("rgba(0, 0, 0, 0.5)");
   });
 
+  it("includes the footer in the phone pixel budget and releases the image after encoding", async () => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("iPhone");
+    const page = setup({ width: 2500, height: 1800 });
+    await exportMermaidSvgAsPng(page.svg, "white", "owner/repo");
+    const { width, height } = page.sizes[0]!;
+    expect(width * height).toBeLessThanOrEqual(16_000_000);
+    expect(width * height).toBeGreaterThan(15_950_000);
+    expect(page.canvases[0]!.width).toBe(0);
+  });
+
   it("halves the resolution when the browser cannot encode the canvas", async () => {
     const page = setup({ failEncodes: 1 });
     await exportMermaidSvgAsPng(page.svg, "white");
-    expect(page.canvases.map((canvas) => canvas.width)).toEqual([400, 200]);
+    expect(page.sizes.map((canvas) => canvas.width)).toEqual([400, 200]);
+    expect(page.canvases.every((canvas) => canvas.width === 0)).toBe(true);
     expect(page.click).toHaveBeenCalledTimes(1);
   });
 
@@ -198,9 +212,7 @@ describe("exportMermaidSvgAsPng", () => {
     await expect(exportMermaidSvgAsPng(page.svg, "white")).rejects.toThrow(
       "Unable to encode diagram PNG.",
     );
-    expect(page.canvases.map((canvas) => canvas.width)).toEqual([
-      400, 200, 100,
-    ]);
+    expect(page.sizes.map((canvas) => canvas.width)).toEqual([400, 200, 100]);
     expect(page.click).not.toHaveBeenCalled();
   });
 });

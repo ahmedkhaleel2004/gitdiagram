@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -23,18 +24,15 @@ import { GenerationFeedback } from "./generation-feedback";
 import { RepositorySource } from "./repository-source";
 import { RepositoryToolbar } from "./repository-toolbar";
 import { useDiagramPresentation } from "./use-diagram-presentation";
-import {
-  FINE_POINTER,
-  NARROW_LAYOUT,
-  useDiagramMedia,
-  useDiagramMediaOnceKnown,
-} from "~/hooks/use-diagram-media";
+import { FINE_POINTER, useDiagramMedia } from "~/hooks/use-diagram-media";
 import styles from "./workspace.module.css";
 // The viewer is part of the page's own code (it was preloaded with it
 // anyway): loaded apart, it suspended on its first draw after a click
 // between pages and React held the reveal ~300 ms. Mermaid and ELK still
 // load only when a diagram has no stored layout.
-import MermaidChart from "~/components/mermaid-diagram";
+import DiagramViewer from "~/components/mermaid-diagram";
+
+const MermaidChart = memo(DiagramViewer);
 
 export function RepositoryWorkspace({
   repository,
@@ -118,8 +116,6 @@ export function RepositoryWorkspace({
   // With a mouse the diagram is explored in the page; on a touch screen it
   // is read in the page and explored full screen.
   const finePointer = useDiagramMedia(FINE_POINTER);
-  // Unknown on the server: its HTML has both sets of keys (the toolbar).
-  const narrow = useDiagramMediaOnceKnown(NARROW_LAYOUT);
   const [expanded, setExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
@@ -169,6 +165,8 @@ export function RepositoryWorkspace({
       />
     </>
   ) : null;
+  const expand = useCallback(() => setExpanded(true), []);
+  const collapse = useCallback(() => setExpanded(false), []);
   // The PNG export draws what is on screen: the visible layer's carving.
   // Its painter loads with the first export, not with the page.
   const getDiagram = useCallback(async () => {
@@ -242,10 +240,12 @@ export function RepositoryWorkspace({
               diagram={result.diagram}
               historyId={historyId}
               historyVisible={historyVisible}
-              toggleHistory={() => setShowHistory((value) => !value)}
+              toggleHistory={() => {
+                setShowVideo(false);
+                setShowHistory((value) => !value);
+              }}
               closeHistory={() => setShowHistory(false)}
               infoPanel={infoPanel}
-              narrow={narrow}
               onRegenerate={regenerateDiagram}
               regenerateDisabled={regenerateDisabled}
               regenerateRef={regenerate}
@@ -257,7 +257,10 @@ export function RepositoryWorkspace({
                   ? {
                       id: videoId,
                       open: videoVisible,
-                      toggle: () => setShowVideo((value) => !value),
+                      toggle: () => {
+                        setShowHistory(false);
+                        setShowVideo((value) => !value);
+                      },
                     }
                   : undefined
               }
@@ -353,8 +356,8 @@ export function RepositoryWorkspace({
                   drawnAlready={drawnByServer}
                   zoomingEnabled={finePointer}
                   expanded={expanded && visible}
-                  onExpand={() => setExpanded(true)}
-                  onCollapse={() => setExpanded(false)}
+                  onExpand={expand}
+                  onCollapse={collapse}
                   title={repository}
                   containerClassName={styles.chart}
                   lampRef={slab}

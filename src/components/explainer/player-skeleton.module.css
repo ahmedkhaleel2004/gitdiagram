@@ -1,0 +1,62 @@
+/* Keep the placeholder independent of the rest of the player bundle. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 1040px);
+  margin: 26px auto 8px;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px rgba(var(--e6-shade), 0.2),
+    0 1px 0 1px var(--e6-lip);
+  color: var(--e6-ink);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3e9fe;
+}
+/* Dark: the empty screen waits dark, not as a lit panel. */
+:global(.dark) .skeleton {
+  background: #1f1a28;
+}
+:global(.dark) .skeleton::after {
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.05) 50%,
+    transparent 70%
+  );
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.5) 50%,
+    transparent 70%
+  );
+  animation: sweep 1.6s ease-in-out infinite;
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (max-width: 640px) {
+  .skeleton {
+    border-radius: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    animation: none;
+  }
+}

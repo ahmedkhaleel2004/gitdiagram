@@ -38,6 +38,7 @@ import {
   type ExplainerPlayerHandle,
 } from "./explainer-player";
 import { GenerationRows, ScriptPreview } from "./explainer-progress";
+import { PlayerSkeleton } from "./player-skeleton";
 import { ExplainerShare } from "./explainer-share";
 import styles from "./explainer-video.module.css";
 
@@ -172,20 +173,6 @@ function MakingLine({ model, repo }: { model?: string; repo: string }) {
         ? "Usually a minute or two."
         : "Usually under a minute."}
     </>
-  );
-}
-
-/** A player-shaped placeholder while the stored video is looked up. */
-function PlayerSkeleton() {
-  return (
-    <div className={styles.panel} aria-busy="true">
-      <div className={`${styles.player} ${styles.skeleton}`}>
-        <div className={styles.skeletonLabel}>
-          <ActivityMark />
-          <span className={styles.shimmer}>Loading video</span>
-        </div>
-      </div>
-    </div>
   );
 }
 

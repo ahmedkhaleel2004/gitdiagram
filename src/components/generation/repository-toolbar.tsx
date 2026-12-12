@@ -3,32 +3,17 @@
 import {
   useEffect,
   useEffectEvent,
-  useId,
   useLayoutEffect,
   useRef,
-  useState,
   type ReactNode,
   type RefObject,
 } from "react";
-import {
-  ArrowUpRight,
-  ChevronDown,
-  Ellipsis,
-  Info,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, ChevronDown, X } from "lucide-react";
 import type { GetExportableDiagram } from "./diagram-export";
-import { DiagramExport, ExportOptions } from "./diagram-export";
+import { DiagramExport } from "./diagram-export";
 import { EditInMermaid } from "./edit-in-mermaid";
 import styles from "./workspace.module.css";
-import { readyLazy } from "~/components/ready-lazy";
-
-// The phone's More sheet (and the dialog it is made of) loads with the
-// first press of More, never with the page.
-const loadMoreSheet = () =>
-  import("./more-sheet").then((module) => module.MoreSheet);
-const MoreSheet = readyLazy(loadMoreSheet, "MoreSheet");
+import { MoreMenu } from "./more-menu";
 
 export function RepositoryToolbar({
   repository,
@@ -45,7 +30,6 @@ export function RepositoryToolbar({
   pending,
   video,
   readme,
-  narrow = false,
 }: {
   repository: string;
   diagram: string;
@@ -62,18 +46,9 @@ export function RepositoryToolbar({
   pending: boolean;
   video?: { id: string; open: boolean; toggle: () => void };
   readme?: { owner: string; repo: string };
-  /**
-   * A phone: Video, then everything else under More. Null while the page
-   * does not know yet (on its server, and as it hydrates): both, the
-   * stylesheet showing the one that fits, so a phone's first paint has its
-   * own keys.
-   */
-  narrow?: boolean | null;
 }) {
   const [owner, name] = repository.split("/");
   const infoKeyRef = useRef<HTMLButtonElement>(null);
-  // On a phone with a video, Info is a row in More: focus goes back there.
-  const infoOpener = narrow && video ? regenerateRef : infoKeyRef;
   const infoKey = (
     <button
       ref={infoKeyRef}
@@ -111,32 +86,7 @@ export function RepositoryToolbar({
       Video
     </button>
   );
-  const narrowKeys = (
-    <>
-      {videoKey}
-      {!video && infoKey}
-      <MoreMenu
-        triggerRef={regenerateRef}
-        disabled={pending}
-        repository={repository}
-        diagram={diagram}
-        getDiagram={getDiagram}
-        readme={readme}
-        info={
-          video
-            ? {
-                id: historyId,
-                open: historyVisible,
-                toggle: toggleHistory,
-              }
-            : undefined
-        }
-        onRegenerate={onRegenerate}
-        regenerateDisabled={regenerateDisabled}
-      />
-    </>
-  );
-  const wideKeys = (
+  const keys = (
     <>
       {infoKey}
       <DiagramExport
@@ -147,31 +97,22 @@ export function RepositoryToolbar({
         readme={readme}
       />
       <EditInMermaid
+        isPublic={Boolean(readme)}
         repository={repository}
         diagram={diagram}
         disabled={pending}
       />
       {videoKey}
-      {/* Regenerate is a second thought, under More (as on a phone),
-          on every diagram: on featured examples it says why not. */}
       <MoreMenu
-        desk
         triggerRef={regenerateRef}
         disabled={pending}
-        repository={repository}
-        diagram={diagram}
-        getDiagram={getDiagram}
         onRegenerate={onRegenerate}
         regenerateDisabled={regenerateDisabled}
       />
     </>
   );
   return (
-    <div
-      className={styles.resultToolbar}
-      data-video={Boolean(video)}
-      data-narrow={narrow ?? "auto"}
-    >
+    <div className={styles.resultToolbar} data-video={Boolean(video)}>
       <div className={styles.identity}>
         <h1 className={styles.repositoryTitle}>
           <a
@@ -193,20 +134,10 @@ export function RepositoryToolbar({
         </h1>
       </div>
       <div className={styles.actions}>
-        {narrow === null ? (
-          <>
-            <div className={styles.narrowKeys}>{narrowKeys}</div>
-            <div className={styles.wideKeys}>{wideKeys}</div>
-          </>
-        ) : narrow ? (
-          narrowKeys
-        ) : (
-          wideKeys
-        )}
+        {keys}
         <InfoPanel
           id={historyId}
           open={historyVisible}
-          opener={infoOpener}
           toggle={infoKeyRef}
           onClose={closeHistory}
         >
@@ -224,15 +155,12 @@ export function RepositoryToolbar({
 function InfoPanel({
   id,
   open,
-  opener,
   toggle,
   onClose,
   children,
 }: {
   id: string;
   open: boolean;
-  /** Where focus goes back to after Escape. */
-  opener: RefObject<HTMLButtonElement | null>;
   /** The Info key, which toggles it itself. */
   toggle: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
@@ -257,12 +185,10 @@ function InfoPanel({
   }, [open, toggle]);
   const close = useEffectEvent((focusOpener: boolean) => {
     onClose();
-    if (focusOpener) opener.current?.focus();
+    if (focusOpener) toggle.current?.focus();
   });
   useEffect(() => {
     if (!open) return;
-    // Opened from More's sheet on a phone, the page may be scrolled past
-    // it: it comes into view, or it looks as if nothing happened.
     const element = panel.current;
     const box = element?.getBoundingClientRect();
     if (element && box && (box.top < 0 || box.top > window.innerHeight - 80))
@@ -287,16 +213,10 @@ function InfoPanel({
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape") close(true);
     }
-    // Listening from the next task: React runs this before the press that
-    // opened it has finished, and that press (a row in More's sheet,
-    // outside the panel) must not close it again at once.
-    const listen = window.setTimeout(() => {
-      document.addEventListener("pointerdown", press);
-      document.addEventListener("click", outside);
-    });
+    document.addEventListener("pointerdown", press);
+    document.addEventListener("click", outside);
     document.addEventListener("keydown", escape);
     return () => {
-      window.clearTimeout(listen);
       document.removeEventListener("pointerdown", press);
       document.removeEventListener("click", outside);
       document.removeEventListener("keydown", escape);
@@ -314,200 +234,6 @@ function InfoPanel({
       inert={!open}
     >
       {children}
-    </div>
-  );
-}
-
-/**
- * More. On a phone: Info, the exports, Edit in Mermaid and Regenerate, in
- * a sheet from the bottom edge (MoreSheet). On a desktop (`desk`), where
- * the other keys are in the toolbar: Regenerate alone, in a small menu
- * under the key. On featured examples Regenerate is there, off, with the
- * reason under it.
- */
-function MoreMenu({
-  desk = false,
-  triggerRef,
-  disabled,
-  repository,
-  diagram,
-  getDiagram,
-  readme,
-  info,
-  onRegenerate,
-  regenerateDisabled,
-}: {
-  desk?: boolean;
-  triggerRef: RefObject<HTMLButtonElement | null>;
-  disabled: boolean;
-  repository: string;
-  diagram: string;
-  getDiagram: GetExportableDiagram;
-  readme?: { owner: string; repo: string };
-  info?: { id: string; open: boolean; toggle: () => void };
-  onRegenerate: () => void;
-  regenerateDisabled: boolean;
-}) {
-  const [opened, setOpen] = useState(false);
-  // A run starting on the page closes it.
-  const open = opened && !disabled;
-  // The phone's sheet stays mounted once opened, so it can animate closed.
-  const [sheetWanted, setSheetWanted] = useState(false);
-  // On a phone its code is fetched once the page is idle, so the first
-  // press opens it at once (not after a round trip).
-  useEffect(() => {
-    if (desk || disabled) return;
-    if (typeof window.requestIdleCallback === "function") {
-      const idle = window.requestIdleCallback(() => void MoreSheet.preload(), {
-        timeout: 4000,
-      });
-      return () => window.cancelIdleCallback(idle);
-    }
-    const timer = window.setTimeout(() => void MoreSheet.preload(), 1500);
-    return () => window.clearTimeout(timer);
-  }, [desk, disabled]);
-  if (open && !desk && !sheetWanted) setSheetWanted(true);
-  const container = useRef<HTMLDivElement>(null);
-  const id = useId();
-
-  // The desktop menu closes on a press outside it or Escape (the phone's
-  // sheet is a dialog, which does its own).
-  useEffect(() => {
-    if (!open || !desk) return;
-    function outside(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !container.current?.contains(event.target)
-      )
-        setOpen(false);
-    }
-    function escape(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [desk, open, triggerRef]);
-
-  // Off on featured examples, but still a key you can reach and read: it
-  // says why (aria-disabled, so it keeps focus and its reason).
-  const regenerateRow = (
-    <button
-      type="button"
-      className={styles.menuRow}
-      data-regenerate=""
-      aria-disabled={regenerateDisabled || undefined}
-      aria-describedby={`${id}-regenerate`}
-      onClick={() => {
-        if (regenerateDisabled) return;
-        setOpen(false);
-        onRegenerate();
-      }}
-    >
-      <RotateCcw size={16} aria-hidden="true" />
-      <span className={styles.menuRowText}>
-        <span>Regenerate</span>
-        <small id={`${id}-regenerate`} aria-hidden="true">
-          {regenerateDisabled
-            ? "Featured examples stay as they are."
-            : "Draws it again from the latest code."}
-        </small>
-      </span>
-    </button>
-  );
-
-  if (desk)
-    return (
-      <div
-        className={`${styles.moreControl} ${styles.deskMore}`}
-        ref={container}
-      >
-        <button
-          ref={triggerRef}
-          type="button"
-          className={`${styles.actionButton} ${styles.moreKey}`}
-          disabled={disabled}
-          aria-label="More"
-          title="More"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-        >
-          <Ellipsis size={17} aria-hidden="true" />
-        </button>
-        <div
-          id={id}
-          className={`${styles.exportMenu} ${styles.deskMenu}`}
-          role="group"
-          aria-label="More actions"
-          data-open={open}
-          aria-hidden={!open}
-          inert={!open}
-        >
-          {regenerateRow}
-        </div>
-      </div>
-    );
-
-  return (
-    <div className={styles.moreControl}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={styles.actionButton}
-        disabled={disabled}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        // Fetched as the finger lands, so the sheet is there for the tap.
-        onPointerDown={() => void MoreSheet.preload()}
-        onFocus={() => void MoreSheet.preload()}
-        onClick={() => setOpen(!open)}
-      >
-        <Ellipsis size={16} aria-hidden="true" /> More
-      </button>
-      {sheetWanted && (
-        <MoreSheet open={open} onOpenChange={setOpen} repository={repository}>
-          {info && (
-            <button
-              type="button"
-              className={styles.menuRow}
-              aria-expanded={info.open}
-              aria-controls={info.id}
-              onClick={() => {
-                setOpen(false);
-                info.toggle();
-              }}
-            >
-              <Info size={16} aria-hidden="true" />
-              <span className={styles.menuRowText}>
-                <span>{info.open ? "Hide info" : "Info"}</span>
-                <small>Parts, connections and when it was made.</small>
-              </span>
-            </button>
-          )}
-          <p className={styles.menuLabel}>Export</p>
-          <ExportOptions
-            repository={repository}
-            diagram={diagram}
-            getDiagram={getDiagram}
-            readme={readme}
-          />
-          <div className={styles.menuRows}>
-            <EditInMermaid
-              repository={repository}
-              diagram={diagram}
-              disabled={disabled}
-              variant="row"
-            />
-            {regenerateRow}
-          </div>
-        </MoreSheet>
-      )}
     </div>
   );
 }

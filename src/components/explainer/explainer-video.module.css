@@ -1205,14 +1205,7 @@
     background-position: -50%;
   }
 }
-@keyframes sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
+
 @keyframes spin {
   to {
     transform: rotate(1turn);
@@ -1243,36 +1236,6 @@
   animation: shimmer-text 1.4s linear infinite;
 }
 
-.skeleton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #f3e9fe;
-}
-/* Dark: the empty screen waits dark, not as a lit panel. */
-:global(.dark) .skeleton {
-  background: #1f1a28;
-}
-:global(.dark) .skeleton::after {
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    rgba(255, 255, 255, 0.05) 50%,
-    transparent 70%
-  );
-}
-.skeleton::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    rgba(255, 255, 255, 0.5) 50%,
-    transparent 70%
-  );
-  animation: sweep 1.6s ease-in-out infinite;
-}
 /* Words on the light film: always the film's dark ink. */
 .skeletonLabel {
   position: relative;
@@ -1452,7 +1415,6 @@
   .rowRunning svg,
   .shimmer,
   .holdBadge,
-  .skeleton::after,
   .caret,
   .shareMore[data-open] {
     animation: none;

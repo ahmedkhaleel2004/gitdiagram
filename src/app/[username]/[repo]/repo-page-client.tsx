@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import dynamic from "next/dynamic";
+import { PlayerSkeleton } from "~/components/explainer/player-skeleton";
 import { ExternalLink, Key, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import type { DiagramStateResponse } from "~/features/diagram/types";
@@ -21,12 +21,13 @@ import { githubAccessTitle } from "~/features/diagram/github-access";
 import controls from "~/components/generation/workspace.module.css";
 import { readyLazy } from "~/components/ready-lazy";
 
-const ExplainerVideo = dynamic(
+const ExplainerVideo = readyLazy(
   () =>
     import("~/components/explainer/explainer-video").then(
       (module) => module.ExplainerVideo,
     ),
-  { ssr: false },
+  "ExplainerVideo",
+  (failed) => <PlayerSkeleton failed={failed} />,
 );
 
 const loadApiKeyDialog = () =>

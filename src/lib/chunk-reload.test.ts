@@ -68,6 +68,17 @@ describe("chunk reload", () => {
     expect(later.reload).toHaveBeenCalledOnce();
   });
 
+  it("shares the reload guard with caught failures drawing a saved diagram", () => {
+    const page = fakeWindow();
+    page.emit("gitdiagram:stored-render-error", { detail: "ELK failed" });
+    expect(page.reload).not.toHaveBeenCalled();
+    page.emit("gitdiagram:stored-render-error", {
+      detail: chunkError().message,
+    });
+    page.emit("unhandledrejection", { reason: chunkError() });
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
   it("ignores other errors", () => {
     const page = fakeWindow();
     page.emit("error", { error: new TypeError("x is undefined") });

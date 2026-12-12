@@ -544,6 +544,21 @@
   color: var(--e6-muted);
 }
 
+@media (max-width: 370px) {
+  .explore {
+    padding-inline: 10px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .explore small {
+    font-size: 12.5px;
+    white-space: normal;
+    line-height: 1.2;
+    text-align: right;
+    text-wrap: balance;
+  }
+}
+
 .explore:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;

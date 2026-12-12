@@ -93,6 +93,8 @@ describe("diagram export", () => {
     );
     open();
     fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
+    expect(screen.getByText("Drawing PNG…")).toBeInTheDocument();
+    expect(exportPng).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(exportPng).toHaveBeenCalledWith(
         drawing,

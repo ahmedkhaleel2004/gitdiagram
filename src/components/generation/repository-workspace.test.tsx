@@ -135,7 +135,7 @@ describe("repository generation workspace", () => {
     finish("old");
     expect(renders.get("old")?.zoomingEnabled).toBe(true);
   });
-  it("folds everything but Video into More on a phone", async () => {
+  it("keeps phone actions one tap away and reserves More for Regenerate", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"),
       addEventListener: () => {},
@@ -150,39 +150,35 @@ describe("repository generation workspace", () => {
       />,
     );
     finish("old");
-    expect(
-      screen.queryByRole("button", { name: "Export" }),
-    ).not.toBeInTheDocument();
-    const more = screen.getByRole("button", { name: "More" });
-    fireEvent.click(more);
-    expect(more).toHaveAttribute("aria-expanded", "true");
-    // A sheet from the bottom edge, loaded with the first press.
-    expect(
-      await screen.findByRole("dialog", { name: "More" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Download PNG" }),
-    ).toBeInTheDocument();
-    // A link once its address is ready.
+    const info = screen.getByRole("button", { name: "Info" });
+    const video = screen.getByRole("button", { name: "Video" });
+    const exportKey = screen.getByRole("button", { name: "Export" });
     expect(
       await screen.findByRole("link", { name: "Edit in Mermaid" }),
     ).toHaveAccessibleDescription(/may ask you to sign in/);
-    // Example diagrams keep Regenerate in its place, off, saying why.
-    expect(screen.getByRole("button", { name: "Regenerate" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
+    fireEvent.click(video);
+    expect(screen.getByText("explainer panel")).toBeVisible();
+    fireEvent.click(info);
+    expect(screen.queryByText("explainer panel")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Info" })).toBeVisible();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(info).toHaveFocus();
+    fireEvent.click(exportKey);
+    expect(screen.getByRole("button", { name: "Download PNG" })).toBeVisible();
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.focusIn(more);
+    expect(exportKey).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    const regenerate = screen.getByRole("button", { name: "Regenerate" });
+    expect(regenerate).toHaveAttribute("aria-disabled", "true");
+    expect(regenerate).toHaveAccessibleDescription(
+      "Featured examples stay as they are.",
     );
-    expect(
-      screen.getByRole("button", { name: "Regenerate" }),
-    ).toHaveAccessibleDescription("Featured examples stay as they are.");
-    fireEvent.click(screen.getByRole("button", { name: /^Info/ }));
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    // More's row opens Info in the page.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.getByRole("region", { name: "Info" })).toHaveAttribute(
-      "data-open",
-      "true",
-    );
+    fireEvent.click(regenerate);
+    expect(props.onRegenerate).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(more).toHaveFocus();
   });
   it("keeps saved generation time and cost in Info, including after a cancelled replacement", () => {
     const savedAt = new Date("2026-09-18T08:32:40Z");

@@ -661,7 +661,11 @@ describe("useDiagram analytics", () => {
     expect(events("diagram_generated")).toEqual([
       expect.objectContaining({ repo: null, is_private: true, byok: false }),
     ]);
+    const onStoredError = vi.fn();
+    window.addEventListener("gitdiagram:stored-render-error", onStoredError);
     act(() => result.current.handleDiagramRenderError("Parse error: secret"));
+    window.removeEventListener("gitdiagram:stored-render-error", onStoredError);
+    expect(onStoredError).not.toHaveBeenCalled();
     expect(events("diagram_render_failed")).toEqual([
       {
         repo: null,
@@ -757,8 +761,12 @@ describe("useDiagram analytics", () => {
       useDiagram("acme", "demo", storedDiagram, true),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
+    const onStoredError = vi.fn();
+    window.addEventListener("gitdiagram:stored-render-error", onStoredError);
     act(() => result.current.handleDiagramRenderError("Parse error on line 3"));
     act(() => result.current.handleDiagramRenderError("Parse error on line 3"));
+    window.removeEventListener("gitdiagram:stored-render-error", onStoredError);
+    expect(onStoredError).toHaveBeenCalledTimes(1);
 
     expect(events("diagram_render_failed")).toEqual([
       {

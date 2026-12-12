@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useRef } from "react";
+import { useToolbarMenu } from "./use-toolbar-menu";
 import {
   ChevronDown,
   Code2,
@@ -28,8 +29,8 @@ export type GetExportableDiagram = () =>
   ExportableDiagram | null | Promise<ExportableDiagram | null>;
 
 /** Download PNG, Copy Mermaid and, for a stored public diagram, README
- * embeds: the Export menu's keys (also in the phone's More menu). */
-export function ExportOptions({
+ * embeds: the Export menu's keys. */
+function ExportOptions({
   repository,
   diagram,
   getDiagram,
@@ -57,6 +58,7 @@ export function ExportOptions({
       <div className={styles.exportOptions}>
         <ExportAction
           label="Download PNG"
+          busyLabel="Drawing PNG…"
           successLabel="Downloaded"
           announcement="PNG downloaded"
           description="Save a high-resolution image of the diagram"
@@ -65,6 +67,11 @@ export function ExportOptions({
           onAction={async () => {
             const drawing = await getDiagram();
             if (!drawing) throw new Error("Diagram not ready");
+            // Let the pressed key paint before allocating and drawing a
+            // multi-megapixel canvas. Clipboard actions stay in the gesture.
+            await new Promise<void>((resolve) => {
+              requestAnimationFrame(() => window.setTimeout(resolve, 0));
+            });
             await exportDiagramPng(drawing, drawing.background, repository);
             shared("png");
           }}
@@ -126,35 +133,11 @@ export function DiagramExport({
   /** Offered only for a stored public diagram. */
   readme?: { owner: string; repo: string };
 }) {
-  const [open, setOpen] = useState(false);
-  const [pointerMotion, setPointerMotion] = useState(false);
-  const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const id = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    function outside(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !container.current?.contains(event.target)
-      )
-        setOpen(false);
-    }
-    function escape(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      setPointerMotion(false);
-      setOpen(false);
-      trigger.current?.focus();
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
-
+  const { id, container, open, pointerMotion, toggle } = useToolbarMenu(
+    trigger,
+    disabled,
+  );
   return (
     <div className={styles.exportControl} ref={container}>
       <button
@@ -164,10 +147,7 @@ export function DiagramExport({
         disabled={disabled}
         aria-expanded={open}
         aria-controls={id}
-        onClick={(event) => {
-          setPointerMotion(event.detail !== 0);
-          setOpen(!open);
-        }}
+        onClick={(event) => toggle(event.detail)}
       >
         <Download size={13} aria-hidden="true" /> Export{" "}
         <ChevronDown size={12} aria-hidden="true" />

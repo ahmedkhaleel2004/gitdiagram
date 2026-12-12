@@ -352,7 +352,6 @@
     gap: 8px;
   }
 
-  /* The stars are a row in the menu on phones; Browse takes their place. */
   /* The stars stay in the bar on a phone, a size smaller. */
   .star {
     height: 32px;
@@ -383,6 +382,19 @@
 @media (prefers-reduced-motion: reduce) {
   .menuButton path {
     transition: none;
+  }
+}
+
+@media (min-width: 371px) and (max-width: 389px) {
+  .nav {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+  .right {
+    gap: 5px;
+  }
+  .phoneBrowse {
+    padding-inline: 4px;
   }
 }
 

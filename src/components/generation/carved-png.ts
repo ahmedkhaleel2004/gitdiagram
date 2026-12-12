@@ -153,14 +153,6 @@ function readPalette(canvasElement: Element): Palette {
   // Colours as the page resolves them (tones are mixed in CSS): read off
   // the drawn keys and groups, then made plain rgba for the canvas.
   const plain = plainColor();
-  const resolved = (element: Element, name: string) => {
-    const probe = document.createElement("i");
-    probe.style.color = `var(${name})`;
-    element.appendChild(probe);
-    const value = getComputedStyle(probe).color;
-    probe.remove();
-    return plain(value);
-  };
   const tones: Palette["tones"] = {
     toneNeutral: {
       top: token("--e6-tile-top"),
@@ -173,21 +165,37 @@ function readPalette(canvasElement: Element): Palette {
       })(),
     },
   };
-  for (const tone of TONES) {
+  // Resolve all three mixed colours in one style read per tone. Insert
+  // every probe first so the browser can calculate styles in one pass.
+  const probes = TONES.map((tone) => {
     const name = `tone${tone[0]!.toUpperCase()}${tone.slice(1)}`;
     const tile = canvasElement.querySelector(`[data-tone="${name}"]`);
-    const file = tile?.querySelector("small");
-    tones[name] = tile
-      ? {
-          top: resolved(tile, "--tile-top"),
-          bot: resolved(tile, "--tile-bot"),
-          side: resolved(tile, "--tile-side"),
+    if (!tile) return { name, tone };
+    const probe = document.createElement("i");
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;color:var(--tile-top);background-color:var(--tile-bot);border-top-color:var(--tile-side)";
+    tile.appendChild(probe);
+    return { name, tone, probe, file: tile.querySelector("small") };
+  });
+  try {
+    for (const { name, tone, probe, file } of probes) {
+      if (probe) {
+        const colors = getComputedStyle(probe);
+        tones[name] = {
+          top: plain(colors.color),
+          bot: plain(colors.backgroundColor),
+          side: plain(colors.borderTopColor),
           file: file ? plain(getComputedStyle(file).color) : undefined,
-        }
-      : {
+        };
+      } else {
+        tones[name] = {
           top: token(`--e6-t-${tone}-top`),
           bot: token(`--e6-t-${tone}-bot`),
         };
+      }
+    }
+  } finally {
+    for (const { probe } of probes) probe?.remove();
   }
   // Drawn for reading: the line darkened by the plane's --line-a.
   const strongPlane = canvasElement.querySelector('[data-reading="true"]');

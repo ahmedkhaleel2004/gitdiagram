@@ -575,6 +575,19 @@ export function useDiagram(
           // Mermaid's message can quote diagram text: public repos only.
           error_message: repoName ? renderMessage.slice(0, 200) : null,
         });
+        // Only a saved public diagram is safe to fetch again. Never
+        // discard an unsaved result or replay a generation.
+        if (
+          state.startedAt === undefined &&
+          analytics.diagramSource === "stored" &&
+          analytics.visibility === "public"
+        ) {
+          window.dispatchEvent(
+            new CustomEvent("gitdiagram:stored-render-error", {
+              detail: renderMessage,
+            }),
+          );
+        }
       }
       setState((prev) => ({
         ...prev,
@@ -584,7 +597,7 @@ export function useDiagram(
         validationError: renderMessage,
       }));
     },
-    [repository, repositoryAnalytics, setState, state.diagram],
+    [repository, repositoryAnalytics, setState, state.diagram, state.startedAt],
   );
 
   return {

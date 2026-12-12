@@ -132,30 +132,36 @@ async function renderPng(
     Math.floor((height + (footer?.height ?? 0)) * scale),
   );
 
-  const context = canvas.getContext("2d");
-  if (!context) {
-    throw new Error("Unable to create an image export canvas.");
-  }
+  try {
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Unable to create an image export canvas.");
+    }
 
-  context.fillStyle = backgroundColor;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.scale(scale, scale);
-  await drawing.draw(context, scale);
-  if (footer && footerText) {
-    context.fillStyle = footerTextColor(backgroundColor);
-    context.font = `500 ${footer.fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
-    context.textAlign = "right";
-    context.textBaseline = "middle";
-    context.fillText(
-      footerText,
-      width - footer.fontSize * 1.2,
-      height + footer.height / 2,
-    );
-  }
+    context.fillStyle = backgroundColor;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.scale(scale, scale);
+    await drawing.draw(context, scale);
+    if (footer && footerText) {
+      context.fillStyle = footerTextColor(backgroundColor);
+      context.font = `500 ${footer.fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
+      context.textAlign = "right";
+      context.textBaseline = "middle";
+      context.fillText(
+        footerText,
+        width - footer.fontSize * 1.2,
+        height + footer.height / 2,
+      );
+    }
 
-  // Encoding is asynchronous, avoiding the large synchronous base64 string
-  // created by toDataURL for high-resolution diagrams.
-  return await encodeCanvasAsPng(canvas);
+    // Encoding is asynchronous, avoiding the large synchronous base64 string
+    // created by toDataURL for high-resolution diagrams.
+    return await encodeCanvasAsPng(canvas);
+  } finally {
+    // Release the backing store before retrying at a smaller size. Waiting
+    // for GC can leave two large canvases competing for Safari's budget.
+    canvas.width = canvas.height = 0;
+  }
 }
 
 /** "owner-repo-diagram.png": a name that says whose diagram it is. */
@@ -181,7 +187,8 @@ export async function exportDiagramPng(
   if (!(width > 0) || !(height > 0)) {
     throw new Error("Diagram has no exportable dimensions.");
   }
-  let scale = getPngExportScale(width, height);
+  const footerHeight = repository ? getExportFooter(width, height).height : 0;
+  let scale = getPngExportScale(width, height + footerHeight);
   if (!Number.isFinite(scale) || scale <= 0) {
     throw new Error("Diagram is too large to export.");
   }

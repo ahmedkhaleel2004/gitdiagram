@@ -273,14 +273,20 @@ export function CarvedDiagram({
       tip: SVGPathElement;
       ms: number;
     }[] = [];
-    for (const groove of touching) {
+    // Read every length before changing strokes, so each channel doesn't
+    // force layout again for the previous channel's changes.
+    const lengths =
+      on && !still
+        ? touching.map(({ id }) => inlays.current.get(id)?.getTotalLength?.())
+        : [];
+    for (const [index, groove] of touching.entries()) {
       const inlay = inlays.current.get(groove.id);
       const tip = tips.current.get(groove.id);
       if (!inlay || !tip) continue;
-      if (on && !still && typeof inlay.getTotalLength === "function") {
+      const length = lengths[index];
+      if (length !== undefined) {
         // The purple runs down the channel from the part that sends to the
         // part that receives; the arrowhead lights as it arrives.
-        const length = inlay.getTotalLength();
         const ms = Math.round(Math.min(720, 280 + length * 1.1));
         const wasOn = inlay.dataset.on === "true";
         inlay.style.transition = "none";

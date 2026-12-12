@@ -40,6 +40,11 @@ function installChunkReload(win: Window) {
     win.location.reload();
   }
 
+  // The viewer catches a failed import to display an error. It never
+  // reaches unhandledrejection, so include it in the same loop guard.
+  win.addEventListener("gitdiagram:stored-render-error", (event) => {
+    reloadOnce((event as CustomEvent<unknown>).detail);
+  });
   win.addEventListener("error", (event) => {
     reloadOnce((event as ErrorEvent).error ?? (event as ErrorEvent).message);
   });
