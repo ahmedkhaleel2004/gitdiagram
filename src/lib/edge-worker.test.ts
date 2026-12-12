@@ -146,13 +146,13 @@ describe("cloudflare/edge Worker end-to-end", () => {
     expect(isNoindexRepositoryPath(optedOutPath)).toBe(true);
     const routeKey = `/route-cache/APP_PAGE/repohash/$${optedOutPath}`;
     const html = "<!doctype html><html><body>kv-page</body></html>";
-    const k = await kvPageKey(routeKey, "html", {
+    const k = await kvPageKey(routeKey, {
       prefix: "incremental-cache",
       build: TEST_BUILD.buildId,
     });
     await kv.put(k, gzipSync(html), {
       metadata: {
-        v: 1,
+        v: 2,
         enc: "gzip",
         lm: Date.now() - 10_000,
         wa: Date.now() - 5_000,
@@ -346,13 +346,13 @@ describe("cloudflare/edge Worker end-to-end", () => {
     vi.stubGlobal("caches", fakeCaches.caches);
     const kv = createFakeKv();
     const routeKey = "/route-cache/APP_PAGE/repohash/$/fastapi/fastapi";
-    const k = await kvPageKey(routeKey, "html", {
+    const k = await kvPageKey(routeKey, {
       prefix: "incremental-cache",
       build: TEST_BUILD.buildId,
     });
     await kv.put(k, gzipSync("<!doctype html><html><body>html</body></html>"), {
       metadata: {
-        v: 1,
+        v: 2,
         enc: "gzip",
         lm: Date.now() - 1000,
         wa: Date.now() - 1000,

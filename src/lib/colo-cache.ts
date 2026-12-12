@@ -12,7 +12,9 @@
 //    answers from it alone. A copy is trusted for RECHECK_MS; a hit on an
 //    older one is still answered at once, and the copy is brought in line
 //    after the response (replaced, or dropped if the page was revalidated).
-// 2. A location without a copy sends the request on to the server Worker
+// 2. A cold location checks Workers KV for a single page containing
+//    independently gzipped HTML, RSC and segment data. On a miss it
+//    sends the request on to the server Worker
 //    marked "entry wanted" (ENTRY_WANTED): if the server has a current entry
 //    it answers with that (gzipped) instead of rendering, and the location
 //    keeps it and answers from it. One round trip to where the server runs,
@@ -725,7 +727,10 @@ const readySegmentsUrl = (key: string, where: Where = {}) =>
   `${copyUrl(key, "cache", where.prefix, where.build)}.seg.json`;
 
 interface KvPageMeta {
-  v: 1;
+  v: 2;
+  /** Lengths in bytes of the three gzip streams, omitted for HTML alone. */
+  parts?: [number, number, number];
+  rscEtag?: string;
   enc: "gzip";
   lm: number;
   wa: number;
@@ -737,14 +742,12 @@ interface KvPageMeta {
 
 export async function kvPageKey(
   key: string,
-  kind: "html" | "rsc" | "segment",
   where: Where = {},
 ): Promise<string> {
   const prefix =
     where.prefix ?? setting("NEXT_INC_CACHE_R2_PREFIX") ?? "incremental-cache";
   const build = where.build ?? setting("OPEN_NEXT_BUILD_ID") ?? "no-build-id";
-  const kindCode = kind === "html" ? "h" : kind === "rsc" ? "r" : "s";
-  const base = `p:${prefix}:${build}:${kindCode}:`;
+  const base = `p:${prefix}:${build}:b:`;
   const direct = `${base}${key}`;
   if (new TextEncoder().encode(direct).byteLength <= KV_MAX_KEY_BYTES) {
     return direct;
@@ -827,6 +830,27 @@ function currentKv(bindings?: {
   }
 }
 
+/** Keep the three representations atomic in KV. Only the requested gzip
+ * stream reaches this location's cache and the browser. */
+function kvPagePart(
+  value: ArrayBuffer,
+  meta: KvPageMeta,
+  kind: "html" | "rsc" | "segment",
+): ArrayBuffer | null {
+  if (meta.parts === undefined) return kind === "html" ? value : null;
+  if (
+    !Array.isArray(meta.parts) ||
+    meta.parts.length !== 3 ||
+    !meta.parts.every((n) => Number.isSafeInteger(n) && n >= 0)
+  )
+    return null;
+  const [html, rsc, segments] = meta.parts;
+  if (!html || html + rsc + segments !== value.byteLength) return null;
+  if (kind === "html") return value.slice(0, html);
+  if (kind === "rsc") return rsc ? value.slice(html, html + rsc) : null;
+  return segments ? value.slice(html + rsc) : null;
+}
+
 async function writeKvPage(
   kv: KvNamespace,
   key: string,
@@ -837,81 +861,35 @@ async function writeKvPage(
 ): Promise<void> {
   const dedupe = kvDedupeId(key, where);
   if (!force && kvWritten.get(dedupe) === page.lastModified) return;
-  const writtenAt = Date.now();
-  const baseHeaders = Object.keys(page.headers).length
-    ? page.headers
-    : undefined;
-  const writes: Promise<void>[] = [];
-
-  const htmlMeta = fitKvMetadata(key, {
-    v: 1,
+  const { htmlGz, rscGz, segmentsGz, htmlEtag, rscEtag } = compressed;
+  const h = htmlGz.byteLength;
+  const r = rscGz?.byteLength ?? 0;
+  const s = segmentsGz?.byteLength ?? 0;
+  const metadata = fitKvMetadata(key, {
+    v: 2,
     enc: "gzip",
     lm: page.lastModified,
-    wa: writtenAt,
+    wa: Date.now(),
     rv: page.revalidate,
-    et: compressed.htmlEtag,
-    ...(page.earlyHintsLink && !("link" in page.headers)
-      ? { lk: page.earlyHintsLink }
-      : {}),
-    ...(baseHeaders ? { hd: baseHeaders } : {}),
+    et: htmlEtag,
+    ...(rscEtag && { rscEtag }),
+    ...(r || s ? { parts: [h, r, s] as [number, number, number] } : {}),
+    ...(page.earlyHintsLink && { lk: page.earlyHintsLink }),
+    ...(Object.keys(page.headers).length && { hd: page.headers }),
   });
-  if (htmlMeta) {
-    writes.push(
-      kvPageKey(key, "html", where).then((k) =>
-        kv.put(k, compressed.htmlGz, {
-          expirationTtl: KV_EXPIRATION_TTL_SECONDS,
-          metadata: htmlMeta,
-        }),
-      ),
-    );
+  if (!metadata) return;
+  let value = htmlGz;
+  if (r || s) {
+    value = new Uint8Array(h + r + s);
+    value.set(htmlGz);
+    if (rscGz) value.set(rscGz, h);
+    if (segmentsGz) value.set(segmentsGz, h + r);
   }
-
-  if (compressed.rscGz !== null && compressed.rscEtag !== null) {
-    const rscMeta = fitKvMetadata(key, {
-      v: 1,
-      enc: "gzip",
-      lm: page.lastModified,
-      wa: writtenAt,
-      rv: page.revalidate,
-      et: compressed.rscEtag,
-      ...(baseHeaders ? { hd: baseHeaders } : {}),
-    });
-    if (rscMeta) {
-      writes.push(
-        kvPageKey(key, "rsc", where).then((k) =>
-          kv.put(k, compressed.rscGz!, {
-            expirationTtl: KV_EXPIRATION_TTL_SECONDS,
-            metadata: rscMeta,
-          }),
-        ),
-      );
-    }
-  }
-
-  if (compressed.segmentsGz !== null) {
-    const segMeta = fitKvMetadata(key, {
-      v: 1,
-      enc: "gzip",
-      lm: page.lastModified,
-      wa: writtenAt,
-      rv: page.revalidate,
-      ...(baseHeaders ? { hd: baseHeaders } : {}),
-    });
-    if (segMeta) {
-      writes.push(
-        kvPageKey(key, "segment", where).then((k) =>
-          kv.put(k, compressed.segmentsGz!, {
-            expirationTtl: KV_EXPIRATION_TTL_SECONDS,
-            metadata: segMeta,
-          }),
-        ),
-      );
-    }
-  }
-
-  if (!writes.length) return;
   try {
-    await Promise.all(writes);
+    await kv.put(await kvPageKey(key, where), value, {
+      expirationTtl: KV_EXPIRATION_TTL_SECONDS,
+      metadata,
+    });
     if (kvWritten.size >= KV_WRITTEN_MAX) kvWritten.clear();
     kvWritten.set(dedupe, page.lastModified);
   } catch (error) {
@@ -935,12 +913,7 @@ async function deleteKvPages(
     keys.map(async (key) => {
       kvWritten.delete(kvDedupeId(key, where));
       try {
-        const kvKeys = await Promise.all([
-          kvPageKey(key, "html", where),
-          kvPageKey(key, "rsc", where),
-          kvPageKey(key, "segment", where),
-        ]);
-        await Promise.all(kvKeys.map((k) => kv.delete(k)));
+        await kv.delete(await kvPageKey(key, where));
       } catch (error) {
         console.error(
           JSON.stringify({
@@ -2028,7 +2001,7 @@ export async function answerFromCopy(
     const kvStart = Date.now();
     let kvResult: { value: ArrayBuffer | null; metadata: KvPageMeta | null };
     try {
-      const k = await kvPageKey(key, kind, where);
+      const k = await kvPageKey(key, where);
       kvResult = await kv.getWithMetadata<KvPageMeta>(k, {
         type: "arrayBuffer",
         cacheTtl: KV_CACHE_TTL_SECONDS,
@@ -2044,16 +2017,26 @@ export async function answerFromCopy(
       );
       return null;
     }
-    const { value: gzipped, metadata: meta } = kvResult;
+    const { value, metadata } = kvResult;
     if (
-      !gzipped ||
-      !meta ||
-      meta.v !== 1 ||
-      meta.enc !== "gzip" ||
-      typeof meta.lm !== "number"
+      !value ||
+      !metadata ||
+      metadata.v !== 2 ||
+      metadata.enc !== "gzip" ||
+      typeof metadata.lm !== "number"
     ) {
       return null;
     }
+    const gzipped = kvPagePart(value, metadata, kind);
+    if (!gzipped) return null;
+    const meta =
+      kind === "html"
+        ? metadata
+        : {
+            ...metadata,
+            et: kind === "rsc" ? metadata.rscEtag : undefined,
+            lk: undefined,
+          };
     // Never written for one visitor's page; refused all the same, before it
     // is answered or kept in this location.
     if (isPersonalHeaders(meta.hd)) {

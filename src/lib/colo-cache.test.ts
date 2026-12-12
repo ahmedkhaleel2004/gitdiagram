@@ -1248,7 +1248,8 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       },
     } as never);
     await settle();
-    expect(kv.store.size).toBe(3);
+    expect(kv.store.size).toBe(1);
+    expect(kv.put).toHaveBeenCalledTimes(1);
 
     // Simulate a completely cold Cloudflare location: empty Cache API.
     held.clear();
@@ -1312,6 +1313,10 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     );
     expect(rscRes!.headers.get("content-type")).toBe("text/x-component");
     expect(rscRes!.headers.get("content-encoding")).toBe("gzip");
+    expect(rscRes!.headers.get("etag")).toBe(
+      `"${createHash("md5").update('0:["kv-rsc"]').digest("hex")}"`,
+    );
+    expect(rscRes!.headers.get("link")).toBeNull();
     expect(
       gunzipSync(Buffer.from(await rscRes!.arrayBuffer())).toString("utf8"),
     ).toBe('0:["kv-rsc"]');
@@ -1347,6 +1352,76 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     expect(await plainRes!.text()).toBe(html);
   });
 
+  it("cannot return old navigation bytes after an HTML-only replacement", async () => {
+    const kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    const cache = withColoCache(fakeStore({}));
+    const page = {
+      type: "app",
+      html: "<p>one</p>",
+      revalidate: 300,
+      meta: { status: 200 },
+    };
+    await cache.set("/acme/demo", {
+      ...page,
+      rsc: "old",
+      segmentData: { "/_tree": "old segment" },
+    } as never);
+    await settle();
+    vi.advanceTimersByTime(2000);
+    await cache.set("/acme/demo", { ...page, html: "<p>two</p>" } as never);
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+    expect(kv.store.size).toBe(1);
+    held.clear();
+    const url = new URL("https://gitdiagram.com/acme/demo");
+    for (const headers of [
+      new Headers({ rsc: "1" }),
+      new Headers({ rsc: "1", "next-router-segment-prefetch": "/_tree" }),
+    ]) {
+      const res = await answerFromCopy(
+        new Request(url, { headers }),
+        url,
+        { PAGE_CACHE_KV: kv },
+        request.ctx,
+        "no-build-id",
+        undefined,
+        { allowRsc: true },
+      );
+      expect(res).toBeNull();
+    }
+    expect(held.size).toBe(0);
+  });
+
+  it("falls back without serving or promoting a truncated KV page", async () => {
+    const kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    const cache = withColoCache(fakeStore({}));
+    await cache.set("/acme/demo", {
+      type: "app",
+      html: "<p>one</p>",
+      rsc: "data",
+      revalidate: 300,
+      meta: { status: 200 },
+    } as never);
+    await settle();
+    const stored = [...kv.store.values()][0]!;
+    stored.value = stored.value.slice(0, -1);
+    held.clear();
+    const url = new URL("https://gitdiagram.com/acme/demo");
+    expect(
+      await answerFromCopy(
+        new Request(url),
+        url,
+        { PAGE_CACHE_KV: kv },
+        request.ctx,
+        "no-build-id",
+      ),
+    ).toBeNull();
+    await settle();
+    expect(held.size).toBe(0);
+  });
+
   it("ignores an unpropagated pre-purge KV copy in the regenerating colo after revalidatePath", async () => {
     const kv = createFakeKv();
     request.env.PAGE_CACHE_KV = kv;
@@ -1372,8 +1447,8 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       isStale: async () => false,
     } as unknown as NextModeTagCache;
     await withColoPurge(innerTagCache).writeTags(["_N_T_/acme/demo"]);
-    // KV delete was called for HTML/RSC/segment.
-    expect(kv.delete).toHaveBeenCalledTimes(3);
+    // One purge covers every variant.
+    expect(kv.delete).toHaveBeenCalledTimes(1);
 
     // Simulate eventual consistency: the edge PoP still sees the pre-purge KV
     // value cached for 60s, even though KV.delete ran.
@@ -1446,7 +1521,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
 
   it("hashes keys over KV's 512-byte limit instead of failing", async () => {
     const longKey = `/route-cache/APP_PAGE/${"a".repeat(600)}`;
-    const k = await kvPageKey(longKey, "html", {
+    const k = await kvPageKey(longKey, {
       prefix: "incremental-cache",
       build: "b1",
     });
@@ -1503,10 +1578,10 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     vi.spyOn(console, "error").mockImplementation(() => {});
     const kv = createFakeKv();
     const where = { prefix: "incremental-cache", build: "no-build-id" };
-    kv.store.set(await kvPageKey("/acme/demo", "html", where), {
+    kv.store.set(await kvPageKey("/acme/demo", where), {
       value: new Uint8Array(gzipSync("<p>someone's page</p>")),
       metadata: {
-        v: 1,
+        v: 2,
         enc: "gzip",
         lm: Date.now(),
         wa: Date.now(),
@@ -1617,10 +1692,10 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     const where = { prefix: "incremental-cache", build: "no-build-id" };
     const writtenAt = Date.now();
     const seed = async () =>
-      kv.store.set(await kvPageKey("/acme/demo", "html", where), {
+      kv.store.set(await kvPageKey("/acme/demo", where), {
         value: new Uint8Array(gzipSync("<p>hello</p>")),
         metadata: {
-          v: 1,
+          v: 2,
           enc: "gzip",
           lm: writtenAt,
           wa: writtenAt,

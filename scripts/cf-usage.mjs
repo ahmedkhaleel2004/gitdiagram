@@ -7,17 +7,13 @@
 //   node scripts/cf-usage.mjs --site        without test and staging Workers
 //   node scripts/cf-usage.mjs --json        the same numbers as JSON
 //   node scripts/cf-usage.mjs --hours 6 --fail-above 150
-//                                           one line; exit 1 when the projected
-//                                           month is over $150 (the hourly
-//                                           cost watch, .github/workflows)
+//                                           fail above $150 when run manually
 //
 // Reads Cloudflare's analytics (GraphQL), the Workers Logs query API and the
 // billing API. Needs CLOUDFLARE_API_TOKEN, or the token file on the server
 // (~/.config/gitdiagram/cloudflare-api-token). It changes nothing.
 //
-// Prices are Cloudflare's list prices, read from its pricing pages on
-// 2026-10-02 (Workers and Containers pages dated 2026-08-28, Durable Objects
-// 2026-09-30, R2 2026-10-01). Allowances are per account and per month, so
+// Cloudflare list prices, including Workers KV. Allowances are per account and per month, so
 // every Worker on the account counts, not just the site.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -40,6 +36,11 @@ const PRICES = {
   doDurationGbS: { included: 400_000, per: 1e6, price: 12.5 },
   doRowsRead: { included: 25e9, per: 1e6, price: 0.001 },
   doRowsWritten: { included: 50e6, per: 1e6, price: 1 },
+  kvReads: { included: 10e6, per: 1e6, price: 0.5 },
+  kvWrites: { included: 1e6, per: 1e6, price: 5 },
+  kvDeletes: { included: 1e6, per: 1e6, price: 5 },
+  kvLists: { included: 1e6, per: 1e6, price: 5 },
+  kvStorageGb: { included: 1, per: 1, price: 0.5 },
   r2ClassA: { included: 1e6, per: 1e6, price: 4.5 },
   r2ClassB: { included: 10e6, per: 1e6, price: 0.36 },
   r2StorageGb: { included: 10, per: 1, price: 0.015 },
@@ -57,6 +58,11 @@ const LABELS = {
   doDurationGbS: "Durable Object duration (GB-s)",
   doRowsRead: "Durable Object rows read",
   doRowsWritten: "Durable Object rows written",
+  kvReads: "KV reads",
+  kvWrites: "KV writes",
+  kvDeletes: "KV deletes",
+  kvLists: "KV lists",
+  kvStorageGb: "KV storage (GB)",
   r2ClassA: "R2 writes and lists (class A)",
   r2ClassB: "R2 reads (class B)",
   r2StorageGb: "R2 storage (GB)",
@@ -208,39 +214,56 @@ const siteBilledRequests = (runsByWorker) =>
 
 /** Everything billed by use between two moments. */
 async function usage(from, to) {
-  let [workers, doCalls, doTime, r2Ops, containers, logs] = await Promise.all([
-    dataset(
-      "workersInvocationsAdaptive",
-      "sum{requests cpuTimeUs} dimensions{scriptName}",
-      from,
-      to,
-    ),
-    dataset(
-      "durableObjectsInvocationsAdaptiveGroups",
-      "sum{requests} dimensions{namespaceId}",
-      from,
-      to,
-    ),
-    dataset(
-      "durableObjectsPeriodicGroups",
-      "sum{duration rowsRead rowsWritten} dimensions{namespaceId}",
-      from,
-      to,
-    ),
-    dataset(
-      "r2OperationsAdaptiveGroups",
-      "sum{requests} dimensions{bucketName actionType}",
-      from,
-      to,
-    ),
-    dataset(
-      "containersUsageAdaptiveGroups",
-      "sum{cpuTimeSec allocatedMemory allocatedDisk} dimensions{applicationId}",
-      from,
-      to,
-    ),
-    logEvents(from, to),
-  ]);
+  let [workers, doCalls, doTime, r2Ops, containers, logs, kvOps] =
+    await Promise.all([
+      dataset(
+        "workersInvocationsAdaptive",
+        "sum{requests cpuTimeUs} dimensions{scriptName}",
+        from,
+        to,
+      ),
+      dataset(
+        "durableObjectsInvocationsAdaptiveGroups",
+        "sum{requests} dimensions{namespaceId}",
+        from,
+        to,
+      ),
+      dataset(
+        "durableObjectsPeriodicGroups",
+        "sum{duration rowsRead rowsWritten} dimensions{namespaceId}",
+        from,
+        to,
+      ),
+      dataset(
+        "r2OperationsAdaptiveGroups",
+        "sum{requests} dimensions{bucketName actionType}",
+        from,
+        to,
+      ),
+      dataset(
+        "containersUsageAdaptiveGroups",
+        "sum{cpuTimeSec allocatedMemory allocatedDisk} dimensions{applicationId}",
+        from,
+        to,
+      ),
+      logEvents(from, to),
+      dataset(
+        "kvOperationsAdaptiveGroups",
+        "sum{requests} dimensions{actionType responseStatusCode}",
+        from,
+        to,
+      ),
+    ]);
+  // A missing key still costs a read. Rate-limited writes do not succeed.
+  const kvCount = (action) =>
+    sum(kvOps, ({ dimensions, sum }) =>
+      dimensions.actionType === action &&
+      (dimensions.responseStatusCode === 200 ||
+        (action === "read" && dimensions.responseStatusCode === 404))
+        ? sum.requests
+        : 0,
+    );
+
   const keep = (rows, key) =>
     rows.filter((row) => counted(row.dimensions[key]));
   workers = keep(workers, "scriptName");
@@ -277,6 +300,10 @@ async function usage(from, to) {
       doDurationGbS: sum(doTime, (row) => row.sum.duration),
       doRowsRead: sum(doTime, (row) => row.sum.rowsRead),
       doRowsWritten: sum(doTime, (row) => row.sum.rowsWritten),
+      kvReads: kvCount("read"),
+      kvWrites: kvCount("write"),
+      kvDeletes: kvCount("delete"),
+      kvLists: kvCount("list"),
       r2ClassA: sum(classA, (row) => row.sum.requests),
       r2ClassB: sum(classB, (row) => row.sum.requests),
       containerCpuS: sum(containers, (row) => row.sum.cpuTimeSec),
@@ -335,9 +362,15 @@ async function storageGb(now) {
   return perBucket;
 }
 
-const cost = (line, used) =>
-  (Math.max(0, used - PRICES[line].included) / PRICES[line].per) *
-  PRICES[line].price;
+function cost(line, used) {
+  const { included, per, price } = PRICES[line];
+  const units = Math.max(0, used - included) / per;
+  // The billing API rounds operations and Durable Object compute to
+  // whole billing units. Storage and container time accrue continuously.
+  return (
+    (per === 1e6 && line !== "logEvents" ? Math.ceil(units) : units) * price
+  );
+}
 
 function priced(totals) {
   const lines = Object.keys(PRICES).map((line) => ({
@@ -347,7 +380,9 @@ function priced(totals) {
   }));
   return {
     lines,
-    total: WORKERS_PAID + sum(lines, (line) => line.cost),
+    plans: period.plans,
+    total:
+      sum(period.plans, (plan) => plan.cost) + sum(lines, (line) => line.cost),
   };
 }
 
@@ -361,7 +396,13 @@ function table(title, result) {
   console.log(`\n${title}`);
   const rows = [
     ["Line", "Used", "Included", "Price", "Cost"],
-    ["Workers Paid plan", "", "", "flat", money(WORKERS_PAID)],
+    ...result.plans.map(({ name, cost }) => [
+      name,
+      "",
+      "",
+      "flat",
+      money(cost),
+    ]),
     ...result.lines.map(({ line, used, cost: lineCost }) => [
       LABELS[line],
       number(used),
@@ -388,13 +429,26 @@ function table(title, result) {
 }
 
 async function billingPeriod(now) {
+  const plans = [{ name: "Workers Paid plan", cost: WORKERS_PAID }];
   try {
     const subscriptions = await rest(`/accounts/${ACCOUNT}/subscriptions`);
     const paid = subscriptions.find(
       (entry) => entry.rate_plan?.id === "workers_paid",
     );
+    for (const entry of subscriptions) {
+      if (
+        entry.rate_plan?.id === "advanced_cert_manager" &&
+        entry.frequency === "monthly" &&
+        entry.state === "Paid" &&
+        entry.price > 0 &&
+        (!SITE_ONLY || entry.zone?.name === "gitdiagram.com")
+      ) {
+        plans.push({ name: "Advanced Certificate Manager", cost: entry.price });
+      }
+    }
     if (paid)
       return {
+        plans,
         start: Date.parse(paid.current_period_start),
         end: Date.parse(paid.current_period_end),
       };
@@ -404,7 +458,11 @@ async function billingPeriod(now) {
   const start = new Date(now);
   start.setUTCDate(1);
   start.setUTCHours(0, 0, 0, 0);
-  return { start: start.getTime(), end: start.getTime() + 30 * 86_400_000 };
+  return {
+    plans,
+    start: start.getTime(),
+    end: start.getTime() + 30 * 86_400_000,
+  };
 }
 
 /** What Cloudflare's own billing has charged for use so far (lags by a day). */
@@ -438,12 +496,23 @@ const windowStart = option("--fail-above")
   : Math.max(now - hours * 3600_000, LIVE_SINCE);
 const windowHours = (now - windowStart) / 3600_000;
 
-const [toDate, recent, buckets, charged] = await Promise.all([
+const [toDate, recent, buckets, charged, kvStorage] = await Promise.all([
   usage(period.start, now),
   usage(windowStart, now),
   storageGb(now),
   billed(),
+  dataset(
+    "kvStorageAdaptiveGroups",
+    "max{byteCount} dimensions{namespaceId}",
+    now - 24 * 3600_000,
+    now,
+  ),
 ]);
+
+// KV allowances and usage are shared across namespaces on this account.
+const kvGb = sum(kvStorage, (row) => row.max.byteCount) / 1e9;
+toDate.totals.kvStorageGb =
+  (kvGb * (now - period.start)) / (period.end - period.start);
 
 const storedGb = sum(Object.values(buckets), (gb) => gb);
 toDate.totals.r2StorageGb =
@@ -453,6 +522,7 @@ const monthly = Object.fromEntries(
   Object.entries(recent.totals).map(([line, used]) => [line, used * scale]),
 );
 monthly.r2StorageGb = storedGb;
+monthly.kvStorageGb = kvGb;
 
 const soFar = priced(toDate.totals);
 const projected = priced(monthly);
@@ -467,7 +537,7 @@ const siteCpuMs = sum(
 const ceiling = Number(option("--fail-above", "0"));
 if (ceiling > 0) {
   // The watch must not pass because it could not see.
-  if (problems.some((problem) => problem.startsWith("workers"))) {
+  if (problems.some((problem) => /^(workers|kv)/.test(problem))) {
     console.log(`Cost watch could not read usage: ${problems.join("; ")}`);
     process.exit(2);
   }

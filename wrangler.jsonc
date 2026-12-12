@@ -55,12 +55,10 @@
     "INDEXNOW_ENABLED": "1",
     // Where the cron handler and internal calls address the site.
     "SITE_ORIGIN": "https://gitdiagram.com",
-    // Extra page warming and one-minute heartbeats for five renderers and
-    // one generator cost startup credits (Containers coverage confirmed by
-    // Cloudflare). Stop before the credits expire on 2027-10-07. Only the
-    // six machines receiving a heartbeat extend their idle timeout.
+    // Warm public pages until shortly before the startup credits expire.
+    // Video containers start on demand and sleep after 30 idle seconds.
     "WARM_UNTIL": "2027-09-01T00:00:00Z",
-    "RENDER_KEEP_AWAKE": "1",
+    "RENDER_KEEP_AWAKE": "0",
     "RENDER_POOL_SIZE": "5",
     // Five more, started only while all of the pool's are busy (several
     // renders at once); a lone render never wakes them.
