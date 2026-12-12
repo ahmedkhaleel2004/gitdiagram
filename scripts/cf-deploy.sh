@@ -236,7 +236,7 @@ fi
 # 5. Every deploy changes OPEN_NEXT_BUILD_ID and so empties the page caches.
 #    The site's Worker warms the new build itself: for its first minutes its
 #    every-minute cron asks for the core pages and the top ~2,000 repositories
-#    with the warm-up secret (warmAfterDeploy in cloudflare/worker.ts), so no
+#    with the warm-up secret (warmPages in cloudflare/worker.ts), so no
 #    secret leaves Cloudflare. CF_WARM_ORIGIN also runs the outside warmer
 #    against that origin (scripts/cf-warm.mjs; its own secret rules apply).
 if [[ -n "${CF_WARM_ORIGIN:-}" ]]; then

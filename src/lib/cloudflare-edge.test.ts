@@ -22,6 +22,8 @@ import {
   asksToRunLocal,
   deployWarmIndexPages,
   deployWarmMinute,
+  warmSchedule,
+  warmRepositoryPath,
   hasValidRscCacheBuster,
   nextRscCacheBuster,
   browsePageEdgeKey,
@@ -1238,5 +1240,61 @@ describe("warming after a deploy", () => {
     expect(pages).toContain("/api/browse-index?page=50");
     expect(pages).toContain("/api/browse-index?sort=stars_desc&page=50");
     expect(pages).toContain("/api/browse-index?sort=recent_desc&page=44");
+  });
+});
+
+describe("production warming", () => {
+  const site = "https://gitdiagram.com";
+  const until = "2027-09-01T00:00:00Z";
+  const end = Date.parse(until);
+  const minute = "* * * * *";
+  const five = "*/5 * * * *";
+
+  it("covers the same 144 pages at either cadence, without overlapping timers", () => {
+    const all = Array.from({ length: 12 }, (_, i) =>
+      deployWarmIndexPages(i),
+    ).flat();
+    const fast = Array.from(
+      { length: 144 },
+      (_, i) =>
+        warmSchedule(minute, site, until, end - (144 - i) * 60_000).indexPaths,
+    ).flat();
+    const normal = Array.from(
+      { length: 72 },
+      (_, i) => warmSchedule(five, site, until, end + i * 300_000).indexPaths,
+    ).flat();
+    expect(fast).toEqual(all);
+    expect(normal).toEqual(all);
+    expect(warmSchedule(five, site, until, end - 1).indexPaths).toEqual([]);
+    expect(warmSchedule(minute, site, until, end).indexPaths).toEqual([]);
+    expect(
+      warmSchedule("*/15 * * * *", site, until, end - 1).indexPaths,
+    ).toEqual([]);
+  });
+
+  it("fails closed on previews, missing or invalid settings, and at the cutoff", () => {
+    for (const origin of [
+      undefined,
+      "https://gitdiagram-staging.example.com",
+    ]) {
+      expect(warmSchedule(minute, origin, until, end - 1).accelerated).toBe(
+        false,
+      );
+    }
+    for (const deadline of [undefined, "invalid", until]) {
+      expect(warmSchedule(minute, site, deadline, end).accelerated).toBe(false);
+      expect(warmSchedule(five, site, deadline, end).indexPaths).toHaveLength(
+        2,
+      );
+    }
+  });
+
+  it("accepts only repository paths from the public catalogs", () => {
+    expect(warmRepositoryPath("Owner-1", ".GitHub")).toBe("/owner-1/.github");
+    for (const bad of ["", ".", "..", "/", "a/b", "x?foo", undefined, null]) {
+      expect(warmRepositoryPath(bad, "repo")).toBeNull();
+      expect(warmRepositoryPath("owner", bad)).toBeNull();
+    }
+    expect(warmRepositoryPath("api", "internal")).toBeNull();
   });
 });

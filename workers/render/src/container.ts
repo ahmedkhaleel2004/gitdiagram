@@ -47,8 +47,7 @@ export interface RenderEnv {
   RENDER_SLEEP_AFTER?: string;
   /**
    * "1" keeps the pool (not its overflow) and the generation instance awake
-   * for good: the cron touches each before `RENDER_SLEEP_AFTER` runs out
-   * (see `keepContainersAwake`). Memory bills for every second of it.
+   * during the production warming window. Memory bills for every second.
    */
   RENDER_KEEP_AWAKE?: string;
   /**
@@ -176,6 +175,9 @@ abstract class SiteContainer extends Container<RenderEnv> {
    * awake one another `sleepAfter` before it is told to stop.
    */
   async touch(origin: string): Promise<number> {
+    // Allow two missed minute ticks. Only touched instances get this
+    // longer timeout. Overflow and ordinary cold starts keep the default.
+    this.sleepAfter = "4m";
     // Any answer will do: the readiness probe's own path (a GET is a 405).
     const response = await this.fetch(
       new Request(`${origin}${SEGMENT_PATH}`, { method: "GET" }),
@@ -333,9 +335,8 @@ export async function warmContainers(
 /**
  * With RENDER_KEEP_AWAKE, touch the pool's instances and the generation one
  * so none is asleep when a visitor's render or video arrives (a start costs
- * a render 4 to 5 s). Called by the Worker's five-minute cron, so
- * `RENDER_SLEEP_AFTER` must be longer than that. The overflow instances are
- * left to sleep: they only run while the whole pool is busy.
+ * a render 4 to 5 s). Called by the minute cron during the credit window.
+ * Overflow instances only run while the whole pool is busy.
  */
 export async function keepContainersAwake(
   env: RenderEnv,
@@ -348,15 +349,25 @@ export async function keepContainersAwake(
     ),
     ...(env.GENERATE ? [getContainer(env.GENERATE, "generate")] : []),
   ];
+  const start = Date.now();
   const touched = await Promise.all(
     stubs.map((stub) =>
       stub.touch(origin).then(
-        () => true,
+        (status) => status === 405 || status === 200,
         () => false,
       ),
     ),
   );
-  return touched.filter(Boolean).length;
+  const ready = touched.filter(Boolean).length;
+  const line = JSON.stringify({
+    event: "containers.keep_awake",
+    ready,
+    expected: stubs.length,
+    elapsed_ms: Date.now() - start,
+  });
+  if (ready < stubs.length) console.error(line);
+  else console.log(line);
+  return ready;
 }
 
 /**

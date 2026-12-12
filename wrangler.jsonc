@@ -18,9 +18,6 @@
   // 8 MB sitemap takes 2.8 s, a page render ~0.1 s), so 30 s cuts nothing
   // real off and bounds what a runaway request can cost.
   "limits": { "cpu_ms": 30000 },
-  // Every request is logged while the startup credits last (to 2027-10-07).
-  // At ~16M requests a month that costs more than the Worker itself: back to
-  // 0.02 (as it was) before they run out.
   // Logs keep 5% of requests: that stays under the 50 GB a month Workers
   // Observability includes, so logging costs nothing extra.
   "observability": {
@@ -45,7 +42,7 @@
   },
   // This version's upload time: for the first minutes after a deploy the
   // every-minute cron warms the busiest pages (deployWarmMinute in
-  // src/lib/cloudflare-edge.ts, warmAfterDeploy in cloudflare/worker.ts).
+  // src/lib/cloudflare-edge.ts, warmPages in cloudflare/worker.ts).
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // No routes here: gitdiagram.com/* and www.gitdiagram.com/* belong to the
   // small Worker in front of this one (`gitdiagram-edge`,
@@ -58,16 +55,12 @@
     "INDEXNOW_ENABLED": "1",
     // Where the cron handler and internal calls address the site.
     "SITE_ORIGIN": "https://gitdiagram.com",
-    // The render pool (workers/render): instances a film's segments spread
-    // over, Chromium renders per instance, and how long an idle instance
-    // stays awake (and billed) after its last request. RENDER_KEEP_AWAKE "1"
-    // with RENDER_SLEEP_AFTER "12m" keeps the pool and the generation
-    // instance awake for good (the five-minute cron touches each), so no
-    // render waits 4 to 5 s for a start: about $230 a month of memory against
-    // $12. Cloudflare support confirmed in writing (2026-10-15) that the
-    // startup credits cover Containers. It stays off by choice: measured on
-    // 2026-12-01, it saves 4 to 5 s on renders that take 44 to 75 s, which
-    // is not worth $230 a month. Anything left on past 2027-10-07 bills the card.
+    // Extra page warming and one-minute heartbeats for five renderers and
+    // one generator cost startup credits (Containers coverage confirmed by
+    // Cloudflare). Stop before the credits expire on 2027-10-07. Only the
+    // six machines receiving a heartbeat extend their idle timeout.
+    "WARM_UNTIL": "2027-09-01T00:00:00Z",
+    "RENDER_KEEP_AWAKE": "1",
     "RENDER_POOL_SIZE": "5",
     // Five more, started only while all of the pool's are busy (several
     // renders at once); a lone render never wakes them.
@@ -86,9 +79,7 @@
     {
       // The render pool. Two Chromiums and two encoders per instance, as on
       // Vercel (2 vCPU, 4 GB there); 6 GiB is the least Cloudflare allows
-      // with 2 vCPU. Memory and disk bill while an instance is awake, so
-      // five small instances that sleep when idle cost less than one big
-      // one, and render a film about twice as fast.
+      // with 2 vCPU. The five instances split the film into parallel jobs.
       "class_name": "RenderContainer",
       "image": "./Dockerfile",
       "instance_type": { "vcpu": 2, "memory_mib": 6144, "disk_mb": 6000 },
@@ -99,7 +90,7 @@
       // Video generation: minutes of waiting on model calls, a second of
       // ffmpeg. One instance serves every run. Ten runs at once (the cap)
       // use about 0.45 GiB and, on the smaller `basic` (1/4 vCPU), all of
-      // its processor; this has twice that for about a dollar a month.
+      // its processor. This size has twice that CPU.
       "class_name": "GenerateContainer",
       "image": "./Dockerfile",
       "instance_type": "standard-1",

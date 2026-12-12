@@ -33,7 +33,8 @@ import {
   deployWarmIndexPages,
   deployWarmMinute,
   nextRscCacheBuster,
-  warmIndexPage,
+  warmRepositoryPath,
+  warmSchedule,
   analyticsContext,
   containerRefusal,
   edgeDecision,
@@ -131,6 +132,7 @@ interface Env extends RateLimits, RenderEnv {
   UPSTASH_REDIS_REST_TOKEN?: string;
   CRON_SECRET?: string;
   SITE_ORIGIN?: string;
+  WARM_UNTIL?: string;
   /** "1" on the branch preview: no diagram or video is made there. */
   PREVIEW_READ_ONLY?: string;
   /** This version's id and upload time (`version_metadata`). */
@@ -148,9 +150,8 @@ const SITE_HOSTNAME = "gitdiagram.com";
 /** The cron whose every run also checks for a new container image to warm. */
 const WARM_CRON = "*/5 * * * *";
 
-// Core pages and APIs refreshed every 5 minutes by the scheduled trigger so
-// 300s ISR routes, /browse HTML & RSC, example repositories, and catalog APIs
-// stay hot in R2, KV, and the placed server's cache rather than going stale.
+// Core pages and APIs refreshed every minute during the credit window,
+// every five minutes otherwise. Keep the existing freshness limits.
 const HOT_WARM_PAGES = [
   "/",
   "/browse",
@@ -188,10 +189,6 @@ const WARM_BROWSER_UA =
 const BROWSE_FROM_OTHER_TREE = encodeURIComponent(
   JSON.stringify(["", { children: ["__PAGE__", {}, null, null] }, null, null]),
 );
-// 72 five-minute ticks = 6 hours, matching repository ISR `revalidate = 21600`:
-// two browse-index pages per tick refresh them all in KV + R2.
-const ROLLING_WARM_SLOTS = 72;
-
 /** What a warm request must come back as to have warmed anything. */
 type WarmKind = "html" | "rsc" | "json";
 const WARM_CONTENT_TYPES: Record<WarmKind, string> = {
@@ -221,6 +218,8 @@ async function warmOne(
   extra: Record<string, string> = {},
 ): Promise<unknown> {
   const url = new URL(path, origin);
+  if (url.origin !== new URL(origin).origin)
+    throw new Error("Unexpected warm origin");
   const headers = new Headers({
     "user-agent": WARM_BROWSER_UA,
     ...extra,
@@ -238,10 +237,10 @@ async function warmOne(
     status = response.status;
     type = response.headers.get("content-type") ?? "";
     if (status === 200 && type.startsWith(WARM_CONTENT_TYPES[kind])) {
+      const data: unknown = kind === "json" ? await response.json() : null;
+      if (kind !== "json") await response.body?.cancel();
       tally.ok += 1;
-      if (kind === "json") return await response.json();
-      await response.body?.cancel();
-      return null;
+      return data;
     }
     await response.body?.cancel();
   } catch (error) {
@@ -262,48 +261,68 @@ async function inBatches<T>(
     await Promise.allSettled(items.slice(i, i + size).map(work));
 }
 
-/** The core pages, their /browse RSC navigations and the catalog APIs. */
-async function warmCorePages(
+/** Collect public links from the same responses used to warm the catalogs. */
+async function warmPages(
   env: Env,
   origin: string,
-  tally: WarmTally,
-): Promise<void> {
-  await inBatches(HOT_WARM_PAGES, 4, (path) =>
-    warmOne(env, origin, tally, path, "html"),
-  );
-  await inBatches(HOT_WARM_APIS, 4, (path) =>
-    warmOne(env, origin, tally, path, "json"),
-  );
-  // Keep /browse RSC navigations warm alongside plain HTML visits.
-  await inBatches(HOT_BROWSE_RSC_PATHS, 4, (path) =>
-    warmOne(env, origin, tally, path, "rsc", {
-      rsc: "1",
-      "next-router-state-tree": BROWSE_FROM_OTHER_TREE,
-    }),
-  );
-}
-
-/** The repositories listed on the given browse-index pages. */
-async function warmRepositories(
-  env: Env,
-  origin: string,
-  tally: WarmTally,
   indexPaths: string[],
+  core: boolean,
+  accelerated: boolean,
+  deployMinute: number | null,
 ): Promise<void> {
-  const repoPaths = new Set<string>();
-  await inBatches(indexPaths, 4, async (indexPath) => {
-    const data = (await warmOne(env, origin, tally, indexPath, "json")) as {
+  const startedAt = Date.now();
+  const tally: WarmTally = { ok: 0, failed: 0, failures: [] };
+  const paths = new Set<string>();
+  if (core) {
+    await inBatches(HOT_WARM_PAGES, 4, (path) =>
+      warmOne(env, origin, tally, path, "html"),
+    );
+    await inBatches(HOT_BROWSE_RSC_PATHS, 4, (path) =>
+      warmOne(env, origin, tally, path, "rsc", {
+        rsc: "1",
+        "next-router-state-tree": BROWSE_FROM_OTHER_TREE,
+      }),
+    );
+    if (accelerated) {
+      paths.add("/facebook/react/video");
+      paths.add("/ahmedkhaleel2004/gitdiagram/video");
+    }
+  }
+  const apis = new Set(core ? [...HOT_WARM_APIS, ...indexPaths] : indexPaths);
+  if (accelerated) apis.add("/api/video/catalog?sort=stars_desc");
+  await inBatches([...apis], 4, async (api) => {
+    const data = (await warmOne(env, origin, tally, api, "json")) as {
       items?: Array<{ username?: unknown; repo?: unknown }>;
+      cards?: Array<{ owner?: unknown; repo?: unknown }>;
     } | null;
-    for (const item of data?.items ?? []) {
-      if (typeof item?.username === "string" && typeof item?.repo === "string")
-        repoPaths.add(
-          `/${encodeURIComponent(item.username.toLowerCase())}/${encodeURIComponent(item.repo.toLowerCase())}`,
-        );
+    // Follow the first screen of each sort as listings rotate, plus every
+    // repo in the rolling slice. Deduplicate across sorts and deploy jobs.
+    const count = indexPaths.includes(api)
+      ? data?.items?.length
+      : accelerated
+        ? 8
+        : 0;
+    for (const item of data?.items?.slice(0, count) ?? []) {
+      const path = warmRepositoryPath(item?.username, item?.repo);
+      if (path) paths.add(path);
+    }
+    if (accelerated) {
+      for (const card of data?.cards?.slice(0, 24) ?? []) {
+        const path = warmRepositoryPath(card?.owner, card?.repo);
+        if (path) paths.add(`${path}/video`);
+      }
     }
   });
-  await inBatches([...repoPaths], 5, (path) =>
+  if (core) {
+    for (const path of HOT_WARM_PAGES) paths.delete(path);
+  }
+  await inBatches([...paths], 5, (path) =>
     warmOne(env, origin, tally, path, "html"),
+  );
+  logWarm(
+    deployMinute === null ? "rolling" : `deploy:${deployMinute}`,
+    tally,
+    startedAt,
   );
 }
 
@@ -318,31 +337,6 @@ function logWarm(kind: string, tally: WarmTally, startedAt: number): void {
   });
   if (tally.failed) console.error(line);
   else console.log(line);
-}
-
-/** Every 5 minutes: the core pages and a rolling slice of the repositories. */
-async function warmHotPages(env: Env, origin: string): Promise<void> {
-  const startedAt = Date.now();
-  const tally: WarmTally = { ok: 0, failed: 0, failures: [] };
-  await warmCorePages(env, origin, tally);
-  const slot = Math.floor(Date.now() / (5 * 60 * 1000)) % ROLLING_WARM_SLOTS;
-  await warmRepositories(env, origin, tally, [
-    warmIndexPage(slot * 2),
-    warmIndexPage(slot * 2 + 1),
-  ]);
-  logWarm("rolling", tally, startedAt);
-}
-
-async function warmAfterDeploy(
-  env: Env,
-  origin: string,
-  minute: number,
-): Promise<void> {
-  const startedAt = Date.now();
-  const tally: WarmTally = { ok: 0, failed: 0, failures: [] };
-  if (minute === 0) await warmCorePages(env, origin, tally);
-  await warmRepositories(env, origin, tally, deployWarmIndexPages(minute));
-  logWarm(`deploy:${minute}`, tally, startedAt);
 }
 
 const IMAGE_PATH = "/_next/image";
@@ -825,7 +819,7 @@ const worker = {
   // Cloudflare cron triggers stand in for Vercel's crons: the same routes,
   // called the same way (GET with `Authorization: Bearer CRON_SECRET`).
   async scheduled(
-    controller: { cron: string },
+    controller: { cron: string; scheduledTime: number },
     env: Env,
     ctx: Context,
   ): Promise<void> {
@@ -878,33 +872,37 @@ const worker = {
       controller.cron === "* * * * *" && origin === `https://${SITE_HOSTNAME}`
         ? deployWarmMinute(env.CF_VERSION_METADATA?.timestamp)
         : null;
-    if (deployMinute !== null)
+    // Use the scheduled time so a delayed cron doesn't skip a slice.
+    const { accelerated, indexPaths } = warmSchedule(
+      controller.cron,
+      env.SITE_ORIGIN,
+      env.WARM_UNTIL,
+      controller.scheduledTime,
+    );
+    const rolling = indexPaths.length > 0;
+    if (rolling || deployMinute !== null) {
+      const indexes =
+        deployMinute === null ? indexPaths : deployWarmIndexPages(deployMinute);
       ctx.waitUntil(
-        warmAfterDeploy(env, origin, deployMinute).catch((error: unknown) =>
+        warmPages(
+          env,
+          origin,
+          indexes,
+          rolling || deployMinute === 0,
+          accelerated,
+          deployMinute,
+        ).catch((error: unknown) =>
           console.error(
             JSON.stringify({
-              event: "pages.deploy_warm_failed",
+              event: "pages.warm_failed",
               minute: deployMinute,
               error: error instanceof Error ? error.message : "unknown",
             }),
           ),
         ),
       );
-    // New container image since the last visit? Start each instance once, so
-    // no visitor's render waits for it to be fetched (workers/render).
-    if (controller.cron === WARM_CRON) {
-      // Keep the hottest pages and catalog APIs warm in R2 and placed caches.
-      ctx.waitUntil(
-        warmHotPages(env, origin).catch((error: unknown) =>
-          console.error(
-            JSON.stringify({
-              event: "pages.warm_failed",
-              error: error instanceof Error ? error.message : "unknown",
-            }),
-          ),
-        ),
-      );
-      // And keep the pool awake between renders, where the settings say so.
+    }
+    if (accelerated && rolling) {
       ctx.waitUntil(
         keepContainersAwake(env, origin).catch((error: unknown) =>
           console.error(
@@ -915,6 +913,9 @@ const worker = {
           ),
         ),
       );
+    }
+    // Start new images on the regular pool and overflow after deploys.
+    if (controller.cron === WARM_CRON) {
       ctx.waitUntil(
         warmContainers(env, origin).then(
           (started) => {

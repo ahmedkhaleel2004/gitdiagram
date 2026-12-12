@@ -980,8 +980,50 @@ const WARM_INDEX_PAGES = 144;
 const DEPLOY_WARM_MINUTES = 12;
 const DEPLOY_WARM_PAGES_PER_MINUTE = WARM_INDEX_PAGES / DEPLOY_WARM_MINUTES;
 
+/** Extra production warming automatically ends before the startup credits expire. */
+export function warmSchedule(
+  cron: string,
+  origin: string | undefined,
+  until: string | undefined,
+  now = Date.now(),
+) {
+  const accelerated =
+    origin === "https://gitdiagram.com" && now < Date.parse(until ?? "");
+  const every = accelerated ? 1 : 5;
+  const count = accelerated ? 1 : 2;
+  const tick = Math.floor(now / (every * 60_000));
+  const first = (tick * count) % WARM_INDEX_PAGES;
+  const due = cron === (accelerated ? "* * * * *" : "*/5 * * * *");
+  return {
+    accelerated,
+    indexPaths: due
+      ? Array.from({ length: count }, (_, offset) =>
+          warmIndexPage(first + offset),
+        )
+      : [],
+  };
+}
+
+/** Only public repository paths may be constructed from catalog results. */
+export function warmRepositoryPath(
+  owner: unknown,
+  repo: unknown,
+): string | null {
+  if (
+    typeof owner !== "string" ||
+    typeof repo !== "string" ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(owner) ||
+    !/^[a-z0-9._-]{1,100}$/i.test(repo) ||
+    repo === "." ||
+    repo === ".." ||
+    OWN_FIRST_SEGMENTS.has(owner.toLowerCase())
+  )
+    return null;
+  return `/${owner}/${repo}`.toLowerCase();
+}
+
 /** The `idx`th (0 to 143) browse-index page of the warm set. */
-export function warmIndexPage(idx: number): string {
+function warmIndexPage(idx: number): string {
   if (idx < 50) return `/api/browse-index?page=${idx + 1}`;
   if (idx < 100) return `/api/browse-index?sort=stars_desc&page=${idx - 49}`;
   return `/api/browse-index?sort=recent_desc&page=${idx - 99}`;

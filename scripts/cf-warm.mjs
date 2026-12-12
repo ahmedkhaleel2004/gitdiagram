@@ -12,7 +12,7 @@
 //   node scripts/cf-warm.mjs [--origin https://gitdiagram.com]
 //                            [--repos 2000] [--concurrency 6] [--max-seconds 180]
 //
-// The site's Worker already warms every new build itself (warmAfterDeploy in
+// The site's Worker already warms every new build itself (warmPages in
 // cloudflare/worker.ts); this is the outside check, by hand or with
 // CF_WARM_ORIGIN on a deploy.
 //

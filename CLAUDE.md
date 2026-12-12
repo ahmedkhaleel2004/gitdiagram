@@ -76,7 +76,7 @@ the full set is `~/.config/gitdiagram/cloudflare/production.env.json` on `ahmed-
 - pictures drawn with next/og (`src/server/og/`) use no box-shadows or filters: Satori turns each into a full-picture mask and blur, and README pictures went past the 30 s CPU limit (a test enforces it). clips cost the same way: `overflow: hidden` masks every element inside it, about 85% of the share card's CPU, so the card draws whole and covers what runs past its edges. the README picture is stored once per diagram (`stored-picture.ts`).
 
 ### credits
-$10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<id>/billing/credits`). switched on because of them: every request logged, and the enterprise zone plan at $0. turn those back before the credits end. `RENDER_KEEP_AWAKE` is built and off: about $230 a month of credits, my call.
+$10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<id>/billing/credits`). the site samples 5% of requests. check the $0 enterprise zone plan before the credits end. until 2027-09-01, production warms popular pages every minute and keeps five renderers and one video generator awake (about $230 a month for memory and disk). `WARM_UNTIL` ends both extras automatically.
 
 ### staging
 `node scripts/cf-staging.mjs deploy` puts the whole site on `gitdiagram-staging` with its own bucket, redis and a test stripe key. `destroy` removes it. a branch preview with live data: `bun run cf:preview deploy` puts this checkout on its own four `gitdiagram-preview*` workers at gd.ahmedkhaleel.com (behind my login), reading live diagrams and never changing them (no crons but the warm-up, no containers, test stripe key). `scripts/video-model-replay.mjs` replays a recorded generation, so load tests cost nothing.
