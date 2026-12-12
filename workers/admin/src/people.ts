@@ -4,6 +4,10 @@
 // "GitDiagram Private Repos" GitHub App (read from GitHub with the app's key,
 // each account's public profile looked up once a week).
 
+import {
+  readHashSnapshot,
+  type HashSnapshot,
+} from "../../../src/server/storage/hash-snapshot";
 import { createPrivateKey, createSign } from "node:crypto";
 import {
   existsSync,
@@ -155,11 +159,15 @@ export class People {
     this.refreshing ??= (async () => {
       let changed = this.starsRevision !== this.stargazers();
       try {
-        const raw = await this.redis<string[]>(["HGETALL", "people:v1"]);
+        this.snapshot = await readHashSnapshot(
+          this.redis.bind(this),
+          "people:v1",
+          this.snapshot,
+        );
         const nextSignedIn: Person[] = [];
-        for (let i = 1; i < raw.length; i += 2) {
+        for (const value of Object.values(this.snapshot.rows)) {
           try {
-            const p = JSON.parse(raw[i]!) as Partial<Person> & { id: number };
+            const p = JSON.parse(value) as Partial<Person> & { id: number };
             nextSignedIn.push({
               id: p.id,
               login: p.login ?? "",
@@ -337,6 +345,8 @@ export class People {
     });
     if (notify) this.onChange();
   }
+
+  private snapshot?: HashSnapshot;
 
   private async redis<T>(command: unknown[]): Promise<T> {
     const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {

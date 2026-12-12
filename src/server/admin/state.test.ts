@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mocks = vi.hoisted(() => ({
+  getMcpUsage: vi.fn(),
   readClaudeCredit: vi.fn(),
   voiceCreditUsd: vi.fn(),
   readControlsForDisplay: vi.fn(),
@@ -29,10 +30,7 @@ vi.mock("~/server/generate/complimentary-gate", () => ({
   readComplimentaryUsageToday: async () => null,
 }));
 vi.mock("~/server/mcp/usage", () => ({
-  getMcpUsage: async () => [
-    { calls: 4, clients: { "claude-code": 2, cursor: 1 } },
-    { calls: 6, clients: { cursor: 3 } },
-  ],
+  getMcpUsage: mocks.getMcpUsage,
 }));
 
 const CONTROLS = { videoAudience: "priority", videosPaused: false };
@@ -46,6 +44,12 @@ const load = async () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  mocks.getMcpUsage.mockImplementation(async (n: number) =>
+    [
+      { calls: 4, clients: { "claude-code": 2, cursor: 1 } },
+      { calls: 6, clients: { cursor: 3 } },
+    ].slice(0, n),
+  );
   mocks.readControlsForDisplay.mockResolvedValue({
     controls: CONTROLS,
     unreadable: false,
@@ -80,6 +84,13 @@ describe("the dashboard's state", () => {
         ["claude-code", 2],
       ],
     });
+  });
+
+  it("polls only today until UTC midnight, keeping the week intact", async () => {
+    vi.setSystemTime(new Date("2026-12-11T23:59:53Z"));
+    const state = await load();
+    for (let i = 0; i < 4; i++) expect((await read(state)).mcp?.week).toBe(10);
+    expect(mocks.getMcpUsage.mock.calls.map(([n]) => n)).toEqual([7, 1, 1, 7]);
   });
 
   it("shows a slow balance as unreadable instead of holding up the poll", async () => {

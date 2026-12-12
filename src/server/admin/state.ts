@@ -61,9 +61,25 @@ async function claudeCreditState(): Promise<AdminState["claudeCredit"]> {
   }
 }
 
+// Poll today's counters live. The previous six days only need reading again
+// after midnight UTC (and occasionally to catch late writes at the boundary).
+let history:
+  | {
+      day: string;
+      expires: number;
+      days: Awaited<ReturnType<typeof getMcpUsage>>;
+    }
+  | undefined;
+
 /** Agents' MCP calls: today, the last 7 days, and the week's clients. */
 async function mcpUsage(): Promise<AdminState["mcp"]> {
-  const days = await getMcpUsage(7);
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const cached =
+    history?.day === day && history.expires > now ? history.days : null;
+  const days = await getMcpUsage(cached ? 1 : 7, now);
+  if (cached) days.push(...cached);
+  else history = { day, expires: now + 60 * 60_000, days: days.slice(1) };
   const clients = new Map<string, number>();
   for (const day of days)
     for (const [name, count] of Object.entries(day.clients))

@@ -3,6 +3,10 @@
 // plus the voice) and Stripe's charges for paid videos. Read every ten
 // minutes; an artifact's stats never change, so each is read once and kept.
 
+import {
+  readHashSnapshot,
+  type HashSnapshot,
+} from "../../../src/server/storage/hash-snapshot";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -74,6 +78,8 @@ export class Money {
     });
   }
 
+  private snapshot?: HashSnapshot;
+
   private async redis<T>(command: unknown[]): Promise<T> {
     const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {
       method: "POST",
@@ -118,16 +124,19 @@ export class Money {
   }
 
   async read(now = Date.now()): Promise<MoneyView> {
-    const raw = await this.redis<string[]>(["HGETALL", "video:v1:index"]);
+    this.snapshot = await readHashSnapshot(
+      this.redis.bind(this),
+      "video:v1:index",
+      this.snapshot,
+    );
     const since = now - WINDOW_DAYS * DAY;
     const midnight = utcMidnight(now);
     const made: Array<{ repo: string; createdAt: string; at: number }> = [];
-    for (let i = 0; i + 1 < raw.length; i += 2) {
+    for (const [repo, value] of Object.entries(this.snapshot.rows)) {
       try {
-        const entry = JSON.parse(raw[i + 1]!) as { createdAt?: string };
+        const entry = JSON.parse(value) as { createdAt?: string };
         const at = Date.parse(entry.createdAt ?? "");
-        if (at >= since)
-          made.push({ repo: raw[i]!, createdAt: entry.createdAt!, at });
+        if (at >= since) made.push({ repo, createdAt: entry.createdAt!, at });
       } catch {
         // A malformed index entry: not counted.
       }

@@ -18,6 +18,10 @@
 // visitors don't (one person in two hours is one visitor), so visitors are
 // counted for each bar size on its own.
 
+import {
+  readHashSnapshot,
+  type HashSnapshot,
+} from "../../../src/server/storage/hash-snapshot";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { packPayload } from "./payload";
@@ -885,6 +889,8 @@ export class Usage {
 
   // ---- Redis -------------------------------------------------------------------
 
+  private snapshot?: HashSnapshot;
+
   private async redis<T>(command: unknown[]): Promise<T> {
     const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {
       method: "POST",
@@ -901,12 +907,16 @@ export class Usage {
   }
 
   private async readVideos() {
-    const raw = await this.redis<string[]>(["HGETALL", "video:v1:index"]);
+    this.snapshot = await readHashSnapshot(
+      this.redis.bind(this),
+      "video:v1:index",
+      this.snapshot,
+    );
     const times: number[] = [];
-    for (let i = 1; i < raw.length; i += 2) {
+    for (const value of Object.values(this.snapshot.rows)) {
       try {
         const at = Date.parse(
-          (JSON.parse(raw[i]!) as { createdAt?: string }).createdAt ?? "",
+          (JSON.parse(value) as { createdAt?: string }).createdAt ?? "",
         );
         if (at > 0) times.push(Math.floor(at / 1000));
       } catch {
@@ -916,10 +926,15 @@ export class Usage {
     this.videos = times.sort((a, b) => a - b);
   }
 
+  private mcpHistoryDay?: string;
+
   /** MCP calls: the daily counters, and the minute each new call showed up in. */
   private async readMcp() {
     const now = Math.floor(Date.now() / 1000);
-    const days = Array.from({ length: 120 }, (_, i) => utcDate(now - i * DAY));
+    // Only today's counters change. Reconcile the full history at startup
+    // and on the first successful poll after each UTC midnight.
+    const length = this.mcpHistoryDay === utcDate(now) ? 1 : 120;
+    const days = Array.from({ length }, (_, i) => utcDate(now - i * DAY));
     const result = await this.redis<string[][]>([
       "EVAL",
       `local out = {}
@@ -964,6 +979,7 @@ return out`,
     else if (last && last[0] !== today && count > 0)
       this.s.mcp.min[minute] = (this.s.mcp.min[minute] ?? 0) + count;
     this.s.mcp.last = [today, count];
+    this.mcpHistoryDay = today;
     const keep = now - 92 * DAY;
     for (const m of Object.keys(this.s.mcp.min))
       if (Number(m) < keep) delete this.s.mcp.min[m];

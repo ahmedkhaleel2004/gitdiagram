@@ -114,7 +114,11 @@ describe("the video index", () => {
       args: string[];
       script: string;
     };
-    expect(keys).toEqual(["video:v1:index"]);
+    expect(keys).toEqual([
+      "video:v1:index",
+      "video:v1:index:revision",
+      "video:v1:index:changes",
+    ]);
     expect(args[0]).toBe("replace");
     expect(args[1]).toBe("acme/widget");
     expect(args[2]).toMatch(/^\{"createdAt":"2026-09-24T08:06:45.297Z"/);

@@ -39,6 +39,7 @@ vi.mock("~/server/admin/controls", () => {
   return { readAdmissionControls: controls, readControls: controls };
 });
 
+import { readHashSnapshot } from "~/server/storage/hash-snapshot";
 import type { VideoArtifact } from "~/features/explainer/types";
 import {
   isVideoLockHeld,
@@ -440,6 +441,28 @@ describe("the gallery index (Redis)", () => {
     index = await readVideoIndex();
     expect(index.ready).toBe(true);
     expect(index.cards).toHaveLength(2);
+  });
+
+  it("refreshes only edited cards, including a replacement poster", async () => {
+    const command = vi.fn(redis.current!.command);
+    const key = "video:v1:index";
+    const video = artifact("widget", "2026-09-01T00:00:00.000Z");
+    await indexVideo(video);
+    const first = await readHashSnapshot(redis.current!.command, key);
+    await indexVideo(video, { posterAt: 7 });
+    await indexVideo(video, { posterAt: 8 });
+    const next = await readHashSnapshot(redis.current!.command, key, first);
+    expect(JSON.parse(next.rows["acme/widget"]!)).toEqual(videoCard(video, 8));
+    expect(next.revision).toBe(first.revision + 2);
+    expect(await redis.current!.command(["ZCARD", key + ":changes"])).toBe(1);
+    expect(
+      await readHashSnapshot(
+        <T>(args: unknown[]) => command(args) as Promise<T>,
+        key,
+        next,
+      ),
+    ).toBe(next);
+    expect(command.mock.calls).toEqual([[["GET", key + ":revision"]]]);
   });
 
   it("lets one caller build at a time", async () => {

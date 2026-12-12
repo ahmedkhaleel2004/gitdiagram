@@ -2,6 +2,12 @@ import "server-only";
 
 import type { VideoCard } from "~/features/explainer/catalog-types";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { cloudflareContext } from "~/server/cloudflare-context";
+import {
+  readHashSnapshot,
+  type HashSnapshot,
+} from "~/server/storage/hash-snapshot";
+import { getJsonObject, putJsonObject } from "~/server/storage/r2";
 import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 
 // /videos and the sitemap list every stored video. Finding them in R2 meant
@@ -53,6 +59,7 @@ for index = 2, #ARGV, 3 do
   end
   if write then
     redis.call("HSET", KEYS[1], ARGV[index], ARGV[index + 1])
+    redis.call("ZADD", KEYS[3], redis.call("INCR", KEYS[2]), ARGV[index])
     written = written + 1
   end
 end
@@ -62,7 +69,7 @@ return written
 function writeCards(cards: VideoCard[], mode: "replace" | "missing") {
   return upstashEval<number>({
     script: WRITE_SCRIPT,
-    keys: [INDEX_KEY],
+    keys: [INDEX_KEY, INDEX_KEY + ":revision", INDEX_KEY + ":changes"],
     args: [
       mode,
       ...cards.flatMap((card) => [
@@ -96,6 +103,33 @@ export async function indexVideo(
   }
 }
 
+// A shared copy for cold Workers. Only complete public indexes go to R2.
+// Even a late write of an older copy is safe: Redis supplies all newer edits.
+const SNAPSHOT_KEY = "video-index/v1/cards.json";
+
+async function readCards(ready: boolean) {
+  const bucket =
+    ready && cloudflareContext()?.env.R2_PUBLIC && process.env.R2_PUBLIC_BUCKET;
+  if (typeof bucket !== "string" || !bucket)
+    return upstashCommand<string[]>(["HVALS", INDEX_KEY]);
+
+  let saved: HashSnapshot | null = null;
+  try {
+    saved = await getJsonObject<HashSnapshot>(bucket, SNAPSHOT_KEY);
+  } catch (error) {
+    console.warn("video.snapshot_read_failed", error);
+  }
+  const current = await readHashSnapshot(upstashCommand, INDEX_KEY, saved);
+  if (current !== saved && cloudflareContext()?.env.PREVIEW_READ_ONLY !== "1") {
+    try {
+      await putJsonObject(bucket, SNAPSHOT_KEY, current);
+    } catch (error) {
+      console.warn("video.snapshot_write_failed", error);
+    }
+  }
+  return Object.values(current.rows);
+}
+
 /**
  * Every indexed card, and whether the index is complete: until it has been
  * built from storage it may hold only the videos stored since. Throws if
@@ -106,10 +140,10 @@ export async function readVideoIndex(): Promise<{
   cards: VideoCard[];
 }> {
   // READY_KEY is written after fillVideoIndex finishes writing every card:
-  // read it strictly before HVALS so an in-progress fill cannot appear complete.
+  // read it strictly before the cards so an in-progress fill cannot appear complete.
   const ready =
     (await upstashCommand<string | null>(["GET", READY_KEY])) === "1";
-  const values = await upstashCommand<string[]>(["HVALS", INDEX_KEY]);
+  const values = await readCards(ready);
   const cards = values.flatMap((value) => {
     try {
       return [JSON.parse(value) as VideoCard];

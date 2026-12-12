@@ -72,6 +72,7 @@ function previewConfig(file, { kvId } = {}) {
   config.vars = {
     ...base.vars,
     SITE_ORIGIN: ORIGIN,
+    PREVIEW_READ_ONLY: "1",
     ...(base.vars && "INDEXNOW_ENABLED" in base.vars
       ? { INDEXNOW_ENABLED: "" }
       : {}),
@@ -113,8 +114,6 @@ function previewConfig(file, { kvId } = {}) {
       namespace_id: String(Number(limit.namespace_id) + 2000),
     }));
   if (front) {
-    // No diagram or video is made here (cloudflare/worker.ts).
-    config.vars.PREVIEW_READ_ONLY = "1";
     // The one-minute warm-up only: every other cron changes live data.
     config.triggers = { crons: ["* * * * *"] };
     delete config.containers;

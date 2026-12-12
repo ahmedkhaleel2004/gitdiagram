@@ -12,7 +12,7 @@ ref="${1:-origin/main}"
 git -C "$repo" fetch -q origin
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-git -C "$repo" archive "$ref" workers/admin src/features/admin | tar -x -C "$tmp"
+git -C "$repo" archive "$ref" workers/admin src/features/admin src/server/storage/hash-snapshot.ts | tar -x -C "$tmp"
 (cd "$tmp/workers/admin" && bun install --frozen-lockfile --silent && bun test >/dev/null)
 mkdir -p "$dest"
 rsync -a --delete "$tmp/" "$dest/"
