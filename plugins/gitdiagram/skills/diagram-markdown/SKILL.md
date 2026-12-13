@@ -1,6 +1,6 @@
 ---
 name: diagram-markdown
-description: Read a public GitHub repository's GitDiagram architecture as Markdown (overview, Mermaid source, components with GitHub links) via gitdiagram.com/owner/repo.md or Accept: text/markdown - without needing MCP. Use when MCP is unavailable, the user wants the Markdown twin, llms.txt-style agent docs, or a fetchable diagram dump.
+description: "Read a public GitHub repository's GitDiagram architecture as Markdown (overview, Mermaid source, components with GitHub links) via gitdiagram.com/owner/repo.md or Accept: text/markdown - without needing MCP. Use when MCP is unavailable, the user wants the Markdown twin, llms.txt-style agent docs, or a fetchable diagram dump."
 argument-hint: "[owner/repo or GitHub URL]"
 ---
 
