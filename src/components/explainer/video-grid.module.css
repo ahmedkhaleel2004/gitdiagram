@@ -208,6 +208,25 @@
   }
 }
 
+@media (hover: none), (pointer: coarse) {
+  .hoverPlay {
+    display: flex;
+    opacity: 1;
+    transform: none;
+    width: 30px;
+    height: 30px;
+    right: 7px;
+    bottom: 9px;
+  }
+  .hoverPlay svg {
+    width: 12px;
+    height: 12px;
+  }
+  .facts .length svg {
+    display: none;
+  }
+}
+
 .facts .length svg {
   width: 9px;
   height: 9px;

@@ -265,14 +265,13 @@ export function CarvedDiagram({
   }
 
   const light = (tileId: string, on: boolean) => {
-    const still = matches("(prefers-reduced-motion: reduce)");
+    // A touch opens the whole viewer while selecting this key. Light all
+    // its paths immediately, without repainting the SVG on every frame.
+    const still = matches(
+      "(prefers-reduced-motion: reduce), (pointer: coarse)",
+    );
     const touching = byTile.get(tileId);
     if (!touching?.length) return;
-    const pour: {
-      inlay: SVGPathElement;
-      tip: SVGPathElement;
-      ms: number;
-    }[] = [];
     // Read every length before changing strokes, so each channel doesn't
     // force layout again for the previous channel's changes.
     const lengths =
@@ -289,11 +288,16 @@ export function CarvedDiagram({
         // part that receives; the arrowhead lights as it arrives.
         const ms = Math.round(Math.min(720, 280 + length * 1.1));
         const wasOn = inlay.dataset.on === "true";
-        inlay.style.transition = "none";
+        inlay.style.transition = "opacity 100ms ease";
         inlay.style.strokeDasharray = `${length} ${length}`;
-        inlay.style.strokeDashoffset = wasOn ? "0" : String(length);
-        pour.push({ inlay, tip, ms });
-      } else if (!on) {
+        // Explicit keyframes avoid forcing layout to establish the first stroke.
+        if (!wasOn)
+          inlay.animate?.(
+            [{ strokeDashoffset: String(length) }, { strokeDashoffset: "0" }],
+            { duration: ms, easing: "cubic-bezier(0.33, 1, 0.68, 1)" },
+          );
+        tip.style.transitionDelay = `${Math.round(ms * 0.55)}ms`;
+      } else if (!on && !still) {
         inlay.style.transition = "opacity 200ms ease";
         tip.style.transitionDelay = "0ms";
       }
@@ -301,15 +305,6 @@ export function CarvedDiagram({
       tip.dataset.on = String(on);
       const label = labelEls.current.get(groove.id);
       if (label) label.dataset.on = String(on);
-    }
-    if (pour.length) {
-      // One reflow for the whole batch instead of one per channel.
-      void planeRef.current?.offsetWidth;
-      for (const { inlay, tip, ms } of pour) {
-        inlay.style.transition = `stroke-dashoffset ${ms}ms cubic-bezier(0.33, 1, 0.68, 1), opacity 100ms ease`;
-        inlay.style.strokeDashoffset = "0";
-        tip.style.transitionDelay = `${Math.round(ms * 0.55)}ms`;
-      }
     }
   };
 
@@ -352,6 +347,13 @@ export function CarvedDiagram({
     const frame = () =>
       (typeof lamp === "object" ? lamp.current : null) ?? plane;
     const keys = [...plane.querySelectorAll<HTMLElement>(`.${styles.tile}`)];
+    // The keys stay put for this carving. Never interleave style writes
+    // with forced layout reads on every frame of pointer movement.
+    const centers = keys.map((key) => ({
+      key,
+      x: key.offsetLeft + key.offsetWidth / 2,
+      y: key.offsetTop + key.offsetHeight / 2,
+    }));
     const state = lampRef.current;
     let raf = 0;
     const update = () => {
@@ -359,9 +361,9 @@ export function CarvedDiagram({
       const lx = box.left + state.x * box.width;
       const ly = box.top + state.y * box.height;
       const planeBox = plane.getBoundingClientRect();
-      for (const key of keys) {
-        const cx = planeBox.left + key.offsetLeft + key.offsetWidth / 2;
-        const cy = planeBox.top + key.offsetTop + key.offsetHeight / 2;
+      for (const { key, x, y } of centers) {
+        const cx = planeBox.left + x;
+        const cy = planeBox.top + y;
         const length = Math.hypot(cx - lx, cy - ly) || 1;
         let ux = (cx - lx) / length;
         // The lamp stays above the slab: shadows always fall downward.

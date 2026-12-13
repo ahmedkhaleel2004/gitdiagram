@@ -1133,6 +1133,9 @@
 }
 
 @media (max-width: 760px) {
+  .videoHead .lede {
+    display: none;
+  }
   .head {
     align-items: stretch;
     gap: 22px;

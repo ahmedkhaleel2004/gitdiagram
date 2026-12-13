@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { WatchTracker } from "./watch-analytics";
+import { ReelWatchTracker, WatchTracker } from "./watch-analytics";
 
 const track = (duration = 60) => {
   const report = vi.fn();
@@ -49,5 +49,42 @@ describe("WatchTracker", () => {
     expect(
       report.mock.calls.filter(([event]) => event === "video_progress"),
     ).toHaveLength(4);
+  });
+});
+
+describe("ReelWatchTracker", () => {
+  it("qualifies by visible wall time, then counts each milestone once across sound and loops", () => {
+    const report = vi.fn();
+    const tracker = new ReelWatchTracker(20, report);
+    for (let i = 0; i < 8; i++) tracker.frame(i / 2, i * 250, false);
+    expect(report).not.toHaveBeenCalled();
+    tracker.frame(4, 2000, false);
+    tracker.pause();
+    for (let i = 0; i <= 72; i++)
+      tracker.frame((4 + i / 2) % 20, 3000 + i * 500, true);
+    expect(report.mock.calls).toEqual([
+      ["reel_viewed", { playback: "silent_autoplay" }],
+      ...[25, 50, 75, 100].map((percent) => [
+        "reel_progress",
+        { percent, playback: "sound_unlocked" },
+      ]),
+    ]);
+  });
+
+  it("excludes stalls, pauses and gaps between frames", () => {
+    const report = vi.fn();
+    const tracker = new ReelWatchTracker(60, report);
+    tracker.frame(0, 0, false);
+    tracker.frame(0.5, 500, false);
+    tracker.frame(0.5, 1500, false);
+    tracker.frame(1, 5500, false);
+    tracker.pause();
+    tracker.frame(1.5, 6200, true);
+    tracker.frame(2, 6700, true);
+    expect(report).not.toHaveBeenCalled();
+    tracker.frame(3, 7700, true);
+    expect(report).toHaveBeenCalledExactlyOnceWith("reel_viewed", {
+      playback: "sound_unlocked",
+    });
   });
 });

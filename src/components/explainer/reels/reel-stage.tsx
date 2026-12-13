@@ -14,6 +14,7 @@ import type { VideoArtifact } from "~/features/explainer/types";
 import {
   captureVideoEvent,
   WatchTracker,
+  ReelWatchTracker,
 } from "~/features/explainer/watch-analytics";
 import { preloadVideo } from "../preload-video";
 import styles from "./reels.module.css";
@@ -82,6 +83,7 @@ export function ReelStage({
   // How much of this reel has been watched, for the same analytics as the
   // player, marked as seen in the feed.
   const watch = useRef<WatchTracker | null>(null);
+  const visibleWatch = useRef<ReelWatchTracker | null>(null);
   const [drawn, setDrawn] = useState(false);
   // The speed the silent clock reads every frame.
   const speed = useRef(rate);
@@ -119,9 +121,12 @@ export function ReelStage({
     [paintedAt],
   );
 
-  const setProgress = useEffectEvent((time: number) =>
-    onProgress(Math.min(1, time / duration)),
-  );
+  const setProgress = useEffectEvent((time: number) => {
+    onProgress(Math.min(1, time / duration));
+    if (active && playing && painted && !document.hidden)
+      visibleWatch.current?.frame(time, performance.now(), audible && ready);
+    else visibleWatch.current?.pause();
+  });
 
   // Read when the stage asks, so the handshake below runs once per video.
   const readInsets = useEffectEvent(insets);
@@ -159,6 +164,11 @@ export function ReelStage({
         setDrawn(true);
         watch.current = new WatchTracker(video.timing.DURATION, (name, extra) =>
           captureVideoEvent(name, video, { ...extra, surface: "reels" }),
+        );
+        visibleWatch.current = new ReelWatchTracker(
+          video.timing.DURATION,
+          (name, extra) =>
+            captureVideoEvent(name, video, { ...extra, surface: "reels" }),
         );
         const audio = new ExplainerAudio(
           video,
@@ -217,7 +227,10 @@ export function ReelStage({
       frameId = requestAnimationFrame(loop);
     };
     frameId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frameId);
+    return () => {
+      cancelAnimationFrame(frameId);
+      visibleWatch.current?.pause();
+    };
   }, [drawn, playing, audible, ready, duration, show]);
 
   // Playing with sound: the picture follows the sound's clock every frame,
@@ -270,6 +283,7 @@ export function ReelStage({
       stopped = true;
       cancelAnimationFrame(frameId);
       audio.pause();
+      visibleWatch.current?.pause();
       tracker?.pause();
     };
   }, [ready, playing, audible, duration, show]);

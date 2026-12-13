@@ -156,14 +156,21 @@ export class ExplainerAudio {
 
   constructor(
     private readonly artifact: VideoArtifact,
-    private readonly cues: SfxCue[],
+    private cues: SfxCue[],
     private readonly holdRate = 2,
     private readonly shared: SharedAudioOutput | null = null,
   ) {}
 
+  /** Unlock in the tap itself, even if the frame hasn't sent its cues yet. */
+  async unlock() {
+    this.context ??= this.shared?.context ?? new AudioContext();
+    await this.context.resume();
+  }
+
   /** Fetch and decode everything up front so playback never stalls mid-video. */
-  async load(): Promise<void> {
-    const context = this.shared?.context ?? new AudioContext();
+  async load(cues = this.cues): Promise<void> {
+    this.cues = cues;
+    const context = this.context ?? this.shared?.context ?? new AudioContext();
     this.context = context;
     // iOS suspends the context for a call or an app switch; the picture
     // follows the audio clock, so pause rather than show a frozen "playing".

@@ -129,6 +129,16 @@ export function ExplainerPlayer({
   const clock = useRef<HTMLSpanElement>(null);
   const shownTime = useRef("0:00");
   const [ready, setReady] = useState(false);
+  const queuedTime = useRef<number | null>(null);
+  const [queued, setQueued] = useState(false);
+  const queue = useCallback((time: number | null) => {
+    queuedTime.current = time;
+    setQueued(time !== null);
+    if (time !== null)
+      void audio.current?.unlock().catch(() => {
+        // play() tries again when the narration is ready.
+      });
+  }, []);
   const [playing, setPlaying] = useState(false);
   const [ended, setEnded] = useState(false);
   // Where the play key stands on the paused frame (see play-key-spot.ts);
@@ -352,7 +362,23 @@ export function ExplainerPlayer({
   // only starts over when the frame does and sends stage-ready again.
   useEffect(() => {
     const artifact = currentArtifact();
+    const mixer = new ExplainerAudio(artifact, [], HOLD_SPEED);
+    audio.current = mixer;
     let cancelled = false;
+    const cancelQueued = () => {
+      if (queuedTime.current === null) return;
+      mixer.pause();
+      queue(null);
+    };
+    const fail = (message: string) => {
+      if (cancelled) return;
+      cancelQueued();
+      setError(message);
+    };
+    const cancelIfHidden = () => {
+      if (document.hidden) cancelQueued();
+    };
+    document.addEventListener("visibilitychange", cancelIfHidden);
     // Never spin forever: a stage that neither loads nor reports an error
     // fails. The narration download gets its own allowance once the stage is
     // ready, and a load that finishes late still clears the message.
@@ -360,7 +386,7 @@ export function ExplainerPlayer({
     const wait = (message: string) => {
       window.clearTimeout(timeout);
       timeout = window.setTimeout(() => {
-        if (!cancelled) setError(message);
+        fail(message);
       }, STAGE_TIMEOUT_MS);
     };
     wait("The video took too long to load.");
@@ -395,7 +421,6 @@ export function ExplainerPlayer({
           { type: "seek", time: message.rest, rest: true },
           window.location.origin,
         );
-        const mixer = new ExplainerAudio(artifact, message.sfx, HOLD_SPEED);
         mixer.setVolume(readVolume() / 100);
         // A call or an app switch stopped the sound: show the video paused.
         mixer.onInterrupted = () => {
@@ -403,10 +428,9 @@ export function ExplainerPlayer({
           tracker.current?.watch.pause();
           setPlaying(false);
         };
-        audio.current = mixer;
         wait("The narration took too long to load.");
         mixer
-          .load()
+          .load(message.sfx)
           .then(() => {
             window.clearTimeout(timeout);
             if (cancelled) return;
@@ -415,12 +439,12 @@ export function ExplainerPlayer({
           })
           .catch(() => {
             window.clearTimeout(timeout);
-            if (!cancelled) setError("The narration could not be loaded.");
+            fail("The narration could not be loaded.");
           });
       } else if (message.type === "error") {
         window.clearTimeout(timeout);
         console.error(`Explainer stage: ${message.message}`);
-        setError("The video could not be drawn.");
+        fail("The video could not be drawn.");
       }
     };
     window.addEventListener("message", onMessage);
@@ -428,10 +452,12 @@ export function ExplainerPlayer({
       cancelled = true;
       window.clearTimeout(timeout);
       window.removeEventListener("message", onMessage);
-      audio.current?.dispose();
+      document.removeEventListener("visibilitychange", cancelIfHidden);
+      queuedTime.current = null;
+      mixer.dispose();
       audio.current = null;
     };
-  }, [createdAt, attempt]);
+  }, [createdAt, attempt, queue]);
 
   useEffect(() => {
     audio.current?.setVolume(volume / 100);
@@ -544,7 +570,39 @@ export function ExplainerPlayer({
     setPlaying(false);
   }, [watch]);
 
-  const toggle = () => (playing ? pause() : void play());
+  const playFrom = useCallback(
+    (time: number) => {
+      if (error) return;
+      const to = Math.min(duration, Math.max(0, time));
+      if (!ready) {
+        queue(to);
+        return;
+      }
+      setEnded(false);
+      watch().pause();
+      audio.current?.seek(to);
+      seekStage(to);
+      void play(to);
+    },
+    [duration, error, play, queue, ready, seekStage, watch],
+  );
+
+  useEffect(() => {
+    const time = queuedTime.current;
+    if (!ready || time === null) return;
+    queue(null);
+    if (document.hidden) audio.current?.pause();
+    else playFrom(time);
+  }, [playFrom, queue, ready]);
+
+  const toggle = () => {
+    if (queued) {
+      audio.current?.pause();
+      queue(null);
+    } else if (!ready) queue(0);
+    else if (playing) pause();
+    else void play();
+  };
 
   const cycleSpeed = () =>
     setSpeed((value) => SPEEDS[(SPEEDS.indexOf(value) + 1) % SPEEDS.length]!);
@@ -642,22 +700,7 @@ export function ExplainerPlayer({
     }
   };
 
-  useImperativeHandle(
-    handle,
-    () => ({
-      playFrom: (time: number) => {
-        const mixer = audio.current;
-        if (!mixer || !ready) return;
-        const to = Math.min(duration, Math.max(0, time));
-        setEnded(false);
-        watch().pause();
-        mixer.seek(to);
-        seekStage(to);
-        void play(to);
-      },
-    }),
-    [duration, play, ready, seekStage, watch],
-  );
+  useImperativeHandle(handle, () => ({ playFrom }), [playFrom]);
 
   // Arrow keys move a few seconds, not a range input's tiny step.
   const onScrubberKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -725,8 +768,13 @@ export function ExplainerPlayer({
             onPointerCancel={endHold}
             onPointerLeave={endHold}
             onContextMenu={(event) => event.preventDefault()}
-            disabled={!ready}
-            aria-label={playing ? "Pause explainer" : "Play explainer"}
+            aria-label={
+              queued
+                ? "Cancel playback"
+                : playing
+                  ? "Pause explainer"
+                  : "Play explainer"
+            }
           >
             <span className={styles.holdZone} data-side="start" />
             <span className={styles.holdZone} data-side="end" />
@@ -762,7 +810,9 @@ export function ExplainerPlayer({
               ) : (
                 <span className={styles.skeletonLabel}>
                   <ActivityMark />
-                  <span className={styles.shimmer}>Loading video</span>
+                  <span className={styles.shimmer}>
+                    {queued ? "Starting… Tap to cancel" : "Tap to play"}
+                  </span>
                 </span>
               ))}
           </button>
@@ -784,10 +834,10 @@ export function ExplainerPlayer({
           type="button"
           className={`e6-key-quiet ${styles.controlButton} ${styles.playButton}`}
           onClick={toggle}
-          disabled={!ready}
-          aria-label={playing ? "Pause" : "Play"}
+          disabled={Boolean(error)}
+          aria-label={queued ? "Cancel" : playing ? "Pause" : "Play"}
         >
-          {playing ? <Pause size={18} /> : <Play size={18} />}
+          {playing || queued ? <Pause size={18} /> : <Play size={18} />}
         </button>
         <input
           ref={scrubber}

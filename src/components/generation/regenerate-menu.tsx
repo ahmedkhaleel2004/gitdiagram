@@ -2,11 +2,11 @@
 
 import type { RefObject } from "react";
 import { useToolbarMenu } from "./use-toolbar-menu";
-import { Ellipsis, RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 import styles from "./workspace.module.css";
 
-// Keep Regenerate one step away from the everyday controls. It costs a run.
-export function MoreMenu({
+// Show the action up front, but confirm before spending a run.
+export function RegenerateMenu({
   triggerRef,
   disabled,
   onRegenerate,
@@ -39,36 +39,35 @@ export function MoreMenu({
     >
       <RotateCcw size={16} aria-hidden="true" />
       <span className={styles.menuRowText}>
-        <span>Regenerate</span>
+        <span>Regenerate now</span>
         <small id={`${id}-regenerate`} aria-hidden="true">
           {regenerateDisabled
             ? "Featured examples stay as they are."
-            : "Draws it again from the latest code."}
+            : "Uses one run to draw the latest code."}
         </small>
       </span>
     </button>
   );
 
   return (
-    <div className={styles.moreControl} ref={container}>
+    <div className={styles.regenerateControl} ref={container}>
       <button
         ref={triggerRef}
         type="button"
-        className={`${styles.actionButton} ${styles.moreKey}`}
+        className={styles.actionButton}
         disabled={disabled}
-        aria-label="More"
-        title="More"
         aria-expanded={open}
         aria-controls={id}
         onClick={(event) => toggle(event.detail)}
       >
-        <Ellipsis size={17} aria-hidden="true" />
+        <RotateCcw size={15} aria-hidden="true" /> Regenerate{" "}
+        <ChevronDown size={13} aria-hidden="true" />
       </button>
       <div
         id={id}
-        className={`${styles.exportMenu} ${styles.moreMenu}`}
+        className={`${styles.exportMenu} ${styles.regenerateMenu}`}
         role="group"
-        aria-label="More actions"
+        aria-label="Confirm regeneration"
         data-open={open}
         data-motion={pointerMotion}
         aria-hidden={!open}

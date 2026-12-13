@@ -35,6 +35,8 @@ import {
 import type { FirstDrawing } from "~/features/diagram/first-drawing";
 import {
   checkTextWidths,
+  MEASURE_KINDS,
+  type TextWidths,
   widthsDrift,
   widthsMeasure,
 } from "~/features/diagram/text-widths";
@@ -419,7 +421,7 @@ const MermaidChart = ({
     placeAt,
     prepareForRender,
     stepZoom,
-    refreshReading,
+    openingTileRef,
     syncViewMarks,
     watchView,
   } = useMermaidViewport({
@@ -612,12 +614,6 @@ const MermaidChart = ({
       ),
     );
   }, [fitPadding, geometry, roomHeight, width]);
-  // On a touch screen the page shows the whole drawing across its width,
-  // and Explore opens it full screen to read. Laid out again whenever it is
-  // carved again.
-  useEffect(() => {
-    if (!viewing && geometry) refreshReading();
-  }, [geometry, refreshReading, viewing]);
   // On a touch screen the drawing opens the full-screen viewer; it stays
   // mounted there (passive), so fingers that opened it keep their events.
   const explorable =
@@ -695,20 +691,62 @@ const MermaidChart = ({
   // not measured in) is carved again with this browser's widths.
   useEffect(() => {
     if (!fromServer || !storedWidths || !domMeasure || !isPanZoomReady) return;
-    const check = () => {
-      const { drift, text } = widthsDrift(storedWidths, domMeasure);
-      if (drift <= TEXT_DRIFT) return;
-      console.info(
-        `[gitdiagram] This browser measures the diagram's text ${drift.toFixed(2)}px off its stored widths ("${text ?? ""}"); carving it with its own.`,
-      );
-      setWidthsDrifted(true);
+    // Each first measurement writes a probe, then asks the browser for
+    // layout. Yield between batches and stop on the first mismatch. This
+    // also bounds work for drawings bigger than the probe's text cache.
+    const texts = MEASURE_KINDS.flatMap((kind) =>
+      Array.from(storedWidths[kind], ([text, width]) => ({
+        kind,
+        text,
+        width,
+      })),
+    );
+    const batch: TextWidths = {
+      size: storedWidths.size,
+      title: new Map(),
+      file: new Map(),
+      label: new Map(),
+      group: new Map(),
     };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(check, { timeout: 4000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = window.setTimeout(check, 1000);
-    return () => window.clearTimeout(timer);
+    let index = 0;
+    let idle = 0;
+    let timer = 0;
+    const schedule = () => {
+      if (typeof window.requestIdleCallback === "function")
+        idle = window.requestIdleCallback(check, { timeout: 4000 });
+      else timer = window.setTimeout(check, index ? 32 : 1000);
+    };
+    const check = (deadline?: IdleDeadline) => {
+      const stop = performance.now() + 4;
+      while (index < texts.length) {
+        const end = Math.min(index + 8, texts.length);
+        for (; index < end; index++) {
+          const { kind, text, width } = texts[index]!;
+          batch[kind].set(text, width);
+        }
+        const { drift, text } = widthsDrift(batch, domMeasure);
+        if (drift > TEXT_DRIFT) {
+          console.info(
+            `[gitdiagram] This browser measures the diagram's text ${drift.toFixed(2)}px off its stored widths ("${text ?? ""}"); carving it with its own.`,
+          );
+          setWidthsDrifted(true);
+          return;
+        }
+        for (const kind of MEASURE_KINDS) batch[kind].clear();
+        if (
+          performance.now() >= stop ||
+          (deadline && deadline.timeRemaining() < 1)
+        ) {
+          if (index < texts.length) schedule();
+          return;
+        }
+      }
+    };
+    schedule();
+    return () => {
+      if (idle) window.cancelIdleCallback(idle);
+      window.clearTimeout(timer);
+    };
   }, [domMeasure, fromServer, isPanZoomReady, storedWidths]);
 
   // ───── a linked key's full path, on hover (mouse only) ─────
@@ -814,8 +852,6 @@ const MermaidChart = ({
   // was, and both fingers carry on pinching there.
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const handoff = useRef<DOMRect | null>(null);
-  const [pinchOpened, setPinchOpened] = useState(false);
-  if (pinchOpened && !expanded) setPinchOpened(false);
   const trackTouch = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "touch") return;
     if (event.type === "pointerup" || event.type === "pointercancel") {
@@ -834,7 +870,6 @@ const MermaidChart = ({
     const canvas = diagramRef.current?.querySelector("[data-diagram-canvas]");
     if (!canvas || !onExpand) return;
     handoff.current = canvas.getBoundingClientRect();
-    setPinchOpened(true);
     expand();
   };
   useEffect(() => {
@@ -850,14 +885,13 @@ const MermaidChart = ({
   // file offered), exactly as a tap on it there does: one rule for a part,
   // in the page and full screen. A tap between parts opens the viewer as
   // the Explore key does.
-  const focusTile = useRef<string | null>(null);
   const exploreAt = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const canvas = diagramRef.current?.querySelector<HTMLElement>(
       "[data-diagram-canvas]",
     );
     const box = canvas?.getBoundingClientRect();
     const canvasWidth = Number(canvas?.dataset.width);
-    focusTile.current = null;
+    openingTileRef.current = null;
     if (geometry && box && canvasWidth > 0 && box.width > 0) {
       const zoom = box.width / canvasWidth;
       const x =
@@ -873,34 +907,15 @@ const MermaidChart = ({
           y >= each.y - slack &&
           y <= each.y + each.h + slack,
       );
-      focusTile.current = tile?.id ?? null;
+      openingTileRef.current = tile?.id ?? null;
+      if (tile?.href) setPicked({ tile, href: tile.href });
     }
     expand();
   };
-  useEffect(() => {
-    const id = focusTile.current;
-    if (!expanded || !id || !isPanZoomReady || !geometry) return;
-    focusTile.current = null;
-    const index = geometry.tiles.findIndex((tile) => tile.id === id);
-    const tile = geometry.tiles[index];
-    if (!tile) return;
-    centerOn(
-      tile.x - geometry.bounds.x0 + CANVAS_PAD + tile.w / 2,
-      tile.y - geometry.bounds.y0 + CANVAS_PAD + tile.h / 2,
-    );
-    if (!tile.href) return;
-    setPicked({ tile, href: tile.href });
-    // Focus lights its connections (the carved renderer's own pour).
-    const key = containerRef.current?.querySelectorAll<HTMLElement>(
-      "[data-diagram-canvas] [data-depth]",
-    )[index];
-    if (key instanceof HTMLAnchorElement) key.focus({ preventScroll: true });
-  }, [centerOn, containerRef, expanded, geometry, isPanZoomReady]);
-
   // Full screen on a phone: a one-line hint, once a visit, until the first
   // touch, its ✕ or a few seconds.
   useEffect(() => {
-    if (!touchSheet || touchHintSaid) return;
+    if (!touchSheet || touchHintSaid || picked) return;
     touchHintSaid = true;
     setTouchHint(true);
     const timer = window.setTimeout(() => setTouchHint(false), TOUCH_HINT_MS);
@@ -908,7 +923,7 @@ const MermaidChart = ({
       window.clearTimeout(timer);
       setTouchHint(false);
     };
-  }, [touchSheet]);
+  }, [touchSheet, picked]);
 
   // iOS Safari zooms the whole page on a pinch unless its gesture events
   // and two-finger moves are refused. Over the page's drawing one finger
@@ -958,9 +973,23 @@ const MermaidChart = ({
       refreshSafariBars();
     };
   }, [containerRef, touchSheet]);
+  const focusOpeningKey = useEffectEvent(() => {
+    // Different tiles may link to the same file. Match the drawn tile,
+    // and keep its connections lit instead of focusing Close over it.
+    const index = picked && geometry ? geometry.tiles.indexOf(picked.tile) : -1;
+    const key =
+      index >= 0
+        ? diagramRef.current?.querySelectorAll(
+            "[data-diagram-canvas] [data-depth]",
+          )[index]
+        : null;
+    (key instanceof HTMLAnchorElement ? key : closeRef.current)?.focus({
+      preventScroll: true,
+    });
+  });
   useEffect(() => {
     if (!expanded) return;
-    closeRef.current?.focus({ preventScroll: true });
+    focusOpeningKey();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -1197,7 +1226,6 @@ const MermaidChart = ({
       data-look={look}
       data-zooming={viewing}
       data-fullscreen={expanded || undefined}
-      data-pinch-opened={(expanded && pinchOpened) || undefined}
       data-full-height={touchSheet || undefined}
       {...(expanded
         ? {

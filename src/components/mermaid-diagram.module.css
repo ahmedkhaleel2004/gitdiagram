@@ -157,12 +157,12 @@
   animation: sheet-in 200ms var(--ease-out);
 }
 
-/* Opened by a pinch: the drawing never leaves the fingers; the page around
-   it gives way to the sheet at once and the bar fades in. */
-.expanded[data-pinch-opened] {
+/* On touch, reveal the drawing immediately. Only the bar fades in,
+   avoiding an extra full-screen layer while the diagram scales. */
+.expanded[data-full-height] {
   animation: none;
 }
-.expanded[data-pinch-opened] > .expandedBar {
+.expanded[data-full-height] > .expandedBar {
   animation: bar-in 200ms var(--ease-out);
 }
 @keyframes bar-in {
@@ -629,8 +629,8 @@
   .touchHint {
     transform: translate(-50%, 0);
   }
-  .expanded,
-  .expanded > .expandedBar,
+  .expanded[data-fullscreen],
+  .expanded[data-full-height] > .expandedBar,
   .caption[data-file] > *,
   .pickedRing,
   .pickedOffer {

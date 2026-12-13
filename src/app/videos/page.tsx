@@ -87,7 +87,7 @@ export default async function VideosIndexPage() {
     <main className={styles.stage}>
       <div className={`e6-slab ${styles.slab}`}>
         <div className={styles.inner}>
-          <section className={styles.head}>
+          <section className={`${styles.head} ${styles.videoHead}`}>
             <BrowseTabs active="videos" />
             <div className={styles.headCopy}>
               <h1 className={`e6-display ${styles.title}`}>

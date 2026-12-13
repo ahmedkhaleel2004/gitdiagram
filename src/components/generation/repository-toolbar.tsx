@@ -15,7 +15,7 @@ import { EditInMermaid } from "./edit-in-mermaid";
 import styles from "./workspace.module.css";
 import { VersionPicker } from "./version-picker";
 import type { DiagramVersion } from "./use-diagram-presentation";
-import { MoreMenu } from "./more-menu";
+import { RegenerateMenu } from "./regenerate-menu";
 
 export function RepositoryToolbar({
   repository,
@@ -66,7 +66,7 @@ export function RepositoryToolbar({
     <button
       ref={infoKeyRef}
       type="button"
-      className={styles.actionButton}
+      className={`${styles.actionButton} ${styles.infoKey}`}
       disabled={pending}
       aria-expanded={historyVisible}
       aria-controls={historyId}
@@ -118,7 +118,7 @@ export function RepositoryToolbar({
         disabled={pending}
       />
       {videoKey}
-      <MoreMenu
+      <RegenerateMenu
         triggerRef={regenerateRef}
         disabled={pending}
         onRegenerate={onRegenerate}
@@ -176,7 +176,7 @@ export function RepositoryToolbar({
 
 /**
  * Info: a panel under the keys, over the diagram. Escape, a press outside
- * it, or opening Export or More closes it (they close the same way).
+ * it, or opening Export or Regenerate closes it (they close the same way).
  */
 function InfoPanel({
   id,

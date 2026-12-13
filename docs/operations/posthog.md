@@ -77,6 +77,8 @@ undercount), and `video_shared` with `method` (`mp4_landscape`, `mp4_vertical`,
 by `video_created_at`: films made from September 25, 2026 on the practical-first
 prompt (see `experiments/video-practical/`).
 
+In Reels, `video_started` still requires successful audio playback. `reel_viewed` counts two seconds of visible playback per loaded reel, including silent autoplay. `reel_progress` tracks the same milestones across both clocks. `playback` records `silent_autoplay` or `sound_unlocked` at each event. A viewer can trigger both series, so never add them together.
+
 ## Sponsor events and /advertise figures
 
 Sponsor clicks and impressions are server-side analytics events (see

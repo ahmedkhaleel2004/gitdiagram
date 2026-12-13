@@ -139,6 +139,19 @@ afterEach(() => {
 });
 
 describe("ExplainerAudio", () => {
+  it("keeps the context unlocked by a tap before the stage provides its effects", async () => {
+    const mixer = new ExplainerAudio(artifact, []);
+    await mixer.unlock();
+    const context = FakeContext.last;
+    expect(context.state).toBe("running");
+    await mixer.load([{ name: "tick", gain: 0, t: 0 }]);
+    expect(FakeContext.last).toBe(context);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(context.sources).toHaveLength(0);
+    expect(await mixer.play(0)).toBe(true);
+    mixer.dispose();
+  });
+
   it("keeps the narration playable when an effect is unavailable", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.mocked(fetch).mockImplementation(async (url) =>

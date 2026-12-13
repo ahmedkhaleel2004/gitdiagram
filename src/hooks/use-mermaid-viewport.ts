@@ -29,7 +29,7 @@ import {
   CANVAS_PAD,
   carvedGeometryOf,
 } from "~/components/mermaid-diagram-carved";
-import { bestCropOf } from "~/components/mermaid-diagram-carving";
+import { bestCropOf, carvedCrop } from "~/components/mermaid-diagram-carving";
 import { openingWindow } from "~/components/mermaid-diagram-layout";
 import { useDiagramPointerGestures } from "~/hooks/use-diagram-pointer-gestures";
 import { useDiagramWheelGestures } from "~/hooks/use-diagram-wheel-gestures";
@@ -314,6 +314,8 @@ function bestCrop(
   width: number,
   height: number,
 ) {
+  const geometry = carvedGeometryOf(canvas);
+  if (geometry) return carvedCrop(geometry, w, h);
   const keys = [...canvas.querySelectorAll<HTMLElement>("[data-depth]")].map(
     (key) => ({
       x: key.offsetLeft,
@@ -427,6 +429,9 @@ export function useMermaidViewport({
 }: UseMermaidViewportOptions) {
   const insetTop = zoomingEnabled ? toolbarInset.top : 0;
   const insetBottom = zoomingEnabled ? toolbarInset.bottom : 0;
+  // A tap in the page opens directly on this tile instead of fitting the
+  // entry, then moving the whole canvas again on the next frame.
+  const openingTileRef = useRef<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const diagramRef = useRef<HTMLDivElement>(null);
   const interactionLayerRef = useRef<HTMLDivElement>(null);
@@ -822,37 +827,57 @@ export function useMermaidViewport({
         : null;
       // Readable instead: a window on the entry holding as many keys as
       // it can (a drawing of its own, Mermaid's: the topmost node).
-      const opening = geometry
-        ? openingWindow(
-            geometry,
-            CANVAS_PAD,
-            bounds.width / scale,
-            (bounds.height - top - inset.bottom) / scale,
-          )
-        : null;
+      const target = openingTileRef.current;
+      const tile = target && geometry?.tiles.find((part) => part.id === target);
+      openingTileRef.current = null;
+      const opening =
+        geometry && !tile
+          ? openingWindow(
+              geometry,
+              CANVAS_PAD,
+              bounds.width / scale,
+              (bounds.height - top - inset.bottom) / scale,
+            )
+          : null;
       const position =
-        scale * height <= bounds.height - inset.top - inset.bottom &&
-        scale * width <= bounds.width
-          ? {
-              x: (bounds.width - width * scale) / 2,
-              y:
-                inset.top +
-                (bounds.height - inset.top - inset.bottom - height * scale) / 2,
-            }
-          : clampViewState({
+        tile && geometry
+          ? clampViewState({
               containerHeight: bounds.height,
               containerWidth: bounds.width,
               contentHeight: height,
               contentWidth: width,
               nextScale: scale,
-              nextX: opening
-                ? -opening.x * scale
-                : bounds.width / 2 -
-                  (getContentTopX(content) ?? width / 2) * scale,
-              nextY: opening ? top - opening.y * scale : top,
-            });
+              nextX:
+                bounds.width / 2 -
+                (tile.x - geometry.bounds.x0 + CANVAS_PAD + tile.w / 2) * scale,
+              nextY:
+                bounds.height / 2 -
+                (tile.y - geometry.bounds.y0 + CANVAS_PAD + tile.h / 2) * scale,
+            })
+          : scale * height <= bounds.height - inset.top - inset.bottom &&
+              scale * width <= bounds.width
+            ? {
+                x: (bounds.width - width * scale) / 2,
+                y:
+                  inset.top +
+                  (bounds.height - inset.top - inset.bottom - height * scale) /
+                    2,
+              }
+            : clampViewState({
+                containerHeight: bounds.height,
+                containerWidth: bounds.width,
+                contentHeight: height,
+                contentWidth: width,
+                nextScale: scale,
+                nextX: opening
+                  ? -opening.x * scale
+                  : bounds.width / 2 -
+                    (getContentTopX(content) ?? width / 2) * scale,
+                nextY: opening ? top - opening.y * scale : top,
+              });
 
       userInteractedRef.current = false;
+      if (tile) markMoved();
       (animate ? animateViewState : commitViewState)({
         fitScale,
         height,
@@ -868,6 +893,7 @@ export function useMermaidViewport({
       inPage,
       insetBottom,
       insetTop,
+      markMoved,
       openWhole,
       openingSize,
       readBounds,
@@ -930,11 +956,6 @@ export function useMermaidViewport({
     const view = viewStateRef.current;
     if (diagramRef.current && view) scaleMarks(diagramRef.current, view.scale);
   }, []);
-
-  /** Lays the drawing out again for reading in the page (a new crop). */
-  const refreshReading = useCallback(() => {
-    if (!zoomingEnabled && !fitToContainer) scaleDiagramForReading();
-  }, [fitToContainer, scaleDiagramForReading, zoomingEnabled]);
 
   const zoomAroundPoint = useCallback(
     (
@@ -1383,7 +1404,8 @@ export function useMermaidViewport({
       scaleDiagramForReading();
     }
 
-    let previousBounds = readBounds(containerElement, true);
+    // Both fit and reading just measured the layer, before writing styles.
+    let previousBounds = readBounds(containerElement);
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => {
@@ -1501,7 +1523,7 @@ export function useMermaidViewport({
     actualSize,
     centerOn,
     watchView,
-    refreshReading,
+    openingTileRef,
     syncViewMarks,
   };
 }

@@ -306,6 +306,11 @@
     transform 140ms var(--ease-out),
     box-shadow 140ms var(--ease-out);
 }
+@media (pointer: coarse) {
+  .bigPlay {
+    --key-h: clamp(38px, 5cqw, 50px);
+  }
+}
 .bigPlay[data-placed] {
   visibility: visible;
 }

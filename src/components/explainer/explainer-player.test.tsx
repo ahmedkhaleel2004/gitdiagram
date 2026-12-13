@@ -18,6 +18,7 @@ const mixers = vi.hoisted(
       onInterrupted: (() => void) | null;
       isPlaying: boolean;
       finish: () => void;
+      unlock: ReturnType<typeof vi.fn>;
       play: ReturnType<typeof vi.fn>;
       pause: ReturnType<typeof vi.fn>;
       prewarm: ReturnType<typeof vi.fn>;
@@ -32,6 +33,7 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
     onInterrupted: (() => void) | null = null;
     isPlaying = false;
     finish = () => {};
+    unlock = vi.fn(async () => {});
     constructor() {
       mixers.push(this);
     }
@@ -58,7 +60,8 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
 const artifact = fixture as unknown as VideoArtifact;
 
 function renderPlayer() {
-  const view = render(<ExplainerPlayer artifact={artifact} />);
+  const handle = React.createRef<{ playFrom: (time: number) => void }>();
+  const view = render(<ExplainerPlayer artifact={artifact} handle={handle} />);
   const frame = view.container.querySelector("iframe")!;
   const stage = frame.contentWindow!;
   const posted = vi.spyOn(stage, "postMessage");
@@ -72,7 +75,7 @@ function renderPlayer() {
         }),
       );
     });
-  return { posted, fromStage, view, frame };
+  return { posted, fromStage, view, frame, handle };
 }
 
 /** A player whose stage and narration have loaded. */
@@ -103,6 +106,36 @@ afterEach(() => {
 });
 
 describe("ExplainerPlayer", () => {
+  it("unlocks on an early tap and starts once at the last scene requested", async () => {
+    const { fromStage, handle } = renderPlayer();
+    await press("Play explainer");
+    const mixer = mixers[0]!;
+    expect(mixer.unlock).toHaveBeenCalledOnce();
+    fromStage({ type: "ready", duration: 20, sfx: [] });
+    act(() => handle.current!.playFrom(9));
+    expect(mixer.play).not.toHaveBeenCalled();
+    await act(async () => mixer.finish());
+    expect(mixer.play).toHaveBeenCalledExactlyOnceWith(9);
+  });
+
+  it.each(["cancel", "timeout", "hidden"])(
+    "drops a queued play on %s",
+    async (reason) => {
+      const { fromStage } = renderPlayer();
+      fromStage({ type: "ready", duration: 20, sfx: [] });
+      await press("Play");
+      if (reason === "timeout") act(() => vi.advanceTimersByTime(20_000));
+      else if (reason === "hidden") {
+        const hidden = vi
+          .spyOn(document, "hidden", "get")
+          .mockReturnValue(true);
+        fireEvent(document, new Event("visibilitychange"));
+        hidden.mockRestore();
+      } else await press("Cancel playback");
+      await act(async () => mixers[0]!.finish());
+      expect(mixers[0]!.play).not.toHaveBeenCalled();
+    },
+  );
   it("works with storage blocked and keeps the stage's captions in step", () => {
     const blocked = () => {
       throw new DOMException("Blocked", "SecurityError");

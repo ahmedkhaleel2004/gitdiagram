@@ -290,15 +290,11 @@
   fill: currentColor;
   transform: translateX(0.6px);
 }
-/* More: a square key holding Regenerate, which costs a run. */
-.moreControl {
+.regenerateControl {
   position: relative;
+  display: grid;
 }
-.moreKey {
-  width: 40px;
-  padding: 0;
-}
-.exportMenu.moreMenu {
+.exportMenu.regenerateMenu {
   width: 300px;
   padding: 6px;
 }
@@ -1291,6 +1287,17 @@
   .actions {
     justify-content: flex-start;
   }
+  /* Fit all five labels on the narrowest tablets without wrapping
+     Regenerate onto a line by itself, where the menu would be clipped. */
+  @media (min-width: 641px) and (max-width: 729px) {
+    .actions .actionButton {
+      padding-inline: 9px;
+      gap: 4px;
+    }
+    .regenerateControl .actionButton > svg:first-child {
+      display: none;
+    }
+  }
   /* In a stacked toolbar the export key is near the left edge. */
   .exportControl {
     position: static;
@@ -1309,14 +1316,14 @@
     padding: 20px 14px 22px;
     border-radius: 24px;
   }
-  /* More sits beside the title. Keep two equally wide keys per row,
+  /* Info sits beside the title. Keep two equally wide keys per row,
      with room for full-size labels even before the fonts load. */
   .resultToolbar {
     position: relative;
     gap: 10px;
   }
   .identity {
-    max-width: calc(100% - 54px);
+    max-width: calc(100% - 82px);
     padding: 7px 0 7px 4px;
   }
   .repositoryTitle {
@@ -1338,26 +1345,30 @@
   .actions .videoKey {
     order: -1;
   }
-  .moreControl {
+  .actions .editInMermaid {
+    order: 1;
+  }
+  .actions .actionButton.infoKey {
     position: absolute;
     right: 0;
     top: -2px;
-    width: 44px;
-  }
-  .actions .moreKey {
-    min-height: 44px;
+    width: 72px;
     background: transparent;
     box-shadow: none;
   }
-  .moreKey > svg {
-    width: 22px;
-    height: 22px;
+  .regenerateControl {
+    position: static;
   }
-  .exportMenu.moreMenu {
-    top: calc(100% + 8px);
+  .exportMenu.regenerateMenu {
+    left: 0;
+    right: auto;
+    width: min(300px, 100%);
+    transform-origin: 30% top;
+  }
+  .resultToolbar[data-video="false"] .regenerateMenu {
     left: auto;
-    width: min(300px, calc(100vw - 32px));
-    transform-origin: calc(100% - 22px) top;
+    right: 0;
+    transform-origin: 70% top;
   }
   .exportControl {
     display: grid;
@@ -1385,10 +1396,10 @@
     right: 0;
     width: auto;
     top: calc(100% + 10px);
-    transform-origin: 25% top;
-  }
-  .resultToolbar[data-video="false"] .exportMenu:not(.moreMenu) {
     transform-origin: 75% top;
+  }
+  .resultToolbar[data-video="false"] .exportControl .exportMenu {
+    transform-origin: 25% top;
   }
   /* A phone opens Info in the page, between the keys and the diagram:
      nothing is covered, the page scrolls under the finger as usual. */
@@ -1397,6 +1408,7 @@
     top: auto;
     left: auto;
     grid-column: 1 / -1;
+    order: 2;
     width: auto;
     max-height: none;
     /* The keys' own gap and this: as far under them as the diagram is
@@ -1462,6 +1474,9 @@
 }
 
 @media (max-width: 359px) {
+  .regenerateControl .actionButton > svg:first-child {
+    display: none;
+  }
   .actions .external {
     display: none;
   }
@@ -1497,6 +1512,13 @@
     font-size: 23px;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  @media (max-width: 760px) {
+    .actions .editInMermaid > svg,
+    .regenerateControl .actionButton > svg:first-child,
+    .exportControl .actionButton > svg:first-child {
+      display: none;
+    }
   }
   .actions {
     flex-shrink: 0;

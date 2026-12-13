@@ -266,6 +266,24 @@ export interface CropKey {
   entry: boolean;
 }
 
+/** The poster and live viewer use the same crop without measuring the DOM. */
+export function carvedCrop(geometry: CarvedGeometry, w: number, h: number) {
+  const { width, height } = canvasSize(geometry);
+  // As the page lays the keys out: offsetLeft and co., in whole pixels.
+  const keys = geometry.tiles.map((tile) => {
+    const x = Math.round(tile.x);
+    const y = Math.round(tile.y);
+    return {
+      x,
+      y,
+      w: Math.round(tile.x + tile.w) - x,
+      h: Math.round(tile.y + tile.h) - y,
+      entry: tile.depth === 0,
+    };
+  });
+  return bestCropOf(keys, w, h, width, height);
+}
+
 /**
  * The window `w` by `h` (the canvas's own units) over the carved canvas
  * (`width` by `height`) that holds the most whole keys, counting an entry

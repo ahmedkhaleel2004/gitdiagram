@@ -192,6 +192,12 @@
   color: var(--e6-ink);
 }
 
+@media (pointer: coarse) {
+  .plane[data-reading="true"] :is(.inlay, .tip, .label) {
+    transition: none;
+  }
+}
+
 /* ───── keys ───── */
 .tile {
   position: absolute;
