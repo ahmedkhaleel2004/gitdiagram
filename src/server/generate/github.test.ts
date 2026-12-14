@@ -16,6 +16,7 @@ vi.mock("~/server/github-auth", () => ({
 import { createHash } from "node:crypto";
 
 import {
+  EMPTY_REPOSITORY_ERROR,
   GITHUB_REQUEST_TIMEOUT_MS,
   getGithubData,
   MAX_README_BYTES,
@@ -533,6 +534,70 @@ describe("getGithubData repository input bounds", () => {
       "Could not fetch repository file tree. Repository might be empty or inaccessible.",
     );
   });
+
+  it("confirms an empty default branch after a tree 404 using the same credentials", async () => {
+    getGitHubApiHeaders.mockResolvedValue({ Authorization: "Bearer caller" });
+    const fetchMock = vi.fn(async (input: string, init: RequestInit) => {
+      if (input.endsWith("/acme/demo"))
+        return jsonResponse({ default_branch: "release/v#2", private: true });
+      if (
+        input.endsWith("/contents?ref=release%2Fv%232") &&
+        new Headers(init.headers).get("Authorization") === "Bearer caller"
+      )
+        return jsonResponse([]);
+      return jsonResponse({ message: "Not Found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getGithubData("acme", "demo", "caller")).rejects.toThrow(
+      EMPTY_REPOSITORY_ERROR,
+    );
+    expect(getGitHubApiHeaders).toHaveBeenCalledOnce();
+  });
+
+  it("honors cancellation while confirming an empty root", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/acme/demo"))
+          return jsonResponse({ default_branch: "main" });
+        if (url.endsWith("/contents?ref=main")) {
+          controller.abort();
+          return jsonResponse([]);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    await expect(
+      getGithubData("acme", "demo", undefined, controller.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it.each([
+    [200, [{ name: "src" }]],
+    [200, {}],
+    [404, { message: "Not Found" }],
+    [503, []],
+  ])(
+    "preserves the tree 404 unless an empty root is confirmed (%i, %j)",
+    async (status, body) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          if (url.endsWith("/acme/demo"))
+            return jsonResponse({ default_branch: "main", private: false });
+          if (url.endsWith("/contents?ref=main"))
+            return jsonResponse(body, status);
+          return jsonResponse({}, 404);
+        }),
+      );
+      await expect(getGithubData("acme", "demo")).rejects.toMatchObject({
+        message: "Could not fetch repository file tree.",
+        status: 404,
+      });
+    },
+  );
 
   it("keeps the generic retry message for a 409 outside the tree endpoint", async () => {
     const errorSpy = vi

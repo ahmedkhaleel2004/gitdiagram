@@ -398,7 +398,25 @@ async function getFileTree(
     signal,
     cached?.etag,
     EMPTY_REPOSITORY_ERROR,
-  );
+  ).catch(async (error: unknown): Promise<never> => {
+    if (!(error instanceof GitHubRequestError) || error.status !== 404)
+      throw error;
+
+    // A commit with an empty root can return 404 from Trees even when
+    // other branches have files. Only an explicit empty listing proves it.
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(5_000);
+    const root = await fetchJson<unknown>(
+      `https://api.github.com/repos/${username}/${repo}/contents?ref=${encodeURIComponent(branch)}`,
+      headers,
+      FILE_TREE_UNAVAILABLE_ERROR,
+      signal ? AbortSignal.any([signal, timeout]) : timeout,
+    ).catch(() => null);
+    signal?.throwIfAborted();
+    if (Array.isArray(root) && root.length === 0)
+      throw new Error(EMPTY_REPOSITORY_ERROR);
+    throw error;
+  });
   if (result.notModified && cached) {
     return {
       fileTree: cached.fileTree,
