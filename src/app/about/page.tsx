@@ -84,7 +84,7 @@ function sections(): TextPageSection[] {
     {
       heading: "Where it stands",
       body: [
-        "GitDiagram launched in December 2024. More than 100,000 people use it each month, and [its source code is public on GitHub](https://github.com/ahmedkhaleel2004/gitdiagram), where it has more than 19,000 stars.",
+        "GitDiagram launched in December 2024. More than 800,000 people have used it, including over 100,000 each month. [Its source code is public on GitHub](https://github.com/ahmedkhaleel2004/gitdiagram), where it has more than 20,000 stars.",
         "Making a diagram is free. The site is paid for by sponsors, who book [the ad slots on the advertising page](/advertise), and by paid explainer videos.",
       ],
     },
