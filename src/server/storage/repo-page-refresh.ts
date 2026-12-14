@@ -15,16 +15,9 @@ import {
  * outside the site (an operator repair).
  */
 export function refreshDiagramPagesHere(username: string, repo: string): void {
-  const normalizedPath = getRepoPagePath(username, repo);
-  const requestedPath = getRequestedRepoPagePath(username, repo);
-  revalidatePath(normalizedPath);
-  revalidatePath(`${normalizedPath}/opengraph-image`);
+  refreshLayoutPagesHere(username, repo);
   // The README picture (diagram.png) always shows the latest diagram.
-  revalidatePath(`${normalizedPath}/diagram.png`);
-  if (requestedPath !== normalizedPath) {
-    revalidatePath(requestedPath);
-    revalidatePath(`${requestedPath}/opengraph-image`);
-  }
+  revalidatePath(`${getRepoPagePath(username, repo)}/diagram.png`);
   revalidateTag(
     getPublicDiagramStateCacheTag(username, repo),
     // A regenerated diagram must survive the very next reload.
@@ -34,30 +27,27 @@ export function refreshDiagramPagesHere(username: string, repo: string): void {
 }
 
 /**
- * Drops this instance's cached share card of a repository (as stored, and
- * as the caller spelled it), and nothing else: it draws the layout stored
- * for the diagram, so a card cached before the layout was stored would show
- * words only until it expired.
+ * Both the page and its share card draw the stored layout. Either can be
+ * cached after the diagram is saved but before the layout is ready. The
+ * diagram data and README picture do not change when a layout arrives.
  */
-export function refreshShareCardHere(username: string, repo: string): void {
-  const normalizedPath = getRepoPagePath(username, repo);
-  const requestedPath = getRequestedRepoPagePath(username, repo);
-  revalidatePath(`${normalizedPath}/opengraph-image`);
-  if (requestedPath !== normalizedPath)
-    revalidatePath(`${requestedPath}/opengraph-image`);
+export function refreshLayoutPagesHere(username: string, repo: string): void {
+  const paths = new Set([
+    getRepoPagePath(username, repo),
+    getRequestedRepoPagePath(username, repo),
+  ]);
+  for (const path of paths) {
+    revalidatePath(path);
+    revalidatePath(`${path}/opengraph-image`);
+  }
 }
 
-/**
- * refreshShareCardHere, here and, on a render container (whose Next cache
- * is its own), on the site as well: REVALIDATE_ORIGIN is the site's Worker,
- * which holds the card visitors get (/api/internal/revalidate). A failure is
- * logged; the card then refreshes on its own within a day.
- */
-export async function refreshShareCard(
+/** A render container has its own Next cache. Notify the site as well. */
+export async function refreshLayoutPages(
   username: string,
   repo: string,
 ): Promise<void> {
-  refreshShareCardHere(username, repo);
+  refreshLayoutPagesHere(username, repo);
   const origin = process.env.REVALIDATE_ORIGIN?.trim();
   if (!origin) return;
   try {

@@ -4,7 +4,7 @@ import { refreshVideoPagesHere } from "~/server/explainer/cache";
 import { revalidateBrowseIndexCache } from "~/server/browse-index-cache";
 import {
   refreshDiagramPagesHere,
-  refreshShareCardHere,
+  refreshLayoutPagesHere,
 } from "~/server/storage/repo-page-refresh";
 
 export const runtime = "nodejs";
@@ -31,8 +31,8 @@ const isName = (value: unknown): value is string =>
  * refreshVideoPages. `{ diagram: { username, repo } }` is for a diagram that
  * was replaced in storage from outside the site (an operator repair): it does
  * what a finished diagram run does to the caches, without an IndexNow ping.
- * `{ card: { username, repo } }` drops only the share card: a layout was
- * just stored for the diagram, which the card draws (refreshShareCard).
+ * Render containers send `{ card: { username, repo } }` after storing a layout.
+ * Keep that wire format across deploys. The page and card both draw it.
  */
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   } | null;
   const card = body?.card;
   if (card && isName(card.username) && isName(card.repo)) {
-    refreshShareCardHere(card.username, card.repo);
+    refreshLayoutPagesHere(card.username, card.repo);
     return Response.json({ ok: true }, { headers });
   }
   const diagram = body?.diagram;

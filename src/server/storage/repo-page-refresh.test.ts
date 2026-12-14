@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { revalidatePath } = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath, revalidateTag: vi.fn() }));
 
-import { refreshShareCard } from "./repo-page-refresh";
+import { refreshLayoutPages } from "./repo-page-refresh";
 
-describe("refreshShareCard", () => {
+describe("refreshLayoutPages", () => {
   const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
 
   beforeEach(() => {
@@ -19,11 +19,13 @@ describe("refreshShareCard", () => {
     vi.unstubAllEnvs();
   });
 
-  it("drops only the card, as stored and as spelled", async () => {
+  it("drops the page and card cached before the layout, as stored and as spelled", async () => {
     vi.stubEnv("REVALIDATE_ORIGIN", "");
-    await refreshShareCard("Vercel", "Next.js");
+    await refreshLayoutPages("Vercel", "Next.js");
     expect(revalidatePath.mock.calls.map(([path]) => path)).toEqual([
+      "/vercel/next.js",
       "/vercel/next.js/opengraph-image",
+      "/Vercel/Next.js",
       "/Vercel/Next.js/opengraph-image",
     ]);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -31,7 +33,11 @@ describe("refreshShareCard", () => {
 
   it("tells the site from a render container", async () => {
     vi.stubEnv("REVALIDATE_ORIGIN", "https://gitdiagram.com");
-    await refreshShareCard("acme", "demo");
+    await refreshLayoutPages("acme", "demo");
+    expect(revalidatePath.mock.calls.map(([path]) => path)).toEqual([
+      "/acme/demo",
+      "/acme/demo/opengraph-image",
+    ]);
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, init] = fetchMock.mock.calls[0] as unknown as [
       URL,
@@ -50,7 +56,7 @@ describe("refreshShareCard", () => {
     vi.stubEnv("REVALIDATE_ORIGIN", "https://gitdiagram.com");
     fetchMock.mockResolvedValueOnce(new Response("no", { status: 500 }));
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    await expect(refreshShareCard("acme", "demo")).resolves.toBeUndefined();
+    await expect(refreshLayoutPages("acme", "demo")).resolves.toBeUndefined();
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining("og.card_refresh_forward_failed"),
     );
