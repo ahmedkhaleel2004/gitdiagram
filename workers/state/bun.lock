@@ -5,14 +5,14 @@
     "": {
       "name": "gitdiagram-state",
       "devDependencies": {
-        "@cloudflare/workers-types": "5.20261203.1",
+        "@cloudflare/workers-types": "5.20261211.1",
         "@types/bun": "1.4.5",
         "typescript": "7.0.2",
       },
     },
   },
   "packages": {
-    "@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261203.1", "", {}, "sha512-eGUKXCBOnUGtTbDp+9KgyGOjVsJzxA3tRVUOy9NPgrBc7r/uI8PVXwigRgO9jVXFlY2lp9UWpyIQKj0pT7wkmQ=="],
+    "@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261211.1", "", {}, "sha512-YRLqA8XVBT78i2GjU6A0Tl+crHfwMegzNRkszSapYAXMQx54xREyFUQ6dmMAqn+KYgOHoCX5nRa1JO8VbLbp7A=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 

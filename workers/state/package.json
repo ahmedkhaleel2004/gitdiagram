@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "@cloudflare/workers-types": "5.20261203.1",
+    "@cloudflare/workers-types": "5.20261211.1",
     "typescript": "7.0.2"
   }
 }

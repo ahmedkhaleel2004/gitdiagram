@@ -5,7 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { RepositoryWorkspace } from "./repository-workspace";
 
@@ -42,6 +42,15 @@ vi.mock("~/components/mermaid-diagram", () => ({
     );
   },
 }));
+// jsdom answers media queries as a desktop with a mouse. These tests start
+// from a touch screen; the ones about a mouse or a phone stub their own.
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
 afterEach(() => {
   cleanup();
   renders.clear();
