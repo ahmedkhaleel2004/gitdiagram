@@ -39,10 +39,15 @@ bare-name searches.
   re-crawl the pages first). Apply decisions only outside the 500 pages
   reserved for t2. From Dec 11 the report excludes all 500 from both periods
   and adds clicks and impressions across spellings of each URL.
-- Still open. Through Dec 9, 331 matched pages show no clear winner. The
-  old ±4% estimate was invalid. Changing the prefix of an FNV hash and
-  taking its last bit only repeated or flipped the same split. Keep the
-  live t1 groups fixed and mix the hash for every other draw.
+- Still open. The old ±4% chance range was invalid: changing the prefix of
+  an FNV hash and taking its last bit only repeated or flipped the same
+  split. The live t1 groups stay fixed; every other draw mixes the hash.
+- Dec 14 readout (Nov 27–Dec 3 against Dec 7–12, t2's 500 pages out of both):
+  199 matched pages (93 control, 106 variant). Variant −15.8% against
+  control, chance range −19.7% to +23.0%: no clear difference, leaning
+  toward the control. Totals mean nothing here: one new page
+  (aaffffffffff123-lang/block-puzzle, control, 2,413 clicks) is most of the
+  control's clicks. Left running; next readout Dec 21.
 
 ### t2-project-titles (launched Dec 11, 2026)
 
