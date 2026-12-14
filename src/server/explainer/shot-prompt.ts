@@ -69,7 +69,7 @@ Every element: { "id": snake_case unique within its scene, "kind", "at": one wor
 - tree: paths (≤8 real paths), focus (1-based rows highlighted on entry).
 - table: columns (≤4 headers), rows (≤5 rows of ≤4 cells, ≤24 chars each).
 - bars: items (≤6 of { label ≤20, value number }), unit (≤6). Horizontal bar chart.
-- number: value (number), prefix (≤3), suffix (≤6), label (≤32). A big figure that rolls up.
+- number: value (number), prefix (≤3), suffix (≤6), label (≤32). A big figure that appears whole.
 - stamp: text (≤14), tone. Slams in at an angle.
 - browser: url (≤60). A browser window; give it content with "in" in the layout, and bring its first content in on the same beat: an empty window is a blank frame.
 - request: method (GET, POST, …), url (≤60), status (number or null), lines (≤5 body lines, ≤60 chars). An HTTP exchange card.

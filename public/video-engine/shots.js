@@ -444,43 +444,60 @@ function build() {
       },
     };
   };
-  function odometer(parent, value, prefix, suffix, size) {
-    var row = h("div", "disp", "display:flex;align-items:flex-end;font-size:" + size + "px;line-height:1;height:" + size + "px;letter-spacing:-0.04em", parent);
-    if (prefix) h("span", "", "", row, esc(prefix));
-    var strips = [];
-    var str = fmt(value);
-    str.split("").forEach(function (ch) {
-      if (!/\d/.test(ch)) {
-        h("span", "", "display:inline-block;height:" + size + "px", row, esc(ch));
-        return;
-      }
-      var col = h("span", "digit", "height:" + size + "px;line-height:" + size + "px", row);
-      var cells = "";
-      for (var d = 0; d < 20; d++) cells += '<span style="height:' + size + 'px;display:block">' + (d % 10) + "</span>";
-      strips.push({ el: h("span", "strip", "", col, cells), digit: Number(ch) });
-    });
-    if (suffix) h("span", "it", "font-size:" + Math.round(size * 0.5) + "px;letter-spacing:-0.02em;margin-left:14px;margin-bottom:" + Math.round(size * 0.08) + "px", row, esc(suffix));
-    return { row: row, roll: function (t) { strips.forEach(function (s, i) { tl.fromTo(s.el, { y: 0 }, { y: -(10 + s.digit) * size, duration: 0.9, ease: "power3.out" }, t + (strips.length - i) * 0.04); }); } };
-  }
+  // Show the actual figure on its cue. Keep one type size and baseline
+  // across changes so a wider value never pushes the label around.
   B.number = function (e, layer, future) {
-    var W = e.w * U;
-    var H = e.h * U;
     var el = place(layer, e, "display:flex;flex-direction:column;justify-content:center");
-    var label = e.label ? 1 : 0;
-    var text = (e.prefix || "") + fmt(e.value) + (e.suffix || "");
-    var size = Math.max(40, Math.min(Math.floor(H * (label ? 0.62 : 0.86)), Math.floor(W / (text.length * 0.6))));
-    var host = h("div", "", "position:relative;height:" + size + "px", el);
-    var first = odometer(host, e.value, e.prefix, e.suffix, size);
-    var later = future.filter(function (a) { return a.do === "count"; }).map(function (a) {
-      var wrapEl = h("div", "", "position:absolute;left:0;top:0;opacity:0", host);
-      return { od: odometer(wrapEl, Number(a.value) || 0, e.prefix, e.suffix, size), wrap: wrapEl };
+    var H = e.h * U;
+    var counts = future.filter(function (a) { return a.do === "count"; });
+    var values = [e.value].concat(counts.map(function (a) { return Number(a.value) || 0; }));
+    var size = Math.floor(H * (e.label ? 0.62 : 0.86));
+    var host = h("div", "disp", "display:flex;align-items:baseline;font-size:" + size + "px;line-height:1;letter-spacing:-0.04em;white-space:nowrap", el);
+    if (e.prefix) h("span", "", "", host, esc(e.prefix));
+    var stack = h("div", "", "display:grid", host);
+    var rows = values.map(function (value, i) {
+      var row = h("div", "", "grid-area:1/1;justify-self:start", stack);
+      h("div", "", "opacity:" + (i ? 0 : 1), row, esc(fmt(value)));
+      return row;
     });
-    if (label) h("div", "", "margin-top:14px;font:500 " + Math.max(16, Math.min(28, Math.floor(H * 0.16))) + "px/1.2 Archivo;color:var(--muted)", el, esc(e.label));
+    var unit = e.suffix && h("span", "it", "font-size:0.5em;letter-spacing:-0.02em;margin-left:0.16em", host, esc(e.suffix));
+    if (host.scrollWidth > host.clientWidth) {
+      size = Math.floor(size * (host.clientWidth - 1) / host.scrollWidth);
+      host.style.fontSize = size + "px";
+    }
+    var label = e.label && h("div", "", "margin-top:14px;font:500 " + Math.max(16, Math.min(28, Math.floor(H * 0.16))) + "px/1.2 Archivo;color:var(--muted)", el, esc(e.label));
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var lift = reduced ? 0 : Math.min(18, size * 0.12);
+    var current = rows.shift();
+    // The grid reserves the widest value. Tuck the unit against the
+    // visible one, moving it only when the width actually changes.
+    function unitOffset(row) {
+      var dx = row.offsetWidth - stack.offsetWidth;
+      return Math.abs(dx) < size * 0.05 ? 0 : dx;
+    }
+    if (unit) gsap.set(unit, { x: unitOffset(current) });
     return {
       el: el,
-      first: first.row,
-      counts: later,
-      enter: function (t) { riseIn(el, t, { y: 20, d: 0.3 }); first.roll(t + 0.05); sfx("tick", t + 0.1, -16); },
+      enter: function (t) {
+        riseIn(el, t, { y: lift, d: 0.36 });
+        if (label) tl.fromTo(label, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, t + 0.06);
+        sfx("tick", t + 0.1, -16);
+      },
+      count: function (t) {
+        var next = rows.shift();
+        if (!next || next.textContent === current.textContent) return;
+        // Separate the entrance and exit so even back-to-back cues
+        // cannot bring an earlier value back into view.
+        tl.to(current, { opacity: 0, y: -lift / 2, duration: 0.1, ease: "power1.inOut" }, t);
+        riseIn(next.firstChild, t + 0.1, { y: lift, d: 0.25 });
+        if (unit && Math.abs(unitOffset(next) - unitOffset(current)) >= size * 0.05) {
+          tl.to(unit, { opacity: 0, duration: 0.1, ease: "power1.inOut" }, t);
+          tl.set(unit, { x: unitOffset(next) }, t + 0.1);
+          tl.to(unit, { opacity: 1, duration: 0.25, ease: "power3.out" }, t + 0.1);
+        }
+        current = next;
+        sfx("tick", t + 0.1, -16);
+      },
     };
   };
   // A stamp: a plate struck onto the slab, ringed in its tone.
@@ -935,13 +952,7 @@ function build() {
         sfx("tick", t, -17);
         break;
       case "count":
-        if (!first || !first.built.counts || !first.built.counts.length) return;
-        var c = first.built.counts.shift();
-        tl.to(first.built.first, { opacity: 0, duration: 0.15 }, t);
-        tl.to(c.wrap, { opacity: 1, duration: 0.1 }, t + 0.05);
-        c.od.roll(t + 0.05);
-        first.built.first = c.wrap;
-        sfx("tick", t, -16);
+        if (first && first.built.count) first.built.count(t);
         break;
       case "move":
         if (!first || first.arrow) return;

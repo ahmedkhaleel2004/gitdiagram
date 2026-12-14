@@ -407,6 +407,49 @@ describe("video engine", () => {
     for (let t = 0; t <= stage.duration; t += 0.1) stage.seek(t);
   });
 
+  it("shows only the cued figures, even after repeated counts and seeking back", async () => {
+    const narration = "start here then grow hold steady then shrink again";
+    const stage = await openStage(
+      plan([
+        {
+          narration,
+          elements: [
+            {
+              ...box("n", 2, 2),
+              kind: "number",
+              value: 0,
+              suffix: "ms",
+              label: "latency",
+            },
+          ],
+          actions: [
+            { do: "count", target: ["n"], at: "grow", value: 1234.5 },
+            { do: "count", target: ["n"], at: "steady", value: 1234.5 },
+            { do: "count", target: ["n"], at: "shrink", value: 3 },
+          ],
+        },
+      ]),
+      timingFor([narration]),
+    );
+    const number = stage.node("n");
+    const visibleText = (time: number) => {
+      stage.seek(time);
+      const read = (node: Element): string =>
+        stage.opacity(node) === 0
+          ? ""
+          : node.children.length
+            ? Array.from(node.children, read).join("")
+            : (node.textContent ?? "");
+      return read(number);
+    };
+    expect(visibleText(0.6)).toBe("0mslatency");
+    expect(visibleText(2.3)).toBe("1,234.5mslatency");
+    expect(visibleText(2.97)).toBe("1,234.5mslatency");
+    expect(visibleText(4.3)).toBe("3mslatency");
+    expect(visibleText(1)).toBe("0mslatency");
+    expect(visibleText(2.5)).toBe("1,234.5mslatency");
+  });
+
   it("accepts ids that name object prototype members", async () => {
     const narration = "the constructor builds it";
     const stage = await openStage(
