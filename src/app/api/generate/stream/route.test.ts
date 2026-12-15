@@ -1069,6 +1069,7 @@ describe("POST /api/generate/stream", () => {
   );
   it.each([
     "healthy",
+    "still streaming",
     "504",
     "partial",
     "slow",
@@ -1129,6 +1130,18 @@ describe("POST /api/generate/stream", () => {
                     yield output("Luna result");
                     return;
                   }
+                  if (scenario === "still streaming") {
+                    const result = output("Ember result");
+                    const graph = result.indexOf('"graph"');
+                    yield result.slice(0, graph);
+                    await new Promise((resolve) => setTimeout(resolve, 20_000));
+                    signal.throwIfAborted();
+                    yield result.slice(graph, graph + 12);
+                    await new Promise((resolve) => setTimeout(resolve, 9_000));
+                    signal.throwIfAborted();
+                    yield result.slice(graph + 12);
+                    return;
+                  }
                   if (scenario === "partial" || scenario === "slow") {
                     yield '{"explanation":"Abandoned';
                     if (scenario === "slow")
@@ -1155,9 +1168,13 @@ describe("POST /api/generate/stream", () => {
             },
           );
         const body = (await POST(request())).text();
-        await vi.advanceTimersByTimeAsync(18001);
+        await vi.advanceTimersByTimeAsync(18_001);
+        if (scenario === "slow" || scenario === "still streaming")
+          expect(mocks.streamCompletion).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(12_000);
         const events = readSseEvents(await body);
-        const fallback = scenario !== "healthy";
+        const fallback =
+          scenario !== "healthy" && scenario !== "still streaming";
         expect(mocks.getGithubData).toHaveBeenCalledTimes(1);
         expect(mocks.streamCompletion).toHaveBeenCalledTimes(fallback ? 2 : 1);
         expect(mocks.streamCompletion.mock.calls[0]?.[0]).toMatchObject({

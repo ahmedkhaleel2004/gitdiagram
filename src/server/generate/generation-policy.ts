@@ -3,6 +3,12 @@
 export const EXPLANATION_REASONING_EFFORT = "low" as const;
 // One recovery attempt leaves room for repository ingestion and rendering.
 export const ARCHITECTURE_SLOW_RETRY_MS = 18_000;
+// Ember often starts streaming well before 18s but needs longer to finish
+// the graph. Give recent progress more time, bounded even for a trickle.
+export const EMBER_RETRY = {
+  retryAfterMs: 25_000,
+  extendOnProgress: { idleMs: 12_000, maxMs: 45_000 },
+} as const;
 // GPT-6 Luna overthinks this bounded extraction task at medium effort. Low
 // keeps its normal pass responsive; structural repairs still use medium. Muse
 // Ember is the same: at medium it took 6.8 s against 5.3 s and needed repairs

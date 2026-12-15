@@ -5,7 +5,12 @@
 export async function withSlowRequestRetry<T>(params: {
   signal: AbortSignal;
   retryAfterMs?: number;
-  run: (signal: AbortSignal, attempt: number) => Promise<T>;
+  extendOnProgress?: { idleMs: number; maxMs: number };
+  run: (
+    signal: AbortSignal,
+    attempt: number,
+    progress?: () => void,
+  ) => Promise<T>;
   retryOnError?: boolean;
   onRetry: (reason: "slow" | "error", error: unknown) => Promise<void>;
 }): Promise<T> {
@@ -16,14 +21,32 @@ export async function withSlowRequestRetry<T>(params: {
   const signal = AbortSignal.any([params.signal, controller.signal]);
   let timedOut = false;
   let failure: unknown;
-  const timer = setTimeout(() => {
+  const startedAt = Date.now();
+  let deadline = startedAt + params.retryAfterMs;
+  const extension = params.extendOnProgress;
+  // Update a timestamp per chunk. Only reschedule when the timer wakes up.
+  const progress = extension
+    ? () => {
+        deadline = Math.min(
+          startedAt + extension.maxMs,
+          Math.max(deadline, Date.now() + extension.idleMs),
+        );
+      }
+    : undefined;
+  const checkDeadline = () => {
+    const remaining = deadline - Date.now();
+    if (progress && remaining > 0) {
+      timer = setTimeout(checkDeadline, remaining);
+      return;
+    }
     timedOut = true;
     controller.abort(
       new DOMException("Model request was slow.", "TimeoutError"),
     );
-  }, params.retryAfterMs);
+  };
+  let timer = setTimeout(checkDeadline, params.retryAfterMs);
   try {
-    return await params.run(signal, 1);
+    return await params.run(signal, 1, progress);
   } catch (error) {
     params.signal.throwIfAborted();
     if (!timedOut && !params.retryOnError) throw error;

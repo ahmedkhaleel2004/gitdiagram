@@ -42,6 +42,7 @@ import {
   EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
   MAX_GENERATION_INPUT_TOKENS,
   ARCHITECTURE_SLOW_RETRY_MS,
+  EMBER_RETRY,
   getArchitectureReasoningEffort,
   EXPLANATION_TEXT_VERBOSITY,
 } from "~/server/generate/generation-policy";
@@ -639,7 +640,13 @@ export async function POST(request: Request) {
           const earlyPlan = await withSlowRequestRetry({
             retryOnError: canFallback,
             signal: generationAbortController.signal,
-            retryAfterMs: singlePass ? ARCHITECTURE_SLOW_RETRY_MS : undefined,
+            ...(canFallback
+              ? EMBER_RETRY
+              : {
+                  retryAfterMs: singlePass
+                    ? ARCHITECTURE_SLOW_RETRY_MS
+                    : undefined,
+                }),
             onRetry: async (reason, error) => {
               const message = canFallback
                 ? "Ember couldn't finish. Retrying with GPT-6 Luna..."
@@ -650,6 +657,9 @@ export async function POST(request: Request) {
                     event: "generate.stream.ember_fallback",
                     session_id: audit.sessionId,
                     reason,
+                    elapsed_ms: Math.round(
+                      performance.now() - explanationStartedAt,
+                    ),
                     stage: audit.stage,
                     error_type: error instanceof Error ? error.name : "unknown",
                     upstream_status:
@@ -719,7 +729,7 @@ export async function POST(request: Request) {
                 message,
               });
             },
-            run: async (signal, attempt) => {
+            run: async (signal, attempt, reportProgress) => {
               accounting.pendingModelRequestTokenEstimate =
                 complimentaryEstimate
                   ? buildComplimentaryStageTokenEstimate(
@@ -754,7 +764,9 @@ export async function POST(request: Request) {
               for await (const chunk of coalesceTextChunks(
                 explanationStream.stream,
               )) {
-                throwIfAborted(generationAbortController.signal);
+                throwIfAborted(signal);
+                // Count graph JSON too, even after the visible overview ends.
+                reportProgress?.();
                 explanationResponse += chunk;
                 const progress = singlePass
                   ? readArchitectureProgress(explanationResponse)
