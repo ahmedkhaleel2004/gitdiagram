@@ -35,6 +35,8 @@
   "vars": {
     "INDEXNOW_ENABLED": "1",
     "SITE_ORIGIN": "https://gitdiagram.com",
+    // Leave the full 220s generation deadline before Meta's 23:59 Pacific cutoff.
+    "FREE_EMBER_UNTIL": "2026-12-16T07:55:00Z",
   },
   // Only what server code reads through the ASSETS binding: the fonts of the
   // social pictures (src/server/og/cards.tsx). The site's own static files

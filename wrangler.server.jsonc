@@ -29,6 +29,8 @@
   "vars": {
     "INDEXNOW_ENABLED": "1",
     "SITE_ORIGIN": "https://gitdiagram.com",
+    // Leave the full 220s generation deadline before Meta's 23:59 Pacific cutoff.
+    "FREE_EMBER_UNTIL": "2026-12-16T07:55:00Z",
     // This copy never reads the whole browse index, only its small manifest;
     // what that lacks comes from gitdiagram-server-local
     // (src/server/browse-index-cache.ts). Not in wrangler.server-local.jsonc.

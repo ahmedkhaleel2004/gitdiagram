@@ -113,7 +113,10 @@ export async function POST(request: Request) {
         { status: 429, requestId },
       );
     }
-    const provider = getGenerationProvider({ apiKey });
+    const provider = getGenerationProvider({
+      apiKey,
+      complimentaryOnly: isComplimentaryGateEnabled(),
+    });
     const model = getModel(provider);
     assertModelPricingAvailable(model);
 

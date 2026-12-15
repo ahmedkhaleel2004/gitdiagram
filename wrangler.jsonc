@@ -55,6 +55,8 @@
     "INDEXNOW_ENABLED": "1",
     // Where the cron handler and internal calls address the site.
     "SITE_ORIGIN": "https://gitdiagram.com",
+    // Leave the full 220s generation deadline before Meta's 23:59 Pacific cutoff.
+    "FREE_EMBER_UNTIL": "2026-12-16T07:55:00Z",
     // Warm public pages until shortly before the startup credits expire.
     // Video containers start on demand and sleep after 30 idle seconds.
     "WARM_UNTIL": "2027-09-01T00:00:00Z",

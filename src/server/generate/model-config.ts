@@ -36,9 +36,25 @@ export function getProvider(overrideProvider?: string): AIProvider {
  * key: the key a visitor saves is an OpenAI key, so their generation goes to
  * OpenAI whatever the server uses for its own.
  */
-export function getGenerationProvider(params: { apiKey?: string }): AIProvider {
+export function getGenerationProvider(params: {
+  apiKey?: string;
+  complimentaryOnly?: boolean;
+}): AIProvider {
   const provider = getProvider();
-  return provider === "meta" && params.apiKey?.trim() ? "openai" : provider;
+  if (params.apiKey?.trim()) return provider === "meta" ? "openai" : provider;
+  // The offer applies only to 1.1. Keep OpenAI as the underlying provider so
+  // expiry needs neither a secret change nor a scheduled deploy.
+  const until = readEnvValue("FREE_EMBER_UNTIL");
+  if (
+    provider === "openai" &&
+    !params.complimentaryOnly &&
+    until &&
+    Date.now() < Date.parse(until) &&
+    getModel("meta") === "muse-ember-1.1" &&
+    readEnvValue("META_API_KEY")
+  )
+    return "meta";
+  return provider;
 }
 
 export function getProviderLabel(provider: AIProvider): string {

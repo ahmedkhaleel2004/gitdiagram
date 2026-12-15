@@ -113,6 +113,7 @@ vi.mock("~/server/generate/rate-limit", async (importOriginal) => ({
   refundGenerationInfrastructureRateLimit: mocks.refundInfrastructureRateLimit,
   refundGenerationRateLimit: mocks.refundRateLimit,
 }));
+import { getGenerationProvider } from "~/server/generate/model-config";
 import { POST } from "~/app/api/generate/stream/route";
 import { emitLiveEvent } from "~/server/admin/live-events";
 
@@ -1064,6 +1065,136 @@ describe("POST /api/generate/stream", () => {
           analysisModel: "gpt-5.6-luna",
         },
       });
+    },
+  );
+  it.each([
+    "healthy",
+    "504",
+    "partial",
+    "slow",
+    "invalid",
+    "repair",
+    "both fail",
+  ])(
+    "keeps Ember primary and falls back to Luna once per diagram (%s)",
+    async (scenario) => {
+      vi.useFakeTimers();
+      const warning = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
+      try {
+        vi.mocked(getGenerationProvider).mockReturnValueOnce("meta");
+        mocks.getModel.mockReturnValue("muse-ember-1.1");
+        mocks.isComplimentaryGateEnabled.mockReturnValue(false);
+        mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
+        mockEstimate(1000);
+        const output = (explanation: string, invalid = false) =>
+          JSON.stringify({
+            explanation,
+            graph: {
+              groups: [],
+              nodes: [
+                {
+                  id: "entry",
+                  label: "Entry",
+                  groupId: null,
+                  path: "src/index.ts",
+                  shape: "box",
+                },
+              ],
+              edges: invalid
+                ? [{ from: "missing", to: "entry", label: null, style: null }]
+                : [],
+            },
+          });
+        mocks.generateStructuredOutput.mockRejectedValue(new Error("504"));
+        mocks.streamCompletion
+          .mockReset()
+          .mockImplementation(
+            async ({
+              provider,
+              signal,
+            }: {
+              provider: string;
+              signal: AbortSignal;
+            }) => {
+              if (
+                scenario === "both fail" ||
+                (scenario === "504" && provider === "meta")
+              )
+                throw new Error("504 gateway timeout");
+              return {
+                stream: (async function* () {
+                  if (provider === "openai") {
+                    yield output("Luna result");
+                    return;
+                  }
+                  if (scenario === "partial" || scenario === "slow") {
+                    yield '{"explanation":"Abandoned';
+                    if (scenario === "slow")
+                      await new Promise((_, reject) =>
+                        signal.addEventListener(
+                          "abort",
+                          () => reject(signal.reason),
+                          { once: true },
+                        ),
+                      );
+                    throw new Error("disconnected");
+                  }
+                  yield scenario === "invalid"
+                    ? "{}"
+                    : output("Ember result", scenario === "repair");
+                })(),
+                usagePromise: Promise.resolve({
+                  inputTokens: 1000,
+                  outputTokens: 1000,
+                  totalTokens: 2000,
+                  serviceTier: "default",
+                }),
+              };
+            },
+          );
+        const body = (await POST(request())).text();
+        await vi.advanceTimersByTimeAsync(18001);
+        const events = readSseEvents(await body);
+        const fallback = scenario !== "healthy";
+        expect(mocks.getGithubData).toHaveBeenCalledTimes(1);
+        expect(mocks.streamCompletion).toHaveBeenCalledTimes(fallback ? 2 : 1);
+        expect(mocks.streamCompletion.mock.calls[0]?.[0]).toMatchObject({
+          provider: "meta",
+          model: "muse-ember-1.1",
+        });
+        if (fallback) {
+          expect(mocks.streamCompletion.mock.calls[1]?.[0]).toMatchObject({
+            provider: "openai",
+            model: "gpt-6-luna",
+          });
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              status: "explanation",
+              explanation: "",
+              message: expect.stringContaining("Luna"),
+            }),
+          );
+        }
+        if (scenario === "both fail") {
+          expect(events.at(-1)?.status).toBe("error");
+          return;
+        }
+        expect(events.at(-1)).toMatchObject({
+          status: "complete",
+          explanation: fallback ? "Luna result" : "Ember result",
+          latest_session_audit: {
+            provider: fallback ? "openai" : "meta",
+            model: fallback ? "gpt-6-luna" : "muse-ember-1.1",
+            analysisModel: fallback ? "gpt-6-luna" : "muse-ember-1.1",
+          },
+        });
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        warning.mockRestore();
+        vi.useRealTimers();
+      }
     },
   );
   it("recovers a slow Luna stream once, resets partial text, and accounts for cancelled usage", async () => {

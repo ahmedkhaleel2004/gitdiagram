@@ -294,8 +294,11 @@ export async function POST(request: Request) {
             session_id: audit.sessionId,
             message: "Fetching repository data...",
           });
-          const provider = getGenerationProvider({ apiKey });
-          const model = getModel(provider);
+          let provider = getGenerationProvider({
+            apiKey,
+            complimentaryOnly: isComplimentaryGateEnabled(),
+          });
+          let model = getModel(provider);
           audit = { ...audit, provider, model };
           assertModelPricingAvailable(model);
 
@@ -391,7 +394,7 @@ export async function POST(request: Request) {
             liveLabel = `${username}/${repo}`;
           announceStarted();
           const context = prepareRepositoryContext(githubData);
-          const analysisModel = selectAnalysisModel({
+          let analysisModel = selectAnalysisModel({
             provider,
             model,
             apiKey,
@@ -424,24 +427,26 @@ export async function POST(request: Request) {
             provider,
             apiKey,
           });
-          estimate = await estimateGenerationCost({
-            provider,
-            model,
-            analysisModel,
-            sourceFiles: sources.text,
-            fileTree: context.fileTree,
-            readme: context.readme,
-            username,
-            repo,
-            apiKey,
-            preferExactInputTokenCount: shouldUseExactInputTokenCount({
+          const estimateCurrentModel = () =>
+            estimateGenerationCost({
               provider,
+              model,
+              analysisModel,
+              sourceFiles: sources.text,
+              fileTree: context.fileTree,
+              readme: context.readme,
+              username,
+              repo,
               apiKey,
-            }),
-            signal: generationAbortController.signal,
-            clientRequestId: `${audit.sessionId}:estimate`,
-            includeGraphRepairInputTokens: appliesComplimentaryGate,
-          });
+              preferExactInputTokenCount: shouldUseExactInputTokenCount({
+                provider,
+                apiKey,
+              }),
+              signal: generationAbortController.signal,
+              clientRequestId: `${audit.sessionId}:estimate`,
+              includeGraphRepairInputTokens: appliesComplimentaryGate,
+            });
+          estimate = await estimateCurrentModel();
           recordTiming("estimate", estimateStartedAt);
           const tokenCount = estimate.explanationInputTokens;
 
@@ -582,47 +587,128 @@ export async function POST(request: Request) {
           const explanationInputTokens = estimate.explanationInputTokens;
           const explanationStartedAt = performance.now();
           let recordedFirstExplanationChunk = false;
-          await withSlowRequestRetry({
+          const canFallback =
+            provider === "meta" && singlePass && !apiKey?.trim();
+          const planGraph = async (signal: AbortSignal) => {
+            recordTiming(
+              singlePass ? "architecture" : "explanation",
+              explanationStartedAt,
+            );
+
+            const architecture = singlePass
+              ? architectureOutputSchema.parse(JSON.parse(explanationResponse))
+              : null;
+            const explanation =
+              architecture?.explanation ??
+              extractTaggedSection(explanationResponse, "explanation");
+            if (!explanation.trim()) {
+              throw new Error(
+                "OpenAI explanation generation returned no usable output.",
+              );
+            }
+            audit = withExplanation(audit, explanation);
+
+            const fileTreeLookup = buildFileTreeLookup(githubData.fileTree);
+            const graphResult = await generateValidatedGraph({
+              provider,
+              model,
+              apiKey,
+              sessionId: audit.sessionId,
+              explanation,
+              initialGraph: architecture
+                ? expandArchitectureGraph(architecture.graph)
+                : undefined,
+              fileTree: context.fileTree,
+              fileTreeLookup,
+              evidence: {
+                readPaths: sources.readPaths ?? sources.paths,
+                references: sources.references ?? {},
+              },
+              signal,
+              audit,
+              complimentaryEstimate,
+              accounting,
+              validationCategoryCounts: graphValidationCategoryCounts,
+              recordTiming,
+              send,
+            });
+            audit = graphResult.audit;
+            return { explanation, graphResult };
+          };
+
+          const earlyPlan = await withSlowRequestRetry({
+            retryOnError: canFallback,
             signal: generationAbortController.signal,
             retryAfterMs: singlePass ? ARCHITECTURE_SLOW_RETRY_MS : undefined,
-            onRetry: async () => {
-              // Disconnecting a foreground response cancels it, but OpenAI
-              // does not return its partial usage. Keep that spend visible as
-              // an estimate and include it in quota settlement.
-              const interruptedCost = createCostSummary({
-                kind: "estimate",
-                approximate: true,
-                model: analysisModel,
-                usage: {
-                  inputTokens: explanationInputTokens,
-                  outputTokens: EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
-                  totalTokens:
-                    explanationInputTokens +
-                    EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
-                  cacheWriteTokens: explanationInputTokens,
-                  serviceTier: getGenerationServiceTier({
-                    provider,
-                    model: analysisModel,
-                    apiKey,
+            onRetry: async (reason, error) => {
+              const message = canFallback
+                ? "Ember couldn't finish. Retrying with GPT-6 Luna..."
+                : "Retrying a slow model request...";
+              if (canFallback) {
+                console.warn(
+                  JSON.stringify({
+                    event: "generate.stream.ember_fallback",
+                    session_id: audit.sessionId,
+                    reason,
+                    stage: audit.stage,
+                    error_type: error instanceof Error ? error.name : "unknown",
+                    upstream_status:
+                      error instanceof Error
+                        ? error.message.match(/^\d{3}\b/)?.[0]
+                        : undefined,
                   }),
-                },
-                note: "Includes estimated usage for a cancelled slow request; the provider did not return its token usage.",
-              });
-              accounting.completedUnmeasuredTokenEstimate +=
-                interruptedCost.usage.totalTokens;
-              accounting.pendingModelRequestTokenEstimate = 0;
-              audit = withStageUsage(audit, {
-                stage: "explanation",
-                attempt: 1,
-                model: analysisModel,
-                costSummary: interruptedCost,
-                createdAt: new Date().toISOString(),
-              });
-              audit = withTimelineEvent(
-                audit,
-                "explanation",
-                "Retrying a slow model request...",
-              );
+                );
+                provider = "openai";
+                model = analysisModel = "gpt-6-luna";
+                estimate = await estimateCurrentModel();
+                audit = withEstimatedCost(
+                  {
+                    ...audit,
+                    provider,
+                    model,
+                    analysisModel,
+                    graphAttempts: [],
+                    graph: null,
+                    explanation: undefined,
+                  },
+                  estimate.costSummary,
+                );
+                accounting.pendingModelRequestTokenEstimate = 0;
+              } else {
+                // Disconnecting a foreground response cancels it, but OpenAI
+                // does not return its partial usage. Keep that spend visible as
+                // an estimate and include it in quota settlement.
+                const interruptedCost = createCostSummary({
+                  kind: "estimate",
+                  approximate: true,
+                  model: analysisModel,
+                  usage: {
+                    inputTokens: explanationInputTokens,
+                    outputTokens: EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
+                    totalTokens:
+                      explanationInputTokens +
+                      EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
+                    cacheWriteTokens: explanationInputTokens,
+                    serviceTier: getGenerationServiceTier({
+                      provider,
+                      model: analysisModel,
+                      apiKey,
+                    }),
+                  },
+                  note: "Includes estimated usage for a cancelled slow request; the provider did not return its token usage.",
+                });
+                accounting.completedUnmeasuredTokenEstimate +=
+                  interruptedCost.usage.totalTokens;
+                accounting.pendingModelRequestTokenEstimate = 0;
+                audit = withStageUsage(audit, {
+                  stage: "explanation",
+                  attempt: 1,
+                  model: analysisModel,
+                  costSummary: interruptedCost,
+                  createdAt: new Date().toISOString(),
+                });
+              }
+              audit = withTimelineEvent(audit, "explanation", message);
               explanationResponse = "";
               streamedExplanationLength = 0;
               graphProgressAnnounced = false;
@@ -630,7 +716,7 @@ export async function POST(request: Request) {
                 status: "explanation",
                 session_id: audit.sessionId,
                 explanation: "",
-                message: "Retrying a slow model request...",
+                message,
               });
             },
             run: async (signal, attempt) => {
@@ -732,51 +818,19 @@ export async function POST(request: Request) {
                   accounting.pendingModelRequestTokenEstimate;
                 accounting.pendingModelRequestTokenEstimate = 0;
               }
+              // Keep Ember's repairs under the same timer and retry budget.
+              // Luna's normal slow-request timer covers the stream only.
+              if (canFallback && attempt === 1) {
+                const plan = await planGraph(signal);
+                if (!plan.graphResult.ok)
+                  throw new Error("Invalid Ember graph");
+                return plan;
+              }
+              return null;
             },
           });
-          recordTiming(
-            singlePass ? "architecture" : "explanation",
-            explanationStartedAt,
-          );
-
-          const architecture = singlePass
-            ? architectureOutputSchema.parse(JSON.parse(explanationResponse))
-            : null;
-          const explanation =
-            architecture?.explanation ??
-            extractTaggedSection(explanationResponse, "explanation");
-          if (!explanation.trim()) {
-            throw new Error(
-              "OpenAI explanation generation returned no usable output.",
-            );
-          }
-          audit = withExplanation(audit, explanation);
-
-          const fileTreeLookup = buildFileTreeLookup(githubData.fileTree);
-          const graphResult = await generateValidatedGraph({
-            provider,
-            model,
-            apiKey,
-            sessionId: audit.sessionId,
-            explanation,
-            initialGraph: architecture
-              ? expandArchitectureGraph(architecture.graph)
-              : undefined,
-            fileTree: context.fileTree,
-            fileTreeLookup,
-            evidence: {
-              readPaths: sources.readPaths ?? sources.paths,
-              references: sources.references ?? {},
-            },
-            signal: generationAbortController.signal,
-            audit,
-            complimentaryEstimate,
-            accounting,
-            validationCategoryCounts: graphValidationCategoryCounts,
-            recordTiming,
-            send,
-          });
-          audit = graphResult.audit;
+          const { explanation, graphResult } =
+            earlyPlan ?? (await planGraph(generationAbortController.signal));
           if (!graphResult.ok) {
             audit = withFailure(audit, {
               failureStage: "graph_validating",
