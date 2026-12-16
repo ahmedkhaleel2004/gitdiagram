@@ -59,6 +59,14 @@ describe("rangeWindow", () => {
     expect(w.prevTo! - w.prevFrom!).toBe(now - w.from);
   });
 
+  it("compares 14 Toronto days including today with the prior two weeks so far", () => {
+    expect(rangeWindow("d14", now)).toMatchObject({
+      from: sec("2026-11-20T05:00:00Z"),
+      prevFrom: sec("2026-11-06T05:00:00Z"),
+      prevTo: sec("2026-11-19T17:30:00Z"),
+    });
+  });
+
   it("rolls the last hour and day in whole minutes and hours, as drawn", () => {
     expect(rangeWindow("h1", now)).toMatchObject({
       from: now - 59 * 60,

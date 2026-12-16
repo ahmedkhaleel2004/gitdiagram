@@ -222,16 +222,9 @@ const empty = (): Stored => ({
 });
 
 type Pair = [number, number | null];
-interface Presets {
-  h1: Pair;
-  today: Pair;
-  h24: Pair;
-  d7: Pair;
-  d30: Pair;
-  d90: Pair;
-  y1: Pair;
-  all: Pair;
-}
+const LONG_RANGES = ["d14", "d30", "d90", "y1", "all"] as const;
+const RANGES = ["h1", "today", "h24", "d7", ...LONG_RANGES] as const;
+type Presets = Record<(typeof RANGES)[number], Pair>;
 
 export interface TopView {
   range: string;
@@ -693,7 +686,7 @@ export class Usage {
   private async readLongPresets() {
     if (this.backfilling) return;
     // One range at a time: together they can pass PostHog's time limit.
-    for (const r of ["d30", "d90", "y1", "all"] as const)
+    for (const r of LONG_RANGES)
       await this.presetQuery([r], Math.floor(Date.now() / 1000));
     await this.readActedLong();
     await this.readPartials();
@@ -702,9 +695,9 @@ export class Usage {
   /** People who made a diagram or played a video, over the long ranges (a year and more: one in ten, scaled). */
   private async readActedLong() {
     const now = Math.floor(Date.now() / 1000);
-    for (const r of ["d30", "d90", "y1", "all"] as const) {
+    for (const r of LONG_RANGES) {
       const w = rangeWindow(r, now)!;
-      const sample = r === "d30" || r === "d90" ? 1 : 10;
+      const sample = r === "y1" || r === "all" ? 10 : 1;
       const [row] = await this.hogql<[number, number]>(
         `select uniqIf(distinct_id, event = 'diagram_generated'), uniqIf(distinct_id, event = 'video_started')
          from events${sample > 1 ? ` sample 1/${sample}` : ""}
@@ -716,17 +709,18 @@ export class Usage {
   }
 
   /**
-   * People in the first week (30 or 90 days) or month (a year) where the range
+   * People in the first week (14, 30 or 90 days) or month (a year) where the range
    * starts partway through it: that bar counts only the days in the range.
    */
   private async readPartials() {
     const now = Math.floor(Date.now() / 1000);
     const today = torontoDate(now);
     const cuts: Array<[string, string, string]> = [];
-    const d30 = addDays(today, -29);
-    if (weekOf(d30) !== d30) cuts.push(["d30", d30, addDays(weekOf(d30), 7)]);
-    const d90 = addDays(today, -89);
-    if (weekOf(d90) !== d90) cuts.push(["d90", d90, addDays(weekOf(d90), 7)]);
+    for (const days of [14, 30, 90]) {
+      const first = addDays(today, 1 - days);
+      const monday = weekOf(first);
+      if (monday !== first) cuts.push([`d${days}`, first, addDays(monday, 7)]);
+    }
     const y1 = addDays(today, -364);
     if (monthOf(y1) !== y1) {
       const next = new Date(y1 + "T12:00:00Z");
@@ -1442,9 +1436,7 @@ return out`,
             w.prevFrom < torontoMidnight(this.trackedSince())) ||
           // MCP by UTC day can't be cut at the same hour.
           (metric === "mcp" &&
-            r !== "d30" &&
-            r !== "d90" &&
-            r !== "y1" &&
+            !w.long &&
             !(this.s.mcp.since && this.s.mcp.since <= w.prevFrom));
         const known = fresh?.[metric];
         if (known) {
@@ -1687,8 +1679,6 @@ return out`,
   }
 }
 
-const RANGES = ["h1", "today", "h24", "d7", "d30", "d90", "y1", "all"] as const;
-
 /**
  * Where a range begins (seconds), as the page draws it, and the stretch it is
  * compared with: the period before, cut at the same point (today so far
@@ -1729,6 +1719,8 @@ export function rangeWindow(
       return days(1, false);
     case "d7":
       return days(7, false);
+    case "d14":
+      return days(14, true);
     case "d30":
       return days(30, true);
     case "d90":

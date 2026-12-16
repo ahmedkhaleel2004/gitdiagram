@@ -3182,17 +3182,7 @@
           grid-template-columns: minmax(0, 1fr);
         }
       }
-      @media (max-width: 560px) {
-        #use {
-          padding: 16px 14px 12px;
-        }
-        #tabs {
-          grid-template-columns: repeat(6, minmax(0, 1fr));
-        }
-        #tabs button {
-          font-size: 12.5px;
-          padding: 0;
-        }
+      @media (max-width: 760px) {
         #u-range {
           order: 3;
           width: 100%;
@@ -3207,14 +3197,31 @@
         #u-range .lg {
           display: none;
         }
+        #u-range .sm {
+          display: inline;
+        }
+      }
+      @media (max-width: 350px) {
+        #u-range button {
+          font-size: 11px;
+          padding-inline: 1px;
+        }
+      }
+      @media (max-width: 560px) {
+        #use {
+          padding: 16px 14px 12px;
+        }
+        #tabs {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+        #tabs button {
+          font-size: 12.5px;
+          padding: 0;
+        }
         #u-size .seg button,
         #t-kind button {
           min-height: 32px;
         }
-        #u-range .sm {
-          display: inline;
-        }
-
         #u-num {
           font-size: 38px;
         }
@@ -5372,6 +5379,15 @@
           prev: "the 7 days before",
         },
         {
+          k: "d14",
+          sm: "14d",
+          b: "14 days",
+          sizes: ["hour", "day", "week"],
+          def: "day",
+          days: 14,
+          prev: "the 14 days before",
+        },
+        {
           k: "d30",
           sm: "30d",
           b: "30 days",
@@ -5412,6 +5428,7 @@
         today: "yesterday",
         h24: "the day before",
         d7: "the week before",
+        d14: "the 14 days before",
         d30: "30 days before",
         d90: "90 days before",
       };
@@ -5427,6 +5444,7 @@
         today: "today, since midnight",
         h24: "in the last 24 hours",
         d7: "in the last 7 days",
+        d14: "in the last 14 days",
         d30: "in the last 30 days",
         d90: "in the last 90 days",
         y1: "in the last year",
@@ -5649,7 +5667,7 @@
             to = hourNow + 3600;
           }
           const shift =
-            r === "d7" ? 7 * 86400 : r === "d30" || r === "d90" ? 0 : 86400;
+            r === "d30" || r === "d90" ? 0 : (range().days || 1) * 86400;
           for (let h = from; h < to; h += 3600) {
             const fut = h > hourNow;
             out.push({
@@ -5676,10 +5694,7 @@
               v: dayVal(k, d),
               cur: d === today,
               date: d,
-              pv:
-                R.days === 7 || R.days === 30 || R.days === 90
-                  ? dayVal(k, addD(d, -R.days))
-                  : undefined,
+              pv: GHOST[r] ? dayVal(k, addD(d, -R.days)) : undefined,
             });
           return out;
         }
@@ -5816,7 +5831,7 @@
             text = lower(F.hour.format(t));
           } else if (
             z === "hour" ||
-            (z === "day" && (U.r === "d7" || U.r === "d30")) ||
+            (z === "day" && (U.r === "d7" || U.r === "d14" || U.r === "d30")) ||
             (z === "week" && list.length <= 16)
           ) {
             const date = (bar.part && bar.first) || bar.date || tDate(bar.a);
