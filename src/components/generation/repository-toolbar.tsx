@@ -12,6 +12,7 @@ import { ArrowUpRight, ChevronDown, X } from "lucide-react";
 import type { GetExportableDiagram } from "./diagram-export";
 import { DiagramExport } from "./diagram-export";
 import { EditInMermaid } from "./edit-in-mermaid";
+import { GeneratedTime } from "./diagram-metadata";
 import styles from "./workspace.module.css";
 import { VersionPicker } from "./version-picker";
 import type { DiagramVersion } from "./use-diagram-presentation";
@@ -19,6 +20,7 @@ import { RegenerateMenu } from "./regenerate-menu";
 
 export function RepositoryToolbar({
   repository,
+  generated,
   diagram,
   historyId,
   historyVisible,
@@ -37,6 +39,7 @@ export function RepositoryToolbar({
   readme,
 }: {
   repository: string;
+  generated?: Date;
   diagram: string;
   historyId: string;
   historyVisible: boolean;
@@ -147,6 +150,7 @@ export function RepositoryToolbar({
             />
           </a>
         </h1>
+        {generated && <GeneratedTime date={generated} dateOnly />}
       </div>
       <div className={styles.actions}>
         {keys}
