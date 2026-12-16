@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Setup and credential scopes: docs/render.md
+services:
+  - type: web
+    name: gitdiagram
+    runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: HOSTNAME
+        value: "0.0.0.0"
+      - key: DIAGRAM_LAYOUT_ASK
+        value: "off"
+      - key: CACHE_KEY_SECRET
+        generateValue: true
+      - key: OPENAI_API_KEY
+        sync: false
+      # Bound shared usage on the public URL. See docs/render.md.
+      - key: OPENAI_COMPLIMENTARY_GATE_ENABLED
+        value: "true"
+      - key: OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS
+        value: "250000"
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_PUBLIC_BUCKET
+        sync: false
+      - key: R2_PRIVATE_BUCKET
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

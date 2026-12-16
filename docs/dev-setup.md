@@ -2,6 +2,8 @@
 
 GitDiagram is one Next.js application. The UI and generation API run together; no second backend process is required.
 
+To host your own copy instead, see [Deploy GitDiagram on Render](render.md).
+
 ## Prerequisites
 
 - Node.js 22: `22.12` or newer for Next.js and the tooling, and `22.22.2` or newer to run the tests (jsdom 30). CI uses Node 22 (`engines.node`); Node `24.15` or newer also works locally.
