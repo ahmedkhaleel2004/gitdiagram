@@ -63,6 +63,22 @@ copilot mcp add --transport http gitdiagram https://gitdiagram.com/mcp
 
 In other clients (ChatGPT, Windsurf, Zed, LM Studio, Goose and more), add a remote MCP server with the URL `https://gitdiagram.com/mcp`. Then ask something like "how is fastapi/fastapi structured?".
 
+### Agent skills / plugin marketplace
+
+This repo also ships an agent-agnostic skills plugin (`plugins/gitdiagram`) listed from [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json). It bundles the MCP server and skills for diagrams, Markdown twins and explainer videos.
+
+```bash
+# Generic / Codex marketplace (reads .agents/plugins/marketplace.json)
+codex plugin marketplace add ahmedkhaleel2004/gitdiagram
+codex plugin add gitdiagram@gitdiagram
+
+# Claude Code
+claude plugin marketplace add ahmedkhaleel2004/gitdiagram
+claude plugin install gitdiagram@gitdiagram
+```
+
+See [`plugins/gitdiagram/README.md`](plugins/gitdiagram/README.md) for the skill list and tool names.
+
 ## Run locally
 
 Requires [Bun](https://bun.sh/), Cloudflare R2, a Redis-compatible HTTP endpoint, and an OpenAI or OpenRouter API key. See the [setup guide](docs/dev-setup.md) for prerequisites and configuration.
