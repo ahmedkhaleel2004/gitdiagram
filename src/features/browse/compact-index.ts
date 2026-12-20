@@ -1,6 +1,7 @@
 import {
   BROWSE_PAGE_SIZE,
   browseRelevance,
+  browseSearchKey,
   compareNullableStars,
   normalizeBrowseQuery,
   parseTimestampMs,
@@ -514,7 +515,7 @@ export function getBrowsePageFromCompactIndex(
     page: requestedPage,
     rotation,
   } = normalizeBrowseQuery(query);
-  const normalizedQuery = q.toLowerCase();
+  const normalizedQuery = browseSearchKey(q);
   const order = sort === "recent_desc" ? null : index.orders[sort];
 
   let total = index.count;
