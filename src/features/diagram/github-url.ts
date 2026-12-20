@@ -28,7 +28,11 @@ function normalizeGitHubRepoUrl(input: string): string {
     return `https://github.com/${trimmedInput}`;
   }
 
-  return trimmedInput;
+  // GitHub uses a separate host for SSH over port 443.
+  return trimmedInput.replace(
+    /^ssh:\/\/git@ssh\.github\.com:443\//i,
+    "ssh://git@github.com/",
+  );
 }
 
 function matchRepoSegments(input: string): [string, string] | null {
