@@ -1,4 +1,4 @@
-import { parseGitHubRepoUrl } from "../diagram/github-url";
+import { parseGitHubSshRemote } from "../diagram/github-url";
 
 export const BROWSE_PAGE_SIZE = 20;
 const MIN_STAR_FILTER_VALUES = [0, 10, 100, 1000] as const;
@@ -496,7 +496,7 @@ export function pickedBrowseSort(sort: unknown): BrowseSort | null {
 // Match SSH remotes against owner/repo, keeping the original query for the
 // search field and the link offered when there is no diagram.
 export function browseSearchKey(q: string): string {
-  const remote = /^(?:ssh:\/\/)?git@/i.test(q) ? parseGitHubRepoUrl(q) : null;
+  const remote = parseGitHubSshRemote(q);
   return remote ? toRepoKey(remote) : q.toLowerCase();
 }
 
