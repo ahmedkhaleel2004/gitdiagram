@@ -59,9 +59,15 @@ export function getGenerationProvider(params: {
   return provider;
 }
 
-/** Whether diagrams can move to AWS when OpenAI's credit runs out. */
+/**
+ * Whether diagrams move to AWS when OpenAI's credit runs out. Off unless asked
+ * for: it spends the AWS credits that run the servers, about $45 a day.
+ */
 export function hasBedrockBackup(): boolean {
-  return Boolean(readEnvValue("BEDROCK_API_KEY"));
+  return (
+    readEnvValue("BEDROCK_BACKUP_ENABLED") === "true" &&
+    Boolean(readEnvValue("BEDROCK_API_KEY"))
+  );
 }
 
 export function getProviderLabel(provider: AIProvider): string {

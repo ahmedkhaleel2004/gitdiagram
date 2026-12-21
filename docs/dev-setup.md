@@ -54,7 +54,7 @@ Choose one AI provider:
 Optional generation controls include:
 
 - `OPENAI_MODEL`
-- `BEDROCK_API_KEY` (Amazon Bedrock draws the diagram when the credit on `OPENAI_API_KEY` is used up)
+- `BEDROCK_API_KEY` (Amazon Bedrock draws the diagram when the credit on `OPENAI_API_KEY` is used up, only with `BEDROCK_BACKUP_ENABLED=true`)
 - `OPENAI_COMPLIMENTARY_GATE_ENABLED`
 - `OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS`
 - `OPENAI_COMPLIMENTARY_MODEL_FAMILY`
