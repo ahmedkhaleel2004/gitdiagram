@@ -1,4 +1,5 @@
-export type AIProvider = "openai" | "openrouter" | "meta" | "bedrock";
+export type AIProvider =
+  "openai" | "openrouter" | "meta" | "bedrock" | "sarvam";
 export type GenerationServiceTier = "default" | "priority";
 
 const DEFAULT_PROVIDER: AIProvider = "openai";
@@ -7,6 +8,10 @@ const DEFAULT_OPENROUTER_MODEL = "openai/gpt-5.6-terra";
 const DEFAULT_META_MODEL = "muse-ember-1.0";
 // See bedrock.ts. Never a configured provider, only the backup.
 const BEDROCK_MODEL = "qwen.qwen3-coder-480b-a35b-instruct";
+// See sarvam.ts. Never a configured provider: it goes ahead of OpenAI.
+const SARVAM_MODEL = "glm5.3-flash";
+/** Draws the diagram when Sarvam or Ember could not. */
+export const BACKUP_MODEL = "gpt-6-luna";
 // Muse Ember draws a diagram in about half GPT-6 Luna's time with arrows a
 // blind judge found as well supported (experiments/diagram-ember).
 const MUSE_EMBER_MODEL_PATTERN = /^muse-ember(?:-\d+(?:\.\d+)?)?$/i;
@@ -34,16 +39,24 @@ export function getProvider(overrideProvider?: string): AIProvider {
 }
 
 /**
- * The provider one generation runs on. Meta only ever runs on GitDiagram's own
- * key: the key a visitor saves is an OpenAI key, so their generation goes to
- * OpenAI whatever the server uses for its own.
+ * The provider one generation runs on. Sarvam and Meta only ever run on
+ * GitDiagram's own keys: the key a visitor saves is an OpenAI key, so their
+ * generation goes to OpenAI whatever the server uses for its own.
  */
 export function getGenerationProvider(params: {
   apiKey?: string;
+  /** The live sarvamDiagrams switch. */
+  sarvamDiagrams?: boolean;
   complimentaryOnly?: boolean;
 }): AIProvider {
   const provider = getProvider();
   if (params.apiKey?.trim()) return provider === "meta" ? "openai" : provider;
+  if (
+    provider === "openai" &&
+    params.sarvamDiagrams &&
+    readEnvValue("SARVAM_API_KEY")
+  )
+    return "sarvam";
   // The offer applies only to 1.1. Keep OpenAI as the underlying provider so
   // expiry needs neither a secret change nor a scheduled deploy.
   const until = readEnvValue("FREE_EMBER_UNTIL");
@@ -72,6 +85,7 @@ export function hasBedrockBackup(): boolean {
 
 export function getProviderLabel(provider: AIProvider): string {
   if (provider === "bedrock") return "Amazon Bedrock";
+  if (provider === "sarvam") return "Sarvam";
   if (provider === "meta") return "Meta";
   return provider === "openrouter" ? "OpenRouter" : "OpenAI";
 }
@@ -128,7 +142,8 @@ export function usesSinglePassArchitecture(params: {
   apiKey?: string;
 }): boolean {
   if (params.apiKey?.trim()) return false;
-  if (params.provider === "bedrock") return true;
+  if (params.provider === "bedrock" || params.provider === "sarvam")
+    return true;
   if (params.provider === "meta") return isMuseEmberModel(params.model);
   return (
     params.provider === "openai" &&
@@ -148,6 +163,7 @@ export function shouldUseExactInputTokenCount(params: {
 
 export function getModel(provider = getProvider()): string {
   if (provider === "bedrock") return BEDROCK_MODEL;
+  if (provider === "sarvam") return SARVAM_MODEL;
   if (provider === "openrouter") {
     return readEnvValue("OPENROUTER_MODEL") ?? DEFAULT_OPENROUTER_MODEL;
   }

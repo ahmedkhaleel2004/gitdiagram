@@ -3,6 +3,7 @@ import {
   finalizeComplimentaryQuota,
   type ComplimentaryQuotaReservation,
 } from "~/server/generate/complimentary-gate";
+import type { GenerationFallback } from "~/server/generate/fallback-reason";
 import type { GenerationUsageAccounting } from "~/server/generate/graph-planner";
 import type { GraphValidationCategory } from "~/server/generate/graph";
 import { sumGenerationUsage } from "~/server/generate/pricing";
@@ -131,6 +132,8 @@ export async function finalizeGenerationStream(
 export function logGenerationFinished(params: {
   accounting: GenerationUsageAccounting;
   audit: GenerationSessionAudit;
+  /** Set when a backup model took over from the first one. */
+  fallback: GenerationFallback | null;
   graphValidationCategoryCounts: Partial<
     Record<GraphValidationCategory, number>
   >;
@@ -140,7 +143,11 @@ export function logGenerationFinished(params: {
   streamState: GenerationStreamState;
   terminalErrorCode: string | null;
 }) {
-  const totalUsage = sumGenerationUsage(...params.accounting.actualUsages);
+  const totalUsage = sumGenerationUsage(
+    ...params.accounting.replacedUsages,
+    ...params.accounting.actualUsages,
+  );
+  const analysisModel = params.audit.analysisModel ?? params.audit.model;
   console.info(
     JSON.stringify({
       event: "generate.stream.finished",
@@ -156,7 +163,10 @@ export function logGenerationFinished(params: {
       stage_timings_ms: params.stageTimingsMs,
       provider: params.audit.provider,
       model: params.audit.model,
-      analysis_model: params.audit.analysisModel ?? params.audit.model,
+      analysis_model: analysisModel,
+      fallback_from: params.fallback?.from ?? null,
+      fallback_reason: params.fallback?.reason ?? null,
+      fallback_status: params.fallback?.status ?? null,
       source_file_count: params.audit.sourcePaths?.length ?? 0,
       unavailable_source_count: params.audit.unavailableSourceCount ?? 0,
       cost_usd: params.audit.finalCost?.amountUsd,
@@ -164,6 +174,7 @@ export function logGenerationFinished(params: {
       slow_request_retries: params.audit.stageUsages.filter(
         (stage) =>
           stage.stage === "explanation" &&
+          stage.model === analysisModel &&
           stage.costSummary.kind === "estimate",
       ).length,
       visibility: params.storageVisibility,

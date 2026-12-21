@@ -34,7 +34,12 @@ import {
 import {
   isOpenAiOutOfCredit,
   normalizeGenerationError,
+  UnusableGraphError,
 } from "~/server/generate/errors";
+import {
+  describeFallback,
+  type GenerationFallback,
+} from "~/server/generate/fallback-reason";
 import { createFinalGenerationCostSummary } from "~/server/generate/final-cost";
 import {
   startGenerationCancellationPolling,
@@ -46,6 +51,7 @@ import {
   MAX_GENERATION_INPUT_TOKENS,
   ARCHITECTURE_SLOW_RETRY_MS,
   EMBER_RETRY,
+  SARVAM_RETRY,
   getArchitectureReasoningEffort,
   EXPLANATION_TEXT_VERBOSITY,
 } from "~/server/generate/generation-policy";
@@ -62,11 +68,13 @@ import {
   compileDiagramGraph,
   type GraphValidationCategory,
 } from "~/server/generate/graph";
+import { isBarelyConnected } from "~/server/generate/graph-connections";
 import {
   generateValidatedGraph,
   type GenerationUsageAccounting,
 } from "~/server/generate/graph-planner";
 import {
+  BACKUP_MODEL,
   getGenerationServiceTier,
   getModel,
   getGenerationProvider,
@@ -75,7 +83,7 @@ import {
   usesSinglePassArchitecture,
 } from "~/server/generate/model-config";
 import { withSlowRequestRetry } from "~/server/generate/slow-request-retry";
-import { streamCompletion } from "~/server/generate/openai";
+import { estimateTokens, streamCompletion } from "~/server/generate/openai";
 import {
   SYSTEM_FIRST_PROMPT,
   SYSTEM_ARCHITECTURE_PROMPT,
@@ -108,6 +116,7 @@ import {
   finalizeGenerationStream,
   logGenerationFinished,
 } from "~/server/generate/stream-finalization";
+import { readControls } from "~/server/admin/controls";
 import { emitLiveEvent, requestOrigin } from "~/server/admin/live-events";
 
 export const runtime = "nodejs";
@@ -118,6 +127,9 @@ export const maxDuration = 300;
 // contention-safe R2 write even when an upstream generation runs unusually long.
 const GENERATION_DEADLINE_MS = 220_000;
 const SSE_HEARTBEAT_INTERVAL_MS = 15_000;
+
+/** The visitor has already been told why the run ends here. */
+class GenerationStoppedError extends Error {}
 
 function createAbortError() {
   return new DOMException("Generation aborted.", "AbortError");
@@ -262,12 +274,18 @@ export async function POST(request: Request) {
           model: "unknown",
         });
         let estimate: GenerationEstimateResult | null = null;
-        let quotaReservation: ComplimentaryQuotaReservation | null = null;
+        // Set only for a run on OpenAI's free daily tokens.
+        const quota: {
+          estimate: ComplimentaryAdmissionEstimate | null;
+          reservation: ComplimentaryQuotaReservation | null;
+        } = { estimate: null, reservation: null };
+        let fallback: GenerationFallback | null = null;
         const accounting: GenerationUsageAccounting = {
           actualUsages: [],
           hasCompleteMeasuredUsage: true,
           completedUnmeasuredTokenEstimate: 0,
           pendingModelRequestTokenEstimate: 0,
+          replacedUsages: [],
         };
         let terminalPayload: DiagramStreamMessage | null = null;
         let terminalErrorCode: string | null = null;
@@ -303,6 +321,7 @@ export async function POST(request: Request) {
           let provider = getGenerationProvider({
             apiKey,
             complimentaryOnly,
+            sarvamDiagrams: !apiKey && (await readControls()).sarvamDiagrams,
           });
           let model = getModel(provider);
           audit = { ...audit, provider, model };
@@ -330,61 +349,52 @@ export async function POST(request: Request) {
             });
           };
 
-          if (complimentaryOnly && !apiKey) {
-            if (provider !== "openai") {
-              const error = getComplimentaryProviderMismatchMessage();
-              audit = withFailure(
-                {
-                  ...audit,
-                  provider,
-                  model,
-                  quotaStatus: "denied",
-                },
-                {
-                  failureStage: "started",
-                  validationError: error,
-                },
+          // Ends a run that free-only mode does not allow, before OpenAI is
+          // asked for anything.
+          const stopForFreeMode = (
+            error: string,
+            errorCode: string,
+            quotaResetAt?: string,
+          ) => {
+            audit = withFailure(
+              {
+                ...audit,
+                provider,
+                model,
+                quotaStatus: "denied",
+                ...(quotaResetAt ? { quotaResetAt } : {}),
+              },
+              { failureStage: "started", validationError: error },
+            );
+            queueTerminal({
+              status: "error",
+              session_id: audit.sessionId,
+              error,
+              error_code: errorCode,
+              failure_stage: "started",
+              validation_error: error,
+              ...(quotaResetAt ? { quota_reset_at: quotaResetAt } : {}),
+              cost_summary: audit.finalCost ?? audit.estimatedCost,
+              latest_session_audit: audit,
+            });
+            throw new GenerationStoppedError(errorCode);
+          };
+          const assertFreeModel = () => {
+            if (provider !== "openai")
+              stopForFreeMode(
+                getComplimentaryProviderMismatchMessage(),
+                "COMPLIMENTARY_GATE_PROVIDER_MISMATCH",
               );
-              queueTerminal({
-                status: "error",
-                session_id: audit.sessionId,
-                error,
-                error_code: "COMPLIMENTARY_GATE_PROVIDER_MISMATCH",
-                failure_stage: "started",
-                validation_error: error,
-                cost_summary: audit.finalCost ?? audit.estimatedCost,
-                latest_session_audit: audit,
-              });
-              return;
-            }
-
-            if (!modelMatchesComplimentaryFamily(model)) {
-              const error = getComplimentaryModelMismatchMessage();
-              audit = withFailure(
-                {
-                  ...audit,
-                  provider,
-                  model,
-                  quotaStatus: "denied",
-                },
-                {
-                  failureStage: "started",
-                  validationError: error,
-                },
+            if (!modelMatchesComplimentaryFamily(model))
+              stopForFreeMode(
+                getComplimentaryModelMismatchMessage(),
+                "COMPLIMENTARY_GATE_MODEL_MISMATCH",
               );
-              queueTerminal({
-                status: "error",
-                session_id: audit.sessionId,
-                error,
-                error_code: "COMPLIMENTARY_GATE_MODEL_MISMATCH",
-                failure_stage: "started",
-                validation_error: error,
-                cost_summary: audit.finalCost ?? audit.estimatedCost,
-                latest_session_audit: audit,
-              });
-              return;
-            }
-          }
+          };
+          // Sarvam's diagrams use none of OpenAI's free tokens. If Luna has to
+          // take over, that run is checked and counted then.
+          if (complimentaryOnly && !apiKey && provider !== "sarvam")
+            assertFreeModel();
 
           const githubStartedAt = performance.now();
           const githubData = await getGithubData(
@@ -429,11 +439,13 @@ export async function POST(request: Request) {
             unavailableSourceCount: sources.unavailableCount,
           };
           const estimateStartedAt = performance.now();
-          const appliesComplimentaryGate = shouldApplyComplimentaryGate({
-            enabled: complimentaryOnly,
-            provider,
-            apiKey,
-          });
+          // Asked again when a backup takes over: only OpenAI is gated.
+          const appliesComplimentaryGate = () =>
+            shouldApplyComplimentaryGate({
+              enabled: complimentaryOnly,
+              provider,
+              apiKey,
+            });
           const estimateCurrentModel = () =>
             estimateGenerationCost({
               provider,
@@ -451,7 +463,7 @@ export async function POST(request: Request) {
               }),
               signal: generationAbortController.signal,
               clientRequestId: `${audit.sessionId}:estimate`,
-              includeGraphRepairInputTokens: appliesComplimentaryGate,
+              includeGraphRepairInputTokens: appliesComplimentaryGate(),
             });
           estimate = await estimateCurrentModel();
           recordTiming("estimate", estimateStartedAt);
@@ -501,65 +513,45 @@ export async function POST(request: Request) {
             return;
           }
 
-          let complimentaryEstimate: ComplimentaryAdmissionEstimate | null =
-            null;
-          if (appliesComplimentaryGate) {
-            if (estimate.graphRepairStaticInputTokens === null) {
+          // Holds OpenAI's free daily tokens for this run, or ends it when
+          // they are used up.
+          const reserveFreeTokens = async (
+            current: GenerationEstimateResult,
+          ) => {
+            if (!appliesComplimentaryGate()) return;
+            if (current.graphRepairStaticInputTokens === null) {
               throw new Error(
                 "Complimentary quota estimation is missing graph repair input.",
               );
             }
-            complimentaryEstimate = {
-              explanationInputTokens: estimate.explanationInputTokens,
-              graphStaticInputTokens: estimate.graphStaticInputTokens,
+            quota.estimate = {
+              explanationInputTokens: current.explanationInputTokens,
+              graphStaticInputTokens: current.graphStaticInputTokens,
               graphRepairStaticInputTokens:
-                estimate.graphRepairStaticInputTokens,
+                current.graphRepairStaticInputTokens,
             };
-            const requestedTokens = buildComplimentaryAdmissionTokens(
-              complimentaryEstimate,
-            );
-            const reservation = await admitComplimentaryQuota({
+            const admitted = await admitComplimentaryQuota({
               model,
-              requestedTokens,
+              requestedTokens: buildComplimentaryAdmissionTokens(
+                quota.estimate,
+              ),
             });
-
-            if (!reservation.admitted) {
-              const error =
-                reservation.message || getComplimentaryDenialMessage();
-              audit = withFailure(
-                {
-                  ...audit,
-                  quotaStatus: "denied",
-                  quotaResetAt: reservation.quotaResetAt,
-                },
-                {
-                  failureStage: "started",
-                  validationError: error,
-                },
+            if (!admitted.admitted)
+              return stopForFreeMode(
+                admitted.message || getComplimentaryDenialMessage(),
+                "DAILY_FREE_TOKEN_LIMIT_REACHED",
+                admitted.quotaResetAt,
               );
-              queueTerminal({
-                status: "error",
-                session_id: audit.sessionId,
-                error,
-                error_code: "DAILY_FREE_TOKEN_LIMIT_REACHED",
-                failure_stage: "started",
-                validation_error: error,
-                quota_reset_at: reservation.quotaResetAt,
-                cost_summary: audit.finalCost ?? audit.estimatedCost,
-                latest_session_audit: audit,
-              });
-              return;
-            }
-
-            quotaReservation = reservation.reservation;
+            quota.reservation = admitted.reservation;
             audit = {
               ...audit,
               quotaStatus: "admitted",
-              quotaBucket: quotaReservation.quotaBucket,
-              quotaDateUtc: quotaReservation.quotaDateUtc,
-              quotaResetAt: quotaReservation.quotaResetAt,
+              quotaBucket: quota.reservation.quotaBucket,
+              quotaDateUtc: quota.reservation.quotaDateUtc,
+              quotaResetAt: quota.reservation.quotaResetAt,
             };
-          }
+          };
+          await reserveFreeTokens(estimate);
 
           audit = withTimelineEvent(
             audit,
@@ -588,14 +580,17 @@ export async function POST(request: Request) {
           let explanationResponse = "";
           let streamedExplanationLength = 0;
           let graphProgressAnnounced = false;
-          if (quotaReservation) {
-            await markComplimentaryQuotaStarted(quotaReservation);
+          if (quota.reservation) {
+            await markComplimentaryQuotaStarted(quota.reservation);
           }
           const explanationInputTokens = estimate.explanationInputTokens;
           const explanationStartedAt = performance.now();
           let recordedFirstExplanationChunk = false;
+          const first = provider;
           const canFallback =
-            provider === "meta" && singlePass && !apiKey?.trim();
+            (first === "sarvam" || first === "meta") &&
+            singlePass &&
+            !apiKey?.trim();
           // OpenAI is asked first every time, so a top-up takes effect at once.
           const shouldUseBackup = (error: unknown) =>
             provider === "openai" &&
@@ -633,6 +628,10 @@ export async function POST(request: Request) {
               initialGraph: architecture
                 ? expandArchitectureGraph(architecture.graph)
                 : undefined,
+              // Luna draws a wrong graph again sooner than Sarvam repairs it.
+              ...(provider === "sarvam"
+                ? { maxAttempts: 1, dropDanglingEdges: true }
+                : {}),
               fileTree: context.fileTree,
               fileTreeLookup,
               evidence: {
@@ -641,7 +640,7 @@ export async function POST(request: Request) {
               },
               signal,
               audit,
-              complimentaryEstimate,
+              complimentaryEstimate: quota.estimate,
               accounting,
               validationCategoryCounts: graphValidationCategoryCounts,
               recordTiming,
@@ -655,7 +654,9 @@ export async function POST(request: Request) {
             retryOnError: (error) => canFallback || shouldUseBackup(error),
             signal: generationAbortController.signal,
             ...(canFallback
-              ? EMBER_RETRY
+              ? first === "sarvam"
+                ? SARVAM_RETRY
+                : EMBER_RETRY
               : {
                   retryAfterMs: singlePass
                     ? ARCHITECTURE_SLOW_RETRY_MS
@@ -664,33 +665,69 @@ export async function POST(request: Request) {
             onRetry: async (reason, error) => {
               const useBackup = reason === "error" && shouldUseBackup(error);
               const message = canFallback
-                ? "Ember couldn't finish. Retrying with GPT-6 Luna..."
+                ? "The first model couldn't finish. Drawing it with GPT-6 Luna instead."
                 : useBackup
-                  ? "Using our backup model, Qwen3 Coder. This takes about 25 seconds..."
+                  ? "Using our backup model, Qwen3 Coder. This takes about 25 seconds."
                   : "Retrying a slow model request...";
               if (canFallback || useBackup) {
+                const replaced = describeFallback({
+                  from: provider,
+                  timedOut: reason === "slow",
+                  error,
+                });
+                fallback = replaced;
                 console.warn(
                   JSON.stringify({
-                    event: useBackup
-                      ? "generate.stream.bedrock_backup"
-                      : "generate.stream.ember_fallback",
+                    event: "generate.stream.fallback",
                     session_id: audit.sessionId,
-                    reason,
+                    from: replaced.from,
+                    to: useBackup ? "bedrock" : "openai",
+                    reason: replaced.reason,
+                    upstream_status: replaced.status,
                     elapsed_ms: Math.round(
                       performance.now() - explanationStartedAt,
                     ),
                     stage: audit.stage,
-                    error_type: error instanceof Error ? error.name : "unknown",
-                    upstream_status:
-                      error instanceof Error
-                        ? error.message.match(/^\d{3}\b/)?.[0]
-                        : undefined,
                   }),
                 );
+                // An answer cut short is billed without saying how much. A
+                // refused request (it has a status) costs nothing, and a
+                // finished one is already in the audit.
+                const finished = accounting.actualUsages.length > 0;
+                if (!finished && replaced.status === undefined) {
+                  // Most of a slow answer is thinking, which is billed but
+                  // never shown.
+                  const outputTokens =
+                    replaced.reason === "slow"
+                      ? EXPLANATION_ESTIMATED_OUTPUT_TOKENS
+                      : estimateTokens(explanationResponse);
+                  audit = withStageUsage(audit, {
+                    stage: "explanation",
+                    attempt: 1,
+                    model: analysisModel,
+                    costSummary: createCostSummary({
+                      kind: "estimate",
+                      approximate: true,
+                      model: analysisModel,
+                      usage: {
+                        inputTokens: explanationInputTokens,
+                        outputTokens,
+                        totalTokens: explanationInputTokens + outputTokens,
+                      },
+                      note: "Includes estimated usage for a first model that did not finish; the provider did not return its token usage.",
+                    }),
+                    createdAt: new Date().toISOString(),
+                  });
+                }
+                accounting.replacedUsages = accounting.actualUsages;
+                accounting.actualUsages = [];
+                accounting.hasCompleteMeasuredUsage = true;
+                accounting.completedUnmeasuredTokenEstimate = 0;
+                accounting.pendingModelRequestTokenEstimate = 0;
                 provider = useBackup ? "bedrock" : "openai";
                 model = analysisModel = useBackup
                   ? getModel(provider)
-                  : "gpt-6-luna";
+                  : BACKUP_MODEL;
                 estimate = await estimateCurrentModel();
                 audit = withEstimatedCost(
                   {
@@ -704,7 +741,12 @@ export async function POST(request: Request) {
                   },
                   estimate.costSummary,
                 );
-                accounting.pendingModelRequestTokenEstimate = 0;
+                if (appliesComplimentaryGate()) {
+                  assertFreeModel();
+                  await reserveFreeTokens(estimate);
+                  if (quota.reservation)
+                    await markComplimentaryQuotaStarted(quota.reservation);
+                }
               } else {
                 // Disconnecting a foreground response cancels it, but OpenAI
                 // does not return its partial usage. Keep that spend visible as
@@ -747,18 +789,15 @@ export async function POST(request: Request) {
                 session_id: audit.sessionId,
                 explanation: "",
                 message,
+                ...(fallback ? { notice: message } : {}),
               });
             },
             run: async (signal, attempt, reportProgress) => {
-              accounting.pendingModelRequestTokenEstimate =
-                complimentaryEstimate
-                  ? buildComplimentaryStageTokenEstimate(
-                      complimentaryEstimate,
-                      {
-                        stage: "explanation",
-                      },
-                    )
-                  : 0;
+              accounting.pendingModelRequestTokenEstimate = quota.estimate
+                ? buildComplimentaryStageTokenEstimate(quota.estimate, {
+                    stage: "explanation",
+                  })
+                : 0;
               const explanationStream = await streamCompletion({
                 provider,
                 model: analysisModel,
@@ -850,12 +889,17 @@ export async function POST(request: Request) {
                   accounting.pendingModelRequestTokenEstimate;
                 accounting.pendingModelRequestTokenEstimate = 0;
               }
-              // Keep Ember's repairs under the same timer and retry budget.
+              // Judge the first model's graph (and let Ember repair its own)
+              // under the same timer and retry budget.
               // Luna's normal slow-request timer covers the stream only.
               if (canFallback && attempt === 1) {
                 const plan = await planGraph(signal);
-                if (!plan.graphResult.ok)
-                  throw new Error("Invalid Ember graph");
+                if (
+                  !plan.graphResult.ok ||
+                  (provider === "sarvam" &&
+                    isBarelyConnected(plan.graphResult.graph))
+                )
+                  throw new UnusableGraphError();
                 return plan;
               }
               return null;
@@ -952,6 +996,7 @@ export async function POST(request: Request) {
             generated_at: audit.updatedAt,
           });
         } catch (error) {
+          if (error instanceof GenerationStoppedError) return;
           if (
             generationAbortController.signal.aborted &&
             abortCause === "client"
@@ -1041,7 +1086,7 @@ export async function POST(request: Request) {
               audit,
               githubStorageKey,
               postResponseTasks,
-              quotaReservation,
+              quotaReservation: quota.reservation,
               rateLimitedClientIp,
               rateLimitedWindowStartSeconds,
               recordTiming,
@@ -1084,6 +1129,7 @@ export async function POST(request: Request) {
           logGenerationFinished({
             accounting,
             audit,
+            fallback,
             graphValidationCategoryCounts,
             invocationStartedAt,
             stageTimingsMs,

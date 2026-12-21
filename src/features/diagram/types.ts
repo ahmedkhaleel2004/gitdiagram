@@ -26,6 +26,8 @@ export interface DiagramStreamState {
   sourceFileCount?: number;
   sessionId?: string;
   message?: string;
+  /** Shown to the visitor for the rest of the run: a backup model took over. */
+  notice?: string;
   costSummary?: GenerationCostSummary;
   quotaResetAt?: string;
   explanation?: string;
@@ -45,6 +47,8 @@ export interface DiagramStreamMessage {
   source_file_count?: number;
   session_id?: string;
   message?: string;
+  /** Shown to the visitor for the rest of the run: a backup model took over. */
+  notice?: string;
   cost_summary?: GenerationCostSummary;
   quota_reset_at?: string;
   chunk?: string;

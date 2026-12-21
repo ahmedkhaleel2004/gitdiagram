@@ -7,6 +7,7 @@ import { estimateTokens } from "~/server/generate/openai";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { readControls } from "~/server/admin/controls";
 import { estimateGenerationCost } from "~/server/generate/cost-estimate";
 import {
   getComplimentaryModelMismatchMessage,
@@ -116,11 +117,12 @@ export async function POST(request: Request) {
     const provider = getGenerationProvider({
       apiKey,
       complimentaryOnly: isComplimentaryGateEnabled(),
+      sarvamDiagrams: !apiKey && (await readControls()).sarvamDiagrams,
     });
     const model = getModel(provider);
     assertModelPricingAvailable(model);
 
-    if (isComplimentaryGateEnabled() && !apiKey) {
+    if (isComplimentaryGateEnabled() && !apiKey && provider !== "sarvam") {
       if (provider !== "openai") {
         return jsonResponse(
           {

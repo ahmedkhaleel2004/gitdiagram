@@ -1,8 +1,11 @@
 import OpenAI from "openai";
 import { zodResponseFormat } from "openai/helpers/zod";
-import type { ZodType } from "zod";
 
 import type { GenerationTokenUsage } from "~/features/diagram/cost";
+import {
+  streamChatCompletion,
+  type ChatDiagramRequest,
+} from "~/server/generate/chat-completions";
 import { modelFetchOption } from "~/server/model-fetch";
 
 // The backup for diagrams when GitDiagram's OpenAI credit runs out, paid from
@@ -18,19 +21,9 @@ const COVERAGE_REMINDER = `
 
 Cover the whole repository. Before you answer, list every main folder and source file in the index and give each distinct responsibility its own node. A repository with more than about 30 source files needs 18 to 28 nodes, a smaller one 8 to 18. A diagram with too few nodes is a failed answer. Copy every path exactly from file_tree.`;
 
-interface BedrockRequest {
-  apiKey: string;
-  model: string;
-  systemPrompt: string;
-  userPrompt: string;
-  schema: ZodType;
-  schemaName: string;
-  signal?: AbortSignal;
-}
-
 /** One answer that follows `schema`, as text chunks. Returns its token usage. */
-export async function* streamBedrock(
-  params: BedrockRequest,
+export function streamBedrock(
+  params: ChatDiagramRequest,
 ): AsyncGenerator<string, GenerationTokenUsage | null, void> {
   const client = new OpenAI({
     apiKey: params.apiKey,
@@ -39,11 +32,12 @@ export async function* streamBedrock(
     timeout: REQUEST_TIMEOUT_MS,
     ...modelFetchOption(),
   });
-  const stream = await client.chat.completions.create(
-    {
+  return streamChatCompletion({
+    client,
+    label: "Bedrock",
+    signal: params.signal,
+    body: {
       model: params.model,
-      stream: true,
-      stream_options: { include_usage: true },
       max_tokens: MAX_OUTPUT_TOKENS,
       messages: [
         { role: "system", content: params.systemPrompt + COVERAGE_REMINDER },
@@ -51,27 +45,5 @@ export async function* streamBedrock(
       ],
       response_format: zodResponseFormat(params.schema, params.schemaName),
     },
-    params.signal ? { signal: params.signal } : undefined,
-  );
-
-  let usage: GenerationTokenUsage | null = null;
-  let finishReason: string | null = null;
-  for await (const chunk of stream) {
-    const choice = chunk.choices[0];
-    if (choice?.delta.content) yield choice.delta.content;
-    finishReason = choice?.finish_reason ?? finishReason;
-    if (chunk.usage) {
-      usage = {
-        inputTokens: chunk.usage.prompt_tokens,
-        outputTokens: chunk.usage.completion_tokens,
-        totalTokens: chunk.usage.total_tokens,
-      };
-    }
-  }
-  if (finishReason !== "stop") {
-    throw new Error(
-      `Bedrock response incomplete: ${finishReason ?? "stream ended early"}.`,
-    );
-  }
-  return usage;
+  });
 }

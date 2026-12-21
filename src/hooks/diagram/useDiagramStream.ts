@@ -160,7 +160,9 @@ export function useDiagramStream({
             message: data.message,
             costSummary: data.cost_summary ?? prev.costSummary,
             quotaResetAt: data.quota_reset_at ?? prev.quotaResetAt,
-            graph: data.graph ?? prev.graph,
+            notice: data.notice ?? prev.notice,
+            // A backup model starts over, so the first one's graph goes.
+            graph: data.graph ?? (data.notice ? undefined : prev.graph),
             graphAttempts: data.graph_attempts ?? prev.graphAttempts,
             diagram: data.diagram ?? prev.diagram,
             validationError: data.validation_error ?? prev.validationError,

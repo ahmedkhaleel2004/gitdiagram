@@ -8,6 +8,7 @@ import {
   UpstreamProviderError,
 } from "~/server/generate/errors";
 import { streamBedrock } from "~/server/generate/bedrock";
+import type { ChatDiagramRequest } from "~/server/generate/chat-completions";
 import {
   getProviderLabel,
   getGenerationServiceTier,
@@ -16,6 +17,7 @@ import {
   type AIProvider,
 } from "~/server/generate/model-config";
 import { normalizeGenerationUsage } from "~/server/generate/pricing";
+import { streamSarvam } from "~/server/generate/sarvam";
 import {
   modelFetchOption,
   relayedModelFetchOption,
@@ -31,7 +33,10 @@ const API_KEY_ENV: Record<AIProvider, string> = {
   openrouter: "OPENROUTER_API_KEY",
   meta: "META_API_KEY",
   bedrock: "BEDROCK_API_KEY",
+  sarvam: "SARVAM_API_KEY",
 };
+// These speak chat completions; the rest speak the Responses API.
+const CHAT_STREAMS = { bedrock: streamBedrock, sarvam: streamSarvam };
 // Meta's Model API speaks the Responses API this file already uses.
 const META_BASE_URL = "https://api.meta.ai/v1";
 
@@ -268,8 +273,9 @@ async function retrieveUsageFromResponseId(
   return normalizeGenerationUsage(response.usage, response.service_tier);
 }
 
-function streamBedrockCompletion(
-  request: Parameters<typeof streamBedrock>[0],
+function streamChatProvider(
+  provider: keyof typeof CHAT_STREAMS,
+  request: ChatDiagramRequest,
 ): StreamCompletionResult {
   let resolveUsage!: (usage: GenerationTokenUsage | null) => void;
   const usagePromise = new Promise<GenerationTokenUsage | null>((resolve) => {
@@ -277,7 +283,7 @@ function streamBedrockCompletion(
   });
   async function* outputStream(): AsyncGenerator<string, void, void> {
     try {
-      resolveUsage(yield* streamBedrock(request));
+      resolveUsage(yield* CHAT_STREAMS[provider](request));
     } catch (error) {
       rethrowAsUpstreamProviderError(error);
     } finally {
@@ -300,15 +306,17 @@ export async function streamCompletion({
   signal,
   clientRequestId,
 }: StreamCompletionParams): Promise<StreamCompletionResult> {
-  if (provider === "bedrock") {
-    if (!outputSchema) throw new Error("Bedrock diagrams need a schema.");
-    return streamBedrockCompletion({
+  if (provider === "bedrock" || provider === "sarvam") {
+    if (!outputSchema)
+      throw new Error(`${getProviderLabel(provider)} diagrams need a schema.`);
+    return streamChatProvider(provider, {
       apiKey: resolveApiKey(provider),
       model,
       systemPrompt: wellFormedText(systemPrompt),
       userPrompt: wellFormedText(userPrompt),
       schema: outputSchema,
       schemaName: "repository_architecture",
+      reasoningEffort,
       signal,
     });
   }
@@ -493,14 +501,15 @@ export async function generateStructuredOutput<T>({
   rawText: string;
   usage: GenerationTokenUsage | null;
 }> {
-  if (provider === "bedrock") {
-    const { stream, usagePromise } = streamBedrockCompletion({
+  if (provider === "bedrock" || provider === "sarvam") {
+    const { stream, usagePromise } = streamChatProvider(provider, {
       apiKey: resolveApiKey(provider),
       model,
       systemPrompt: wellFormedText(systemPrompt),
       userPrompt: wellFormedText(userPrompt),
       schema,
       schemaName,
+      reasoningEffort,
       signal,
     });
     let rawText = "";

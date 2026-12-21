@@ -24,6 +24,15 @@ export class UpstreamProviderError extends Error {
   }
 }
 
+/** The model stopped before finishing its answer. */
+export class IncompleteAnswerError extends Error {}
+
+/** The model sent nothing for too long. */
+export class SilentModelError extends Error {}
+
+/** The model finished, but its graph cannot be drawn as a useful diagram. */
+export class UnusableGraphError extends Error {}
+
 export function rethrowAsUpstreamProviderError(error: unknown): never {
   // Cancellation and the route deadline are the app's own control flow, so they
   // must reach the route unchanged rather than be reported as provider faults.

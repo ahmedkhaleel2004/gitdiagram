@@ -13,6 +13,7 @@ describe("modelDisplayName", () => {
     ["gpt-5.4", "GPT-5.4"],
     ["o4-mini", "o4-mini"],
     ["claude-opus-5-5", "Claude Opus 5.5"],
+    ["glm5.3-flash", "GLM-5.3 Flash"],
     ["qwen.qwen3-coder-480b-a35b-instruct", "Qwen3 Coder"],
   ])("names %s as %s", (id, name) => {
     expect(modelDisplayName(id)).toBe(name);

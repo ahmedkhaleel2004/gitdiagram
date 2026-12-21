@@ -9,6 +9,14 @@ export const EMBER_RETRY = {
   retryAfterMs: 25_000,
   extendOnProgress: { idleMs: 12_000, maxMs: 45_000 },
 } as const;
+// GLM-5.3 Flash on Sarvam thinks for 1 to 10 s, now and then far longer, then
+// writes for about 5. Luna needs about 10 s from the start, so waiting beats
+// switching until about 15 s. One that is writing may go on while words keep
+// coming. A call that goes silent is given up sooner (sarvam.ts).
+export const SARVAM_RETRY = {
+  retryAfterMs: 15_000,
+  extendOnProgress: { idleMs: 6_000, maxMs: 28_000 },
+} as const;
 // GPT-6 Luna overthinks this bounded extraction task at medium effort. Low
 // keeps its normal pass responsive; structural repairs still use medium. Muse
 // Ember is the same: at medium it took 6.8 s against 5.3 s and needed repairs
@@ -16,7 +24,7 @@ export const EMBER_RETRY = {
 export function getArchitectureReasoningEffort(
   model: string,
 ): "low" | "medium" {
-  return /^(?:gpt-6-luna(?:-\d{4}-\d{2}-\d{2})?|muse-ember(?:-\d+(?:\.\d+)?)?)$/i.test(
+  return /^(?:gpt-6-luna(?:-\d{4}-\d{2}-\d{2})?|muse-ember(?:-\d+(?:\.\d+)?)?|glm5\.3-flash)$/i.test(
     model.trim(),
   )
     ? "low"

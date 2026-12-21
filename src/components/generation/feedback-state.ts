@@ -78,8 +78,10 @@ export function feedbackState(
     title: quiet ? "Waiting for an update" : generationTitle(state),
     description: quiet
       ? "No recent updates from the server."
-      : seconds >= 20 && state.lastActivityAt && !rendering
-        ? "Still working · receiving updates"
-        : "",
+      : state.notice && !rendering
+        ? state.notice
+        : seconds >= 20 && state.lastActivityAt && !rendering
+          ? "Still working · receiving updates"
+          : "",
   };
 }

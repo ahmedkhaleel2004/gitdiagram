@@ -114,6 +114,8 @@ export interface GraphAttemptAudit {
   strippedEvidenceCount?: number;
   /** Edges whose evidence GitDiagram filled from the files it read. */
   filledEvidenceCount?: number;
+  /** Arrows dropped because one end is not a node of the graph. */
+  droppedEdgeCount?: number;
   status: "failed" | "succeeded";
   createdAt: string;
 }

@@ -10,8 +10,10 @@ const NAMES: Record<string, string> = {
   llama: "Llama",
 };
 
-// Amazon Bedrock's ids carry the maker and the model's size.
-const BEDROCK_NAMES: Record<string, string> = {
+// Ids that don't read like a name: Amazon Bedrock's carry the maker and the
+// model's size, Sarvam's joins the version to the family.
+const WHOLE_NAMES: Record<string, string> = {
+  "glm5.3-flash": "GLM-5.3 Flash",
   "qwen.qwen3-coder-480b-a35b-instruct": "Qwen3 Coder",
 };
 
@@ -27,7 +29,7 @@ function word(part: string) {
 export function modelDisplayName(id: string): string {
   const raw = id.trim();
   const lower = raw.toLowerCase();
-  if (BEDROCK_NAMES[lower]) return BEDROCK_NAMES[lower];
+  if (WHOLE_NAMES[lower]) return WHOLE_NAMES[lower];
   if (!ID.test(lower)) return raw;
   const parts = lower.replace(DATED, "").split("-");
   const [family, ...rest] = parts;

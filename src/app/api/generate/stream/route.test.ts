@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getGithubData: vi.fn(),
   getModel: vi.fn(),
   readComplimentaryMode: vi.fn(),
+  readControls: vi.fn(async () => ({ sarvamDiagrams: true })),
   shouldApplyComplimentaryGate: vi.fn(),
   persistAudit: vi.fn(),
   consumeInfrastructureRateLimit: vi.fn(),
@@ -34,6 +35,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/server", () => ({ after: mocks.after }));
+vi.mock("~/server/admin/controls", () => ({
+  readControls: mocks.readControls,
+}));
 vi.mock("~/server/admin/live-events", () => ({
   emitLiveEvent: vi.fn(async () => undefined),
   requestOrigin: vi.fn(() => ({})),
@@ -99,6 +103,7 @@ vi.mock("~/server/generate/model-config", async (importOriginal) => ({
   shouldUseExactInputTokenCount: vi.fn(() => true),
 }));
 vi.mock("~/server/generate/openai", () => ({
+  estimateTokens: (text: string) => Math.ceil(text.length / 3) + 32,
   generateStructuredOutput: mocks.generateStructuredOutput,
   streamCompletion: mocks.streamCompletion,
 }));
@@ -1146,7 +1151,9 @@ describe("POST /api/generate/stream", () => {
             latest_session_audit: { provider: "bedrock", model: qwen },
           });
           expect(warning).toHaveBeenCalledWith(
-            expect.stringContaining("generate.stream.bedrock_backup"),
+            expect.stringMatching(
+              /generate\.stream\.fallback.*"to":"bedrock","reason":"out_of_credit"/,
+            ),
           );
         } finally {
           vi.restoreAllMocks();
@@ -1303,6 +1310,191 @@ describe("POST /api/generate/stream", () => {
       }
     },
   );
+  describe("with Sarvam first", () => {
+    const SECRET = "SecretPrivateThing";
+    const answer = (
+      explanation: string,
+      nodes = 1,
+      edges: Array<[string, string]> = [],
+    ) =>
+      JSON.stringify({
+        explanation,
+        graph: {
+          groups: [],
+          nodes: Array.from({ length: nodes }, (_, i) => ({
+            id: `n${i}`,
+            label: SECRET,
+            groupId: null,
+            path: null,
+            shape: null,
+          })),
+          edges: edges.map(([from, to]) => ({
+            from,
+            to,
+            label: null,
+            style: null,
+            evidencePath: null,
+          })),
+        },
+      });
+    const refused = (status: number) =>
+      new UpstreamProviderError(`${status} ${SECRET}`, { cause: { status } });
+
+    async function draw(options: {
+      sarvam: string | Error;
+      freeOnly?: boolean;
+      quotaLeft?: boolean;
+    }) {
+      vi.mocked(getGenerationProvider).mockReturnValueOnce("sarvam");
+      mocks.getModel.mockReturnValue("glm5.3-flash");
+      mocks.readComplimentaryMode.mockResolvedValue(options.freeOnly ?? false);
+      mocks.shouldApplyComplimentaryGate.mockImplementation(
+        (gate: { enabled: boolean; provider: string; apiKey?: string }) =>
+          gate.enabled && gate.provider === "openai" && !gate.apiKey,
+      );
+      mockEstimate(1000);
+      mocks.admitQuota.mockResolvedValue(
+        options.quotaLeft
+          ? {
+              admitted: true,
+              reservation: {
+                quotaDateUtc: "2026-12-24",
+                quotaBucket: "luna",
+                reservedTokens: 30_000,
+                quotaResetAt: "2026-12-25T00:00:00Z",
+              },
+            }
+          : {
+              admitted: false,
+              message: "Daily limit reached.",
+              quotaResetAt: "2026-12-25T00:00:00Z",
+            },
+      );
+      mocks.streamCompletion
+        .mockReset()
+        .mockImplementation(async ({ provider }: { provider: string }) => {
+          const luna = provider === "openai";
+          if (!luna && options.sarvam instanceof Error) throw options.sarvam;
+          return {
+            stream: (async function* () {
+              yield luna ? answer("Luna result") : (options.sarvam as string);
+            })(),
+            usagePromise: Promise.resolve({
+              inputTokens: luna ? 1000 : 700,
+              outputTokens: luna ? 1000 : 70,
+              totalTokens: luna ? 2000 : 770,
+            }),
+          };
+        });
+      const warning = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
+      const events = readSseEvents(await (await POST(request())).text());
+      const logs = [warning, vi.mocked(console.info), vi.mocked(console.error)]
+        .flatMap((log) => log.mock.calls.map(([line]) => String(line)))
+        .join("\n");
+      warning.mockRestore();
+      expect(logs).not.toContain(SECRET);
+      const finished = JSON.parse(
+        logs.split("\n").find((l) => l.includes("generate.stream.finished"))!,
+      ) as Record<string, unknown>;
+      const asked = mocks.streamCompletion.mock.calls.map(
+        ([call]) => (call as { provider: string }).provider,
+      );
+      return { events, last: events.at(-1), finished, asked };
+    }
+
+    it("neither blocks nor counts its diagrams in free-only mode", async () => {
+      const { last, finished, asked } = await draw({
+        sarvam: answer("Sarvam result"),
+        freeOnly: true,
+        quotaLeft: false,
+      });
+      expect(asked).toEqual(["sarvam"]);
+      expect(last).toMatchObject({
+        status: "complete",
+        explanation: "Sarvam result",
+        cost_summary: { kind: "actual", pricingModel: "glm5.3-flash" },
+      });
+      expect(mocks.admitQuota).not.toHaveBeenCalled();
+      expect(mocks.finalizeQuota).not.toHaveBeenCalled();
+      expect(finished).toMatchObject({
+        provider: "sarvam",
+        fallback_reason: null,
+        quota_committed_tokens: null,
+      });
+    });
+
+    it.each([
+      ["out of credit", refused(402), "out_of_credit", 402],
+      ["rate limited", refused(429), "rate_limited", 429],
+      ["not JSON", `{"explanation":"${SECRET}`, "invalid_answer", null],
+      ["no arrows", answer("x", 34), "unusable_graph", null],
+      ["wrong arrows", answer("x", 2, [["n0", "n9"]]), "unusable_graph", null],
+    ])(
+      "draws with Luna once, and says so (%s)",
+      async (_name, sarvam, reason, status) => {
+        const { events, last, finished, asked } = await draw({ sarvam });
+        expect(asked).toEqual(["sarvam", "openai"]);
+        expect(mocks.generateStructuredOutput).not.toHaveBeenCalled();
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            explanation: "",
+            notice: expect.stringContaining("GPT-6 Luna"),
+          }),
+        );
+        expect(last).toMatchObject({
+          status: "complete",
+          explanation: "Luna result",
+        });
+        expect(finished).toMatchObject({
+          provider: "openai",
+          fallback_from: "sarvam",
+          fallback_reason: reason,
+          fallback_status: status,
+        });
+        expect(mocks.admitQuota).not.toHaveBeenCalled();
+      },
+    );
+
+    it("counts only Luna's tokens when it takes over in free-only mode", async () => {
+      const { last, finished, asked } = await draw({
+        sarvam: answer("x", 34),
+        freeOnly: true,
+        quotaLeft: true,
+      });
+      expect(asked).toEqual(["sarvam", "openai"]);
+      expect(last?.status).toBe("complete");
+      expect(mocks.admitQuota).toHaveBeenCalledTimes(1);
+      expect(mocks.markQuotaStarted).toHaveBeenCalledTimes(1);
+      expect(mocks.finalizeQuota).toHaveBeenCalledWith(
+        expect.objectContaining({ committedTokens: 2000 }),
+      );
+      // The cost and the log still hold both.
+      expect(finished.total_tokens).toBe(2770);
+      expect(last?.cost_summary).toMatchObject({
+        pricingModel: "glm5.3-flash + gpt-6-luna",
+      });
+    });
+
+    it("stops with the daily message when the free tokens are gone too", async () => {
+      const { events, last, asked } = await draw({
+        sarvam: refused(402),
+        freeOnly: true,
+        quotaLeft: false,
+      });
+      expect(asked).toEqual(["sarvam"]);
+      expect(last).toMatchObject({
+        status: "error",
+        error: "Daily limit reached.",
+        error_code: "DAILY_FREE_TOKEN_LIMIT_REACHED",
+        quota_reset_at: "2026-12-25T00:00:00Z",
+      });
+      expect(events.some((event) => event.notice)).toBe(false);
+      expect(mocks.finalizeQuota).not.toHaveBeenCalled();
+    });
+  });
+
   it("recovers a slow Luna stream once, resets partial text, and accounts for cancelled usage", async () => {
     vi.useFakeTimers();
     try {

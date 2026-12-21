@@ -31,6 +31,9 @@ interface RawResponseUsage {
   };
 }
 
+// Sarvam bills in rupees. Checked 2026-12-21.
+const INR_PER_USD = 92.6;
+
 // Also the explainer videos' OpenAI prices (explainer/director.ts).
 const MODEL_PRICING: Record<string, ModelPricing> = {
   "gpt-6.2-astra": { inputPerMillionUsd: 8.0, outputPerMillionUsd: 40.0 },
@@ -68,6 +71,11 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
     inputPerMillionUsd: 0.45,
     outputPerMillionUsd: 1.8,
   },
+  // Sarvam: ₹13.5 in, ₹2.5 cached, ₹45 out per million tokens.
+  "glm5.3-flash": {
+    inputPerMillionUsd: 13.5 / INR_PER_USD,
+    outputPerMillionUsd: 45 / INR_PER_USD,
+  },
   // Muse Ember 1.1 list price from 2026-12-16 (free on Meta's API until then).
   "muse-ember-1.1": { inputPerMillionUsd: 0.07, outputPerMillionUsd: 0.35 },
 };
@@ -85,6 +93,7 @@ const CACHE_READ_RATE: Record<string, number> = {
 const CACHE_READ_ONLY_RATE: Record<string, number> = {
   "muse-ember-1.0": 0.04,
   "muse-ember-1.1": 0.04,
+  "glm5.3-flash": 2.5 / 13.5,
 };
 
 export const MODEL_PRICING_UNAVAILABLE_ERROR =

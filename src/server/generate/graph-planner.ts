@@ -23,6 +23,7 @@ import {
   type GraphValidationCategory,
   validateDiagramGraph,
 } from "./graph";
+import { dropDanglingEdges } from "./graph-connections";
 import type { AIProvider } from "./model-config";
 import { generateStructuredOutput } from "./openai";
 import { createCostSummary } from "./pricing";
@@ -40,6 +41,11 @@ export interface GenerationUsageAccounting {
   hasCompleteMeasuredUsage: boolean;
   completedUnmeasuredTokenEstimate: number;
   pendingModelRequestTokenEstimate: number;
+  /**
+   * What the first provider used before a backup took over: logged, but never
+   * counted against OpenAI's free daily tokens.
+   */
+  replacedUsages: GenerationTokenUsage[];
 }
 
 type StreamSend = (payload: DiagramStreamMessage) => Promise<boolean>;
@@ -58,6 +64,10 @@ interface GenerateValidatedGraphParams {
   signal: AbortSignal;
   audit: GenerationSessionAudit;
   complimentaryEstimate: ComplimentaryAdmissionEstimate | null;
+  /** Model calls allowed before the graph counts as failed. */
+  maxAttempts?: number;
+  /** Drop a few arrows to nodes that do not exist instead of failing. */
+  dropDanglingEdges?: boolean;
   accounting: GenerationUsageAccounting;
   validationCategoryCounts: Partial<Record<GraphValidationCategory, number>>;
   recordTiming: (stage: string, startedAt: number) => void;
@@ -79,6 +89,7 @@ export type ValidatedGraphResult =
 export async function generateValidatedGraph(
   params: GenerateValidatedGraphParams,
 ): Promise<ValidatedGraphResult> {
+  const maxAttempts = params.maxAttempts ?? MAX_GRAPH_ATTEMPTS;
   let audit = params.audit;
   let validationFeedback: string | undefined;
   let previousGraphRaw: string | undefined;
@@ -91,14 +102,14 @@ export async function generateValidatedGraph(
       : `Sending graph planning request to ${params.model}...`,
   });
 
-  for (let attempt = 1; attempt <= MAX_GRAPH_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const initialGraph = attempt === 1 ? params.initialGraph : undefined;
     params.signal.throwIfAborted();
     const status = attempt === 1 ? "graph" : "graph_retry";
     const message =
       attempt === 1
         ? "Planning repository graph..."
-        : `Retrying graph planning (${attempt}/${MAX_GRAPH_ATTEMPTS})...`;
+        : `Retrying graph planning (${attempt}/${maxAttempts})...`;
 
     audit = withTimelineEvent(audit, status, message);
     void params.send({
@@ -149,10 +160,13 @@ export async function generateValidatedGraph(
           signal: params.signal,
           clientRequestId: `${params.sessionId}:graph:${attempt}`,
         });
-    const graph = normalizeKnownGraphPaths(
+    const normalizedGraph = normalizeKnownGraphPaths(
       generatedGraph,
       params.fileTreeLookup,
     );
+    const { graph, droppedEdgeCount } = params.dropDanglingEdges
+      ? dropDanglingEdges(normalizedGraph)
+      : { graph: normalizedGraph, droppedEdgeCount: 0 };
     if (!initialGraph)
       params.recordTiming(`graph_attempt_${attempt}`, graphStartedAt);
 
@@ -234,6 +248,7 @@ export async function generateValidatedGraph(
       strippedPathCount: strippedPathCount || undefined,
       strippedEvidenceCount: strippedEvidenceCount || undefined,
       filledEvidenceCount: filledEvidenceCount || undefined,
+      droppedEdgeCount: droppedEdgeCount || undefined,
       status: accepted ? "succeeded" : "failed",
       createdAt: new Date().toISOString(),
     } satisfies GraphAttemptAudit;
@@ -241,6 +256,16 @@ export async function generateValidatedGraph(
     audit = withGraphAttempt(audit, attemptAudit);
 
     if (accepted) {
+      if (droppedEdgeCount) {
+        console.info(
+          JSON.stringify({
+            event: "generate.graph.edges_dropped",
+            session_id: params.sessionId,
+            provider: params.provider,
+            dropped_edge_count: droppedEdgeCount,
+          }),
+        );
+      }
       if (strippedPathCount || strippedEvidenceCount) {
         console.info(
           JSON.stringify({
@@ -264,12 +289,12 @@ export async function generateValidatedGraph(
     audit = withTimelineEvent(
       audit,
       "graph_validating",
-      `Graph validation failed on attempt ${attempt}/${MAX_GRAPH_ATTEMPTS}.`,
+      `Graph validation failed on attempt ${attempt}/${maxAttempts}.`,
     );
     void params.send({
       status: "graph_validating",
       session_id: params.sessionId,
-      message: `Graph validation failed on attempt ${attempt}/${MAX_GRAPH_ATTEMPTS}.`,
+      message: `Graph validation failed on attempt ${attempt}/${maxAttempts}.`,
       validation_error: validationFeedback,
       graph_attempts: audit.graphAttempts,
     });

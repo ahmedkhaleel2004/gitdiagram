@@ -16,6 +16,9 @@ vi.mock("~/server/generate/rate-limit", () => ({
   ),
 }));
 
+vi.mock("~/server/admin/controls", () => ({
+  readControls: vi.fn(async () => ({ sarvamDiagrams: true })),
+}));
 vi.mock("~/server/generate/cost-estimate", () => ({
   estimateGenerationCost: mocks.estimateCost,
 }));

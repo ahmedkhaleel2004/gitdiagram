@@ -30,6 +30,7 @@ const requestSchema = z
     videoPriorityPersonDailyLimit: limit(1_000),
     videoNetworkDailyLimit: limit(1_000),
     freeDiagramsOnly: z.boolean(),
+    sarvamDiagrams: z.boolean(),
   })
   .partial()
   // An empty change would save nothing but still show in the feed.

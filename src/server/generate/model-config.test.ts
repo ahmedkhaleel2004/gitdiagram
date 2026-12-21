@@ -92,6 +92,25 @@ describe("getGenerationProvider", () => {
     }
   });
 
+  it("puts Sarvam ahead of OpenAI for GitDiagram's own diagrams only", () => {
+    process.env.AI_PROVIDER = "openai";
+    process.env.SARVAM_API_KEY = "test-key";
+    const sarvamDiagrams = true;
+    expect(getGenerationProvider({ sarvamDiagrams })).toBe("sarvam");
+    expect(
+      getGenerationProvider({ sarvamDiagrams, complimentaryOnly: true }),
+    ).toBe("sarvam");
+    expect(getGenerationProvider({ sarvamDiagrams, apiKey: "sk-user" })).toBe(
+      "openai",
+    );
+    expect(getGenerationProvider({ sarvamDiagrams: false })).toBe("openai");
+    process.env.AI_PROVIDER = "openrouter";
+    expect(getGenerationProvider({ sarvamDiagrams })).toBe("openrouter");
+    process.env.AI_PROVIDER = "openai";
+    delete process.env.SARVAM_API_KEY;
+    expect(getGenerationProvider({ sarvamDiagrams })).toBe("openai");
+  });
+
   it("sends a visitor's own key to OpenAI while the server runs on Meta", () => {
     process.env.AI_PROVIDER = "meta";
 

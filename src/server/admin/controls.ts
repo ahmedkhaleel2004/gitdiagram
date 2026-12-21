@@ -31,7 +31,10 @@ import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 //   VIDEO_NETWORK_DAILY_LIMIT.
 // - freeDiagramsOnly: draw new diagrams only while OpenAI's free daily tokens
 //   last, so they cost nothing (generate/complimentary-gate.ts). The server's
-//   balance watch turns it on when the OpenAI credit runs low.
+//   balance watch turns it on when the OpenAI credit runs low. Diagrams drawn
+//   on Sarvam neither need nor use those tokens.
+// - sarvamDiagrams: draw GitDiagram's own diagrams on Sarvam first, with GPT-6
+//   Luna as the backup (on unless switched off; needs SARVAM_API_KEY).
 // Starting a new video needs them read: if Redis is down, nothing new starts.
 
 export const DEFAULT_CONTROLS: LiveControls = {
@@ -46,6 +49,7 @@ export const DEFAULT_CONTROLS: LiveControls = {
   videoPriorityPersonDailyLimit: null,
   videoNetworkDailyLimit: null,
   freeDiagramsOnly: false,
+  sarvamDiagrams: true,
 };
 
 const KEY = "admin:v1:controls";
@@ -102,6 +106,7 @@ export function parseControls(fields: string[] | null): LiveControls {
     ),
     videoNetworkDailyLimit: parseLimit(map.get("videoNetworkDailyLimit")),
     freeDiagramsOnly: map.get("freeDiagramsOnly") === "1",
+    sarvamDiagrams: map.get("sarvamDiagrams") !== "0",
   };
 }
 

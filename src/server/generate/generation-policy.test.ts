@@ -11,6 +11,7 @@ describe("architecture reasoning policy", () => {
     " GPT-6-LUNA ",
     "muse-ember-1.0",
     "muse-ember",
+    "glm5.3-flash",
   ])("uses the measured low-effort setting for %s", (model) => {
     expect(getArchitectureReasoningEffort(model)).toBe("low");
   });
