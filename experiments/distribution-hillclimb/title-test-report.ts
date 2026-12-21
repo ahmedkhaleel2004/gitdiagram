@@ -1,14 +1,18 @@
 // Scores the running search-title split test (TITLE_TEST in
 // src/features/seo/repository-page.ts) from Search Console.
 //
-//   bun experiments/distribution-hillclimb/title-test-report.ts [--test id --start YYYY-MM-DD] [--lag 3]
+//   bun experiments/distribution-hillclimb/title-test-report.ts [--test id --start YYYY-MM-DD] [--lag 3] [--from YYYY-MM-DD]
 //
-// Needs `gsc` (ahmed-vps). For every repository page with at least 50
-// impressions both before and after the switch, it takes the change in that
-// page's click-through rate (log, clicks smoothed by 0.5), weights it by the
-// square root of its impressions (capped so one viral page can't decide it),
-// and compares arm 1 (variant) with arm 0 (control). The same estimate over
-// 400 random reshuffles of the pages gives the range chance alone produces.
+// Needs `gsc` (ahmed-vps). `--from` scores only days from that date on.
+//
+// The verdict is on clicks: each group's total over every page shown in either
+// period, at most 20 a page so one viral page can't decide it, after against
+// before, variant against control. Reshuffling the pages between the groups
+// gives the range chance alone produces.
+//
+// Click-through rate is printed but never decides. A title also changes how
+// often Google shows a page, so a title that earns more impressions and more
+// clicks can still have the lower rate.
 
 import { pages, query } from "./search-pages";
 import cohort from "../../src/features/seo/project-titles.json";
@@ -33,7 +37,7 @@ const day = (iso: string, offset: number) => {
   return d.toISOString().slice(0, 10);
 };
 const today = new Date().toISOString().slice(0, 10);
-const postStart = day(startedOn, lagDays);
+const postStart = arg("from") ?? day(startedOn, lagDays);
 // Search Console can lag by more than two days. Only compare complete days.
 const dates = query(day(today, -14), today, "date");
 const postEnd = dates
@@ -139,10 +143,61 @@ console.log(`variant vs control, click-through change: ${pct(real.lift)}`);
 console.log(
   `chance alone (95% of reshuffles): ${pct(chance[10]!)} to ${pct(chance[389]!)}`,
 );
-const verdict =
-  real.lift > chance[389]!
+
+type Metric = (page?: { clicks: number; impressions: number }) => number;
+const everyPage = [...new Set([...pre.keys(), ...post.keys()])].map((key) => {
+  const { owner, repo } = (post.get(key) ?? pre.get(key))!;
+  return { key, arm: titleTestArm(owner, repo, testId) };
+});
+
+function growth(name: string, metric: Metric) {
+  const values = everyPage.map(({ key }) => [
+    metric(pre.get(key)),
+    metric(post.get(key)),
+  ]);
+  const lift = (arms: number[]) => {
+    const sum = [
+      [0, 0],
+      [0, 0],
+    ];
+    values.forEach(([before, after], i) => {
+      sum[arms[i]!]![0]! += before!;
+      sum[arms[i]!]![1]! += after!;
+    });
+    const [control, variant] = sum as [number[], number[]];
+    return {
+      sum,
+      ratio: variant[1]! / variant[0]! / (control[1]! / control[0]!),
+    };
+  };
+  const arms: number[] = everyPage.map(({ arm }) => arm);
+  const { sum, ratio } = lift(arms);
+  const draws: number[] = [];
+  for (let i = 0; i < 2000; i++) {
+    for (let j = arms.length - 1; j > 0; j--) {
+      const k = Math.floor(Math.random() * (j + 1));
+      [arms[j], arms[k]] = [arms[k]!, arms[j]!];
+    }
+    draws.push(lift(arms).ratio);
+  }
+  draws.sort((x, y) => x - y);
+  const low = draws[50]!;
+  const high = draws[1949]!;
+  console.log(
+    `${name}: control ${sum[0]!.join(" -> ")}, variant ${sum[1]!.join(" -> ")}; variant vs control ${pct(ratio)}, chance alone ${pct(low)} to ${pct(high)}`,
+  );
+  return ratio > high
     ? "variant wins"
-    : real.lift < chance[10]!
+    : ratio < low
       ? "control wins"
       : "no clear difference yet";
-console.log(`verdict: ${verdict}`);
+}
+
+growth("impressions (at most 500 a page)", (page) =>
+  Math.min(page?.impressions ?? 0, 500),
+);
+growth("pages with a click", (page) => (page?.clicks ? 1 : 0));
+const verdict = growth("clicks (at most 20 a page)", (page) =>
+  Math.min(page?.clicks ?? 0, 20),
+);
+console.log(`verdict, on clicks: ${verdict}`);

@@ -47,7 +47,25 @@ bare-name searches.
   control, chance range −19.7% to +23.0%: no clear difference, leaning
   toward the control. Totals mean nothing here: one new page
   (aaffffffffff123-lang/block-puzzle, control, 2,413 clicks) is most of the
-  control's clicks. Left running; next readout Dec 21.
+  control's clicks. Left running.
+- Dec 21 readout (Nov 21–Dec 3 against Dec 7–19). On click-through rate the
+  control wins: variant −21.6%, chance −14.5% to +15.5%. That was the wrong
+  measure. Google shows the variant far more (pages with 50+ impressions Dec
+  13–19: 624 control, 1,270 variant, against 576 and 581 before launch), and
+  extra impressions pull the rate down. On clicks, at most 20 a page, the
+  variant leads: +35.6%, chance −17.5% to +21.9%. Impressions +65.8% (chance
+  −8.4% to +9.6%). Pages with a click +19.9% (chance −12.1% to +14.2%). It
+  also led on clicks in Dec 7–12 and Dec 13–19 taken alone, and the same
+  check on the days before launch shows nothing.
+- Clicks were chosen after seeing the data, and the variant's lead could be
+  a passing boost for a changed title. So nothing ships yet. Decided Dec 21,
+  before the data exists: score only fresh days with
+  `title-test-report.ts --from 2026-12-20`, at least seven of them, and go by
+  the verdict on clicks. Variant wins: it becomes the title everywhere
+  outside t2. Control wins: back to the control and a new variant. Neither:
+  another week.
+- Judge every title round on clicks. t2's report compares click rates, so
+  read its impressions and total clicks beside them.
 
 ### t2-project-titles (launched Dec 11, 2026)
 
