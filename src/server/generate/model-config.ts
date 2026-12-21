@@ -79,6 +79,16 @@ export function supportsTextVerbosity(
   );
 }
 
+/** Whether a request may choose which part of its prompt OpenAI caches. */
+export function supportsExplicitPromptCache(
+  provider: AIProvider,
+  model: string,
+): boolean {
+  return (
+    provider === "openai" && MANAGED_OPENAI_MODEL_PATTERN.test(model.trim())
+  );
+}
+
 /**
  * The standard lane, unless GENERATION_FAST_LANE=1: Fast mode costs double and
  * measured about 3 s quicker on a whole diagram (8.3 s against 11.5 s, see

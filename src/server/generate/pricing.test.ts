@@ -209,7 +209,7 @@ describe("mixed-model measured costs", () => {
       approximate: true,
     });
     expect(total.amountUsd).toBeCloseTo(
-      (1000 * 2.5 + 8000 * 12 + 8200 * 0.25 + 6000 * 1.2) / 1e6,
+      (1000 * 2 + 8000 * 12 + 8200 * 0.2 + 6000 * 1.2) / 1e6,
       10,
     );
   });
@@ -253,7 +253,7 @@ describe("GPT-6 Luna pricing", () => {
       expect(cost.approximate).toBe(false);
     },
   );
-  it("includes Fast cache-write pricing in a one-pass reservation", () => {
+  it("includes Fast pricing in a one-pass reservation", () => {
     const cost = createEstimateCostSummary({
       model: "gpt-6-luna",
       singlePass: true,
@@ -264,7 +264,7 @@ describe("GPT-6 Luna pricing", () => {
       graphServiceTier: "priority",
     });
     expect(cost.amountUsd).toBeCloseTo(
-      ((1000 * 0.125 + 8000 * 0.5) * 2) / 1e6,
+      ((1000 * 0.1 + 8000 * 0.5) * 2) / 1e6,
       10,
     );
   });

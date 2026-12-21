@@ -10,6 +10,7 @@ import {
 import {
   getProviderLabel,
   getGenerationServiceTier,
+  supportsExplicitPromptCache,
   supportsTextVerbosity,
   type AIProvider,
 } from "~/server/generate/model-config";
@@ -127,6 +128,39 @@ function buildMessages(systemPrompt: string, userPrompt: string) {
     { role: "system" as const, content: wellFormedText(systemPrompt) },
     { role: "user" as const, content: wellFormedText(userPrompt) },
   ];
+}
+
+/**
+ * The prompt, with only the instructions saved to OpenAI's prompt cache. Left
+ * alone, OpenAI also saves the repository's part, which is never sent twice,
+ * and charges 1.25x for it: 12% of a diagram's cost (experiments/diagram-flex).
+ */
+function buildPrompt(params: {
+  provider: AIProvider;
+  model: string;
+  systemPrompt: string;
+  userPrompt: string;
+}) {
+  const [system, user] = buildMessages(params.systemPrompt, params.userPrompt);
+  if (!supportsExplicitPromptCache(params.provider, params.model)) {
+    return { input: [system!, user!] };
+  }
+  return {
+    prompt_cache_options: { mode: "explicit" as const },
+    input: [
+      {
+        role: "system" as const,
+        content: [
+          {
+            type: "input_text" as const,
+            text: system!.content,
+            prompt_cache_breakpoint: { mode: "explicit" as const },
+          },
+        ],
+      },
+      user!,
+    ],
+  };
 }
 
 export function estimateTokens(text: string): number {
@@ -259,7 +293,7 @@ export async function streamCompletion({
             }
           : {}),
         stream: true,
-        input: buildMessages(systemPrompt, userPrompt),
+        ...buildPrompt({ provider, model, systemPrompt, userPrompt }),
         ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
         ...(outputSchema ||
         (textVerbosity && supportsTextVerbosity(provider, model))
@@ -440,7 +474,7 @@ export async function generateStructuredOutput<T>({
               }),
             }
           : {}),
-        input: buildMessages(systemPrompt, userPrompt),
+        ...buildPrompt({ provider, model, systemPrompt, userPrompt }),
         text: {
           format: zodTextFormat(schema, schemaName),
           ...(textVerbosity && supportsTextVerbosity(provider, model)

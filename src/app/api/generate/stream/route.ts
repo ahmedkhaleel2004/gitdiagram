@@ -698,7 +698,6 @@ export async function POST(request: Request) {
                     totalTokens:
                       explanationInputTokens +
                       EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
-                    cacheWriteTokens: explanationInputTokens,
                     serviceTier: getGenerationServiceTier({
                       provider,
                       model: analysisModel,

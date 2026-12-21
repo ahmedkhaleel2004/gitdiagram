@@ -321,7 +321,6 @@ export function createEstimateCostSummary(params: {
         inputTokens,
         outputTokens,
         totalTokens: inputTokens + outputTokens,
-        cacheWriteTokens: inputTokens,
         ...(serviceTier ? { serviceTier } : {}),
       },
     });
@@ -346,7 +345,7 @@ export function createEstimateCostSummary(params: {
           ]),
     ],
     params.note ??
-      "Estimate assumes one graph-planning attempt, uncached writes and the estimated output usage; actual usage may be higher.",
+      "Estimate assumes one graph-planning attempt, uncached input and the estimated output usage; actual usage may be higher.",
   );
 }
 
