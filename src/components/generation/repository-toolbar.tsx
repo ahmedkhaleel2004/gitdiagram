@@ -16,10 +16,12 @@ import styles from "./workspace.module.css";
 import { VersionPicker } from "./version-picker";
 import type { DiagramVersion } from "./use-diagram-presentation";
 import { RegenerateMenu } from "./regenerate-menu";
+import { DiagramAge } from "./diagram-metadata";
 
 export function RepositoryToolbar({
   repository,
   diagram,
+  lastGenerated,
   historyId,
   historyVisible,
   toggleHistory,
@@ -38,6 +40,8 @@ export function RepositoryToolbar({
 }: {
   repository: string;
   diagram: string;
+  /** When the shown diagram was generated, if the page knows. */
+  lastGenerated?: Date;
   historyId: string;
   historyVisible: boolean;
   toggleHistory: () => void;
@@ -147,6 +151,7 @@ export function RepositoryToolbar({
             />
           </a>
         </h1>
+        <DiagramAge date={lastGenerated} />
       </div>
       <div className={styles.actions}>
         {keys}
