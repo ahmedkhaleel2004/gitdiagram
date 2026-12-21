@@ -13,6 +13,12 @@ vi.mock("~/server/visibility/agent-fetch", () => ({
   recordAgentFetch: vi.fn(() => Promise.resolve()),
 }));
 
+// The plain Markdown twin, whatever campaign today's date would pick; the
+// sponsored copy is covered in src/lib/proxy-rules.sponsor.test.ts.
+vi.mock("~/lib/sponsor-campaign", () => ({
+  markdownSponsorCampaign: () => undefined,
+}));
+
 const GPTBOT =
   "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot";
 const BROWSER =
