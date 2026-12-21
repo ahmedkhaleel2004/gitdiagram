@@ -10,6 +10,13 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# A slow machine can hand the whole gate to a faster one: a `gate-runner` on the
+# PATH runs it there and returns its output and exit code. GATE_HERE=1 skips it.
+if [[ -z "${GATE_HERE:-}" ]] && command -v gate-runner >/dev/null; then
+  export GATE_HERE=1
+  exec gate-runner bash scripts/gate.sh "$@"
+fi
+
 # Run together first. The type check waits for the build, which writes the
 # route types (.next/types) and next-env.d.ts it reads; the two size checks
 # read the build's output.

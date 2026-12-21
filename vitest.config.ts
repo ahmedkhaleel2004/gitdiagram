@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
@@ -8,7 +9,8 @@ export default defineConfig({
     },
   },
   test: {
-    maxWorkers: 4,
+    // Two thirds of the cores, so the gate's other checks have room beside it.
+    maxWorkers: Math.max(4, Math.floor((availableParallelism() * 2) / 3)),
     projects: [
       {
         extends: true,
