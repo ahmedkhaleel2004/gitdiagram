@@ -7,6 +7,7 @@ import {
   rethrowAsUpstreamProviderError,
   UpstreamProviderError,
 } from "~/server/generate/errors";
+import { streamBedrock } from "~/server/generate/bedrock";
 import {
   getProviderLabel,
   getGenerationServiceTier,
@@ -29,6 +30,7 @@ const API_KEY_ENV: Record<AIProvider, string> = {
   openai: "OPENAI_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
   meta: "META_API_KEY",
+  bedrock: "BEDROCK_API_KEY",
 };
 // Meta's Model API speaks the Responses API this file already uses.
 const META_BASE_URL = "https://api.meta.ai/v1";
@@ -266,6 +268,26 @@ async function retrieveUsageFromResponseId(
   return normalizeGenerationUsage(response.usage, response.service_tier);
 }
 
+function streamBedrockCompletion(
+  request: Parameters<typeof streamBedrock>[0],
+): StreamCompletionResult {
+  let resolveUsage!: (usage: GenerationTokenUsage | null) => void;
+  const usagePromise = new Promise<GenerationTokenUsage | null>((resolve) => {
+    resolveUsage = resolve;
+  });
+  async function* outputStream(): AsyncGenerator<string, void, void> {
+    try {
+      resolveUsage(yield* streamBedrock(request));
+    } catch (error) {
+      rethrowAsUpstreamProviderError(error);
+    } finally {
+      // After a failure or an early return; a no-op once it has settled.
+      resolveUsage(null);
+    }
+  }
+  return { stream: outputStream(), usagePromise };
+}
+
 export async function streamCompletion({
   provider,
   model,
@@ -278,6 +300,18 @@ export async function streamCompletion({
   signal,
   clientRequestId,
 }: StreamCompletionParams): Promise<StreamCompletionResult> {
+  if (provider === "bedrock") {
+    if (!outputSchema) throw new Error("Bedrock diagrams need a schema.");
+    return streamBedrockCompletion({
+      apiKey: resolveApiKey(provider),
+      model,
+      systemPrompt: wellFormedText(systemPrompt),
+      userPrompt: wellFormedText(userPrompt),
+      schema: outputSchema,
+      schemaName: "repository_architecture",
+      signal,
+    });
+  }
   const client = createClient(provider, resolveApiKey(provider, apiKey));
   const stream = await client.responses
     .create(
@@ -459,6 +493,24 @@ export async function generateStructuredOutput<T>({
   rawText: string;
   usage: GenerationTokenUsage | null;
 }> {
+  if (provider === "bedrock") {
+    const { stream, usagePromise } = streamBedrockCompletion({
+      apiKey: resolveApiKey(provider),
+      model,
+      systemPrompt: wellFormedText(systemPrompt),
+      userPrompt: wellFormedText(userPrompt),
+      schema,
+      schemaName,
+      signal,
+    });
+    let rawText = "";
+    for await (const chunk of stream) rawText += chunk;
+    return {
+      output: schema.parse(JSON.parse(rawText)),
+      rawText,
+      usage: await usagePromise,
+    };
+  }
   const client = createClient(provider, resolveApiKey(provider, apiKey));
 
   try {

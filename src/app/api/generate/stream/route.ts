@@ -31,7 +31,10 @@ import {
   estimateGenerationCost,
   type GenerationEstimateResult,
 } from "~/server/generate/cost-estimate";
-import { normalizeGenerationError } from "~/server/generate/errors";
+import {
+  isOpenAiOutOfCredit,
+  normalizeGenerationError,
+} from "~/server/generate/errors";
 import { createFinalGenerationCostSummary } from "~/server/generate/final-cost";
 import {
   startGenerationCancellationPolling,
@@ -67,6 +70,7 @@ import {
   getGenerationServiceTier,
   getModel,
   getGenerationProvider,
+  hasBedrockBackup,
   shouldUseExactInputTokenCount,
   usesSinglePassArchitecture,
 } from "~/server/generate/model-config";
@@ -590,6 +594,14 @@ export async function POST(request: Request) {
           let recordedFirstExplanationChunk = false;
           const canFallback =
             provider === "meta" && singlePass && !apiKey?.trim();
+          // OpenAI is asked first every time, so a top-up takes effect at once.
+          const shouldUseBackup = (error: unknown) =>
+            provider === "openai" &&
+            singlePass &&
+            !apiKey?.trim() &&
+            !isComplimentaryGateEnabled() &&
+            hasBedrockBackup() &&
+            isOpenAiOutOfCredit(error);
           const planGraph = async (signal: AbortSignal) => {
             recordTiming(
               singlePass ? "architecture" : "explanation",
@@ -638,7 +650,7 @@ export async function POST(request: Request) {
           };
 
           const earlyPlan = await withSlowRequestRetry({
-            retryOnError: canFallback,
+            retryOnError: (error) => canFallback || shouldUseBackup(error),
             signal: generationAbortController.signal,
             ...(canFallback
               ? EMBER_RETRY
@@ -648,13 +660,18 @@ export async function POST(request: Request) {
                     : undefined,
                 }),
             onRetry: async (reason, error) => {
+              const useBackup = reason === "error" && shouldUseBackup(error);
               const message = canFallback
                 ? "Ember couldn't finish. Retrying with GPT-6 Luna..."
-                : "Retrying a slow model request...";
-              if (canFallback) {
+                : useBackup
+                  ? "Using our backup model, Qwen3 Coder. This takes about 25 seconds..."
+                  : "Retrying a slow model request...";
+              if (canFallback || useBackup) {
                 console.warn(
                   JSON.stringify({
-                    event: "generate.stream.ember_fallback",
+                    event: useBackup
+                      ? "generate.stream.bedrock_backup"
+                      : "generate.stream.ember_fallback",
                     session_id: audit.sessionId,
                     reason,
                     elapsed_ms: Math.round(
@@ -668,8 +685,10 @@ export async function POST(request: Request) {
                         : undefined,
                   }),
                 );
-                provider = "openai";
-                model = analysisModel = "gpt-6-luna";
+                provider = useBackup ? "bedrock" : "openai";
+                model = analysisModel = useBackup
+                  ? getModel(provider)
+                  : "gpt-6-luna";
                 estimate = await estimateCurrentModel();
                 audit = withEstimatedCost(
                   {

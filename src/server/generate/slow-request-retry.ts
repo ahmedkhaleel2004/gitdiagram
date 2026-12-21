@@ -11,7 +11,7 @@ export async function withSlowRequestRetry<T>(params: {
     attempt: number,
     progress?: () => void,
   ) => Promise<T>;
-  retryOnError?: boolean;
+  retryOnError?: (error: unknown) => boolean;
   onRetry: (reason: "slow" | "error", error: unknown) => Promise<void>;
 }): Promise<T> {
   params.signal.throwIfAborted();
@@ -49,7 +49,7 @@ export async function withSlowRequestRetry<T>(params: {
     return await params.run(signal, 1, progress);
   } catch (error) {
     params.signal.throwIfAborted();
-    if (!timedOut && !params.retryOnError) throw error;
+    if (!timedOut && !params.retryOnError?.(error)) throw error;
     failure = error;
   } finally {
     clearTimeout(timer);

@@ -18,7 +18,8 @@ if (
 const repo = await loadRepository(slug);
 const out = join(import.meta.dir, "out");
 const id = slug.replace("/", "__");
-const output = join(out, id + ".audit.json");
+// AUDIT_TAG keeps a later comparison from replacing an earlier one.
+const output = join(out, `${id}${process.env.AUDIT_TAG ?? ""}.audit.json`);
 const apiKey = process.env.VERCEL_OIDC_TOKEN;
 if (!apiKey) throw Error("Needs Vercel credits");
 if (await Bun.file(output).exists()) process.exit(0);

@@ -1,10 +1,12 @@
-export type AIProvider = "openai" | "openrouter" | "meta";
+export type AIProvider = "openai" | "openrouter" | "meta" | "bedrock";
 export type GenerationServiceTier = "default" | "priority";
 
 const DEFAULT_PROVIDER: AIProvider = "openai";
 const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 const DEFAULT_OPENROUTER_MODEL = "openai/gpt-5.6-terra";
 const DEFAULT_META_MODEL = "muse-ember-1.0";
+// See bedrock.ts. Never a configured provider, only the backup.
+const BEDROCK_MODEL = "qwen.qwen3-coder-480b-a35b-instruct";
 // Muse Ember draws a diagram in about half GPT-6 Luna's time with arrows a
 // blind judge found as well supported (experiments/diagram-ember).
 const MUSE_EMBER_MODEL_PATTERN = /^muse-ember(?:-\d+(?:\.\d+)?)?$/i;
@@ -57,7 +59,13 @@ export function getGenerationProvider(params: {
   return provider;
 }
 
+/** Whether diagrams can move to AWS when OpenAI's credit runs out. */
+export function hasBedrockBackup(): boolean {
+  return Boolean(readEnvValue("BEDROCK_API_KEY"));
+}
+
 export function getProviderLabel(provider: AIProvider): string {
+  if (provider === "bedrock") return "Amazon Bedrock";
   if (provider === "meta") return "Meta";
   return provider === "openrouter" ? "OpenRouter" : "OpenAI";
 }
@@ -114,6 +122,7 @@ export function usesSinglePassArchitecture(params: {
   apiKey?: string;
 }): boolean {
   if (params.apiKey?.trim()) return false;
+  if (params.provider === "bedrock") return true;
   if (params.provider === "meta") return isMuseEmberModel(params.model);
   return (
     params.provider === "openai" &&
@@ -132,6 +141,7 @@ export function shouldUseExactInputTokenCount(params: {
 }
 
 export function getModel(provider = getProvider()): string {
+  if (provider === "bedrock") return BEDROCK_MODEL;
   if (provider === "openrouter") {
     return readEnvValue("OPENROUTER_MODEL") ?? DEFAULT_OPENROUTER_MODEL;
   }

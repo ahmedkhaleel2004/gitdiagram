@@ -113,6 +113,7 @@ vi.mock("~/server/generate/rate-limit", async (importOriginal) => ({
   refundGenerationInfrastructureRateLimit: mocks.refundInfrastructureRateLimit,
   refundGenerationRateLimit: mocks.refundRateLimit,
 }));
+import { UpstreamProviderError } from "~/server/generate/errors";
 import { getGenerationProvider } from "~/server/generate/model-config";
 import { POST } from "~/app/api/generate/stream/route";
 import { emitLiveEvent } from "~/server/admin/live-events";
@@ -1067,6 +1068,89 @@ describe("POST /api/generate/stream", () => {
       });
     },
   );
+  describe("when OpenAI refuses GitDiagram's own key", () => {
+    const outOfCredit = new UpstreamProviderError(
+      "429 You exceeded your current quota, please check your plan and billing details.",
+      { cause: { code: "insufficient_quota" } },
+    );
+    const rateLimited = new UpstreamProviderError(
+      "429 Rate limit reached for gpt-6-luna",
+      { cause: { code: "rate_limit_exceeded" } },
+    );
+
+    it.each([
+      ["out of credit", outOfCredit, "aws-key", {}, true],
+      ["rate limited", rateLimited, "aws-key", {}, false],
+      ["no backup key", outOfCredit, "", {}, false],
+      ["a visitor's key", outOfCredit, "aws-key", { apiKey: "sk-own" }, false],
+    ])("%s", async (_name, error, backupKey, credentials, moves) => {
+      vi.stubEnv("BEDROCK_API_KEY", backupKey);
+      const warning = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const qwen = "qwen.qwen3-coder-480b-a35b-instruct";
+        mocks.getModel.mockImplementation((provider?: string) =>
+          provider === "bedrock" ? qwen : "gpt-6-luna",
+        );
+        mocks.isComplimentaryGateEnabled.mockReturnValue(false);
+        mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
+        mocks.resolveRequestCredentials.mockReturnValue(credentials);
+        mockEstimate(1000);
+        mocks.streamCompletion
+          .mockReset()
+          .mockImplementation(async ({ provider }: { provider: string }) => {
+            if (provider === "openai") throw error;
+            return {
+              stream: (async function* () {
+                yield JSON.stringify({
+                  explanation: "Backup result",
+                  graph: {
+                    groups: [],
+                    nodes: [
+                      {
+                        id: "entry",
+                        label: "Entry",
+                        groupId: null,
+                        path: "src/index.ts",
+                        shape: "box",
+                      },
+                    ],
+                    edges: [],
+                  },
+                });
+              })(),
+              usagePromise: Promise.resolve({
+                inputTokens: 1000,
+                outputTokens: 1000,
+                totalTokens: 2000,
+              }),
+            };
+          });
+        const events = readSseEvents(await (await POST(request())).text());
+        expect(
+          mocks.streamCompletion.mock.calls.map(([call]) => call.provider),
+        ).toEqual(moves ? ["openai", "bedrock"] : ["openai"]);
+        if (!moves) {
+          expect(events.at(-1)?.status).toBe("error");
+          return;
+        }
+        expect(events.at(-1)).toMatchObject({
+          status: "complete",
+          explanation: "Backup result",
+          latest_session_audit: { provider: "bedrock", model: qwen },
+        });
+        expect(warning).toHaveBeenCalledWith(
+          expect.stringContaining("generate.stream.bedrock_backup"),
+        );
+      } finally {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+      }
+    });
+  });
+
   it.each([
     "healthy",
     "still streaming",

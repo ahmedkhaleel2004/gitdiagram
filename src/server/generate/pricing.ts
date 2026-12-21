@@ -63,6 +63,11 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
   // Meta Model API, for prompts up to 200,000 tokens (diagram prompts are
   // capped far below that by repository-context.ts). Checked 2026-11-09.
   "muse-ember-1.0": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5 },
+  // Amazon Bedrock, us-east-1. Checked 2026-12-21.
+  "qwen.qwen3-coder-480b-a35b-instruct": {
+    inputPerMillionUsd: 0.45,
+    outputPerMillionUsd: 1.8,
+  },
   // Muse Ember 1.1 list price from 2026-12-16 (free on Meta's API until then).
   "muse-ember-1.1": { inputPerMillionUsd: 0.07, outputPerMillionUsd: 0.35 },
 };

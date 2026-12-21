@@ -10,6 +10,11 @@ const NAMES: Record<string, string> = {
   llama: "Llama",
 };
 
+// Amazon Bedrock's ids carry the maker and the model's size.
+const BEDROCK_NAMES: Record<string, string> = {
+  "qwen.qwen3-coder-480b-a35b-instruct": "Qwen3 Coder",
+};
+
 const ID = /^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)*$/;
 const DATED = /-\d{4}-\d{2}-\d{2}$/;
 const VERSION = /^\d+(?:\.\d+)*$/;
@@ -22,6 +27,7 @@ function word(part: string) {
 export function modelDisplayName(id: string): string {
   const raw = id.trim();
   const lower = raw.toLowerCase();
+  if (BEDROCK_NAMES[lower]) return BEDROCK_NAMES[lower];
   if (!ID.test(lower)) return raw;
   const parts = lower.replace(DATED, "").split("-");
   const [family, ...rest] = parts;

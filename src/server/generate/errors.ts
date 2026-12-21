@@ -86,6 +86,25 @@ function isOpenAiQuotaExhaustedError(message: string): boolean {
   );
 }
 
+/**
+ * The account behind the key cannot pay: no credit left, or a spend limit
+ * reached. A rate limit is also a 429, but clears by itself. OpenAI's codes:
+ * credit_balance_exhausted, organization_spend_limit_exceeded,
+ * project_spend_limit_exceeded, api_key_spend_limit_exceeded, and the older
+ * insufficient_quota, which can still come as the type.
+ */
+export function isOpenAiOutOfCredit(error: unknown): boolean {
+  if (!(error instanceof UpstreamProviderError)) return false;
+  const cause = error.cause as { code?: unknown; type?: unknown } | undefined;
+  return (
+    cause?.type === "insufficient_quota" ||
+    /^(?:insufficient_quota|credit_balance_exhausted|\w+_spend_limit_exceeded)$/.test(
+      String(cause?.code),
+    ) ||
+    isOpenAiQuotaExhaustedError(error.message)
+  );
+}
+
 /** Meta answers 402 `billing_not_configured` with no balance or payment method. */
 function isMetaBillingError(message: string): boolean {
   return /^402\b|billing_not_configured|billing verification failed|insufficient balance/i.test(
@@ -123,7 +142,8 @@ export function normalizeGenerationError(params: {
   if (
     params.provider === "openai" &&
     !params.apiKey &&
-    isOpenAiQuotaExhaustedError(params.message)
+    (isOpenAiQuotaExhaustedError(params.message) ||
+      isOpenAiOutOfCredit(params.error))
   ) {
     return {
       message: DEFAULT_OPENAI_KEY_QUOTA_EXHAUSTED_ERROR,
