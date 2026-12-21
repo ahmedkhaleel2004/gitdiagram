@@ -4,13 +4,16 @@ const {
   checkQuotaInUpstash,
   commitQuotaUsageInUpstash,
   markQuotaReservationStartedInUpstash,
+  readControls,
 } = vi.hoisted(() => ({
   checkQuotaInUpstash: vi.fn(),
   commitQuotaUsageInUpstash: vi.fn(),
   markQuotaReservationStartedInUpstash: vi.fn(),
+  readControls: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("~/server/admin/controls", () => ({ readControls }));
 vi.mock("~/server/storage/quota-store", () => ({
   checkQuotaInUpstash,
   commitQuotaUsageInUpstash,
@@ -25,6 +28,7 @@ import {
   getComplimentaryDailyLimitTokens,
   markComplimentaryQuotaStarted,
   modelMatchesComplimentaryFamily,
+  readComplimentaryMode,
   shouldApplyComplimentaryGate,
 } from "~/server/generate/complimentary-gate";
 
@@ -47,30 +51,29 @@ describe("complimentary gate", () => {
   });
 
   it("applies only to the default OpenAI key when enabled", () => {
-    process.env.OPENAI_COMPLIMENTARY_GATE_ENABLED = "true";
-
+    const applies = (params: {
+      enabled: boolean;
+      provider: "openai" | "openrouter";
+      apiKey?: string;
+    }) => shouldApplyComplimentaryGate(params);
+    expect(applies({ enabled: true, provider: "openai" })).toBe(true);
     expect(
-      shouldApplyComplimentaryGate({
-        provider: "openai",
-      }),
-    ).toBe(true);
-    expect(
-      shouldApplyComplimentaryGate({
-        provider: "openai",
-        apiKey: "sk-user",
-      }),
+      applies({ enabled: true, provider: "openai", apiKey: "sk-user" }),
     ).toBe(false);
-    expect(
-      shouldApplyComplimentaryGate({
-        provider: "openrouter",
-      }),
-    ).toBe(false);
+    expect(applies({ enabled: true, provider: "openrouter" })).toBe(false);
+    expect(applies({ enabled: false, provider: "openai" })).toBe(false);
   });
 
-  it("does not apply the daily quota when explicitly disabled", () => {
-    process.env.OPENAI_COMPLIMENTARY_GATE_ENABLED = "false";
+  it("is on when the deployment or the live switch says so", async () => {
+    readControls.mockResolvedValue({ freeDiagramsOnly: false });
+    expect(await readComplimentaryMode()).toBe(false);
 
-    expect(shouldApplyComplimentaryGate({ provider: "openai" })).toBe(false);
+    readControls.mockResolvedValue({ freeDiagramsOnly: true });
+    expect(await readComplimentaryMode()).toBe(true);
+
+    readControls.mockResolvedValue({ freeDiagramsOnly: false });
+    process.env.OPENAI_COMPLIMENTARY_GATE_ENABLED = "true";
+    expect(await readComplimentaryMode()).toBe(true);
   });
 
   it("matches the complimentary family by resolved pricing model", () => {

@@ -22,6 +22,8 @@ export interface LiveControls {
   /** Videos a day for someone in a priority place. */
   videoPriorityPersonDailyLimit: number | null;
   videoNetworkDailyLimit: number | null;
+  /** Draw new diagrams only while OpenAI's free daily tokens last. */
+  freeDiagramsOnly: boolean;
 }
 
 interface DailyBudget {

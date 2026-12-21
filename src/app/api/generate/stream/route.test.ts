@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   generateStructuredOutput: vi.fn(),
   getGithubData: vi.fn(),
   getModel: vi.fn(),
-  isComplimentaryGateEnabled: vi.fn(),
+  readComplimentaryMode: vi.fn(),
   shouldApplyComplimentaryGate: vi.fn(),
   persistAudit: vi.fn(),
   consumeInfrastructureRateLimit: vi.fn(),
@@ -69,7 +69,7 @@ vi.mock("~/server/generate/complimentary-gate", () => ({
   getComplimentaryDenialMessage: vi.fn(() => "Daily limit reached."),
   getComplimentaryModelMismatchMessage: vi.fn(() => "Model mismatch."),
   getComplimentaryProviderMismatchMessage: vi.fn(() => "Provider mismatch."),
-  isComplimentaryGateEnabled: mocks.isComplimentaryGateEnabled,
+  readComplimentaryMode: mocks.readComplimentaryMode,
   modelMatchesComplimentaryFamily: vi.fn(() => true),
   shouldApplyComplimentaryGate: mocks.shouldApplyComplimentaryGate,
 }));
@@ -163,7 +163,7 @@ describe("POST /api/generate/stream", () => {
     vi.clearAllMocks();
     mocks.generateStructuredOutput.mockReset();
     mocks.getModel.mockReturnValue("gpt-5.6-terra");
-    mocks.isComplimentaryGateEnabled.mockReturnValue(true);
+    mocks.readComplimentaryMode.mockResolvedValue(true);
     mocks.shouldApplyComplimentaryGate.mockReturnValue(true);
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -389,7 +389,7 @@ describe("POST /api/generate/stream", () => {
 
   it("allows a large repository on the server key when the daily gate is disabled", async () => {
     mockEstimate(150_000);
-    mocks.isComplimentaryGateEnabled.mockReturnValue(false);
+    mocks.readComplimentaryMode.mockResolvedValue(false);
     mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
     mocks.admitQuota.mockResolvedValue({ admitted: false });
     mocks.streamCompletion.mockRejectedValue(new Error("Provider unavailable"));
@@ -966,7 +966,7 @@ describe("POST /api/generate/stream", () => {
     "generates architecture in one Luna request and only makes another call for a needed repair (%s)",
     async (repair) => {
       mocks.getModel.mockReturnValue("gpt-5.6-luna");
-      mocks.isComplimentaryGateEnabled.mockReturnValue(false);
+      mocks.readComplimentaryMode.mockResolvedValue(false);
       mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
       const paths = Array.from(
         { length: 12 },
@@ -1098,7 +1098,7 @@ describe("POST /api/generate/stream", () => {
           mocks.getModel.mockImplementation((provider?: string) =>
             provider === "bedrock" ? qwen : "gpt-6-luna",
           );
-          mocks.isComplimentaryGateEnabled.mockReturnValue(false);
+          mocks.readComplimentaryMode.mockResolvedValue(false);
           mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
           mocks.resolveRequestCredentials.mockReturnValue(credentials);
           mockEstimate(1000);
@@ -1175,7 +1175,7 @@ describe("POST /api/generate/stream", () => {
       try {
         vi.mocked(getGenerationProvider).mockReturnValueOnce("meta");
         mocks.getModel.mockReturnValue("muse-ember-1.1");
-        mocks.isComplimentaryGateEnabled.mockReturnValue(false);
+        mocks.readComplimentaryMode.mockResolvedValue(false);
         mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
         mockEstimate(1000);
         const output = (explanation: string, invalid = false) =>

@@ -37,6 +37,8 @@ describe("live controls", () => {
         "blocked",
         "limitedCountryShare",
         "25",
+        "freeDiagramsOnly",
+        "1",
       ]),
     ).toEqual({
       videoAudience: "everyone",
@@ -49,6 +51,7 @@ describe("live controls", () => {
       videoPersonDailyLimit: 2,
       videoPriorityPersonDailyLimit: 4,
       videoNetworkDailyLimit: 3,
+      freeDiagramsOnly: true,
     });
   });
 

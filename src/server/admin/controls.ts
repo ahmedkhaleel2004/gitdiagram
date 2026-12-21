@@ -29,6 +29,9 @@ import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 //   videoNetworkDailyLimit: override VIDEO_DAILY_LIMIT,
 //   VIDEO_PERSON_DAILY_LIMIT, VIDEO_PRIORITY_PERSON_DAILY_LIMIT and
 //   VIDEO_NETWORK_DAILY_LIMIT.
+// - freeDiagramsOnly: draw new diagrams only while OpenAI's free daily tokens
+//   last, so they cost nothing (generate/complimentary-gate.ts). The server's
+//   balance watch turns it on when the OpenAI credit runs low.
 // Starting a new video needs them read: if Redis is down, nothing new starts.
 
 export const DEFAULT_CONTROLS: LiveControls = {
@@ -42,6 +45,7 @@ export const DEFAULT_CONTROLS: LiveControls = {
   videoPersonDailyLimit: null,
   videoPriorityPersonDailyLimit: null,
   videoNetworkDailyLimit: null,
+  freeDiagramsOnly: false,
 };
 
 const KEY = "admin:v1:controls";
@@ -97,6 +101,7 @@ export function parseControls(fields: string[] | null): LiveControls {
       map.get("videoPriorityPersonDailyLimit"),
     ),
     videoNetworkDailyLimit: parseLimit(map.get("videoNetworkDailyLimit")),
+    freeDiagramsOnly: map.get("freeDiagramsOnly") === "1",
   };
 }
 

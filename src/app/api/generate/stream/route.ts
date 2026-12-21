@@ -20,9 +20,9 @@ import {
   getComplimentaryDenialMessage,
   getComplimentaryModelMismatchMessage,
   getComplimentaryProviderMismatchMessage,
-  isComplimentaryGateEnabled,
   markComplimentaryQuotaStarted,
   modelMatchesComplimentaryFamily,
+  readComplimentaryMode,
   shouldApplyComplimentaryGate,
   type ComplimentaryAdmissionEstimate,
   type ComplimentaryQuotaReservation,
@@ -299,9 +299,10 @@ export async function POST(request: Request) {
             session_id: audit.sessionId,
             message: "Fetching repository data...",
           });
+          const complimentaryOnly = await readComplimentaryMode();
           let provider = getGenerationProvider({
             apiKey,
-            complimentaryOnly: isComplimentaryGateEnabled(),
+            complimentaryOnly,
           });
           let model = getModel(provider);
           audit = { ...audit, provider, model };
@@ -329,7 +330,7 @@ export async function POST(request: Request) {
             });
           };
 
-          if (isComplimentaryGateEnabled() && !apiKey) {
+          if (complimentaryOnly && !apiKey) {
             if (provider !== "openai") {
               const error = getComplimentaryProviderMismatchMessage();
               audit = withFailure(
@@ -429,6 +430,7 @@ export async function POST(request: Request) {
           };
           const estimateStartedAt = performance.now();
           const appliesComplimentaryGate = shouldApplyComplimentaryGate({
+            enabled: complimentaryOnly,
             provider,
             apiKey,
           });
@@ -599,7 +601,7 @@ export async function POST(request: Request) {
             provider === "openai" &&
             singlePass &&
             !apiKey?.trim() &&
-            !isComplimentaryGateEnabled() &&
+            !complimentaryOnly &&
             hasBedrockBackup() &&
             isOpenAiOutOfCredit(error);
           const planGraph = async (signal: AbortSignal) => {

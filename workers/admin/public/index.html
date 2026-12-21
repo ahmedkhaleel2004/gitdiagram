@@ -4364,6 +4364,7 @@
             [
               `<div class="sw tog"><div><h3>Free videos</h3><p>${c.videosPaused ? `Paused for everyone. Watching and downloading still work${c.paidVideos ? ", and so does buying" : ""}.` : "On, for the people chosen below."}</p></div><button class="toggle" role="switch" data-key="videosPaused" data-invert="1" aria-checked="${String(!c.videosPaused)}" aria-label="Free videos"></button></div>`,
               `<div class="sw tog"><div><h3>Sell videos for $3</h3><p>${c.paidVideos ? "Anyone held back can pay for one. A failed one is refunded." : "Off. Nobody is offered a paid video."}</p></div><button class="toggle" role="switch" data-key="paidVideos" aria-checked="${String(c.paidVideos)}" aria-label="Sell videos"></button></div>`,
+              `<div class="sw tog"><div><h3>Free diagrams only</h3><p>${c.freeDiagramsOnly ? "On. New diagrams stop for the day when OpenAI's free tokens run out, and start again at midnight UTC. Saved ones still open." : "Off. New diagrams spend OpenAI credit after the free tokens. Turns on by itself when the credit runs low."}</p></div><button class="toggle" role="switch" data-key="freeDiagramsOnly" aria-checked="${String(c.freeDiagramsOnly)}" aria-label="Free diagrams only"></button></div>`,
               `<div class="sw${dim}"><div><h3>Who gets them free</h3></div>${opts(
                 "videoAudience",
                 c.videoAudience,
@@ -4636,9 +4637,13 @@
                 ? on
                   ? "Offer a $3 video to anyone held back?"
                   : "Stop offering paid videos?"
-                : on
-                  ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`
-                  : "Pause free videos for everyone? Watching and downloading keep working.";
+                : key === "freeDiagramsOnly"
+                  ? on
+                    ? "Stop new diagrams each day once OpenAI's free tokens are used up?"
+                    : "Let new diagrams spend OpenAI credit again?"
+                  : on
+                    ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`
+                    : "Pause free videos for everyone? Watching and downloading keep working.";
           } else {
             key = t.closest(".opts").dataset.key;
             value = t.dataset.v;

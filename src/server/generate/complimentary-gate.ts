@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { readControls } from "~/server/admin/controls";
 import { MAX_GRAPH_ATTEMPTS } from "~/features/diagram/graph";
 import {
   buildQuotaKey,
@@ -65,6 +66,17 @@ export function isComplimentaryGateEnabled(): boolean {
   return readEnvFlag("OPENAI_COMPLIMENTARY_GATE_ENABLED");
 }
 
+/**
+ * Whether new diagrams may use only OpenAI's free daily tokens right now: the
+ * deployment says so, or the live freeDiagramsOnly switch is on. A run reads
+ * this once and keeps the answer, so a flip never splits its accounting.
+ */
+export async function readComplimentaryMode(): Promise<boolean> {
+  return (
+    isComplimentaryGateEnabled() || (await readControls()).freeDiagramsOnly
+  );
+}
+
 export function getComplimentaryDailyLimitTokens(): number {
   return readIntEnv(
     "OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS",
@@ -98,10 +110,11 @@ function getComplimentaryQuotaResetAt(now = new Date()): string {
 }
 
 export function shouldApplyComplimentaryGate(params: {
+  enabled: boolean;
   provider: AIProvider;
   apiKey?: string;
 }): boolean {
-  if (!isComplimentaryGateEnabled()) {
+  if (!params.enabled) {
     return false;
   }
 
@@ -200,7 +213,7 @@ export async function readComplimentaryUsageToday(): Promise<{
     "reserved_tokens",
   ]);
   return {
-    enabled: isComplimentaryGateEnabled(),
+    enabled: await readComplimentaryMode(),
     usedTokens: Number(used) || 0,
     reservedTokens: Number(reserved) || 0,
     limitTokens: getComplimentaryDailyLimitTokens(),
