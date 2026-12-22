@@ -62,6 +62,23 @@ export interface ReadingRules {
   readmeCharacters: number;
 }
 
+/** How much of a repository is shown, in characters. */
+export interface ReadingLimits {
+  sourceCharacters: number;
+  readmeCharacters: number;
+  treeCharacters: number;
+}
+
+/**
+ * For the video writers, who quote real code on screen. A diagram's own limits
+ * are far smaller: it needs who uses whom, not the code.
+ */
+export const VIDEO_READING_LIMITS: ReadingLimits = {
+  sourceCharacters: 48_000,
+  readmeCharacters: 8_500,
+  treeCharacters: 24_000,
+};
+
 const rulesByTree = new WeakMap<object, ReadingRules>();
 
 /**
@@ -361,7 +378,10 @@ function groupPathsByFolder(
     .join("\n");
 }
 
-export function prepareRepositoryContext(data: GithubData) {
+export function prepareRepositoryContext(
+  data: GithubData,
+  limits?: ReadingLimits,
+) {
   const ranked = rankSourcePaths(
     data,
     MAX_SOURCE_FILES + MAX_REFERENCE_FILES + MAX_LISTED_FILES,
@@ -373,7 +393,10 @@ export function prepareRepositoryContext(data: GithubData) {
   );
   const listedPaths = ranked.slice(MAX_SOURCE_FILES + MAX_REFERENCE_FILES);
   const allPaths = data.fileTree.split("\n");
-  const { isSource, readmeCharacters } = readingRules(data.pathTypes);
+  const rules = readingRules(data.pathTypes);
+  const { isSource } = rules;
+  const readmeCharacters = limits?.readmeCharacters ?? rules.readmeCharacters;
+  const treeCharacters = limits?.treeCharacters ?? MAX_TREE_CHARACTERS;
   const runtimePaths = allPaths.filter(isSource);
   // Large code repositories do not need test/asset inventories in the model
   // prompt. Keep the original tree for small or primarily non-code projects.
@@ -415,7 +438,7 @@ export function prepareRepositoryContext(data: GithubData) {
     const cost =
       (folder === path ? 0 : path.length - folder.length) +
       (opened.has(folder) ? 0 : folder.length + 3);
-    if (characters + cost > MAX_TREE_CHARACTERS) continue;
+    if (characters + cost > treeCharacters) continue;
     paths.push(path);
     opened.add(folder);
     characters += cost;

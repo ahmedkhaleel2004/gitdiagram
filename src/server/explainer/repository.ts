@@ -8,7 +8,10 @@ import {
   REPOSITORY_NOT_FOUND_ERROR,
   REPOSITORY_TOO_LARGE_ERROR,
 } from "~/server/generate/github";
-import { prepareRepositoryContext } from "~/server/generate/repository-context";
+import {
+  prepareRepositoryContext,
+  VIDEO_READING_LIMITS,
+} from "~/server/generate/repository-context";
 import { fetchSourceContext } from "~/server/generate/source-context";
 import type { VideoMeta } from "~/features/explainer/types";
 import { readReadmeImages, type StoredPicture } from "./readme-images";
@@ -100,13 +103,14 @@ export async function readRepositoryForVideo(params: {
       throw message ? new VideoInputError(message) : error;
     },
   );
-  const prepared = prepareRepositoryContext(data);
+  const prepared = prepareRepositoryContext(data, VIDEO_READING_LIMITS);
   const [source, pictures] = await Promise.all([
     fetchSourceContext({
       username,
       repo,
       githubData: data,
       selectedPaths: prepared.selectedPaths,
+      sourceCharacters: VIDEO_READING_LIMITS.sourceCharacters,
       signal,
     }),
     // Bounded by its own deadline, so it never holds up the read.

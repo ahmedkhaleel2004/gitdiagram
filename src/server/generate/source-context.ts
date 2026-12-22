@@ -301,15 +301,17 @@ export async function fetchSourceContext(params: {
   listedPaths?: string[];
   githubPat?: string;
   signal?: AbortSignal;
+  /** More than a diagram needs, for the video writers. */
+  sourceCharacters?: number;
 }): Promise<SourceContext> {
   params.signal?.throwIfAborted();
   if (params.githubData.isPrivate && !params.githubPat?.trim())
     throw new Error(
       "A GitHub token is required to analyze a private repository.",
     );
-  const { isSource, sourceCharacters } = readingRules(
-    params.githubData.pathTypes,
-  );
+  const rules = readingRules(params.githubData.pathTypes);
+  const { isSource } = rules;
+  const sourceCharacters = params.sourceCharacters ?? rules.sourceCharacters;
   const excerptTarget = params.selectedPaths
     .filter(isSource)
     .slice(0, MAX_SOURCE_FILES);
