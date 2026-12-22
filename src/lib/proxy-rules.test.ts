@@ -48,6 +48,8 @@ describe("entersProxy", () => {
     "/acme/demo.md",
     "/Acme/Demo.md",
     "/acme/demo/tree/main/src",
+    "/acme/demo$",
+    "/acme/demo%20x",
     "/api/diagram-state",
     "/api/Private",
     "/api/video/Foo.md",
@@ -151,4 +153,34 @@ describe("proxyDecision", () => {
     expect(decide("/acme/demo/video").surface).toBe("watch");
     expect(decide("/videos").surface).toBe("videos");
   });
+});
+
+describe("a repository address pasted with something after it", () => {
+  const redirect = (path: string) => {
+    const { pathname } = new URL(path, "https://gitdiagram.com");
+    const headers = new Headers({ "user-agent": BROWSER });
+    if (!entersProxy(pathname, headers)) return null;
+    const { decision } = proxyDecision("GET", pathname, headers);
+    return decision.action === "redirect" ? decision.pathname : null;
+  };
+
+  it.each([
+    ["/owasp/pwnzzai$", "/owasp/pwnzzai"],
+    // Cut inside an escape: decoding it threw, and the page answered 500.
+    ["/owasp/pwnzzai%", "/owasp/pwnzzai"],
+    ["/atjibraan/examforge**", "/atjibraan/examforge"],
+    ["/51bodila/quant…", "/51bodila/quant"],
+    ["/51bodila/quant%25E2%2580%25A6", "/51bodila/quant"],
+    ["/Acme/Demo),", "/acme/demo"],
+  ])("%s opens %s", (path, meant) => expect(redirect(path)).toBe(meant));
+
+  it.each([
+    // Which part is the name is anyone's guess: the page says so instead.
+    "/asabeneh/30%20-days-of-python",
+    "/acme/demo",
+    "/acme/%24",
+    "/api/video%20",
+    "/_next/image%",
+    "/acme/a%2fb",
+  ])("%s is left alone", (path) => expect(redirect(path)).toBeNull());
 });

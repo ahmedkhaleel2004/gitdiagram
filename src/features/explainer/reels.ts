@@ -21,10 +21,10 @@ export function reelPath(card: { owner: string; repo: string }): string {
 export function parseReelParam(
   value: string | null,
 ): { owner: string; repo: string } | null {
-  // GitHub's own rules: owners are letters, digits and inner hyphens;
+  // GitHub's own rules: owners are letters, digits, hyphens and underscores;
   // repositories add dots and underscores, but are never "." or "..".
   const match =
-    /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/((?!\.{1,2}$)[\w.-]{1,100})$/.exec(
+    /^([A-Za-z0-9](?:[A-Za-z0-9_-]{0,38}))\/((?!\.{1,2}$)[\w.-]{1,100})$/.exec(
       value ?? "",
     );
   return match ? { owner: match[1]!, repo: match[2]! } : null;

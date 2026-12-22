@@ -28,7 +28,7 @@ import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 
 export const REPOSITORY_MARKDOWN_REVALIDATE = 21600;
 
-const OWNER = /^[a-z0-9-]{1,39}$/i;
+const OWNER = /^[a-z0-9_-]{1,39}$/i;
 const REPO = /^(?!\.{1,2}$)[a-z0-9._-]{1,100}$/i;
 
 /** Whether the repository has a video: one Redis read, refreshed with it. */
