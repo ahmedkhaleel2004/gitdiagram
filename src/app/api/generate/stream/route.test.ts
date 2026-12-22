@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mayBeRead } from "~/server/generate/repository-context";
+import { readingWorth } from "~/server/generate/repository-context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as StreamFinalization from "~/server/generate/stream-finalization";
 
@@ -444,7 +444,7 @@ describe("POST /api/generate/stream", () => {
       "openai-node",
       "stored-github-pat",
       expect.any(AbortSignal),
-      { keepFromArchive: mayBeRead },
+      { keepFromArchive: readingWorth },
     );
     expect(mocks.estimateCost).toHaveBeenCalledWith(
       expect.objectContaining({ apiKey: "stored-openai-key" }),

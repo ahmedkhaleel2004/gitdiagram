@@ -11,7 +11,7 @@ vi.mock("../github-auth", () => ({
   noteGitHubRateLimit: () => undefined,
 }));
 
-const settings = { keepFromArchive: () => true };
+const settings = { keepFromArchive: () => 1 };
 const never = new Promise<boolean>(() => undefined);
 
 function archived(
@@ -31,6 +31,7 @@ function archived(
         new TextEncoder().encode(body),
       ]),
     ),
+    commit: () => null,
     stop: vi.fn(),
   };
   vi.mocked(startRepositoryArchive).mockReset().mockReturnValue(archive);

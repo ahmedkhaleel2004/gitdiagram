@@ -121,20 +121,26 @@ export function readingRules(pathTypes: GithubData["pathTypes"]): ReadingRules {
   return rules;
 }
 
+const DOCUMENT_WORTH = 1;
+const PAGE_WORTH = 2;
+// Any source file is worth more than any page, whatever its name costs it.
+const SOURCE_WORTH = 1_000;
+
 /**
- * What may be needed of a repository, before its whole tree is known: enough
- * to keep while its archive goes by.
+ * How much a file may be needed, before the whole tree is known: enough to
+ * choose what to keep while a repository's archive goes by. 0 is never.
  */
-export function mayBeRead(path: string, size: number): boolean {
+export function readingWorth(path: string, size: number): number {
   if (/^(?:\.github\/|docs\/)?readme(?:\.[a-z0-9]+)?$/i.test(path))
-    return size <= 1_000_000;
-  return (
-    size <= maxSourceBytes(path) &&
-    (isArchitectureSource(path) ||
-      (!EXCLUDED_ANYWHERE.test(path) &&
-        !SENSITIVE.test(path) &&
-        (PAGE.test(path) || (DOCUMENT.test(path) && size < 100_000))))
-  );
+    return size <= 1_000_000 ? 2 * SOURCE_WORTH : 0;
+  if (size > maxSourceBytes(path)) return 0;
+  if (isArchitectureSource(path))
+    return (
+      SOURCE_WORTH + score(path) + 2 * Math.min(8, Math.log2(1 + size / 1000))
+    );
+  if (EXCLUDED_ANYWHERE.test(path) || SENSITIVE.test(path)) return 0;
+  if (PAGE.test(path)) return PAGE_WORTH;
+  return DOCUMENT.test(path) && size < 100_000 ? DOCUMENT_WORTH : 0;
 }
 
 /** Notebooks carry their outputs, pictures included, beside a little code. */

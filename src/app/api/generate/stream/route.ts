@@ -1,5 +1,5 @@
 import {
-  mayBeRead,
+  readingWorth,
   selectAnalysisModel,
 } from "~/server/generate/repository-context";
 import { readRepositoryEvidence } from "~/server/generate/repository-evidence";
@@ -404,7 +404,7 @@ export async function POST(request: Request) {
             repo,
             githubPat,
             generationAbortController.signal,
-            { keepFromArchive: mayBeRead },
+            { keepFromArchive: readingWorth },
           );
           repositoryVerified = true;
           recordTiming("github", githubStartedAt);

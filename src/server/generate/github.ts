@@ -8,6 +8,7 @@ import {
 import { GitHubRequestError } from "./github-errors";
 import {
   startRepositoryArchive,
+  type ArchiveWorth,
   type RepositoryArchive,
 } from "./repository-archive";
 
@@ -67,9 +68,9 @@ export interface GithubData {
   archive?: RepositoryArchive;
 }
 
-/** Which files to keep from the archive. Without it, none is downloaded. */
+/** How much each file is worth keeping from the archive. Without it, none is downloaded. */
 export interface GithubReadOptions {
-  keepFromArchive?: (path: string, size: number) => boolean;
+  keepFromArchive?: ArchiveWorth;
 }
 
 export type RepositoryPathType = "blob" | "tree";
@@ -765,11 +766,11 @@ async function fetchGithubData(
   options: GithubReadOptions,
 ): Promise<GithubData> {
   const hasCallerGithubPat = Boolean(githubPat?.trim());
-  const isWanted = options.keepFromArchive;
+  const worthOf = options.keepFromArchive;
   // Asked for without credentials, so only a public repository answers. It is
   // often here before GitHub has said what the default branch is called.
-  let archive = isWanted
-    ? startRepositoryArchive({ username, repo, isWanted, signal })
+  let archive = worthOf
+    ? startRepositoryArchive({ username, repo, worthOf, signal })
     : undefined;
   let headers: HeadersInit;
   let metadata: Awaited<ReturnType<typeof getRepoMetadata>>;
@@ -789,12 +790,12 @@ async function fetchGithubData(
   if (isPrivate && !hasCallerGithubPat) {
     throw new Error(PRIVATE_REPOSITORY_AUTH_REQUIRED_ERROR);
   }
-  if (isPrivate && isWanted)
+  if (isPrivate && worthOf)
     archive = startRepositoryArchive({
       username,
       repo,
       headers,
-      isWanted,
+      worthOf,
       signal,
     });
 

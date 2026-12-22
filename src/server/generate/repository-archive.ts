@@ -24,6 +24,8 @@ export interface RepositoryArchive {
   /** What has arrived so far, in the repository's own order. */
   entries: ArchiveEntry[];
   files: Map<string, Uint8Array>;
+  /** The commit it holds, which GitHub writes at its start. */
+  commit: () => string | null;
   stop: () => void;
 }
 
@@ -71,6 +73,52 @@ class ByteReader {
 
 const decoder = new TextDecoder();
 
+/** How much a file is worth keeping; 0 leaves it out. */
+export type ArchiveWorth = (path: string, size: number) => number;
+
+/**
+ * The most valuable files that fit. They arrive in alphabetical order, so
+ * keeping the first ones kept FastAPI's `docs/` and none of `fastapi/`.
+ */
+class KeptFiles {
+  /** The least valuable first. */
+  private readonly order: Array<{ path: string; worth: number }> = [];
+  private bytes = 0;
+
+  constructor(private readonly files: Map<string, Uint8Array>) {}
+
+  /** Makes room for a file, or says it is worth less than what is here. */
+  admits(size: number, worth: number): boolean {
+    if (worth <= 0) return false;
+    let free = MAX_KEPT_BYTES - this.bytes;
+    let leaving = 0;
+    while (free < size) {
+      const next = this.order[leaving];
+      if (!next || next.worth >= worth) return false;
+      free += this.files.get(next.path)!.length;
+      leaving++;
+    }
+    for (const { path } of this.order.splice(0, leaving)) {
+      this.bytes -= this.files.get(path)!.length;
+      this.files.delete(path);
+    }
+    return true;
+  }
+
+  add(path: string, content: Uint8Array, worth: number): void {
+    let low = 0;
+    let high = this.order.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.order[middle]!.worth <= worth) low = middle + 1;
+      else high = middle;
+    }
+    this.order.splice(low, 0, { path, worth });
+    this.files.set(path, content);
+    this.bytes += content.length;
+  }
+}
+
 function field(block: Uint8Array, start: number, length: number): string {
   const end = block.indexOf(0, start);
   return decoder.decode(
@@ -84,13 +132,15 @@ function field(block: Uint8Array, start: number, length: number): string {
 /** Unpacks a tar stream. Returns false when it ends early or makes no sense. */
 async function unpackTar(
   stream: ReadableStream<Uint8Array>,
-  into: Pick<RepositoryArchive, "entries" | "files">,
-  isWanted: (path: string, size: number) => boolean,
+  into: Pick<RepositoryArchive, "entries" | "files"> & {
+    onCommit: (commit: string) => void;
+  },
+  worthOf: ArchiveWorth,
 ): Promise<boolean> {
   const reader = stream.getReader();
   const bytes = new ByteReader(reader);
   let longName: string | null = null;
-  let kept = 0;
+  const kept = new KeptFiles(into.files);
   try {
     while (into.entries.length < MAX_ENTRIES) {
       const header = await bytes.take(BLOCK);
@@ -101,6 +151,15 @@ async function unpackTar(
       if (!Number.isSafeInteger(size) || size < 0) return false;
       const padding = (BLOCK - (size % BLOCK)) % BLOCK;
       const type = String.fromCharCode(header[156]!);
+      if (type === "g" && size <= MAX_NAME_BYTES) {
+        const text = await bytes.take(size);
+        if (!text || !(await bytes.skip(padding))) return false;
+        const commit = /(?:^|\n)\d+ comment=([0-9a-f]{40,64})\n/.exec(
+          decoder.decode(text),
+        )?.[1];
+        if (commit) into.onCommit(commit);
+        continue;
+      }
       if (type === "x" || type === "L") {
         // The next entry's name, when it is long or not plain ASCII.
         if (size > MAX_NAME_BYTES) return false;
@@ -125,15 +184,11 @@ async function unpackTar(
           type: type === "5" ? "tree" : "blob",
           size,
         });
-        if (
-          type === "0" &&
-          kept + size <= MAX_KEPT_BYTES &&
-          isWanted(path, size)
-        ) {
+        const worth = type === "0" ? worthOf(path, size) : 0;
+        if (kept.admits(size, worth)) {
           const content = await bytes.take(size);
           if (!content || !(await bytes.skip(padding))) return false;
-          into.files.set(path, content);
-          kept += size;
+          kept.add(path, content, worth);
           continue;
         }
       }
@@ -153,9 +208,11 @@ async function unpackTar(
 export function startRepositoryArchive(params: {
   username: string;
   repo: string;
+  /** A commit, branch or "refs/pull/1/head"; the default branch without it. */
+  ref?: string;
   /** The caller's own GitHub credentials, for a private repository. */
   headers?: HeadersInit;
-  isWanted: (path: string, size: number) => boolean;
+  worthOf: ArchiveWorth;
   signal?: AbortSignal;
 }): RepositoryArchive {
   const controller = new AbortController();
@@ -164,14 +221,18 @@ export function startRepositoryArchive(params: {
     : controller.signal;
   const entries: ArchiveEntry[] = [];
   const files = new Map<string, Uint8Array>();
+  let commit: string | null = null;
+  const ref = params.ref
+    ? params.ref.split("/").map(encodeURIComponent).join("/")
+    : null;
   const name = `${encodeURIComponent(params.username)}/${encodeURIComponent(params.repo)}`;
   const get = (url: string, headers?: HeadersInit) =>
     fetch(url, { signal, cache: "no-store", redirect: "manual", headers });
   const read = async (): Promise<boolean> => {
-    let url = `${PUBLIC_HOST}/${name}/tar.gz/HEAD`;
+    let url = `${PUBLIC_HOST}/${name}/tar.gz/${ref ?? "HEAD"}`;
     if (params.headers) {
       const answer = await get(
-        `https://api.github.com/repos/${name}/tarball`,
+        `https://api.github.com/repos/${name}/tarball${ref ? `/${ref}` : ""}`,
         params.headers,
       );
       await answer.body?.cancel();
@@ -191,14 +252,15 @@ export function startRepositoryArchive(params: {
           Uint8Array
         >,
       ),
-      { entries, files },
-      params.isWanted,
+      { entries, files, onCommit: (found) => (commit = found) },
+      params.worthOf,
     );
   };
   return {
     done: read().catch(() => false),
     entries,
     files,
+    commit: () => commit,
     stop: () => controller.abort(),
   };
 }

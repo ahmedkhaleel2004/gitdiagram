@@ -42,6 +42,7 @@ function repository(
                 encode(text),
               ]),
             ),
+            commit: () => null,
             stop: vi.fn(),
           },
         }

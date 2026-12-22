@@ -9,7 +9,7 @@ import { zodResponseFormat, zodTextFormat } from "openai/helpers/zod";
 import { architectureOutputSchema } from "~/server/generate/architecture-output";
 import type { GithubData, SourceBlob } from "~/server/generate/github";
 import { getArchitecturePrompt } from "~/server/generate/prompts";
-import { mayBeRead } from "~/server/generate/repository-context";
+import { readingWorth } from "~/server/generate/repository-context";
 import { readRepositoryEvidence } from "~/server/generate/repository-evidence";
 import { REPOS_ROOT } from "../diagram-savant/repos";
 import expected from "./expected.json";
@@ -46,7 +46,7 @@ async function loadGithubData(slug: string): Promise<GithubData> {
     if (type !== "f" && !/^README\.md$/.test(path)) continue;
     pathTypes.set(path, "blob");
     const bytes = await readFile(join(dir, path));
-    if (mayBeRead(path, bytes.length)) files.set(path, bytes);
+    if (readingWorth(path, bytes.length) > 0) files.set(path, bytes);
     sourceBlobs.set(path, {
       sha: createHash("sha1")
         .update(`blob ${bytes.length}\0`)

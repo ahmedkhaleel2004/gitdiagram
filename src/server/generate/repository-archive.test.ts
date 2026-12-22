@@ -43,7 +43,7 @@ const start = (headers?: HeadersInit) =>
     username: "owner",
     repo: "repo",
     headers,
-    isWanted: (path) => path.endsWith(".ts"),
+    worthOf: (path) => Number(path.endsWith(".ts")),
   });
 
 describe("a repository's archive", () => {
@@ -85,6 +85,63 @@ describe("a repository's archive", () => {
     const result = start();
     expect(await result.done).toBe(false);
     expect(result.files.has("src/main.ts")).toBe(true);
+  });
+
+  it("keeps the most valuable files of a large repository, not the first", async () => {
+    const body = "x".repeat(3_000_000);
+    const large = tar([
+      { name: "repo-abc/docs/a.md", body },
+      { name: "repo-abc/docs/b.md", body },
+      { name: "repo-abc/docs/c.md", body },
+      { name: "repo-abc/src/app.py", body },
+      { name: "repo-abc/src/main.py", body },
+      { name: "repo-abc/tools/z.md", body },
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(new Uint8Array(gzipSync(large)))),
+    );
+    const result = startRepositoryArchive({
+      username: "owner",
+      repo: "repo",
+      worthOf: (path) => (path.endsWith(".py") ? 2 : 1),
+    });
+    expect(await result.done).toBe(true);
+    expect([...result.files.keys()]).toEqual(["src/app.py", "src/main.py"]);
+    expect(result.entries).toHaveLength(6);
+  });
+
+  it("reads the commit it holds, and another one when asked", async () => {
+    const commit = "0123456789abcdef0123456789abcdef01234567";
+    const fetchMock = vi.fn(
+      async (_url: string) =>
+        new Response(
+          new Uint8Array(
+            gzipSync(
+              tar([
+                {
+                  name: "pax_global_header",
+                  type: "g",
+                  body: `52 comment=${commit}\n`,
+                },
+                { name: "repo-abc/src/main.ts", body: "" },
+              ]),
+            ),
+          ),
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = startRepositoryArchive({
+      username: "owner",
+      repo: "repo",
+      ref: "refs/pull/7/head",
+      worthOf: () => 1,
+    });
+    expect(await result.done).toBe(true);
+    expect(result.commit()).toBe(commit);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://codeload.github.com/owner/repo/tar.gz/refs/pull/7/head",
+    );
   });
 
   it("says a missing, private or broken archive did not arrive", async () => {
