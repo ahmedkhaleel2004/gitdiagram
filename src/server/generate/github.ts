@@ -6,6 +6,7 @@ import {
   noteGitHubRateLimit,
 } from "../github-auth";
 import { GitHubRequestError } from "./github-errors";
+import { publicArchiveMetadata } from "./public-archive-metadata";
 import {
   startRepositoryArchive,
   type ArchiveWorth,
@@ -820,7 +821,34 @@ async function fetchGithubData(
   let metadata: Awaited<ReturnType<typeof getRepoMetadata>>;
   try {
     headers = await getGitHubApiHeaders({ githubPat });
-    metadata = await getRepoMetadata(username, repo, headers, signal);
+    metadata = await getRepoMetadata(username, repo, headers, signal).catch(
+      async (error: unknown) => {
+        if (
+          hasCallerGithubPat ||
+          !archive ||
+          !(error instanceof GitHubRequestError) ||
+          error.status !== 503 ||
+          error.rateLimited ||
+          signal?.aborted
+        )
+          throw error;
+        const recovered = await publicArchiveMetadata(
+          username,
+          repo,
+          archive,
+          headers,
+          signal,
+        ).catch(() => null);
+        signal?.throwIfAborted();
+        if (!recovered) throw error;
+        console.info(
+          JSON.stringify({
+            event: "generate.github.archive_metadata_recovered",
+          }),
+        );
+        return recovered;
+      },
+    );
   } catch (error) {
     archive?.stop();
     throw error;

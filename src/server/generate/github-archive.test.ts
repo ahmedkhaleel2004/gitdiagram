@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getGithubData } from "./github";
 import { startRepositoryArchive } from "./repository-archive";
 
@@ -17,6 +17,7 @@ const never = new Promise<boolean>(() => undefined);
 function archived(
   files: Record<string, string>,
   done: Promise<boolean> = Promise.resolve(true),
+  commit: string | null = null,
 ) {
   const archive = {
     startedAt: Date.now(),
@@ -32,7 +33,7 @@ function archived(
         new TextEncoder().encode(body),
       ]),
     ),
-    commit: () => null,
+    commit: () => commit,
     stop: vi.fn(),
   };
   vi.mocked(startRepositoryArchive).mockReset().mockReturnValue(archive);
@@ -142,4 +143,107 @@ describe("a repository in one download", () => {
     await getGithubData("o", "r");
     expect(startRepositoryArchive).not.toHaveBeenCalled();
   });
+});
+
+describe("public archives during a REST outage", () => {
+  const oid = "a".repeat(40);
+  const repository = {
+    nameWithOwner: "O/R",
+    visibility: "PUBLIC",
+    defaultBranchRef: { name: "trunk", target: { oid } },
+    stargazerCount: 42,
+    description: "About",
+    primaryLanguage: { name: "TypeScript" },
+    repositoryTopics: { nodes: [{ topic: { name: "demo" } }] },
+  };
+  const files = { "README.md": "Hello", "main.ts": "x" };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    archived(files, Promise.resolve(true), oid);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function outage(answer: unknown, headers?: HeadersInit) {
+    const request = vi.fn(async (url: string, init: RequestInit) => {
+      if (url === "https://api.github.com/graphql") {
+        expect(new Headers(init.headers).get("authorization")).toBe(
+          "Bearer server",
+        );
+        return Response.json(answer);
+      }
+      return new Response(null, { status: 503, headers });
+    });
+    vi.stubGlobal("fetch", request);
+    return request;
+  }
+
+  it("verifies the public HEAD through GraphQL after both REST attempts fail", async () => {
+    const request = outage({ data: { repository } });
+    const result = read();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(await result).toMatchObject({
+      isPrivate: false,
+      fullName: "O/R",
+      defaultBranch: "trunk",
+      stargazerCount: 42,
+      description: "About",
+      language: "TypeScript",
+      topics: ["demo"],
+      readme: "Hello",
+      fileTree: "README.md\nmain.ts",
+    });
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.github.com/repos/o/r",
+      "https://api.github.com/repos/o/r",
+      "https://api.github.com/graphql",
+    ]);
+  });
+
+  it.each([
+    { visibility: "PRIVATE" },
+    { visibility: "INTERNAL" },
+    { visibility: null },
+    { nameWithOwner: "other/r" },
+    { defaultBranchRef: { name: "main", target: { oid: "b".repeat(40) } } },
+  ])("keeps the original error for unverified metadata %j", async (change) => {
+    const request = outage({
+      data: { repository: { ...repository, ...change } },
+    });
+    const result = expect(read()).rejects.toMatchObject({ status: 503 });
+    await vi.advanceTimersByTimeAsync(1100);
+    await result;
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects partial GraphQL results", async () => {
+    outage({ errors: [{ message: "failed" }], data: { repository } });
+    const result = expect(read()).rejects.toMatchObject({ status: 503 });
+    await vi.advanceTimersByTimeAsync(1100);
+    await result;
+  });
+
+  it.each(["caller", "unfinished", "limited"])(
+    "skips GraphQL when %s",
+    async (reason) => {
+      if (reason === "unfinished") archived(files, never, oid);
+      const request = outage(
+        { data: { repository } },
+        reason === "limited" ? { "retry-after": "10" } : undefined,
+      );
+      const result = expect(
+        read(reason === "caller" ? "visitor" : undefined),
+      ).rejects.toMatchObject({ status: 503 });
+      await vi.advanceTimersByTimeAsync(1100);
+      await result;
+      expect(request).toHaveBeenCalledTimes(reason === "limited" ? 1 : 2);
+    },
+  );
 });
