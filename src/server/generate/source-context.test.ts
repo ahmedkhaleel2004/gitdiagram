@@ -2,10 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GithubData } from "./github";
 import { fetchSourceContext, formatSourceIndex } from "./source-context";
-import {
-  MAX_SOURCE_CHARACTERS,
-  MAX_SOURCE_FILE_BYTES,
-} from "./repository-context";
+import { MAX_SOURCE_FILE_BYTES } from "./repository-context";
 vi.mock("../github-auth", () => ({
   getGitHubApiHeaders: async ({ githubPat }: { githubPat?: string }) => ({
     Authorization: `Bearer ${githubPat ?? "public-server-token"}`,
@@ -111,10 +108,10 @@ describe("bounded source ingestion", () => {
       selectedPaths: paths,
     });
     // A few files get a useful excerpt instead of twelve a useless one.
-    expect(result.paths).toHaveLength(2);
+    expect(result.paths).toHaveLength(4);
     expect(result.readPaths).toHaveLength(12);
     expect(result.unavailableCount).toBe(0);
-    expect(result.text.length).toBeLessThanOrEqual(MAX_SOURCE_CHARACTERS);
+    expect(result.text.length).toBeLessThanOrEqual(5_000);
     expect(result.text).toContain("[...]");
     vi.stubGlobal(
       "fetch",
@@ -127,6 +124,51 @@ describe("bounded source ingestion", () => {
       selectedPaths: ["src/main.ts"],
     });
     expect(oversized.paths).toEqual([]);
+  });
+  it("does not wait for the last files once there are enough", async () => {
+    const paths = Array.from({ length: 24 }, (_, i) => `src/file${i}.ts`);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, { signal }: RequestInit) =>
+        url.endsWith("/file3.ts")
+          ? new Promise((_, reject) =>
+              signal!.addEventListener("abort", () => reject(signal!.reason)),
+            )
+          : Promise.resolve(new Response("source\n")),
+      ),
+    );
+    const started = performance.now();
+    const result = await fetchSourceContext({
+      username: "owner",
+      repo: "repo",
+      githubData: repo(paths, "source\n"),
+      selectedPaths: paths.slice(0, 12),
+      referencePaths: paths.slice(12),
+    });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(result.readPaths).not.toContain("src/file3.ts");
+    expect(result.readPaths!.length).toBeGreaterThan(12);
+  });
+  it("asks again for the only file when GitHub never answers", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, { signal }: RequestInit) =>
+        ++calls === 1
+          ? new Promise((_, reject) =>
+              signal!.addEventListener("abort", () => reject(signal!.reason)),
+            )
+          : Promise.resolve(new Response("source\n")),
+      ),
+    );
+    const result = await fetchSourceContext({
+      username: "owner",
+      repo: "repo",
+      githubData: repo(["src/main.ts"], "source\n"),
+      selectedPaths: ["src/main.ts"],
+    });
+    expect(calls).toBe(2);
+    expect(result.readPaths).toEqual(["src/main.ts"]);
   });
   it("propagates caller cancellation instead of silently falling back", async () => {
     const controller = new AbortController();
@@ -379,6 +421,6 @@ describe("source index", () => {
     const lines = index.split("\n").slice(2, -1);
     expect(lines.length).toBeGreaterThan(3);
     expect([...lines].sort()).toEqual(lines);
-    expect(formatSourceIndex([])).toBe("");
+    expect(formatSourceIndex([], 2_000)).toBe("");
   });
 });

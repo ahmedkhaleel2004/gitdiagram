@@ -243,6 +243,31 @@ describe("source references", () => {
     ).toEqual(["src/app/api/upload/route.ts"]);
   });
 
+  it("follows a page's links, a document's and a script's", () => {
+    const resolve = tree([
+      "index.html",
+      "pages/about.html",
+      "js/main.js",
+      "css/a b.css",
+      "notes/one.md",
+      "notes/two.md",
+      "bin/run.sh",
+      "bin/stop.sh",
+    ]);
+    expect(
+      resolve(
+        "index.html",
+        '<a href="/pages/about"></a><a href="https://a.b/js/main.js"></a><script src="./js/main.js?v=2"></script><link href="css/a%20b.css"><a href="#top"></a>',
+      ),
+    ).toEqual(["pages/about.html", "js/main.js", "css/a b.css"]);
+    expect(resolve("notes/one.md", "[next](two.md#part)")).toEqual([
+      "notes/two.md",
+    ]);
+    expect(resolve("bin/run.sh", 'bash "./stop.sh" && ./missing.sh')).toEqual([
+      "bin/stop.sh",
+    ]);
+  });
+
   it("never lists the file itself, paths outside the repository, or too many files", () => {
     const files = Array.from({ length: 60 }, (_, index) => `src/m${index}.ts`);
     const resolve = tree(["src/main.ts", ...files]);

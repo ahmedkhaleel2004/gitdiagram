@@ -102,8 +102,16 @@ const LUNA_ARCHITECTURE_PROMPT = architecturePrompt(
   ' First give the files marked "*" their nodes, then the entry points, stores and outside services around them.',
 );
 
-export function getArchitecturePrompt(model: string): string {
-  return /^gpt-6-luna/i.test(model.trim())
+// Added at the end, so the start every diagram shares stays remembered. In the
+// prompt of a larger repository it cost core modules.
+const SMALL_REPOSITORY = `
+This repository has only a few source files, so these rules come first. Such a repository is often not an application. Draw what it is, with 3-8 nodes: a site's pages with the scripts and data they load and link to; a notebook's or a script's stages in the order data passes through them; a set of scripts with what each one starts, reads and writes; a set of notes as the topics a reader follows. Several nodes may share one file. The order and the calls inside a file, a link, a file that is loaded and a tool that is run are all evidence. Join every node to the others: a list of parts without edges is a failed answer, so fold a part you cannot join into the one it belongs to.
+`;
+
+/** `small`: hardly any code (readingRules in repository-context.ts). */
+export function getArchitecturePrompt(model: string, small = false): string {
+  const prompt = /^gpt-6-luna/i.test(model.trim())
     ? LUNA_ARCHITECTURE_PROMPT
     : ARCHITECTURE_PROMPT;
+  return small ? `${prompt}${SMALL_REPOSITORY}` : prompt;
 }

@@ -1,6 +1,49 @@
 /** Marks code left out of an excerpt. Omissions never imply absent behavior. */
 const OMITTED = "[...]";
 
+/** A notebook's code cells and headings, without outputs or metadata. */
+export function readNotebook(text: string): string {
+  const { cells } = JSON.parse(text) as {
+    cells?: Array<{ cell_type?: string; source?: string | string[] }>;
+  };
+  return (cells ?? [])
+    .map(({ cell_type, source }) => {
+      const body = Array.isArray(source) ? source.join("") : (source ?? "");
+      if (cell_type === "code") return body;
+      // Set apart from a "# comment", which is dropped from an excerpt.
+      const heading = /^#+[\t ]*(.+)$/m.exec(body)?.[1];
+      return heading ? `#! ${heading}` : "";
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** A page's structure: ids, links, scripts and words, without its styling. */
+function condensePage(text: string): string {
+  return text
+    .replace(/<(style|svg)\b[^>]{0,2000}>[\s\S]{0,60000}?<\/\1>/gi, "")
+    .replace(/<!--[\s\S]{0,8000}?-->/g, "")
+    .replace(
+      /\s(?:class|style|alt|width|height|rel|target|aria-[a-z]+|data-[\w-]+)="[^"]{0,2000}"/gi,
+      "",
+    )
+    .replace(/<\/(?!form|script|section)[a-z0-9]+>/gi, "")
+    .replace(/<(?:div|span|i|b|br|p|li|ul|ol|strong|em|small)\s*\/?>/gi, " ")
+    .replace(/[\t ]+/g, " ");
+}
+
+/** A document's outline: its headings, each with its first line. */
+function condenseDocument(text: string): string {
+  const lines = text.split("\n").filter((line) => line.trim());
+  return lines
+    .filter(
+      (line, index) =>
+        /^#/.test(line) || index < 3 || /^#/.test(lines[index - 1]!),
+    )
+    .map((line) => line.slice(0, 160))
+    .join("\n");
+}
+
 const HASH_COMMENTS = /^[\t ]*#(?!!).*$/gm;
 const PYTHON_DOCSTRING =
   /^([\t ]*)[rbu]?("""|\'\'\')([^\n]*?)(?:\2[\t ]*$|\n[\s\S]{0,8000}?\2[\t ]*$)/gm;
@@ -9,7 +52,10 @@ const PYTHON_DOCSTRING =
  * line of a Python docstring: they are a quarter of a typical file, and the
  * model is asked about calls. */
 export function condenseSource(text: string, path: string): string {
-  const code = /\.(?:py|rb|exs?)$/i.test(path)
+  if (/\.html?$/i.test(path)) text = condensePage(text);
+  if (/\.(?:mdx?|markdown|rmd|qmd|rst|adoc|tex)$/i.test(path))
+    return condenseDocument(text);
+  const code = /\.(?:py|rb|exs?|ipynb|sh|bash|zsh|ps1|jl|r)$/i.test(path)
     ? text
         .replace(HASH_COMMENTS, "")
         .replace(
@@ -23,7 +69,7 @@ export function condenseSource(text: string, path: string): string {
   return code
     .split("\n")
     .map((line) => line.trimEnd())
-    .filter(Boolean)
+    .filter((line) => line.trim())
     .join("\n");
 }
 

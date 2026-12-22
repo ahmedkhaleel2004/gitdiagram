@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { zodResponseFormat } from "openai/helpers/zod";
 import { REPOS_ROOT } from "../diagram-savant/repos";
+import { readNotebook } from "~/server/generate/source-excerpt";
 import { isArchitectureSource } from "~/server/generate/repository-context";
 import split from "./split.json";
 
@@ -26,7 +27,7 @@ const client = new OpenAI({
   timeout: 170_000,
 });
 const root = join(import.meta.dir, "out");
-const all = [...split.tune, ...split.held, ...split.fresh];
+const all = [...split.tune, ...split.held, ...split.fresh, ...split.small];
 const slugs =
   which === "all"
     ? all
@@ -139,7 +140,11 @@ async function review(slug: string) {
     : "";
   const unique = [...new Set(files)];
   const texts = await Promise.all(
-    unique.map((path) => readFile(join(dir, path), "utf8").catch(() => "")),
+    unique.map((path) =>
+      readFile(join(dir, path), "utf8")
+        .then((text) => (path.endsWith(".ipynb") ? readNotebook(text) : text))
+        .catch(() => ""),
+    ),
   );
   const share = Math.max(6_000, BUDGET / Math.max(1, unique.length));
   unique.forEach((path, i) => {

@@ -485,6 +485,35 @@ export function createReferenceResolver(
     }
   };
 
+  // The local files a page, a document or a script names: src="js/main.js",
+  // [branches](03-branch.md), ./stop.sh.
+  const resolveFiles = (
+    path: string,
+    text: string,
+    pattern: RegExp,
+    out: Set<string>,
+  ) => {
+    const named = new Set(Array.from(text.matchAll(pattern), (m) => m[1]!));
+    for (const name of named) {
+      let decoded = name;
+      try {
+        decoded = decodeURIComponent(name);
+      } catch {
+        // Not an encoded address: it is taken as written.
+      }
+      const base = joinPath(
+        decoded.startsWith("/") ? "" : dirname(path),
+        decoded,
+      );
+      if (base === null) continue;
+      for (const file of [base, `${base}.html`, `${base}/index.html`])
+        if (blobs.has(file)) {
+          out.add(file);
+          break;
+        }
+    }
+  };
+
   const resolveTypeNames = (path: string, text: string, out: Set<string>) => {
     const family = familyOf(path);
     const names = family ? typeFiles.get(family) : undefined;
@@ -507,7 +536,23 @@ export function createReferenceResolver(
     if (JS_SOURCE.test(path)) {
       resolveJs(path, withoutTypeImports(text), out);
       resolveApiRoutes(text, out);
-    } else if (extension === ".py")
+    } else if (/^\.html?$/.test(extension))
+      resolveFiles(
+        path,
+        text,
+        /(?:src|href|action)\s*=\s*["']([^"'#?:]{1,300})/gi,
+        out,
+      );
+    else if (/^\.(?:mdx?|markdown|rmd|qmd)$/.test(extension))
+      resolveFiles(path, text, /\]\(([^)#?:\s]{1,300})/g, out);
+    else if (/^\.(?:sh|bash|zsh|ps1|bat)$/.test(extension))
+      resolveFiles(
+        path,
+        text,
+        /(?<![\w./-])((?:\.{1,2}[/\\])?[\w./-]{1,200}\.(?:sh|py|js|rb|ps1|bat|sql))\b/g,
+        out,
+      );
+    else if (extension === ".py" || extension === ".ipynb")
       resolvePython(path, text.replace(PYTHON_TYPE_CHECKING, ""), out);
     else if (extension === ".rs")
       resolveRust(path, withoutComments(withoutRustTests(text)), out);

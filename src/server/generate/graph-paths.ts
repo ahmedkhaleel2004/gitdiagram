@@ -2,25 +2,28 @@ import type { DiagramGraph } from "~/features/diagram/graph";
 
 const README = /^readme(?:\.[a-z0-9]+)?$/i;
 
-/** The path that ends in `ending`; of several, the outermost if it is alone. */
+const depth = (path: string) => path.split("/").length;
+
+/**
+ * The path that ends in `ending`. Of several it is the outermost, and of
+ * several of those the one the files read name clearly most often (`uses`).
+ */
 function findByEnding(
   paths: Iterable<string>,
   ending: string,
+  uses: ReadonlyMap<string, number>,
 ): string | undefined {
-  const depth = (path: string) => path.split("/").length;
-  let found: string | undefined;
-  let tied = false;
-  for (const path of paths) {
-    if (path !== ending && !path.endsWith(`/${ending}`)) continue;
-    if (path === found) continue;
-    if (found) {
-      tied =
-        depth(path) === depth(found) || (tied && depth(path) > depth(found));
-      if (depth(path) >= depth(found)) continue;
-    }
-    found = path;
-  }
-  return tied ? undefined : found;
+  const fitting = [...paths].filter(
+    (path) => path === ending || path.endsWith(`/${ending}`),
+  );
+  const outermost = Math.min(...fitting.map(depth));
+  const [first, second] = fitting
+    .filter((path) => depth(path) === outermost)
+    .map((path) => ({ path, uses: uses.get(path) ?? 0 }))
+    .sort((a, b) => b.uses - a.uses);
+  return !second || first!.uses >= 2 * second.uses + 1
+    ? first?.path
+    : undefined;
 }
 
 /**
@@ -38,6 +41,9 @@ export function completeGraphPaths(
   paths: ReadonlySet<string>,
   listed: readonly string[],
 ): DiagramGraph {
+  // `listed` repeats a file for every other file that names it.
+  const uses = new Map<string, number>();
+  for (const path of listed) uses.set(path, (uses.get(path) ?? 0) + 1);
   const shown = new Set(listed);
   const readme = paths.has("README.md")
     ? "README.md"
@@ -54,8 +60,8 @@ export function completeGraphPaths(
       ? [...shown].filter((path) => path.endsWith(`/${name}`))
       : [];
     const path =
-      findByEnding(shown, ending) ??
-      findByEnding(paths, ending) ??
+      findByEnding(shown, ending, uses) ??
+      findByEnding(paths, ending, uses) ??
       (misplaced.length === 1 && misplaced[0]!.startsWith(`${top}/`)
         ? misplaced[0]!
         : written);

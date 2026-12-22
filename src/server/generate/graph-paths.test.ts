@@ -54,6 +54,10 @@ describe("paths of a compact answer", () => {
     expect(complete("view.ts")).toBe("view.ts");
     // The one the model was shown wins over one it never saw.
     expect(complete("view.ts", ["b/view.ts", "b/view.ts"])).toBe("b/view.ts");
+    // Of two it was shown, the one most of the files read name.
+    const often = ["a/view.ts", "b/view.ts", "b/view.ts", "b/view.ts"];
+    expect(complete("view.ts", often)).toBe("b/view.ts");
+    expect(complete("view.ts", often.slice(0, 3))).toBe("view.ts");
     expect(complete("ew.ts")).toBe("ew.ts");
     expect(complete("app.ts")).toBe("c/app.ts");
     expect(complete("core/app.ts")).toBe("c/core/app.ts");

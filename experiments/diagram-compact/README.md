@@ -70,6 +70,49 @@ On the same 18 repositories DeepSeek gives about 17,000 usable diagrams per
 price doubles after New Year it gives about 8,500, and GLM wins by nearly two to
 one.
 
+## Small repositories and slow reads (2026-12-21, after it shipped)
+
+Live, GPT-6 Luna's diagram was refused in 2 of 17 runs for having almost no
+arrows. 19 small public repositories (student projects, static sites, notebooks,
+shell scripts, notes) reproduced it. Luna wrote no arrows, nothing dropped them:
+it was shown a file list and 800 characters of README, because pages, notebooks,
+scripts and the Java package `com.example` did not count as source.
+
+| 19 small repositories               | Luna before | Luna after | DeepSeek before | DeepSeek after |
+| ----------------------------------- | ----------- | ---------- | --------------- | -------------- |
+| Refused for almost no arrows        | 8 of 57     | 0 of 38    | 0 of 57         | 0 of 57        |
+| Failed another check                | 0           | 0          | 0               | 1              |
+| Nodes / arrows                      | 6.9 / 4.8   | 7.9 / 9.7  | 6.8 / 8.0       | 7.5 / 10.3     |
+| Whole diagram, median               | 4.4 s       | 2.8 s      | 1.1 s           | 1.1 s          |
+| Tokens in / out                     | 2,123 / 512 | 3,133 / 420 | 2,413 / 262    | 3,465 / 297    |
+| Review (GLM): supported / wrong \*\* | 97% / 3%    | 93% / 3%   | 81% / 11%       | 89% / 3%       |
+
+\*\* of 92 arrows before and 176 after for Luna, 160 and 212 for DeepSeek.
+
+Reading took 12 s when one GitHub request never answered, before and after the
+change above. Now there is one round instead of two, which also names more core
+modules, and no wait for the last files. `latency.ts` replays the live timings:
+
+| Reading a repository | Median | Slowest tenth | Worst  |
+| -------------------- | ------ | ------------- | ------ |
+| Before               | 2.07 s | 2.49 s        | 12.1 s |
+| After                | 1.52 s | 1.68 s        | 1.75 s |
+
+The larger sets after both changes (core modules / arrows a reference backs):
+
+|          | Luna before | Luna after | DeepSeek before | DeepSeek after |
+| -------- | ----------- | ---------- | --------------- | -------------- |
+| tune     | 81% / 78%   | 85% / 83%  | 87% / 71%       | 86% / 74%      |
+| held     | 75% / 82%   | 76% / 81%  | 74% / 69%       | 73% / 65%      |
+| fresh    | 61% / 85%   | 68% / 69%  | 71% / 67%       | 73% / 60%      |
+| old nine | 85% / 93%   | 89% / 97%  | 87% / 86%       | 83% / 85%      |
+
+On `fresh` the backed share fell and a review (GLM, one diagram each) disagrees
+for Luna: 90.5% supported against 86.3%, 4.1% wrong against 5.7%. On `held` it
+found 85.8% against 83.9%. For DeepSeek on `fresh` it found 68.5% against 71.5%,
+with as many wrong. The rules for small repositories cost larger ones core
+modules (87% to 81%), so only small ones get them.
+
 ## Did not work
 
 - All arrows of one caller on one line: no shorter, and 2 of 33 answers ran on

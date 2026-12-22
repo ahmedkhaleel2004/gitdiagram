@@ -1,22 +1,16 @@
 import type { GithubData } from "./github";
 import type { AIProvider } from "./model-config";
 
-// Everything read is reduced to the source index (source-context.ts), and a
-// small repository's leftover room goes to excerpts. Ten times more excerpts
-// drew no better diagram (experiments/diagram-compact).
-export const MAX_SOURCE_CHARACTERS = 3_000;
 export const MAX_SOURCE_FILES = 12;
 // Framework entry points can be large (FastAPI routing, editor controllers).
 // Read them within a byte bound, then excerpt into the unchanged model budget.
 export const MAX_SOURCE_FILE_BYTES = 512_000;
-// Beyond the excerpted files, the next-ranked ones are read in full only to
-// list what they import (source-references.ts), and a few more are listed by
-// name and size, so the model knows which core modules exist and which
-// connections were actually seen. Neither adds excerpt text.
+// The next-ranked files after those are read for what they import
+// (source-references.ts) or only listed by name, so the model knows which core
+// modules exist and which connections were actually seen.
 export const MAX_REFERENCE_FILES = 28;
 const MAX_LISTED_FILES = 20;
 const MAX_TREE_CHARACTERS = 1_500;
-const MAX_README_CHARACTERS = 800;
 const MAX_README_BLOCK_LINES = 6;
 // Of a README this long only the start is condensed: enough to fill the budget.
 const MAX_README_READ = 30_000;
@@ -24,9 +18,9 @@ const MAX_README_READ = 30_000;
 const EXCLUDED =
   /(^|\/)(?:\.[^/]+|tests?|__tests__|__mocks__|mocks?|testdata|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|playgrounds?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|third_party|node_modules|dist|build|generated|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.cs)$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_test\.[^/]+)$/i;
 // Module files that often only declare or re-export their siblings.
-const BARREL = /(?:^|\/)(?:index|mod|__init__)\.[^/]+$/i;
+const BARREL = /(?:^|\/)(?:index|mod|__init__)\.(?!html?$)[^/]+$/i;
 const SOURCE =
-  /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|kts|swift|cs|cpp|cc|c|h|hpp|rb|php|ex|exs|scala|clj|vue|svelte|proto|graphql)$/i;
+  /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|kts|swift|cs|cpp|cc|c|h|hpp|rb|php|ex|exs|scala|clj|dart|lua|jl|r|vue|svelte|proto|graphql)$/i;
 const MANIFEST =
   /(?:^|\/)(?:package\.json|Cargo\.toml|go\.mod|pyproject\.toml|requirements\.txt|build\.gradle(?:\.kts)?|mix\.exs|composer\.json|Gemfile|CMakeLists\.txt)$/i;
 const SENSITIVE =
@@ -36,17 +30,86 @@ export function isManifestPath(path: string): boolean {
   return MANIFEST.test(path);
 }
 
-// A Java package may be called "samples" (org.springframework.samples): that is
-// a name, not a folder of examples.
-const JVM_SAMPLES_PACKAGE =
-  /(\/src\/main\/(?:java|kotlin|scala)\/(?:[^/]+\/){0,4})samples?\//;
+// Folders of a Java package are names, not places: "com.example.demo" is what
+// Spring's own starter calls a new project.
+const JVM_PACKAGE = /((?:^|\/)src\/main\/(?:java|kotlin|scala)\/)(?:[^/]+\/)*/;
 
 export function isArchitectureSource(path: string): boolean {
   return (
-    !EXCLUDED.test(path.replace(JVM_SAMPLES_PACKAGE, "$1")) &&
+    !EXCLUDED.test(path.replace(JVM_PACKAGE, "$1")) &&
     !SENSITIVE.test(path) &&
     (SOURCE.test(path) || MANIFEST.test(path))
   );
+}
+
+// What a repository with hardly any code is made of: a static site, a
+// notebook, a few scripts, or only documents.
+const PAGE = /\.(?:html?|ipynb|sh|bash|zsh|ps1|bat|sql)$/i;
+const DOCUMENT = /\.(?:md|mdx|markdown|rst|rmd|qmd|tex|adoc)$/i;
+const NOT_A_DOCUMENT =
+  /(?:^|\/)(?:readme|license|licence|changelog|contributing|code_of_conduct|security)(?:\.[^/]+)?$/i;
+const EXCLUDED_ANYWHERE =
+  /(?:^|\/)(?:\.[^/]+|tests?|vendor|third_party|node_modules|dist|build|site-packages)(?:\/|$)|\.min\./i;
+const FEW_CODE_FILES = 8;
+const FEW_SOURCES = 20;
+
+export interface ReadingRules {
+  isSource: (path: string) => boolean;
+  /** Hardly any code: the model is told what else there is to draw. */
+  isSmall: boolean;
+  /** For the source index, and the excerpts in what it leaves. */
+  sourceCharacters: number;
+  readmeCharacters: number;
+}
+
+const rulesByTree = new WeakMap<object, ReadingRules>();
+
+/**
+ * What counts as source in this repository, and how much of it is shown. With
+ * under eight code files its pages, notebooks and scripts count too, and with
+ * none of those its documents. Shown only a file list, GPT-6 Luna drew the
+ * parts of such a repository and not one arrow.
+ *
+ * Everything read is reduced to the source index. Ten times more excerpts drew
+ * no better diagram of a large repository, but a small one is mostly its
+ * excerpts and its README (experiments/diagram-compact).
+ */
+export function readingRules(pathTypes: GithubData["pathTypes"]): ReadingRules {
+  const known = rulesByTree.get(pathTypes);
+  if (known) return known;
+  let code = 0;
+  let sources = 0;
+  const pages: string[] = [];
+  const documents: string[] = [];
+  for (const [path, type] of pathTypes) {
+    if (type !== "blob") continue;
+    if (isArchitectureSource(path)) {
+      sources++;
+      if (!MANIFEST.test(path)) code++;
+    } else if (!EXCLUDED_ANYWHERE.test(path) && !SENSITIVE.test(path)) {
+      if (PAGE.test(path)) pages.push(path);
+      else if (DOCUMENT.test(path) && !NOT_A_DOCUMENT.test(path))
+        documents.push(path);
+    }
+  }
+  const extra = new Set(
+    code >= FEW_CODE_FILES ? [] : code || pages.length ? pages : documents,
+  );
+  const few = sources + extra.size <= FEW_SOURCES;
+  const rules = {
+    isSource: (path: string) => isArchitectureSource(path) || extra.has(path),
+    isSmall: code < FEW_CODE_FILES,
+    sourceCharacters: few ? 5_000 : 3_000,
+    // With nothing else to show, the README is the repository.
+    readmeCharacters: !sources && !extra.size ? 5_000 : few ? 2_000 : 800,
+  };
+  rulesByTree.set(pathTypes, rules);
+  return rules;
+}
+
+/** Notebooks carry their outputs, pictures included, beside a little code. */
+export function maxSourceBytes(path: string): number {
+  return /\.ipynb$/i.test(path) ? 2_000_000 : MAX_SOURCE_FILE_BYTES;
 }
 
 function score(path: string): number {
@@ -135,13 +198,14 @@ export function rankSourcePaths(
   // Scores are fixed per path, so they are computed once; each pick is then
   // one pass over the candidates (in tree order) with only the diversity
   // penalty changing between picks.
+  const { isSource } = readingRules(data.pathTypes);
   const candidates: SourceCandidate[] = [];
   for (const [path, type] of data.pathTypes) {
     const size = data.sourceBlobs?.get(path)?.size;
     if (
       type !== "blob" ||
-      !isArchitectureSource(path) ||
-      (size !== undefined && size > MAX_SOURCE_FILE_BYTES)
+      !isSource(path) ||
+      (size !== undefined && size > maxSourceBytes(path))
     )
       continue;
     const value = score(path);
@@ -309,7 +373,8 @@ export function prepareRepositoryContext(data: GithubData) {
   );
   const listedPaths = ranked.slice(MAX_SOURCE_FILES + MAX_REFERENCE_FILES);
   const allPaths = data.fileTree.split("\n");
-  const runtimePaths = allPaths.filter(isArchitectureSource);
+  const { isSource, readmeCharacters } = readingRules(data.pathTypes);
+  const runtimePaths = allPaths.filter(isSource);
   // Large code repositories do not need test/asset inventories in the model
   // prompt. Keep the original tree for small or primarily non-code projects.
   const contextPaths = runtimePaths.length > 40 ? runtimePaths : allPaths;
@@ -365,8 +430,8 @@ export function prepareRepositoryContext(data: GithubData) {
       (path) => data.pathTypes.get(path) === "tree",
     ),
     readme:
-      readme.length > MAX_README_CHARACTERS
-        ? `${readme.slice(0, MAX_README_CHARACTERS)}\n[README excerpt ends here.]`
+      readme.length > readmeCharacters
+        ? `${readme.slice(0, readmeCharacters)}\n[README excerpt ends here.]`
         : readme,
     // GitHub's own partial listing counts too: the tree excerpt may then
     // miss parts of the repository even when every listed path fits.

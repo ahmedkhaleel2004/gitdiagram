@@ -16,6 +16,7 @@ def named(u,m):
 for t in sys.argv[1:]:
     tot={}; low=[]; chars=0
     for slug,mods in exp.items():
+        if not mods: continue
         u=json.load(open(f"experiments/diagram-compact/out/prompts/{t}/{slug.replace('/','__')}.json"))['user']; chars+=len(u)
         k=sum(named(u,m) for m in mods); g=next(s for s in split if slug in split[s])
         a=tot.setdefault(g,[0,0]); a[0]+=k; a[1]+=len(mods)

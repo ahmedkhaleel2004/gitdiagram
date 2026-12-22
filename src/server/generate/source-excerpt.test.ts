@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { condenseSource, excerptSource } from "./source-excerpt";
+import { condenseSource, excerptSource, readNotebook } from "./source-excerpt";
 
 describe("architecture excerpts", () => {
   it("preserves central service initialization that head/tail sampling loses", () => {
@@ -83,5 +83,43 @@ describe("architecture excerpts", () => {
         "a.c",
       ),
     ).toBe("#include <a.h>\nint x = a / b; // kept");
+  });
+
+  it("reads a notebook's code and headings, never its outputs", () => {
+    const code = readNotebook(
+      JSON.stringify({
+        cells: [
+          { cell_type: "markdown", source: ["## Load the data\n", "Words."] },
+          {
+            cell_type: "code",
+            source: ["import pandas as pd\n", "df = pd.read_csv('a.csv')"],
+            outputs: [{ data: { "image/png": "AAAA" } }],
+          },
+          { cell_type: "markdown", source: "Only words." },
+        ],
+      }),
+    );
+    expect(condenseSource(code, "a.ipynb")).toBe(
+      "#! Load the data\nimport pandas as pd\ndf = pd.read_csv('a.csv')",
+    );
+    expect(() => readNotebook("not json")).toThrow();
+  });
+
+  it("keeps a page's links, ids and words without its styling", () => {
+    expect(
+      condenseSource(
+        '<style>\n.a { color: red }\n</style>\n<div class="hero big">\n  <a class="btn" href="about.html">About</a>\n</div>\n<script src="js/main.js"></script>',
+        "index.html",
+      ),
+    ).toBe(' <a href="about.html">About\n<script src="js/main.js"></script>');
+  });
+
+  it("keeps a document's headings, each with its first line", () => {
+    expect(
+      condenseSource(
+        "# Git\n\nIntro.\n\nMore.\nEven more.\n## Branches\nA branch.\nDetails.",
+        "git.md",
+      ),
+    ).toBe("# Git\nIntro.\nMore.\n## Branches\nA branch.");
   });
 });

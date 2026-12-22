@@ -16,6 +16,9 @@ const IMPORT_LINE =
   /^[\t ]*(?:import\b|from\b|use\b|using\b|#[\t ]*include\b|require|export\b[^\n]*\bfrom\b|\}[\t ]*from\b|package\b)[^\n]*$/gm;
 const USE =
   /(?<![\w$])([A-Za-z_$]\w{2,})(?=[\t ]*(?:\(|::|\.|<|\{|!\(|\/>|>))/g;
+// The start of a huge file is enough to name what it uses. Reading all of the
+// thirty largest files of a big repository took a quarter of a second here.
+const MAX_CHARACTERS = 120_000;
 // Languages that use a neighbour's names without importing them.
 const IMPORTLESS = /\.(?:go|c|cc|cpp|rb)$/i;
 
@@ -38,17 +41,24 @@ function extensionOf(path: string): string {
  * `references` when such a name shows them.
  */
 export function findUsedNames(
-  texts: ReadonlyMap<string, string>,
+  files: ReadonlyMap<string, string>,
   references: Record<string, string[]>,
 ): Map<string, Map<string, string>> {
+  const texts = new Map(
+    Array.from(files, ([path, text]) => [path, text.slice(0, MAX_CHARACTERS)]),
+  );
   const declared = new Map<string, Set<string>>();
-  const owners = new Map<string, number>();
+  const owners = new Map<string, string[]>();
   for (const [path, text] of texts) {
     const names = new Set<string>();
     for (const pattern of C_SOURCE.test(path) ? [C_FUNCTION] : DECLARATIONS)
       for (const match of text.matchAll(pattern)) names.add(match[1]!);
     declared.set(path, names);
-    for (const name of names) owners.set(name, (owners.get(name) ?? 0) + 1);
+    for (const name of names) {
+      const files = owners.get(name);
+      if (files) files.push(path);
+      else owners.set(name, [path]);
+    }
   }
   // Files arrive in the order GitHub answers; the prompt must not depend on it.
   const paths = [...texts.keys()].sort();
@@ -56,17 +66,26 @@ export function findUsedNames(
   for (const [path, text] of texts) {
     const counts = new Map<string, number>();
     for (const match of text.replace(IMPORT_LINE, "").matchAll(USE))
-      counts.set(match[1]!, (counts.get(match[1]!) ?? 0) + 1);
+      if (owners.has(match[1]!))
+        counts.set(match[1]!, (counts.get(match[1]!) ?? 0) + 1);
     const own = declared.get(path)!;
-    const from = (target: string) =>
-      [...(declared.get(target) ?? [])]
-        .filter((name) => counts.has(name) && !own.has(name))
-        .sort(
-          (a, b) =>
-            owners.get(a)! - owners.get(b)! ||
-            Number(isDistinctive(b)) - Number(isDistinctive(a)) ||
-            counts.get(b)! - counts.get(a)!,
-        );
+    // The names each other file declares and this one uses, the telling first.
+    const byTarget = new Map<string, string[]>();
+    for (const name of [...counts.keys()].sort(
+      (a, b) =>
+        (owners.get(a)?.length ?? 0) - (owners.get(b)?.length ?? 0) ||
+        Number(isDistinctive(b)) - Number(isDistinctive(a)) ||
+        counts.get(b)! - counts.get(a)! ||
+        (a < b ? -1 : 1),
+    )) {
+      if (own.has(name)) continue;
+      for (const target of owners.get(name) ?? []) {
+        const names = byTarget.get(target);
+        if (names) names.push(name);
+        else byTarget.set(target, [name]);
+      }
+    }
+    const from = (target: string) => byTarget.get(target) ?? [];
     const list = (references[path] ??= []);
     if (IMPORTLESS.test(path)) {
       const known = new Set(list);
@@ -78,7 +97,7 @@ export function findUsedNames(
         if (
           from(target).some(
             (name) =>
-              owners.get(name) === 1 &&
+              owners.get(name)!.length === 1 &&
               name.length > 4 &&
               // Ruby calls anything by a plain word; only a constant is telling.
               (/\.rb$/i.test(path) ? /^[A-Z]/ : /./).test(name),

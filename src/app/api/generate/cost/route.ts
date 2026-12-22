@@ -1,7 +1,7 @@
 import {
   prepareRepositoryContext,
   selectAnalysisModel,
-  MAX_SOURCE_CHARACTERS,
+  readingRules,
 } from "~/server/generate/repository-context";
 import { estimateTokens } from "~/server/generate/openai";
 import { randomUUID } from "node:crypto";
@@ -158,7 +158,9 @@ export async function POST(request: Request) {
       model,
       analysisModel,
       sourceTokenReserve: context.selectedPaths.length
-        ? estimateTokens("x".repeat(MAX_SOURCE_CHARACTERS))
+        ? estimateTokens(
+            "x".repeat(readingRules(githubData.pathTypes).sourceCharacters),
+          )
         : 0,
       fileTree: context.fileTree,
       readme: context.readme,

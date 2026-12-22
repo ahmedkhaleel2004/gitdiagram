@@ -10,10 +10,14 @@ import { architectureOutputSchema } from "~/server/generate/architecture-output"
 import { toTaggedMessage } from "~/server/generate/format";
 import type { GithubData, SourceBlob } from "~/server/generate/github";
 import { getArchitecturePrompt } from "~/server/generate/prompts";
-import { prepareRepositoryContext } from "~/server/generate/repository-context";
+import {
+  prepareRepositoryContext,
+  readingRules,
+} from "~/server/generate/repository-context";
 import { fetchSourceContext } from "~/server/generate/source-context";
 import { REPOS_ROOT } from "../diagram-savant/repos";
 import expected from "./expected.json";
+import split from "./split.json";
 
 const [tag = "", only = ""] = process.argv.slice(2);
 if (!tag) throw Error("Name the prompts");
@@ -89,10 +93,16 @@ globalThis.fetch = (async (input: string) => {
 const out = join(import.meta.dir, "out/prompts", tag);
 await mkdir(out, { recursive: true });
 for (const slug of Object.keys(expected)) {
-  if (only && !only.split(",").some((part) => slug.includes(part))) continue;
+  if (
+    only === "small"
+      ? !split.small.includes(slug)
+      : only && !only.split(",").some((part) => slug.includes(part))
+  )
+    continue;
   const [username, repo] = slug.split("/") as [string, string];
   const githubData = await loadGithubData(slug);
   const context = prepareRepositoryContext(githubData);
+  const { isSmall } = readingRules(githubData.pathTypes);
   const sources = await fetchSourceContext({
     username,
     repo,
@@ -107,8 +117,8 @@ for (const slug of Object.keys(expected)) {
   await Bun.write(
     join(out, `${slug.replace("/", "__")}.json`),
     JSON.stringify({
-      system: getArchitecturePrompt("deepseekv4.1-flash-1214"),
-      luna: getArchitecturePrompt("gpt-6-luna"),
+      system: getArchitecturePrompt("deepseekv4.1-flash-1214", isSmall),
+      luna: getArchitecturePrompt("gpt-6-luna", isSmall),
       user,
       format: zodResponseFormat(
         architectureOutputSchema,

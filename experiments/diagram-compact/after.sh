@@ -1,3 +1,3 @@
 #!/bin/bash
-# after.sh <unit> <command...> : runs a command once a detached one has ended (one job on the key at a time)
-while systemctl --user is-active --quiet $1; do sleep 2; done; shift; exec "$@"
+# after.sh <unit,unit> <command...> : runs a command once detached ones have ended (one job on the key at a time)
+for u in ${1//,/ }; do while systemctl --user is-active --quiet $u; do sleep 2; done; done; shift; exec "$@"

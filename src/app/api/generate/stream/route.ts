@@ -1,5 +1,6 @@
 import {
   prepareRepositoryContext,
+  readingRules,
   selectAnalysisModel,
 } from "~/server/generate/repository-context";
 import { fetchSourceContext } from "~/server/generate/source-context";
@@ -896,7 +897,10 @@ export async function POST(request: Request) {
                 provider,
                 model: analysisModel,
                 systemPrompt: singlePass
-                  ? getArchitecturePrompt(analysisModel)
+                  ? getArchitecturePrompt(
+                      analysisModel,
+                      readingRules(githubData.pathTypes).isSmall,
+                    )
                   : SYSTEM_FIRST_PROMPT,
                 ...(singlePass
                   ? { outputSchema: architectureOutputSchema }

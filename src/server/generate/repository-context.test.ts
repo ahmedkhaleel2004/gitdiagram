@@ -4,6 +4,7 @@ import {
   condenseReadme,
   isArchitectureSource,
   prepareRepositoryContext,
+  readingRules,
   rankSourcePaths,
   selectAnalysisModel,
   selectSourcePaths,
@@ -217,10 +218,43 @@ describe("repository evidence preparation", () => {
       "Fast\nUses Redis & `a<b`.\n| 0 |\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n| 5 |",
     );
   });
+  it("counts pages, notebooks and documents where there is hardly any code", () => {
+    const sources = (paths: string[]) => {
+      const { isSource } = readingRules(repository(paths).pathTypes);
+      return paths.filter(isSource);
+    };
+    expect(sources(["index.html", "js/main.js", "about.md"])).toEqual([
+      "index.html",
+      "js/main.js",
+    ]);
+    expect(sources(["a.ipynb", "README.md"])).toEqual(["a.ipynb"]);
+    expect(
+      sources(["README.md", "LICENSE.md", "docs/one.md", ".github/x.md"]),
+    ).toEqual(["docs/one.md"]);
+    // A real application's pages stay out, as before.
+    const code = Array.from({ length: 8 }, (_, i) => `src/part${i}.ts`);
+    expect(sources([...code, "public/index.html", "run.sh"])).toEqual(code);
+  });
+  it("shows more of a small repository, and most of a README on its own", () => {
+    const shown = (paths: string[]) => {
+      const data = repository(paths);
+      data.readme = "word ".repeat(3_000);
+      return prepareRepositoryContext(data).readme.length;
+    };
+    const many = Array.from({ length: 30 }, (_, i) => `src/part${i}.ts`);
+    expect(shown(many)).toBeLessThan(900);
+    expect(shown(["main.py"])).toBeGreaterThan(1_900);
+    expect(shown(["README.md"])).toBeGreaterThan(4_900);
+  });
   it("reads a Java package that happens to be called samples", () => {
     expect(
       isArchitectureSource(
         "api/src/main/java/org/springframework/samples/petclinic/App.java",
+      ),
+    ).toBe(true);
+    expect(
+      isArchitectureSource(
+        "src/main/java/com/example/demo/DemoApplication.java",
       ),
     ).toBe(true);
     expect(isArchitectureSource("samples/src/main/java/org/App.java")).toBe(

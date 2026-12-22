@@ -41,11 +41,11 @@ const root = join(import.meta.dir, "out");
 const arm = `${tag}@${modelFlag}`;
 const repos =
   which === "all"
-    ? [...split.tune, ...split.held, ...split.fresh]
+    ? [...split.tune, ...split.held, ...split.fresh, ...split.small]
     : which in split
       ? split[which as keyof typeof split]
-      : [...split.tune, ...split.held, ...split.fresh].filter((slug) =>
-          which.split(",").some((part) => slug.includes(part)),
+      : [...split.tune, ...split.held, ...split.fresh, ...split.small].filter(
+          (slug) => which.split(",").some((part) => slug.includes(part)),
         );
 
 const load = async (slug: string) =>

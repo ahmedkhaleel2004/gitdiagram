@@ -1,13 +1,12 @@
-import { condenseSource, excerptSource } from "./source-excerpt";
+import { condenseSource, excerptSource, readNotebook } from "./source-excerpt";
 import { getGitHubApiHeaders } from "../github-auth";
 import { matchesGitBlob, type GithubData, type SourceBlob } from "./github";
 import {
   MAX_REFERENCE_FILES,
-  MAX_SOURCE_CHARACTERS,
-  MAX_SOURCE_FILE_BYTES,
   MAX_SOURCE_FILES,
-  isArchitectureSource,
   isManifestPath,
+  maxSourceBytes,
+  readingRules,
 } from "./repository-context";
 import { createReferenceResolver } from "./source-references";
 import { findUsedNames } from "./source-symbols";
@@ -32,14 +31,22 @@ const NO_SOURCE_FILES =
   "No source files could be read. Use documented relationships only.";
 // Parallel reads; the CDN serves public files without spending API quota.
 const READ_CONCURRENCY = 6;
-// Ranked files read in the first round beside the excerpt picks; the rest of
-// the reference budget follows what those files import.
-const FIRST_ROUND_REFERENCE_FILES = 6;
+// Ranked files read beside the excerpt picks. Reading what those import in a
+// second round took as long again and named fewer core modules.
+const RANKED_REFERENCE_FILES = 16;
+// A file takes about 0.2 s, and one request in a thousand is never answered:
+// 4 in 100 diagrams waited out a 12 s limit for it. The index is about as good
+// without the last quarter of the files, so once there are enough no more are
+// started, and those on their way get a moment.
+const READ_LIMIT_MS = 3_000;
+const FILE_LIMIT_MS = 1_200;
+const ENOUGH_FILES = 12;
+const ENOUGH_MS = 1_200;
+const STRAGGLER_MS = 300;
 // The largest files of the repository, read whatever they are called: a name
 // says nothing about most of them, and the main module is rarely a small one.
 const LARGEST_FILES = 12;
 const MAX_LISTED_LARGEST_FILES = 60;
-const MAX_SOURCE_INDEX_CHARACTERS = MAX_SOURCE_CHARACTERS;
 const MAX_REFERENCES_SHOWN = 6;
 // Of the index, what may go to connections before every file has its name.
 const MAX_CONNECTION_SHARE = 0.6;
@@ -51,7 +58,7 @@ const EXCERPT_MARKERS = 1_000;
 const SUPPORTING_FILE =
   /(?:^|\/)(?:types?|constants?|utils?|helpers?|errors?|[^/]*Error)\.[^/]+$|\.d\.ts$/i;
 // A module file names its siblings, unless it is large enough to be the module.
-const MODULE_FILE = /(?:^|\/)(?:index|mod|__init__)\.[^/]+$/i;
+const MODULE_FILE = /(?:^|\/)(?:index|mod|__init__)\.(?!html?$)[^/]+$/i;
 const MIN_MODULE_BYTES = 6_000;
 
 /** A file that mostly re-exports or declares other modules. */
@@ -105,7 +112,7 @@ function shortNames(paths: readonly string[]): Map<string, string> {
  */
 export function formatSourceIndex(
   entries: IndexEntry[],
-  budget = MAX_SOURCE_INDEX_CHARACTERS,
+  budget: number,
   core: readonly string[] = [],
 ): string {
   if (!entries.length) return "";
@@ -229,7 +236,10 @@ async function readBlob(params: {
     await response.body?.cancel();
     return null;
   }
-  const bytes = await readBoundedBytes(response, MAX_SOURCE_FILE_BYTES * 2);
+  const bytes = await readBoundedBytes(
+    response,
+    maxSourceBytes(params.path) * 2,
+  );
   if (!bytes) return null;
   const data = JSON.parse(bytes.toString("utf8")) as {
     encoding?: string;
@@ -239,11 +249,14 @@ async function readBlob(params: {
   if (
     data.encoding !== "base64" ||
     typeof data.content !== "string" ||
-    (data.size ?? 0) > MAX_SOURCE_FILE_BYTES
+    (data.size ?? 0) > maxSourceBytes(params.path)
   )
     return null;
   const sourceBytes = Buffer.from(data.content, "base64");
-  if (sourceBytes.length > MAX_SOURCE_FILE_BYTES || sourceBytes.includes(0))
+  if (
+    sourceBytes.length > maxSourceBytes(params.path) ||
+    sourceBytes.includes(0)
+  )
     return null;
   if (!matchesGitBlob(sourceBytes, params.blob.sha)) return null;
   const text = new TextDecoder("utf-8", { fatal: true }).decode(sourceBytes);
@@ -267,7 +280,7 @@ async function readPublicSource(params: {
     cache: "no-store",
     redirect: "manual",
   });
-  const bytes = await readBoundedBytes(response, MAX_SOURCE_FILE_BYTES);
+  const bytes = await readBoundedBytes(response, maxSourceBytes(params.path));
   if (!bytes || bytes.includes(0)) return null;
   if (!matchesGitBlob(bytes, params.blob.sha)) return "changed";
   return {
@@ -294,8 +307,11 @@ export async function fetchSourceContext(params: {
     throw new Error(
       "A GitHub token is required to analyze a private repository.",
     );
+  const { isSource, sourceCharacters } = readingRules(
+    params.githubData.pathTypes,
+  );
   const excerptTarget = params.selectedPaths
-    .filter(isArchitectureSource)
+    .filter(isSource)
     .slice(0, MAX_SOURCE_FILES);
   const excerptCandidates = new Set(excerptTarget);
   // The ranked reading list: the files picked for excerpts, then the next
@@ -304,16 +320,13 @@ export async function fetchSourceContext(params: {
   const rankedSet = new Set(ranked);
   for (const path of params.referencePaths ?? []) {
     if (ranked.length >= MAX_SOURCE_FILES + MAX_REFERENCE_FILES) break;
-    if (!isArchitectureSource(path) || rankedSet.has(path)) continue;
+    if (!isSource(path) || rankedSet.has(path)) continue;
     ranked.push(path);
     rankedSet.add(path);
   }
-  const readBudget = params.referencePaths
-    ? MAX_SOURCE_FILES + MAX_REFERENCE_FILES
-    : ranked.length;
   // Best-effort enrichment gets its own short budget, but caller cancellation
   // always propagates. Never cache source bodies or follow repository URLs.
-  const deadline = AbortSignal.timeout(12_000);
+  const deadline = AbortSignal.timeout(READ_LIMIT_MS);
   const signal = params.signal
     ? AbortSignal.any([params.signal, deadline])
     : deadline;
@@ -330,76 +343,84 @@ export async function fetchSourceContext(params: {
     : {};
   const texts = new Map<string, string>();
   let changedSourceRecoveries = 0;
+  const stragglers = new AbortController();
+  let stragglerTimer: ReturnType<typeof setTimeout> | undefined;
+  const read = async (path: string, blob: SourceBlob) => {
+    const request = {
+      ...params,
+      path,
+      blob,
+      signal: AbortSignal.any([
+        signal,
+        stragglers.signal,
+        AbortSignal.timeout(FILE_LIMIT_MS),
+      ]),
+    };
+    if (params.githubData.isPrivate) return readBlob({ ...request, headers });
+    const source = await readPublicSource({
+      ...request,
+      branch: params.githubData.defaultBranch,
+    });
+    if (source !== "changed") return source;
+    // A fresh commit or stale CDN entry can hide the most important file.
+    // Recover its immutable blob with at most two REST reads, inside the same
+    // ingestion deadline. Ordinary CDN failures do not fan out into a dozen
+    // quota-consuming API requests, and reference-only files are never worth a
+    // recovery.
+    if (!excerptCandidates.has(path) || changedSourceRecoveries++ >= 2)
+      return null;
+    return readBlob({
+      ...request,
+      headers: await getGitHubApiHeaders({
+        githubPat: params.githubData.usedPublicFallback
+          ? undefined
+          : params.githubPat,
+      }),
+    });
+  };
   const readAll = async (paths: string[]) => {
     let next = 0;
+    const started = performance.now();
+    const isEnough = () =>
+      texts.size >= ENOUGH_FILES && performance.now() - started > ENOUGH_MS;
     await Promise.all(
       Array.from({ length: READ_CONCURRENCY }, async () => {
-        while (next < paths.length && !signal.aborted) {
+        while (next < paths.length && !signal.aborted && !isEnough()) {
           const path = paths[next++]!;
           const blob = params.githubData.sourceBlobs?.get(path);
           if (
             !blob ||
-            blob.size > MAX_SOURCE_FILE_BYTES ||
+            blob.size > maxSourceBytes(path) ||
             !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(blob.sha)
           )
             continue;
-          try {
-            let source: SourceExcerpt | "changed" | null;
-            if (params.githubData.isPrivate) {
-              source = await readBlob({
-                ...params,
-                path,
-                blob,
-                headers,
-                signal,
-              });
-            } else {
-              source = await readPublicSource({
-                ...params,
-                branch: params.githubData.defaultBranch,
-                path,
-                blob,
-                signal,
-              });
-              // A fresh commit or stale CDN entry can hide the most important
-              // file. Recover its immutable blob with at most two REST reads,
-              // inside the same ingestion deadline. Ordinary CDN failures do
-              // not fan out into a dozen quota-consuming API requests, and
-              // reference-only files are never worth a recovery.
-              if (source === "changed")
-                source =
-                  excerptCandidates.has(path) && changedSourceRecoveries++ < 2
-                    ? await readBlob({
-                        ...params,
-                        path,
-                        blob,
-                        signal,
-                        headers: await getGitHubApiHeaders({
-                          githubPat: params.githubData.usedPublicFallback
-                            ? undefined
-                            : params.githubPat,
-                        }),
-                      })
-                    : null;
+          // One that never answered is asked again, if it is worth an excerpt.
+          for (let tries = excerptCandidates.has(path) ? 2 : 1; tries; tries--)
+            try {
+              const source = await read(path, blob);
+              if (source)
+                texts.set(
+                  path,
+                  /\.ipynb$/i.test(path)
+                    ? readNotebook(source.text)
+                    : source.text,
+                );
+              break;
+            } catch (error) {
+              params.signal?.throwIfAborted();
+              if ((error as Error).name !== "TimeoutError") break;
+              if (signal.aborted || stragglers.signal.aborted) break;
             }
-            if (source) texts.set(path, source.text);
-          } catch {
-            params.signal?.throwIfAborted();
-          }
         }
+        if (texts.size >= ENOUGH_FILES)
+          stragglerTimer ??= setTimeout(() => stragglers.abort(), STRAGGLER_MS);
       }),
-    );
+    ).finally(() => clearTimeout(stragglerTimer));
   };
   const resolveReferences = createReferenceResolver(
     params.githubData.pathTypes,
   );
   const references: Record<string, string[]> = {};
-  const indexReferences = () => {
-    for (const [path, text] of texts)
-      references[path] ??= resolveReferences(path, text);
-  };
-  // First the excerpt picks and the best-ranked others; then the files what
-  // was read depends on most, which name-based ranking cannot know about.
   const size = (path: string) => params.githubData.sourceBlobs?.get(path)?.size;
   const isSupporting = (path: string) =>
     SUPPORTING_FILE.test(path) ||
@@ -408,24 +429,29 @@ export async function fetchSourceContext(params: {
     ? [...params.githubData.sourceBlobs]
         .filter(
           ([path, blob]) =>
-            blob.size <= MAX_SOURCE_FILE_BYTES &&
+            blob.size <= maxSourceBytes(path) &&
             !isManifestPath(path) &&
             !isSupporting(path) &&
-            isArchitectureSource(path),
+            isSource(path),
         )
         .sort(([a, x], [b, y]) => y.size - x.size || (a < b ? -1 : 1))
         .slice(0, MAX_LISTED_LARGEST_FILES)
         .map(([path]) => path)
     : [];
-  const firstRound = [
+  // The excerpt picks, the largest files, which name-based ranking cannot know
+  // about, and last the ones that can be missed: the next-ranked.
+  const toRead = [
     ...new Set([
-      ...ranked.slice(0, MAX_SOURCE_FILES + FIRST_ROUND_REFERENCE_FILES),
+      ...ranked.slice(0, MAX_SOURCE_FILES),
       ...bySize.slice(0, LARGEST_FILES),
+      ...ranked.slice(0, MAX_SOURCE_FILES + RANKED_REFERENCE_FILES),
     ]),
-  ].slice(0, readBudget);
-  await readAll(firstRound);
+  ];
+  await readAll(toRead);
   params.signal?.throwIfAborted();
-  indexReferences();
+  const readOrder = toRead.filter((path) => texts.has(path));
+  for (const path of readOrder)
+    references[path] = resolveReferences(path, texts.get(path)!);
   const position = new Map(ranked.map((path, index) => [path, index]));
   const dependedOn = new Map<string, number>();
   for (const list of Object.values(references))
@@ -433,9 +459,10 @@ export async function fetchSourceContext(params: {
       if (
         !texts.has(path) &&
         params.githubData.pathTypes.get(path) === "blob" &&
-        isArchitectureSource(path)
+        isSource(path)
       )
         dependedOn.set(path, (dependedOn.get(path) ?? 0) + 1);
+  // Never read, but what was read depends on them.
   const followed = [...dependedOn]
     .sort(
       ([a, aCount], [b, bCount]) =>
@@ -444,20 +471,6 @@ export async function fetchSourceContext(params: {
         (a < b ? -1 : a > b ? 1 : 0),
     )
     .map(([path]) => path);
-  const secondRound = [
-    ...new Set([
-      ...followed,
-      ...ranked.filter((path) => !firstRound.includes(path)),
-    ]),
-  ].slice(0, Math.max(0, readBudget - firstRound.length));
-  if (secondRound.length && !signal.aborted) {
-    await readAll(secondRound);
-    params.signal?.throwIfAborted();
-    indexReferences();
-  }
-  const readOrder = [...firstRound, ...secondRound].filter((path) =>
-    texts.has(path),
-  );
   const usedNames = findUsedNames(texts, references);
   const readSet = new Set(readOrder);
   // Excerpt the files the others connect through. A file that neither uses
@@ -500,7 +513,7 @@ export async function fetchSourceContext(params: {
       if (
         !readSet.has(target) &&
         params.githubData.pathTypes.get(target) === "blob" &&
-        isArchitectureSource(target)
+        isSource(target)
       )
         usedUnread.set(target, (usedUnread.get(target) ?? 0) + 1);
   const coreScore = (path: string) =>
@@ -546,7 +559,7 @@ export async function fetchSourceContext(params: {
     (path) =>
       !readSet.has(path) &&
       params.githubData.pathTypes.get(path) === "blob" &&
-      isArchitectureSource(path),
+      isSource(path),
   );
   const rank = new Map(core.map((path, index) => [path, index]));
   const importance = (path: string) => rank.get(path) ?? core.length;
@@ -555,11 +568,12 @@ export async function fetchSourceContext(params: {
       ...inIndex.map((path) => ({
         path,
         status: "read" as const,
-        // A stylesheet or a picture is no part of an architecture.
+        // A picture is no part of an architecture, a page's stylesheet is.
         references: references[path]!.filter(
           (target) =>
             params.githubData.pathTypes.get(target) === "tree" ||
-            (isArchitectureSource(target) && !isSupporting(target)),
+            (isSource(target) && !isSupporting(target)) ||
+            (/\.html?$/i.test(path) && /\.css$/i.test(target)),
         ),
         names: usedNames.get(path),
       })),
@@ -569,7 +583,7 @@ export async function fetchSourceContext(params: {
         importance(a.path) - importance(b.path) ||
         coreScore(b.path) - coreScore(a.path),
     ),
-    MAX_SOURCE_INDEX_CHARACTERS,
+    sourceCharacters,
     core,
   );
   // Fair excerpts preserve coverage of every selected subsystem, not just the
@@ -580,13 +594,13 @@ export async function fetchSourceContext(params: {
     Math.max(
       0,
       Math.floor(
-        (MAX_SOURCE_CHARACTERS - EXCERPT_MARKERS - index.length) /
+        (sourceCharacters - EXCERPT_MARKERS - index.length) /
           MIN_EXCERPT_CHARACTERS,
       ),
     ),
   );
   const limits = available.map(() => 0);
-  let remaining = MAX_SOURCE_CHARACTERS - EXCERPT_MARKERS - index.length;
+  let remaining = sourceCharacters - EXCERPT_MARKERS - index.length;
   let pending = available.map((_, index) => index);
   while (pending.length && remaining > 0) {
     const share = Math.floor(remaining / pending.length);
@@ -615,7 +629,7 @@ export async function fetchSourceContext(params: {
     .filter(Boolean)
     .join("\n");
   return {
-    text: text.slice(0, MAX_SOURCE_CHARACTERS),
+    text: text.slice(0, sourceCharacters),
     paths: available.map((entry) => entry.path),
     readPaths: readOrder,
     references: Object.fromEntries(
