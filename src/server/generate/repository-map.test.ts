@@ -6,6 +6,7 @@ function mapOf(
   files: Record<string, string>,
   budget = 3_000,
   unread: string[] = [],
+  size = (path: string) => files[path]?.length ?? 5_000,
 ) {
   const paths = [...Object.keys(files), ...unread];
   const pathTypes = new Map<string, "blob" | "tree">();
@@ -20,7 +21,7 @@ function mapOf(
     texts: new Map(Object.entries(files)),
     sourcePaths: paths,
     pathTypes,
-    size: (path) => files[path]?.length ?? 5_000,
+    size,
     nameRank: new Map(),
     resolve: createReferenceResolver(pathTypes),
     budget,
@@ -72,7 +73,7 @@ describe("the repository map", () => {
     expect(folder).toBeGreaterThan(0);
     // What stands beside its own lines is counted as the rest.
     expect(map.text).toMatch(
-      new RegExp(`^app/workers/\\n${folder}\\*? the rest \\(\\d+\\)`, "m"),
+      new RegExp(`^app/workers/\\n${folder}\\*? the rest, \\d+ files`, "m"),
     );
   });
 
@@ -94,20 +95,29 @@ describe("the repository map", () => {
       expect(under(`packages/${name}`)).toBeGreaterThan(0);
   });
 
-  it("names the file that leads a folder, first where one clearly does", () => {
+  it("knows the files that could stand for a folder, and does not name them", () => {
     const files: Record<string, string> = {};
-    for (let part = 0; part < 60; part++) {
-      const folder = `pkg/part${String.fromCharCode(97 + (part % 26))}${part}`;
-      for (let i = 0; i < 8; i++)
-        files[`${folder}/item${i}.ts`] = "return;".repeat(500);
-      if (part % 2)
-        files[`${folder}/${folder.split("/")[1]}.ts`] = "return;".repeat(1_500);
-    }
+    for (let part = 0; part < 60; part++)
+      for (const name of [`part${part}`, "one", "two", "three", "four"])
+        files[`pkg/part${part}/${name}.ts`] = "return;".repeat(900);
     const { text, leads } = mapOf(files);
-    expect(text).toMatch(/^\d+a\*? partb1\.ts of partb1\/ \(9\)/m);
-    expect(leads.get("pkg/partb1")?.named).toBe("pkg/partb1/partb1.ts");
-    // Eight equals: the folder's own number comes first.
-    expect(text).not.toMatch(/\d+a\*? item0\.ts/);
+    const [folder, found] = [...leads].find(([, list]) => list.length === 5)!;
+    expect(found[0]!.path).toBe(`${folder}/${folder.split("/")[1]}.ts`);
+    expect(text).toContain(`${folder.split("/")[1]}/ 5 files`);
+    expect(text).not.toContain("one.ts");
+  });
+
+  it("does not name a file nobody read or uses, unless hardly any were read", () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 110; i++)
+      files[`src/view${i}.ts`] = "return;".repeat(30);
+    const huge = (path: string) => (path.includes("view") ? 200 : 90_000);
+    const entriesOf = (read: Record<string, string>) =>
+      mapOf(read, 3_000, ["src/registers.ts"], huge).entries;
+    expect(entriesOf(files)).not.toContain("src/registers.ts");
+    expect(
+      entriesOf(Object.fromEntries(Object.entries(files).slice(0, 28))),
+    ).toContain("src/registers.ts");
   });
 
   it("gives an old copy of a tree one line", () => {
@@ -116,8 +126,10 @@ describe("the repository map", () => {
       files[`src/area${i % 8}/view${i}.ts`] = "return;".repeat(900);
       files[`legacy/src/area${i % 8}/view${i}.ts`] = "return;".repeat(900);
     }
-    const { entries } = mapOf(files);
+    const { entries, text } = mapOf(files);
     expect(entries.filter((path) => path.startsWith("legacy"))).toHaveLength(1);
+    // Not a part every diagram has to show.
+    expect(text).toMatch(/^legacy\/\n\d+ src\//m);
     expect(
       entries.filter((path) => path.startsWith("src")).length,
     ).toBeGreaterThan(20);
@@ -145,10 +157,10 @@ describe("the repository map", () => {
     expect(map.text.length).toBeLessThanOrEqual(1_500);
     let folder = "";
     for (const line of map.text.split("\n")) {
-      const entry = /^(\d+)\*? (the rest|\S+)/.exec(line);
+      const entry = /^(\d+)\*? (the rest,|\S+)/.exec(line);
       if (entry)
         expect(`${map.entries[Number(entry[1]) - 1]}`).toBe(
-          `${folder}${entry[2] === "the rest" ? "" : entry[2]}`.replace(
+          `${folder}${entry[2] === "the rest," ? "" : entry[2]}`.replace(
             /\/$/,
             "",
           ),

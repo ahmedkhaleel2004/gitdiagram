@@ -40,7 +40,7 @@ describe("evidence and coverage instructions", () => {
 
   // Input is most of what a diagram takes of OpenAI's free daily tokens.
   it("stay short", () => {
-    expect(getArchitecturePrompt().length).toBeLessThan(3_550);
+    expect(getArchitecturePrompt().length).toBeLessThan(3_400);
   });
 
   it("show the single-pass model an example its own format accepts", () => {

@@ -285,16 +285,10 @@ describe("compact architecture answers", () => {
       weight: 3,
       strength: 4,
     });
-    const leads = (path: string, named: string, ...others: string[]) =>
+    const leads = (path: string, ...files: string[]) =>
       [
         path,
-        {
-          named,
-          all: [named, ...others].map((file, i) => ({
-            path: file,
-            score: 9 - i,
-          })),
-        },
+        files.map((file, i) => ({ path: `${path}/${file}`, score: 9 - i })),
       ] as const;
     const kubernetes = {
       entries: ["pkg/kubelet", "pkg/volume", "pkg/controller"],
@@ -307,13 +301,9 @@ describe("compact architecture answers", () => {
       commons: [],
       isSmall: false,
       leads: new Map([
-        leads("pkg/kubelet", "pkg/kubelet/kubelet.go", "pkg/kubelet/pods.go"),
-        leads("pkg/volume", "pkg/volume/host.go", "pkg/volume/volume.go"),
-        leads(
-          "pkg/controller",
-          "pkg/controller/job.go",
-          "pkg/controller/daemon.go",
-        ),
+        leads("pkg/kubelet", "pods.go", "kubelet.go"),
+        leads("pkg/volume", "volume.go"),
+        leads("pkg/controller", "job.go", "daemon.go"),
       ]),
     };
     const { nodes, edges } = expandArchitectureOutput(
@@ -321,17 +311,15 @@ describe("compact architecture answers", () => {
         [
           {
             name: "",
-            nodes: ["1a | Kubelet", "2 | Volume", "3a | Workload controllers"],
+            nodes: ["1 | Kubelet", "2 | Volume", "3 | Workload controllers"],
           },
         ],
-        // The bare number of a folder is its box, whatever that opens.
-        ["1 > 2 mounts volumes", "3a > 2 attaches volumes"],
+        ["1 > 2 mounts volumes", "3 > 2 attaches volumes"],
       ),
       kubernetes,
     );
     expect(nodes.map(({ path }) => path)).toEqual([
       "pkg/kubelet/kubelet.go",
-      // Its name leaves no doubt.
       "pkg/volume/volume.go",
       // One controller is not "Workload controllers".
       "pkg/controller",

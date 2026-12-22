@@ -1,5 +1,5 @@
 import type { RepositoryPathType } from "./github";
-import { isLed, leadingFiles, type Lead } from "./folder-lead";
+import { leadingFiles, type Lead } from "./folder-lead";
 import { isManifestPath } from "./repository-context";
 import { copiedFolders, isFiller } from "./repository-shape";
 import type { ReferenceResolver } from "./source-references";
@@ -40,11 +40,10 @@ const COMMON_SHARE = 0.5;
 const MIN_PARTS_WITH_COMMONS = 20;
 // A file that was not read beside ones that were: nobody saw what it does.
 const UNREAD = 0.4;
+const MANY_READ = 100;
 const FILLER = 0.01;
 /** How much a tree that is there twice still says. */
 const COPY = 0.1;
-// What a file needs to be named on its folder's line.
-const MIN_LEAD_SCORE = 4;
 
 export interface RepositoryMap {
   text: string;
@@ -55,8 +54,8 @@ export interface RepositoryMap {
   projects: string[];
   /** The places on it that most other parts use: arrows into them say little. */
   commons: string[];
-  /** The files that lead each folder on it. The one on its line is 15a. */
-  leads: ReadonlyMap<string, { named?: string; all: Lead[] }>;
+  /** The files that could stand for each folder on it, the best first. */
+  leads: ReadonlyMap<string, Lead[]>;
   /** Hardly any code (readingRules in repository-context.ts). */
   isSmall: boolean;
   /** The files, most important first. */
@@ -115,8 +114,6 @@ interface Place {
   share: number;
   /** The files of a folder that have no place of their own. */
   isRest?: boolean;
-  /** The files that lead a folder, the best first. */
-  leads?: Lead[];
 }
 
 // Below 1, a part twice the size of another gets less than twice the places.
@@ -134,6 +131,8 @@ function sharePlaces(
   count: number,
   /** Folders that repeat another one ("legacy/src/"): one place at most. */
   copies: ReadonlySet<string>,
+  /** Files that get no place of their own. */
+  unnamed: ReadonlySet<string>,
 ): Place[] {
   type Part = { path: string; files: string[]; weight: number };
   const weigh = (list: readonly string[]) =>
@@ -172,7 +171,8 @@ function sharePlaces(
       const main = [...part.files].sort(
         (a, b) => weights.get(b)! - weights.get(a)!,
       )[0]!;
-      const isMain = weights.get(main)! > 0.5 * part.weight;
+      const isMain =
+        !unnamed.has(main) && weights.get(main)! > 0.5 * part.weight;
       places.push({
         path: isMain ? main : part.path,
         files: isMain ? [main] : part.files,
@@ -184,7 +184,7 @@ function sharePlaces(
     const total = worth.reduce((sum, value) => sum + value, 0);
     const given = inside.map(() => 0);
     const room = inside.map(({ path, files: list }) =>
-      copies.has(path) ? 1 : list.length,
+      copies.has(path) ? 1 : unnamed.has(path) ? 0 : list.length,
     );
     // One place at a time to whoever is furthest below its share.
     for (let left = slots; left > 0; left--) {
@@ -313,6 +313,13 @@ export function buildRepositoryMap(params: {
       ? []
       : copiedFolders(paths, size).map((folder) => `${folder}/`),
   );
+  // Not read, and nothing that was read uses it: a table, most likely. With only
+  // the few files read one by one that would be nearly every file.
+  const unnamed = new Set(
+    params.isSmall || params.texts.size < MANY_READ
+      ? []
+      : paths.filter((path) => !params.texts.has(path) && !users.has(path)),
+  );
   const usersOf = new Map<string, string[]>();
   for (const [file, list] of links)
     for (const { target } of list) {
@@ -379,18 +386,17 @@ export function buildRepositoryMap(params: {
     }
     return found;
   };
-  /** The file a folder's line names. */
-  const namedOf = ([first]: readonly Lead[]) =>
-    first && first.score >= MIN_LEAD_SCORE ? first.path : undefined;
-
   // Drawn again with less on it until it fits: every number must be right.
   const draw = (count: number, linkCount: number) => {
-    const places = sharePlaces(paths, weights, count, copies).sort((a, b) =>
-      a.path < b.path ? -1 : 1,
+    const places = sharePlaces(paths, weights, count, copies, unnamed).sort(
+      (a, b) => (a.path < b.path ? -1 : 1),
     );
     const byShare = [...places].sort((a, b) => b.share - a.share);
     const core = new Set(
-      byShare.slice(0, MAX_CORE_ENTRIES).map(({ path }) => path),
+      byShare
+        .filter(({ path }) => !copies.has(path))
+        .slice(0, MAX_CORE_ENTRIES)
+        .map(({ path }) => path),
     );
     // A small program beside a large one (a server that runs the models) is a
     // part of how it works, however little code it has.
@@ -482,29 +488,11 @@ export function buildRepositoryMap(params: {
         );
         return;
       }
-      const uses = listed(
-        place.files.flatMap((file) => links.get(file) ?? []),
-        index + 1,
-      );
-      const folder = place.isRest
-        ? "the rest"
-        : place.path.slice(heading.length);
-      if (params.isSmall) {
-        lines.push(
-          `${own} ${place.isRest ? "the rest," : folder} ${place.files.length} files${uses}`,
-        );
-        return;
-      }
-      const leads = leadsIn(place);
-      const path = namedOf(leads);
-      const first = path?.slice(path.lastIndexOf("/") + 1);
-      const all = `${folder} (${place.files.length})`;
-      // The model takes the number a line begins with: that is the file's where
-      // one file leads the folder.
       lines.push(
-        first && isLed(place.path, leads)
-          ? `${index + 1}a${core.has(place.path) ? "*" : ""} ${first} of ${all}${uses}`
-          : `${own} ${all}${first ? ` a:${first}` : ""}${uses}`,
+        `${own} ${place.isRest ? "the rest," : place.path.slice(heading.length)} ${place.files.length} files${listed(
+          place.files.flatMap((file) => links.get(file) ?? []),
+          index + 1,
+        )}`,
       );
     });
     const ranked = params.isSmall
@@ -518,9 +506,9 @@ export function buildRepositoryMap(params: {
       isSmall: Boolean(params.isSmall),
       leads: new Map(
         places.flatMap((place) => {
-          const all = leadsIn(place);
-          return all.length
-            ? [[place.path.slice(0, -1), { named: namedOf(all), all }] as const]
+          const leads = leadsIn(place);
+          return leads.length
+            ? [[place.path.slice(0, -1), leads] as const]
             : [];
         }),
       ),

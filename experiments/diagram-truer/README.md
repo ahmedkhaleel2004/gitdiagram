@@ -19,6 +19,54 @@ repositories nobody had read a finding about, whole diagrams were compared blind
 The first round, before the last rule (a part keeps an arrow that follows the data when
 it has no other), said 12 to 1, 7 to 5, 10 to 3 and 6 to 6: 47 of 50 verdicts the same.
 
+## Boxes that open a file
+
+The version above drew many boxes for a folder. A box shows its file's name, Dive opens it on
+that file, Flows and pull requests mark boxes by file, so that costs the reader something.
+The judge saw every box's path in full, but was never told that files matter.
+
+Share of boxes that open a file / a folder / neither (a person, a service):
+
+|                         | Live        | The version above | Final       | Final, files a diagram (live) |
+| ----------------------- | ----------- | ----------------- | ----------- | ----------------------------- |
+| Luna, 13 large          | 71 / 22 / 6 | 15 / 77 / 8       | 31 / 62 / 7 | 6.8 (15.5)                    |
+| DeepSeek, 13 large      | 67 / 24 / 8 | 10 / 82 / 7       | 36 / 57 / 8 | 7.4                           |
+| Luna, 19 tuned on       | 70 / 21 / 9 | 26 / 65 / 9       | 52 / 41 / 6 | 13.2                          |
+| DeepSeek, 19 tuned on   | 72 / 20 / 8 | 29 / 66 / 5       | 56 / 39 / 5 | 12.9                          |
+| Luna, 12 read whole     | 91 / 1 / 8  | 87 / 5 / 8        | 91 / 4 / 5  | 20.8                          |
+| DeepSeek, 12 read whole | 91 / 1 / 8  | 87 / 4 / 8        | 88 / 5 / 7  | 15.6                          |
+| Under eight code files  | unchanged   | unchanged         | unchanged   |                               |
+
+Two ways to get files back, both compared blind with live:
+
+|                                               | Files, large | Luna, large | DeepSeek, large |
+| --------------------------------------------- | ------------ | ----------- | --------------- |
+| The map names a folder's file, model picks it | 69%          | 9 to 4      | **4 to 9**      |
+| The model draws folders, code opens the file  | 31 to 36%    | **12 to 1** | **10 to 3**     |
+
+The first (`e4d8f60c`) has today's share of files and loses the win: the map has 33 lines
+instead of 44, and the model names a part after an odd file. The second is the final one.
+Means, Luna: truth 4.2 to 5.2, choice of parts 3.2 to 6.2, clarity 3.2 to 5.4. DeepSeek: 4.5
+to 5.2, 4.2 to 6.0, 3.7 to 5.8. The 12 that were read whole have the prompts of the
+comparison above, byte for byte, so its 7 to 5 and 8 to 4 stand and were not paid for again.
+After this comparison one last rule changed one line on four of the 13 maps.
+
+Most of the files opened are the right one (`kubelet.go`, `rendering_server.cpp`, `sync.clj`).
+A few are not: `getStorybookData.ts` for the Storybook CLI, a routes file for Metabase's SQL
+editor.
+
+Also new: generated files, register masks and tables are not named on the map
+(`repository-shape.ts`), and a tree that repeats another gets one line without a star
+(this repository's `legacy/src` had 10 of 31).
+
+Kubernetes, one of the six drawn for the pictures, is no clear gain: it has the kubelet, the scheduler
+and the API server by name, but 17 arrows where live has 28, and its controllers stand apart.
+
+Asking the model to name the file itself ("4/checkout.ts | Checkout") did nothing: one box
+in 38 diagrams.
+
+## Speed
+
 By turns, a moment apart, 33 pairs each:
 
 |                              | Luna before | Luna after  | DeepSeek before | DeepSeek after |
@@ -123,11 +171,12 @@ $B/score.ts p1@luna tune                       # core modules, loose boxes, toke
 $B/formats.ts uo,um turns                      # paid: two versions by turns, timed
 $B/prefer.ts name tune old@luna p1@luna        # paid: about $0.005 a repository
 python3 experiments/diagram-truer/split.py name --why
+python3 experiments/diagram-truer/files.py large p1@luna  # boxes that open a file
 experiments/diagram-truer/replay.sh p1 p2 tune # saved answers, new arrow rules, free
 GITHUB_TOKEN=... bun experiments/diagram-truer/memory.mjs . koel/koel 0,40
 ```
 
-Test calls: $1.995 for the first round, $0.95 for this one, at list price.
+Test calls: $1.995 for the first round, $0.95 for the second, about $0.58 for the files, at list price.
 
 ---
 

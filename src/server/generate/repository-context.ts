@@ -117,7 +117,7 @@ export function readingRules(pathTypes: GithubData["pathTypes"]): ReadingRules {
   const rules = {
     isSource: (path: string) => isArchitectureSource(path) || extra.has(path),
     isSmall: code < FEW_CODE_FILES,
-    mapCharacters: code < FEW_CODE_FILES ? 3_000 : 1_950,
+    mapCharacters: code < FEW_CODE_FILES ? 3_000 : 2_250,
     codeCharacters: few ? 5_000 : 0,
     // With nothing else to show, the README is the repository.
     readmeCharacters: !sources && !extra.size ? 5_000 : few ? 2_000 : 600,

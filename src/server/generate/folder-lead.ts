@@ -13,7 +13,11 @@ const ENTRY =
   /^(?:main|app|server|application|program|cli|core|engine|root|client|api|manager|service|router|routes|handler|runtime|session|store)$/;
 const MODULE = /^(?:index|mod|lib|init|package|types?)$/;
 const ASIDE =
-  /(?:^|[_.-]|[a-z](?=[A-Z]))(?:utils?|helpers?|types?|constants?|errors?|config|common|shared|mocks?|testing|legacy|deprecated)$/i;
+  /(?:^|[_.-]|[a-z](?=[A-Z]))(?:utils?|helpers?|types?|constants?|errors?|exceptions?|dto|entity|module|config|common|shared|mocks?|testing|legacy|deprecated)$/i;
+// Folders that say what kind of code is inside, not which part of it: what leads
+// client/src/ leads client/. tasks/ in it is a part, and has a lead of its own.
+const HOLDER =
+  /^(?:src|lib|pkg|internal|app|core|main|java|kotlin|com|org|common|shared|base|python|js|ts|browser|node|server|client|backend|frontend|services?|controllers?|runtime|v\d+)$/i;
 const MAX_LEADS = 10;
 /** What a file's name can add at most. */
 const MOST_BY_NAME = 4;
@@ -23,6 +27,13 @@ function stemOf(path: string): string {
   return name.slice(
     0,
     name.indexOf(".", 1) < 0 ? undefined : name.indexOf(".", 1),
+  );
+}
+
+/** auth.exception.ts and stream_utils.py stand beside what matters. */
+function isAside(path: string): boolean {
+  return ASIDE.test(
+    path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, ""),
   );
 }
 
@@ -63,32 +74,29 @@ export function leadingFiles(params: {
 }): Lead[] {
   const inside = new Set(params.files);
   const segments = params.folder.split("/").filter(Boolean);
-  // "src" and "internal" name nothing: the folder above them does.
-  const called = segments.filter(
-    (name) =>
-      !/^(?:src|lib|pkg|internal|app|core|main|java|kotlin|com|org)$/i.test(
-        name,
-      ),
-  );
+  const called = segments.filter((segment) => !HOLDER.test(segment));
   const name = called.at(-1) ?? segments.at(-1) ?? "";
   const names = new Set([name, ...called.slice(-2, -1)].map(plain));
   const about = new Set(wordsIn(name).map(rootOf));
   const byWeight = params.files
     .flatMap((path) => {
       if (params.isFiller(path)) return [];
+      const between = path.slice(params.folder.length).split("/").slice(0, -1);
+      // What leads tasks/ in a folder does not lead the folder.
+      if (
+        between.some(
+          (segment) => !HOLDER.test(segment) && !names.has(plain(segment)),
+        )
+      )
+        return [];
       let outside = 0;
       for (const user of params.users.get(path) ?? [])
         if (!inside.has(user)) outside++;
-      let depth = 0;
-      for (let at = params.folder.length; ; depth++) {
-        at = path.indexOf("/", at) + 1;
-        if (!at) break;
-      }
       const score =
         Math.log2(1 + params.size(path) / 1000) +
         Math.log2(1 + outside) +
         0.4 * Math.log2(1 + (params.links.get(path)?.length ?? 0)) -
-        0.6 * depth;
+        0.6 * between.length;
       return [{ path, score }];
     })
     .sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : 1));
@@ -107,11 +115,7 @@ export function leadingFiles(params: {
           (names.has(own) ? 3 : isShared ? 1.2 : 0) +
           (ENTRY.test(own) ? 1 : 0) -
           (MODULE.test(own) && params.size(path) < 6_000 ? 3 : 0) -
-          (ASIDE.test(
-            path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, ""),
-          )
-            ? 4
-            : 0),
+          (isAside(path) ? 4 : 0),
       };
     })
     .sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : 1))
@@ -119,28 +123,16 @@ export function leadingFiles(params: {
 }
 
 // Below this no file says enough to stand for its folder, and it has to be this
-// far ahead of the next one, unless it bears the folder's name.
+// far ahead of the next one, unless its name says what the box is.
 const CLEAR = 6;
-const AHEAD = 1;
 const FAR = 1.8;
 
-/** Whether the first of these files is what a reader means by the folder. */
-export function isLed(folder: string, leads: readonly Lead[]): boolean {
-  const [first, second] = leads;
-  if (!first || first.score < CLEAR) return false;
-  return (
-    !second ||
-    first.score - second.score >= AHEAD ||
-    plain(stemOf(first.path)) === plain(nameOf(folder))
-  );
-}
-
 /**
- * The file a folder's box opens when its name leaves no doubt: kubelet.go in
- * kubelet/, or pipeline.rs in react_compiler/ for the "Compiler pipeline". Null
- * for the rest: the model picks those itself, and it knows these projects.
+ * The file a folder's box opens: kubelet.go of kubelet/, or pipeline.rs of
+ * react_compiler/ for the "Compiler pipeline". Null where the folder is many
+ * equals: one controller is not "Workload controllers".
  */
-export function namedLead(
+export function leadOf(
   folder: string,
   leads: readonly Lead[],
   label: string,
@@ -153,18 +145,29 @@ export function namedLead(
     .map(rootOf)
     .filter((word) => !known.has(word));
   const names = [nameOf(folder), label].map(plain);
-  const found = leads.find(({ path }) => {
-    const stem = stemOf(path);
-    const words = new Set(wordsIn(stem).map(rootOf));
-    return (
-      names.includes(plain(stem)) ||
-      (said.length > 0 && said.every((word) => words.has(word)))
-    );
-  });
+  const candidates = leads.filter(({ path }) => !isAside(path));
+  const found =
+    candidates.find(({ path }) => names.includes(plain(stemOf(path)))) ??
+    (said.length > 0 && !isMany(label)
+      ? candidates.find(({ path }) => {
+          const words = new Set(wordsIn(stemOf(path)).map(rootOf));
+          return said.every((word) => words.has(word));
+        })
+      : undefined);
   // One that hardly anything uses only happens to have the name.
   if (found && best.score - found.score < MAX_BEHIND) return found.path;
-  // Far ahead of every other one: runner.go for the "Runner discovery".
-  return !isMany(label) &&
+  // Far ahead of every other one, and not only for being long: preview.py is the
+  // largest file of workflow_engine/, and no engine.
+  const about = new Set(
+    [...wordsIn(nameOf(folder)), ...wordsIn(label)].map(rootOf),
+  );
+  const stem = wordsIn(stemOf(best.path)).map(rootOf);
+  const isRelated =
+    ENTRY.test(wordsIn(stemOf(best.path)).at(-1) ?? "") ||
+    stem.some((word) => about.has(word));
+  return isRelated &&
+    !isAside(best.path) &&
+    !isMany(label) &&
     best.score >= CLEAR &&
     (!second || best.score - second.score >= FAR)
     ? best.path
@@ -174,14 +177,4 @@ export function namedLead(
 /** "API controllers" are many; "Retrieval pipeline" is one. */
 function isMany(label: string): boolean {
   return /[^s]s$/i.test(label.trim());
-}
-
-/**
- * Whether a file may stand for a part of this name. deployment.ts is one of the
- * "API controllers", not all of them.
- */
-export function mayLead(path: string, label: string): boolean {
-  if (!isMany(label)) return true;
-  const words = new Set(wordsIn(stemOf(path)).map(rootOf));
-  return wordsIn(label).some((word) => words.has(rootOf(word)));
 }
