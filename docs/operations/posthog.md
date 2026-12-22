@@ -6,6 +6,20 @@ The browser enables click/submit autocapture, page views and exits, click/scroll
 heatmaps, rage/dead clicks, native Web Vitals, unhandled errors, and session replay configured for all sessions. Native `$web_vitals` replaces the separate custom `web_vital` events, avoiding
 duplicate collection and making the metrics available in PostHog's built-in views.
 
+## How long a new diagram takes
+
+`diagram_generated` carries `duration_ms`, from asking for the run to its saved
+answer. When the visitor opened the repository's own page and kept it in view, it
+also carries, in ms from asking for the page (`src/features/diagram/open-timing.ts`):
+
+- `asked_ms`: the run was asked for.
+- `first_content_ms`: the first words about the repository were on screen.
+- `picture_ms`: the diagram was on screen.
+
+They are null for a page reached from another page of the site, one that went to
+the background, and a run started by a button. `picture_ms` alone is null when the
+visitor left, or five seconds passed, before the diagram was drawn.
+
 ## Startup credits and collection
 
 Verified September 25, 2026 after PostHog approved GitDiagram for the startup

@@ -18,6 +18,7 @@ import {
   type GenerationOutcome,
   useDiagramStream,
 } from "~/hooks/diagram/useDiagramStream";
+import { withOpenTimings } from "~/features/diagram/open-timing";
 import { isExampleRepo } from "~/lib/exampleRepos";
 
 type DiagramStateSyncMode = "foreground" | "background";
@@ -236,11 +237,20 @@ export function useDiagram(
       };
       if (outcome.status === "complete") {
         analytics.diagramSource = "generated";
-        captureDiagramEvent("diagram_generated", {
+        const generated = {
           ...common,
           is_private: analytics.visibility !== "public",
           byok: outcome.usedOwnKey ?? false,
-        });
+        };
+        // Only the run the page opened with has them.
+        if (attempt.trigger === "auto")
+          withOpenTimings(attempt, (timings) =>
+            captureDiagramEvent("diagram_generated", {
+              ...generated,
+              ...timings,
+            }),
+          );
+        else captureDiagramEvent("diagram_generated", generated);
         return;
       }
       captureDiagramEvent("diagram_failed", {
