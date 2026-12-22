@@ -1,5 +1,136 @@
 # Truer diagrams (2026-12-22)
 
+**Verdict: ship it, for every repository with eight or more code files.** On 25
+repositories nobody had read a finding about, whole diagrams were compared blind
+(GPT-6.2 Sol as the project's maintainer):
+
+|                         | Luna, wins to losses | DeepSeek, wins to losses |
+| ----------------------- | -------------------- | ------------------------ |
+| 13 over 8 MB of source  | 11 to 2              | 10 to 3                  |
+| 12 that were read whole | 7 to 5               | 8 to 4                   |
+
+| Mean of 10, before to after | Truth      | Choice of parts | Clarity    |
+| --------------------------- | ---------- | --------------- | ---------- |
+| Luna, large                 | 4.1 to 5.2 | 3.2 to 6.0      | 3.1 to 5.5 |
+| Luna, small                 | 5.4 to 5.8 | 5.2 to 5.6      | 4.2 to 5.8 |
+| DeepSeek, large             | 4.3 to 5.2 | 4.3 to 5.8      | 3.7 to 5.5 |
+| DeepSeek, small             | 5.8 to 5.4 | 5.5 to 5.8      | 4.8 to 6.3 |
+
+The first round, before the last rule (a part keeps an arrow that follows the data when
+it has no other), said 12 to 1, 7 to 5, 10 to 3 and 6 to 6: 47 of 50 verdicts the same.
+
+By turns, a moment apart, 33 pairs each:
+
+|                              | Luna before | Luna after  | DeepSeek before | DeepSeek after |
+| ---------------------------- | ----------- | ----------- | --------------- | -------------- |
+| Tokens in / out, median      | 1,830 / 508 | 1,794 / 464 | 2,185 / 526     | 2,216 / 452 \* |
+| Whole answer, median         | 4.00 s      | 3.95 s      | 2.93 s          | 2.66 s \*      |
+| Difference in a pair, median |             | -0.18 s     |                 | -0.21 s \*     |
+
+\* with the wording before the last one, which wrote a little more.
+
+Under eight code files nothing changes: prompt, map and arrow rules are the ones that
+were live. 17 of 17 prompts are byte for byte the same, 0 of 34 saved answers draw
+differently. The new version drew those 19 test repositories worse, 13 to 6.
+
+## The pieces, each alone against live
+
+64 known repositories, scored on their maps without a model:
+
+|                                      | Large (19): core modules read | on the map | starred | lines that say what a part uses | Read whole (45): on the map | starred |
+| ------------------------------------ | ----------------------------- | ---------- | ------- | ------------------------------- | --------------------------- | ------- |
+| Live                                 | 61%                           | 80%        | 34%     | 47%                             | 90%                         | 65%     |
+| (a) the files wanted, in one request | 78%                           | 80%        | 37%     | 56%                             | the same files              |         |
+| (b) places shared out from the root  | 61%                           | 85%        | 73%     | 48%                             | 93%                         | 78%     |
+| (c) packages by their manifests      | 64%                           | 79%        | 34%     | 54%                             | 90%                         | 65%     |
+| (a) and (b)                          | 78%                           | 85%        | 73%     | 63%                             |                             |         |
+| all three                            | 82%                           | 85%        | 73%     | 79%                             | 93%                         | 79%     |
+
+- (d) the name shown with a link was not measured alone: it needs a model. `beginWork` instead
+  of `resetHooksOnUnwind` is judged with the rest.
+- (e) the arrow rules alone, on live's saved answers and an earlier review's verdicts: read
+  whole, right 86.0% to 86.5% and wrong 4.3% to 2.8% (Luna), 85.8% to 86.2% and 4.0% to 3.5%
+  (DeepSeek); large, 78.3% to 77.8% and 78.5% to 80.2%. A reader gets to 7 to 11 points more of
+  a large diagram by its arrows. It costs up to five points of core modules.
+
+(b) does most. (a) alone puts the right files in memory and few of them on the map.
+
+## What it does now
+
+- **Git hands over exactly the files wanted** (`repository-pack.ts`): 2,900 files in 0.5 s,
+  where the archive of VS Code takes 11 s and starts with its extensions. A repository that fits
+  gets all its files.
+- **Every folder gets its share of the map**, by the weight of what is in it, and hands it on.
+- **What at least half of the other parts use is common ground.** Kubernetes' API machinery
+  (79%), React's shared (57%) and Django's utils (96%) are on no line of the map, and get two
+  arrows at most.
+- **A line lists what few others use first**: the kubelet's own parts, not the client library.
+- **A small program beside a large one is starred**: Immich's machine learning.
+- **The answer has room for the arrows that fit.** Luna wrote 34 to 45 and 28 were drawn. The
+  wording does it; the format only makes sure.
+- **An arrow the code adds itself says "uses"**, unless the function's name is about the part.
+
+## Did not work
+
+- One version for everyone: tiny repositories got worse.
+- A limit in the answer's format alone: no faster than without it.
+- One or two arrows a caller and 20 parts: 0.33 s faster than live, and thin. Kubernetes' kubelet
+  lost its informers.
+- Dropping every arrow the code shows the other way around: 27 starred parts of 34 diagrams went
+  with them, Kubernetes' scheduler among them.
+
+## Reading GitHub
+
+Median of the 13 large unread repositories: 2.9 s before, 2.4 s after, though the new version
+asked first, with nothing cached. The 12 small ones: 0.34 s and 0.35 s.
+
+## Memory, in workerd
+
+The most the process grows by, garbage included, and the smallest heap a run finishes in:
+
+|            | Before | After  | Smallest heap, before and after |
+| ---------- | ------ | ------ | ------------------------------- |
+| Koel       | 56 MB  | 69 MB  | under 24 MB                     |
+| VS Code    | 184 MB | 198 MB | 32 to 40 MB                     |
+| Next.js    | 177 MB | 205 MB | 48 to 56 MB                     |
+| Kubernetes | 170 MB | 170 MB | under 32 MB                     |
+
+Under a small heap the growth is within 15 MB of before. Koel reads 1,745 files instead of 1,164.
+Two runs of VS Code at once finish in 64 MB, two of Next.js in neither version.
+
+## Limits
+
+- The 25 repositories were compared twice. Between the rounds one rule changed, because of
+  Kubernetes, which is not one of them.
+- React's diagram has its Fizz renderer back and this time no compiler: a run still leaves out a
+  starred part now and then.
+- One diagram each, one judge. It has a taste for a path that reads from start to end.
+- Stokka, placement-ai and company-wise-projects lose with both models: small apps where today's
+  map already lists every file.
+- Arrow by arrow the version before was reviewed (below), this one only as whole diagrams.
+
+## Run it
+
+```bash
+B="bun --conditions=react-server experiments/diagram-truer"
+bun --env-file=<.env> --conditions=react-server experiments/diagram-truer/read.ts new tune   # read once, live
+$B/pieces.ts new large                         # maps scored without a model (CODE=<checkout>: older code)
+$B/prompts.ts p1 new tune                      # what would be asked
+$B/draw.ts p1 tune luna                        # paid: about $0.0004 a diagram
+$B/score.ts p1@luna tune                       # core modules, loose boxes, tokens
+$B/formats.ts uo,um turns                      # paid: two versions by turns, timed
+$B/prefer.ts name tune old@luna p1@luna        # paid: about $0.005 a repository
+python3 experiments/diagram-truer/split.py name --why
+experiments/diagram-truer/replay.sh p1 p2 tune # saved answers, new arrow rules, free
+GITHUB_TOKEN=... bun experiments/diagram-truer/memory.mjs . koel/koel 0,40
+```
+
+Test calls: $1.995 for the first round, $0.95 for this one, at list price.
+
+---
+
+# The first version, not shipped
+
 **Verdict: better, most of all for large repositories, but not at the arrows.** More
 of what matters is shown, no box is left loose, and very large repositories are
 finally read. An arrow is right as often as before, about 84%. GPT-6 Luna takes
@@ -87,20 +218,3 @@ read: Next.js 5 to 12 of 18, VS Code 4 to 15 of 18, Supabase 3 to 9 of 16, Grafa
 - 31 arrows of the last version (2%) were not reviewed, and seven repositories are left
   out of that row.
 - GPT-6.2 Sol listed the core modules from folder names before anything was drawn.
-
-## Run it
-
-```bash
-B="bun --conditions=react-server experiments/diagram-truer"
-$B/prompts.ts new tune                         # what would be asked (CODE=<checkout>: by older code)
-$B/draw.ts new tune luna                       # paid: about $0.0005 a diagram
-$B/score.ts new@luna tune --repos              # core modules, loose boxes, tokens
-$B/judge.ts r1 tune old@luna new@luna          # paid: about ₹0.5 a repository
-$B/prefer.ts p1 tune old@luna new@luna         # paid: about $0.005 a repository
-$B/live.ts named                               # reads GitHub, clock running (--env-file)
-experiments/diagram-truer/replay.sh new new2 tune   # saved answers, new arrow rules, free
-python3 experiments/diagram-truer/show.py new@luna react
-```
-
-Test calls cost $1.995 at list price. The repositories are downloaded with
-`checkout` in `../diagram-savant/repos.ts`.
