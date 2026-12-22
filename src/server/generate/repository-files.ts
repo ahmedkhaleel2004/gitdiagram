@@ -164,7 +164,10 @@ export async function readRepositoryFiles(
     params.signal?.throwIfAborted();
     const texts = new Map(few?.files);
     const decoder = new TextDecoder("utf-8", { fatal: true });
-    for (const [path, bytes] of found ?? archive.files) {
+    const files = found ?? archive.files;
+    for (const [path, bytes] of files) {
+      // Never held twice, as bytes and as text: a run shares 128 MB.
+      files.delete(path);
       // Another size is another version than the listing's.
       if (!isSource(path) || sourceBlobs?.get(path)?.size !== bytes.length)
         continue;
@@ -178,7 +181,8 @@ export async function readRepositoryFiles(
     }
     return { texts, unavailableCount: few?.missed ?? 0 };
   } finally {
-    asked.abort();
+    // With a word for a reason, as in repository-archive.ts.
+    asked.abort("enough was read");
     archive.stop();
     archive.files.clear();
   }

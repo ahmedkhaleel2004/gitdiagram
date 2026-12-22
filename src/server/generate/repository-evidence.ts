@@ -14,6 +14,15 @@ import {
   readWorkspacePackages,
 } from "./source-references";
 
+/**
+ * The same text, holding on to nothing else. A name cut out of a file keeps
+ * the whole file in memory (V8 makes it a view), and the links are kept for as
+ * long as the model writes: with their names went every file of the repository.
+ */
+function detached(text: string): string {
+  return Buffer.from(text).toString();
+}
+
 /** Everything a diagram is drawn from. */
 export interface RepositoryEvidence {
   /** The message the model gets. */
@@ -65,6 +74,8 @@ export async function readRepositoryEvidence(params: {
     budget: rules.mapCharacters,
     isSmall: rules.isSmall,
   });
+  for (const links of map.links.values())
+    for (const link of links) if (link.name) link.name = detached(link.name);
   // The links say who uses whom. Only a small repository has room to show how.
   const room = rules.codeCharacters - map.text.length;
   const shown = [...map.ranked, ...byName.filter(isManifestPath)]

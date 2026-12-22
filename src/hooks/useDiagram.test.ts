@@ -671,6 +671,9 @@ describe("useDiagram analytics", () => {
         byok: true,
         regenerate: false,
         trigger: "auto",
+        asked_ms: null,
+        first_content_ms: null,
+        picture_ms: null,
       },
     ]);
     expect(events("diagram_failed")).toEqual([]);

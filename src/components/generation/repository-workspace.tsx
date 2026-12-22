@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronDown } from "lucide-react";
+import { noteOnScreen } from "~/features/diagram/open-timing";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { cn } from "~/lib/utils";
@@ -114,6 +115,13 @@ export function RepositoryWorkspace({
     complete,
     fail,
   } = useDiagramPresentation(state, loading, lastGenerated, onRenderError);
+  // What a visitor waiting for a new diagram has on screen (open-timing.ts).
+  const hasWords = state.startedAt !== undefined && Boolean(state.explanation);
+  const hasPicture = presented?.state.startedAt !== undefined;
+  useEffect(() => {
+    if (hasWords) noteOnScreen("content");
+    if (hasPicture) noteOnScreen("picture");
+  }, [hasWords, hasPicture]);
   // The stored diagram, drawn by the server until the viewer has drawn it
   // in its place (or a run or a failure replaces it).
   const posterShown = Boolean(firstDrawing) && !presented && !hasGeneration;

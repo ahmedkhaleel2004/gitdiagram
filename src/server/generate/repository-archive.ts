@@ -263,6 +263,9 @@ export function startRepositoryArchive(params: {
     entries,
     files,
     commit: () => commit,
-    stop: () => controller.abort(),
+    // With a word for a reason: without one, the exception made for it
+    // remembers the functions on its stack, those hold every file read so far,
+    // and Workers keep the signal long after the run (37 MB after two runs).
+    stop: () => controller.abort("archive no longer needed"),
   };
 }

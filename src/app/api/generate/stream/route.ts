@@ -1095,7 +1095,7 @@ export async function POST(request: Request) {
             generated_at: audit.updatedAt,
           });
         } catch (error) {
-          reading.abort();
+          reading.abort("the run is over");
           if (error instanceof GenerationStoppedError) return;
           if (
             generationAbortController.signal.aborted &&
