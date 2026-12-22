@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createReferenceResolver } from "./source-references";
+import {
+  createReferenceResolver,
+  readWorkspacePackages,
+} from "./source-references";
 import { linkFiles, WEAK_LINK } from "./source-symbols";
 
 /** Every link as "file -> target(name)". */
@@ -14,7 +17,10 @@ function linksOf(files: Record<string, string>) {
   }
   const links = linkFiles(
     new Map(Object.entries(files)),
-    createReferenceResolver(pathTypes),
+    createReferenceResolver(
+      pathTypes,
+      readWorkspacePackages(new Map(Object.entries(files))),
+    ),
   );
   return Object.fromEntries(
     [...links].map(([path, list]) => [
@@ -104,6 +110,54 @@ describe("links between files", () => {
     ]);
     expect(links["src/routes/+page.svelte"]).toEqual(["src/lib/data.ts"]);
     expect(links["apps/web/src/page.tsx"]).toEqual(["apps/web/src/api.ts"]);
+  });
+
+  it("find a package of the workspace by the name its manifest gives it", () => {
+    const links = linksOf({
+      "packages/react-reconciler/package.json":
+        '{ "name": "react-reconciler" }',
+      "packages/react-reconciler/src/WorkLoop.js":
+        "export function renderRoot() {}",
+      "packages/react-dom/src/root.js":
+        "import { renderRoot } from 'react-reconciler/src/WorkLoop';\nimport x from 'react';\nrenderRoot();",
+      "staging/api/go.mod": "module k8s.io/api\n",
+      "staging/api/core/types.go": "package core\nfunc NewPod() {}",
+      "cmd/main.go":
+        'package main\nimport "k8s.io/api/core"\nfunc main() { core.NewPod() }',
+      "crates/ui/Cargo.toml": '[package]\nname = "gpui"\n',
+      "crates/ui/src/window.rs": "pub fn open_window() {}",
+      "crates/app/src/main.rs":
+        "use gpui::open_window;\nfn main() { open_window(); }",
+    });
+    expect(links["packages/react-dom/src/root.js"]).toEqual([
+      "packages/react-reconciler/src/WorkLoop.js(renderRoot)",
+    ]);
+    expect(links["cmd/main.go"]).toEqual(["staging/api/core/types.go(NewPod)"]);
+    expect(links["crates/app/src/main.rs"]).toEqual([
+      "crates/ui/src/window.rs(open_window)",
+    ]);
+  });
+
+  it("follow a path from the folder a tsconfig calls the base", () => {
+    expect(
+      linksOf({
+        "apps/web/pages/home.tsx":
+          'import { Button } from "components/ui/Button";\nexport const Home = () => <Button />;',
+        "apps/web/components/ui/Button.tsx":
+          "export function Button() { return null; }",
+      })["apps/web/pages/home.tsx"],
+    ).toEqual(["apps/web/components/ui/Button.tsx(Button)"]);
+  });
+
+  it("name what a file is for, not what it looks up on the way", () => {
+    expect(
+      linksOf({
+        "begin.js":
+          "import { renderWithHooks, isHookCall, resetHookState } from './hooks';\nisHookCall(); resetHookState(); renderWithHooks();",
+        "hooks.js":
+          "export function renderWithHooks() {}\nexport function isHookCall() {}\nexport function resetHookState() {}",
+      })["begin.js"],
+    ).toEqual(["hooks.js(renderWithHooks)"]);
   });
 
   it("weigh a telling call above a name anyone could use", () => {

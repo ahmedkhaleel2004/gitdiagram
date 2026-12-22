@@ -548,14 +548,20 @@ async function getFileTree(
 
 class MissingReadmeError extends Error {}
 
+/** The hash Git gives a file, by which a tree listing names it. */
+export function gitBlobHash(
+  bytes: Uint8Array,
+  algorithm: "sha1" | "sha256" = "sha1",
+): string {
+  return createHash(algorithm)
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest("hex");
+}
+
 /** Whether `bytes` are exactly the Git blob `sha` (SHA-1 or SHA-256 repos). */
 export function matchesGitBlob(bytes: Uint8Array, sha: string): boolean {
-  return (
-    createHash(sha.length === 64 ? "sha256" : "sha1")
-      .update(`blob ${bytes.length}\0`)
-      .update(bytes)
-      .digest("hex") === sha
-  );
+  return gitBlobHash(bytes, sha.length === 64 ? "sha256" : "sha1") === sha;
 }
 
 // GitHub shows the README from .github/, then the root, then docs/.

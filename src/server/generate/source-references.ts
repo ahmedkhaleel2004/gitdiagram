@@ -119,8 +119,49 @@ function withoutTypeImports(text: string): string {
 
 export type ReferenceResolver = (path: string, text: string) => string[];
 
+/**
+ * The packages of a workspace by the name other code imports them under:
+ * "react-reconciler" is packages/react-reconciler, "k8s.io/api" is
+ * staging/src/k8s.io/api, and "crate gpui" is crates/gpui/src. A name no
+ * manifest declares is someone else's.
+ */
+export function readWorkspacePackages(
+  texts: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const found = new Map<string, string>();
+  const add = (name: string | undefined, folder: string) => {
+    // Two of one name (a template and its copy): the outer one is the package.
+    const known = name && found.get(name);
+    if (name && folder && (!known || known.length > folder.length))
+      found.set(name, folder);
+  };
+  for (const [path, text] of texts) {
+    const folder = dirname(path);
+    if (/(?:^|\/)package\.json$/.test(path))
+      // The package's own name comes before any other at the top level.
+      add(
+        /^\s*\{[^{}[\]]*?"name"\s*:\s*"([^"\n]{1,200})"/.exec(text)?.[1],
+        folder,
+      );
+    else if (/(?:^|\/)go\.mod$/.test(path))
+      add(/^module[\t ]+"?([^\s"]{1,200})/m.exec(text)?.[1], folder);
+    else if (/(?:^|\/)Cargo\.toml$/.test(path)) {
+      const name = /^\[package\][^[]*?^name\s*=\s*"([\w-]{1,100})"/m.exec(
+        text,
+      )?.[1];
+      const library = /^\[lib\][^[]*?^name\s*=\s*"([\w-]{1,100})"/m.exec(
+        text,
+      )?.[1];
+      for (const crate of [name, library])
+        if (crate) add(`crate ${crate.replace(/-/g, "_")}`, `${folder}/src`);
+    }
+  }
+  return found;
+}
+
 export function createReferenceResolver(
   pathTypes: ReadonlyMap<string, RepositoryPathType>,
+  packages: ReadonlyMap<string, string> = new Map(),
 ): ReferenceResolver {
   const blobs = new Set<string>();
   const trees = new Set<string>();
@@ -148,8 +189,15 @@ export function createReferenceResolver(
   // Rust workspace crates by the name code uses for them. A crate is often
   // published with a prefix its folder leaves out (crates/searcher is
   // grep_searcher), so a unique longer name is looked up by its last part too.
+  const hasCrates = [...packages.keys()].some((name) =>
+    name.startsWith("crate "),
+  );
   const crates = {
     get: (name: string): string | undefined => {
+      const declared = packages.get(`crate ${name}`);
+      // Deno keeps the code of a crate beside its manifest, not in src/.
+      if (declared)
+        return trees.has(declared) ? declared : declared.replace(/\/src$/, "");
       const parts = name.split("_");
       for (let start = 0; start < parts.length; start++) {
         const rest = parts.slice(start);
@@ -164,14 +212,19 @@ export function createReferenceResolver(
     },
   };
 
+  // Home Assistant has 1,400 files called const.py, asked for 10,000 times.
+  const suffixes = new Map<string, string | null>();
   /** The shortest repository path ending in `suffix` (a path boundary). */
   const bySuffix = (suffix: string): string | null => {
+    const known = suffixes.get(suffix);
+    if (known !== undefined) return known;
     const stem = stemOf(suffix);
     let best: string | null = null;
     for (const candidate of byStem.get(stem) ?? []) {
       if (candidate !== suffix && !candidate.endsWith(`/${suffix}`)) continue;
       if (!best || candidate.length < best.length) best = candidate;
     }
+    suffixes.set(suffix, best);
     return best;
   };
 
@@ -187,6 +240,49 @@ export function createReferenceResolver(
       if (blobs.has(`${base}/index${extension}`))
         return `${base}/index${extension}`;
     return null;
+  };
+
+  /** "react-reconciler/src/Fiber" in a workspace that has that package. */
+  const packageFile = (specifier: string): string | null => {
+    const parts = specifier.split("/");
+    const length = specifier.startsWith("@") ? 2 : 1;
+    const folder = packages.get(parts.slice(0, length).join("/"));
+    if (!folder) return null;
+    const rest = parts.slice(length).join("/");
+    if (!rest) return folder;
+    // What is published as dist/ is written in src/.
+    const written = rest.replace(
+      /^(?:dist|build|lib)(?:\/(?:esm|cjs|src))?\//,
+      "",
+    );
+    return (
+      jsFile(`${folder}/${rest}`) ??
+      jsFile(`${folder}/src/${written}`) ??
+      jsFile(`${folder}/lib/${written}`) ??
+      folder
+    );
+  };
+
+  // "components/ui/Button" from the folder a tsconfig calls the base.
+  const baseFolders = new Map<string, string | null>();
+  const fromBase = (directory: string, specifier: string): string | null => {
+    const first = specifier.slice(0, specifier.indexOf("/"));
+    if (!first || first.startsWith("@")) return null;
+    const key = `${directory} ${first}`;
+    let base = baseFolders.get(key);
+    if (base === undefined) {
+      base = null;
+      for (let at: string | null = directory; at !== null && base === null;) {
+        for (const inner of [at, at ? `${at}/src` : "src"])
+          if (base === null && trees.has(inner ? `${inner}/${first}` : first))
+            base = inner;
+        at = at ? dirname(at) : null;
+      }
+      baseFolders.set(key, base);
+    }
+    return base === null
+      ? null
+      : jsFile(base ? `${base}/${specifier}` : specifier);
   };
 
   const resolveJs = (path: string, text: string, out: Set<string>) => {
@@ -218,9 +314,13 @@ export function createReferenceResolver(
         if (file) out.add(file);
         continue;
       }
-      // A scoped workspace package in a monorepo ("@trpc/server" in
-      // packages/server): the reference is to its folder. Unscoped names are
-      // skipped; "next" would wrongly match a repository's own packages/next.
+      const inside = packageFile(specifier) ?? fromBase(directory, specifier);
+      if (inside) {
+        out.add(inside);
+        continue;
+      }
+      // A scoped workspace package whose package.json was not read
+      // ("@trpc/server" in packages/server): the reference is to its folder.
       const bare = /^@[^/]+\/([^/]+)/.exec(specifier)?.[1];
       if (!bare) continue;
       for (const root of ["packages", "apps", "libs"]) {
@@ -378,7 +478,8 @@ export function createReferenceResolver(
       if (["crate", "self", "super", "std"].includes(first)) continue;
       const crate = crates.get(first);
       if (!moduleFile(selfDirectory, [first])) {
-        if (crate && crate !== path) out.add(crate);
+        if (crate && crate !== path && !path.startsWith(`${crate}/`))
+          out.add(crate);
         continue;
       }
       const prefix = [first, ...match[2]!.split("::").filter(Boolean)];
@@ -388,6 +489,14 @@ export function createReferenceResolver(
         resolvePath("self", [...prefix, ...tail.split("::").filter(Boolean)]);
       }
     }
+    // deno_fetch::init() needs no "use".
+    if (hasCrates)
+      for (const name of new Set(
+        Array.from(text.matchAll(/(?<![\w:])([a-z]\w{2,})::/g), (m) => m[1]!),
+      )) {
+        const crate = packages.has(`crate ${name}`) && crates.get(name);
+        if (crate && !path.startsWith(`${crate}/`)) out.add(crate);
+      }
     for (const match of text.matchAll(
       /^[\t ]*(?:pub(?:\([^)]*\))?[\t ]+)?mod[\t ]+([A-Za-z_]\w*)[\t ]*;/gm,
     )) {
@@ -410,6 +519,18 @@ export function createReferenceResolver(
       // Only module paths (a domain first) can name this repository's
       // packages; the standard library ("net/http") never does.
       if (!segments[0]?.includes(".")) continue;
+      let inside: string | undefined;
+      for (let length = segments.length; length > 1 && !inside; length--) {
+        const folder = packages.get(segments.slice(0, length).join("/"));
+        if (folder)
+          inside = [folder, ...segments.slice(length)]
+            .filter(Boolean)
+            .join("/");
+      }
+      if (inside) {
+        if (trees.has(inside)) out.add(inside);
+        continue;
+      }
       for (let start = 1; start < segments.length; start++) {
         const folder = segments.slice(start).join("/");
         if (trees.has(folder)) {

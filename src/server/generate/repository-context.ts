@@ -10,7 +10,7 @@ const MAX_README_BLOCK_LINES = 6;
 const MAX_README_READ = 30_000;
 
 const EXCLUDED =
-  /(^|\/)(?:\.[^/]+|tests?|specs?|__tests__|__mocks__|mocks?|testdata|testing|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|playgrounds?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|third_party|node_modules|dist|build|generated|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.(?:cs|dart)|\.freezed\.dart)$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_(?:test|spec)\.[^/]+)$/i;
+  /(^|\/)(?:\.[^/]+|tests?|specs?|__tests__|__mocks__|mocks?|testdata|testing|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|playgrounds?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|vendored|deps|externals?|third_party|node_modules|dist|build|generated|__generated__|compiled|flow-typed|typings|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.bundle|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.(?:cs|dart)|\.freezed\.dart)$|(?:^|\/)(?:zz_generated[^/]*|(?:jquery|bootstrap|echarts|codemirror|tinymce|ckeditor)[-.\w]*\.(?:js|d\.ts))$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_(?:tests?|specs?)\.[^/]+)$/i;
 // "jvmTest/", "AlamofireTests/", "CallTest.kt": the capital tells a test from
 // a word that ends in it.
 const TEST_NAME =
@@ -21,6 +21,7 @@ const SOURCE =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|kts|swift|cs|cpp|cc|c|h|hpp|rb|php|ex|exs|scala|sc|clj[cs]?|dart|lua|jl|r|vue|svelte|astro|proto|graphql|mm?|zig|odin|nim|hs|ml|fs|erl|sol|cu|cuh|metal|glsl|wgsl|asm|sv|v|vhdl?|pl|pm|vb|pas|f90|gd|ino|tf|y|l)$/i;
 const MANIFEST =
   /(?:^|\/)(?:package\.json|Cargo\.toml|go\.mod|pyproject\.toml|requirements\.txt|build\.gradle(?:\.kts)?|mix\.exs|composer\.json|Gemfile|CMakeLists\.txt)$/i;
+const PACKAGE_NAME = /(?:^|\/)(?:package\.json|Cargo\.toml|go\.mod)$/;
 const SENSITIVE =
   /(?:^|\/)(?:.*(?:secrets?|credentials?|passwords?|private[_-]?key).*|\.env.*|.*\.(?:pem|key|p12|pfx))$/i;
 
@@ -28,13 +29,17 @@ export function isManifestPath(path: string): boolean {
   return MANIFEST.test(path);
 }
 
+// Laravel keeps its whole front end in resources/assets/.
+const FRONT_END = /(^|\/)resources\/assets\//;
 // Folders of a Java package are names, not places: "com.example.demo" is what
 // Spring's own starter calls a new project.
 const JVM_PACKAGE = /((?:^|\/)src\/main\/(?:java|kotlin|scala)\/)(?:[^/]+\/)*/;
 
 export function isArchitectureSource(path: string): boolean {
   return (
-    !EXCLUDED.test(path.replace(JVM_PACKAGE, "$1")) &&
+    !EXCLUDED.test(
+      path.replace(JVM_PACKAGE, "$1").replace(FRONT_END, "$1resources/"),
+    ) &&
     !TEST_NAME.test(path) &&
     !SENSITIVE.test(path) &&
     (SOURCE.test(path) || MANIFEST.test(path))
@@ -134,6 +139,9 @@ export function readingWorth(path: string, size: number): number {
   if (/^(?:\.github\/|docs\/)?readme(?:\.[a-z0-9]+)?$/i.test(path))
     return size <= 1_000_000 ? 2 * SOURCE_WORTH : 0;
   if (size > maxSourceBytes(path)) return 0;
+  // Without the names of its packages, nothing says which one uses which.
+  if (PACKAGE_NAME.test(path) && isArchitectureSource(path) && size < 60_000)
+    return 1.5 * SOURCE_WORTH;
   if (isArchitectureSource(path))
     return (
       SOURCE_WORTH + score(path) + 2 * Math.min(8, Math.log2(1 + size / 1000))

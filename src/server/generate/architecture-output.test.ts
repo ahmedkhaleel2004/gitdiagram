@@ -31,6 +31,7 @@ const map = {
           name: "startJob",
           isCalled: true,
           weight: 3,
+          strength: 4,
         },
       ],
     ],
@@ -42,11 +43,13 @@ const map = {
           name: "saveJob",
           isCalled: true,
           weight: 3,
+          strength: 4,
         },
       ],
     ],
     ["src/store/db.ts", []],
   ]),
+  projects: [""],
 };
 const expand = (...params: Parameters<typeof answer>) =>
   expandArchitectureOutput(answer(...params), map);
@@ -205,7 +208,7 @@ describe("compact architecture answers", () => {
   it("open a lone file into parts, and keep a part the map has no place for", () => {
     const { nodes } = expandArchitectureOutput(
       answer([{ name: "", nodes: ["1 | Window", "1b | Search", "3 | Table"] }]),
-      { entries: ["app.py"], links: new Map() },
+      { entries: ["app.py"], links: new Map(), projects: [] },
     );
     expect(nodes.map((node) => node.path)).toEqual([
       "app.py",
@@ -217,15 +220,98 @@ describe("compact architecture answers", () => {
     );
   });
 
-  it("leave out a file nothing joins beside its own folder", () => {
+  it("let one part stand for several places", () => {
+    const { nodes, edges } = expandArchitectureOutput(
+      answer(
+        [
+          {
+            name: "",
+            nodes: ["1 | API", "2+3 | Payment adapters", "x1 | Shopper"],
+          },
+        ],
+        ["x1 > 1 pays", "1 > 3 charges card"],
+      ),
+      {
+        entries: ["src/api.ts", "src/pay/stripe.ts", "src/pay/paypal.ts"],
+        links: new Map([
+          [
+            "src/api.ts",
+            [
+              {
+                target: "src/pay/paypal.ts",
+                name: "chargeCard",
+                isCalled: true,
+                weight: 3,
+                strength: 4,
+              },
+            ],
+          ],
+          ["src/pay/paypal.ts", []],
+          ["src/pay/stripe.ts", []],
+        ]),
+        projects: [""],
+      },
+    );
+    expect(nodes.map(({ path }) => path)).toEqual([
+      "src/api.ts",
+      "src/pay/stripe.ts",
+      null,
+    ]);
+    expect(edges.map(({ to, evidencePath }) => [to, evidencePath])).toEqual([
+      ["api", "src/api.ts"],
+      ["payment_adapters", "src/api.ts"],
+    ]);
+  });
+
+  it("read an arrow to a place inside a part as one to that part", () => {
+    const { edges } = expandArchitectureOutput(
+      answer(
+        [{ name: "", nodes: ["1 | Store", "x1 | App"] }],
+        ["x1 > 2 saves order"],
+      ),
+      {
+        entries: ["src/store", "src/store/db.ts"],
+        links: new Map(),
+        projects: [],
+      },
+    );
+    expect(edges.map(({ from, to }) => [from, to])).toEqual([["app", "store"]]);
+  });
+
+  it("leave out what nothing joins, unless that is most of the answer", () => {
+    const joined = expandArchitectureOutput(
+      answer(
+        [
+          {
+            name: "",
+            nodes: [1, 2, 3, 4, 5, 6].map((n) => `x${n} | Part ${n}`),
+          },
+        ],
+        ["x1 > 1 calls", "x1 > x2 calls; x3 calls; x4 calls; x5 calls"],
+      ),
+      { entries: [], links: new Map(), projects: [] },
+    );
+    expect(joined.nodes.map(({ label }) => label)).not.toContain("Part 6");
+    expect(joined.nodes).toHaveLength(5);
+  });
+
+  it("leave a failed answer as it is, for its check to refuse", () => {
     const { nodes } = expandArchitectureOutput(
       answer(
         [{ name: "", nodes: ["1 | Models", "2 | User model", "x1 | App"] }],
         ["x1 > 1 loads"],
       ),
-      { entries: ["app/models", "app/models/user.rb"], links: new Map() },
+      {
+        entries: ["app/models", "app/models/user.rb"],
+        links: new Map(),
+        projects: [],
+      },
     );
-    expect(nodes.map((node) => node.label)).toEqual(["Models", "App"]);
+    expect(nodes.map((node) => node.label)).toEqual([
+      "Models",
+      "User model",
+      "App",
+    ]);
   });
 
   it("refuse a line that breaks the format, and shorten a long name", () => {

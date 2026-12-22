@@ -21,6 +21,7 @@ interface ArchiveEntry {
 export interface RepositoryArchive {
   /** True once everything has arrived, false when it broke off. */
   done: Promise<boolean>;
+  startedAt: number;
   /** What has arrived so far, in the repository's own order. */
   entries: ArchiveEntry[];
   files: Map<string, Uint8Array>;
@@ -257,6 +258,7 @@ export function startRepositoryArchive(params: {
     );
   };
   return {
+    startedAt: Date.now(),
     done: read().catch(() => false),
     entries,
     files,

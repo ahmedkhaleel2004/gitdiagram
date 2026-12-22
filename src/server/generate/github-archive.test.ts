@@ -19,6 +19,7 @@ function archived(
   done: Promise<boolean> = Promise.resolve(true),
 ) {
   const archive = {
+    startedAt: Date.now(),
     done,
     entries: Object.entries(files).map(([path, body]) => ({
       path,

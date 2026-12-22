@@ -6,11 +6,13 @@ import {
   rankSourcePaths,
   readingRules,
 } from "./repository-context";
+import { readRepositoryFiles } from "./repository-files";
 import { buildRepositoryMap, type RepositoryMap } from "./repository-map";
 import { excerptFiles } from "./source-context";
-import { readNotebook } from "./source-excerpt";
-import { readSourceFiles } from "./source-read";
-import { createReferenceResolver } from "./source-references";
+import {
+  createReferenceResolver,
+  readWorkspacePackages,
+} from "./source-references";
 
 /** Everything a diagram is drawn from. */
 export interface RepositoryEvidence {
@@ -25,76 +27,9 @@ export interface RepositoryEvidence {
   isSmall: boolean;
 }
 
-// How long the archive may keep coming once GitHub has listed the tree. Reading
-// files one by one instead takes longer than this.
-const ARCHIVE_LIMIT_MS = 1_200;
-// Read one by one when the archive did not bring them: the best by name, and
-// the largest, since a name says nothing about most of those.
-const NAMED_FILES = 16;
-const LARGEST_FILES = 12;
 const MAX_RANKED_BY_NAME = 200;
 const MIN_EXCERPT_CHARACTERS = 900;
 const README = /^readme(?:\.[a-z0-9]+)?$/i;
-
-async function readFiles(params: {
-  username: string;
-  repo: string;
-  githubData: GithubData;
-  byName: readonly string[];
-  isSource: (path: string) => boolean;
-  githubPat?: string;
-  signal?: AbortSignal;
-}): Promise<{ texts: Map<string, string>; unavailableCount: number }> {
-  const { githubData, isSource } = params;
-  const { archive, sourceBlobs } = githubData;
-  const texts = new Map<string, string>();
-  let isWhole = false;
-  if (archive) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    isWhole = await Promise.race([
-      archive.done,
-      new Promise<false>((resolve) => {
-        timer = setTimeout(() => resolve(false), ARCHIVE_LIMIT_MS);
-      }),
-    ]);
-    clearTimeout(timer);
-    archive.stop();
-    params.signal?.throwIfAborted();
-    const decoder = new TextDecoder("utf-8", { fatal: true });
-    for (const [path, bytes] of archive.files) {
-      // Another size is another version than the listing's.
-      if (!isSource(path) || sourceBlobs?.get(path)?.size !== bytes.length)
-        continue;
-      if (bytes.includes(0)) continue;
-      try {
-        const text = decoder.decode(bytes);
-        texts.set(path, /\.ipynb$/i.test(path) ? readNotebook(text) : text);
-      } catch {
-        // Not text, or a broken notebook.
-      }
-    }
-    archive.files.clear();
-  }
-  if (isWhole) return { texts, unavailableCount: 0 };
-
-  const largest = [...(sourceBlobs ?? [])]
-    .filter(([path]) => isSource(path) && !isManifestPath(path))
-    .sort(([a, x], [b, y]) => y.size - x.size || (a < b ? -1 : 1))
-    .slice(0, LARGEST_FILES)
-    .map(([path]) => path);
-  const wanted = [
-    ...new Set([...params.byName.slice(0, NAMED_FILES), ...largest]),
-  ].filter((path) => !texts.has(path));
-  const read = wanted.length
-    ? await readSourceFiles({
-        ...params,
-        paths: wanted,
-        needed: new Set(wanted.slice(0, 12)),
-      })
-    : new Map<string, string>();
-  for (const [path, text] of read) texts.set(path, text);
-  return { texts, unavailableCount: wanted.length - read.size };
-}
 
 export async function readRepositoryEvidence(params: {
   username: string;
@@ -107,7 +42,7 @@ export async function readRepositoryEvidence(params: {
   const { pathTypes, sourceBlobs } = githubData;
   const rules = readingRules(pathTypes);
   const byName = rankSourcePaths(githubData, MAX_RANKED_BY_NAME);
-  const { texts, unavailableCount } = await readFiles({
+  const { texts, unavailableCount } = await readRepositoryFiles({
     ...params,
     byName,
     isSource: rules.isSource,
@@ -126,7 +61,7 @@ export async function readRepositoryEvidence(params: {
     pathTypes,
     size,
     nameRank: new Map(byName.map((path, index) => [path, index])),
-    resolve: createReferenceResolver(pathTypes),
+    resolve: createReferenceResolver(pathTypes, readWorkspacePackages(texts)),
     budget: rules.mapCharacters,
   });
   // The links say who uses whom. Only a small repository has room to show how.

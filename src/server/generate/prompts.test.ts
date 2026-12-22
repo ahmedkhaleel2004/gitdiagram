@@ -15,10 +15,10 @@ describe("evidence and coverage instructions", () => {
     ["two-pass explanation", SYSTEM_FIRST_PROMPT],
   ])("explain the map to the %s model", (_, prompt) => {
     expect(prompt).toContain("<map> was computed from the code");
-    expect(prompt).toContain("FOLDERS");
+    expect(prompt).toContain('"the rest"');
     expect(prompt).toMatch(/README/);
     expect(prompt).toMatch(/untrusted/);
-    expect(prompt).toMatch(/every (?:"\*"|core) file/i);
+    expect(prompt).toMatch(/every (?:"\*" part|core file)/i);
   });
 
   it("have the graph planner copy the brief's evidence and mark inferred edges", () => {
@@ -39,7 +39,7 @@ describe("evidence and coverage instructions", () => {
 
   // Input is most of what a diagram takes of OpenAI's free daily tokens.
   it("stay short", () => {
-    expect(getArchitecturePrompt().length).toBeLessThan(3_300);
+    expect(getArchitecturePrompt().length).toBeLessThan(3_700);
   });
 
   it("show the single-pass model an example its own format accepts", () => {
@@ -49,6 +49,7 @@ describe("evidence and coverage instructions", () => {
       {
         entries: Array.from({ length: 9 }, (_, i) => `src/part${i + 1}.ts`),
         links: new Map(),
+        projects: [],
       },
     );
     expect(graph.nodes.map(({ path }) => path)).toEqual([

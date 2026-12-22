@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GithubData } from "./github";
 import { readRepositoryEvidence } from "./repository-evidence";
+import { readPackedFiles } from "./repository-pack";
 import { readSourceFiles } from "./source-read";
 
 vi.mock("./source-read", () => ({
   readSourceFiles: vi.fn(async () => new Map()),
 }));
+vi.mock("./repository-pack", () => ({
+  readPackedFiles: vi.fn(async () => null),
+}));
 afterEach(() => {
   vi.useRealTimers();
   vi.mocked(readSourceFiles).mockClear();
+  vi.mocked(readPackedFiles).mockReset().mockResolvedValue(null);
 });
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -26,14 +31,18 @@ function repository(
     stargazerCount: 0,
     pathTypes: new Map(paths.map((path) => [path, "blob"])),
     sourceBlobs: new Map(
-      paths.map((path) => [
+      paths.map((path, index) => [
         path,
-        { sha: "a".repeat(40), size: files[path]!.length },
+        {
+          sha: index.toString(16).padStart(40, "0"),
+          size: files[path]!.length,
+        },
       ]),
     ),
     ...(archive
       ? {
           archive: {
+            startedAt: Date.now(),
             done: archive.done,
             entries: [],
             files: new Map(
@@ -82,7 +91,7 @@ describe("what a diagram is drawn from", () => {
       files: some,
     });
     const reading = read(data);
-    await vi.advanceTimersByTimeAsync(1_300);
+    await vi.advanceTimersByTimeAsync(2_500);
     const evidence = await reading;
     expect(data.archive!.stop).toHaveBeenCalled();
     const { paths } = vi.mocked(readSourceFiles).mock.lastCall![0];
@@ -90,6 +99,54 @@ describe("what a diagram is drawn from", () => {
     expect(paths.some((path) => path in some)).toBe(false);
     expect(evidence.readPaths).toHaveLength(20);
     expect(evidence.unavailableCount).toBe(paths.length);
+  });
+
+  it("asks for the files most worth reading when the archive is slow", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readPackedFiles).mockImplementation(
+      async ({ hashes }) =>
+        new Map(
+          hashes.map((hash) => [
+            hash,
+            encode(Object.values(many)[parseInt(hash, 16)]!),
+          ]),
+        ),
+    );
+    const data = repository(many, {
+      done: new Promise(() => undefined),
+      files: {},
+    });
+    const reading = read(data);
+    await vi.advanceTimersByTimeAsync(10);
+    const evidence = await reading;
+    expect(evidence.readPaths).toHaveLength(30);
+    expect(evidence.unavailableCount).toBe(0);
+    expect(readSourceFiles).not.toHaveBeenCalled();
+    expect(data.archive!.stop).toHaveBeenCalled();
+  });
+
+  it("does not wait longer for that answer than reading one by one takes", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readPackedFiles).mockReturnValue(new Promise(() => undefined));
+    const reading = read(
+      repository(many, { done: new Promise(() => undefined), files: {} }),
+    );
+    await vi.advanceTimersByTimeAsync(1_300);
+    expect(readSourceFiles).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_200);
+    await reading;
+  });
+
+  it("asks nobody for a private repository without its visitor's token", async () => {
+    vi.useFakeTimers();
+    const data = {
+      ...repository(many, { done: new Promise(() => undefined) }),
+      isPrivate: true,
+    };
+    const reading = read(data);
+    await vi.advanceTimersByTimeAsync(2_500);
+    await reading;
+    expect(readPackedFiles).not.toHaveBeenCalled();
   });
 
   it("leaves out bytes of another version, and what is not text", async () => {

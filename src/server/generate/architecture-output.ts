@@ -12,6 +12,7 @@ import type { RepositoryMap } from "./repository-map";
 // of the repository map (repository-map.ts):
 //   "7 | Checkout handler"        file or folder 7 of the map
 //   "7b | Coupon rules"           a second part inside the same file
+//   "7+8+9 | Payment adapters"    several places that do one job
 //   "x1 | Stripe | hexagon"       something outside the repository
 //   "7 > 9 prices cart; ~x1 charges card"   arrows, under their caller; "~" dashed
 // Listing a caller's arrows together makes the model look at what the map says
@@ -24,7 +25,7 @@ const ID = "(?:[0-9]+[a-z]?|x[0-9]+)";
 const TEXT = '[^|"\\\\\\n]+';
 const VERB = '[^|;>"\\\\\\n]+';
 const NODE_LINE = new RegExp(
-  `^${ID} \\| ${TEXT}( \\| (database|queue|document|circle|hexagon))?$`,
+  `^(?:[0-9]+(?:[a-z]|(?:\\+[0-9]+)+)?|x[0-9]+) \\| ${TEXT}( \\| (database|queue|document|circle|hexagon))?$`,
 );
 const EDGE_LINE = new RegExp(`^${ID} > ~?${ID} ${VERB}(; ~?${ID} ${VERB})*$`);
 
@@ -80,7 +81,7 @@ function readEdges(lines: readonly string[]): WrittenEdge[] {
  */
 export function expandArchitectureOutput(
   output: Pick<ArchitectureOutput, "groups" | "edges">,
-  map: Pick<RepositoryMap, "entries" | "links">,
+  map: Pick<RepositoryMap, "entries" | "links" | "projects">,
 ): DiagramGraph {
   const written = readEdges(output.edges);
   const arrows = new Map<string, number>();
@@ -88,18 +89,28 @@ export function expandArchitectureOutput(
     for (const id of [from, to]) arrows.set(id, (arrows.get(id) ?? 0) + 1);
 
   const seen = new Set<string>();
+  // An arrow may name any of the places a node stands for.
+  const aliases = new Map<string, string>();
   const drawn = output.groups.flatMap(({ name, nodes }) =>
     nodes.flatMap((line) => {
-      const [id = "", label = "", shape] = line.split(" | ");
+      const [numbers = "", label = "", shape] = line.split(" | ");
+      const [id = "", ...others] = numbers.split("+");
       if (seen.has(id)) return [];
-      seen.add(id);
+      for (const number of [id, ...others]) seen.add(number);
       // A number the map does not have is a part with no place of its own,
       // unless there is only one place it can be.
       const path = id.startsWith("x")
         ? null
         : (map.entries[parseInt(id) - 1] ??
           (map.entries.length === 1 ? map.entries[0]! : null));
-      return [{ id, label, path, shape: shape ?? "box", group: name.trim() }];
+      const paths = [
+        path,
+        ...others.map((number) => map.entries[Number(number) - 1]),
+      ].flatMap((place) => place ?? []);
+      for (const number of others) aliases.set(number, id);
+      return [
+        { id, label, path, paths, shape: shape ?? "box", group: name.trim() },
+      ];
     }),
   );
   const picked =
@@ -115,19 +126,35 @@ export function expandArchitectureOutput(
           .slice(0, MAX_GRAPH_NODES)
           .sort((a, b) => a.order - b.order)
           .map(({ node }) => node);
+  /** The node of an arrow's end, also when it names a place inside that node. */
+  const endOf = (id: string): string => {
+    if (picked.some((node) => node.id === id)) return id;
+    const alias = aliases.get(id);
+    if (alias) return alias;
+    const path = id.startsWith("x") ? undefined : map.entries[parseInt(id) - 1];
+    const around = picked
+      .flatMap(({ id: node, paths }) => paths.map((place) => ({ node, place })))
+      .filter(({ place }) => path?.startsWith(`${place}/`))
+      .sort((a, b) => b.place.length - a.place.length)[0];
+    return around?.node ?? id;
+  };
   const edges = chooseEdges({
     nodes: picked,
-    edges: written,
+    edges: written.map((edge) => ({
+      ...edge,
+      from: endOf(edge.from),
+      to: endOf(edge.to),
+    })),
     links: map.links,
+    projects: map.projects,
   });
-  // A file nothing joins, beside the folder it is in, says nothing more.
+  // A box nothing joins says nothing about how the repository works. Where most
+  // are loose the answer itself has failed (graph-connections.ts), so they stay.
   const joined = new Set(edges.flatMap(({ from, to }) => [from, to]));
-  const nodes = picked.filter(
-    ({ id, path }) =>
-      joined.has(id) ||
-      !path ||
-      !picked.some((other) => other.path && path.startsWith(`${other.path}/`)),
-  );
+  const nodes =
+    joined.size >= Math.max(5, picked.length / 2)
+      ? picked.filter(({ id }) => joined.has(id))
+      : picked;
 
   const taken = new Set<string>();
   const groups = new Map<string, string>();
