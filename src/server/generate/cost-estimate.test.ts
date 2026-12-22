@@ -20,10 +20,7 @@ describe("estimateGenerationCost", () => {
       provider: "openai" as const,
       model: "gpt-5.6-luna",
       analysisModel: "gpt-5.6-sol",
-      fileTree: "src/main.ts",
-      readme: "Demo",
-      username: "acme",
-      repo: "demo",
+      prompt: "<readme>Demo</readme>",
     };
     const managed = await estimateGenerationCost(params);
     const ownKey = await estimateGenerationCost({
@@ -48,8 +45,8 @@ describe("estimateGenerationCost", () => {
     countInputTokens.mockReset();
     countInputTokens.mockImplementation(
       async ({ userPrompt }: { userPrompt: string }) => {
+        if (userPrompt.includes("<validation_feedback>")) return 300;
         if (userPrompt.includes("<readme>")) return 100;
-        if (userPrompt.includes("<file_tree>")) return 300;
         return 200;
       },
     );
@@ -59,10 +56,7 @@ describe("estimateGenerationCost", () => {
     const result = await estimateGenerationCost({
       provider: "openai",
       model: "gpt-5.6-terra",
-      fileTree: "src/main.ts\nsrc/worker.ts",
-      readme: "# Demo",
-      username: "acme",
-      repo: "demo",
+      prompt: "<readme># Demo</readme><map>src/main.ts</map>",
       apiKey: "sk-user",
       includeGraphRepairInputTokens: true,
     });
@@ -75,18 +69,16 @@ describe("estimateGenerationCost", () => {
 
     expect(countInputTokens).toHaveBeenCalledTimes(3);
     const calls = countInputTokens.mock.calls.map(([call]) => call);
-    const explanationCall = calls.find(({ userPrompt }) =>
-      userPrompt.includes("<readme>"),
+    const explanationCall = calls.find(
+      ({ userPrompt }) => !userPrompt.includes("<explanation>"),
     );
     const firstGraphCall = calls.find(
       ({ userPrompt }) =>
-        userPrompt.includes("<explanation>") &&
-        !userPrompt.includes("<file_tree>"),
+        userPrompt.includes("<explanation>") && !userPrompt.includes("<map>"),
     );
     const repairGraphCall = calls.find(
       ({ userPrompt }) =>
-        userPrompt.includes("<explanation>") &&
-        userPrompt.includes("<file_tree>"),
+        userPrompt.includes("<explanation>") && userPrompt.includes("<map>"),
     );
 
     expect(explanationCall?.reasoningEffort).toBe("low");
@@ -103,10 +95,7 @@ describe("estimateGenerationCost", () => {
     const result = await estimateGenerationCost({
       provider: "openai",
       model: "gpt-5.6-terra",
-      fileTree: "src/main.ts",
-      readme: "# Demo",
-      username: "acme",
-      repo: "demo",
+      prompt: "<readme># Demo</readme><map>src/main.ts</map>",
       apiKey: "sk-user",
     });
 
@@ -120,10 +109,7 @@ describe("estimateGenerationCost", () => {
     const result = await estimateGenerationCost({
       provider: "openai",
       model: "gpt-5.6-terra",
-      fileTree: "src/main.ts",
-      readme: "# Demo",
-      username: "acme",
-      repo: "demo",
+      prompt: "<readme># Demo</readme><map>src/main.ts</map>",
     });
 
     expect(result.costSummary.note).toContain(
@@ -146,10 +132,7 @@ describe("estimateGenerationCost", () => {
       estimateGenerationCost({
         provider: "openai",
         model: "gpt-5.6-terra",
-        fileTree: "src/main.ts",
-        readme: "# Demo",
-        username: "acme",
-        repo: "demo",
+        prompt: "<readme># Demo</readme><map>src/main.ts</map>",
         signal: controller.signal,
       }),
     ).rejects.toBe(abortReason);

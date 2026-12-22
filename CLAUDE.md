@@ -96,7 +96,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 
 ## diagram pipeline (`src/server/generate/`, details in `docs/architecture.md`)
 
-- the model gets a source index instead of code (`source-context.ts`) and answers with one short line per node and arrow, which `architecture-output.ts` expands to the stored graph. a repository with hardly any code gets its pages, notebooks, scripts or documents read instead (`readingRules`). a diagram is about 3,000 tokens in and 700 out: any change to the prompt, the index or the format goes through `experiments/diagram-compact` first. length limits inside the schema's patterns make Sarvam write at less than half speed.
+- the whole repository comes in one download from github's archive host (`repository-archive.ts`, about 0.3 s), becomes a numbered map of who uses whom (`repository-map.ts`), and the model answers in the map's numbers (`architecture-output.ts`). code then checks every arrow (`edge-choice.ts`). a repository with hardly any code gets its pages, notebooks, scripts or documents read instead (`readingRules`). a diagram is about 1,800 tokens in and 550 out, and luna draws without thinking: any change to the prompt, the map or the format goes through `experiments/diagram-map` first. length limits inside the schema's patterns make Sarvam write at less than half speed.
 - the model returns a strict graph, `graph.ts` validates every path against the real tree, and `compileDiagramGraph` turns it into mermaid.
 - `mermaid-validator.ts` and `mermaid.ts` are test-only: never import them into production code.
 - the client renders with `securityLevel: "antiscript"`. `strict` breaks the click links the diagram needs.

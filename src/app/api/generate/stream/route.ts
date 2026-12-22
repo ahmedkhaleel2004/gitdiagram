@@ -1,9 +1,8 @@
 import {
-  prepareRepositoryContext,
-  readingRules,
+  mayBeRead,
   selectAnalysisModel,
 } from "~/server/generate/repository-context";
-import { fetchSourceContext } from "~/server/generate/source-context";
+import { readRepositoryEvidence } from "~/server/generate/repository-evidence";
 import {
   architectureOutputSchema,
   expandArchitectureOutput,
@@ -59,10 +58,7 @@ import {
   getArchitectureReasoningEffort,
   EXPLANATION_TEXT_VERBOSITY,
 } from "~/server/generate/generation-policy";
-import {
-  extractTaggedSection,
-  toTaggedMessage,
-} from "~/server/generate/format";
+import { extractTaggedSection } from "~/server/generate/format";
 import {
   getGithubData,
   REPOSITORY_TOO_LARGE_ERROR,
@@ -408,6 +404,7 @@ export async function POST(request: Request) {
             repo,
             githubPat,
             generationAbortController.signal,
+            { keepFromArchive: mayBeRead },
           );
           repositoryVerified = true;
           recordTiming("github", githubStartedAt);
@@ -415,7 +412,6 @@ export async function POST(request: Request) {
           if (!githubPat?.trim() && !githubData.isPrivate)
             liveLabel = `${username}/${repo}`;
           announceStarted();
-          const context = prepareRepositoryContext(githubData);
           let analysisModel = selectAnalysisModel({
             provider,
             model,
@@ -427,13 +423,10 @@ export async function POST(request: Request) {
             apiKey,
           });
           const sourceStartedAt = performance.now();
-          const sources = await fetchSourceContext({
+          const evidence = await readRepositoryEvidence({
             username,
             repo,
             githubData,
-            selectedPaths: context.selectedPaths,
-            referencePaths: context.referencePaths,
-            listedPaths: context.listedPaths,
             githubPat,
             signal: generationAbortController.signal,
           });
@@ -441,8 +434,11 @@ export async function POST(request: Request) {
           audit = {
             ...audit,
             analysisModel,
-            sourcePaths: sources.paths,
-            unavailableSourceCount: sources.unavailableCount,
+            // The most important ones; the whole list can be thousands.
+            sourcePaths: evidence.map.ranked
+              .filter((path) => evidence.map.links.has(path))
+              .slice(0, 12),
+            unavailableSourceCount: evidence.unavailableCount,
           };
           const estimateStartedAt = performance.now();
           // Asked again when a backup takes over: only OpenAI is gated.
@@ -457,11 +453,8 @@ export async function POST(request: Request) {
               provider,
               model,
               analysisModel,
-              sourceFiles: sources.text,
-              fileTree: context.fileTree,
-              readme: context.readme,
-              username,
-              repo,
+              prompt: evidence.prompt,
+              isSmall: evidence.isSmall,
               apiKey,
               preferExactInputTokenCount: shouldUseExactInputTokenCount({
                 provider,
@@ -647,7 +640,7 @@ export async function POST(request: Request) {
           send({
             status: "explanation",
             session_id: audit.sessionId,
-            source_file_count: (sources.readPaths ?? sources.paths).length,
+            source_file_count: evidence.readPaths.length,
             message: "Analyzing repository structure...",
           });
 
@@ -704,18 +697,23 @@ export async function POST(request: Request) {
               sessionId: audit.sessionId,
               explanation,
               initialGraph: architecture
-                ? expandArchitectureOutput(architecture)
+                ? expandArchitectureOutput(architecture, evidence.map)
                 : undefined,
               // The other model draws a wrong graph again sooner than this one
               // repairs it, and a repair would not fit what Luna holds.
               ...(provider === "sarvam" || (lunaFirst && !fallback)
-                ? { maxAttempts: 1, dropDanglingEdges: true }
+                ? { maxAttempts: 1 }
                 : {}),
-              fileTree: context.fileTree,
+              map: evidence.map.text,
               fileTreeLookup,
               evidence: {
-                readPaths: sources.readPaths ?? sources.paths,
-                references: sources.references ?? {},
+                readPaths: evidence.readPaths,
+                references: Object.fromEntries(
+                  Array.from(evidence.map.links, ([path, links]) => [
+                    path,
+                    links.map(({ target }) => target),
+                  ]),
+                ),
               },
               signal,
               audit,
@@ -897,19 +895,12 @@ export async function POST(request: Request) {
                 provider,
                 model: analysisModel,
                 systemPrompt: singlePass
-                  ? getArchitecturePrompt(
-                      analysisModel,
-                      readingRules(githubData.pathTypes).isSmall,
-                    )
+                  ? getArchitecturePrompt(evidence.isSmall)
                   : SYSTEM_FIRST_PROMPT,
                 ...(singlePass
                   ? { outputSchema: architectureOutputSchema }
                   : {}),
-                userPrompt: toTaggedMessage({
-                  file_tree: context.fileTree,
-                  readme: context.readme,
-                  source_files: sources.text,
-                }),
+                userPrompt: evidence.prompt,
                 apiKey,
                 reasoningEffort: singlePass
                   ? getArchitectureReasoningEffort(analysisModel)

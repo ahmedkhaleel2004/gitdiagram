@@ -23,8 +23,6 @@ import {
   type GraphValidationCategory,
   validateDiagramGraph,
 } from "./graph";
-import { dropDanglingEdges } from "./graph-connections";
-import { completeGraphPaths } from "./graph-paths";
 import type { AIProvider } from "./model-config";
 import { generateStructuredOutput } from "./openai";
 import { createCostSummary } from "./pricing";
@@ -57,8 +55,10 @@ interface GenerateValidatedGraphParams {
   apiKey?: string;
   sessionId: string;
   explanation: string;
+  /** The first attempt, its arrows already checked (edge-choice.ts). */
   initialGraph?: DiagramGraph;
-  fileTree: string;
+  /** The repository map's text, for a repair. */
+  map: string;
   fileTreeLookup: Set<string>;
   /** The files the model was shown, to check and fill edge citations. */
   evidence?: EdgeEvidenceContext;
@@ -67,8 +67,6 @@ interface GenerateValidatedGraphParams {
   complimentaryEstimate: ComplimentaryAdmissionEstimate | null;
   /** Model calls allowed before the graph counts as failed. */
   maxAttempts?: number;
-  /** Drop a few arrows to nodes that do not exist instead of failing. */
-  dropDanglingEdges?: boolean;
   accounting: GenerationUsageAccounting;
   validationCategoryCounts: Partial<Record<GraphValidationCategory, number>>;
   recordTiming: (stage: string, startedAt: number) => void;
@@ -94,14 +92,6 @@ export async function generateValidatedGraph(
   let audit = params.audit;
   let validationFeedback: string | undefined;
   let previousGraphRaw: string | undefined;
-
-  // The files the source index named, which a node may name by its ending.
-  const listedPaths = params.evidence
-    ? [
-        ...params.evidence.readPaths,
-        ...Object.values(params.evidence.references).flat(),
-      ]
-    : [];
 
   void params.send({
     status: "graph_sent",
@@ -156,7 +146,7 @@ export async function generateValidatedGraph(
               ? { explanation: params.explanation }
               : {
                   explanation: params.explanation,
-                  file_tree: params.fileTree,
+                  map: params.map,
                   previous_graph: previousGraphRaw,
                   validation_feedback: validationFeedback,
                 },
@@ -169,13 +159,10 @@ export async function generateValidatedGraph(
           signal: params.signal,
           clientRequestId: `${params.sessionId}:graph:${attempt}`,
         });
-    const normalizedGraph = normalizeKnownGraphPaths(
-      completeGraphPaths(generatedGraph, params.fileTreeLookup, listedPaths),
+    const graph = normalizeKnownGraphPaths(
+      generatedGraph,
       params.fileTreeLookup,
     );
-    const { graph, droppedEdgeCount } = params.dropDanglingEdges
-      ? dropDanglingEdges(normalizedGraph)
-      : { graph: normalizedGraph, droppedEdgeCount: 0 };
     if (!initialGraph)
       params.recordTiming(`graph_attempt_${attempt}`, graphStartedAt);
 
@@ -231,7 +218,7 @@ export async function generateValidatedGraph(
       : { graph, strippedPathCount: 0, strippedEvidenceCount: 0 };
     const accepted = graphValidation.valid || repairableWithoutRetry;
     const cited =
-      accepted && params.evidence
+      accepted && params.evidence && !initialGraph
         ? applyEdgeEvidence(
             stripped.graph,
             params.evidence,
@@ -257,7 +244,6 @@ export async function generateValidatedGraph(
       strippedPathCount: strippedPathCount || undefined,
       strippedEvidenceCount: strippedEvidenceCount || undefined,
       filledEvidenceCount: filledEvidenceCount || undefined,
-      droppedEdgeCount: droppedEdgeCount || undefined,
       status: accepted ? "succeeded" : "failed",
       createdAt: new Date().toISOString(),
     } satisfies GraphAttemptAudit;
@@ -265,16 +251,6 @@ export async function generateValidatedGraph(
     audit = withGraphAttempt(audit, attemptAudit);
 
     if (accepted) {
-      if (droppedEdgeCount) {
-        console.info(
-          JSON.stringify({
-            event: "generate.graph.edges_dropped",
-            session_id: params.sessionId,
-            provider: params.provider,
-            dropped_edge_count: droppedEdgeCount,
-          }),
-        );
-      }
       const contradictedEdgeCount = cited?.contradictedEdgeCount ?? 0;
       if (strippedPathCount || strippedEvidenceCount || contradictedEdgeCount) {
         console.info(

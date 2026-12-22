@@ -27,7 +27,13 @@ const client = new OpenAI({
   timeout: 170_000,
 });
 const root = join(import.meta.dir, "out");
-const all = [...split.tune, ...split.held, ...split.fresh, ...split.small];
+const all = [
+  ...split.tune,
+  ...split.held,
+  ...split.fresh,
+  ...split.small,
+  ...split.live,
+];
 const slugs =
   which === "all"
     ? all

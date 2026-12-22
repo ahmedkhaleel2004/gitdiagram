@@ -109,12 +109,12 @@ export async function estimateGenerationCost(params: {
   provider: AIProvider;
   model: string;
   analysisModel?: string;
-  sourceFiles?: string;
-  sourceTokenReserve?: number;
-  fileTree: string;
-  readme: string;
-  username: string;
-  repo: string;
+  /** The message the model gets (repository-evidence.ts). */
+  prompt: string;
+  /** Set for a repository with hardly any code. */
+  isSmall?: boolean;
+  /** For evidence that has not been read. */
+  evidenceTokenReserve?: number;
   apiKey?: string;
   preferExactInputTokenCount?: boolean;
   includeGraphRepairInputTokens?: boolean;
@@ -127,17 +127,12 @@ export async function estimateGenerationCost(params: {
     model: params.analysisModel ?? params.model,
   });
   const graphServiceTier = getGenerationServiceTier(params);
-  const explanationPrompt = toTaggedMessage({
-    file_tree: params.fileTree,
-    readme: params.readme,
-    source_files: params.sourceFiles ?? "",
-  });
   const graphPromptWithoutExplanation = toTaggedMessage({
     explanation: "",
   });
   const graphRepairPromptWithoutExplanation = toTaggedMessage({
     explanation: "",
-    file_tree: params.fileTree,
+    map: params.prompt,
     previous_graph: "",
     validation_feedback: "",
   });
@@ -148,9 +143,9 @@ export async function estimateGenerationCost(params: {
         provider: params.provider,
         model: params.analysisModel ?? params.model,
         systemPrompt: singlePass
-          ? getArchitecturePrompt(params.analysisModel ?? params.model)
+          ? getArchitecturePrompt(params.isSmall)
           : SYSTEM_FIRST_PROMPT,
-        userPrompt: explanationPrompt,
+        userPrompt: params.prompt,
         apiKey: params.apiKey,
         reasoningEffort: singlePass
           ? getArchitectureReasoningEffort(params.analysisModel ?? params.model)
@@ -213,7 +208,7 @@ export async function estimateGenerationCost(params: {
     graphServiceTier,
     singlePass,
     explanationInputTokens:
-      explanationCount.inputTokens + (params.sourceTokenReserve ?? 0),
+      explanationCount.inputTokens + (params.evidenceTokenReserve ?? 0),
     graphStaticInputTokens: graphStaticCount.inputTokens,
     approximate: true,
     note: noteParts.join(" "),
@@ -240,7 +235,7 @@ export async function estimateGenerationCost(params: {
       analysisServiceTier,
     ).pricing,
     explanationInputTokens:
-      explanationCount.inputTokens + (params.sourceTokenReserve ?? 0),
+      explanationCount.inputTokens + (params.evidenceTokenReserve ?? 0),
     graphStaticInputTokens: graphStaticCount.inputTokens,
     graphRepairStaticInputTokens: graphRepairStaticCount?.inputTokens ?? null,
   };

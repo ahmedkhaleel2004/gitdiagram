@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { mayBeRead } from "~/server/generate/repository-context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as StreamFinalization from "~/server/generate/stream-finalization";
 
@@ -443,6 +444,7 @@ describe("POST /api/generate/stream", () => {
       "openai-node",
       "stored-github-pat",
       expect.any(AbortSignal),
+      { keepFromArchive: mayBeRead },
     );
     expect(mocks.estimateCost).toHaveBeenCalledWith(
       expect.objectContaining({ apiKey: "stored-openai-key" }),
@@ -975,8 +977,8 @@ describe("POST /api/generate/stream", () => {
     expect(finishLog).not.toContain("private-name");
   });
   it.each([false, true])(
-    "generates architecture in one Luna request and only makes another call for a needed repair (%s)",
-    async (repair) => {
+    "generates architecture in one Luna request, dropping an arrow to nowhere (%s)",
+    async (stray) => {
       mocks.getModel.mockReturnValue("gpt-5.6-luna");
       mocks.readComplimentaryMode.mockResolvedValue(false);
       mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
@@ -999,26 +1001,11 @@ describe("POST /api/generate/stream", () => {
         totalTokens: 2000,
         serviceTier: "priority",
       };
-      const graph = {
-        groups: [],
-        nodes: [
-          {
-            id: "entry",
-            label: "Entry",
-            type: "module",
-            description: null,
-            groupId: null,
-            path: paths[0],
-            shape: null,
-          },
-        ],
-        edges: [],
-      };
       const explanation = 'A sourced application brief with "quoted" paths.';
       const output = JSON.stringify({
         explanation,
-        groups: [{ name: "", nodes: [`entry | Entry | ${paths[0]}`] }],
-        edges: repair ? ["missing > entry | calls"] : [],
+        groups: [{ name: "", nodes: ["1 | Entry"] }],
+        edges: stray ? ["x9 > 1 calls"] : [],
       });
       mocks.streamCompletion.mockResolvedValue({
         stream: (async function* () {
@@ -1026,11 +1013,6 @@ describe("POST /api/generate/stream", () => {
             yield output.slice(i, i + 17);
         })(),
         usagePromise: Promise.resolve(usage),
-      });
-      mocks.generateStructuredOutput.mockResolvedValue({
-        output: graph,
-        rawText: JSON.stringify(graph),
-        usage,
       });
       const response = await POST(request());
       const events = readSseEvents(await response.text());
@@ -1044,23 +1026,14 @@ describe("POST /api/generate/stream", () => {
       expect(mocks.streamCompletion).toHaveBeenCalledWith(
         expect.objectContaining({
           model: "gpt-5.6-luna",
-          userPrompt: expect.stringContaining("<source_files>"),
+          userPrompt: expect.stringContaining("<map>"),
         }),
       );
-      expect(mocks.generateStructuredOutput).toHaveBeenCalledTimes(
-        repair ? 1 : 0,
-      );
-      if (repair)
-        expect(mocks.generateStructuredOutput).toHaveBeenCalledWith(
-          expect.objectContaining({
-            model: "gpt-5.6-luna",
-            userPrompt: expect.stringContaining("<validation_feedback>"),
-          }),
-        );
+      expect(mocks.generateStructuredOutput).not.toHaveBeenCalled();
       expect(terminal).toMatchObject({
         cost_summary: {
           kind: "actual",
-          amountUsd: repair ? 0.0056 : 0.0028,
+          amountUsd: 0.0028,
           pricingModel: "gpt-5.6-luna",
         },
         latest_session_audit: {
@@ -1112,9 +1085,7 @@ describe("POST /api/generate/stream", () => {
                 stream: (async function* () {
                   yield JSON.stringify({
                     explanation: "Backup result",
-                    groups: [
-                      { name: "", nodes: ["entry | Entry | src/index.ts"] },
-                    ],
+                    groups: [{ name: "", nodes: ["1 | Entry"] }],
                     edges: [],
                   });
                 })(),
@@ -1158,7 +1129,6 @@ describe("POST /api/generate/stream", () => {
     "partial",
     "slow",
     "invalid",
-    "repair",
     "both fail",
   ])(
     "keeps Ember primary and falls back to Luna once per diagram (%s)",
@@ -1173,11 +1143,11 @@ describe("POST /api/generate/stream", () => {
         mocks.readComplimentaryMode.mockResolvedValue(false);
         mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
         mockEstimate(1000);
-        const output = (explanation: string, invalid = false) =>
+        const output = (explanation: string) =>
           JSON.stringify({
             explanation,
-            groups: [{ name: "", nodes: ["entry | Entry | src/index.ts"] }],
-            edges: invalid ? ["missing > entry | calls"] : [],
+            groups: [{ name: "", nodes: ["1 | Entry"] }],
+            edges: [],
           });
         mocks.generateStructuredOutput.mockRejectedValue(new Error("504"));
         mocks.streamCompletion
@@ -1225,9 +1195,7 @@ describe("POST /api/generate/stream", () => {
                       );
                     throw new Error("disconnected");
                   }
-                  yield scenario === "invalid"
-                    ? "{}"
-                    : output("Ember result", scenario === "repair");
+                  yield scenario === "invalid" ? "{}" : output("Ember result");
                 })(),
                 usagePromise: Promise.resolve({
                   inputTokens: 1000,
@@ -1297,13 +1265,10 @@ describe("POST /api/generate/stream", () => {
         groups: [
           {
             name: "",
-            nodes: Array.from(
-              { length: nodes },
-              (_, i) => `n${i} | ${SECRET} | -`,
-            ),
+            nodes: Array.from({ length: nodes }, (_, i) => `x${i} | ${SECRET}`),
           },
         ],
-        edges: edges.map(([from, to]) => `${from} > ${to} | calls`),
+        edges: edges.map(([from, to]) => `${from} > ${to} calls`),
       });
     const refused = (status: number) =>
       new UpstreamProviderError(`${status} ${SECRET}`, { cause: { status } });
@@ -1410,7 +1375,7 @@ describe("POST /api/generate/stream", () => {
       ["rate limited", refused(429), "rate_limited", 429],
       ["not JSON", `{"explanation":"${SECRET}`, "invalid_answer", null],
       ["no arrows", answer("x", 34), "unusable_graph", null],
-      ["wrong arrows", answer("x", 2, [["n0", "n9"]]), "unusable_graph", null],
+      ["wrong arrows", answer("x", 3, [["x0", "x9"]]), "unusable_graph", null],
     ])(
       "draws with Luna once, and says so (%s)",
       async (_name, sarvam, reason, status) => {
@@ -1600,7 +1565,7 @@ describe("POST /api/generate/stream", () => {
       };
       const output = JSON.stringify({
         explanation: "Fresh overview",
-        groups: [{ name: "", nodes: ["entry | Entry | src/index.ts"] }],
+        groups: [{ name: "", nodes: ["1 | Entry"] }],
         edges: [],
       });
       let firstSignal: AbortSignal | undefined;

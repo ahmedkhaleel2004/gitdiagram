@@ -1,30 +1,32 @@
 import { z } from "zod";
 import {
   diagramGraphSchema,
-  MAX_GRAPH_EDGES,
   MAX_GRAPH_GROUPS,
   MAX_GRAPH_NODES,
   type DiagramGraph,
 } from "~/features/diagram/graph";
+import { chooseEdges, type WrittenEdge } from "./edge-choice";
+import type { RepositoryMap } from "./repository-map";
 
-// The answer costs more than half of the wait, and most of a plain JSON graph is
-// repeated keys, group names and paths. So each node and each arrow is one line:
-//   "client | Sync and async client | httpx/_client.py"
-//   "user | Python caller | - | circle"
-//   "client > auth | runs auth flow"         "~" instead of ">" draws it dashed
-//   "cli > client | sends request | README.md"   only when neither end shows it
-// Nodes are listed under their group, so a node cannot name a missing one.
+// The answer costs more than half of the wait, so it is written in the numbers
+// of the repository map (repository-map.ts):
+//   "7 | Checkout handler"        file or folder 7 of the map
+//   "7b | Coupon rules"           a second part inside the same file
+//   "x1 | Stripe | hexagon"       something outside the repository
+//   "7 > 9 prices cart; ~x1 charges card"   arrows, under their caller; "~" dashed
+// Listing a caller's arrows together makes the model look at what the map says
+// that file uses: arrows the code backs went from 80% to 92%.
 // No length limits in these patterns: with "{1,72}" for a label Sarvam writes
 // 120 tokens a second instead of 300. sarvam.ts caps the whole answer.
-const ID = "[a-z][a-z0-9_]*";
+const ID = "(?:[0-9]+[a-z]?|x[0-9]+)";
 // Not a quote either: llama.cpp writes a pattern into its grammar as it is, and
 // a bare quote there would break the JSON around it.
 const TEXT = '[^|"\\\\\\n]+';
+const VERB = '[^|;>"\\\\\\n]+';
 const NODE_LINE = new RegExp(
-  `^${ID} \\| ${TEXT} \\| ${TEXT}( \\| (database|queue|document|circle|hexagon))?$`,
+  `^${ID} \\| ${TEXT}( \\| (database|queue|document|circle|hexagon))?$`,
 );
-const EDGE_LINE = new RegExp(`^${ID} [>~] ${ID} \\| ${TEXT}( \\| ${TEXT})?$`);
-const NO_PATH = "-";
+const EDGE_LINE = new RegExp(`^${ID} > ~?${ID} ${VERB}(; ~?${ID} ${VERB})*$`);
 
 // Keep the human-readable overview first so it can stream before the graph.
 export const architectureOutputSchema = z.object({
@@ -33,115 +35,132 @@ export const architectureOutputSchema = z.object({
     .array(
       z.object({
         name: z.string(),
-        nodes: z.array(z.string().regex(NODE_LINE)).max(MAX_GRAPH_NODES),
+        nodes: z.array(z.string().regex(NODE_LINE)),
       }),
     )
-    .min(1)
-    .max(MAX_GRAPH_GROUPS + 1),
-  edges: z.array(z.string().regex(EDGE_LINE)).max(MAX_GRAPH_EDGES),
+    .min(1),
+  edges: z.array(z.string().regex(EDGE_LINE)),
 });
+
+// The stored graph's own limit.
+const MAX_LABEL = 72;
 
 type ArchitectureOutput = z.infer<typeof architectureOutputSchema>;
 
-function groupId(name: string, taken: ReadonlySet<string>): string {
+/** An id as a person would write it in Mermaid: "Checkout handler" is checkout_handler. */
+function uniqueId(name: string, taken: Set<string>, fallback: string): string {
   const words = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-  const base = words.replace(/^[^a-z]+|_+$/g, "") || "group";
+  const base = words.replace(/^[^a-z]+|_+$/g, "").slice(0, 40) || fallback;
   let id = base;
   for (let count = 2; taken.has(id); count++) id = `${base}_${count}`;
+  taken.add(id);
   return id;
 }
 
-function keepBestConnected<Node extends { id?: string }>(
-  nodes: Node[],
-  edges: ReadonlyArray<{ from: string; to: string }>,
-): Node[] {
-  if (nodes.length <= MAX_GRAPH_NODES) return nodes;
-  const arrows = (node: Node) =>
-    edges.filter((edge) => edge.from === node.id || edge.to === node.id).length;
-  const best = new Set(
-    [...nodes].sort((a, b) => arrows(b) - arrows(a)).slice(0, MAX_GRAPH_NODES),
-  );
-  return nodes.filter((node) => best.has(node));
+function readEdges(lines: readonly string[]): WrittenEdge[] {
+  return lines.flatMap((line) => {
+    const cut = line.indexOf(" > ");
+    const from = line.slice(0, cut).trim();
+    return line
+      .slice(cut + 3)
+      .split(";")
+      .flatMap((part) => {
+        const [, dash, to, label] =
+          /^\s*(~?)\s*(\S+)\s+(.*\S)\s*$/.exec(part) ?? [];
+        return to && label ? [{ from, to, label, dashed: Boolean(dash) }] : [];
+      });
+  });
 }
 
 /**
  * The answer as the graph that is stored, compiled and read everywhere else.
- * A schema can't count nodes across groups, so an answer with a few too many
- * keeps its best-connected ones. Throws when it breaks the stored graph's own
- * rules (an empty label), like an answer that breaks the schema.
+ * `entries` are the places the map numbers. `chooseEdges` picks what to draw. Too
+ * many nodes keep the best-connected ones. Throws when it breaks the stored
+ * graph's own rules (an empty label), like an answer that breaks the schema.
  */
 export function expandArchitectureOutput(
   output: Pick<ArchitectureOutput, "groups" | "edges">,
+  map: Pick<RepositoryMap, "entries" | "links">,
 ): DiagramGraph {
-  const groups = new Map<string, { id: string; label: string }>();
-  const drawn = output.groups.flatMap(({ name, nodes: lines }) => {
-    const label = name.trim();
-    let group = groups.get(label);
-    if (label && lines.length && !group) {
-      const taken = new Set([...groups.values()].map((entry) => entry.id));
-      group = { id: groupId(label, taken), label };
-      groups.set(label, group);
-    }
-    return lines.map((line) => {
-      const [id, nodeLabel, path, shape] = line.split(" | ");
-      return {
-        id,
-        label: nodeLabel,
-        type: "component",
-        description: null,
-        groupId: group?.id ?? null,
-        path: path === NO_PATH ? null : path,
-        shape: shape ?? "box",
-      };
-    });
+  const written = readEdges(output.edges);
+  const arrows = new Map<string, number>();
+  for (const { from, to } of written)
+    for (const id of [from, to]) arrows.set(id, (arrows.get(id) ?? 0) + 1);
+
+  const seen = new Set<string>();
+  const drawn = output.groups.flatMap(({ name, nodes }) =>
+    nodes.flatMap((line) => {
+      const [id = "", label = "", shape] = line.split(" | ");
+      if (seen.has(id)) return [];
+      seen.add(id);
+      // A number the map does not have is a part with no place of its own,
+      // unless there is only one place it can be.
+      const path = id.startsWith("x")
+        ? null
+        : (map.entries[parseInt(id) - 1] ??
+          (map.entries.length === 1 ? map.entries[0]! : null));
+      return [{ id, label, path, shape: shape ?? "box", group: name.trim() }];
+    }),
+  );
+  const picked =
+    drawn.length <= MAX_GRAPH_NODES
+      ? drawn
+      : drawn
+          .map((node, order) => ({ node, order }))
+          .sort(
+            (a, b) =>
+              (arrows.get(b.node.id) ?? 0) - (arrows.get(a.node.id) ?? 0) ||
+              a.order - b.order,
+          )
+          .slice(0, MAX_GRAPH_NODES)
+          .sort((a, b) => a.order - b.order)
+          .map(({ node }) => node);
+  const edges = chooseEdges({
+    nodes: picked,
+    edges: written,
+    links: map.links,
   });
-  // A part listed again under a second group is the same part. Two parts that
-  // were given one id ("backends" of the database and of the templates) each
-  // get their own, and an arrow means the one beside its other end.
-  const once: typeof drawn = [];
-  const sharing = new Map<string, typeof drawn>();
-  for (const node of drawn) {
-    const others = sharing.get(node.id!) ?? [];
-    if (others.some((other) => other.path === node.path)) continue;
-    const own = others.length
-      ? { ...node, id: `${node.id}_${others.length + 1}` }
-      : node;
-    sharing.set(node.id!, [...others, own]);
-    once.push(own);
-  }
-  const resolve = (id: string, otherEnd: string) => {
-    const [first, ...more] = sharing.get(id) ?? [];
-    if (!more.length) return id;
-    const beside = sharing.get(otherEnd)?.[0]?.groupId;
-    return [first!, ...more].find((node) => node.groupId === beside)?.id ?? id;
-  };
-  const paths = new Map(once.map((node) => [node.id, node.path]));
-  const arrows = output.edges.map((line) => {
-    const [ends = "", label, evidencePath] = line.split(" | ");
-    const [start = "", arrow, end = ""] = ends.split(" ");
-    const from = resolve(start, end);
-    const to = resolve(end, start);
-    const dashed = arrow === "~";
-    return {
-      from,
-      to,
-      label,
+  // A file nothing joins, beside the folder it is in, says nothing more.
+  const joined = new Set(edges.flatMap(({ from, to }) => [from, to]));
+  const nodes = picked.filter(
+    ({ id, path }) =>
+      joined.has(id) ||
+      !path ||
+      !picked.some((other) => other.path && path.startsWith(`${other.path}/`)),
+  );
+
+  const taken = new Set<string>();
+  const groups = new Map<string, string>();
+  for (const { group } of nodes)
+    if (group && !groups.has(group) && groups.size < MAX_GRAPH_GROUPS)
+      groups.set(group, uniqueId(group, taken, "group"));
+  // Mermaid gives groups and nodes one set of ids.
+  const ids = new Map(
+    nodes.map(({ id, label }) => [id, uniqueId(label, taken, "part")]),
+  );
+  return diagramGraphSchema.parse({
+    groups: Array.from(groups, ([label, id]) => ({
+      id,
+      label: label.slice(0, MAX_LABEL),
+      description: null,
+    })),
+    nodes: nodes.map(({ id, label, path, shape, group }) => ({
+      id: ids.get(id),
+      label: label.slice(0, MAX_LABEL),
+      type: "component",
+      description: null,
+      groupId: groups.get(group) ?? null,
+      path,
+      shape,
+    })),
+    edges: edges.map(({ from, to, label, dashed, evidencePath }) => ({
+      from: ids.get(from),
+      to: ids.get(to),
+      label: label.slice(0, MAX_LABEL),
       description: null,
       style: dashed ? "dashed" : "solid",
-      // A solid arrow with no file is one its own end shows, the caller first.
-      evidencePath:
-        evidencePath ??
-        (dashed ? null : (paths.get(from) ?? paths.get(to) ?? null)),
-    };
-  });
-  const kept = keepBestConnected(once, arrows);
-  const left = new Set(once.filter((n) => !kept.includes(n)).map((n) => n.id));
-  return diagramGraphSchema.parse({
-    groups: [...groups.values()]
-      .filter((group) => kept.some((node) => node.groupId === group.id))
-      .map((group) => ({ ...group, description: null })),
-    nodes: kept,
-    edges: arrows.filter(({ from, to }) => !left.has(from) && !left.has(to)),
+      evidencePath,
+    })),
   });
 }
 

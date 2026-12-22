@@ -19,6 +19,7 @@ export const PRICE: Record<string, [number, number, number]> = {
   "glm5.3-flash": [13.5, 2.5, 45],
 };
 const luna = model === "gpt-6-luna";
+const effort = (flags.find((flag) => flag !== "brief") ?? "low") as "low";
 const BRIEF =
   "\n\nThink briefly: settle the components and arrows in a few short lines, then write the answer. Do not draft the JSON while thinking.";
 const home = `${process.env.HOME}/.config/gitdiagram`;
@@ -41,11 +42,23 @@ const root = join(import.meta.dir, "out");
 const arm = `${tag}@${modelFlag}`;
 const repos =
   which === "all"
-    ? [...split.tune, ...split.held, ...split.fresh, ...split.small]
+    ? [
+        ...split.tune,
+        ...split.held,
+        ...split.fresh,
+        ...split.small,
+        ...split.live,
+      ]
     : which in split
       ? split[which as keyof typeof split]
-      : [...split.tune, ...split.held, ...split.fresh, ...split.small].filter(
-          (slug) => which.split(",").some((part) => slug.includes(part)),
+      : [
+          ...split.tune,
+          ...split.held,
+          ...split.fresh,
+          ...split.small,
+          ...split.live,
+        ].filter((slug) =>
+          which.split(",").some((part) => slug.includes(part)),
         );
 
 const load = async (slug: string) =>
@@ -95,7 +108,7 @@ async function attempt(slug: string, sample: number): Promise<"busy" | void> {
       const stream = await client.responses.create({
         model,
         stream: true,
-        reasoning: { effort: "low" },
+        reasoning: { effort },
         input: [
           { role: "system", content: prompt.luna ?? prompt.system },
           { role: "user", content: prompt.user },

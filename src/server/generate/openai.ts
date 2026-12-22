@@ -23,7 +23,7 @@ import {
   relayedModelFetchOption,
 } from "~/server/model-fetch";
 
-export type ReasoningEffort = "low" | "medium" | "high";
+export type ReasoningEffort = "none" | "low" | "medium" | "high";
 type TextVerbosity = "low" | "medium" | "high";
 
 const AI_REQUEST_TIMEOUT_MS = 150_000;

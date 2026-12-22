@@ -34,9 +34,11 @@ export function useDiagramPresentation(
     setVersions((current) => ({ ...current, selected: number }));
   };
   const [failedKey, setFailedKey] = useState<string>();
+  // Drawn before its run was over; shown once it is.
+  const [drawnKey, setDrawnKey] = useState<string>();
   const presentation = diagramPresentation(state, loading, latest, failedKey);
   const { candidateKey } = presentation;
-  const complete = () => {
+  const present = () => {
     if (!candidateKey || !state.diagram || candidateKey === failedKey) return;
     const next = {
       key: candidateKey,
@@ -71,6 +73,17 @@ export function useDiagramPresentation(
       };
     });
   };
+  const complete = () => {
+    if (state.status === "diagram_compiling") setDrawnKey(candidateKey);
+    else present();
+  };
+  if (
+    (state.status === "complete" || (state.status === "error" && !latest)) &&
+    candidateKey &&
+    drawnKey === candidateKey &&
+    latest?.key !== candidateKey
+  )
+    present();
   const fail = (message: string) => {
     setFailedKey(candidateKey);
     onRenderError(message);

@@ -5,15 +5,18 @@ import {
 } from "./generation-policy";
 
 describe("architecture reasoning policy", () => {
-  it.each([
-    "gpt-6-luna",
-    "gpt-6-luna-2026-09-22",
-    " GPT-6-LUNA ",
-    "muse-ember-1.0",
-    "muse-ember",
-  ])("uses the measured low-effort setting for %s", (model) => {
-    expect(getArchitectureReasoningEffort(model)).toBe("low");
-  });
+  it.each(["gpt-6-luna", "gpt-6-luna-2026-09-22", " GPT-6-LUNA "])(
+    "asks %s for no thinking",
+    (model) => {
+      expect(getArchitectureReasoningEffort(model)).toBe("none");
+    },
+  );
+  it.each(["muse-ember-1.0", "muse-ember"])(
+    "uses the measured low-effort setting for %s",
+    (model) => {
+      expect(getArchitectureReasoningEffort(model)).toBe("low");
+    },
+  );
   it.each([
     "gpt-5.6-luna",
     "gpt-5.6-luna-2026-07-09",

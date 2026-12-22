@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DiagramGraph } from "~/features/diagram/graph";
 import { buildFileTreeLookup } from "./graph";
 import { generateValidatedGraph } from "./graph-planner";
+import { generateStructuredOutput } from "./openai";
 import { createGenerationSessionAudit } from "./session-audit";
 
 vi.mock("server-only", () => ({}));
@@ -22,8 +23,8 @@ const node = (id: string, path: string | null) => ({
 });
 
 function run(
-  initialGraph: DiagramGraph,
-  options: { maxAttempts?: number; dropDanglingEdges?: boolean } = {},
+  initialGraph: DiagramGraph | undefined,
+  options: { maxAttempts?: number } = {},
 ) {
   return generateValidatedGraph({
     provider: "openai",
@@ -32,7 +33,7 @@ function run(
     explanation: "",
     initialGraph,
     ...options,
-    fileTree: "README.md\nsrc/api.ts\nsrc/store.ts\nsrc/unread.ts",
+    map: "src/\n1 api.ts > 2\n2 store.ts",
     fileTreeLookup: buildFileTreeLookup(
       "README.md\nsrc/api.ts\nsrc/store.ts\nsrc/unread.ts",
     ),
@@ -62,7 +63,7 @@ function run(
 
 describe("graph acceptance with edge evidence", () => {
   it("strips invented and unseen citations, fills supported ones and audits both", async () => {
-    const result = await run({
+    const output: DiagramGraph = {
       groups: [],
       nodes: [
         node("api", "src/api.ts"),
@@ -95,7 +96,13 @@ describe("graph acceptance with edge evidence", () => {
           evidencePath: "README.md",
         },
       ],
+    };
+    vi.mocked(generateStructuredOutput).mockResolvedValueOnce({
+      output,
+      rawText: JSON.stringify(output),
+      usage: null,
     });
+    const result = await run(undefined);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.graph.edges.map((edge) => edge.evidencePath)).toEqual([
@@ -126,25 +133,23 @@ describe("a first model that gets no repair call", () => {
   });
   const good = edge("api", "store");
   const bad = edge("api", "ghost");
-  const once = { maxAttempts: 1, dropDanglingEdges: true };
 
-  it("drops up to a quarter of the arrows for pointing at nothing", async () => {
-    const result = await run(graph(good, good, good, bad), once);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.graph.edges).toHaveLength(3);
-    expect(result.audit.graphAttempts[0]!.droppedEdgeCount).toBe(1);
-  });
-
-  it("fails on more, without another call", async () => {
-    const result = await run(graph(good, good, bad), once);
+  it("fails without another call", async () => {
+    const result = await run(graph(good, bad), { maxAttempts: 1 });
     expect(result.ok).toBe(false);
     expect(result.audit.graphAttempts).toHaveLength(1);
   });
 
   it("leaves every other model's arrows to a repair", async () => {
-    await expect(run(graph(good, good, good, bad))).rejects.toThrow(
+    await expect(run(graph(good, bad))).rejects.toThrow(
       "the model must not be called",
     );
+  });
+
+  it("keeps arrows that were already checked as they are", async () => {
+    const checked = graph(good);
+    checked.edges[0]!.style = "dashed";
+    const result = await run(checked);
+    expect(result.ok && result.graph.edges).toEqual(checked.edges);
   });
 });

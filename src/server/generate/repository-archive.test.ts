@@ -1,0 +1,135 @@
+import { gzipSync } from "node:zlib";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { startRepositoryArchive } from "./repository-archive";
+
+afterEach(() => vi.unstubAllGlobals());
+
+type Entry = { name: string; type?: string; body?: string };
+
+/** A tar as `git archive` writes it. */
+function tar(entries: Entry[]): Buffer {
+  const blocks = entries.flatMap(({ name, type = "0", body = "" }) => {
+    const header = Buffer.alloc(512);
+    header.write(name.slice(0, 100), 0);
+    const bytes = Buffer.from(body);
+    header.write(bytes.length.toString(8).padStart(11, "0"), 124);
+    header.write(type, 156);
+    const padded = Buffer.alloc(Math.ceil(bytes.length / 512) * 512);
+    bytes.copy(padded);
+    return [header, padded];
+  });
+  return Buffer.concat([...blocks, Buffer.alloc(1024)]);
+}
+
+const longPath = `repo-abc/src/${"deep/".repeat(30)}ünicode.ts`;
+const pax = (path: string) => {
+  const field = ` path=${path}\n`;
+  let length = Buffer.byteLength(field) + 1;
+  while (String(length).length + Buffer.byteLength(field) !== length) length++;
+  return `${length}${field}`;
+};
+const archive = tar([
+  { name: "pax_global_header", type: "g", body: "52 comment=abc\n" },
+  { name: "repo-abc/", type: "5" },
+  { name: "repo-abc/src/", type: "5" },
+  { name: "repo-abc/src/main.ts", body: "export const main = 1;" },
+  { name: "repo-abc/src/huge.bin", body: "x".repeat(3_000) },
+  { name: "repo-abc/link.ts", type: "2" },
+  { name: "ignored", type: "x", body: pax(longPath) },
+  { name: "repo-abc/truncated-name", body: "deep" },
+]);
+const start = (headers?: HeadersInit) =>
+  startRepositoryArchive({
+    username: "owner",
+    repo: "repo",
+    headers,
+    isWanted: (path) => path.endsWith(".ts"),
+  });
+
+describe("a repository's archive", () => {
+  it("lists everything and keeps the wanted files, asking without credentials", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, _init: RequestInit) =>
+        new Response(new Uint8Array(gzipSync(archive))),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = start();
+    expect(await result.done).toBe(true);
+    expect(result.entries).toEqual([
+      { path: "src", type: "tree", size: 0 },
+      { path: "src/main.ts", type: "blob", size: 22 },
+      { path: "src/huge.bin", type: "blob", size: 3_000 },
+      { path: longPath.slice("repo-abc/".length), type: "blob", size: 4 },
+    ]);
+    const texts = [...result.files].map(([path, bytes]) => [
+      path,
+      Buffer.from(bytes).toString(),
+    ]);
+    expect(texts).toEqual([
+      ["src/main.ts", "export const main = 1;"],
+      [longPath.slice("repo-abc/".length), "deep"],
+    ]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://codeload.github.com/owner/repo/tar.gz/HEAD");
+    expect(init.headers).toBeUndefined();
+    expect(init.redirect).toBe("manual");
+  });
+
+  it("keeps what arrived before a download broke off", async () => {
+    const packed = gzipSync(archive.subarray(0, 512 * 6));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(new Uint8Array(packed))),
+    );
+    const result = start();
+    expect(await result.done).toBe(false);
+    expect(result.files.has("src/main.ts")).toBe(true);
+  });
+
+  it("says a missing, private or broken archive did not arrive", async () => {
+    for (const response of [
+      new Response(null, { status: 404 }),
+      new Response("not gzip"),
+    ]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => response),
+      );
+      expect(await start().done).toBe(false);
+    }
+  });
+
+  it("asks for a private one with the caller's token, and never sends it on", async () => {
+    const fetchMock = vi.fn(async (url: string, _init: RequestInit) =>
+      url.startsWith("https://api.github.com/")
+        ? new Response(null, {
+            status: 302,
+            headers: {
+              location:
+                "https://codeload.github.com/owner/repo/legacy.tar.gz/refs/heads/main?token=short",
+            },
+          })
+        : new Response(new Uint8Array(gzipSync(archive))),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await start({ Authorization: "Bearer visitor" }).done).toBe(true);
+    expect(fetchMock.mock.calls[0]![1].headers).toEqual({
+      Authorization: "Bearer visitor",
+    });
+    expect(fetchMock.mock.calls[1]![1].headers).toBeUndefined();
+  });
+
+  it("follows a private archive nowhere but GitHub", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://example.com/x" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await start({ Authorization: "Bearer visitor" }).done).toBe(false);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});

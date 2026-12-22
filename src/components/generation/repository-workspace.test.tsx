@@ -347,6 +347,51 @@ describe("repository generation workspace", () => {
     visible("new");
     expect(props.onRegenerate).toHaveBeenCalledTimes(1);
   });
+  it("draws a compiled diagram while it is being saved, and shows it when the run is done", () => {
+    const run = { startedAt: 10, diagram: "new" };
+    const { rerender } = render(
+      <RepositoryWorkspace
+        {...props}
+        loading
+        state={{ ...run, status: "diagram_compiling" }}
+      />,
+    );
+    const layer = () => screen.getByTestId("chart-new").parentElement;
+    finish("new");
+    expect(layer()).toHaveAttribute("data-diagram-visible", "false");
+    expect(
+      screen.getByRole("button", { name: "Stop generation" }),
+    ).toBeInTheDocument();
+    rerender(
+      <RepositoryWorkspace
+        {...props}
+        state={{ ...run, status: "complete", sourceFileCount: 7 }}
+      />,
+    );
+    // No second drawing is waited for.
+    visible("new");
+    expect(
+      screen.queryByRole("button", { name: "Stop generation" }),
+    ).not.toBeInTheDocument();
+  });
+  it("shows a diagram drawn before its run broke off", () => {
+    const run = { startedAt: 10, diagram: "new" };
+    const { rerender } = render(
+      <RepositoryWorkspace
+        {...props}
+        loading
+        state={{ ...run, status: "diagram_compiling" }}
+      />,
+    );
+    finish("new");
+    rerender(
+      <RepositoryWorkspace
+        {...props}
+        state={{ ...run, status: "error", error: "Generation timed out." }}
+      />,
+    );
+    visible("new");
+  });
   it("keeps the selected version on failure and through bounded history", () => {
     const readme = { owner: "acme", repo: "demo" };
     const view = (state: DiagramStreamState) => (

@@ -6,6 +6,10 @@ import {
   noteGitHubRateLimit,
 } from "../github-auth";
 import { GitHubRequestError } from "./github-errors";
+import {
+  startRepositoryArchive,
+  type RepositoryArchive,
+} from "./repository-archive";
 
 interface GitHubRepoResponse {
   full_name?: string;
@@ -59,6 +63,13 @@ export interface GithubData {
   sourceBlobs?: ReadonlyMap<string, SourceBlob>;
   /** GitHub listed only part of the tree (over 100,000 entries or 7 MB). */
   treeTruncated?: boolean;
+  /** The whole repository in one download, perhaps still arriving. */
+  archive?: RepositoryArchive;
+}
+
+/** Which files to keep from the archive. Without it, none is downloaded. */
+export interface GithubReadOptions {
+  keepFromArchive?: (path: string, size: number) => boolean;
 }
 
 export type RepositoryPathType = "blob" | "tree";
@@ -366,6 +377,48 @@ async function getMissingTopLevelEntries(
   }
 }
 
+interface TreeIndex {
+  fileTree: string;
+  pathTypes: ReadonlyMap<string, RepositoryPathType>;
+  sourceBlobs: ReadonlyMap<string, SourceBlob>;
+  readmeBlob?: ReadmeBlob;
+}
+
+function indexTree(items: readonly GitHubTreeItem[]): TreeIndex {
+  const paths: string[] = [];
+  const pathTypes = new Map<string, RepositoryPathType>();
+  const sourceBlobs = new Map<string, SourceBlob>();
+  for (const item of items) {
+    if (typeof item.path === "string" && shouldIncludeFile(item.path)) {
+      paths.push(item.path);
+      if (item.type === "blob" || item.type === "tree") {
+        pathTypes.set(item.path, item.type);
+        if (
+          item.type === "blob" &&
+          (item.mode === "100644" || item.mode === "100755") &&
+          typeof item.sha === "string" &&
+          GIT_SHA.test(item.sha) &&
+          typeof item.size === "number" &&
+          item.size >= 0
+        ) {
+          sourceBlobs.set(item.path, { sha: item.sha, size: item.size });
+        }
+      }
+    }
+  }
+
+  if (!paths.length) {
+    throw new Error(EMPTY_REPOSITORY_ERROR);
+  }
+
+  return {
+    fileTree: paths.join("\n"),
+    pathTypes,
+    sourceBlobs,
+    readmeBlob: findReadmeBlob(items),
+  };
+}
+
 async function getFileTree(
   username: string,
   repo: string,
@@ -460,34 +513,7 @@ async function getFileTree(
       }),
     );
   }
-  const paths: string[] = [];
-  const pathTypes = new Map<string, RepositoryPathType>();
-  const sourceBlobs = new Map<string, SourceBlob>();
-  for (const item of items) {
-    if (typeof item.path === "string" && shouldIncludeFile(item.path)) {
-      paths.push(item.path);
-      if (item.type === "blob" || item.type === "tree") {
-        pathTypes.set(item.path, item.type);
-        if (
-          item.type === "blob" &&
-          (item.mode === "100644" || item.mode === "100755") &&
-          typeof item.sha === "string" &&
-          GIT_SHA.test(item.sha) &&
-          typeof item.size === "number" &&
-          item.size >= 0
-        ) {
-          sourceBlobs.set(item.path, { sha: item.sha, size: item.size });
-        }
-      }
-    }
-  }
-
-  if (!paths.length) {
-    throw new Error(EMPTY_REPOSITORY_ERROR);
-  }
-
-  const fileTree = paths.join("\n");
-  const readmeBlob = findReadmeBlob(items);
+  const { fileTree, pathTypes, sourceBlobs, readmeBlob } = indexTree(items);
 
   if (usePublicConditionalCache) {
     deletePublicTreeCacheEntry(url);
@@ -698,16 +724,64 @@ async function getReadme(
   return readme;
 }
 
+// The archive names no blob hashes; nothing it brought is read a second time.
+const ARCHIVED_SHA = "0".repeat(40);
+const ARCHIVE_RESCUE_MS = 3_000;
+
+/**
+ * The tree and README of a repository whose archive has arrived whole. Null
+ * when it did not: then GitHub's API lists the tree. Paths an author keeps out
+ * of archives (`export-ignore`: tests, CI) are not part of the product.
+ */
+async function readArchive(
+  archive: RepositoryArchive,
+): Promise<(TreeIndex & { readme: string | null }) | null> {
+  if (!(await archive.done) || !archive.entries.length) return null;
+  const items = archive.entries.map(({ path, type, size }) => ({
+    path,
+    type,
+    size,
+    mode: "100644",
+    sha: ARCHIVED_SHA,
+  }));
+  try {
+    const index = indexTree(items);
+    const readme = index.readmeBlob && archive.files.get(index.readmeBlob.path);
+    return {
+      ...index,
+      readme: readme ? Buffer.from(readme).toString("utf-8") : null,
+    };
+  } catch {
+    // Nothing in it to draw: the API says why.
+    return null;
+  }
+}
+
 async function fetchGithubData(
   username: string,
   repo: string,
-  githubPat?: string,
-  signal?: AbortSignal,
+  githubPat: string | undefined,
+  signal: AbortSignal | undefined,
+  options: GithubReadOptions,
 ): Promise<GithubData> {
   const hasCallerGithubPat = Boolean(githubPat?.trim());
-  const headers = await getGitHubApiHeaders({ githubPat });
-  const metadata = await getRepoMetadata(username, repo, headers, signal);
+  const isWanted = options.keepFromArchive;
+  // Asked for without credentials, so only a public repository answers. It is
+  // often here before GitHub has said what the default branch is called.
+  let archive = isWanted
+    ? startRepositoryArchive({ username, repo, isWanted, signal })
+    : undefined;
+  let headers: HeadersInit;
+  let metadata: Awaited<ReturnType<typeof getRepoMetadata>>;
+  try {
+    headers = await getGitHubApiHeaders({ githubPat });
+    metadata = await getRepoMetadata(username, repo, headers, signal);
+  } catch (error) {
+    archive?.stop();
+    throw error;
+  }
   const { defaultBranch, isPrivate } = metadata;
+  if (isPrivate) archive?.stop();
 
   // GitHub App installation tokens and the server PAT pool may be able to read
   // private repositories. They improve public API rate limits, but they must
@@ -715,52 +789,123 @@ async function fetchGithubData(
   if (isPrivate && !hasCallerGithubPat) {
     throw new Error(PRIVATE_REPOSITORY_AUTH_REQUIRED_ERROR);
   }
+  if (isPrivate && isWanted)
+    archive = startRepositoryArchive({
+      username,
+      repo,
+      headers,
+      isWanted,
+      signal,
+    });
 
-  const treeRead = getFileTree(
-    username,
-    repo,
-    defaultBranch,
-    headers,
-    !hasCallerGithubPat && !isPrivate,
-    signal,
-  );
-  // A public README comes from the file host the tree names, which saves one
-  // of the three rate-limited API calls every diagram makes. Private ones,
-  // and any the listing leaves unclear, are read through the API as before.
-  const readmeRead = isPrivate
-    ? getReadme(username, repo, headers, signal)
-    : treeRead.then(async (tree) => {
-        const fromFileHost = tree.readmeBlob
-          ? await readPublicReadme(
-              username,
-              repo,
-              defaultBranch,
-              tree.readmeBlob,
-              signal,
-            )
-          : null;
-        return fromFileHost ?? getReadme(username, repo, headers, signal);
-      });
-  const [tree, readmeResult] = await Promise.all([
-    treeRead,
-    readmeRead.then(
-      (value) => ({ ok: true as const, value }),
-      (error: unknown) => ({ ok: false as const, error }),
-    ),
+  const listing = new AbortController();
+  const listTree = () => {
+    const treeSignal = signal
+      ? AbortSignal.any([signal, listing.signal])
+      : listing.signal;
+    const treeRead = getFileTree(
+      username,
+      repo,
+      defaultBranch,
+      headers,
+      !hasCallerGithubPat && !isPrivate,
+      treeSignal,
+    );
+    // A public README comes from the file host the tree names, which saves one
+    // of the three rate-limited API calls every diagram makes. Private ones,
+    // and any the listing leaves unclear, are read through the API as before.
+    const readmeRead = isPrivate
+      ? getReadme(username, repo, headers, treeSignal)
+      : treeRead.then(async (tree) => {
+          const fromFileHost = tree.readmeBlob
+            ? await readPublicReadme(
+                username,
+                repo,
+                defaultBranch,
+                tree.readmeBlob,
+                treeSignal,
+              )
+            : null;
+          return fromFileHost ?? getReadme(username, repo, headers, treeSignal);
+        });
+    return Promise.all([
+      treeRead,
+      readmeRead.then(
+        (value) => ({ ok: true as const, value }),
+        (error: unknown) => ({ ok: false as const, error }),
+      ),
+    ]);
+  };
+
+  const whole = archive ? readArchive(archive) : Promise.resolve(null);
+  // One that is already here needs no listing: that saves an API call.
+  let archived = await Promise.race([
+    whole,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 0)),
   ]);
-  // A repository without a README is still perfectly diagrammable from its file
-  // tree, so only a genuine fetch failure should abort the run.
-  if (!readmeResult.ok && !(readmeResult.error instanceof MissingReadmeError)) {
-    throw readmeResult.error;
+  if (!archived) {
+    const listed = listTree();
+    // Whichever comes first. When GitHub's API refuses the listing, the
+    // archive may still bring everything.
+    archived = await Promise.race([
+      whole.then((found) => found ?? listed.then(() => null)),
+      listed.then(
+        () => null,
+        async (error: unknown) => {
+          const found = await Promise.race([
+            whole,
+            new Promise<null>((resolve) =>
+              setTimeout(() => resolve(null), ARCHIVE_RESCUE_MS),
+            ),
+          ]);
+          if (found && !signal?.aborted) return found;
+          throw error;
+        },
+      ),
+    ]);
+    if (!archived) {
+      const [tree, readmeResult] = await listed;
+      // A repository without a README is still perfectly diagrammable from its
+      // file tree, so only a genuine fetch failure should abort the run.
+      if (
+        !readmeResult.ok &&
+        !(readmeResult.error instanceof MissingReadmeError)
+      ) {
+        archive?.stop();
+        throw readmeResult.error;
+      }
+      return {
+        ...metadata,
+        fileTree: tree.fileTree,
+        readme: readmeResult.ok ? readmeResult.value : "",
+        pathTypes: tree.pathTypes,
+        sourceBlobs: tree.sourceBlobs,
+        treeTruncated: tree.treeTruncated,
+        archive,
+      };
+    }
+    listing.abort();
   }
-
+  const readmeSize = archived.readmeBlob?.size ?? 0;
+  if (readmeSize > MAX_README_BYTES)
+    throw new Error(REPOSITORY_TOO_LARGE_ERROR);
+  // None in the archive: a link to one elsewhere, or none at all.
+  const readme =
+    archived.readme ??
+    (await getReadme(username, repo, headers, signal).catch(
+      (error: unknown) => {
+        if (error instanceof MissingReadmeError) return "";
+        throw error;
+      },
+    ));
   return {
     ...metadata,
-    fileTree: tree.fileTree,
-    readme: readmeResult.ok ? readmeResult.value : "",
-    pathTypes: tree.pathTypes,
-    sourceBlobs: tree.sourceBlobs,
-    treeTruncated: tree.treeTruncated,
+    fileTree: archived.fileTree,
+    readme,
+    pathTypes: archived.pathTypes,
+    sourceBlobs: archived.sourceBlobs,
+    treeTruncated: false,
+    archive,
   };
 }
 
@@ -772,11 +917,12 @@ async function fetchGithubData(
 async function fetchGithubDataOnUnthrottledCredential(
   username: string,
   repo: string,
-  githubPat?: string,
-  signal?: AbortSignal,
+  githubPat: string | undefined,
+  signal: AbortSignal | undefined,
+  options: GithubReadOptions,
 ): Promise<GithubData> {
   try {
-    return await fetchGithubData(username, repo, githubPat, signal);
+    return await fetchGithubData(username, repo, githubPat, signal, options);
   } catch (error) {
     if (
       githubPat?.trim() ||
@@ -789,7 +935,7 @@ async function fetchGithubDataOnUnthrottledCredential(
     console.info(
       JSON.stringify({ event: "generate.github.rate_limit_failover" }),
     );
-    return fetchGithubData(username, repo, githubPat, signal);
+    return fetchGithubData(username, repo, githubPat, signal, options);
   }
 }
 
@@ -798,6 +944,7 @@ export async function getGithubData(
   repo: string,
   githubPat?: string,
   signal?: AbortSignal,
+  options: GithubReadOptions = {},
 ): Promise<GithubData> {
   try {
     return await fetchGithubDataOnUnthrottledCredential(
@@ -805,6 +952,7 @@ export async function getGithubData(
       repo,
       githubPat,
       signal,
+      options,
     );
   } catch (error) {
     if (
@@ -824,6 +972,7 @@ export async function getGithubData(
         repo,
         undefined,
         signal,
+        options,
       );
       console.info(
         JSON.stringify({ event: "generate.github.public_fallback_succeeded" }),

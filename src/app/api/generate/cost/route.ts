@@ -1,5 +1,5 @@
 import {
-  prepareRepositoryContext,
+  digestReadme,
   selectAnalysisModel,
   readingRules,
 } from "~/server/generate/repository-context";
@@ -147,25 +147,21 @@ export async function POST(request: Request) {
     }
 
     const githubData = await getGithubData(username, repo, githubPat, signal);
-    const context = prepareRepositoryContext(githubData);
     const analysisModel = selectAnalysisModel({
       provider,
       model,
       apiKey,
     });
+    const rules = readingRules(githubData.pathTypes);
     const estimate = await estimateGenerationCost({
       provider,
       model,
       analysisModel,
-      sourceTokenReserve: context.selectedPaths.length
-        ? estimateTokens(
-            "x".repeat(readingRules(githubData.pathTypes).sourceCharacters),
-          )
-        : 0,
-      fileTree: context.fileTree,
-      readme: context.readme,
-      username,
-      repo,
+      prompt: digestReadme(githubData.readme, rules.readmeCharacters),
+      isSmall: rules.isSmall,
+      evidenceTokenReserve: estimateTokens(
+        "x".repeat(Math.max(rules.mapCharacters, rules.codeCharacters)),
+      ),
       apiKey,
       preferExactInputTokenCount: shouldUseExactInputTokenCount({
         provider,

@@ -5,7 +5,6 @@ import {
   MAX_SOURCE_FILE_BYTES,
   MAX_SOURCE_FILES,
   rankSourcePaths,
-  selectSourcePaths,
 } from "./repository-context";
 
 // The source selection as it was before it was rewritten for speed: it
@@ -239,6 +238,10 @@ function randomRepository(seed: number, count: number) {
   }
   return { pathTypes, sourceBlobs: withSizes ? sourceBlobs : undefined };
 }
+
+const selectSourcePaths = (
+  data: Pick<GithubData, "pathTypes" | "sourceBlobs">,
+) => rankSourcePaths(data, MAX_SOURCE_FILES);
 
 describe("source selection rewrite", () => {
   it("picks exactly what the previous implementation picked on random trees", () => {

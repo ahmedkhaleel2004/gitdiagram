@@ -7,16 +7,13 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { zodResponseFormat, zodTextFormat } from "openai/helpers/zod";
 import { architectureOutputSchema } from "~/server/generate/architecture-output";
-import { toTaggedMessage } from "~/server/generate/format";
 import type { GithubData, SourceBlob } from "~/server/generate/github";
 import { getArchitecturePrompt } from "~/server/generate/prompts";
-import {
-  prepareRepositoryContext,
-  readingRules,
-} from "~/server/generate/repository-context";
-import { fetchSourceContext } from "~/server/generate/source-context";
+import { mayBeRead } from "~/server/generate/repository-context";
+import { readRepositoryEvidence } from "~/server/generate/repository-evidence";
 import { REPOS_ROOT } from "../diagram-savant/repos";
 import expected from "./expected.json";
+import about from "../diagram-map/about.json";
 import split from "./split.json";
 
 const [tag = "", only = ""] = process.argv.slice(2);
@@ -37,6 +34,7 @@ async function loadGithubData(slug: string): Promise<GithubData> {
   const paths: string[] = [];
   const pathTypes = new Map<string, "blob" | "tree">();
   const sourceBlobs = new Map<string, SourceBlob>();
+  const files = new Map<string, Uint8Array>();
   for (const line of listed
     .map((l) => l.split("\t"))
     .sort((a, b) => (a[2]! < b[2]! ? -1 : 1))) {
@@ -48,6 +46,7 @@ async function loadGithubData(slug: string): Promise<GithubData> {
     if (type !== "f" && !/^README\.md$/.test(path)) continue;
     pathTypes.set(path, "blob");
     const bytes = await readFile(join(dir, path));
+    if (mayBeRead(path, bytes.length)) files.set(path, bytes);
     sourceBlobs.set(path, {
       sha: createHash("sha1")
         .update(`blob ${bytes.length}\0`)
@@ -68,7 +67,13 @@ async function loadGithubData(slug: string): Promise<GithubData> {
       ].map((n) => f + n),
     )
     .find((p) => pathTypes.has(p));
+  const info = (about as Record<string, { description?: string | null }>)[slug];
   return {
+    description: info?.description ?? undefined,
+    // As it arrives in production: ONE_BY_ONE=1 is without it.
+    archive: process.env.ONE_BY_ONE
+      ? undefined
+      : { done: Promise.resolve(true), entries: [], files, stop: () => {} },
     defaultBranch: "HEAD",
     fileTree: paths.join("\n"),
     isPrivate: false,
@@ -101,25 +106,14 @@ for (const slug of Object.keys(expected)) {
     continue;
   const [username, repo] = slug.split("/") as [string, string];
   const githubData = await loadGithubData(slug);
-  const context = prepareRepositoryContext(githubData);
-  const { isSmall } = readingRules(githubData.pathTypes);
-  const sources = await fetchSourceContext({
-    username,
-    repo,
-    githubData,
-    ...context,
-  });
-  const user = toTaggedMessage({
-    file_tree: context.fileTree,
-    readme: context.readme,
-    source_files: sources.text,
-  });
+  const started = performance.now();
+  const evidence = await readRepositoryEvidence({ username, repo, githubData });
+  const ms = performance.now() - started;
   await Bun.write(
     join(out, `${slug.replace("/", "__")}.json`),
     JSON.stringify({
-      system: getArchitecturePrompt("deepseekv4.1-flash-1214", isSmall),
-      luna: getArchitecturePrompt("gpt-6-luna", isSmall),
-      user,
+      system: getArchitecturePrompt(evidence.isSmall),
+      user: evidence.prompt,
       format: zodResponseFormat(
         architectureOutputSchema,
         "repository_architecture",
@@ -129,24 +123,20 @@ for (const slug of Object.keys(expected)) {
         "repository_architecture",
       ),
       fileTree: githubData.fileTree,
-      listedTree: context.fileTree,
-      evidence: {
-        readPaths: sources.readPaths ?? sources.paths,
-        references: sources.references ?? {},
-      },
+      entries: evidence.map.entries,
+      links: [...evidence.map.links],
     }),
   );
   console.log(
     slug.padEnd(48),
-    "tree",
-    context.fileTree.length,
-    "readme",
-    context.readme.length,
-    "source",
-    sources.text.length,
-    "index",
-    sources.text.indexOf("END SOURCE INDEX"),
-    "excerpts",
-    sources.paths.length,
+    "read",
+    evidence.readPaths.length,
+    "missed",
+    evidence.unavailableCount,
+    "map",
+    evidence.map.text.length,
+    "prompt",
+    evidence.prompt.length,
+    `${ms.toFixed(0)} ms`,
   );
 }

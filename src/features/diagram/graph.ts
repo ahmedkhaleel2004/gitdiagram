@@ -7,7 +7,7 @@ import { normalizeDiagramText } from "~/features/diagram/diagram-text";
 
 export const MAX_GRAPH_GROUPS = 10;
 export const MAX_GRAPH_NODES = 34;
-export const MAX_GRAPH_EDGES = 48;
+const MAX_GRAPH_EDGES = 48;
 const MAX_GRAPH_LABEL_LENGTH = 72;
 const MAX_GRAPH_TYPE_LENGTH = 72;
 const MAX_GRAPH_DESCRIPTION_LENGTH = 240;
@@ -114,8 +114,6 @@ export interface GraphAttemptAudit {
   strippedEvidenceCount?: number;
   /** Edges whose evidence GitDiagram filled from the files it read. */
   filledEvidenceCount?: number;
-  /** Arrows dropped because one end is not a node of the graph. */
-  droppedEdgeCount?: number;
   status: "failed" | "succeeded";
   createdAt: string;
 }

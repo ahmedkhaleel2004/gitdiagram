@@ -3,6 +3,8 @@
 // bun --conditions=react-server experiments/diagram-compact/score.ts <arm> ... [--repos]
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { createReferenceResolver } from "~/server/generate/source-references";
+import { linkFiles } from "~/server/generate/source-symbols";
 import { loadRepository } from "../diagram-savant/repos";
 import type { DiagramGraph } from "~/features/diagram/graph";
 import expected from "./expected.json";
@@ -14,9 +16,15 @@ const root = join(import.meta.dir, "out");
 const resolver =
   process.env.RESOLVER ??
   Bun.hash(
-    await Bun.file(
-      join(import.meta.dir, "../../src/server/generate/source-references.ts"),
-    ).text(),
+    (
+      await Promise.all(
+        ["source-references", "source-symbols"].map((name) =>
+          Bun.file(
+            join(import.meta.dir, `../../src/server/generate/${name}.ts`),
+          ).text(),
+        ),
+      )
+    ).join(),
   ).toString(36);
 const inside = (path: string, folder: string) =>
   path === folder || path.startsWith(`${folder}/`);
@@ -37,7 +45,24 @@ function references(slug: string) {
           ),
         );
         if (await file.exists()) return file.json();
-        const found = [...(await loadRepository(slug)).references];
+        // What an import names, and the files linkFiles finds behind it.
+        const repository = await loadRepository(slug);
+        const links = linkFiles(
+          repository.texts,
+          createReferenceResolver(repository.pathTypes),
+        );
+        const found = [...repository.references].map(
+          ([path, targets]) =>
+            [
+              path,
+              [
+                ...new Set([
+                  ...targets,
+                  ...links.get(path)!.map(({ target }) => target),
+                ]),
+              ],
+            ] as [string, string[]],
+        );
         await Bun.write(file, JSON.stringify(found));
         return found;
       })()),
@@ -58,6 +83,7 @@ type Row = {
   dashed: number;
   in: number;
   out: number;
+  think: number;
   inr: number;
   ms: number;
   first: number;
@@ -78,6 +104,7 @@ async function score(arm: string, slug: string): Promise<Row[]> {
     const base = {
       in: result.in ?? 0,
       out: result.out ?? 0,
+      think: result.think ?? 0,
       inr: result.inr ?? result.usd ?? 0,
       ms: result.totalMs,
       first: result.firstMs,
@@ -168,6 +195,7 @@ for (const arm of arms) {
         ["tune", split.tune],
         ["held", split.held],
         ["fresh", split.fresh],
+        ["live", split.live],
         ["old nine", nine],
       ];
   for (const [name, slugs] of groups) {
@@ -182,7 +210,7 @@ for (const arm of arms) {
     const usual =
       name === "old nine" ? five.flatMap((slug) => all[slug]!) : rows;
     console.log(
-      `${arm.slice(0, 44).padEnd(44)} ${name.slice(0, 22).padEnd(9)} ok ${good.length}/${rows.length} core ${((100 * sum("core", usual)) / sum("modules", usual)).toFixed(0)}% backed ${((100 * sum("backed")) / sum("internal")).toFixed(0)}% back ${((100 * sum("backwards")) / sum("internal")).toFixed(0)}% nodes ${mean("nodes").toFixed(0)} edges ${mean("edges").toFixed(0)} dashed ${mean("dashed").toFixed(1)} in ${mean("in").toFixed(0)} out ${mean("out").toFixed(0)} first ${(median(good.map((r) => r.first)) / 1000).toFixed(1)}s all ${(median(good.map((r) => r.ms)) / 1000).toFixed(1)}s cost ${cost.toFixed(4)} per1000 ${((1000 * good.length) / sum("inr", rows)).toFixed(0)}`,
+      `${arm.slice(0, 44).padEnd(44)} ${name.slice(0, 22).padEnd(9)} ok ${good.length}/${rows.length} core ${((100 * sum("core", usual)) / sum("modules", usual)).toFixed(0)}% backed ${((100 * sum("backed")) / sum("internal")).toFixed(0)}% back ${((100 * sum("backwards")) / sum("internal")).toFixed(0)}% nodes ${mean("nodes").toFixed(0)} edges ${mean("edges").toFixed(0)} dashed ${mean("dashed").toFixed(1)} in ${mean("in").toFixed(0)} out ${mean("out").toFixed(0)} (think ${mean("think").toFixed(0)}) first ${(median(good.map((r) => r.first)) / 1000).toFixed(1)}s all ${(median(good.map((r) => r.ms)) / 1000).toFixed(1)}s cost ${cost.toFixed(4)} per1000 ${((1000 * good.length) / sum("inr", rows)).toFixed(0)}`,
     );
   }
 }

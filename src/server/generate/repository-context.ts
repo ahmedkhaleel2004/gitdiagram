@@ -5,22 +5,20 @@ export const MAX_SOURCE_FILES = 12;
 // Framework entry points can be large (FastAPI routing, editor controllers).
 // Read them within a byte bound, then excerpt into the unchanged model budget.
 export const MAX_SOURCE_FILE_BYTES = 512_000;
-// The next-ranked files after those are read for what they import
-// (source-references.ts) or only listed by name, so the model knows which core
-// modules exist and which connections were actually seen.
-export const MAX_REFERENCE_FILES = 28;
-const MAX_LISTED_FILES = 20;
-const MAX_TREE_CHARACTERS = 1_500;
 const MAX_README_BLOCK_LINES = 6;
 // Of a README this long only the start is condensed: enough to fill the budget.
 const MAX_README_READ = 30_000;
 
 const EXCLUDED =
-  /(^|\/)(?:\.[^/]+|tests?|__tests__|__mocks__|mocks?|testdata|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|playgrounds?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|third_party|node_modules|dist|build|generated|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.cs)$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_test\.[^/]+)$/i;
+  /(^|\/)(?:\.[^/]+|tests?|specs?|__tests__|__mocks__|mocks?|testdata|testing|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|playgrounds?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|third_party|node_modules|dist|build|generated|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.(?:cs|dart)|\.freezed\.dart)$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_(?:test|spec)\.[^/]+)$/i;
+// "jvmTest/", "AlamofireTests/", "CallTest.kt": the capital tells a test from
+// a word that ends in it.
+const TEST_NAME =
+  /(?:^|\/)(?:[^/]*[a-z0-9._-](?:Tests?|Specs?)|[^/]*-tests?|[^/]*test(?:ing)?-(?:support|utils?))(?:\/|\.(?:kt|java|swift|cs|scala|php|dart|groovy)$)/;
 // Module files that often only declare or re-export their siblings.
 const BARREL = /(?:^|\/)(?:index|mod|__init__)\.(?!html?$)[^/]+$/i;
 const SOURCE =
-  /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|kts|swift|cs|cpp|cc|c|h|hpp|rb|php|ex|exs|scala|clj|dart|lua|jl|r|vue|svelte|proto|graphql)$/i;
+  /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|kts|swift|cs|cpp|cc|c|h|hpp|rb|php|ex|exs|scala|sc|clj[cs]?|dart|lua|jl|r|vue|svelte|astro|proto|graphql|mm?|zig|odin|nim|hs|ml|fs|erl|sol|cu|cuh|metal|glsl|wgsl|asm|sv|v|vhdl?|pl|pm|vb|pas|f90|gd|ino|tf|y|l)$/i;
 const MANIFEST =
   /(?:^|\/)(?:package\.json|Cargo\.toml|go\.mod|pyproject\.toml|requirements\.txt|build\.gradle(?:\.kts)?|mix\.exs|composer\.json|Gemfile|CMakeLists\.txt)$/i;
 const SENSITIVE =
@@ -37,6 +35,7 @@ const JVM_PACKAGE = /((?:^|\/)src\/main\/(?:java|kotlin|scala)\/)(?:[^/]+\/)*/;
 export function isArchitectureSource(path: string): boolean {
   return (
     !EXCLUDED.test(path.replace(JVM_PACKAGE, "$1")) &&
+    !TEST_NAME.test(path) &&
     !SENSITIVE.test(path) &&
     (SOURCE.test(path) || MANIFEST.test(path))
   );
@@ -57,8 +56,9 @@ export interface ReadingRules {
   isSource: (path: string) => boolean;
   /** Hardly any code: the model is told what else there is to draw. */
   isSmall: boolean;
-  /** For the source index, and the excerpts in what it leaves. */
-  sourceCharacters: number;
+  mapCharacters: number;
+  /** Code excerpts get what the map leaves of this. */
+  codeCharacters: number;
   readmeCharacters: number;
 }
 
@@ -69,10 +69,7 @@ export interface ReadingLimits {
   treeCharacters: number;
 }
 
-/**
- * For the video writers, who quote real code on screen. A diagram's own limits
- * are far smaller: it needs who uses whom, not the code.
- */
+/** For the video writers, who quote real code on screen. */
 export const VIDEO_READING_LIMITS: ReadingLimits = {
   sourceCharacters: 48_000,
   readmeCharacters: 8_500,
@@ -87,9 +84,8 @@ const rulesByTree = new WeakMap<object, ReadingRules>();
  * none of those its documents. Shown only a file list, GPT-6 Luna drew the
  * parts of such a repository and not one arrow.
  *
- * Everything read is reduced to the source index. Ten times more excerpts drew
- * no better diagram of a large repository, but a small one is mostly its
- * excerpts and its README (experiments/diagram-compact).
+ * Ten times more code drew no better diagram of a large repository, but a small
+ * one is mostly its code and its README (experiments/diagram-compact).
  */
 export function readingRules(pathTypes: GithubData["pathTypes"]): ReadingRules {
   const known = rulesByTree.get(pathTypes);
@@ -116,12 +112,29 @@ export function readingRules(pathTypes: GithubData["pathTypes"]): ReadingRules {
   const rules = {
     isSource: (path: string) => isArchitectureSource(path) || extra.has(path),
     isSmall: code < FEW_CODE_FILES,
-    sourceCharacters: few ? 5_000 : 3_000,
+    mapCharacters: 3_000,
+    codeCharacters: few ? 5_000 : 0,
     // With nothing else to show, the README is the repository.
-    readmeCharacters: !sources && !extra.size ? 5_000 : few ? 2_000 : 800,
+    readmeCharacters: !sources && !extra.size ? 5_000 : few ? 2_000 : 600,
   };
   rulesByTree.set(pathTypes, rules);
   return rules;
+}
+
+/**
+ * What may be needed of a repository, before its whole tree is known: enough
+ * to keep while its archive goes by.
+ */
+export function mayBeRead(path: string, size: number): boolean {
+  if (/^(?:\.github\/|docs\/)?readme(?:\.[a-z0-9]+)?$/i.test(path))
+    return size <= 1_000_000;
+  return (
+    size <= maxSourceBytes(path) &&
+    (isArchitectureSource(path) ||
+      (!EXCLUDED_ANYWHERE.test(path) &&
+        !SENSITIVE.test(path) &&
+        (PAGE.test(path) || (DOCUMENT.test(path) && size < 100_000))))
+  );
 }
 
 /** Notebooks carry their outputs, pictures included, beside a little code. */
@@ -204,9 +217,8 @@ function ranksAhead(
 }
 
 /**
- * Source files in the order they are worth reading. The first
- * `MAX_SOURCE_FILES` are excerpted for the model; later ones are read only for
- * their references or listed by name (`prepareRepositoryContext`).
+ * Source files in the order their names say they are worth reading, when
+ * nothing of them has been read yet.
  */
 export function rankSourcePaths(
   data: Pick<GithubData, "pathTypes" | "sourceBlobs">,
@@ -304,12 +316,6 @@ export function rankSourcePaths(
   return selected;
 }
 
-export function selectSourcePaths(
-  data: Pick<GithubData, "pathTypes" | "sourceBlobs">,
-): string[] {
-  return rankSourcePaths(data, MAX_SOURCE_FILES);
-}
-
 /**
  * The README's words without what only a browser shows: badges, images, HTML,
  * link targets and comments. Tables of numbers and long code samples say
@@ -339,6 +345,65 @@ export function condenseReadme(readme: string): string {
     if (run <= MAX_README_BLOCK_LINES) kept.push(line);
   }
   return kept.join("\n");
+}
+
+// Sections that say how to get or help the project, not what it does.
+const README_ASIDE =
+  /sponsor|backer|support|donat|licen[cs]e|contribut|install|set-?up|requirement|prerequisite|getting started|quick ?start|change ?log|release|credit|acknowledg|author|contact|community|star history|contents|road ?map|badge|screenshot|faq|troubleshoot|translation|security|testing|deploy/i;
+const README_TELLING =
+  /how|architect|overview|about|what|feature|structure|design|component|pipeline|flow|introduction|module|function|usage|api|endpoint|agent|model|data/i;
+
+/**
+ * What a README says about the product, in `budget` characters: its opening,
+ * then the sections on what it does and how it is built, then the rest. The
+ * plain start of one was often its sponsors.
+ */
+export function digestReadme(readme: string, budget: number): string {
+  const sections: Array<{ heading: string; lines: string[] }> = [
+    { heading: "", lines: [] },
+  ];
+  for (const line of condenseReadme(readme.slice(0, MAX_README_READ)).split(
+    "\n",
+  )) {
+    const heading = /^#{1,6}\s+(.*)$/.exec(line)?.[1];
+    if (heading === undefined) sections.at(-1)!.lines.push(line);
+    else sections.push({ heading, lines: [line] });
+  }
+  // The title's own text opens the README; a title alone says nothing.
+  const first = sections.findIndex(({ heading, lines }) =>
+    lines.some((line, index) => (index || !heading) && line.length > 40),
+  );
+  const rank = ({ heading }: { heading: string }, index: number) =>
+    README_ASIDE.test(heading)
+      ? 3
+      : index <= first
+        ? 0
+        : README_TELLING.test(heading)
+          ? 1
+          : 2;
+  const chosen = sections
+    .map((section, index) => ({ section, index, rank: rank(section, index) }))
+    .filter(({ section }) => section.lines.length > 1 || !section.heading)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index);
+  const kept: Array<{ index: number; text: string }> = [];
+  let left = budget;
+  for (const { section, index, rank: worth } of chosen) {
+    if (left < 60 || (worth === 3 && kept.length)) break;
+    // No section takes everything: a long opening leaves room for the features.
+    const share = worth === 0 ? Math.max(200, budget * 0.45) : budget * 0.5;
+    const text = section.lines
+      .map((line) => (worth === 0 ? line : line.slice(0, 160)))
+      .join("\n")
+      .trim()
+      .slice(0, Math.min(left, share));
+    if (!text) continue;
+    kept.push({ index, text });
+    left -= text.length + 1;
+  }
+  return kept
+    .sort((a, b) => a.index - b.index)
+    .map(({ text }) => text)
+    .join("\n");
 }
 
 /**
@@ -378,33 +443,23 @@ function groupPathsByFolder(
     .join("\n");
 }
 
+/** What the video writers read of a repository beside its code. */
 export function prepareRepositoryContext(
   data: GithubData,
-  limits?: ReadingLimits,
+  limits: ReadingLimits,
 ) {
-  const ranked = rankSourcePaths(
-    data,
-    MAX_SOURCE_FILES + MAX_REFERENCE_FILES + MAX_LISTED_FILES,
-  );
-  const selectedPaths = ranked.slice(0, MAX_SOURCE_FILES);
-  const referencePaths = ranked.slice(
-    MAX_SOURCE_FILES,
-    MAX_SOURCE_FILES + MAX_REFERENCE_FILES,
-  );
-  const listedPaths = ranked.slice(MAX_SOURCE_FILES + MAX_REFERENCE_FILES);
+  const selectedPaths = rankSourcePaths(data, MAX_SOURCE_FILES);
   const allPaths = data.fileTree.split("\n");
-  const rules = readingRules(data.pathTypes);
-  const { isSource } = rules;
-  const readmeCharacters = limits?.readmeCharacters ?? rules.readmeCharacters;
-  const treeCharacters = limits?.treeCharacters ?? MAX_TREE_CHARACTERS;
+  const { isSource } = readingRules(data.pathTypes);
+  const { readmeCharacters } = limits;
   const runtimePaths = allPaths.filter(isSource);
   // Large code repositories do not need test/asset inventories in the model
   // prompt. Keep the original tree for small or primarily non-code projects.
   const contextPaths = runtimePaths.length > 40 ? runtimePaths : allPaths;
-  // The source index already names the ranked files, so when the budget is
-  // short the tree spends it on what the index leaves out: the folders, the
+  // The chosen files are named beside it, so when the budget is
+  // short the tree spends it on what they leave out: the folders, the
   // outermost first, then the other files.
-  const inIndex = new Set(ranked);
+  const named = new Set(selectedPaths);
   const depth = (path: string) => path.split("/").length;
   const sourceFolders = new Set(
     runtimePaths.flatMap((path) => {
@@ -422,7 +477,7 @@ export function prepareRepositoryContext(
               (contextPaths === allPaths && !EXCLUDED.test(path))),
         )
         .sort((a, b) => depth(a) - depth(b)),
-      ...runtimePaths.filter((path) => !inIndex.has(path)),
+      ...runtimePaths.filter((path) => !named.has(path)),
       ...contextPaths,
     ]),
   ];
@@ -438,7 +493,7 @@ export function prepareRepositoryContext(
     const cost =
       (folder === path ? 0 : path.length - folder.length) +
       (opened.has(folder) ? 0 : folder.length + 3);
-    if (characters + cost > treeCharacters) continue;
+    if (characters + cost > limits.treeCharacters) continue;
     paths.push(path);
     opened.add(folder);
     characters += cost;
@@ -446,8 +501,6 @@ export function prepareRepositoryContext(
   const readme = condenseReadme(data.readme.slice(0, MAX_README_READ));
   return {
     selectedPaths,
-    referencePaths,
-    listedPaths,
     fileTree: groupPathsByFolder(
       paths,
       (path) => data.pathTypes.get(path) === "tree",

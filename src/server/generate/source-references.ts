@@ -202,8 +202,19 @@ export function createReferenceResolver(
         continue;
       }
       const alias = /^[~@#]\/(.+)$/.exec(specifier)?.[1];
-      if (alias) {
-        const file = jsFile(`src/${alias}`) ?? jsFile(alias);
+      const inLib = /^\$lib\/(.+)$/.exec(specifier)?.[1];
+      if (alias || inLib) {
+        // "@/x" is x in the folder of the app that says it, or in its src/.
+        const inner = inLib ? `lib/${inLib}` : alias!;
+        let file: string | null = null;
+        for (let at: string | null = directory; at !== null && !file;) {
+          const base = at ? `${at}/` : "";
+          file =
+            (at.endsWith("src") || !at || /(?:^|\/)app$/.test(at)
+              ? jsFile(`${base}${inner}`)
+              : null) ?? jsFile(`${base}src/${inner}`);
+          at = at ? dirname(at) : null;
+        }
         if (file) out.add(file);
         continue;
       }
@@ -409,6 +420,17 @@ export function createReferenceResolver(
     }
   };
 
+  const resolveDart = (path: string, text: string, out: Set<string>) => {
+    for (const match of text.matchAll(
+      /^[\t ]*(?:import|export|part)[\t ]+["'](?:package:([^/"'\n]+)\/)?([^"':\n]+\.dart)["']/gm,
+    )) {
+      const file = match[1]
+        ? bySuffix(`lib/${match[2]!}`)
+        : joinPath(dirname(path), match[2]!);
+      if (file && blobs.has(file)) out.add(file);
+    }
+  };
+
   const resolveJvm = (text: string, out: Set<string>) => {
     for (const match of text.matchAll(
       /^[\t ]*import[\t ]+(?:static[\t ]+)?([\w.]+)/gm,
@@ -557,8 +579,9 @@ export function createReferenceResolver(
     else if (extension === ".rs")
       resolveRust(path, withoutComments(withoutRustTests(text)), out);
     else if (extension === ".go") resolveGo(text, out);
-    else if (/^\.(?:c|cc|cpp|h|hpp)$/.test(extension))
+    else if (/^\.(?:c|cc|cpp|h|hpp|mm?|cuh?|ino)$/.test(extension))
       resolveInclude(path, text, out);
+    else if (extension === ".dart") resolveDart(path, text, out);
     else if (extension === ".rb") resolveRuby(path, text, out);
     if (TYPE_FAMILIES.jvm!.test(path)) resolveJvm(text, out);
     if (extension === ".php") resolvePhp(path, text, out);

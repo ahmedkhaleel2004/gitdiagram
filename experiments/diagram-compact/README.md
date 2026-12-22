@@ -78,14 +78,14 @@ shell scripts, notes) reproduced it. Luna wrote no arrows, nothing dropped them:
 it was shown a file list and 800 characters of README, because pages, notebooks,
 scripts and the Java package `com.example` did not count as source.
 
-| 19 small repositories               | Luna before | Luna after | DeepSeek before | DeepSeek after |
-| ----------------------------------- | ----------- | ---------- | --------------- | -------------- |
-| Refused for almost no arrows        | 8 of 57     | 0 of 38    | 0 of 57         | 0 of 57        |
-| Failed another check                | 0           | 0          | 0               | 1              |
-| Nodes / arrows                      | 6.9 / 4.8   | 7.9 / 9.7  | 6.8 / 8.0       | 7.5 / 10.3     |
-| Whole diagram, median               | 4.4 s       | 2.8 s      | 1.1 s           | 1.1 s          |
-| Tokens in / out                     | 2,123 / 512 | 3,133 / 420 | 2,413 / 262    | 3,465 / 297    |
-| Review (GLM): supported / wrong \*\* | 97% / 3%    | 93% / 3%   | 81% / 11%       | 89% / 3%       |
+| 19 small repositories                | Luna before | Luna after  | DeepSeek before | DeepSeek after |
+| ------------------------------------ | ----------- | ----------- | --------------- | -------------- |
+| Refused for almost no arrows         | 8 of 57     | 0 of 38     | 0 of 57         | 0 of 57        |
+| Failed another check                 | 0           | 0           | 0               | 1              |
+| Nodes / arrows                       | 6.9 / 4.8   | 7.9 / 9.7   | 6.8 / 8.0       | 7.5 / 10.3     |
+| Whole diagram, median                | 4.4 s       | 2.8 s       | 1.1 s           | 1.1 s          |
+| Tokens in / out                      | 2,123 / 512 | 3,133 / 420 | 2,413 / 262     | 3,465 / 297    |
+| Review (GLM): supported / wrong \*\* | 97% / 3%    | 93% / 3%    | 81% / 11%       | 89% / 3%       |
 
 \*\* of 92 arrows before and 176 after for Luna, 160 and 212 for DeepSeek.
 
@@ -136,6 +136,10 @@ modules (87% to 81%), so only small ones get them.
 - Core modules were picked by hand from file lists, before any diagram was drawn.
 
 ## Run it
+
+The format changed again the same day (`../diagram-map`). `prompts.ts`, `run.ts`,
+`score.ts`, `judge.ts`, `small.ts` and `hostile.ts` follow it; everything here as
+described runs at commit `2d9efe2f`.
 
 ```bash
 bun --conditions=react-server experiments/diagram-compact/prompts.ts <tag>            # the requests today's code would send

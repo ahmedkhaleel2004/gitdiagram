@@ -7,8 +7,8 @@ import {
   readingRules,
   rankSourcePaths,
   selectAnalysisModel,
-  selectSourcePaths,
-  MAX_REFERENCE_FILES,
+  VIDEO_READING_LIMITS,
+  digestReadme,
   MAX_SOURCE_FILE_BYTES,
 } from "./repository-context";
 
@@ -38,13 +38,13 @@ describe("repository evidence preparation", () => {
         { sha: "c".repeat(40), size: MAX_SOURCE_FILE_BYTES + 1 },
       ],
     ]);
-    expect(selectSourcePaths(data)).toEqual([
+    expect(rankSourcePaths(data, 12)).toEqual([
       "fastapi/applications.py",
       "fastapi/routing.py",
     ]);
   });
   it("samples file-based API entry points and their client lifecycle before peripheral helpers", () => {
-    const selected = selectSourcePaths(
+    const selected = rankSourcePaths(
       repository([
         "package.json",
         "src/app/[owner]/[repo]/repo-page-client.tsx",
@@ -57,6 +57,7 @@ describe("repository evidence preparation", () => {
         "scripts/check-performance-budgets.mjs",
         ...Array.from({ length: 20 }, (_, i) => `src/helpers/client_${i}.ts`),
       ]),
+      12,
     );
     expect(selected).toEqual(
       expect.arrayContaining([
@@ -91,7 +92,7 @@ describe("repository evidence preparation", () => {
       ...Array.from({ length: 40 }, (_, i) => `app/schemas/record_${i}.py`),
       "alembic/env.py",
     ];
-    const selected = selectSourcePaths(repository(paths));
+    const selected = rankSourcePaths(repository(paths), 12);
     expect(selected).toEqual(
       expect.arrayContaining([
         "app/api/v1/webhooks.py",
@@ -137,9 +138,9 @@ describe("repository evidence preparation", () => {
       ),
     ]);
     data.readme = "A".repeat(100000);
-    const context = prepareRepositoryContext(data);
-    expect(context.fileTree.length).toBeLessThanOrEqual(3_100);
-    expect(context.readme.length).toBeLessThan(1_600);
+    const context = prepareRepositoryContext(data, VIDEO_READING_LIMITS);
+    expect(context.fileTree.length).toBeLessThanOrEqual(25_000);
+    expect(context.readme.length).toBeLessThan(8_600);
     expect(context.fileTree).toContain("src/feature_11/");
     expect(data.pathTypes.size).toBe(5001);
     expect(context.treeTruncated).toBe(true);
@@ -151,13 +152,14 @@ describe("repository evidence preparation", () => {
       { length: 12 },
       (_, index) => `app/api/route_${index}/route.ts`,
     );
-    const selected = selectSourcePaths(
+    const selected = rankSourcePaths(
       repository([
         ...routes,
         "app/page.tsx",
         "app/components/JsonEditor.tsx",
         "app/lib/buildIndex.ts",
       ]),
+      12,
     );
     expect(selected).toContain("app/page.tsx");
     expect(
@@ -184,25 +186,10 @@ describe("repository evidence preparation", () => {
       ranked.indexOf("src/network/mod.rs"),
     );
   });
-  it("hands the next-ranked files to reference reading and listing", () => {
-    const paths = Array.from(
-      { length: 80 },
-      (_, index) => `src/feature_${index}/engine.ts`,
-    );
-    const context = prepareRepositoryContext(repository(paths));
-    expect(context.selectedPaths).toHaveLength(12);
-    expect(context.referencePaths).toHaveLength(MAX_REFERENCE_FILES);
-    expect(context.listedPaths.length).toBeGreaterThan(0);
-    const all = [
-      ...context.selectedPaths,
-      ...context.referencePaths,
-      ...context.listedPaths,
-    ];
-    expect(new Set(all).size).toBe(all.length);
-  });
   it("groups the tree by folder and says a folder's path once", () => {
     const context = prepareRepositoryContext(
       repository(["main.py", "src/b.ts", "src/a.ts", "src/ui/view.ts"]),
+      VIDEO_READING_LIMITS,
     );
     expect(context.fileTree).toBe(
       "(root): main.py\nsrc/: a.ts b.ts\nsrc/ui/: view.ts",
@@ -236,15 +223,56 @@ describe("repository evidence preparation", () => {
     expect(sources([...code, "public/index.html", "run.sh"])).toEqual(code);
   });
   it("shows more of a small repository, and most of a README on its own", () => {
-    const shown = (paths: string[]) => {
-      const data = repository(paths);
-      data.readme = "word ".repeat(3_000);
-      return prepareRepositoryContext(data).readme.length;
-    };
+    const rules = (paths: string[]) =>
+      readingRules(repository(paths).pathTypes);
     const many = Array.from({ length: 30 }, (_, i) => `src/part${i}.ts`);
-    expect(shown(many)).toBeLessThan(900);
-    expect(shown(["main.py"])).toBeGreaterThan(1_900);
-    expect(shown(["README.md"])).toBeGreaterThan(4_900);
+    expect(rules(many)).toMatchObject({
+      readmeCharacters: 600,
+      isSmall: false,
+    });
+    expect(rules(many).codeCharacters).toBe(0);
+    expect(rules(["main.py"])).toMatchObject({
+      readmeCharacters: 2_000,
+      codeCharacters: 5_000,
+      isSmall: true,
+    });
+    expect(rules(["README.md"]).readmeCharacters).toBe(5_000);
+  });
+  it("tells what a README says of the product, not its sponsors", () => {
+    const readme = [
+      "# frp",
+      "## Sponsors",
+      "Our sponsors make this possible, and here is a long line about them.",
+      "## What is it?",
+      "A fast reverse proxy that exposes a local server behind a firewall.",
+      "## Installation",
+      "Download the binary for your system and put it on your path somewhere.",
+      "## Architecture",
+      "A client keeps a control connection to the server and opens tunnels.",
+    ].join("\n");
+    const digest = digestReadme(readme, 600);
+    expect(digest).toContain("fast reverse proxy");
+    expect(digest).toContain("control connection");
+    expect(digest).not.toMatch(/sponsors|binary/);
+    expect(digestReadme(readme.repeat(50), 600).length).toBeLessThan(620);
+    expect(digestReadme("", 600)).toBe("");
+    // Asides are better than nothing.
+    expect(digestReadme("## Install\nRun make, then run it.", 600)).toContain(
+      "Run make",
+    );
+  });
+  it("leaves tests out whatever the language calls them", () => {
+    for (const path of [
+      "okhttp/src/jvmTest/kotlin/CallTest.kt",
+      "Tests/AlamofireTests/SessionTests.swift",
+      "spec/models/user_spec.rb",
+      "src/user_spec.rb",
+      "okhttp-testing-support/src/main/Rule.kt",
+      "src/Api.Tests/Client.cs",
+    ])
+      expect(isArchitectureSource(path), path).toBe(false);
+    for (const path of ["src/contest.py", "src/latest/index.ts", "Contest.kt"])
+      expect(isArchitectureSource(path), path).toBe(true);
   });
   it("reads a Java package that happens to be called samples", () => {
     expect(
@@ -263,9 +291,13 @@ describe("repository evidence preparation", () => {
   });
   it("reports GitHub's partial listing even when every listed path fits", () => {
     const data = repository(["src/main.ts"]);
-    expect(prepareRepositoryContext(data).treeTruncated).toBe(false);
+    expect(
+      prepareRepositoryContext(data, VIDEO_READING_LIMITS).treeTruncated,
+    ).toBe(false);
     data.treeTruncated = true;
-    expect(prepareRepositoryContext(data).treeTruncated).toBe(true);
+    expect(
+      prepareRepositoryContext(data, VIDEO_READING_LIMITS).treeTruncated,
+    ).toBe(true);
   });
 });
 

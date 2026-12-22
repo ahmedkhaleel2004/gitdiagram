@@ -18,7 +18,10 @@ export function diagramPresentation(
     : undefined;
   const canRender = Boolean(
     candidateKey &&
-    (state.status === "complete" || (state.status === "error" && !presented)) &&
+    // Compiled is final: it is drawn, out of sight, while the server saves it.
+    (state.status === "complete" ||
+      state.status === "diagram_compiling" ||
+      (state.status === "error" && !presented)) &&
     candidateKey !== failedKey,
   );
   const pending = canRender && candidateKey !== presented?.key;

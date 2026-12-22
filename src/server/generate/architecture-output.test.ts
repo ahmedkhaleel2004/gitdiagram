@@ -20,20 +20,45 @@ const answer = (
     groups,
     edges,
   });
+const map = {
+  entries: ["src/api.ts", "src/worker.ts", "src/store"],
+  links: new Map([
+    [
+      "src/api.ts",
+      [
+        {
+          target: "src/worker.ts",
+          name: "startJob",
+          isCalled: true,
+          weight: 3,
+        },
+      ],
+    ],
+    [
+      "src/worker.ts",
+      [
+        {
+          target: "src/store/db.ts",
+          name: "saveJob",
+          isCalled: true,
+          weight: 3,
+        },
+      ],
+    ],
+    ["src/store/db.ts", []],
+  ]),
+};
+const expand = (...params: Parameters<typeof answer>) =>
+  expandArchitectureOutput(answer(...params), map);
 
 describe("compact architecture answers", () => {
   it("expand to the colored, linked graph the site stores", () => {
-    const graph = expandArchitectureOutput(
-      answer(
-        [
-          { name: "", nodes: ["request | Request | - | circle"] },
-          {
-            name: "Job Processing",
-            nodes: ["worker | Worker | src/worker.ts"],
-          },
-        ],
-        ["request ~ worker | dispatches"],
-      ),
+    const graph = expand(
+      [
+        { name: "", nodes: ["x1 | Request | circle"] },
+        { name: "Job Processing", nodes: ["1 | API", "2 | Worker"] },
+      ],
+      ["x1 > 1 calls", "1 > 2 starts job"],
     );
     expect(graph).toEqual({
       groups: [
@@ -50,6 +75,15 @@ describe("compact architecture answers", () => {
           shape: "circle",
         },
         {
+          id: "api",
+          label: "API",
+          type: "component",
+          description: null,
+          groupId: "job_processing",
+          path: "src/api.ts",
+          shape: "box",
+        },
+        {
           id: "worker",
           label: "Worker",
           type: "component",
@@ -62,17 +96,26 @@ describe("compact architecture answers", () => {
       edges: [
         {
           from: "request",
-          to: "worker",
-          label: "dispatches",
+          to: "api",
+          label: "calls",
           description: null,
-          style: "dashed",
-          evidencePath: null,
+          style: "solid",
+          evidencePath: "src/api.ts",
+        },
+        {
+          from: "api",
+          to: "worker",
+          label: "starts job",
+          description: null,
+          style: "solid",
+          evidencePath: "src/api.ts",
         },
       ],
     });
-    expect(
-      validateDiagramGraph(graph, buildFileTreeLookup("src/worker.ts")).valid,
-    ).toBe(true);
+    const tree = "src/api.ts\nsrc/worker.ts";
+    expect(validateDiagramGraph(graph, buildFileTreeLookup(tree)).valid).toBe(
+      true,
+    );
     const mermaid = compileDiagramGraph({
       graph,
       username: "owner",
@@ -84,134 +127,116 @@ describe("compact architecture answers", () => {
     expect(mermaid).toContain(
       "https://github.com/owner/repo/blob/main/src/worker.ts",
     );
-    expect(mermaid).toContain("dispatches");
+    expect(mermaid).toContain("starts job");
   });
 
-  it("cite the caller for a solid arrow unless another file is named", () => {
+  it("read every arrow of a caller, dashed ones and loose spacing too", () => {
     const { edges } = expandArchitectureOutput(
-      answer(
-        [
+      {
+        groups: [
           {
-            name: "App",
-            nodes: [
-              "user | User | - | circle",
-              "api | API | api.ts",
-              "db | DB | db.ts",
-            ],
+            name: "",
+            nodes: ["1 | API", "2 | Worker", "3 | Store", "x1 | Mail"],
           },
         ],
-        [
-          "api > db | saves",
-          "user > api | calls",
-          "user > db | reads | README.md",
+        edges: [
+          "1 > 2 starts job; ~x1 sends mail ;  x1 again",
+          "2 > 3 saves job",
         ],
-      ),
+      },
+      map,
     );
-    expect(edges.map((edge) => edge.evidencePath)).toEqual([
-      "api.ts",
-      "api.ts",
-      "README.md",
+    expect(
+      edges.map(({ from, to, label, style, evidencePath }) => [
+        `${from} ${to}`,
+        label,
+        style,
+        evidencePath,
+      ]),
+    ).toEqual([
+      ["api worker", "starts job", "solid", "src/api.ts"],
+      ["api mail", "sends mail", "dashed", null],
+      // The file inside the folder's own caller shows it.
+      ["worker store", "saves job", "solid", "src/worker.ts"],
     ]);
   });
 
-  it("give every group its own valid id", () => {
-    const { groups, nodes } = expandArchitectureOutput(
-      answer([
-        { name: "2D Core", nodes: ["a | A | a.ts"] },
-        { name: "Core", nodes: ["b | B | b.ts"] },
-        { name: "核心", nodes: ["c | C | c.ts"] },
-        { name: "Core!", nodes: ["d | D | d.ts"] },
-        { name: "Core", nodes: ["e | E | e.ts"] },
-        { name: "Empty", nodes: [] },
-      ]),
-    );
+  it("give groups and parts ids of their own", () => {
+    const { groups, nodes } = expand([
+      { name: "2D Core", nodes: ["x1 | Core"] },
+      { name: "Core", nodes: ["x2 | Core"] },
+      { name: "核心", nodes: ["x3 | 核"] },
+      { name: "Core", nodes: ["x4 | End"] },
+      { name: "Empty", nodes: [] },
+    ]);
     expect(groups.map((group) => group.id)).toEqual([
       "d_core",
       "core",
       "group",
-      "core_2",
     ]);
-    expect(nodes.map((node) => node.groupId)).toEqual([
-      "d_core",
-      "core",
-      "group",
-      "core_2",
-      "core",
+    expect(nodes.map((node) => [node.id, node.groupId])).toEqual([
+      ["core_2", "d_core"],
+      ["core_3", "core"],
+      ["part", "group"],
+      ["end", "core"],
     ]);
   });
 
   it("keep the best-connected nodes of an answer with a few too many", () => {
-    const names = Array.from({ length: 36 }, (_, i) => `n${i}`);
-    const lines = names.map((id) => `${id} | ${id} | -`);
-    const { nodes, edges } = expandArchitectureOutput(
-      answer(
-        [
-          { name: "Loose", nodes: ["loose | Loose | -"] },
-          { name: "Main", nodes: lines.slice(0, 20) },
-          { name: "More", nodes: lines.slice(20) },
-        ],
-        names.slice(1, 34).map((id) => `n0 > ${id} | calls`),
-      ),
+    const lines = Array.from({ length: 36 }, (_, i) => `x${i} | Part ${i}`);
+    const { nodes, edges } = expand(
+      [
+        { name: "Loose", nodes: ["x99 | Loose"] },
+        { name: "Main", nodes: lines.slice(0, 20) },
+        { name: "More", nodes: lines.slice(20) },
+      ],
+      [
+        `x0 > ${lines
+          .slice(1, 34)
+          .map((_, i) => `x${i + 1} calls`)
+          .join("; ")}`,
+      ],
     );
-    expect(nodes.map((node) => node.id)).toEqual(names.slice(0, 34));
+    expect(nodes).toHaveLength(34);
+    expect(nodes.some((node) => node.label === "Loose")).toBe(false);
     expect(edges).toHaveLength(33);
   });
 
-  it("keep a part listed twice once, and tell two parts with one id apart", () => {
-    const { nodes, edges } = expandArchitectureOutput(
-      answer(
-        [
-          {
-            name: "Database",
-            nodes: ["orm | ORM | orm.py", "backends | Backends | db/backends"],
-          },
-          {
-            name: "Templates",
-            nodes: [
-              "engine | Engine | engine.py",
-              "backends | Loaders | template/backends",
-              "orm | ORM | orm.py",
-            ],
-          },
-          { name: "", nodes: ["user | User | -"] },
-        ],
-        [
-          "orm > backends | queries",
-          "engine > backends | loads",
-          "user > backends | picks",
-        ],
-      ),
+  it("open a lone file into parts, and keep a part the map has no place for", () => {
+    const { nodes } = expandArchitectureOutput(
+      answer([{ name: "", nodes: ["1 | Window", "1b | Search", "3 | Table"] }]),
+      { entries: ["app.py"], links: new Map() },
     );
-    expect(nodes.map((node) => [node.id, node.path])).toEqual([
-      ["orm", "orm.py"],
-      ["backends", "db/backends"],
-      ["engine", "engine.py"],
-      ["backends_2", "template/backends"],
-      ["user", null],
+    expect(nodes.map((node) => node.path)).toEqual([
+      "app.py",
+      "app.py",
+      "app.py",
     ]);
-    expect(edges.map((edge) => edge.to)).toEqual([
-      "backends",
-      "backends_2",
-      "backends",
-    ]);
+    expect(expand([{ name: "", nodes: ["9 | Ratings"] }]).nodes[0]!.path).toBe(
+      null,
+    );
   });
 
-  it("refuse a line that breaks the format or the stored graph's rules", () => {
-    for (const line of [
-      "Worker | Worker | a.ts",
-      "worker | Worker",
-      "worker | Worker | a.ts | blob",
-    ])
-      expect(() => answer([{ name: "", nodes: [line] }])).toThrow();
-    for (const line of ["a -> b | calls", "a > b", "a > b | calls | c | d"])
-      expect(() =>
-        answer([{ name: "", nodes: ["a | A | -"] }], [line]),
-      ).toThrow();
-    expect(() =>
-      expandArchitectureOutput(
-        answer([{ name: "", nodes: [`a | ${"long ".repeat(20)} | -`] }]),
+  it("leave out a file nothing joins beside its own folder", () => {
+    const { nodes } = expandArchitectureOutput(
+      answer(
+        [{ name: "", nodes: ["1 | Models", "2 | User model", "x1 | App"] }],
+        ["x1 > 1 loads"],
       ),
-    ).toThrow();
+      { entries: ["app/models", "app/models/user.rb"], links: new Map() },
+    );
+    expect(nodes.map((node) => node.label)).toEqual(["Models", "App"]);
+  });
+
+  it("refuse a line that breaks the format, and shorten a long name", () => {
+    for (const line of ["api | API", "1", "1 | API | blob", "1 | A | box | x"])
+      expect(() => answer([{ name: "", nodes: [line] }])).toThrow();
+    for (const line of ["1 -> 2 calls", "1 > 2", "1 > 2 calls; 3 > 1 calls"])
+      expect(() => answer([{ name: "", nodes: ["1 | A"] }], [line])).toThrow();
+    const [node] = expand([
+      { name: "", nodes: [`1 | ${"long ".repeat(20)}`] },
+    ]).nodes;
+    expect(node!.label.length).toBeLessThanOrEqual(72);
   });
 
   it("ask providers for a strict schema of plain lines", () => {
@@ -231,7 +256,7 @@ describe("compact architecture answers", () => {
             properties: { nodes: { items: { type: "string" } } },
           },
         },
-        edges: { maxItems: 48, items: { type: "string" } },
+        edges: { items: { type: "string" } },
       },
     });
   });
