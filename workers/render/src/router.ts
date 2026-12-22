@@ -39,9 +39,7 @@ export const SEGMENT_BUSY_HEADER = "X-Video-Segment-Busy";
 
 /**
  * How many busy answers a segment job has had so far (the render that sends
- * it counts). The first time round a job only tries the pool's regular
- * instances; one that has already been turned away may also start an
- * overflow instance (see `segmentInstances`).
+ * it counts). A retry skips the router's initial wait before overflow.
  */
 export const SEGMENT_WAITED_HEADER = "X-Video-Segment-Waited";
 

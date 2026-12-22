@@ -262,17 +262,19 @@ async function forwardSegment(
     ))
   )
     return json({ ok: false, error: "Forbidden." }, 403);
-  // A job the whole pool has already turned away may start an overflow
-  // instance; on its first try it only looks for room in the pool.
-  const waited = Number(request.headers.get(SEGMENT_WAITED_HEADER)) > 0;
-  // What the last instance tried said, if none took the job.
-  let refused: Response | null = null;
-  for (const index of segmentInstances(
+  const size = poolSize(env);
+  const order = segmentInstances(
     job.from,
-    poolSize(env),
+    size,
     perInstance(env),
-    waited ? overflowSize(env) : 0,
-  )) {
+    overflowSize(env),
+  );
+  const pool = order.slice(0, size);
+  const overflow = order.slice(size);
+  const waited = Number(request.headers.get(SEGMENT_WAITED_HEADER)) > 0;
+
+  const send = async (index: number) => {
+    request.signal.throwIfAborted();
     let response: Response;
     try {
       response = await instance(env, index).fetch(
@@ -290,21 +292,54 @@ async function forwardSegment(
         502,
       );
     }
-    // Busy (the route's own 503), or not serving at all: starting, stopping
-    // for a deploy, or out of instances. Either way the next one may take it.
-    // The route reports a failed render inside a 200 stream, so a 5xx here
-    // never means "this job cannot be rendered".
-    if (response.status < 500) return from(response, index);
-    await refused?.body?.cancel();
-    refused = from(response, index);
+    return from(response, index);
+  };
+
+  // A render failure arrives inside a 200 stream. Only a 5xx before the
+  // stream opens lets us try another instance without starting two jobs.
+  const tryPool = async () => {
+    let allBusy = true;
+    let response: Response | undefined;
+    for (const index of pool) {
+      await response?.body?.cancel();
+      response = await send(index);
+      if (response.status < 500) return { response, allBusy: false };
+      if (response.status !== 503 || !response.headers.has(SEGMENT_BUSY_HEADER))
+        allBusy = false;
+    }
+    if (!response) throw new Error("Empty render pool");
+    return { response, allBusy };
+  };
+
+  const first = await tryPool();
+  let response = first.response;
+  if (!overflow.length || response.status < 500) return response;
+  if (!waited) {
+    // Only explicit busy replies allow the first backoff here. Keep the
+    // route's one-second Retry-After and give regular slots first refusal
+    // again before waking overflow, without a round trip through the caller.
+    if (!first.allBusy) return response;
+    await response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    response = (await tryPool()).response;
+    if (response.status < 500) return response;
   }
-  return (
-    refused ??
-    json({ ok: false, error: "No render instance." }, 503, {
-      "Retry-After": "1",
-      [SEGMENT_BUSY_HEADER]: "1",
-    })
-  );
+
+  for (const index of overflow) {
+    await response.body?.cancel();
+    const start = Date.now();
+    response = await send(index);
+    if (response.status < 500) return response;
+    // An unavailable overflow instance can take 16 s to answer. Regular
+    // slots may have freed up in that time. Never queue behind five cold
+    // starts in a row without checking them again.
+    if (Date.now() - start >= 1000) {
+      await response.body?.cancel();
+      response = (await tryPool()).response;
+      if (response.status < 500) return response;
+    }
+  }
+  return response;
 }
 
 /**
