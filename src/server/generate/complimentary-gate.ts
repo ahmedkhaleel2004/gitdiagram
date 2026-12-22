@@ -4,9 +4,8 @@ import { readControls } from "~/server/admin/controls";
 import { MAX_GRAPH_ATTEMPTS } from "~/features/diagram/graph";
 import {
   buildQuotaKey,
-  checkQuotaInUpstash,
   commitQuotaUsageInUpstash,
-  markQuotaReservationStartedInUpstash,
+  reserveQuotaInUpstash,
 } from "~/server/storage/quota-store";
 import { upstashCommand } from "~/server/storage/upstash";
 import { readIntEnv } from "~/server/env";
@@ -258,6 +257,7 @@ export function getComplimentaryProviderMismatchMessage(): string {
 export function getComplimentaryModelMismatchMessage(): string {
   return DEFAULT_MODEL_MISMATCH_MESSAGE;
 }
+/** Holds tokens for a run and marks them started, before the model is asked. */
 export async function admitComplimentaryQuota(params: {
   model: string;
   requestedTokens: number;
@@ -273,7 +273,7 @@ export async function admitComplimentaryQuota(params: {
   const quotaResetAt = getComplimentaryQuotaResetAt(now);
   const quotaBucket = getComplimentaryQuotaBucket();
   const reservationId = randomUUID();
-  const result = await checkQuotaInUpstash({
+  const result = await reserveQuotaInUpstash({
     quotaDateUtc,
     quotaBucket,
     tokenLimit: Math.min(
@@ -323,14 +323,4 @@ export async function finalizeComplimentaryQuota(params: {
     }
   }
   throw lastError;
-}
-
-export async function markComplimentaryQuotaStarted(
-  reservation: ComplimentaryQuotaReservation,
-): Promise<void> {
-  await markQuotaReservationStartedInUpstash({
-    quotaDateUtc: reservation.quotaDateUtc,
-    quotaBucket: reservation.quotaBucket,
-    reservationId: reservation.reservationId,
-  });
 }

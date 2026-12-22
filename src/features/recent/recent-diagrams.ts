@@ -23,7 +23,7 @@ export const MAX_RECENT_DIAGRAMS = 8;
 
 // The server's rules for GitHub names (server/generate/types.ts), lowercased,
 // so a tampered entry can never become anything but a repository path.
-export const OWNER_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
+export const OWNER_PATTERN = /^[a-z0-9][a-z0-9_-]{0,38}$/;
 export const REPO_PATTERN = /^[a-z0-9._-]{1,100}$/;
 const EMPTY: readonly RecentDiagram[] = Object.freeze([]);
 

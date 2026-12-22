@@ -82,10 +82,41 @@ function canonicalRepositoryPath(pathname: string): string | null {
     : null;
 }
 
+const REPOSITORY_NAME = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
+/** A second path segment holding anything a repository's name cannot. */
+const STRAY_CHARACTERS = /^\/[^/]+\/[^/]*[^/A-Za-z0-9._-][^/]*\/?$/;
+
+/**
+ * The address meant by one that was pasted with what stood after it in a
+ * sentence ("/owner/repo$", "/owner/repo**", "/owner/repo…"), or cut in the
+ * middle of an escape ("/owner/repo%", which no server can decode), else
+ * null. Only what follows the name goes: GitHub allows none of it in one.
+ */
+function repairedRepositoryPath(pathname: string): string | null {
+  if (!STRAY_CHARACTERS.test(pathname)) return null;
+  const [, owner = "", raw = ""] = pathname.split("/");
+  if (
+    !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(owner) ||
+    RESERVED_FIRST_SEGMENTS.has(owner.toLowerCase())
+  )
+    return null;
+  let name = raw;
+  // A copied address can be escaped more than once.
+  for (let pass = 0; pass < 3 && name.includes("%"); pass += 1) {
+    try {
+      name = decodeURIComponent(name);
+    } catch {
+      name = name.slice(0, name.indexOf("%"));
+    }
+  }
+  name = name.replace(/[^A-Za-z0-9._-]+$/, "");
+  return REPOSITORY_NAME.test(name) ? `/${owner}/${name}`.toLowerCase() : null;
+}
+
 export type ProxyDecision =
   /** A forged Server Action: 404, never cached. */
   | { action: "reject" }
-  /** A mixed-case repository URL: 308 to this path, query kept. */
+  /** A mixed-case or badly pasted repository URL: 308 to this path, query kept. */
   | { action: "redirect"; pathname: string }
   /** The Markdown twin: serve this path on the requested URL. */
   | { action: "rewrite"; pathname: string }
@@ -109,9 +140,10 @@ export function proxyDecision(
     : null;
   const surface = fetchSurface(pathname, Boolean(markdown));
   if (!reads) return { decision: { action: "next" }, surface };
-  // Only mixed-case repository URLs and Markdown requests get past here in
+  // Only odd repository URLs and Markdown requests get past here in
   // production.
-  const canonical = canonicalRepositoryPath(pathname);
+  const canonical =
+    repairedRepositoryPath(pathname) ?? canonicalRepositoryPath(pathname);
   if (canonical)
     return { decision: { action: "redirect", pathname: canonical }, surface };
   if (markdown)
@@ -134,6 +166,8 @@ export function entersProxy(pathname: string, headers: HeaderReader): boolean {
     )
   )
     return true;
+  // A repository URL with characters no name has.
+  if (STRAY_CHARACTERS.test(pathname)) return true;
   // A repository page's Markdown twin, by extension or by Accept.
   if (/^\/[^/]+\/[^/]+\.md\/?$/.test(pathname)) return true;
   if (

@@ -1,4 +1,8 @@
 import { migrateLegacyCredentialStorage } from "~/features/credentials/api";
+import {
+  diagramStateRequest,
+  takeEarlyState,
+} from "~/features/diagram/early-state";
 import { readSSEStream } from "~/features/diagram/sse";
 import type {
   DiagramStateResponse,
@@ -40,17 +44,10 @@ export async function getDiagramState(
 ): Promise<DiagramStateResponse> {
   await migrateLegacyCredentialStorage();
 
-  const response = await fetch("/api/diagram-state", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
-      username,
-      repo,
-    }),
-  });
+  const { url, init } = diagramStateRequest(username, repo);
+  const ask = () => fetch(url, init);
+  const early = takeEarlyState(username, repo);
+  const response = await (early ? early.catch(ask) : ask());
 
   if (!response.ok) {
     throw new Error("Diagram state is temporarily unavailable.");

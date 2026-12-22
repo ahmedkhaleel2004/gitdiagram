@@ -6,6 +6,7 @@ import {
   getDiagramState,
   streamDiagramGeneration,
 } from "~/features/diagram/api";
+import { earlyStateScript } from "~/features/diagram/early-state";
 
 function streamResponse(chunks: Uint8Array[], status = 200) {
   return new Response(
@@ -26,6 +27,7 @@ afterEach(() => {
   resetLegacyCredentialMigrationForTests();
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  delete window.__diagramState;
 });
 
 describe("getDiagramState", () => {
@@ -87,6 +89,52 @@ describe("getDiagramState", () => {
       "/api/credentials",
       "/api/diagram-state",
     ]);
+  });
+});
+
+describe("the page's early question", () => {
+  const run = (repo: string) =>
+    // What the page's inline script does, as the browser runs it.
+    (0, eval)(earlyStateScript("acme", repo));
+
+  it("asks what the page's code would, and its answer is used once", async () => {
+    const state = { diagram: null, latestSessionAudit: null };
+    const fetchMock = vi.fn(async () => Response.json(state));
+    vi.stubGlobal("fetch", fetchMock);
+    run("demo");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(getDiagramState("acme", "demo")).resolves.toEqual(state);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The retry after signing in must not get the old answer.
+    await getDiagramState("acme", "demo");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0]);
+  });
+
+  it("is not used for another repository, and asked again when it was lost", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ diagram: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    run("other");
+    await getDiagramState("acme", "demo");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    run("demo");
+    await expect(getDiagramState("acme", "demo")).resolves.toEqual({
+      diagram: null,
+    });
+  });
+
+  it("leaves it to the page's code while an old credential waits to be moved", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    window.localStorage.setItem("github_pat", "legacy-github");
+    run("demo");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("cannot close its own script tag", () => {
+    expect(earlyStateScript("acme", "</script><b>")).not.toContain("</script");
   });
 });
 

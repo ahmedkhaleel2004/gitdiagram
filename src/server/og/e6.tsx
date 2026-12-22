@@ -99,6 +99,15 @@ export async function getPictureFonts(): Promise<PictureFont[]> {
   return pictureFonts;
 }
 
+/**
+ * Whether Satori can draw `text`. Arabic it cannot: its font engine refuses
+ * the letter-joining tables of the font it fetches for it ("substFormat: 3 is
+ * not yet supported") and the whole picture fails. Every other script draws.
+ */
+export function canDrawText(text: string): boolean {
+  return !/\p{Script=Arabic}/u.test(text);
+}
+
 /** A shortened label, cut at a word where it can be. */
 export function truncate(text: string, maxLength: number): string {
   const value = text.replace(/\s+/gu, " ").trim();

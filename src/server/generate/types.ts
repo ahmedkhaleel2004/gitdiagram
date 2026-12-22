@@ -8,7 +8,9 @@ export const githubUsernameSchema = z
   .trim()
   .min(1)
   .max(39)
-  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u);
+  // An underscore: a company's managed accounts are "name_company". A final
+  // hyphen: accounts made before GitHub stopped allowing one.
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/u);
 export const githubRepoSchema = z
   .string()
   .trim()

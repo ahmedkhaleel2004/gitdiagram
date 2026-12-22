@@ -11,8 +11,10 @@
 function installChunkReload(win: Window) {
   const key = "gitdiagram:chunk-reload-at";
   const minimumGapMs = 10 * 60 * 1000;
+  // The last two: the script of a worker (the layout engine's), which says
+  // so in each browser's own words. Without it the diagram never draws.
   const pattern =
-    /Failed to load chunk|Loading (CSS )?chunk [^ ]+ failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i;
+    /Failed to load chunk|Loading (CSS )?chunk [^ ]+ failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|importScripts|NetworkError: Load failed/i;
 
   function isChunkError(reason: unknown) {
     if (!reason) return false;

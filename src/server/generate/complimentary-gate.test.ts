@@ -1,23 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const {
-  checkQuotaInUpstash,
-  commitQuotaUsageInUpstash,
-  markQuotaReservationStartedInUpstash,
-  readControls,
-} = vi.hoisted(() => ({
-  checkQuotaInUpstash: vi.fn(),
-  commitQuotaUsageInUpstash: vi.fn(),
-  markQuotaReservationStartedInUpstash: vi.fn(),
-  readControls: vi.fn(),
-}));
+const { reserveQuotaInUpstash, commitQuotaUsageInUpstash, readControls } =
+  vi.hoisted(() => ({
+    reserveQuotaInUpstash: vi.fn(),
+    commitQuotaUsageInUpstash: vi.fn(),
+    readControls: vi.fn(),
+  }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("~/server/admin/controls", () => ({ readControls }));
 vi.mock("~/server/storage/quota-store", () => ({
-  checkQuotaInUpstash,
+  reserveQuotaInUpstash,
   commitQuotaUsageInUpstash,
-  markQuotaReservationStartedInUpstash,
 }));
 
 import {
@@ -26,7 +20,6 @@ import {
   buildComplimentaryStageTokenEstimate,
   finalizeComplimentaryQuota,
   getComplimentaryDailyLimitTokens,
-  markComplimentaryQuotaStarted,
   modelMatchesComplimentaryFamily,
   getFreeFirstLimitTokens,
   mayUseFreeTokensFirst,
@@ -148,7 +141,7 @@ describe("complimentary gate", () => {
   });
 
   it("counts a run without limiting it", async () => {
-    checkQuotaInUpstash.mockResolvedValue({
+    reserveQuotaInUpstash.mockResolvedValue({
       admitted: true,
       usage: { usedTokens: 0 },
     });
@@ -158,13 +151,13 @@ describe("complimentary gate", () => {
       tokenLimit: Infinity,
     });
     // Infinity would reach the store as null.
-    expect(checkQuotaInUpstash).toHaveBeenLastCalledWith(
+    expect(reserveQuotaInUpstash).toHaveBeenLastCalledWith(
       expect.objectContaining({ tokenLimit: Number.MAX_SAFE_INTEGER }),
     );
   });
 
   it("returns a denial payload with the next UTC reset time", async () => {
-    checkQuotaInUpstash.mockResolvedValue({
+    reserveQuotaInUpstash.mockResolvedValue({
       admitted: false,
       usage: { usedTokens: 9_000_000 },
     });
@@ -181,7 +174,7 @@ describe("complimentary gate", () => {
         "GitDiagram's free daily OpenAI capacity is used up for now. I'm a solo student engineer running this free and open source, so please try again after 00:00 UTC or use your own OpenAI API key.",
       quotaResetAt: "2026-03-29T00:00:00.000Z",
     });
-    expect(checkQuotaInUpstash).toHaveBeenCalledWith({
+    expect(reserveQuotaInUpstash).toHaveBeenCalledWith({
       quotaDateUtc: "2026-03-28",
       quotaBucket: "openai-complimentary-small-models",
       requestedTokens: 82_700,
@@ -214,27 +207,8 @@ describe("complimentary gate", () => {
     });
   });
 
-  it("marks a reservation before the first provider request", async () => {
-    markQuotaReservationStartedInUpstash.mockResolvedValue(undefined);
-    const reservation = {
-      reservationId: "reservation-a",
-      quotaBucket: "openai-complimentary-small-models",
-      quotaDateUtc: "2026-03-28",
-      quotaResetAt: "2026-03-29T00:00:00.000Z",
-      reservedTokens: 1_000,
-    };
-
-    await markComplimentaryQuotaStarted(reservation);
-
-    expect(markQuotaReservationStartedInUpstash).toHaveBeenCalledWith({
-      quotaDateUtc: "2026-03-28",
-      quotaBucket: "openai-complimentary-small-models",
-      reservationId: "reservation-a",
-    });
-  });
-
   it("routes quota operations through Upstash", async () => {
-    checkQuotaInUpstash.mockResolvedValue({
+    reserveQuotaInUpstash.mockResolvedValue({
       admitted: true,
       usage: { usedTokens: 1_000 },
     });
@@ -248,7 +222,7 @@ describe("complimentary gate", () => {
       now: new Date("2026-03-28T12:34:56.000Z"),
     });
 
-    expect(checkQuotaInUpstash).toHaveBeenCalledWith({
+    expect(reserveQuotaInUpstash).toHaveBeenCalledWith({
       quotaDateUtc: "2026-03-28",
       quotaBucket: "openai-complimentary-small-models",
       requestedTokens: 1_000,

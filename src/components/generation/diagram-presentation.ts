@@ -18,7 +18,7 @@ export function diagramPresentation(
     : undefined;
   const canRender = Boolean(
     candidateKey &&
-    // Compiled is final: it is drawn, out of sight, while the server saves it.
+    // Compiled is final: it is drawn and shown while the server saves it.
     (state.status === "complete" ||
       state.status === "diagram_compiling" ||
       (state.status === "error" && !presented)) &&
@@ -32,8 +32,16 @@ export function diagramPresentation(
   const restoring = Boolean(
     pending && state.startedAt === undefined && !failed,
   );
-  const ready = Boolean(presented && !pending && !loading && !failed);
-  const active = !failed && !restoring && (loading || pending);
+  // The finished diagram is on screen. Only the server's own bookkeeping is
+  // left of the run (saving, counting tokens): nobody waits for that.
+  const saving = Boolean(
+    state.status === "diagram_compiling" &&
+    candidateKey &&
+    candidateKey === presented?.key,
+  );
+  const busy = loading && !saving;
+  const ready = Boolean(presented && !pending && !busy && !failed);
+  const active = !failed && !restoring && (busy || pending);
   const toolbarVisible = Boolean((presented || restoring) && !active);
   const hasGeneration = state.startedAt !== undefined || failed;
   const workVisible = hasGeneration && !ready;

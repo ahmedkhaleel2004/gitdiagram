@@ -16,7 +16,7 @@ import type { CarvedTone } from "~/features/diagram/carved-layout";
 import { checkLayout } from "~/features/diagram/layout-check";
 import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-security";
 import { checkTextWidths, widthsMeasure } from "~/features/diagram/text-widths";
-import { E6, MONO } from "~/server/og/e6";
+import { canDrawText, E6, MONO } from "~/server/og/e6";
 
 /*
  * A repository's real diagram on its share card: the repository page's own
@@ -297,6 +297,13 @@ export function prepareCardDiagram(
     };
   }
   if (!geometry.tiles.length) return { problem: "no parts" };
+  const words = [
+    ...geometry.tiles.flatMap(({ title, file }) => [title, file ?? ""]),
+    ...geometry.labels.map(({ text }) => text),
+    ...geometry.pockets.map(({ label }) => label),
+  ];
+  if (!words.every(canDrawText))
+    return { problem: "names in a script pictures can't draw" };
   return {
     diagram: {
       geometry,

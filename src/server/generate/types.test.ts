@@ -33,6 +33,26 @@ describe("parseGenerateRequest", () => {
     });
   });
 
+  it.each(["manan-kotak_fedex", "legacy-"])(
+    "accepts the GitHub account %s",
+    async (username) => {
+      const result = await parseGenerateRequest(
+        jsonRequest({ username, repo: "demo" }),
+      );
+      expect(result.success).toBe(true);
+    },
+  );
+
+  it.each(["_acme", "-acme", "ac/me", "ac.me", "..", "a".repeat(40)])(
+    "refuses %s as an account",
+    async (username) => {
+      const result = await parseGenerateRequest(
+        jsonRequest({ username, repo: "demo" }),
+      );
+      expect(result.success).toBe(false);
+    },
+  );
+
   it("accepts only paired RFC-compliant session and cancellation IDs", async () => {
     const sessionId = "550e8400-e29b-41d4-a716-446655440000";
     const cancelToken = "f47ac10b-58cc-4372-a567-0e02b2c3d479";

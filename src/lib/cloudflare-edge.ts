@@ -59,6 +59,11 @@ export function platformHeaders(
   // The same-origin guard reads these; they are the platform's to state.
   headers.set("x-forwarded-host", url.host);
   headers.set("x-forwarded-proto", url.protocol.replace(/:$/, ""));
+  // A request the site makes to itself (the warm-ups, over a service binding)
+  // has no Host header. OpenNext takes the address of a background refresh
+  // from it: without one it asks for "undefined/videos", fails six times and
+  // blocks every visitor's own refresh of that page meanwhile.
+  headers.set("host", url.host);
 
   const ip = incoming.get("cf-connecting-ip")?.trim();
   if (ip) {
@@ -1012,7 +1017,7 @@ export function warmRepositoryPath(
   if (
     typeof owner !== "string" ||
     typeof repo !== "string" ||
-    !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(owner) ||
+    !/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner) ||
     !/^[a-z0-9._-]{1,100}$/i.test(repo) ||
     repo === "." ||
     repo === ".." ||

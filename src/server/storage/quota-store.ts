@@ -1,4 +1,4 @@
-import { upstashEval } from "~/server/storage/upstash";
+import { upstashEval, upstashPipeline } from "~/server/storage/upstash";
 
 const QUOTA_TTL_SECONDS = 3 * 24 * 60 * 60;
 
@@ -175,7 +175,12 @@ export interface DailyQuotaUsage {
   usedTokens: number;
 }
 
-export async function checkQuotaInUpstash(params: {
+/**
+ * Holds tokens for a run about to start and marks the hold as started, in one
+ * trip to the store (it is 230 ms away from a visitor in India). A refused
+ * hold leaves nothing to mark.
+ */
+export async function reserveQuotaInUpstash(params: {
   quotaDateUtc: string;
   quotaBucket: string;
   tokenLimit: number;
@@ -183,13 +188,15 @@ export async function checkQuotaInUpstash(params: {
   reservationId: string;
   nowMs?: number;
 }): Promise<{ admitted: boolean; usage: DailyQuotaUsage }> {
-  const result = await upstashEval<[number, number]>({
-    script: QUOTA_CHECK_SCRIPT,
-    keys: [
-      buildQuotaKey(params.quotaDateUtc, params.quotaBucket),
-      buildQuotaLeaseKey(params.quotaDateUtc, params.quotaBucket),
-    ],
-    args: [
+  const key = buildQuotaKey(params.quotaDateUtc, params.quotaBucket);
+  const leasesKey = buildQuotaLeaseKey(params.quotaDateUtc, params.quotaBucket);
+  const [check, mark] = await upstashPipeline([
+    [
+      "EVAL",
+      QUOTA_CHECK_SCRIPT,
+      2,
+      key,
+      leasesKey,
       params.tokenLimit,
       params.requestedTokens,
       QUOTA_TTL_SECONDS,
@@ -197,13 +204,24 @@ export async function checkQuotaInUpstash(params: {
       params.nowMs ?? Date.now(),
       QUOTA_RESERVATION_LEASE_MS,
     ],
-  });
-
+    [
+      "EVAL",
+      QUOTA_MARK_STARTED_SCRIPT,
+      1,
+      key,
+      params.reservationId,
+      QUOTA_TTL_SECONDS,
+    ],
+  ]);
+  const failure = check?.error ?? mark?.error;
+  if (failure) throw new Error(`Quota reservation failed: ${failure}`);
+  const [allowed, usedTokens] = check?.result as [number, number];
+  if (allowed === 1 && mark?.result !== 1) {
+    throw new Error("Complimentary quota reservation expired before use.");
+  }
   return {
-    admitted: result[0] === 1,
-    usage: {
-      usedTokens: result[1] ?? 0,
-    },
+    admitted: allowed === 1,
+    usage: { usedTokens: usedTokens ?? 0 },
   };
 }
 
@@ -225,20 +243,4 @@ export async function commitQuotaUsageInUpstash(params: {
   return {
     usedTokens: usedTokens ?? 0,
   };
-}
-
-export async function markQuotaReservationStartedInUpstash(params: {
-  quotaDateUtc: string;
-  quotaBucket: string;
-  reservationId: string;
-}): Promise<void> {
-  const marked = await upstashEval<number>({
-    script: QUOTA_MARK_STARTED_SCRIPT,
-    keys: [buildQuotaKey(params.quotaDateUtc, params.quotaBucket)],
-    args: [params.reservationId, QUOTA_TTL_SECONDS],
-  });
-
-  if (marked !== 1) {
-    throw new Error("Complimentary quota reservation expired before use.");
-  }
 }

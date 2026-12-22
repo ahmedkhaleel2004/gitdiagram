@@ -99,6 +99,21 @@ describe("platformHeaders", () => {
     expect(headers.get("x-real-ip")).toBe("198.51.100.9");
   });
 
+  it("names the site on a request that came without a Host header", () => {
+    // The site's own warm-ups: `new Request(url, { headers })` over a service
+    // binding. The page cache's background refresh is addressed with this.
+    expect(platformHeaders(new Headers(), undefined, SITE).get("host")).toBe(
+      "gitdiagram.com",
+    );
+    expect(
+      platformHeaders(
+        new Headers({ host: "evil.example" }),
+        undefined,
+        SITE,
+      ).get("host"),
+    ).toBe("gitdiagram.com");
+  });
+
   it("leaves the place empty when Cloudflare does not know it", () => {
     const headers = platformHeaders(
       new Headers({

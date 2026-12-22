@@ -241,16 +241,42 @@ const sharedInstallationTokenRequest = sharedRead(
   requestGitHubAppInstallationToken,
 );
 
-async function getGitHubAppInstallationToken() {
-  if (
-    cachedInstallationToken &&
+function hasFreshInstallationToken(): boolean {
+  return (
+    cachedInstallationToken !== null &&
     cachedInstallationToken.expiresAtMs - Date.now() >
       GITHUB_APP_TOKEN_REFRESH_BUFFER_MS
-  ) {
-    return cachedInstallationToken.token;
-  }
+  );
+}
 
-  return sharedInstallationTokenRequest();
+async function getGitHubAppInstallationToken() {
+  return hasFreshInstallationToken()
+    ? cachedInstallationToken!.token
+    : sharedInstallationTokenRequest();
+}
+
+/**
+ * An instance that holds no App token yet has to ask GitHub for one first: a
+ * round trip a visitor waits through. While it does, a personal access token
+ * GitHub has not throttled takes this read; the App's turn comes with the next.
+ */
+function readyInsteadOfAppToken(): string | null {
+  if (hasFreshInstallationToken()) return null;
+  const now = Date.now();
+  const ready = readGitHubPatPool().find(
+    (token) => (exhaustedUntil.get(token) ?? 0) <= now,
+  );
+  if (!ready) return null;
+  sharedInstallationTokenRequest().catch((error: unknown) => {
+    // The next read that needs it asks again, and reports it then.
+    console.warn(
+      JSON.stringify({
+        event: "github_auth.installation_token_not_ready",
+        error: error instanceof Error ? error.message : "Unknown error",
+      }),
+    );
+  });
+  return ready;
 }
 
 export async function getGitHubApiHeaders(options?: {
@@ -265,7 +291,7 @@ export async function getGitHubApiHeaders(options?: {
   const token =
     githubPat ||
     (credential === APP_CREDENTIAL
-      ? await getGitHubAppInstallationToken()
+      ? (readyInsteadOfAppToken() ?? (await getGitHubAppInstallationToken()))
       : credential);
 
   if (!token) {

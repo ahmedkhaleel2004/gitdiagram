@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   diagramFileName,
   exportMermaidSvgAsPng,
-  getExportFooter,
   getPngExportScale,
-  withGitDiagramCredit,
 } from "~/features/diagram/export";
+import { withGitDiagramCredit } from "~/features/diagram/mermaid-credit";
+import { getExportFooter } from "~/features/diagram/png-paint";
 
 function setup({
   width = 100,

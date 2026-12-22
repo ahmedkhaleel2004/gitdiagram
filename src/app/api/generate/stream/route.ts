@@ -22,7 +22,6 @@ import {
   getComplimentaryDenialMessage,
   getComplimentaryModelMismatchMessage,
   getComplimentaryProviderMismatchMessage,
-  markComplimentaryQuotaStarted,
   mayUseFreeTokensFirst,
   modelMatchesComplimentaryFamily,
   readComplimentaryMode,
@@ -292,6 +291,12 @@ export async function POST(request: Request) {
           pendingModelRequestTokenEstimate: 0,
           replacedUsages: [],
         };
+        // Ends a download nobody waits for any more, whatever ended the run.
+        const reading = new AbortController();
+        const readingSignal = AbortSignal.any([
+          generationAbortController.signal,
+          reading.signal,
+        ]);
         let terminalPayload: DiagramStreamMessage | null = null;
         let terminalErrorCode: string | null = null;
         let repositoryVerified = false;
@@ -322,6 +327,17 @@ export async function POST(request: Request) {
             session_id: audit.sessionId,
             message: "Fetching repository data...",
           });
+          // Read while the live switches are: both are a long way from some
+          // visitors, and hardly any run is stopped by a switch.
+          const githubStartedAt = performance.now();
+          const githubRead = getGithubData(
+            username,
+            repo,
+            githubPat,
+            readingSignal,
+            { keepFromArchive: readingWorth },
+          );
+          githubRead.catch(() => undefined);
           const complimentaryOnly = await readComplimentaryMode();
           let provider = getGenerationProvider({
             apiKey,
@@ -398,14 +414,7 @@ export async function POST(request: Request) {
           if (complimentaryOnly && !apiKey && provider !== "sarvam")
             assertFreeModel();
 
-          const githubStartedAt = performance.now();
-          const githubData = await getGithubData(
-            username,
-            repo,
-            githubPat,
-            generationAbortController.signal,
-            { keepFromArchive: readingWorth },
-          );
+          const githubData = await githubRead;
           repositoryVerified = true;
           recordTiming("github", githubStartedAt);
           storageVisibility = githubData.isPrivate ? "private" : "public";
@@ -491,7 +500,6 @@ export async function POST(request: Request) {
               tokenLimit: options.tokenLimit,
             });
             if (admission.admitted) {
-              await markComplimentaryQuotaStarted(admission.reservation);
               quota.estimate = held;
               quota.reservation = admission.reservation;
               audit = {
@@ -1084,6 +1092,7 @@ export async function POST(request: Request) {
             generated_at: audit.updatedAt,
           });
         } catch (error) {
+          reading.abort();
           if (error instanceof GenerationStoppedError) return;
           if (
             generationAbortController.signal.aborted &&

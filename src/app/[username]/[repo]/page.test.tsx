@@ -65,7 +65,8 @@ function parts(page: ReactElement) {
   const jsonLd = children.find((child) => child.type === JsonLd) as
     | ReactElement<{ data: { "@graph": Array<Record<string, unknown>> } }>
     | undefined;
-  return { client: client!, jsonLd: jsonLd! };
+  const script = children.find((child) => child.type === "script");
+  return { client: client!, jsonLd: jsonLd!, script };
 }
 
 const storedState = {
@@ -399,6 +400,21 @@ describe("repository page", () => {
     expect(graph[1]).toMatchObject({
       codeRepository: "https://github.com/acme/demo",
     });
+  });
+
+  it("asks for the visitor's own diagram from the page when none is stored", async () => {
+    const page = async () =>
+      parts(
+        await Repo({
+          params: Promise.resolve({ username: "acme", repo: "demo" }),
+        }),
+      ).script;
+    getStoredDiagramState.mockResolvedValue(null);
+    expect(renderToStaticMarkup((await page())!)).toContain(
+      "/api/diagram-state",
+    );
+    getStoredDiagramState.mockResolvedValue(storedState);
+    expect(await page()).toBeUndefined();
   });
 
   it("falls back to loading on the client when storage fails, caching that page briefly", async () => {

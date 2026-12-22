@@ -34,8 +34,6 @@ export function useDiagramPresentation(
     setVersions((current) => ({ ...current, selected: number }));
   };
   const [failedKey, setFailedKey] = useState<string>();
-  // Drawn before its run was over; shown once it is.
-  const [drawnKey, setDrawnKey] = useState<string>();
   const presentation = diagramPresentation(state, loading, latest, failedKey);
   const { candidateKey } = presentation;
   const present = () => {
@@ -49,7 +47,11 @@ export function useDiagramPresentation(
     setVersions((current) => {
       const last = current.entries[0];
       if (last?.key === candidateKey) return current;
-      if (!last || state.status !== "complete" || state.startedAt === undefined)
+      if (
+        !last ||
+        (state.status !== "complete" && state.status !== "diagram_compiling") ||
+        state.startedAt === undefined
+      )
         return { entries: [{ ...next, number: 1 }] };
 
       // Identical output refreshes that version's metadata. Never evict the
@@ -73,17 +75,19 @@ export function useDiagramPresentation(
       };
     });
   };
-  const complete = () => {
-    if (state.status === "diagram_compiling") setDrawnKey(candidateKey);
-    else present();
-  };
+  // Shown while its run was being saved: Info gets what the end of the run
+  // brought (its cost, when it was made).
   if (
-    (state.status === "complete" || (state.status === "error" && !latest)) &&
-    candidateKey &&
-    drawnKey === candidateKey &&
-    latest?.key !== candidateKey
+    state.status === "complete" &&
+    latest?.key === candidateKey &&
+    latest?.state.status === "diagram_compiling"
   )
-    present();
+    setVersions((current) => ({
+      ...current,
+      entries: current.entries.map((entry) =>
+        entry.key === candidateKey ? { ...entry, state, lastGenerated } : entry,
+      ),
+    }));
   const fail = (message: string) => {
     setFailedKey(candidateKey);
     onRenderError(message);
@@ -99,7 +103,7 @@ export function useDiagramPresentation(
     result,
     ...presentation,
     layers: [...presentation.layers, ...entries.slice(1)],
-    complete,
+    complete: present,
     fail,
     versions: entries,
     viewingPrevious: presented !== latest,

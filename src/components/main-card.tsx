@@ -243,7 +243,11 @@ export default function MainCard({
       </form>
 
       {error ? (
+        // Keyed apart: reused for one another, their words would be taken out
+        // one by one, and a page the browser translates (Google Translate
+        // moves every text into <font>) has none where React left them.
         <p
+          key="error"
           id="repository-input-error"
           className={cn("status-message", styles.error)}
           role="alert"
@@ -252,7 +256,7 @@ export default function MainCard({
         </p>
       ) : (
         hint && (
-          <p className={styles.hint}>
+          <p key="hint" className={styles.hint}>
             Or change{" "}
             <code>
               git<em>hub</em>

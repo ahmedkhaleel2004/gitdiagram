@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from "vitest";
+import { generateKeyPairSync } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   getGitHubApiHeaders,
@@ -120,5 +121,52 @@ describe("throttled server credentials", () => {
       }),
     );
     expect(hasUnthrottledGitHubCredential(false)).toBe(true);
+  });
+});
+
+describe("the GitHub App before it has a token", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("lets a ready token take the read, and is used once its own is here", async () => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    vi.stubEnv("GITHUB_PATS", "ready");
+    vi.stubEnv("GITHUB_PAT", "");
+    vi.stubEnv("GITHUB_CLIENT_ID", "app");
+    vi.stubEnv("GITHUB_INSTALLATION_ID", "1");
+    vi.stubEnv(
+      "GITHUB_PRIVATE_KEY",
+      privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    );
+    let answer!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.resetModules();
+    const auth = await import("~/server/github-auth");
+    const read = async () => (await auth.getGitHubApiHeaders()).Authorization;
+
+    // Both turns of the round: neither waits for GitHub.
+    expect(await read()).toBe("Bearer ready");
+    expect(await read()).toBe("Bearer ready");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    answer(
+      Response.json({
+        token: "installation",
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    );
+    await vi.waitFor(async () =>
+      expect([await read(), await read()].sort()).toEqual([
+        "Bearer installation",
+        "Bearer ready",
+      ]),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

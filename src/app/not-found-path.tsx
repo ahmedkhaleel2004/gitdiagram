@@ -102,10 +102,12 @@ export function NotFoundPath() {
   return (
     <>
       <p>
-        Nothing lives at {path === null ? "this address" : <Mono>{path}</Mono>}.
+        Nothing lives at{" "}
+        {path === null ? <span>this address</span> : <Mono>{path}</Mono>}
+        <span>.</span>
       </p>
       {meant ? (
-        <p>
+        <p key="meant">
           Did you mean{" "}
           <Link href={`/${meant}`} className="e6-link font-mono text-[0.84em]">
             gitdiagram.com/{meant}
@@ -113,7 +115,7 @@ export function NotFoundPath() {
           ?
         </p>
       ) : (
-        <p>
+        <p key="format">
           GitDiagram addresses are a repository&rsquo;s owner and name, as on
           GitHub: <Mono>gitdiagram.com/owner/repo</Mono>.
         </p>

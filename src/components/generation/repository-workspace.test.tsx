@@ -347,7 +347,7 @@ describe("repository generation workspace", () => {
     visible("new");
     expect(props.onRegenerate).toHaveBeenCalledTimes(1);
   });
-  it("draws a compiled diagram while it is being saved, and shows it when the run is done", () => {
+  it("shows a compiled diagram as soon as it is drawn, and Info the run's end once it is saved", () => {
     const run = { startedAt: 10, diagram: "new" };
     const { rerender } = render(
       <RepositoryWorkspace
@@ -356,23 +356,49 @@ describe("repository generation workspace", () => {
         state={{ ...run, status: "diagram_compiling" }}
       />,
     );
-    const layer = () => screen.getByTestId("chart-new").parentElement;
-    finish("new");
-    expect(layer()).toHaveAttribute("data-diagram-visible", "false");
     expect(
       screen.getByRole("button", { name: "Stop generation" }),
     ).toBeInTheDocument();
+    finish("new");
+    visible("new");
+    expect(
+      screen.queryByRole("button", { name: "Stop generation" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export" })).toBeEnabled();
     rerender(
       <RepositoryWorkspace
         {...props}
         state={{ ...run, status: "complete", sourceFileCount: 7 }}
       />,
     );
-    // No second drawing is waited for.
     visible("new");
-    expect(
-      screen.queryByRole("button", { name: "Stop generation" }),
-    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Info" }));
+    expect(screen.getByRole("region", { name: "Info" })).toHaveTextContent(
+      "Source files7",
+    );
+    expect(screen.queryByRole("button", { name: /^Version / })).toBeNull();
+  });
+  it("adds a version when a regenerated diagram is drawn, before it is saved", () => {
+    const { rerender } = render(
+      <RepositoryWorkspace {...props} state={cached} />,
+    );
+    finish("old");
+    const run = { startedAt: 10, diagram: "new" };
+    rerender(
+      <RepositoryWorkspace
+        {...props}
+        loading
+        state={{ ...run, status: "diagram_compiling" }}
+      />,
+    );
+    visible("old");
+    finish("new");
+    visible("new");
+    rerender(
+      <RepositoryWorkspace {...props} state={{ ...run, status: "complete" }} />,
+    );
+    selectVersion(1);
+    visible("old");
   });
   it("shows a diagram drawn before its run broke off", () => {
     const run = { startedAt: 10, diagram: "new" };
