@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
   consumeRateLimit: vi.fn(),
   refundInfrastructureRateLimit: vi.fn(),
   refundRateLimit: vi.fn(),
-  markQuotaStarted: vi.fn(),
   registerActiveGeneration: vi.fn(),
   resolveRequestCredentials: vi.fn(),
   saveDiagram: vi.fn(),
@@ -72,7 +71,6 @@ vi.mock("~/server/generate/complimentary-gate", () => ({
   buildComplimentaryAdmissionTokens: vi.fn(() => 10_000),
   buildComplimentaryStageTokenEstimate: mocks.buildStageTokenEstimate,
   finalizeComplimentaryQuota: mocks.finalizeQuota,
-  markComplimentaryQuotaStarted: mocks.markQuotaStarted,
   getFreeFirstLimitTokens: vi.fn(() => 9_500_000),
   mayUseFreeTokensFirst: mocks.mayUseFreeTokensFirst,
   getComplimentaryDenialMessage: vi.fn(() => "Daily limit reached."),
@@ -197,7 +195,6 @@ describe("POST /api/generate/stream", () => {
     });
     mocks.refundInfrastructureRateLimit.mockResolvedValue(undefined);
     mocks.refundRateLimit.mockResolvedValue(undefined);
-    mocks.markQuotaStarted.mockResolvedValue(undefined);
     mocks.persistAudit.mockResolvedValue(undefined);
     mocks.clearFailureSummary.mockResolvedValue(undefined);
     mocks.saveDiagram.mockResolvedValue(true);
@@ -1415,7 +1412,6 @@ describe("POST /api/generate/stream", () => {
       expect(asked).toEqual(["sarvam", "openai"]);
       expect(last?.status).toBe("complete");
       expect(mocks.admitQuota).toHaveBeenCalledTimes(1);
-      expect(mocks.markQuotaStarted).toHaveBeenCalledTimes(1);
       expect(mocks.finalizeQuota).toHaveBeenCalledWith(
         expect.objectContaining({ committedTokens: 2000 }),
       );
