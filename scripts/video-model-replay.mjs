@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A stand-in for the model APIs a video generation calls (Anthropic, OpenAI,
-// OpenRouter's voice), so the pipeline can be load-tested without paying for
+// Vertex's voice), so the pipeline can be load-tested without paying for
 // model calls. It records one real generation, then answers any number of
 // later ones with what was recorded, at the recorded pace.
 //
@@ -11,7 +11,7 @@
 // the server is not on this machine):
 //   ANTHROPIC_BASE_URL=http://host:8078/anthropic
 //   OPENAI_BASE_URL=http://host:8078/openai/v1
-//   VIDEO_VOICE_API_BASE=http://host:8078/openrouter/api/v1
+//   VIDEO_VOICE_API_BASE=http://host:8078/vertex
 //
 // Replay matches a request to a recording by its exact body, else by its
 // shape (same path, model and tools), else by its path; so the generation
@@ -33,7 +33,7 @@ import { join } from "node:path";
 const UPSTREAMS = {
   anthropic: "https://api.anthropic.com",
   openai: "https://api.openai.com",
-  openrouter: "https://openrouter.ai",
+  vertex: "https://aiplatform.googleapis.com",
 };
 const [mode, dirArg] = process.argv.slice(2);
 if (mode !== "record" && mode !== "replay") {

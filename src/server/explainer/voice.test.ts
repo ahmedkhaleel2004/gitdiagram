@@ -1,3 +1,4 @@
+import type * as VertexVoice from "./vertex-voice";
 import type * as OpenAIModule from "openai";
 import type * as ChildProcessModule from "~/server/child-process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +19,15 @@ vi.mock("openai", async (importOriginal) => ({
   },
 }));
 
+vi.mock("./vertex-voice", async (original) => ({
+  ...(await original<typeof VertexVoice>()),
+  voiceConnection: async () => ({
+    url: "https://aiplatform.googleapis.com/test",
+    token: "test-token",
+  }),
+}));
+
+import { voiceCreditUsd, voiceResult } from "./vertex-voice";
 import { speak, VoiceUnavailableError } from "./voice";
 
 const actual = await vi.importActual<typeof ChildProcessModule>(
@@ -25,7 +35,25 @@ const actual = await vi.importActual<typeof ChildProcessModule>(
 );
 
 /** A fifth of a second of sound, as the raw 24 kHz 16-bit PCM the voice sends. */
-const take = () => new Response(Buffer.alloc(9_600, 0x20));
+const reply = (length = 9600) => ({
+  candidates: [
+    {
+      finishReason: "STOP",
+      content: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: "audio/l16; rate=24000; channels=1",
+              data: Buffer.alloc(length, 0x20).toString("base64"),
+            },
+          },
+        ],
+      },
+    },
+  ],
+  usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+});
+const take = () => Response.json(reply());
 
 const heard = {
   words: [
@@ -39,7 +67,9 @@ describe("the voice", () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter");
+    vi.stubEnv("VIDEO_VERTEX_CREDENTIALS", "{}");
+    vi.stubEnv("VIDEO_VOICE_BUDGET_USD", "");
+    vi.stubEnv("VIDEO_VOICE_END_UTC", "");
     vi.stubEnv("OPENAI_API_KEY", "openai");
     vi.stubEnv("REVALIDATE_ORIGIN", "");
     vi.stubEnv("CRON_SECRET", "cron");
@@ -67,12 +97,25 @@ describe("the voice", () => {
     const result = await speak("Lost? It helps.");
     const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
-    expect(url).toBe("https://openrouter.ai/api/v1/audio/speech");
+    expect(url).toBe("https://aiplatform.googleapis.com/test");
     expect(body).toMatchObject({
-      model: "google/gemini-3.8-flash-tts",
-      voice: "Charon",
-      response_format: "pcm",
-      input: "Lost? It helps.",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: "Lost? It helps.",
+              speech_metadata: { style: expect.any(String) },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        speechConfig: { voiceConfig: { voice: "Charon" } },
+        responseFormat: [
+          { audio: { mimeType: "AUDIO_L16", sampleRate: 24000 } },
+        ],
+      },
     });
     expect(result.voice).toBe("google/gemini-3.8-flash-tts:Charon");
     // MP3 frames start with an ID3 tag or a frame sync.
@@ -231,10 +274,58 @@ describe("the voice", () => {
     runProcess.mockImplementation((_binary: string, _args: string[], options) =>
       actual.runProcess("/bin/sh", ["-c", "exit 3"], options),
     );
-    fetchMock.mockResolvedValueOnce(new Response(Buffer.alloc(4_000_000)));
+    fetchMock.mockResolvedValueOnce(Response.json(reply(4_000_000)));
     await expect(speak("Lost? It helps.")).rejects.toThrow(
       /ffmpeg failed \(3\)/,
     );
+  });
+
+  it("uses Google's token counts and checks the PCM format", () => {
+    expect(voiceResult(reply(), Date.UTC(2026, 11, 31)).costUsd).toBeCloseTo(
+      0.00005,
+      8,
+    );
+    expect(voiceResult(reply(), Date.UTC(2027, 0, 1)).costUsd).toBeCloseTo(
+      0.0001,
+      8,
+    );
+    const wrong = reply();
+    wrong.candidates[0]!.content.parts[0]!.inlineData.mimeType = "audio/wav";
+    expect(() => voiceResult(wrong, 0)).toThrow(/format/);
+    expect(() => voiceResult(reply(0), 0)).toThrow(/audio/);
+  });
+  it("reserves before requesting audio and settles the actual cost", async () => {
+    vi.stubEnv("VIDEO_VOICE_BUDGET_USD", "2");
+    let used = 0;
+    upstashCommand.mockImplementation(
+      async ([cmd, , , n]: [string, string, string, number]) =>
+        cmd === "HINCRBY" ? (used += n) : used,
+    );
+    fetchMock.mockImplementation(async () => {
+      expect(used).toBe(1000000);
+      return take();
+    });
+    await speak("Lost? It helps.");
+    expect(used).toBeGreaterThan(0);
+    expect(used).toBeLessThan(200);
+    expect(await voiceCreditUsd()).toBe(2 - used / 1e6);
+    used = 1500000;
+    await expect(speak("Lost? It helps.")).rejects.toBeInstanceOf(
+      VoiceUnavailableError,
+    );
+    expect(used).toBe(1500000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("stops at expiry and fails closed without the counter", async () => {
+    vi.stubEnv("VIDEO_VOICE_END_UTC", "2020-01-01");
+    await expect(speak("Lost? It helps.")).rejects.toBeInstanceOf(
+      VoiceUnavailableError,
+    );
+    vi.stubEnv("VIDEO_VOICE_END_UTC", "");
+    vi.stubEnv("VIDEO_VOICE_BUDGET_USD", "600");
+    upstashCommand.mockRejectedValueOnce(new Error("counter offline"));
+    await expect(speak("Lost? It helps.")).rejects.toThrow("counter offline");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("pauses new videos when the balance runs out", async () => {

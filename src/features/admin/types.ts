@@ -76,8 +76,9 @@ export interface AdminState {
   > | null;
   /** When new videos can be voiced again (ms); null when they can now or unknown. */
   voicePausedUntil: number | null;
-  /** The voice's prepaid OpenRouter balance in USD; null when unreadable. */
+  /** Remaining Vertex narration budget in USD, or null if unset or unreadable. */
   voiceCreditUsd: number | null;
+  voiceEndsAt?: number | null;
   /**
    * "no-key" without ANTHROPIC_ADMIN_KEY; "unreadable" when the balance or a
    * spend report failed or was too slow this time.

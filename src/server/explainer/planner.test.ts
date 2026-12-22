@@ -146,7 +146,7 @@ describe("whether videos can be made", () => {
   const keys = (anthropic: string, openai: string) => {
     vi.stubEnv("ANTHROPIC_API_KEY", anthropic);
     vi.stubEnv("OPENAI_API_KEY", openai);
-    vi.stubEnv("OPENROUTER_API_KEY", "or-test");
+    vi.stubEnv("VIDEO_VERTEX_CREDENTIALS", "{}");
   };
 
   it("needs the key of every configured model's provider", () => {

@@ -82,11 +82,11 @@ bun run dev
 
 Open [localhost:3000](http://localhost:3000).
 
-Explainer videos are off by default. To turn them on, set `VIDEO_EXPLAINER_ENABLED=1`, `NEXT_PUBLIC_VIDEO_EXPLAINER=1`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `OPENROUTER_API_KEY` (for the voice) in `.env`. See `.env.example` for the other video settings.
+Explainer videos are off by default. To turn them on, set `VIDEO_EXPLAINER_ENABLED=1`, `NEXT_PUBLIC_VIDEO_EXPLAINER=1`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `VIDEO_VERTEX_CREDENTIALS` (for the voice) in `.env`. See `.env.example` for the other video settings.
 
 ## Development
 
-Built with Next.js, React, TypeScript, Tailwind CSS, and Mermaid. Videos use Claude or GPT for the script and scenes and OpenRouter (Gemini 3.8 Flash TTS) for the voice. Deployed on Cloudflare Workers.
+Built with Next.js, React, TypeScript, Tailwind CSS, and Mermaid. Videos use Claude or GPT for the script and scenes and Vertex AI (Gemini 3.8 Flash TTS) for the voice. Deployed on Cloudflare Workers.
 
 - [Architecture](docs/architecture.md) — generation pipeline, storage, and API
 - [Development guide](docs/dev-setup.md) — setup, checks, and deployment

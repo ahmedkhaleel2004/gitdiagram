@@ -4229,13 +4229,20 @@
         if (!v) return;
         const m = money?.view;
         const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
-        const voiceDays = m ? runway(v.voiceUsd, m.month.voiceUsd) : null;
+        const voiceEnd = v.voiceEndsAt
+          ? new Date(v.voiceEndsAt).toLocaleDateString("en-US", {
+              timeZone: "UTC",
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })
+          : null;
         put(
           "today",
           [
             `<div class="tile go" data-go="money" role="button" tabindex="0"><b>${m ? usd(m.today.voiceUsd) : "–"}</b><span>voice spend today (${esc(dayStart())})</span><p>${m ? (m.today.videos ? `${num(m.today.videos)} videos, ${usd(m.today.voiceUsd / m.today.videos)} each` : "None made yet.") : "Adding it up…"}</p></div>`,
             `<div class="tile go" data-go="money" role="button" tabindex="0">${claudeLeft() === null ? `<b class="na">–</b>` : `<b>${usd(claudeLeft())}</b>`}<span>Claude credit left</span><p>${claudeDays !== null ? `~${num(claudeDays)} days left` : "&nbsp;"}</p></div>`,
-            `<div class="tile go" data-go="money" role="button" tabindex="0"><b class="${v.voiceUsd !== null && v.voiceUsd < 3 ? "warn" : ""}">${v.voiceUsd === null ? "–" : usd(v.voiceUsd)}</b><span>voice balance left</span><p>${voiceDays !== null ? `~${num(voiceDays)} days left` : "&nbsp;"}</p></div>`,
+            `<div class="tile go" data-go="money" role="button" tabindex="0"><b class="${v.voiceUsd !== null && v.voiceUsd < 3 ? "warn" : ""}">${v.voiceUsd === null ? "–" : usd(v.voiceUsd)}</b><span>voice budget left</span><p>${voiceEnd ? `Ends ${voiceEnd}` : "&nbsp;"}</p></div>`,
             v.agents
               ? `<div class="tile"><b>${num(v.agents.today)}</b><span>MCP calls ${esc(dayStart())}</span><p>${num(v.agents.week)} in the last 7 days</p></div>`
               : "",
@@ -4265,9 +4272,9 @@
               s
                 ? `<div><b>${usd(kept)}</b><span>sales after refunds, ${num(s.paid - s.refunded)} paid videos</span><p>${s.refunded ? `${num(s.refunded)} more were refunded (${usd(s.refundedUsd)}).` : "None refunded."}</p></div>`
                 : `<div><b class="z">–</b><span>sales</span><p>Stripe could not be read.</p></div>`,
-              `<div><b>${usd(m.month.voiceUsd)}</b><span>voice for ${num(m.month.videos)} finished videos</span><p>${usd(m.month.voiceUsd / (m.month.videos || 1))} a video. Claude's ${usd(m.month.modelUsd)} is free on the plan credit.</p></div>`,
+              `<div><b>${usd(m.month.voiceUsd)}</b><span>voice for ${num(m.month.videos)} finished videos</span><p>${usd(m.month.voiceUsd / (m.month.videos || 1))} a video. New narration uses Google Cloud credit. Claude's ${usd(m.month.modelUsd)} is free on the plan credit.</p></div>`,
               s
-                ? `<div class="result"><b class="${afterVoice < 0 ? "down" : "up"}">${usd(afterVoice)}</b><span>kept after voice · before Stripe fees</span><p class="sum">${usd(cents(kept))} sales − ${usd(cents(m.month.voiceUsd))} voice</p></div>`
+                ? `<div class="result"><b class="${afterVoice < 0 ? "down" : "up"}">${usd(afterVoice)}</b><span>after voice at list price · before Stripe fees</span><p class="sum">${usd(cents(kept))} sales − ${usd(cents(m.month.voiceUsd))} voice</p></div>`
                 : "",
             ].join(""),
           );
@@ -4281,7 +4288,14 @@
         if (!v) return;
         const c = v.claude;
         const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
-        const voiceDays = m ? runway(v.voiceUsd, m.month.voiceUsd) : null;
+        const voiceEnd = v.voiceEndsAt
+          ? new Date(v.voiceEndsAt).toLocaleDateString("en-US", {
+              timeZone: "UTC",
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })
+          : null;
         const claude =
           "leftUsd" in c
             ? `<b>${usd(c.leftUsd)}</b><span>Claude credit left</span><p>${claudeDays !== null ? `About ${num(claudeDays)} days at the last 30 days' video pace. ` : ""}${c.spentUsd > 0.005 ? `${usd(c.spentUsd)} used since` : "Nothing used yet since"} you entered ${usd(c.setUsd)} ${new Date(c.setAt).toDateString() === new Date().toDateString() ? "at " + esc(time(c.setAt)) : "on " + esc(day(c.setAt))}. The weekly AI check uses it too.</p>`
@@ -4297,13 +4311,13 @@
         const paused =
           v.voicePausedUntil && v.voicePausedUntil > Date.now()
             ? `Paused until ${esc(time(v.voicePausedUntil))}.`
-            : `${voiceDays !== null ? `About ${num(voiceDays)} days at this pace. ` : ""}New videos pause when it runs out.`;
+            : `${voiceEnd ? `Ends ${voiceEnd} UTC. ` : ""}Google Cloud credits are shared across projects.`;
         const keep =
           creditOpen && document.activeElement?.closest?.("#credit-form");
         if (!keep)
           put(
             "balances",
-            `<div class="tile">${voice}<span>voice balance left</span><p>${paused}</p><a class="btn small" style="text-decoration:none" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener noreferrer"><span class="ext">Top up on OpenRouter</span></a></div><div class="tile${"leftUsd" in c ? "" : " dead"}">${claude}${form}</div>`,
+            `<div class="tile">${voice}<span>voice budget left</span><p>${paused}</p><a class="btn small" style="text-decoration:none" href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Google Cloud billing</span></a></div><div class="tile${"leftUsd" in c ? "" : " dead"}">${claude}${form}</div>`,
           );
         if (creditOpen && !keep) $("#credit-form input")?.focus();
         const h = v.health;

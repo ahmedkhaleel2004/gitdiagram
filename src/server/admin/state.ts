@@ -9,19 +9,20 @@ import {
 } from "~/server/admin/live-events";
 import { videoUsageToday } from "~/server/explainer/limits";
 import { readVideoHealth } from "~/server/explainer/run-journal";
+import { voiceExpiry } from "~/server/explainer/vertex-voice";
 import * as voice from "~/server/explainer/voice";
 import { readComplimentaryUsageToday } from "~/server/generate/complimentary-gate";
 import { getMcpUsage } from "~/server/mcp/usage";
 import { outliveRequest } from "~/server/shared-read";
 
 // The dashboard polls this every 5 s. The two balances come from outside
-// services (OpenRouter, Anthropic) that can be slow, so each gets a short
+// services (state worker, Anthropic) that can be slow, so each gets a short
 // deadline of its own and shows as unreadable past it, rather than holding up
 // the switches and budgets. A late answer is not wasted: both are cached, so
 // the next poll gets it.
 
 const BALANCE_DEADLINE_MS = 3_000;
-// OpenRouter's balance moves only as videos are voiced.
+// The voice budget moves only as videos are voiced.
 const VOICE_CACHE_MS = 30_000;
 
 async function orNull<T>(promise: Promise<T>): Promise<T | null> {
@@ -43,7 +44,7 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 let voiceCache: { at: number; usd: Promise<number | null> } | null = null;
 
-/** The voice balance, read from OpenRouter at most every half minute. */
+/** The voice budget, read from the state worker at most every half minute. */
 function cachedVoiceCredit(now = Date.now()): Promise<number | null> {
   if (!voiceCache || now - voiceCache.at > VOICE_CACHE_MS)
     voiceCache = {
@@ -122,6 +123,7 @@ export async function readAdminState(): Promise<AdminState> {
     videoHealth,
     voicePausedUntil,
     voiceCreditUsd,
+    voiceEndsAt: Number.isFinite(voiceExpiry()) ? voiceExpiry() : null,
     claudeCredit,
     diagramQuota,
     mcp,

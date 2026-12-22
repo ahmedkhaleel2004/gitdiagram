@@ -107,6 +107,7 @@ export interface StateView {
   } | null;
   health: AdminState["videoHealth"] | null;
   voiceUsd: number | null;
+  voiceEndsAt: number | null;
   voicePausedUntil: number | null;
   claude:
     | { leftUsd: number; setUsd: number; setAt: number; spentUsd: number }
@@ -137,6 +138,7 @@ export function stateView(state: AdminState): StateView {
     defaults: state.video?.videos.defaults ?? null,
     health: state.videoHealth ?? null,
     voiceUsd: state.voiceCreditUsd,
+    voiceEndsAt: state.voiceEndsAt ?? null,
     voicePausedUntil: state.voicePausedUntil,
     claude:
       typeof credit === "string"

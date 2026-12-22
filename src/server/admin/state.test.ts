@@ -116,7 +116,7 @@ describe("the dashboard's state", () => {
     });
   });
 
-  it("asks OpenRouter for the voice balance at most every half minute", async () => {
+  it("reads the voice budget at most every half minute", async () => {
     const readAdminState = await load();
     expect((await read(readAdminState)).voiceCreditUsd).toBe(12.5);
     mocks.voiceCreditUsd.mockResolvedValue(11);

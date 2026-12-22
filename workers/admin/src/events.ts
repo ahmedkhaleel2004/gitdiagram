@@ -14,7 +14,7 @@ const HELD_BACK: Record<string, string> = {
   daily: "Today's video limit is used up",
   person: "They already made today's video",
   network: "Their connection hit its daily backstop",
-  voice: "The voice balance ran out",
+  voice: "Narration unavailable",
   busy: "Too many videos were being made",
   attempts: "Their connection started too many videos this hour",
 };
