@@ -27,6 +27,7 @@ import {
   collectAnswers,
   getAiVisibility,
   runAiVisibility,
+  variantsOn,
 } from "./ai-visibility";
 
 const FIRST = AI_VISIBILITY_PROMPTS[0]!.text;
@@ -59,11 +60,11 @@ describe("the daily AI visibility run", () => {
     upstashCommand.mockResolvedValue("OK");
     const summary = await runAiVisibility({
       deadline: Date.now() + 60_000,
-      now: Date.parse("2026-09-29T13:00:00Z"),
+      now: Date.parse("2026-09-28T13:00:00Z"), // a Monday
     });
     expect(askAssistant).toHaveBeenCalledTimes(48);
     expect(summary).not.toBeNull();
-    expect(summary!.date).toBe("2026-09-29");
+    expect(summary!.date).toBe("2026-09-28");
     expect(summary!.variants["openai:search"]).toEqual({
       asked: 12,
       answered: 12,
@@ -87,10 +88,56 @@ describe("the daily AI visibility run", () => {
     ];
     expect(summarySet!.slice(0, 2)).toEqual([
       "SET",
-      "ai-visibility:v1:summary:2026-09-29",
+      "ai-visibility:v1:summary:2026-09-28",
     ]);
     expect(summarySet!.at(-1)).toBe(190 * 86_400);
     expect(detailSet!.at(-1)).toBe(35 * 86_400);
+  });
+
+  it("asks ChatGPT with web search on Mondays and Thursdays only", async () => {
+    const asked = [21, 22, 23, 24, 25, 26, 27].map((day) =>
+      variantsOn(Date.parse(`2026-12-${day}T13:00:00Z`)).includes(
+        "openai:search",
+      ),
+    );
+    expect(asked).toEqual([true, false, false, true, false, false, false]);
+
+    askAssistant.mockImplementation(fakeAsk);
+    upstashCommand.mockResolvedValue("OK");
+    const summary = await runAiVisibility({
+      deadline: Date.now() + 60_000,
+      now: Date.parse("2026-12-22T13:00:00Z"),
+    });
+    expect(askAssistant).toHaveBeenCalledTimes(36);
+    expect(summary!.variants["openai:search"].asked).toBe(0);
+    expect(summary!.marks["openai:search"]).toBe("------------");
+  });
+
+  it("adds the last answers of a variant the newest day did not ask", async () => {
+    const day = (date: string, asked: number) => ({
+      date,
+      variants: { "openai:search": { asked } },
+    });
+    const old = { variant: "openai:search", promptId: "a" };
+    upstashPipeline.mockResolvedValue([
+      { result: JSON.stringify(day("2026-12-22", 0)) },
+      { result: JSON.stringify(day("2026-12-21", 12)) },
+    ]);
+    upstashCommand.mockImplementation(async ([, key]: string[]) =>
+      JSON.stringify(
+        key!.endsWith("2026-12-22")
+          ? { date: "2026-12-22", answers: [{ variant: "openai:memory" }] }
+          : { date: "2026-12-21", answers: [old, { variant: "x" }] },
+      ),
+    );
+    const { latest } = await getAiVisibility(
+      2,
+      Date.parse("2026-12-22T14:00:00Z"),
+    );
+    expect(latest).toEqual({
+      date: "2026-12-22",
+      answers: [{ variant: "openai:memory" }, old],
+    });
   });
 
   it("runs once a day unless forced", async () => {

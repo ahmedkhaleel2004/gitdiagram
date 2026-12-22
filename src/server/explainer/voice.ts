@@ -1,16 +1,22 @@
 import "server-only";
 
-import OpenAI, { toFile } from "openai";
 import { runProcess } from "~/server/child-process";
 import { logEvent } from "~/server/log";
 import { upstashCommand } from "~/server/storage/upstash";
-import { alignTake, type TimedWord } from "./voice-alignment";
+import { hearWords } from "./voice-words";
+import {
+  alignTake,
+  findPauses,
+  snapToPauses,
+  type TimedWord,
+} from "./voice-alignment";
 
 // The narrator: OpenRouter's text-to-speech with Gemini 3.8 Flash TTS and
 // the Charon voice, chosen by ear in a blind bake-off (experiments/voices).
 // OpenRouter bills per use from a prepaid balance. The audio comes back
-// without timings, so whisper-1 transcribes the take with word times, which
-// are matched back onto the script (voice-alignment.ts).
+// without timings, so the take is transcribed with word times (voice-words.ts),
+// which are matched back onto the script and set to the pauses in the audio
+// (voice-alignment.ts).
 //
 // One style directs the whole take; punctuation in the script paces it.
 //
@@ -31,7 +37,8 @@ const PAUSE_KEY = "video:v1:voice:paused-until";
 // How long new videos wait after the balance ran out before trying again.
 const OUT_OF_CREDIT_PAUSE_MS = 10 * 60_000;
 // The take's format: 24 kHz, mono, 16-bit.
-const PCM_BYTES_PER_SECOND = 24_000 * 2;
+const PCM_SAMPLE_RATE = 24_000;
+const PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE * 2;
 // Encoding a minute of speech takes ffmpeg well under a second.
 const ENCODE_TIMEOUT_MS = 30_000;
 
@@ -184,38 +191,20 @@ async function toMp3(pcm: Buffer, signal?: AbortSignal): Promise<Buffer> {
 // What voicing costs, estimated from list prices (OpenRouter's speech
 // endpoint returns only audio, no usage): Gemini 3.8 Flash TTS bills $0.50
 // per million text tokens in and $9 per million audio tokens out, at 25 audio
-// tokens a second; whisper-1 bills $0.006 a minute of audio.
+// tokens a second. The transcription is free except when it falls back to
+// OpenAI, which `hearWords` reports.
 const TEXT_TOKEN_USD = 0.5 / 1e6;
 const AUDIO_TOKEN_USD = 9 / 1e6;
 const AUDIO_TOKENS_PER_SECOND = 25;
-const TRANSCRIPTION_USD_PER_MINUTE = 0.006;
 
-/** One take and its transcription; text is about four characters a token. */
+/** One take; text is about four characters a token. */
 const voicingCostUsd = (text: string, seconds: number) =>
   (text.length / 4) * TEXT_TOKEN_USD +
-  seconds * AUDIO_TOKENS_PER_SECOND * AUDIO_TOKEN_USD +
-  (seconds / 60) * TRANSCRIPTION_USD_PER_MINUTE;
+  seconds * AUDIO_TOKENS_PER_SECOND * AUDIO_TOKEN_USD;
 
 // Share of script words the transcription must hear exactly for its times to
 // be trusted; a clean take scores above 0.9 (names like "Zustand" can differ).
 const MIN_MATCHED = 0.75;
-
-/**
- * Words heard in the take, with times. No prompt: given the script as one,
- * whisper-1 often hallucinated or dropped half the take.
- */
-async function heardWords(mp3: Buffer, signal?: AbortSignal) {
-  const transcription = await new OpenAI().audio.transcriptions.create(
-    {
-      model: "whisper-1",
-      file: await toFile(mp3, "take.mp3", { type: "audio/mpeg" }),
-      response_format: "verbose_json",
-      timestamp_granularities: ["word"],
-    },
-    { signal },
-  );
-  return transcription.words ?? [];
-}
 
 export interface Take {
   /** The whole take as MP3. */
@@ -245,10 +234,21 @@ export async function speak(text: string, signal?: AbortSignal): Promise<Take> {
     const seconds = pcm.length / PCM_BYTES_PER_SECOND;
     costUsd += voicingCostUsd(text, seconds);
     const audio = await toMp3(pcm, signal);
-    const alignment = alignTake(text, await heardWords(audio, signal), seconds);
+    const heard = await hearWords(audio, seconds, signal);
+    costUsd += heard.costUsd;
+    const alignment = alignTake(text, heard.words, seconds);
     const take = { audio, seconds, voice: `${VOICE_MODEL}:${VOICE_NAME}` };
     if (alignment.total && alignment.matched / alignment.total >= MIN_MATCHED)
-      return { ...take, words: alignment.words, costUsd };
+      return {
+        ...take,
+        words: snapToPauses(
+          text,
+          alignment.words,
+          findPauses(pcm, PCM_SAMPLE_RATE),
+          heard.startsEarlyBy,
+        ),
+        costUsd,
+      };
     if (attempt >= 1) {
       logEvent("warn", "video.voice.untimed", {
         matched: alignment.matched,

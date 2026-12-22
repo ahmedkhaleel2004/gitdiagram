@@ -20,9 +20,10 @@ import {
 } from "./ai-ask";
 import { AI_VISIBILITY_PROMPTS, readAnswer } from "./ai-answer";
 
-// Once a day (Vercel Cron, /api/internal/ai-visibility) the fixed questions go
-// to ChatGPT's and Claude's models, each with web search and from memory, and
-// the answers are read for GitDiagram. A small summary is kept for half a
+// Once a day (a cron, /api/internal/ai-visibility) the fixed questions go to
+// ChatGPT's and Claude's models, each with web search and from memory, and the
+// answers are read for GitDiagram. ChatGPT with web search is asked on Mondays
+// and Thursdays only. A small summary is kept for half a
 // year (the trend), the answers themselves for a month.
 
 const PREFIX = "ai-visibility:v1:";
@@ -37,6 +38,19 @@ const MAX_STORED_CITATIONS = 12;
 // short of the cap instead of past it. Measured on 2026-09-29: a search answer
 // $0.02-0.06, one from memory $0.003-0.014; a whole run about $1.00.
 const RESERVE_USD: Record<AiMode, number> = { search: 0.07, memory: 0.02 };
+
+// OpenAI bills every web search (about 15 a run), from the credit that also
+// keeps its free daily tokens coming, and ChatGPT's answers barely move: 3 to 5
+// of 12 named GitDiagram on each of 14 days in December 2026. Its answers from
+// memory cost nothing, inside those free tokens, so they stay daily.
+const CHATGPT_SEARCH_WEEKDAYS = [1, 4];
+
+/** What a run on this day (UTC) asks. */
+export function variantsOn(ms: number): AiVariant[] {
+  return CHATGPT_SEARCH_WEEKDAYS.includes(new Date(ms).getUTCDay())
+    ? AI_VARIANTS
+    : AI_VARIANTS.filter((variant) => variant !== "openai:search");
+}
 
 const summaryKey = (date: string) => `${PREFIX}summary:${date}`;
 const detailKey = (date: string) => `${PREFIX}detail:${date}`;
@@ -116,7 +130,7 @@ type Ask = (
 ) => Promise<AskResult>;
 
 /**
- * Ask every question to every configured provider and mode, at most
+ * Ask every question in each of `variants` whose provider is configured, at most
  * `concurrency` at once, stopping new questions at the deadline or once the
  * spend could pass the cap. Returns every answer, failures included.
  */
@@ -124,6 +138,7 @@ export async function collectAnswers(params: {
   deadline: number;
   concurrency?: number;
   maxUsd?: number;
+  variants?: AiVariant[];
   ask?: Ask;
   configured?: (provider: AiProvider) => boolean;
 }): Promise<AiAnswer[]> {
@@ -131,7 +146,7 @@ export async function collectAnswers(params: {
   const configured = params.configured ?? providerConfigured;
   const maxUsd = params.maxUsd ?? maxRunUsd();
   const jobs = AI_VISIBILITY_PROMPTS.flatMap((prompt) =>
-    AI_VARIANTS.map((variant) => ({ prompt, variant })),
+    (params.variants ?? AI_VARIANTS).map((variant) => ({ prompt, variant })),
   ).filter(({ variant }) => configured(variant.split(":")[0] as AiProvider));
   const answers: AiAnswer[] = [];
   let spent = 0;
@@ -222,7 +237,10 @@ export async function runAiVisibility(params: {
     ]);
     if (claimed !== "OK") return null;
   }
-  const answers = await collectAnswers({ deadline: params.deadline });
+  const answers = await collectAnswers({
+    deadline: params.deadline,
+    variants: variantsOn(startedAt),
+  });
   const summary = summarize({
     date,
     ranAt: new Date(startedAt).toISOString(),
@@ -267,7 +285,8 @@ function parse<T>(value: unknown): T | null {
 
 /**
  * The last `days` days' summaries (newest first, days without a run left out)
- * and the newest day's answers.
+ * and the newest day's answers, with the last day's before it for any variant
+ * the newest did not ask.
  */
 export async function getAiVisibility(
   days: number,
@@ -286,10 +305,21 @@ export async function getAiVisibility(
     .map((result) => parse<AiVisibilitySummary>(result.result))
     .filter((summary): summary is AiVisibilitySummary => summary !== null);
   const newest = summaries[0];
-  const latest = newest
-    ? parse<AiVisibilityDetail>(
-        await upstashCommand<string | null>(["GET", detailKey(newest.date)]),
-      )
-    : null;
-  return { summaries, latest };
+  if (!newest) return { summaries, latest: null };
+  const readDetail = async (date: string) =>
+    parse<AiVisibilityDetail>(
+      await upstashCommand<string | null>(["GET", detailKey(date)]),
+    );
+  const latest = await readDetail(newest.date);
+  if (!latest) return { summaries, latest };
+  const answers = [...latest.answers];
+  for (const variant of AI_VARIANTS) {
+    if (newest.variants?.[variant]?.asked !== 0) continue;
+    const before = summaries.find((day) => day.variants?.[variant]?.asked);
+    const detail = before ? await readDetail(before.date) : null;
+    answers.push(
+      ...(detail?.answers.filter((answer) => answer.variant === variant) ?? []),
+    );
+  }
+  return { summaries, latest: { ...latest, answers } };
 }

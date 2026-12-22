@@ -4978,7 +4978,7 @@
           : 1;
         const cell = (v) =>
           v
-            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">Latest day · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}${sparkEnds(v.trend, d.date)}<div class="pick"></div></td>`
+            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">Latest run · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}${sparkEnds(v.trend, d.date)}<div class="pick"></div></td>`
             : "<td></td>";
         const find = (who, web) =>
           d?.variants.find(
@@ -4989,7 +4989,7 @@
         put(
           "daily",
           d
-            ? `<p class="why" style="margin:0 0 10px">7-day mention rate · change from the previous 7 days · 12 questions a day.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
+            ? `<p class="why" style="margin:0 0 10px">7-day mention rate · change from the previous 7 days · 12 questions a day, ChatGPT with web search on Mondays and Thursdays only.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
             : `<p class="empty">No daily runs yet.</p>`,
         );
         drawQuestions(d);
@@ -5007,7 +5007,7 @@
                 .filter((e) => e.answered)
                 .map(
                   (e) =>
-                    `<div><div class="lab">${esc(e.label)}</div><div class="numrow"><b>${pct(e.named)}</b>${chip(e.named, e.lastWeek)}</div><div class="sub">named it on ${num(Math.round((e.named ?? 0) * e.answered))} of ${num(e.answered)} · change vs last week</div></div>`,
+                    `<div><div class="lab">${esc(e.label)}</div><div class="numrow"><b>${pct(e.named)}</b>${chip(e.named, e.lastWeek)}</div><div class="sub">named it on ${num(Math.round((e.named ?? 0) * e.answered))} of ${num(e.answered)} · ${e.week === w.week ? "change vs the run before" : `week of ${esc(isoDay(e.week))}, asked monthly`}</div></div>`,
                 )
                 .join("")
             : `<p class="empty">No weekly run yet.</p>`,
@@ -5032,7 +5032,7 @@
         cov.hidden = !w;
         if (w) {
           const answering = w.engines
-            .filter((e) => e.answered)
+            .filter((e) => e.answered && e.week === w.week)
             .map((e) => e.label);
           const who =
             answering.length > 2

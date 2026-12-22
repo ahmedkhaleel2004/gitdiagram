@@ -31,7 +31,12 @@ vi.mock("./ai-panel-ask", () => ({
 
 import type { PanelAnswer, PanelEngine } from "~/features/admin/ai-panel";
 import type { AskResult } from "./ai-ask";
-import { askOpenQuestions, panelWeek, runPanelStep } from "./ai-panel";
+import {
+  askOpenQuestions,
+  panelEngines,
+  panelWeek,
+  runPanelStep,
+} from "./ai-panel";
 import { AI_PANEL_PROMPTS, type PanelPrompt } from "./ai-panel-prompts";
 
 const PROMPTS: PanelPrompt[] = [
@@ -58,6 +63,17 @@ describe("panelWeek", () => {
     expect(panelWeek(Date.parse("2026-11-09T14:00:00Z"))).toBe("2026-11-09");
     expect(panelWeek(Date.parse("2026-11-15T23:59:00Z"))).toBe("2026-11-09");
     expect(panelWeek(Date.parse("2026-11-16T00:00:00Z"))).toBe("2026-11-16");
+  });
+});
+
+describe("panelEngines", () => {
+  it("asks ChatGPT in a month's first week only", () => {
+    const asks = (week: string) => panelEngines(week).includes("chatgpt");
+    expect(asks("2027-01-04")).toBe(true);
+    expect(asks("2027-01-11")).toBe(false);
+    expect(asks("2026-12-28")).toBe(false);
+    expect(asks("2026-12-07")).toBe(true);
+    expect(panelEngines("2027-01-11")).toHaveLength(3);
   });
 });
 
@@ -218,8 +234,8 @@ describe("runPanelStep", () => {
       if (command[0] === "SET") return "OK";
       if (command[0] === "HGETALL") return [];
       if (command[0] === "GET")
-        return command[1] === "ai-panel:v1:started:2026-11-09"
-          ? "2026-11-09T14:00:00.000Z"
+        return command[1] === "ai-panel:v1:started:2026-12-07"
+          ? "2026-12-07T14:00:00.000Z"
           : null;
       return 1;
     });
@@ -227,11 +243,11 @@ describe("runPanelStep", () => {
     askPanelEngine.mockResolvedValue(result("Use **GitDiagram**."));
     const out = await runPanelStep({
       deadline: Date.now() + 200_000,
-      now: Date.parse("2026-11-09T14:00:00Z"),
+      now: Date.parse("2026-12-07T14:00:00Z"),
     });
     const total = AI_PANEL_PROMPTS.length * 4;
     expect(out).toMatchObject({
-      week: "2026-11-09",
+      week: "2026-12-07",
       asked: total,
       open: 0,
       finished: true,
@@ -241,7 +257,7 @@ describe("runPanelStep", () => {
     );
     expect(hsets.length).toBe(total);
     const final = upstashPipeline.mock.calls.at(-1)![0] as unknown[][];
-    expect(final[0]![1]).toBe("ai-panel:v1:report:2026-11-09");
+    expect(final[0]![1]).toBe("ai-panel:v1:report:2026-12-07");
     const report = JSON.parse(final[0]![2] as string);
     expect(report.finishedAt).not.toBeNull();
     expect(report.engines.chatgpt.mentioned).toBe(AI_PANEL_PROMPTS.length);

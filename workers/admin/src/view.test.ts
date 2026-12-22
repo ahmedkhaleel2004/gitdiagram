@@ -156,6 +156,47 @@ describe("the search view", () => {
   });
 });
 
+describe("the weekly panel", () => {
+  it("shows the last week that asked an assistant", () => {
+    const week = (date: string, chatgpt: number, claude: number) => ({
+      week: date,
+      costUsd: 1,
+      engines: Object.fromEntries(
+        [
+          ["chatgpt", chatgpt],
+          ["claude", claude],
+        ].map(([engine, mentioned]) => [
+          engine,
+          {
+            asked: Number(mentioned) ? 100 : 0,
+            answered: Number(mentioned) ? 100 : 0,
+            mentioned,
+          },
+        ]),
+      ) as never,
+    });
+    const view = searchView(null, {
+      latest: {
+        ...week("2027-01-11", 0, 35),
+        startedAt: "",
+        finishedAt: "x",
+        prompts: 100,
+        models: {},
+        covered: 0,
+        gaps: [],
+        topCited: [],
+        topHosts: [],
+        competitors: [],
+      },
+      history: [week("2027-01-04", 21, 33), week("2026-12-07", 25, 30)],
+    });
+    expect(view.weekly!.engines.slice(0, 2)).toMatchObject([
+      { label: "ChatGPT", named: 0.21, week: "2027-01-04", lastWeek: 0.25 },
+      { label: "Claude", named: 0.35, week: "2027-01-11", lastWeek: 0.33 },
+    ]);
+  });
+});
+
 describe("the daily questions", () => {
   const run = (date: string, marks: Record<string, string>) => ({
     date,

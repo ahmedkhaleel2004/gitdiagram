@@ -24,8 +24,8 @@ const actual = await vi.importActual<typeof ChildProcessModule>(
   "~/server/child-process",
 );
 
-/** A fifth of a second of silence, as the raw 24 kHz 16-bit PCM the voice sends. */
-const take = () => new Response(Buffer.alloc(9_600));
+/** A fifth of a second of sound, as the raw 24 kHz 16-bit PCM the voice sends. */
+const take = () => new Response(Buffer.alloc(9_600, 0x20));
 
 const heard = {
   words: [
@@ -41,6 +41,8 @@ describe("the voice", () => {
   beforeEach(() => {
     vi.stubEnv("OPENROUTER_API_KEY", "openrouter");
     vi.stubEnv("OPENAI_API_KEY", "openai");
+    vi.stubEnv("REVALIDATE_ORIGIN", "");
+    vi.stubEnv("CRON_SECRET", "cron");
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -86,6 +88,37 @@ describe("the voice", () => {
       timestamp_granularities: ["word"],
     });
     expect(transcribe.mock.calls[0]![0]).not.toHaveProperty("prompt");
+  });
+
+  it("has the site's Workers AI time the take in a video container", async () => {
+    vi.stubEnv("REVALIDATE_ORIGIN", "https://gitdiagram.com");
+    fetchMock
+      .mockResolvedValueOnce(take())
+      .mockResolvedValueOnce(Response.json({ ok: true, ...heard }));
+    const result = await speak("Lost? It helps.");
+    const [url, init] = fetchMock.mock.calls[1]! as [URL, RequestInit];
+    expect(String(url)).toBe(
+      "https://gitdiagram.com/api/internal/narration-words?seconds=1",
+    );
+    expect(init.headers).toMatchObject({ authorization: "Bearer cron" });
+    expect(transcribe).not.toHaveBeenCalled();
+    // Its words start 80 ms early; the ones after a pause are set by the audio.
+    expect(result.words[2]!.start).toBeCloseTo(0.68);
+  });
+
+  it("falls back to OpenAI, and says so, when Workers AI cannot time it", async () => {
+    vi.stubEnv("REVALIDATE_ORIGIN", "https://gitdiagram.com");
+    fetchMock
+      .mockResolvedValueOnce(take())
+      .mockResolvedValueOnce(
+        Response.json({ ok: false, error: "used up" }, { status: 503 }),
+      );
+    const result = await speak("Lost? It helps.");
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(result.words.map((word) => word.start)).toEqual([0.1, 0.5, 0.6]);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("video.voice.words_fallback"),
+    );
   });
 
   it("records a new take when the first is heard too poorly", async () => {

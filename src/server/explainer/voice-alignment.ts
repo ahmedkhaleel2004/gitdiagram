@@ -146,3 +146,108 @@ export function alignTake(
   });
   return { words, matched, total: n };
 }
+
+/** A silent stretch of the take, in seconds. */
+export interface Pause {
+  start: number;
+  end: number;
+}
+
+// A pause is at least this long and stays this quiet (-30 dB below full
+// scale). Both were set on 12 films and checked on 12 others against a forced
+// aligner (experiments/video-whisper-workers-ai).
+const PAUSE_SECONDS = 0.12;
+const PAUSE_PEAK = 32_768 * 10 ** (-30 / 20);
+const PAUSE_FRAMES_PER_SECOND = 100;
+
+/** The pauses in mono 16-bit little-endian PCM. */
+export function findPauses(pcm: Buffer, sampleRate: number): Pause[] {
+  const frame = Math.round(sampleRate / PAUSE_FRAMES_PER_SECOND);
+  const frames = Math.floor(pcm.length / 2 / frame);
+  const quiet = (index: number) => {
+    for (let at = index * frame; at < (index + 1) * frame; at++)
+      if (Math.abs(pcm.readInt16LE(at * 2)) >= PAUSE_PEAK) return false;
+    return true;
+  };
+  const pauses: Pause[] = [];
+  let from = -1;
+  for (let index = 0; index <= frames; index++) {
+    if (index < frames && quiet(index)) {
+      if (from < 0) from = index;
+      continue;
+    }
+    if (from >= 0) {
+      const pause = {
+        start: from / PAUSE_FRAMES_PER_SECOND,
+        end: index / PAUSE_FRAMES_PER_SECOND,
+      };
+      if (pause.end - pause.start >= PAUSE_SECONDS) pauses.push(pause);
+    }
+    from = -1;
+  }
+  return pauses;
+}
+
+// How far a gap between two words may be from a pause and still be that
+// pause, and how much closer punctuation makes it count.
+const SNAP_REACH_SECONDS = 0.6;
+const PUNCTUATION_PULL_SECONDS = 0.15;
+
+/**
+ * The words with the ones on either side of a pause moved to its edges. A
+ * transcription places a word after a pause by ear, up to half a second
+ * early; the audio says exactly where the voice starts again, and that is
+ * where captions light, cues fire and scenes cut. `startsEarlyBy` is how
+ * early the transcription puts every other word.
+ */
+export function snapToPauses(
+  text: string,
+  words: TimedWord[],
+  pauses: Pause[],
+  startsEarlyBy = 0,
+): TimedWord[] {
+  const snapped = words.map((word) => ({
+    ...word,
+    start: word.start + startsEarlyBy,
+  }));
+  const first = snapped[0];
+  if (!first) return snapped;
+  for (const pause of pauses) {
+    // Silence before the first word only holds that word back.
+    if (pause.start < 0.05) {
+      first.start = Math.max(first.start, pause.end);
+      continue;
+    }
+    let nearest = -1;
+    let distance = SNAP_REACH_SECONDS;
+    for (let index = 0; index < words.length - 1; index++) {
+      const word = words[index]!;
+      const gap = (word.end + words[index + 1]!.start) / 2;
+      const away =
+        Math.abs(gap - (pause.start + pause.end) / 2) -
+        (/[.,;:?!\u2026\u2014]$/.test(text.slice(word.from, word.to))
+          ? PUNCTUATION_PULL_SECONDS
+          : 0);
+      if (away < distance) {
+        distance = away;
+        nearest = index;
+      }
+    }
+    if (nearest < 0) continue;
+    snapped[nearest]!.end = pause.start;
+    snapped[nearest + 1]!.start = pause.end;
+  }
+  // Time only moves forward, and no word runs into the next.
+  let floor = 0;
+  for (const word of snapped) {
+    word.start = Math.max(word.start, floor);
+    word.end = Math.max(word.end, word.start);
+    floor = word.start;
+  }
+  for (let index = 0; index < snapped.length - 1; index++)
+    snapped[index]!.end = Math.min(
+      snapped[index]!.end,
+      snapped[index + 1]!.start,
+    );
+  return snapped;
+}

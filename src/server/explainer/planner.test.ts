@@ -1,6 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+
+const { readControls } = vi.hoisted(() => ({ readControls: vi.fn() }));
+vi.mock("~/server/admin/controls", () => ({ readControls }));
 
 import { canGenerateVideos } from "./config";
 import { choosePlanner, premiumPlanner } from "./planner";
@@ -13,6 +16,10 @@ const STANDARD = { ...OPUS, designer: HAIKU, fallback: SOL };
 // With VIDEO_PREMIUM_OPUS_DESIGNS=1 (set by choose(), so the routing shows):
 // Opus writes and designs; Sol takes over both if Opus fails.
 const PREMIUM = { ...OPUS, fallback: SOL };
+
+beforeEach(() => {
+  readControls.mockResolvedValue({ freeDiagramsOnly: false });
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -37,6 +44,14 @@ describe("choosing the video planner", () => {
     const choice = await choose({ takePremium });
     expect(choice.planner).toEqual(STANDARD);
     expect(takePremium).not.toHaveBeenCalled();
+  });
+
+  it("leaves OpenAI out while its credit is kept for the free diagrams", async () => {
+    readControls.mockResolvedValue({ freeDiagramsOnly: true });
+    expect((await choose()).planner).toEqual({ ...OPUS, designer: HAIKU });
+    const premium = await choose({ priority: true });
+    expect(premium.planner).toEqual(OPUS);
+    expect(premium.refund).toBeTypeOf("function");
   });
 
   it("gives a priority visitor Opus while their premium video lasts", async () => {

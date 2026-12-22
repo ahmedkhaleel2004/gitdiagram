@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readControls } from "~/server/admin/controls";
 import { readIntEnv } from "~/server/env";
 import { errorText, logEvent } from "~/server/log";
 import type { Effort, Planner } from "./director";
@@ -138,7 +139,27 @@ export interface PlannerChoice {
   refund?: () => Promise<void>;
 }
 
-export async function choosePlanner(params: {
+/**
+ * Without OpenAI's stand-in while its credit is nearly gone (the dashboard's
+ * "Free diagrams only" switch, which a watch on the balance turns on): one
+ * day of the Claude API failing would spend what keeps the free diagrams
+ * going. A film Claude cannot make then fails, and is refunded.
+ */
+async function keepOpenAICredit(choice: PlannerChoice): Promise<PlannerChoice> {
+  const { fallback, ...planner } = choice.planner;
+  if (!fallback || !isOpenAIModel(fallback.model)) return choice;
+  return (await readControls()).freeDiagramsOnly
+    ? { ...choice, planner }
+    : choice;
+}
+
+export async function choosePlanner(
+  params: Parameters<typeof pickPlanner>[0],
+): Promise<PlannerChoice> {
+  return keepOpenAICredit(await pickPlanner(params));
+}
+
+async function pickPlanner(params: {
   operator: boolean;
   stars: number;
   priority: boolean;

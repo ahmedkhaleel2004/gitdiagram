@@ -23,7 +23,7 @@ import { buildPanelReport, isOurs, normalizeUrl } from "./ai-panel-gaps";
 import { AI_PANEL_PROMPTS, type PanelPrompt } from "./ai-panel-prompts";
 
 // The weekly prompt panel: about 100 questions x 4 engines, all with web
-// search. Too many for one invocation (each answer takes 10-40 s), so the
+// search (ChatGPT only in the first week of a month, see panelEngines). Too many for one invocation (each answer takes 10-40 s), so the
 // Monday cron fires every 10 minutes and each firing answers what is still
 // open, keeping every answer in Redis as it lands. Once nothing is open the
 // week's report is final. A hard cap stops new questions before the week's
@@ -71,6 +71,20 @@ export function panelWeek(ms: number): string {
   )
     .toISOString()
     .slice(0, 10);
+}
+
+/**
+ * The engines a week asks. ChatGPT is asked in the month's first week only:
+ * its searches are billed to the OpenAI credit that also keeps the free
+ * daily tokens coming, about $1.30 a run, and it named GitDiagram on 21 to 25
+ * of the 100 in each of five weeks running. The dashboard shows the last week
+ * that asked it.
+ */
+export function panelEngines(week: string): PanelEngine[] {
+  const first = Number(week.slice(8)) <= 7;
+  return first
+    ? PANEL_ENGINES
+    : PANEL_ENGINES.filter((engine) => engine !== "chatgpt");
 }
 
 function envNumber(name: string, fallback: number) {
@@ -334,11 +348,14 @@ export async function runPanelStep(params: {
       KEEP_ANSWERS_SECONDS,
     ]);
     const stored = await readStored(week);
+    const engines = (params.engines ?? panelEngines(week)).filter(
+      panelEngineConfigured,
+    );
     const { asked } = await askOpenQuestions({
       stored,
       deadline: params.deadline,
       maxUsd: panelMaxUsd(),
-      engines: params.engines,
+      engines,
       promptIds: params.promptIds,
       save: async (answer) => {
         stored.set(field(answer.promptId, answer.engine), answer);
@@ -353,7 +370,6 @@ export async function runPanelStep(params: {
         ]);
       },
     });
-    const engines = PANEL_ENGINES.filter(panelEngineConfigured);
     const stillOpen = AI_PANEL_PROMPTS.flatMap((prompt) =>
       engines.map((engine) => stored.get(field(prompt.id, engine))),
     ).filter(open).length;

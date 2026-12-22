@@ -25,7 +25,7 @@ export interface SearchView {
     costUsd: number;
     variants: Array<{
       label: string;
-      /** Share of today's answers naming GitDiagram; null when none came back. */
+      /** Share of the last run's answers naming GitDiagram; null when none came back. */
       named: number | null;
       linked: number;
       answered: number;
@@ -50,6 +50,9 @@ export interface SearchView {
       named: number | null;
       answered: number;
       asked: number;
+      /** The week these numbers are from: ChatGPT is asked once a month. */
+      week: string | null;
+      /** The same share in the run before. */
       lastWeek: number | null;
     }>;
     gaps: Array<[GapDiagnosis, number]>;
@@ -113,7 +116,12 @@ export function searchView(
             const stats = s.variants[variant];
             return stats ? share(stats.mentioned, stats.answered) : null;
           });
-          const stats = latest.variants[variant];
+          // The last run that asked it: ChatGPT with search is asked twice
+          // a week, the rest daily.
+          const stats =
+            summaries.find((s) => s.variants[variant]?.asked)?.variants[
+              variant
+            ] ?? latest.variants[variant];
           return {
             label: AI_VARIANT_LABELS[variant],
             named: stats ? share(stats.mentioned, stats.answered) : null,
@@ -130,7 +138,7 @@ export function searchView(
     : null;
 
   const report = panel?.latest ?? null;
-  const previous = panel?.history[0];
+  const history = panel?.history ?? [];
   const weekly = report
     ? {
         week: report.week,
@@ -139,10 +147,16 @@ export function searchView(
         prompts: report.prompts,
         covered: report.covered,
         engines: PANEL_ENGINES.map((engine) => {
-          const stats = report.engines[engine];
-          const before = previous?.engines[engine];
+          // The last week that asked it, and the one before: ChatGPT is
+          // asked once a month.
+          const weeks = [report, ...history].filter(
+            (week) => week.engines[engine]?.asked,
+          );
+          const stats = weeks[0]?.engines[engine];
+          const before = weeks[1]?.engines[engine];
           return {
             label: PANEL_ENGINE_LABELS[engine],
+            week: weeks[0]?.week ?? null,
             model: report.models[engine] ?? null,
             named: stats ? share(stats.mentioned, stats.answered) : null,
             answered: stats?.answered ?? 0,

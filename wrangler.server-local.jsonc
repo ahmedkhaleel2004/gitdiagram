@@ -46,6 +46,9 @@
     "binding": "ASSETS",
     "html_handling": "none",
   },
+  // Hears the words of a video's narration, inside the free daily allowance
+  // (src/server/explainer/workers-ai-words.ts).
+  "ai": { "binding": "AI" },
   "send_email": [
     {
       "name": "VIDEO_FEEDBACK_EMAIL",
