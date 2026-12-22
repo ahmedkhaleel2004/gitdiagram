@@ -52,7 +52,11 @@ for (const slug of (await slugsOf(which)).filter(
     JSON.stringify({
       system: getArchitecturePrompt(evidence.isSmall),
       user: evidence.prompt,
-      map: { ...evidence.map, links: [...evidence.map.links] },
+      map: {
+        ...evidence.map,
+        links: [...evidence.map.links],
+        leads: [...(evidence.map.leads ?? [])],
+      },
       fileTree: r.fileTree,
     }),
   );

@@ -6,12 +6,14 @@ import {
   type DiagramGraph,
 } from "~/features/diagram/graph";
 import { chooseEdges, type WrittenEdge } from "./edge-choice";
+import { mayLead, namedLead } from "./folder-lead";
 import type { RepositoryMap } from "./repository-map";
 
 // The answer costs more than half of the wait, so it is written in the numbers
 // of the repository map (repository-map.ts):
 //   "7 | Checkout handler"        file or folder 7 of the map
 //   "7b | Coupon rules"           a second part inside the same file
+//   "7a | Kubelet"                where 7 is a folder: the first file on its line
 //   "7+8+9 | Payment adapters"    several places that do one job
 //   "x1 | Stripe | hexagon"       something outside the repository
 //   "7 > 9 prices cart; ~x1 charges card"   arrows, under their caller; "~" dashed
@@ -25,7 +27,7 @@ const ID = "(?:[0-9]+[a-z]?|x[0-9]+)";
 const TEXT = '[^|"\\\\\\n]+';
 const VERB = '[^|;>"\\\\\\n]+';
 const NODE_LINE = new RegExp(
-  `^(?:[0-9]+(?:[a-z]|(?:\\+[0-9]+)+)?|x[0-9]+) \\| ${TEXT}( \\| (database|queue|document|circle|hexagon))?$`,
+  `^(?:[0-9]+[a-z]?(?:\\+[0-9]+[a-z]?)*|x[0-9]+) \\| ${TEXT}( \\| (database|queue|document|circle|hexagon))?$`,
 );
 const EDGE_LINE = new RegExp(`^${ID} > ~?${ID} ${VERB}(; ~?${ID} ${VERB})*$`);
 // GPT-6 Luna copies the map's lines into its answer, 45 arrows where 28 fit,
@@ -77,14 +79,19 @@ function readEdges(lines: readonly string[]): WrittenEdge[] {
   return lines.flatMap((line) => {
     const cut = line.indexOf(" > ");
     const from = line.slice(0, cut).trim();
-    return line
-      .slice(cut + 3)
-      .split(";")
-      .flatMap((part) => {
-        const [, dash, to, label] =
-          /^\s*(~?)\s*(\S+)\s+(.*\S)\s*$/.exec(part) ?? [];
-        return to && label ? [{ from, to, label, dashed: Boolean(dash) }] : [];
-      });
+    return (
+      line
+        .slice(cut + 3)
+        // Now and then a comma stands where a semicolon should.
+        .split(/;|,(?=\s*~?(?:\d+[a-z]?|x\d+)\s)/)
+        .flatMap((part) => {
+          const [, dash, to, label] =
+            /^\s*(~?)\s*(\S+)\s+(.*\S)\s*$/.exec(part) ?? [];
+          return to && label
+            ? [{ from, to, label, dashed: Boolean(dash) }]
+            : [];
+        })
+    );
   });
 }
 
@@ -98,7 +105,7 @@ export function expandArchitectureOutput(
   output: Pick<ArchitectureOutput, "groups" | "edges">,
   map: Pick<
     RepositoryMap,
-    "entries" | "links" | "projects" | "commons" | "isSmall"
+    "entries" | "links" | "projects" | "commons" | "isSmall" | "leads"
   >,
 ): DiagramGraph {
   const written = readEdges(output.edges);
@@ -106,31 +113,58 @@ export function expandArchitectureOutput(
   for (const { from, to } of written)
     for (const id of [from, to]) arrows.set(id, (arrows.get(id) ?? 0) + 1);
 
+  /** What a number stands for, and which file its letter opens in a folder. */
+  const placeOf = (
+    id: string,
+  ): { place: string | null; lead: string | null } => {
+    // A number the map does not have is a part with no place of its own,
+    // unless there is only one place it can be.
+    const place = id.startsWith("x")
+      ? null
+      : (map.entries[parseInt(id) - 1] ??
+        (map.entries.length === 1 ? map.entries[0]! : null));
+    const letter = /[a-z]$/.exec(id)?.[0];
+    const lead =
+      place && letter === "a" ? map.leads.get(place)?.named : undefined;
+    return { place, lead: lead ?? null };
+  };
+  const lines = output.groups.flatMap(({ name, nodes }) =>
+    nodes.map((line) => {
+      const [numbers = "", label = "", shape = "box"] = line.split(" | ");
+      return { ids: numbers.split("+"), label, shape, group: name.trim() };
+    }),
+  );
+  // A folder's own number is the folder. Without it, the first of its files that
+  // is drawn stands for all of it: its arrows are the folder's.
+  const ownFolder = new Set(
+    lines.flatMap(({ ids }) =>
+      ids.flatMap((id) => {
+        const { place, lead } = placeOf(id);
+        return place && !lead ? [place] : [];
+      }),
+    ),
+  );
   const seen = new Set<string>();
   // An arrow may name any of the places a node stands for.
   const aliases = new Map<string, string>();
-  const drawn = output.groups.flatMap(({ name, nodes }) =>
-    nodes.flatMap((line) => {
-      const [numbers = "", label = "", shape] = line.split(" | ");
-      const [id = "", ...others] = numbers.split("+");
-      if (seen.has(id)) return [];
-      for (const number of [id, ...others]) seen.add(number);
-      // A number the map does not have is a part with no place of its own,
-      // unless there is only one place it can be.
-      const path = id.startsWith("x")
-        ? null
-        : (map.entries[parseInt(id) - 1] ??
-          (map.entries.length === 1 ? map.entries[0]! : null));
-      const paths = [
-        path,
-        ...others.map((number) => map.entries[Number(number) - 1]),
-      ].flatMap((place) => place ?? []);
-      for (const number of others) aliases.set(number, id);
-      return [
-        { id, label, path, paths, shape: shape ?? "box", group: name.trim() },
-      ];
-    }),
-  );
+  const drawn = lines.flatMap(({ ids, ...line }) => {
+    const [id = "", ...others] = ids;
+    if (seen.has(id)) return [];
+    const paths = ids.flatMap((number) => {
+      const { place, lead } = placeOf(number);
+      if (!place) return [];
+      if (!lead) return [place];
+      if (ownFolder.has(place)) return [lead];
+      ownFolder.add(place);
+      return [lead, place];
+    });
+    for (const number of ids) seen.add(number);
+    for (const number of others) aliases.set(number, id);
+    const { place, lead } = placeOf(id);
+    // The folder its file was named for, when the box is for all of it.
+    const folder = lead && place && paths.includes(place) ? place : undefined;
+    return [{ ...line, id, path: paths[0] ?? null, folder, paths }];
+  });
   const picked =
     drawn.length <= MAX_GRAPH_NODES
       ? drawn
@@ -149,7 +183,12 @@ export function expandArchitectureOutput(
     if (picked.some((node) => node.id === id)) return id;
     const alias = aliases.get(id);
     if (alias) return alias;
-    const path = id.startsWith("x") ? undefined : map.entries[parseInt(id) - 1];
+    const { place: path } = placeOf(id);
+    // "15" where "15a" is drawn.
+    const same = picked.find(
+      ({ paths }) => !map.isSmall && path && paths.includes(path),
+    );
+    if (same) return same.id;
     const around = picked
       .flatMap(({ id: node, paths }) => paths.map((place) => ({ node, place })))
       .filter(({ place }) => path?.startsWith(`${place}/`))
@@ -176,6 +215,21 @@ export function expandArchitectureOutput(
       ? picked.filter(({ id }) => joined.has(id))
       : picked;
 
+  // A folder whose name one of its files bears opens that file.
+  const opened = new Set(nodes.map(({ path }) => path));
+  const fileOf = (
+    path: string | null,
+    folder: string | undefined,
+    label: string,
+  ): string | null => {
+    if (path && folder && !mayLead(path, label)) return folder;
+    const leads = path ? map.leads.get(path)?.all : undefined;
+    const file = path && leads ? namedLead(path, leads, label) : null;
+    if (!file || opened.has(file)) return path;
+    opened.add(file);
+    return file;
+  };
+
   const taken = new Set<string>();
   const groups = new Map<string, string>();
   for (const { group } of nodes)
@@ -191,13 +245,13 @@ export function expandArchitectureOutput(
       label: label.slice(0, MAX_LABEL),
       description: null,
     })),
-    nodes: nodes.map(({ id, label, path, shape, group }) => ({
+    nodes: nodes.map(({ id, label, path, folder, shape, group }) => ({
       id: ids.get(id),
       label: label.slice(0, MAX_LABEL),
       type: "component",
       description: null,
       groupId: groups.get(group) ?? null,
-      path,
+      path: fileOf(path, folder, label),
       shape,
     })),
     edges: edges.map(({ from, to, label, dashed, evidencePath }) => ({

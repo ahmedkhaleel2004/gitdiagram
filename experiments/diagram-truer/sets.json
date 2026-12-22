@@ -241,5 +241,6 @@
     "trpc/trpc",
     "redis/redis",
     "excalidraw/excalidraw"
-  ]
+  ],
+  "named2": ["ahmedkhaleel2004/gitdiagram", "torvalds/linux"]
 }

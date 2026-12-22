@@ -72,7 +72,7 @@ describe("the repository map", () => {
     expect(folder).toBeGreaterThan(0);
     // What stands beside its own lines is counted as the rest.
     expect(map.text).toMatch(
-      new RegExp(`^app/workers/\\n${folder}\\*? the rest, \\d+ files`, "m"),
+      new RegExp(`^app/workers/\\n${folder}\\*? the rest \\(\\d+\\)`, "m"),
     );
   });
 
@@ -92,6 +92,35 @@ describe("the repository map", () => {
     expect(under("compiler/")).toBeLessThan(entries.length * 0.8);
     for (const name of ["dom", "reconciler", "server"])
       expect(under(`packages/${name}`)).toBeGreaterThan(0);
+  });
+
+  it("names the file that leads a folder, first where one clearly does", () => {
+    const files: Record<string, string> = {};
+    for (let part = 0; part < 60; part++) {
+      const folder = `pkg/part${String.fromCharCode(97 + (part % 26))}${part}`;
+      for (let i = 0; i < 8; i++)
+        files[`${folder}/item${i}.ts`] = "return;".repeat(500);
+      if (part % 2)
+        files[`${folder}/${folder.split("/")[1]}.ts`] = "return;".repeat(1_500);
+    }
+    const { text, leads } = mapOf(files);
+    expect(text).toMatch(/^\d+a\*? partb1\.ts of partb1\/ \(9\)/m);
+    expect(leads.get("pkg/partb1")?.named).toBe("pkg/partb1/partb1.ts");
+    // Eight equals: the folder's own number comes first.
+    expect(text).not.toMatch(/\d+a\*? item0\.ts/);
+  });
+
+  it("gives an old copy of a tree one line", () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 40; i++) {
+      files[`src/area${i % 8}/view${i}.ts`] = "return;".repeat(900);
+      files[`legacy/src/area${i % 8}/view${i}.ts`] = "return;".repeat(900);
+    }
+    const { entries } = mapOf(files);
+    expect(entries.filter((path) => path.startsWith("legacy"))).toHaveLength(1);
+    expect(
+      entries.filter((path) => path.startsWith("src")).length,
+    ).toBeGreaterThan(20);
   });
 
   it("knows generated files and tooling from the product", () => {
@@ -116,10 +145,10 @@ describe("the repository map", () => {
     expect(map.text.length).toBeLessThanOrEqual(1_500);
     let folder = "";
     for (const line of map.text.split("\n")) {
-      const entry = /^(\d+)\*? (the rest,|\S+)/.exec(line);
+      const entry = /^(\d+)\*? (the rest|\S+)/.exec(line);
       if (entry)
         expect(`${map.entries[Number(entry[1]) - 1]}`).toBe(
-          `${folder}${entry[2] === "the rest," ? "" : entry[2]}`.replace(
+          `${folder}${entry[2] === "the rest" ? "" : entry[2]}`.replace(
             /\/$/,
             "",
           ),

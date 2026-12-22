@@ -35,6 +35,7 @@ for (const slug of await slugsOf(which)) {
       references.readWorkspacePackages?.(mine),
     ),
     budget: Number(process.env.BUDGET ?? rules.mapCharacters),
+    isSmall: rules.isSmall,
   });
   const ms = performance.now() - started;
   const core = expected[slug] ?? [];

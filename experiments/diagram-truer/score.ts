@@ -41,7 +41,13 @@ for (const set of which.split(",")) {
     ).json();
     const prepared = {
       data: { fileTree: prompt.fileTree },
-      evidence: { map: { ...prompt.map, links: new Map(prompt.map.links) } },
+      evidence: {
+        map: {
+          ...prompt.map,
+          links: new Map(prompt.map.links),
+          leads: new Map(prompt.map.leads ?? []),
+        },
+      },
     } as never;
     const modules = expected[slug] ?? [];
     for await (const name of new Glob(`${fileOf(slug)}__*.json`).scan(

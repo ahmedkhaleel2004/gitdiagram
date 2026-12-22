@@ -53,6 +53,7 @@ const map = {
   projects: [""],
   commons: [],
   isSmall: false,
+  leads: new Map(),
 };
 const expand = (...params: Parameters<typeof answer>) =>
   expandArchitectureOutput(answer(...params), map);
@@ -217,6 +218,7 @@ describe("compact architecture answers", () => {
         projects: [],
         commons: [],
         isSmall: false,
+        leads: new Map(),
       },
     );
     expect(nodes.map((node) => node.path)).toEqual([
@@ -261,6 +263,7 @@ describe("compact architecture answers", () => {
         projects: [""],
         commons: [],
         isSmall: false,
+        leads: new Map(),
       },
     );
     expect(nodes.map(({ path }) => path)).toEqual([
@@ -271,6 +274,84 @@ describe("compact architecture answers", () => {
     expect(edges.map(({ to, evidencePath }) => [to, evidencePath])).toEqual([
       ["api", "src/api.ts"],
       ["payment_adapters", "src/api.ts"],
+    ]);
+  });
+
+  it("open the file that leads a folder, and check arrows by the folder", () => {
+    const link = (target: string) => ({
+      target,
+      name: "mountVolume",
+      isCalled: true,
+      weight: 3,
+      strength: 4,
+    });
+    const leads = (path: string, named: string, ...others: string[]) =>
+      [
+        path,
+        {
+          named,
+          all: [named, ...others].map((file, i) => ({
+            path: file,
+            score: 9 - i,
+          })),
+        },
+      ] as const;
+    const kubernetes = {
+      entries: ["pkg/kubelet", "pkg/volume", "pkg/controller"],
+      links: new Map([
+        ["pkg/kubelet/pods.go", [link("pkg/volume/host.go")]],
+        ["pkg/volume/host.go", []],
+        ["pkg/controller/job.go", [link("pkg/volume/host.go")]],
+      ]),
+      projects: [""],
+      commons: [],
+      isSmall: false,
+      leads: new Map([
+        leads("pkg/kubelet", "pkg/kubelet/kubelet.go", "pkg/kubelet/pods.go"),
+        leads("pkg/volume", "pkg/volume/host.go", "pkg/volume/volume.go"),
+        leads(
+          "pkg/controller",
+          "pkg/controller/job.go",
+          "pkg/controller/daemon.go",
+        ),
+      ]),
+    };
+    const { nodes, edges } = expandArchitectureOutput(
+      answer(
+        [
+          {
+            name: "",
+            nodes: ["1a | Kubelet", "2 | Volume", "3a | Workload controllers"],
+          },
+        ],
+        // The bare number of a folder is its box, whatever that opens.
+        ["1 > 2 mounts volumes", "3a > 2 attaches volumes"],
+      ),
+      kubernetes,
+    );
+    expect(nodes.map(({ path }) => path)).toEqual([
+      "pkg/kubelet/kubelet.go",
+      // Its name leaves no doubt.
+      "pkg/volume/volume.go",
+      // One controller is not "Workload controllers".
+      "pkg/controller",
+    ]);
+    expect(
+      edges.map(({ from, to, evidencePath }) => [from, to, evidencePath]),
+    ).toEqual([
+      ["kubelet", "volume", "pkg/kubelet/pods.go"],
+      ["workload_controllers", "volume", "pkg/controller/job.go"],
+    ]);
+  });
+
+  it("read a comma before the next arrow as the semicolon it should be", () => {
+    const { edges } = expand(
+      [{ name: "", nodes: ["1 | API", "x1 | Mail", "x2 | Bank"] }],
+      ["1 > x1 sends mail, soon, x2 charges card"],
+    );
+    expect(edges.map(({ to, label }) => [to, label])).toEqual([
+      ["mail", "sends mail, soon"],
+      ["bank", "charges card"],
     ]);
   });
 
@@ -286,6 +367,7 @@ describe("compact architecture answers", () => {
         projects: [],
         commons: [],
         isSmall: false,
+        leads: new Map(),
       },
     );
     expect(edges.map(({ from, to }) => [from, to])).toEqual([["app", "store"]]);
@@ -308,6 +390,7 @@ describe("compact architecture answers", () => {
         projects: [],
         commons: [],
         isSmall: false,
+        leads: new Map(),
       },
     );
     expect(joined.nodes.map(({ label }) => label)).not.toContain("Part 6");
@@ -326,6 +409,7 @@ describe("compact architecture answers", () => {
         projects: [],
         commons: [],
         isSmall: false,
+        leads: new Map(),
       },
     );
     expect(nodes.map((node) => node.label)).toEqual([
