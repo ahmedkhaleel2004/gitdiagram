@@ -748,6 +748,8 @@ async function readArchive(
   try {
     const index = indexTree(items);
     const readme = index.readmeBlob && archive.files.get(index.readmeBlob.path);
+    // Indexed: up to 100,000 of them, for the rest of the run, were waste.
+    archive.entries.length = 0;
     return {
       ...index,
       readme: readme ? Buffer.from(readme).toString("utf-8") : null,
@@ -885,7 +887,8 @@ async function fetchGithubData(
         archive,
       };
     }
-    listing.abort();
+    // A word for a reason, as in repository-archive.ts.
+    listing.abort("the archive was first");
   }
   const readmeSize = archived.readmeBlob?.size ?? 0;
   if (readmeSize > MAX_README_BYTES)
