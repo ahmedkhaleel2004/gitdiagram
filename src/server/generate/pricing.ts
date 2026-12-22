@@ -71,10 +71,11 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
     inputPerMillionUsd: 0.45,
     outputPerMillionUsd: 1.8,
   },
-  // Sarvam: ₹13.5 in, ₹2.5 cached, ₹45 out per million tokens.
-  "glm5.3-flash": {
-    inputPerMillionUsd: 13.5 / INR_PER_USD,
-    outputPerMillionUsd: 45 / INR_PER_USD,
+  // Sarvam: ₹14 in, ₹0.25 cached, ₹55 out per million tokens. A launch price
+  // through 2026: check it in January.
+  "deepseekv4.1-flash-1214": {
+    inputPerMillionUsd: 14 / INR_PER_USD,
+    outputPerMillionUsd: 55 / INR_PER_USD,
   },
   // Muse Ember 1.1 list price from 2026-12-16 (free on Meta's API until then).
   "muse-ember-1.1": { inputPerMillionUsd: 0.07, outputPerMillionUsd: 0.35 },
@@ -93,7 +94,7 @@ const CACHE_READ_RATE: Record<string, number> = {
 const CACHE_READ_ONLY_RATE: Record<string, number> = {
   "muse-ember-1.0": 0.04,
   "muse-ember-1.1": 0.04,
-  "glm5.3-flash": 2.5 / 13.5,
+  "deepseekv4.1-flash-1214": 0.25 / 14,
 };
 
 export const MODEL_PRICING_UNAVAILABLE_ERROR =

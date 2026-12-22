@@ -1346,7 +1346,7 @@ describe("POST /api/generate/stream", () => {
       quotaLeft?: boolean;
     }) {
       vi.mocked(getGenerationProvider).mockReturnValueOnce("sarvam");
-      mocks.getModel.mockReturnValue("glm5.3-flash");
+      mocks.getModel.mockReturnValue("deepseekv4.1-flash-1214");
       mocks.readComplimentaryMode.mockResolvedValue(options.freeOnly ?? false);
       mocks.shouldApplyComplimentaryGate.mockImplementation(
         (gate: { enabled: boolean; provider: string; apiKey?: string }) =>
@@ -1414,7 +1414,10 @@ describe("POST /api/generate/stream", () => {
       expect(last).toMatchObject({
         status: "complete",
         explanation: "Sarvam result",
-        cost_summary: { kind: "actual", pricingModel: "glm5.3-flash" },
+        cost_summary: {
+          kind: "actual",
+          pricingModel: "deepseekv4.1-flash-1214",
+        },
       });
       expect(mocks.admitQuota).not.toHaveBeenCalled();
       expect(mocks.finalizeQuota).not.toHaveBeenCalled();
@@ -1473,7 +1476,7 @@ describe("POST /api/generate/stream", () => {
       // The cost and the log still hold both.
       expect(finished.total_tokens).toBe(2770);
       expect(last?.cost_summary).toMatchObject({
-        pricingModel: "glm5.3-flash + gpt-6-luna",
+        pricingModel: "deepseekv4.1-flash-1214 + gpt-6-luna",
       });
     });
 

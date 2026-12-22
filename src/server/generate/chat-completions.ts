@@ -18,7 +18,6 @@ export interface ChatDiagramRequest {
   userPrompt: string;
   schema: ZodType;
   schemaName: string;
-  reasoningEffort?: "low" | "medium" | "high";
   signal?: AbortSignal;
 }
 

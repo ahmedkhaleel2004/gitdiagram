@@ -316,7 +316,6 @@ export async function streamCompletion({
       userPrompt: wellFormedText(userPrompt),
       schema: outputSchema,
       schemaName: "repository_architecture",
-      reasoningEffort,
       signal,
     });
   }
@@ -509,7 +508,6 @@ export async function generateStructuredOutput<T>({
       userPrompt: wellFormedText(userPrompt),
       schema,
       schemaName,
-      reasoningEffort,
       signal,
     });
     let rawText = "";

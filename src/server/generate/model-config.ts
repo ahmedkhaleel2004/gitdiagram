@@ -9,7 +9,7 @@ const DEFAULT_META_MODEL = "muse-ember-1.0";
 // See bedrock.ts. Never a configured provider, only the backup.
 const BEDROCK_MODEL = "qwen.qwen3-coder-480b-a35b-instruct";
 // See sarvam.ts. Never a configured provider: it goes ahead of OpenAI.
-const SARVAM_MODEL = "glm5.3-flash";
+const SARVAM_MODEL = "deepseekv4.1-flash-1214";
 /** Draws the diagram when Sarvam or Ember could not. */
 export const BACKUP_MODEL = "gpt-6-luna";
 // Muse Ember draws a diagram in about half GPT-6 Luna's time with arrows a

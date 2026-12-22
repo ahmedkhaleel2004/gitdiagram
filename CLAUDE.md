@@ -5,6 +5,7 @@ gitdiagram.com turns a github repo into an interactive mermaid architecture diag
 production is cloudflare workers (opennext). vercel no longer builds or serves it. how the code works: `docs/architecture.md`. background and dates: `docs/HISTORY.md`.
 
 ## hard rules
+
 - **a push to `main` is a production deploy**, even when ci fails. run the gate first. pushes that touch only root `*.md`, `docs/**` or `experiments/**` don't deploy.
 - commit to `main`, no branches or PRs unless i ask. `git pull --rebase` first: the sponsor readme workflow commits to `main` by itself.
 - secrets never go in the repo, ci, logs or chat. they live in the workers and in `~/.config/gitdiagram/` on `ahmed-vps`.
@@ -20,6 +21,7 @@ production is cloudflare workers (opennext). vercel no longer builds or serves i
 - the vercel project and the old preview projects stay where they are. don't delete them without my say-so.
 
 ## commands
+
 ```bash
 bun run dev            # localhost:3000
 bun run test           # vitest (server project: node, client project: jsdom)
@@ -27,12 +29,15 @@ bun run check          # lint + typecheck
 bun run build
 bun run gate           # everything ci checks, side by side, about 30 s
 ```
+
 the gate is `bun run gate`: lint, format, knip, audit, tests, build, both workers, then typecheck, video tracing and perf budgets. it prints one line per check and the full log of any that failed. run it in the foreground; `bun run gate test lint` runs only those.
 
 environment: copy `.env.example` to `.env` (`docs/dev-setup.md`). path alias `~` is `src/`. `experiments/` is left out of typecheck and lint.
 
 ## hosting on cloudflare
+
 account `8a4f309f2639721dc9f4f0d1790fd6d5`. four workers from one build:
+
 - `gitdiagram-edge` (`wrangler.edge.jsonc`): the routes and static files. answers cached pages at each location.
 - `gitdiagram` (`wrangler.jsonc`): the site's worker: firewall, routing, page cache, render containers, crons.
 - `gitdiagram-server` (`wrangler.server.jsonc`): the next.js server, placed near the state worker in Virginia.
@@ -41,6 +46,7 @@ account `8a4f309f2639721dc9f4f0d1790fd6d5`. four workers from one build:
 **an isolate over 128 MB is killed with everything it is running.** a new route that loads the whole browse index, runs long or holds tens of MB goes in `runsWhereTheVisitorIs` (`src/lib/cloudflare-edge.ts`).
 
 ### check the live state
+
 ```bash
 curl -sI https://gitdiagram.com | grep -iE 'server|server-timing|x-opennext'
 for c in wrangler.edge.jsonc wrangler.jsonc wrangler.server.jsonc wrangler.server-local.jsonc; do bunx wrangler deployments list -c $c | tail -8; done
@@ -50,9 +56,11 @@ bunx wrangler tail gitdiagram                 # live logs (gitdiagram-errors: on
 node scripts/video-pipeline-test.mjs health   # video runs made, failed, lost
 curl -s https://gitdiagram.com/api/healthz    # redis false = every free generation fails
 ```
+
 on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/cloudflare-api-token)` and `CLOUDFLARE_ACCOUNT_ID`.
 
 ### deploy and roll back
+
 - deploy: push to `main`. by hand: `bun run cf:deploy` (`--skip-build`, `--secrets`). it refuses to start while any config binds a placeholder KV id: `node scripts/cf-page-cache-kv.mjs set <id>` sets the page cache namespace in all four. the site's worker warms each new build itself for its first 12 minutes (cron).
 - a new durable object class the server binds must ship in `gitdiagram` one deploy earlier.
 - every deploy empties the page cache and cuts open streams. many deploys in a day cost R2 writes and slow first views.
@@ -62,9 +70,11 @@ on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/c
 - vercel is not a rollback any more.
 
 ### secrets
+
 the full set is `~/.config/gitdiagram/cloudflare/production.env.json` on `ahmed-vps`. to add one: `bunx wrangler secret put NAME` on the site's worker and both servers, or add it to the json and run `bun run cf:deploy --secrets`. a secret put on a server worker isn't served until a full deploy.
 
 ### workers are not node (each of these cost real visitors something)
+
 - no filesystem, no child processes. `after()` work has about 30 s.
 - a request must not await a promise another request started: module-level promises go through `sharedRead` / `outliveRequest` (`src/server/shared-read.ts`).
 - `fetch(..., { redirect: "error" })` throws. use `"manual"` and treat a 3xx as a failure.
@@ -77,22 +87,26 @@ the full set is `~/.config/gitdiagram/cloudflare/production.env.json` on `ahmed-
 - pictures drawn with next/og (`src/server/og/`) use no box-shadows or filters: Satori turns each into a full-picture mask and blur, and README pictures went past the 30 s CPU limit (a test enforces it). clips cost the same way: `overflow: hidden` masks every element inside it, about 85% of the share card's CPU, so the card draws whole and covers what runs past its edges. the README picture is stored once per diagram (`stored-picture.ts`).
 
 ### credits
+
 $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<id>/billing/credits`). the site samples 5% of requests. check the $0 enterprise zone plan before the credits end. production warms popular pages every minute until 2027-09-01 (`WARM_UNTIL`). video machines sleep after 30 idle seconds. keep `RENDER_KEEP_AWAKE` off. the shared page cache stores a page and its navigation data together, once per version.
 
 ### staging
+
 `node scripts/cf-staging.mjs deploy` puts the whole site on `gitdiagram-staging` with its own bucket, redis and a test stripe key. `destroy` removes it. a branch preview with live data: `bun run cf:preview deploy` puts this checkout on its own four `gitdiagram-preview*` workers at gd.ahmedkhaleel.com (behind my login), reading live diagrams and never changing them (no crons but the warm-up, no containers, test stripe key). `scripts/video-model-replay.mjs` replays a recorded generation, so load tests cost nothing.
 
 ## diagram pipeline (`src/server/generate/`, details in `docs/architecture.md`)
+
 - the model returns a strict graph, `graph.ts` validates every path against the real tree, and `compileDiagramGraph` turns it into mermaid.
 - `mermaid-validator.ts` and `mermaid.ts` are test-only: never import them into production code.
 - the client renders with `securityLevel: "antiscript"`. `strict` breaks the click links the diagram needs.
 - public diagrams are laid out ahead of time on a render container and stored next to the diagram (`src/server/diagram-layout/`, `docs/architecture.md` step 8); the page draws that without Mermaid or ELK. a miss is logged, the browser lays out as before and the miss asks for one. the layout version hashes the files in `scripts/diagram-layout-version.mjs`: a change there lays out everything afresh, so after such a deploy run `bun run layouts:backfill` (dry run without `--apply`), then `bun run home:layouts` so the home page's four examples match their repository pages. layouts are measured in the shipped Archivo copy, never the device's fonts. the stored layout also carries its text widths, measured in copies of the site's own fonts (`public/diagram-layout/site-fonts/`), and the repository page draws the diagram into its HTML from them (`diagram-poster.tsx`), so it shows at first paint. the gate's `fonts` check fails when next/font's files change: copy the new ones in (a new layout version, so backfill after that deploy).
 - the abuse limiters fail open on state errors because the daily quota still bounds spend. mutating routes require same-origin requests.
-- diagrams go to GLM-5.3 Flash on Sarvam first (`sarvam.ts`, `SARVAM_API_KEY`, a ₹100,000 credit), and gpt-6-luna draws the ones it can't. the dashboard's "Draw on Sarvam first" switch turns that off in a second. a visitor's own key always goes to openai.
+- diagrams go to DeepSeek V4.1 Flash on Sarvam first (`sarvam.ts`, `SARVAM_API_KEY`, a ₹100,000 credit), and gpt-6-luna draws the ones it can't. the dashboard's "Draw on Sarvam first" switch turns that off in a second. a visitor's own key always goes to openai.
 - `AI_PROVIDER` stays openai (gpt-6-luna). meta's free ember window (`FREE_EMBER_UNTIL`) is over. never use paid Meta without my yes.
 - when openai's credit is gone, the diagrams luna has to draw stop with a plain error. a backup on amazon bedrock (Qwen3 Coder, `bedrock.ts`) is built and off: it would spend the aws credits my servers run on, about $45 a day. never set `BEDROCK_BACKUP_ENABLED=true` in production without my yes. a zero openai balance also stops the free daily tokens, so before it empties a timer on `ahmed-vps` (`gitdiagram-openai-balance`) turns on the dashboard's "Free diagrams only" switch: about 750 luna diagrams a day for $0. sarvam's don't count. after a grant or top-up, save the new balance (`bun ~/.local/share/gitdiagram-openai-balance/watch.mjs --balance <usd>`) and turn the switch off.
 
 ## explainer videos (`src/{server,features,components}/explainer/`)
+
 - which model does which role: `planner.ts` and the `VIDEO_*` settings in `.env.example`.
 - video feedback goes to VIDEO_FEEDBACK_TO through Cloudflare Email Sending on both server workers. only feedback@mail.gitdiagram.com can send. staging and previews have no email binding.
 - one narrator through openrouter, one take, no fallback voice and no delivery tags. whisper gives the word timings and is never prompted with the script (it hallucinated).
@@ -105,6 +119,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - the bun dev server can't load the render externals: run `next dev` under node to test renders.
 
 ## ai visibility, admin, mcp
+
 - never reword or drop the 12 `AI_VISIBILITY_PROMPTS`: their history is the trend. the weekly panel is capped by `AI_PANEL_MAX_USD`.
 - the dashboard is not on gitdiagram.com: it runs on `ahmed-vps` (`workers/admin`, user service `gitdiagram-admin`) at `vps.ahmedkhaleel.com/gitdiagram/`, signing in to the admin api with `VIDEO_ADMIN_TOKEN` (`~/.config/gitdiagram/video-admin-token`). ship it with `workers/admin/deploy.sh`. operator mode on gitdiagram.com (regenerate, no limits) comes from its one-time "open as operator" link.
 - its Usage tab (`workers/admin/src/usage.ts`) keeps every count's history in `~/.local/state/gitdiagram-admin/usage.json`, read from PostHog (me in Ancaster left out), the state worker, Stripe and GitHub. money paid outside Stripe (a bank transfer) goes in by hand in `workers/admin/src/off-stripe.ts`. its People card lists every account that installed the GitHub app (`workers/admin/src/people.ts`, key `~/.config/gitdiagram/github-connect-app.pem`), with their public GitHub profiles. diagrams before PostHog counted them (Sep 29, 2026) come from the browse index: one per public repo, on the day it was last made. deleting the file re-reads all of PostHog (about 2 minutes). PostHog runs only a few queries at once: keep any new reader in its queue.
@@ -114,6 +129,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - an owner who wants their repo page out of google: one line in `src/lib/noindex-repos.ts` (noindex, header and sitemap). robots.txt stays open.
 
 ## known weak spot
+
 the audience and country rules trust headers the worker writes. on any host that doesn't rewrite them a caller can forge them: pause videos from the dashboard before sending real traffic to such a host.
 
 <!-- BEGIN:nextjs-agent-rules -->

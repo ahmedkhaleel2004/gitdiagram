@@ -13,7 +13,7 @@ const NAMES: Record<string, string> = {
 // Ids that don't read like a name: Amazon Bedrock's carry the maker and the
 // model's size, Sarvam's joins the version to the family.
 const WHOLE_NAMES: Record<string, string> = {
-  "glm5.3-flash": "GLM-5.3 Flash",
+  "deepseekv4.1-flash-1214": "DeepSeek V4.1 Flash",
   "qwen.qwen3-coder-480b-a35b-instruct": "Qwen3 Coder",
 };
 

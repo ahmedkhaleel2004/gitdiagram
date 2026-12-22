@@ -270,11 +270,11 @@ describe("GPT-6 Luna pricing", () => {
   });
 });
 
-describe("GLM-5.3 Flash pricing", () => {
+describe("DeepSeek V4.1 Flash pricing", () => {
   it("turns Sarvam's rupee prices, cached input included, into dollars", () => {
     const { amountUsd, approximate } = createCostSummary({
       kind: "actual",
-      model: "glm5.3-flash",
+      model: "deepseekv4.1-flash-1214",
       approximate: false,
       usage: {
         inputTokens: 15_000,
@@ -283,7 +283,7 @@ describe("GLM-5.3 Flash pricing", () => {
         cachedInputTokens: 5_000,
       },
     });
-    const rupees = (10_000 * 13.5 + 5_000 * 2.5 + 2_500 * 45) / 1e6;
+    const rupees = (10_000 * 14 + 5_000 * 0.25 + 2_500 * 55) / 1e6;
     expect(amountUsd).toBeCloseTo(rupees / 92.6, 10);
     expect(approximate).toBe(false);
   });

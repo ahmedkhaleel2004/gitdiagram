@@ -12,7 +12,7 @@ const sse = (body: BodyInit) =>
 async function draw() {
   const { stream, usagePromise } = await streamCompletion({
     provider: "sarvam",
-    model: "glm5.3-flash",
+    model: "deepseekv4.1-flash-1214",
     systemPrompt: "instructions",
     userPrompt: "repository",
     reasoningEffort: "low",
@@ -74,8 +74,8 @@ describe("diagrams on Sarvam", () => {
     expect(headers.get("api-subscription-key")).toBe("sarvam-key");
     expect(headers.has("authorization")).toBe(false);
     expect(JSON.parse(init?.body as string)).toMatchObject({
-      model: "glm5.3-flash",
-      reasoning_effort: "low",
+      model: "deepseekv4.1-flash-1214",
+      reasoning_effort: "none",
       stream_options: { include_usage: true },
       response_format: { type: "json_schema", json_schema: { strict: true } },
     });

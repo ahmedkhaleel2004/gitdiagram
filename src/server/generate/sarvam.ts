@@ -11,14 +11,7 @@ import {
 // GPT-6 Luna as the backup (SARVAM_RETRY in generation-policy.ts).
 const SARVAM_BASE_URL = "https://api.sarvam.ai/v2";
 const REQUEST_TIMEOUT_MS = 60_000;
-// It starts thinking within about 2 s, even when it then thinks for long.
 const SILENCE_MS = 6_000;
-
-// It cannot stop thinking, and without this about a third of diagrams spent
-// 10 s or more on it before their first words (at low effort, 2026-12-21).
-const BREVITY_REMINDER = `
-
-Think briefly: settle the components and arrows in a few short lines, then write the answer. Do not draft the JSON while thinking.`;
 
 /** One answer that follows `schema`, as text chunks. Returns its token usage. */
 export function streamSarvam(
@@ -43,9 +36,10 @@ export function streamSarvam(
     silenceMs: SILENCE_MS,
     body: {
       model: params.model,
-      reasoning_effort: params.reasoningEffort ?? "low",
+      // Thinking off: with it on, the answer runs out of room or takes 25 s.
+      reasoning_effort: "none",
       messages: [
-        { role: "system", content: params.systemPrompt + BREVITY_REMINDER },
+        { role: "system", content: params.systemPrompt },
         { role: "user", content: params.userPrompt },
       ],
       response_format: zodResponseFormat(params.schema, params.schemaName),
