@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { excerptSource } from "./source-excerpt";
+import { condenseSource, excerptSource } from "./source-excerpt";
 
 describe("architecture excerpts", () => {
   it("preserves central service initialization that head/tail sampling loses", () => {
@@ -15,7 +15,7 @@ describe("architecture excerpts", () => {
     const excerpt = excerptSource(text, 3000);
     expect(excerpt).toContain("manager = new AntManager(this);");
     expect(excerpt).toContain("manager.connect();");
-    expect(excerpt).toContain("gaps omitted");
+    expect(excerpt).toContain("[...]");
     expect(excerpt.length).toBeLessThanOrEqual(3000);
   });
   it("retains small files exactly and bounds even a single oversized line", () => {
@@ -66,5 +66,22 @@ describe("architecture excerpts", () => {
     const excerpt = excerptSource(text, 1700);
     expect(excerpt).toContain('SharedSession from "./shared-session"');
     expect(excerpt).toContain("<SharedSession document={document} />");
+  });
+
+  it("drops comments, docstrings and blank lines, and nothing that runs", () => {
+    expect(
+      condenseSource(
+        '"""One line."""\nimport os\n\n# a note\ndef run():\n    """Runs it.\n\n    Slowly.\n    """\n    url = "https://a.b"  # kept\n    return url\n',
+        "run.py",
+      ),
+    ).toBe(
+      '# One line.\nimport os\ndef run():\n    # Runs it.\n    url = "https://a.b"  # kept\n    return url',
+    );
+    expect(
+      condenseSource(
+        "/*\n * License\n */\n#include <a.h>\n\n// note\nint x = a / b; // kept\n",
+        "a.c",
+      ),
+    ).toBe("#include <a.h>\nint x = a / b; // kept");
   });
 });

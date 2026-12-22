@@ -5,7 +5,7 @@ import {
 import { fetchSourceContext } from "~/server/generate/source-context";
 import {
   architectureOutputSchema,
-  expandArchitectureGraph,
+  expandArchitectureOutput,
   readArchitectureProgress,
 } from "~/server/generate/architecture-output";
 import { after } from "next/server";
@@ -89,7 +89,7 @@ import { withSlowRequestRetry } from "~/server/generate/slow-request-retry";
 import { estimateTokens, streamCompletion } from "~/server/generate/openai";
 import {
   SYSTEM_FIRST_PROMPT,
-  SYSTEM_ARCHITECTURE_PROMPT,
+  getArchitecturePrompt,
 } from "~/server/generate/prompts";
 import type { SuccessfulDiagramState } from "~/server/storage/generation-persistence";
 import { sameRepositoryName } from "~/lib/repository-name";
@@ -703,7 +703,7 @@ export async function POST(request: Request) {
               sessionId: audit.sessionId,
               explanation,
               initialGraph: architecture
-                ? expandArchitectureGraph(architecture.graph)
+                ? expandArchitectureOutput(architecture)
                 : undefined,
               // The other model draws a wrong graph again sooner than this one
               // repairs it, and a repair would not fit what Luna holds.
@@ -896,7 +896,7 @@ export async function POST(request: Request) {
                 provider,
                 model: analysisModel,
                 systemPrompt: singlePass
-                  ? SYSTEM_ARCHITECTURE_PROMPT
+                  ? getArchitecturePrompt(analysisModel)
                   : SYSTEM_FIRST_PROMPT,
                 ...(singlePass
                   ? { outputSchema: architectureOutputSchema }

@@ -1,4 +1,33 @@
-/** Preserve verbatim, line-numbered windows around architecture-bearing code.
+/** Marks code left out of an excerpt. Omissions never imply absent behavior. */
+const OMITTED = "[...]";
+
+const HASH_COMMENTS = /^[\t ]*#(?!!).*$/gm;
+const PYTHON_DOCSTRING =
+  /^([\t ]*)[rbu]?("""|\'\'\')([^\n]*?)(?:\2[\t ]*$|\n[\s\S]{0,8000}?\2[\t ]*$)/gm;
+
+/** A file's code without blank lines and comments, and with only the first
+ * line of a Python docstring: they are a quarter of a typical file, and the
+ * model is asked about calls. */
+export function condenseSource(text: string, path: string): string {
+  const code = /\.(?:py|rb|exs?)$/i.test(path)
+    ? text
+        .replace(HASH_COMMENTS, "")
+        .replace(
+          PYTHON_DOCSTRING,
+          (_, indent: string, _quote, first: string) =>
+            first.trim() ? `${indent}# ${first.trim()}` : "",
+        )
+    : text
+        .replace(/^[\t ]*\/\*[\s\S]{0,8000}?\*\/[\t ]*$/gm, "")
+        .replace(/^[\t ]*\/\/.*$/gm, "");
+  return code
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Preserve verbatim windows around architecture-bearing code.
  * Large service files often put initialization in the middle, beyond a simple
  * head/tail excerpt. Omissions are explicit and never imply absent behavior. */
 export function excerptSource(text: string, budget: number): string {
@@ -129,7 +158,7 @@ export function excerptSource(text: string, budget: number): string {
     ).filter((index) => !selected.has(index));
     if (!missing.length) continue;
     const size =
-      missing.reduce((sum, index) => sum + lines[index]!.length + 1, 0) + 50;
+      missing.reduce((sum, index) => sum + lines[index]!.length + 1, 0) + 4;
     if (characters + size > excerptBudget) continue;
     for (const index of missing) selected.add(index);
     characters += size;
@@ -141,12 +170,11 @@ export function excerptSource(text: string, budget: number): string {
   const output: string[] = [];
   let previous = -2;
   for (const index of [...selected].sort((a, b) => a - b)) {
-    if (index !== previous + 1)
-      output.push(`[excerpt begins at line ${index + 1}; gaps omitted]`);
+    if (index !== previous + 1) output.push(OMITTED);
     output.push(lines[index]!);
     previous = index;
   }
-  output.push("[end of excerpts; unsampled lines omitted]");
+  output.push(OMITTED);
   const excerpt = output.join("\n");
   const calledNames = new Set(references(excerpt));
   const declarations: string[] = [];

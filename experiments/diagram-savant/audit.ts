@@ -10,7 +10,9 @@ const slug = process.argv[2]!;
 if (
   !slug ||
   !Object.hasOwn(
-    await Bun.file(join(import.meta.dir, "expected.json")).json(),
+    await Bun.file(
+      join(import.meta.dir, "../diagram-compact/expected.json"),
+    ).json(),
     slug,
   )
 )

@@ -16,7 +16,7 @@ import {
 import {
   SYSTEM_FIRST_PROMPT,
   SYSTEM_GRAPH_PROMPT,
-  SYSTEM_ARCHITECTURE_PROMPT,
+  getArchitecturePrompt,
 } from "~/server/generate/prompts";
 import {
   type AIProvider,
@@ -148,7 +148,7 @@ export async function estimateGenerationCost(params: {
         provider: params.provider,
         model: params.analysisModel ?? params.model,
         systemPrompt: singlePass
-          ? SYSTEM_ARCHITECTURE_PROMPT
+          ? getArchitecturePrompt(params.analysisModel ?? params.model)
           : SYSTEM_FIRST_PROMPT,
         userPrompt: explanationPrompt,
         apiKey: params.apiKey,

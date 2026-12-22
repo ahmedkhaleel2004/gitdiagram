@@ -1,7 +1,10 @@
 import type { GithubData } from "./github";
 import type { AIProvider } from "./model-config";
 
-export const MAX_SOURCE_CHARACTERS = 48_000;
+// Everything read is reduced to the source index (source-context.ts), and a
+// small repository's leftover room goes to excerpts. Ten times more excerpts
+// drew no better diagram (experiments/diagram-compact).
+export const MAX_SOURCE_CHARACTERS = 3_000;
 export const MAX_SOURCE_FILES = 12;
 // Framework entry points can be large (FastAPI routing, editor controllers).
 // Read them within a byte bound, then excerpt into the unchanged model budget.
@@ -12,11 +15,14 @@ export const MAX_SOURCE_FILE_BYTES = 512_000;
 // connections were actually seen. Neither adds excerpt text.
 export const MAX_REFERENCE_FILES = 28;
 const MAX_LISTED_FILES = 20;
-const MAX_TREE_CHARACTERS = 24_000;
-const MAX_README_CHARACTERS = 8_500;
+const MAX_TREE_CHARACTERS = 1_500;
+const MAX_README_CHARACTERS = 800;
+const MAX_README_BLOCK_LINES = 6;
+// Of a README this long only the start is condensed: enough to fill the budget.
+const MAX_README_READ = 30_000;
 
 const EXCLUDED =
-  /(^|\/)(?:\.[^/]+|tests?|__tests__|__mocks__|mocks?|testdata|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|third_party|node_modules|dist|build|generated|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.cs)$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_test\.[^/]+)$/i;
+  /(^|\/)(?:\.[^/]+|tests?|__tests__|__mocks__|mocks?|testdata|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|playgrounds?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|third_party|node_modules|dist|build|generated|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.cs)$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_test\.[^/]+)$/i;
 // Module files that often only declare or re-export their siblings.
 const BARREL = /(?:^|\/)(?:index|mod|__init__)\.[^/]+$/i;
 const SOURCE =
@@ -30,9 +36,14 @@ export function isManifestPath(path: string): boolean {
   return MANIFEST.test(path);
 }
 
+// A Java package may be called "samples" (org.springframework.samples): that is
+// a name, not a folder of examples.
+const JVM_SAMPLES_PACKAGE =
+  /(\/src\/main\/(?:java|kotlin|scala)\/(?:[^/]+\/){0,4})samples?\//;
+
 export function isArchitectureSource(path: string): boolean {
   return (
-    !EXCLUDED.test(path) &&
+    !EXCLUDED.test(path.replace(JVM_SAMPLES_PACKAGE, "$1")) &&
     !SENSITIVE.test(path) &&
     (SOURCE.test(path) || MANIFEST.test(path))
   );
@@ -218,6 +229,74 @@ export function selectSourcePaths(
   return rankSourcePaths(data, MAX_SOURCE_FILES);
 }
 
+/**
+ * The README's words without what only a browser shows: badges, images, HTML,
+ * link targets and comments. Tables of numbers and long code samples say
+ * little about how the parts fit, so only their first lines stay.
+ */
+export function condenseReadme(readme: string): string {
+  const text = readme
+    .replace(/\r/g, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/!\[[^\]\n]*\](?:\([^)\n]*\)|\[[^\]\n]*\])/g, "")
+    .replace(/\[([^\]\n]*)\](?:\([^)\n]*\)|\[[^\]\n]*\])/g, "$1")
+    .replace(/^[\t ]*\[[^\]\n]+\]:[^\n]*$/gm, "")
+    .replace(/<\/?[a-z][^>\n]*>/gi, "")
+    .replace(/^[\t ]*(?:[-=*_][\t ]*){3,}$/gm, "");
+  const kept: string[] = [];
+  let fence = false;
+  let run = 0;
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      fence = !fence;
+      run = 0;
+      continue;
+    }
+    if (!line.trim()) continue;
+    run = fence || /^\s*\|/.test(line) ? run + 1 : 0;
+    if (run <= MAX_README_BLOCK_LINES) kept.push(line);
+  }
+  return kept.join("\n");
+}
+
+/**
+ * Paths grouped by folder: "httpx/: _api.py _auth.py", and a folder shown
+ * without files as "docs/". The same list costs about half the tokens of one
+ * full path per line.
+ */
+function groupPathsByFolder(
+  paths: readonly string[],
+  isFolder: (path: string) => boolean,
+): string {
+  const folders = new Map<string, string[]>();
+  for (const path of paths) {
+    if (isFolder(path)) {
+      if (!folders.has(path)) folders.set(path, []);
+      continue;
+    }
+    const cut = path.lastIndexOf("/");
+    const folder = cut < 0 ? "" : path.slice(0, cut);
+    const files = folders.get(folder);
+    if (files) files.push(path.slice(cut + 1));
+    else folders.set(folder, [path.slice(cut + 1)]);
+  }
+  return [...folders]
+    .filter(
+      ([folder, files]) =>
+        files.length ||
+        // A folder whose own folders are listed says nothing more.
+        ![...folders.keys()].some((other) => other.startsWith(`${folder}/`)),
+    )
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([folder, files]) =>
+      files.length
+        ? `${folder ? `${folder}/` : "(root)"}: ${files.sort().join(" ")}`
+        : `${folder}/`,
+    )
+    .join("\n");
+}
+
 export function prepareRepositoryContext(data: GithubData) {
   const ranked = rankSourcePaths(
     data,
@@ -234,32 +313,61 @@ export function prepareRepositoryContext(data: GithubData) {
   // Large code repositories do not need test/asset inventories in the model
   // prompt. Keep the original tree for small or primarily non-code projects.
   const contextPaths = runtimePaths.length > 40 ? runtimePaths : allPaths;
+  // The source index already names the ranked files, so when the budget is
+  // short the tree spends it on what the index leaves out: the folders, the
+  // outermost first, then the other files.
+  const inIndex = new Set(ranked);
+  const depth = (path: string) => path.split("/").length;
+  const sourceFolders = new Set(
+    runtimePaths.flatMap((path) => {
+      const parts = path.split("/").slice(0, -1);
+      return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+    }),
+  );
   const ordered = [
     ...new Set([
-      ...ranked,
-      ...contextPaths.filter(
-        (path) => data.pathTypes.get(path) === "tree" && !EXCLUDED.test(path),
-      ),
-      ...runtimePaths,
+      ...allPaths
+        .filter(
+          (path) =>
+            data.pathTypes.get(path) === "tree" &&
+            (sourceFolders.has(path) ||
+              (contextPaths === allPaths && !EXCLUDED.test(path))),
+        )
+        .sort((a, b) => depth(a) - depth(b)),
+      ...runtimePaths.filter((path) => !inIndex.has(path)),
       ...contextPaths,
     ]),
   ];
+  // Counted as they are written: a file costs its name, and a folder its path once.
   const paths: string[] = [];
+  const opened = new Set<string>();
   let characters = 0;
   for (const path of ordered) {
-    if (characters + path.length + 1 > MAX_TREE_CHARACTERS) continue;
+    const folder =
+      data.pathTypes.get(path) === "tree"
+        ? path
+        : path.slice(0, Math.max(0, path.lastIndexOf("/")));
+    const cost =
+      (folder === path ? 0 : path.length - folder.length) +
+      (opened.has(folder) ? 0 : folder.length + 3);
+    if (characters + cost > MAX_TREE_CHARACTERS) continue;
     paths.push(path);
-    characters += path.length + 1;
+    opened.add(folder);
+    characters += cost;
   }
+  const readme = condenseReadme(data.readme.slice(0, MAX_README_READ));
   return {
     selectedPaths,
     referencePaths,
     listedPaths,
-    fileTree: paths.sort().join("\n"),
+    fileTree: groupPathsByFolder(
+      paths,
+      (path) => data.pathTypes.get(path) === "tree",
+    ),
     readme:
-      data.readme.length > MAX_README_CHARACTERS
-        ? `${data.readme.slice(0, MAX_README_CHARACTERS)}\n[README excerpt ends here.]`
-        : data.readme,
+      readme.length > MAX_README_CHARACTERS
+        ? `${readme.slice(0, MAX_README_CHARACTERS)}\n[README excerpt ends here.]`
+        : readme,
     // GitHub's own partial listing counts too: the tree excerpt may then
     // miss parts of the repository even when every listed path fits.
     treeTruncated:

@@ -173,18 +173,74 @@ describe("source references", () => {
     ]);
   });
 
-  it("resolves C includes relative to the file or by suffix", () => {
+  it("resolves a C include to the source that implements it, or the header", () => {
     const resolve = tree([
+      "src/main.c",
       "src/net/socket.c",
       "src/net/socket.h",
       "include/util.h",
     ]);
+    const includes =
+      '#include "net/socket.h"\n#include "util.h"\n#include <stdio.h>';
+    expect(resolve("src/main.c", includes)).toEqual([
+      "src/net/socket.c",
+      "include/util.h",
+    ]);
+    // Its own header says nothing about another file.
+    expect(resolve("src/net/socket.c", '#include "socket.h"')).toEqual([]);
+  });
+
+  it("ignores code that never runs in the product", () => {
+    const rust = tree(["src/cors.rs", "src/count.rs", "src/state.rs"]);
     expect(
-      resolve(
-        "src/net/socket.c",
-        '#include "socket.h"\n#include "util.h"\n#include <stdio.h>',
+      rust(
+        "src/cors.rs",
+        "use crate::state::State;\n// crate::count::Counter\n#[cfg(test)]\nmod tests {\n  use crate::count::Counter;\n  fn t() { if a {} }\n}\nfn main() {}",
       ),
-    ).toEqual(["src/net/socket.h", "include/util.h"]);
+    ).toEqual(["src/state.rs"]);
+    const python = tree(["app/a.py", "app/b.py", "app/c.py"]);
+    expect(
+      python(
+        "app/a.py",
+        "from .b import B\nif typing.TYPE_CHECKING:  # pragma\n    from .c import C\n\nprint(B)",
+      ),
+    ).toEqual(["app/b.py"]);
+    const script = tree(["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"]);
+    expect(
+      script(
+        "a.ts",
+        'import type { B } from "./b";\nimport { type C } from "./c";\nimport { type X, d } from "./d";\nimport type from "./e";',
+      ),
+    ).toEqual(["d.ts", "e.ts"]);
+  });
+
+  it("resolves declared Rust modules, workspace crates, gem files and Next.js routes", () => {
+    const rust = tree([
+      "src/main.rs",
+      "src/config/mod.rs",
+      "src/config/config.rs",
+      "src/tls.rs",
+      "crates/searcher/src/lib.rs",
+    ]);
+    expect(
+      rust(
+        "src/main.rs",
+        "mod config;\nmod tls;\nuse config::config::{AppConfig, load};\nuse tls::bind;\nuse grep_searcher::Searcher;\nuse tokio::fs;",
+      ),
+    ).toEqual([
+      "src/config/config.rs",
+      "src/tls.rs",
+      "crates/searcher/src/lib.rs",
+      "src/config/mod.rs",
+    ]);
+    const gem = tree(["lib/sidekiq/cli.rb", "lib/sidekiq/launcher.rb"]);
+    expect(
+      gem("lib/sidekiq/cli.rb", 'require "json"\nrequire "sidekiq/launcher"'),
+    ).toEqual(["lib/sidekiq/launcher.rb"]);
+    const next = tree(["src/app/page.tsx", "src/app/api/upload/route.ts"]);
+    expect(
+      next("src/app/page.tsx", "await fetch(`/api/upload?id=${id}`);"),
+    ).toEqual(["src/app/api/upload/route.ts"]);
   });
 
   it("never lists the file itself, paths outside the repository, or too many files", () => {

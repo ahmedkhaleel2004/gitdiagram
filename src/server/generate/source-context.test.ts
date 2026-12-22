@@ -96,7 +96,7 @@ describe("bounded source ingestion", () => {
     });
     expect(result.paths).toEqual([]);
     expect(result.unavailableCount).toBe(2);
-    expect(result.text).toContain("No source excerpts");
+    expect(result.text).toContain("No source files could be read");
   });
   it("bounds total excerpts and rejects an oversized streamed response", async () => {
     const paths = Array.from({ length: 12 }, (_, i) => `src/file${i}.ts`);
@@ -110,9 +110,12 @@ describe("bounded source ingestion", () => {
       githubData: repo(paths, "source\n".repeat(12000)),
       selectedPaths: paths,
     });
-    expect(result.paths).toHaveLength(12);
+    // A few files get a useful excerpt instead of twelve a useless one.
+    expect(result.paths).toHaveLength(2);
+    expect(result.readPaths).toHaveLength(12);
+    expect(result.unavailableCount).toBe(0);
     expect(result.text.length).toBeLessThanOrEqual(MAX_SOURCE_CHARACTERS);
-    expect(result.text).toContain("gaps omitted");
+    expect(result.text).toContain("[...]");
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("x".repeat(MAX_SOURCE_FILE_BYTES + 1))),
@@ -277,7 +280,7 @@ describe("source index", () => {
     return fetchMock;
   }
 
-  it("lists what each file read imports, what was read without an excerpt, and what was never opened", async () => {
+  it("lists what each file read uses, following imports and the largest files", async () => {
     const files = {
       "src/main.ts": 'import { run } from "./engine";\nrun();',
       "src/engine.ts":
@@ -294,34 +297,36 @@ describe("source index", () => {
       referencePaths: ["src/unused.ts"],
       listedPaths: ["src/later.ts"],
     });
-    // src/engine.ts was never ranked: it was read because src/main.ts
-    // imports it. One hop only: src/store.ts is listed, not read.
+    // src/engine.ts and src/store.ts were never ranked: they were read because
+    // they are among the largest files.
     expect(result.readPaths).toEqual([
       "src/main.ts",
       "src/unused.ts",
       "src/engine.ts",
+      "src/store.ts",
     ]);
     expect(result.references).toEqual({
       "src/main.ts": ["src/engine.ts"],
       "src/unused.ts": [],
       "src/engine.ts": ["src/store.ts"],
+      "src/store.ts": [],
     });
     // One excerpt slot: the file something else uses wins it.
     expect(result.paths).toEqual(["src/engine.ts"]);
     expect(result.text.startsWith("SOURCE INDEX")).toBe(true);
-    expect(result.text).toContain("END SOURCE INDEX");
     expect(result.text).toContain(
-      "src/main.ts (0.1 KB, read) -> src/engine.ts",
+      [
+        "[src/]",
+        "*engine.ts -> store.ts(save)",
+        "*store.ts",
+        "main.ts -> engine.ts(run)",
+        "unused.ts",
+        "END SOURCE INDEX",
+      ].join("\n"),
     );
-    expect(result.text).toContain(
-      "src/engine.ts (0.1 KB, excerpt) -> src/store.ts",
-    );
-    expect(result.text).toContain('FILE "src/engine.ts"');
-    expect(result.text).toContain("src/unused.ts (0.1 KB, read) -> none found");
-    expect(result.text).toContain("src/store.ts (0.1 KB, not read)");
     // Listed paths must exist in the tree.
     expect(result.text).not.toContain("src/later.ts");
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("excerpts the files others connect through before a stray script", async () => {
@@ -342,9 +347,7 @@ describe("source index", () => {
     });
     expect(result.paths).toHaveLength(2);
     expect(result.paths).not.toContain("tools/script/Program.cs");
-    expect(result.text).toContain(
-      "tools/script/Program.cs (0.1 KB, read) -> none found",
-    );
+    expect(result.text).toContain("[tools/script/]\nProgram.cs\n");
   });
 
   it("reads only the chosen files when a caller asks for no references", async () => {
@@ -367,7 +370,6 @@ describe("source index", () => {
     const index = formatSourceIndex(
       Array.from({ length: 400 }, (_, number) => ({
         path: `src/module_${String(number).padStart(3, "0")}.ts`,
-        size: 1200,
         status: "read" as const,
         references: ["src/a.ts", "src/b.ts"],
       })),

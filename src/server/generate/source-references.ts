@@ -72,6 +72,51 @@ function withoutComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
 }
 
+// Code that never runs in the product names files its component does not use:
+// a proxy whose unit tests build a counter looked like it wrote to the counter.
+// The model draws what it is shown, so these were half of the arrows a reviewer
+// found contradicted while an import seemed to back them.
+const RUST_TESTS = /#\[cfg\(test\)\]\s*(?:pub\s+)?mod\s+\w+\s*\{/g;
+const PYTHON_TYPE_CHECKING =
+  /^([\t ]*)if[\t ]+(?:\w+\.)?TYPE_CHECKING[\t ]*:[^\n]*\n(?:(?:\1[\t ]+[^\n]*|[\t ]*)(?:\n|$))*/gm;
+
+function withoutRustTests(text: string): string {
+  let kept = "";
+  let from = 0;
+  for (const match of text.matchAll(RUST_TESTS)) {
+    if (match.index < from) continue;
+    kept += text.slice(from, match.index);
+    let depth = 1;
+    let end = match.index + match[0].length;
+    for (; end < text.length && depth > 0; end++)
+      if (text[end] === "{") depth++;
+      else if (text[end] === "}") depth--;
+    from = end;
+  }
+  return kept + text.slice(from);
+}
+
+/** Without TypeScript imports that only bring in types: nothing runs there. */
+function withoutTypeImports(text: string): string {
+  return text
+    .replace(
+      /\b(?:import|export)\s+type\s+(?!from\b)[^;"']{1,2000}?\bfrom\s*["'][^"'\n]+["']/g,
+      " ",
+    )
+    .replace(
+      /\b(?:import|export)\s*\{([^}]{0,4000})\}\s*from\s*["'][^"'\n]+["']/g,
+      (statement, names: string) => {
+        const entries = names
+          .split(",")
+          .map((name) => name.trim())
+          .filter(Boolean);
+        return entries.length && entries.every((name) => /^type\s/.test(name))
+          ? " "
+          : statement;
+      },
+    );
+}
+
 export type ReferenceResolver = (path: string, text: string) => string[];
 
 export function createReferenceResolver(
@@ -99,6 +144,25 @@ export function createReferenceResolver(
       names.set(stem, names.has(stem) ? null : path);
     }
   }
+
+  // Rust workspace crates by the name code uses for them. A crate is often
+  // published with a prefix its folder leaves out (crates/searcher is
+  // grep_searcher), so a unique longer name is looked up by its last part too.
+  const crates = {
+    get: (name: string): string | undefined => {
+      const parts = name.split("_");
+      for (let start = 0; start < parts.length; start++) {
+        const rest = parts.slice(start);
+        for (const folder of [rest.join("_"), rest.join("-")]) {
+          const library = byStem
+            .get("lib")
+            ?.filter((path) => path.endsWith(`/${folder}/src/lib.rs`));
+          if (library?.length === 1) return library[0];
+        }
+      }
+      return undefined;
+    },
+  };
 
   /** The shortest repository path ending in `suffix` (a path boundary). */
   const bySuffix = (suffix: string): string | null => {
@@ -154,6 +218,21 @@ export function createReferenceResolver(
           out.add(folder);
           break;
         }
+      }
+    }
+  };
+
+  // A Next.js page asks its own API by address: fetch("/api/upload").
+  const resolveApiRoutes = (text: string, out: Set<string>) => {
+    const routes = new Set(
+      Array.from(text.matchAll(/["'`](\/api\/[\w/-]{1,200})/g), (match) =>
+        match[1]!.replace(/\/+$/, ""),
+      ),
+    );
+    for (const route of routes) {
+      for (const base of [`app${route}/route`, `pages${route}`]) {
+        const file = jsFile(base) ?? jsFile(`src/${base}`);
+        if (file) out.add(file);
       }
     }
   };
@@ -279,6 +358,25 @@ export function createReferenceResolver(
       /\b(crate|super|self)((?:::[A-Za-z_]\w*)+)/g,
     ))
       resolvePath(match[1]!, match[2]!.split("::").filter(Boolean));
+    // "use config::load" for a module declared here ("mod config;"), or for a
+    // crate of the same workspace ("use grep_searcher::Searcher").
+    for (const match of text.matchAll(
+      /^[\t ]*(?:pub(?:\([^)]*\))?[\t ]+)?use[\t ]+([a-z_]\w*)((?:::[A-Za-z_]\w*)*)(?:::\{([^{}]*)\})?/gm,
+    )) {
+      const first = match[1]!;
+      if (["crate", "self", "super", "std"].includes(first)) continue;
+      const crate = crates.get(first);
+      if (!moduleFile(selfDirectory, [first])) {
+        if (crate && crate !== path) out.add(crate);
+        continue;
+      }
+      const prefix = [first, ...match[2]!.split("::").filter(Boolean)];
+      const items = match[3]?.split(",").map((item) => item.trim()) ?? [""];
+      for (const item of items) {
+        const tail = /^[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*/.exec(item)?.[0] ?? "";
+        resolvePath("self", [...prefix, ...tail.split("::").filter(Boolean)]);
+      }
+    }
     for (const match of text.matchAll(
       /^[\t ]*(?:pub(?:\([^)]*\))?[\t ]+)?mod[\t ]+([A-Za-z_]\w*)[\t ]*;/gm,
     )) {
@@ -332,16 +430,25 @@ export function createReferenceResolver(
     }
   };
 
+  /** A C header stands for the source file that implements it, when it has one. */
+  const implementation = (header: string): string => {
+    const base = header.replace(/\.(?:h|hpp)$/i, "");
+    if (base !== header)
+      for (const extension of [".c", ".cc", ".cpp"])
+        if (blobs.has(`${base}${extension}`)) return `${base}${extension}`;
+    return header;
+  };
+
   const resolveInclude = (path: string, text: string, out: Set<string>) => {
     for (const match of text.matchAll(
       /^[\t ]*#[\t ]*include[\t ]*"([^"\n]+)"/gm,
     )) {
       const relative = joinPath(dirname(path), match[1]!);
-      if (relative && blobs.has(relative)) out.add(relative);
-      else {
-        const file = bySuffix(match[1]!.replace(/^(?:\.\.?\/)+/, ""));
-        if (file) out.add(file);
-      }
+      const file =
+        relative && blobs.has(relative)
+          ? relative
+          : bySuffix(match[1]!.replace(/^(?:\.\.?\/)+/, ""));
+      if (file) out.add(implementation(file));
     }
   };
 
@@ -369,6 +476,13 @@ export function createReferenceResolver(
       const file = relative.endsWith(".rb") ? relative : `${relative}.rb`;
       if (blobs.has(file)) out.add(file);
     }
+    // A gem requires its own files by their place under lib/.
+    for (const match of text.matchAll(
+      /^[\t ]*require\s*\(?\s*["']([\w./-]+)["']/gm,
+    )) {
+      const file = `lib/${match[1]!.replace(/\.rb$/, "")}.rb`;
+      if (blobs.has(file)) out.add(file);
+    }
   };
 
   const resolveTypeNames = (path: string, text: string, out: Set<string>) => {
@@ -390,9 +504,13 @@ export function createReferenceResolver(
   return (path, text) => {
     const out = new Set<string>();
     const extension = extensionOf(path);
-    if (JS_SOURCE.test(path)) resolveJs(path, text, out);
-    else if (extension === ".py") resolvePython(path, text, out);
-    else if (extension === ".rs") resolveRust(path, text, out);
+    if (JS_SOURCE.test(path)) {
+      resolveJs(path, withoutTypeImports(text), out);
+      resolveApiRoutes(text, out);
+    } else if (extension === ".py")
+      resolvePython(path, text.replace(PYTHON_TYPE_CHECKING, ""), out);
+    else if (extension === ".rs")
+      resolveRust(path, withoutComments(withoutRustTests(text)), out);
     else if (extension === ".go") resolveGo(text, out);
     else if (/^\.(?:c|cc|cpp|h|hpp)$/.test(extension))
       resolveInclude(path, text, out);

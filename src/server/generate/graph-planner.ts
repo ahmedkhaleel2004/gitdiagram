@@ -24,6 +24,7 @@ import {
   validateDiagramGraph,
 } from "./graph";
 import { dropDanglingEdges } from "./graph-connections";
+import { completeGraphPaths } from "./graph-paths";
 import type { AIProvider } from "./model-config";
 import { generateStructuredOutput } from "./openai";
 import { createCostSummary } from "./pricing";
@@ -94,6 +95,14 @@ export async function generateValidatedGraph(
   let validationFeedback: string | undefined;
   let previousGraphRaw: string | undefined;
 
+  // The files the source index named, which a node may name by its ending.
+  const listedPaths = params.evidence
+    ? [
+        ...params.evidence.readPaths,
+        ...Object.values(params.evidence.references).flat(),
+      ]
+    : [];
+
   void params.send({
     status: "graph_sent",
     session_id: params.sessionId,
@@ -161,7 +170,7 @@ export async function generateValidatedGraph(
           clientRequestId: `${params.sessionId}:graph:${attempt}`,
         });
     const normalizedGraph = normalizeKnownGraphPaths(
-      generatedGraph,
+      completeGraphPaths(generatedGraph, params.fileTreeLookup, listedPaths),
       params.fileTreeLookup,
     );
     const { graph, droppedEdgeCount } = params.dropDanglingEdges
@@ -266,7 +275,8 @@ export async function generateValidatedGraph(
           }),
         );
       }
-      if (strippedPathCount || strippedEvidenceCount) {
+      const contradictedEdgeCount = cited?.contradictedEdgeCount ?? 0;
+      if (strippedPathCount || strippedEvidenceCount || contradictedEdgeCount) {
         console.info(
           JSON.stringify({
             event: "generate.graph.paths_stripped",
@@ -274,6 +284,7 @@ export async function generateValidatedGraph(
             attempt,
             stripped_path_count: strippedPathCount,
             stripped_evidence_count: strippedEvidenceCount,
+            contradicted_edge_count: contradictedEdgeCount,
           }),
         );
       }

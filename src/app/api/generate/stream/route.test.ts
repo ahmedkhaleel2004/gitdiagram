@@ -1015,21 +1015,11 @@ describe("POST /api/generate/stream", () => {
         edges: [],
       };
       const explanation = 'A sourced application brief with "quoted" paths.';
-      const initialGraph = repair
-        ? {
-            ...graph,
-            edges: [
-              {
-                from: "missing",
-                to: "entry",
-                label: null,
-                description: null,
-                style: null,
-              },
-            ],
-          }
-        : graph;
-      const output = JSON.stringify({ explanation, graph: initialGraph });
+      const output = JSON.stringify({
+        explanation,
+        groups: [{ name: "", nodes: [`entry | Entry | ${paths[0]}`] }],
+        edges: repair ? ["missing > entry | calls"] : [],
+      });
       mocks.streamCompletion.mockResolvedValue({
         stream: (async function* () {
           for (let i = 0; i < output.length; i += 17)
@@ -1122,19 +1112,10 @@ describe("POST /api/generate/stream", () => {
                 stream: (async function* () {
                   yield JSON.stringify({
                     explanation: "Backup result",
-                    graph: {
-                      groups: [],
-                      nodes: [
-                        {
-                          id: "entry",
-                          label: "Entry",
-                          groupId: null,
-                          path: "src/index.ts",
-                          shape: "box",
-                        },
-                      ],
-                      edges: [],
-                    },
+                    groups: [
+                      { name: "", nodes: ["entry | Entry | src/index.ts"] },
+                    ],
+                    edges: [],
                   });
                 })(),
                 usagePromise: Promise.resolve({
@@ -1195,21 +1176,8 @@ describe("POST /api/generate/stream", () => {
         const output = (explanation: string, invalid = false) =>
           JSON.stringify({
             explanation,
-            graph: {
-              groups: [],
-              nodes: [
-                {
-                  id: "entry",
-                  label: "Entry",
-                  groupId: null,
-                  path: "src/index.ts",
-                  shape: "box",
-                },
-              ],
-              edges: invalid
-                ? [{ from: "missing", to: "entry", label: null, style: null }]
-                : [],
-            },
+            groups: [{ name: "", nodes: ["entry | Entry | src/index.ts"] }],
+            edges: invalid ? ["missing > entry | calls"] : [],
           });
         mocks.generateStructuredOutput.mockRejectedValue(new Error("504"));
         mocks.streamCompletion
@@ -1235,7 +1203,7 @@ describe("POST /api/generate/stream", () => {
                   }
                   if (scenario === "still streaming") {
                     const result = output("Ember result");
-                    const graph = result.indexOf('"graph"');
+                    const graph = result.indexOf('"groups"');
                     yield result.slice(0, graph);
                     await new Promise((resolve) => setTimeout(resolve, 20_000));
                     signal.throwIfAborted();
@@ -1326,23 +1294,16 @@ describe("POST /api/generate/stream", () => {
     ) =>
       JSON.stringify({
         explanation,
-        graph: {
-          groups: [],
-          nodes: Array.from({ length: nodes }, (_, i) => ({
-            id: `n${i}`,
-            label: SECRET,
-            groupId: null,
-            path: null,
-            shape: null,
-          })),
-          edges: edges.map(([from, to]) => ({
-            from,
-            to,
-            label: null,
-            style: null,
-            evidencePath: null,
-          })),
-        },
+        groups: [
+          {
+            name: "",
+            nodes: Array.from(
+              { length: nodes },
+              (_, i) => `n${i} | ${SECRET} | -`,
+            ),
+          },
+        ],
+        edges: edges.map(([from, to]) => `${from} > ${to} | calls`),
       });
     const refused = (status: number) =>
       new UpstreamProviderError(`${status} ${SECRET}`, { cause: { status } });
@@ -1639,19 +1600,8 @@ describe("POST /api/generate/stream", () => {
       };
       const output = JSON.stringify({
         explanation: "Fresh overview",
-        graph: {
-          groups: [],
-          nodes: [
-            {
-              id: "entry",
-              label: "Entry",
-              groupId: null,
-              path: "src/index.ts",
-              shape: "box",
-            },
-          ],
-          edges: [],
-        },
+        groups: [{ name: "", nodes: ["entry | Entry | src/index.ts"] }],
+        edges: [],
       });
       let firstSignal: AbortSignal | undefined;
       mocks.streamCompletion.mockReset();

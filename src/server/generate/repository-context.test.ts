@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GithubData } from "./github";
 import {
+  condenseReadme,
   isArchitectureSource,
   prepareRepositoryContext,
   rankSourcePaths,
@@ -136,9 +137,9 @@ describe("repository evidence preparation", () => {
     ]);
     data.readme = "A".repeat(100000);
     const context = prepareRepositoryContext(data);
-    expect(context.fileTree.length).toBeLessThanOrEqual(24000);
-    expect(context.readme.length).toBeLessThan(16100);
-    expect(context.fileTree.split("\n")).toContain("src/main.ts");
+    expect(context.fileTree.length).toBeLessThanOrEqual(3_100);
+    expect(context.readme.length).toBeLessThan(1_600);
+    expect(context.fileTree).toContain("src/feature_11/");
     expect(data.pathTypes.size).toBe(5001);
     expect(context.treeTruncated).toBe(true);
   });
@@ -197,9 +198,34 @@ describe("repository evidence preparation", () => {
       ...context.listedPaths,
     ];
     expect(new Set(all).size).toBe(all.length);
-    // Everything the index may name is in the tree excerpt the model sees.
-    const tree = new Set(context.fileTree.split("\n"));
-    expect(all.every((path) => tree.has(path))).toBe(true);
+  });
+  it("groups the tree by folder and says a folder's path once", () => {
+    const context = prepareRepositoryContext(
+      repository(["main.py", "src/b.ts", "src/a.ts", "src/ui/view.ts"]),
+    );
+    expect(context.fileTree).toBe(
+      "(root): main.py\nsrc/: a.ts b.ts\nsrc/ui/: view.ts",
+    );
+  });
+  it("keeps the README's words without its badges, links and long tables", () => {
+    expect(
+      condenseReadme(
+        '<p align="center">Fast</p>\n[![CI](https://a.b/c.svg)](https://a.b)\n\nUses [Redis](https://redis.io) & `a<b`.\n<!-- hidden -->\n---\n' +
+          Array.from({ length: 9 }, (_, i) => `| ${i} |`).join("\n"),
+      ),
+    ).toBe(
+      "Fast\nUses Redis & `a<b`.\n| 0 |\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n| 5 |",
+    );
+  });
+  it("reads a Java package that happens to be called samples", () => {
+    expect(
+      isArchitectureSource(
+        "api/src/main/java/org/springframework/samples/petclinic/App.java",
+      ),
+    ).toBe(true);
+    expect(isArchitectureSource("samples/src/main/java/org/App.java")).toBe(
+      false,
+    );
   });
   it("reports GitHub's partial listing even when every listed path fits", () => {
     const data = repository(["src/main.ts"]);

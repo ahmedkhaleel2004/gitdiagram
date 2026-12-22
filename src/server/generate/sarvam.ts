@@ -13,6 +13,8 @@ import {
 const SARVAM_BASE_URL = "https://api.sarvam.ai/v2";
 const REQUEST_TIMEOUT_MS = 60_000;
 const SILENCE_MS = 6_000;
+// An answer is about 800 tokens. One that never ends costs no more than this.
+const MAX_ANSWER_TOKENS = 3_000;
 
 /** One answer that follows `schema`, as text chunks. Returns its token usage. */
 export function streamSarvam(
@@ -37,6 +39,7 @@ export function streamSarvam(
     silenceMs: SILENCE_MS,
     body: {
       model: params.model,
+      max_tokens: MAX_ANSWER_TOKENS,
       // Thinking off: with it on, the answer runs out of room or takes 25 s.
       reasoning_effort: "none",
       messages: [

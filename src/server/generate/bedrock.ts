@@ -19,7 +19,7 @@ const MAX_OUTPUT_TOKENS = 12_000;
 // Without this it draws about two thirds of the parts Luna does.
 const COVERAGE_REMINDER = `
 
-Cover the whole repository. Before you answer, list every main folder and source file in the index and give each distinct responsibility its own node. A repository with more than about 30 source files needs 18 to 28 nodes, a smaller one 8 to 18. A diagram with too few nodes is a failed answer. Copy every path exactly from file_tree.`;
+Cover the whole repository. Before you answer, list every main folder and source file in the index and give each distinct responsibility its own node. A repository with more than about 30 source files needs 18 to 28 nodes, a smaller one 8 to 18. A diagram with too few nodes is a failed answer. Never invent a path.`;
 
 /** One answer that follows `schema`, as text chunks. Returns its token usage. */
 export function streamBedrock(

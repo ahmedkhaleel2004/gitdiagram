@@ -5,9 +5,9 @@ import type {
 } from "~/features/diagram/cost";
 import { normalizeDiagramText } from "~/features/diagram/diagram-text";
 
-const MAX_GRAPH_GROUPS = 10;
-const MAX_GRAPH_NODES = 34;
-const MAX_GRAPH_EDGES = 48;
+export const MAX_GRAPH_GROUPS = 10;
+export const MAX_GRAPH_NODES = 34;
+export const MAX_GRAPH_EDGES = 48;
 const MAX_GRAPH_LABEL_LENGTH = 72;
 const MAX_GRAPH_TYPE_LENGTH = 72;
 const MAX_GRAPH_DESCRIPTION_LENGTH = 240;

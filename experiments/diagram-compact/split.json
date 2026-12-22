@@ -1,0 +1,38 @@
+{
+  "tune": [
+    "Graphene-Lab/AgentBridge",
+    "encode/httpx",
+    "ShabbirHasan1/ProxyAuth",
+    "devgroves/bigjsontool",
+    "sindresorhus/p-limit",
+    "facebook/react",
+    "gin-gonic/gin",
+    "fastapi/full-stack-fastapi-template",
+    "spring-petclinic/spring-petclinic-microservices",
+    "koel/koel",
+    "jqlang/jq"
+  ],
+  "held": [
+    "trpc/trpc",
+    "pallets/flask",
+    "django/django",
+    "BurntSushi/ripgrep",
+    "sidekiq/sidekiq",
+    "caddyserver/caddy",
+    "excalidraw/excalidraw",
+    "ardalis/CleanArchitecture",
+    "Alamofire/Alamofire",
+    "vitejs/vite"
+  ],
+  "fresh": [
+    "fatedier/frp",
+    "tokio-rs/axum",
+    "laravel/framework",
+    "nestjs/nest",
+    "psf/requests",
+    "square/okhttp",
+    "redis/redis",
+    "dotnet/eShop",
+    "mastodon/mastodon"
+  ]
+}

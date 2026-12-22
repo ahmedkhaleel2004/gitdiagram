@@ -1,4 +1,4 @@
-import { excerptSource } from "./source-excerpt";
+import { condenseSource, excerptSource } from "./source-excerpt";
 import { getGitHubApiHeaders } from "../github-auth";
 import { matchesGitBlob, type GithubData, type SourceBlob } from "./github";
 import {
@@ -10,6 +10,7 @@ import {
   isManifestPath,
 } from "./repository-context";
 import { createReferenceResolver } from "./source-references";
+import { findUsedNames } from "./source-symbols";
 
 interface SourceExcerpt {
   path: string;
@@ -27,18 +28,31 @@ export interface SourceContext {
   unavailableCount: number;
 }
 
+const NO_SOURCE_FILES =
+  "No source files could be read. Use documented relationships only.";
 // Parallel reads; the CDN serves public files without spending API quota.
 const READ_CONCURRENCY = 6;
 // Ranked files read in the first round beside the excerpt picks; the rest of
 // the reference budget follows what those files import.
-const FIRST_ROUND_REFERENCE_FILES = 12;
-// The index is carved out of the excerpt budget, so the prompt does not grow.
-const MAX_SOURCE_INDEX_CHARACTERS = 9_000;
-const MAX_REFERENCES_SHOWN = 16;
-const MAX_CORE_MODULES = 16;
+const FIRST_ROUND_REFERENCE_FILES = 6;
+// The largest files of the repository, read whatever they are called: a name
+// says nothing about most of them, and the main module is rarely a small one.
+const LARGEST_FILES = 12;
+const MAX_LISTED_LARGEST_FILES = 60;
+const MAX_SOURCE_INDEX_CHARACTERS = MAX_SOURCE_CHARACTERS;
+const MAX_REFERENCES_SHOWN = 6;
+// Of the index, what may go to connections before every file has its name.
+const MAX_CONNECTION_SHARE = 0.6;
+const MAX_CORE_MODULES = 20;
+const MIN_EXCERPT_CHARACTERS = 900;
+// Room for the lines around the excerpts.
+const EXCERPT_MARKERS = 1_000;
 // Widely imported for their declarations, not their behavior.
 const SUPPORTING_FILE =
-  /(?:^|\/)(?:types?|index|mod|__init__|constants?|utils?|helpers?|errors?|[^/]*Error)\.[^/]+$|\.d\.ts$/i;
+  /(?:^|\/)(?:types?|constants?|utils?|helpers?|errors?|[^/]*Error)\.[^/]+$|\.d\.ts$/i;
+// A module file names its siblings, unless it is large enough to be the module.
+const MODULE_FILE = /(?:^|\/)(?:index|mod|__init__)\.[^/]+$/i;
+const MIN_MODULE_BYTES = 6_000;
 
 /** A file that mostly re-exports or declares other modules. */
 function isReexportBarrel(text: string): boolean {
@@ -57,57 +71,108 @@ function isReexportBarrel(text: string): boolean {
 
 type IndexEntry = {
   path: string;
-  size?: number;
-  status: "excerpt" | "read" | "not read";
+  status: "read" | "not read";
   references?: string[];
+  /** The most telling name it uses from each of them. */
+  names?: ReadonlyMap<string, string>;
 };
 
-function formatSize(size: number | undefined): string {
-  if (size === undefined) return "";
-  return size < 10_000
-    ? `${Math.max(0.1, Math.round(size / 100) / 10)} KB, `
-    : `${Math.round(size / 1000)} KB, `;
+/** The end of a path that no other of these paths shares: "views/index.ts". */
+function shortNames(paths: readonly string[]): Map<string, string> {
+  const uses = new Map<string, number>();
+  const endings = (path: string) => {
+    const parts = path.split("/");
+    return parts.map((_, index) => parts.slice(-index - 1).join("/"));
+  };
+  for (const path of paths)
+    for (const ending of endings(path))
+      uses.set(ending, (uses.get(ending) ?? 0) + 1);
+  return new Map(
+    paths.map((path) => [
+      path,
+      endings(path).find((ending) => uses.get(ending) === 1) ?? path,
+    ]),
+  );
 }
 
 /**
- * A compact map of the files that matter most: which were excerpted, which
- * were read only for their references, and which exist but were not read. It
- * tells the model which core modules exist (so they are not dropped) and which
- * connections GitDiagram actually saw in the code (so edges can be cited).
+ * A compact map of the files that matter most: which were read, and which
+ * exist but were not. It tells the model which core modules exist (so they
+ * are not dropped) and which connections GitDiagram actually saw in the code
+ * (so arrows can be trusted). Files are listed under their folder and named by
+ * the shortest ending that is theirs alone. The system prompt explains the
+ * notation, where it costs almost nothing per diagram.
  */
 export function formatSourceIndex(
   entries: IndexEntry[],
   budget = MAX_SOURCE_INDEX_CHARACTERS,
-  core: string[] = [],
+  core: readonly string[] = [],
 ): string {
   if (!entries.length) return "";
-  const header = [
-    "SOURCE INDEX (computed by GitDiagram from the repository files, not written by a model)",
-    'Each line: path (size, how it was used) -> repository files it imports or names anywhere in its full text, including parts not excerpted below. "excerpt": excerpted below. "read": read in full, not excerpted. "not read": never opened, so its contents and connections are unknown. Lists miss dynamic, HTTP, event and configuration wiring.',
-    ...(core.length
+  const isCore = new Set(core);
+  const names = shortNames(entries.map((entry) => entry.path));
+  const folders = new Map<string, string[]>();
+  const unread = new Map<string, string[]>();
+  const header = "SOURCE INDEX";
+  const footer = "END SOURCE INDEX";
+  let characters = header.length + footer.length + 14;
+  for (const entry of entries) {
+    const cut = entry.path.lastIndexOf("/") + 1;
+    const folder = entry.path.slice(0, cut);
+    const mark = isCore.has(entry.path) ? "*" : "";
+    const name = `${mark}${entry.path.slice(cut)}`;
+    const unreadFiles = unread.get(folder);
+    if (entry.status === "not read") {
+      const cost = name.length + 1 + (unreadFiles ? 0 : folder.length + 8);
+      if (characters + cost > budget) continue;
+      if (unreadFiles) unreadFiles.push(name);
+      else unread.set(folder, [name]);
+      characters += cost;
+      continue;
+    }
+    const lines = folders.get(folder);
+    const place = lines ? 0 : (folder || "root").length + 3;
+    // The ones it uses by name first, then the core modules.
+    const weight = (path: string) =>
+      (entry.names?.has(path) ? 2 : 0) + (isCore.has(path) ? 1 : 0);
+    const references = [...(entry.references ?? [])].sort(
+      (a, b) => weight(b) - weight(a),
+    );
+    const shown = references.slice(0, MAX_REFERENCES_SHOWN).map((path) => {
+      const used = entry.names?.get(path);
+      return `${names.get(path) ?? path}${used ? `(${used})` : ""}`;
+    });
+    const more = references.length - shown.length;
+    const line = [
+      `${name}${shown.length ? ` -> ${shown.join(" ")}${more > 0 ? ` +${more}` : ""}` : ""}`,
+      name,
+    ].find(
+      (text) =>
+        characters + place + text.length + 1 <=
+        budget * (text === name ? 1 : MAX_CONNECTION_SHARE),
+    );
+    if (!line) continue;
+    if (lines) lines.push(line);
+    else folders.set(folder, [line]);
+    characters += place + line.length + 1;
+  }
+  return [
+    header,
+    ...[...folders]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .flatMap(([folder, lines]) => [`[${folder || "root"}]`, ...lines.sort()]),
+    ...(unread.size
       ? [
-          `CORE MODULES (the largest and most used files; give each a node, alone or as part of its subsystem's node): ${core.join(", ")}`,
+          "NOT READ",
+          ...[...unread]
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(
+              ([folder, files]) => `${folder || "(root)"}: ${files.join(" ")}`,
+            ),
         ]
       : []),
+    footer,
   ].join("\n");
-  const footer = "END SOURCE INDEX";
-  const lines: Array<{ path: string; line: string }> = [];
-  let characters = header.length + footer.length + 2;
-  for (const entry of entries) {
-    let line = `${entry.path} (${formatSize(entry.size)}${entry.status})`;
-    if (entry.references) {
-      const shown = entry.references.slice(0, MAX_REFERENCES_SHOWN);
-      const more = entry.references.length - shown.length;
-      line += shown.length
-        ? ` -> ${shown.join(", ")}${more > 0 ? `, +${more} more` : ""}`
-        : " -> none found";
-    }
-    if (characters + line.length + 1 > budget) continue;
-    lines.push({ path: entry.path, line });
-    characters += line.length + 1;
-  }
-  lines.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return [header, ...lines.map((entry) => entry.line), footer].join("\n");
 }
 
 // Source reads never follow a redirect: `redirect: "manual"` hands a 3xx back
@@ -254,7 +319,7 @@ export async function fetchSourceContext(params: {
     : deadline;
   if (!params.githubData.sourceBlobs?.size)
     return {
-      text: "No source excerpts available. Use documented relationships only.",
+      text: NO_SOURCE_FILES,
       paths: [],
       readPaths: [],
       references: {},
@@ -335,10 +400,29 @@ export async function fetchSourceContext(params: {
   };
   // First the excerpt picks and the best-ranked others; then the files what
   // was read depends on most, which name-based ranking cannot know about.
-  const firstRound = ranked.slice(
-    0,
-    Math.min(readBudget, MAX_SOURCE_FILES + FIRST_ROUND_REFERENCE_FILES),
-  );
+  const size = (path: string) => params.githubData.sourceBlobs?.get(path)?.size;
+  const isSupporting = (path: string) =>
+    SUPPORTING_FILE.test(path) ||
+    (MODULE_FILE.test(path) && (size(path) ?? 0) < MIN_MODULE_BYTES);
+  const bySize = params.referencePaths
+    ? [...params.githubData.sourceBlobs]
+        .filter(
+          ([path, blob]) =>
+            blob.size <= MAX_SOURCE_FILE_BYTES &&
+            !isManifestPath(path) &&
+            !isSupporting(path) &&
+            isArchitectureSource(path),
+        )
+        .sort(([a, x], [b, y]) => y.size - x.size || (a < b ? -1 : 1))
+        .slice(0, MAX_LISTED_LARGEST_FILES)
+        .map(([path]) => path)
+    : [];
+  const firstRound = [
+    ...new Set([
+      ...ranked.slice(0, MAX_SOURCE_FILES + FIRST_ROUND_REFERENCE_FILES),
+      ...bySize.slice(0, LARGEST_FILES),
+    ]),
+  ].slice(0, readBudget);
   await readAll(firstRound);
   params.signal?.throwIfAborted();
   indexReferences();
@@ -361,7 +445,10 @@ export async function fetchSourceContext(params: {
     )
     .map(([path]) => path);
   const secondRound = [
-    ...new Set([...followed, ...ranked.slice(firstRound.length)]),
+    ...new Set([
+      ...followed,
+      ...ranked.filter((path) => !firstRound.includes(path)),
+    ]),
   ].slice(0, Math.max(0, readBudget - firstRound.length));
   if (secondRound.length && !signal.aborted) {
     await readAll(secondRound);
@@ -371,6 +458,7 @@ export async function fetchSourceContext(params: {
   const readOrder = [...firstRound, ...secondRound].filter((path) =>
     texts.has(path),
   );
+  const usedNames = findUsedNames(texts, references);
   const readSet = new Set(readOrder);
   // Excerpt the files the others connect through. A file that neither uses
   // nor is used by anything read (a stray script) gives up its excerpt,
@@ -398,8 +486,11 @@ export async function fetchSourceContext(params: {
   );
   const available: SourceExcerpt[] = readOrder
     .filter((path) => excerptSet.has(path))
-    .map((path) => ({ path, text: texts.get(path)!, truncated: false }));
-  const size = (path: string) => params.githubData.sourceBlobs?.get(path)?.size;
+    .map((path) => ({
+      path,
+      text: condenseSource(texts.get(path)!, path),
+      truncated: false,
+    }));
   // A short checklist of core modules: files others use, or large ones,
   // excluding strays and the manifest. A model given only "cover the main
   // modules" drops small but real ones (a proxy's URL canonicalizer).
@@ -423,7 +514,7 @@ export async function fetchSourceContext(params: {
     .filter(
       (path) =>
         !isManifestPath(path) &&
-        !SUPPORTING_FILE.test(path) &&
+        !isSupporting(path) &&
         !(texts.has(path) && isReexportBarrel(texts.get(path)!)) &&
         !(connected && readSet.has(path) && !degree(path)),
     )
@@ -434,44 +525,68 @@ export async function fetchSourceContext(params: {
         b.score - a.score || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
     )
     .slice(0, MAX_CORE_MODULES)
-    .map((entry) => entry.path)
-    .sort();
+    .map((entry) => entry.path);
+  // A file that only re-exports its siblings adds a long line and no fact.
+  const inIndex = readOrder.filter(
+    (path) =>
+      isManifestPath(path) ||
+      !isSupporting(path) ||
+      !isReexportBarrel(texts.get(path)!),
+  );
+  const unread = [
+    ...new Set([
+      ...core,
+      ...followed,
+      ...ranked,
+      ...readOrder.flatMap((path) => references[path] ?? []),
+      ...bySize,
+      ...(params.listedPaths ?? []),
+    ]),
+  ].filter(
+    (path) =>
+      !readSet.has(path) &&
+      params.githubData.pathTypes.get(path) === "blob" &&
+      isArchitectureSource(path),
+  );
+  const rank = new Map(core.map((path, index) => [path, index]));
+  const importance = (path: string) => rank.get(path) ?? core.length;
   const index = formatSourceIndex(
     [
-      ...readOrder.map((path) => ({
+      ...inIndex.map((path) => ({
         path,
-        size: size(path),
-        status: excerptSet.has(path) ? ("excerpt" as const) : ("read" as const),
-        references: references[path],
+        status: "read" as const,
+        // A stylesheet or a picture is no part of an architecture.
+        references: references[path]!.filter(
+          (target) =>
+            params.githubData.pathTypes.get(target) === "tree" ||
+            (isArchitectureSource(target) && !isSupporting(target)),
+        ),
+        names: usedNames.get(path),
       })),
-      // Unread files that read ones depend on are core modules too.
-      ...[
-        ...new Set([
-          ...ranked,
-          ...followed,
-          ...readOrder.flatMap((path) => references[path] ?? []),
-          ...(params.listedPaths ?? []),
-        ]),
-      ]
-        .filter(
-          (path) =>
-            !readSet.has(path) &&
-            params.githubData.pathTypes.get(path) === "blob" &&
-            isArchitectureSource(path),
-        )
-        .map((path) => ({
-          path,
-          size: size(path),
-          status: "not read" as const,
-        })),
-    ],
+      ...unread.map((path) => ({ path, status: "not read" as const })),
+    ].sort(
+      (a, b) =>
+        importance(a.path) - importance(b.path) ||
+        coreScore(b.path) - coreScore(a.path),
+    ),
     MAX_SOURCE_INDEX_CHARACTERS,
     core,
   );
   // Fair excerpts preserve coverage of every selected subsystem, not just the
   // first long file. Clearly mark omitted bodies; absence never proves no edge.
+  const unavailableCount = excerptTarget.length - available.length;
+  // A few lines of a dozen files say less than a page of the first ones.
+  available.splice(
+    Math.max(
+      0,
+      Math.floor(
+        (MAX_SOURCE_CHARACTERS - EXCERPT_MARKERS - index.length) /
+          MIN_EXCERPT_CHARACTERS,
+      ),
+    ),
+  );
   const limits = available.map(() => 0);
-  let remaining = MAX_SOURCE_CHARACTERS - 4000 - index.length;
+  let remaining = MAX_SOURCE_CHARACTERS - EXCERPT_MARKERS - index.length;
   let pending = available.map((_, index) => index);
   while (pending.length && remaining > 0) {
     const share = Math.floor(remaining / pending.length);
@@ -493,21 +608,19 @@ export async function fetchSourceContext(params: {
     const limit = limits[index]!;
     const truncated = entry.text.length > limit;
     const text = excerptSource(entry.text, limit);
-    return `FILE ${JSON.stringify(entry.path)}${truncated ? " (partial excerpt)" : ""}\n${text}\nEND FILE`;
+    return `FILE ${entry.path}${truncated ? " (partial)" : ""}\n${text}`;
   });
-  const body = excerpts.length
-    ? excerpts.join("\n\n")
-    : "No source excerpts available. Use documented relationships only.";
+  // With no room for excerpts the index is the evidence, and needs no apology.
+  const text = [index, ...excerpts, readOrder.length ? "" : NO_SOURCE_FILES]
+    .filter(Boolean)
+    .join("\n");
   return {
-    text: (index ? `${index}\n\n${body}` : body).slice(
-      0,
-      MAX_SOURCE_CHARACTERS,
-    ),
+    text: text.slice(0, MAX_SOURCE_CHARACTERS),
     paths: available.map((entry) => entry.path),
     readPaths: readOrder,
     references: Object.fromEntries(
       readOrder.map((path) => [path, references[path] ?? []]),
     ),
-    unavailableCount: excerptTarget.length - available.length,
+    unavailableCount,
   };
 }
