@@ -14,6 +14,7 @@ import {
 } from "~/features/seo/repository-page";
 import { SITE_URL } from "~/lib/site";
 import { repositoryName } from "~/lib/repository-name";
+import { earlyStateScript } from "~/features/diagram/early-state";
 import { storedLayoutPath } from "~/features/diagram/stored-layout";
 import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
 import {
@@ -195,6 +196,13 @@ export default async function Repo({ params }: RepoPageProps) {
 
   return (
     <>
+      {!state && (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: earlyStateScript(username, repo),
+          }}
+        />
+      )}
       {firstDrawing && (
         // Without script, React's streamed page never takes the loading
         // view's place (loading.tsx): show it, so the diagram drawn into
