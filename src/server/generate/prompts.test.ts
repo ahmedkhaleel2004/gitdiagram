@@ -28,11 +28,12 @@ describe("evidence and coverage instructions", () => {
     expect(SYSTEM_GRAPH_PROMPT).toMatch(/inferred as dashed/);
   });
 
-  // The start every diagram shares is what a provider remembers.
-  it("add the rules for a small repository at the end, and only there", () => {
+  // Nineteen of them were drawn worse in the words the others get.
+  it("ask about hardly any code in words of its own, its rules at the end", () => {
     const usual = getArchitecturePrompt();
     const small = getArchitecturePrompt(true);
-    expect(small.startsWith(usual)).toBe(true);
+    expect(small).toContain("After FOLDERS come whole folders");
+    expect(small.slice(-1_200)).toMatch(/these rules come first/);
     expect(small).toMatch(/5-10 nodes/);
     expect(usual).not.toMatch(/5-10 nodes/);
   });

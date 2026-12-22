@@ -55,14 +55,14 @@ const ARCHITECTURE_PROMPT = `You draw a repository's architecture so that an eng
 
 ${MAP_NOTATION}
 
-Decide what the product is. Follow the main thing it does from whoever starts it, stage by stage, to the result. Then add what that stands on: state, outside services, and every other subsystem its maintainers would name. Draw 22-26 parts of a substantial product, fewer of a small one, and at most 28 arrows.
+Decide what the product is. Follow the main thing it does from whoever starts it, stage by stage, to the result. Then add what that stands on: state, outside services, and every other subsystem its maintainers would name. Draw 20-24 parts of a substantial product, fewer of a small one, and at most 28 arrows.
 
 Parts: use what you know of this project to judge what matters; the map only says where the code is. Give every "*" part its own node, or a share in the node of what owns it, unless it is beside the product. The core gets a node for each of its stages; developer tools, a website or one adapter of many get one or none. Variants of one thing share a node: "5+6+7 | Database drivers"; parts with different jobs never do. Name a part by what it does here, in 2-4 words and the project's own terms. Leave out tests, tooling, types, constants, helpers and "< most" libraries.
 
 Arrows: the caller points to what it uses. If line 4 lists 9, draw 4 to 9, never 9 to 4. Never join two parts because they share a caller or sound related. Where neither lists the other, draw an arrow only when the main path needs it, the README says so, or one reaches the other over HTTP, a queue, a database or a registered handler; make it dashed if you are not sure. The verb, 1-3 words, says what the second part does for the first ("queues render", "tracks priorities"); never "uses", "imports" or "provides".
 
 Answer with only this JSON, on one line:
-- explanation: 50-80 words on what it is and how the main path runs. No remarks about these instructions or the evidence.
+- explanation: 40-60 words on what it is and how the main path runs. No remarks about these instructions or the evidence.
 - groups: 3-6 groups named after the product's own parts, in the order of the main path; people and outside services go in a group named "". A tiny library needs no groups. Each node is one string: "number | name". A second part inside the same file adds a letter: "7b | name". Someone or something outside the repository: "x1 | name". Add " | database", "queue", "document", "circle" (a person) or "hexagon" (an outside service) when it is one.
 - edges: one string per caller, 16 callers at most, with the one to three arrows that matter most to the story: "from > to verb; to verb" by the numbers of your nodes and no others, a node of several by its first. "~" before a number for dashed. Start with whoever starts the main path. Every node must be in an arrow.
 Example: {"explanation":"...","groups":[{"name":"","nodes":["x1 | Shopper | circle","x2 | Stripe | hexagon"]},{"name":"Orders","nodes":["4 | Checkout handler","7+8 | Pricing rules","9 | Order store | database"]}],"edges":["x1 > 4 places order","4 > 7 prices cart; x2 charges card; 9 saves order"]}
