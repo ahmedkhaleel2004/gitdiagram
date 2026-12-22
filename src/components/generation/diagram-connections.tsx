@@ -68,7 +68,7 @@ export function DiagramConnections({
                   <strong>{row.from}</strong>
                   <span aria-label="to"> → </span>
                   <strong>{row.to}</strong>
-                  {row.label && `: ${row.label}`}
+                  {row.label && <span>: {row.label}</span>}
                   {row.dashed && (
                     <span className={styles.dashed}> (dashed)</span>
                   )}

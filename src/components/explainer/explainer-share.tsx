@@ -167,6 +167,7 @@ export function ExplainerShare({
         </button>
         {canShare ? (
           <button
+            key="share"
             type="button"
             className={`e6-key-quiet ${styles.key}`}
             onClick={() =>
@@ -188,6 +189,7 @@ export function ExplainerShare({
           </button>
         ) : (
           <button
+            key="copy"
             type="button"
             className={`e6-key-quiet ${styles.key}`}
             onClick={() => void copy(url, "link")}
@@ -197,7 +199,7 @@ export function ExplainerShare({
             ) : (
               <Link2 size={15} aria-hidden="true" />
             )}
-            {copied === "link" ? "Link copied" : "Copy link"}
+            <span>{copied === "link" ? "Link copied" : "Copy link"}</span>
           </button>
         )}
         <button
@@ -236,7 +238,7 @@ export function ExplainerShare({
             ) : (
               <Code2 size={15} aria-hidden="true" />
             )}
-            {copied === "badge" ? "Badge copied" : "README badge"}
+            <span>{copied === "badge" ? "Badge copied" : "README badge"}</span>
           </button>
           <button
             type="button"
@@ -249,7 +251,9 @@ export function ExplainerShare({
             ) : (
               <ImageIcon size={15} aria-hidden="true" />
             )}
-            {copied === "picture" ? "Picture copied" : "README picture"}
+            <span>
+              {copied === "picture" ? "Picture copied" : "README picture"}
+            </span>
           </button>
           {canFeedback && (
             <button
@@ -289,7 +293,7 @@ export function ExplainerShare({
         </div>
       )}
       {stale ? (
-        <div className={styles.error} role="alert">
+        <div key="stale" className={styles.error} role="alert">
           This video was just updated.{" "}
           <button
             type="button"
@@ -301,7 +305,7 @@ export function ExplainerShare({
         </div>
       ) : (
         error && (
-          <div className={styles.error} role="alert">
+          <div key="error" className={styles.error} role="alert">
             {error}
           </div>
         )

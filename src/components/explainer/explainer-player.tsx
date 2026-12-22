@@ -781,6 +781,7 @@ export function ExplainerPlayer({
             {!playing &&
               (ready ? (
                 <span
+                  key="play"
                   className={styles.bigPlay}
                   ref={playKey}
                   data-ended={ended || undefined}
@@ -808,7 +809,7 @@ export function ExplainerPlayer({
                   )}
                 </span>
               ) : (
-                <span className={styles.skeletonLabel}>
+                <span key="starting" className={styles.skeletonLabel}>
                   <ActivityMark />
                   <span className={styles.shimmer}>
                     {queued ? "Starting… Tap to cancel" : "Tap to play"}

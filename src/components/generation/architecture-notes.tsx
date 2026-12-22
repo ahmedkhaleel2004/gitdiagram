@@ -86,7 +86,7 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
             }}
           >
             {text ? (
-              <div className={styles.prose}>
+              <div key="prose" className={styles.prose}>
                 <ProseBlocks
                   blocks={explanationOutline(text).blocks}
                   classes={PROSE}
@@ -97,7 +97,7 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
                 )}
               </div>
             ) : (
-              <div className={styles.notesEmpty}>
+              <div key="empty" className={styles.notesEmpty}>
                 <p className={streaming ? "sr-only" : undefined}>
                   A live overview will appear here as we analyze the repository.
                 </p>

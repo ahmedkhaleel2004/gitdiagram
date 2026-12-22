@@ -314,13 +314,13 @@ export function BrowseDiagramPreview({
         {geometry && !unavailable ? (
           <PreviewPlane body={body} geometry={geometry} />
         ) : unavailable ? (
-          <p className={styles.previewNote}>
+          <p key="unavailable" className={styles.previewNote}>
             No preview of this diagram right now.
             <span>Open it to see the whole diagram.</span>
           </p>
         ) : (
           // Only a slow one ever shows this (it fades in late).
-          <p className={styles.previewNote} data-loading>
+          <p key="loading" className={styles.previewNote} data-loading>
             Loading preview
           </p>
         )}

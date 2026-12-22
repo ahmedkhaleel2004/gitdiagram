@@ -482,9 +482,11 @@ export function BrowseCatalog({
         <>
           <p ref={resultsStartRef} tabIndex={-1} className={styles.count}>
             {updating ? (
-              <span className={styles.updating}>Updating results...</span>
+              <span key="updating" className={styles.updating}>
+                Updating results...
+              </span>
             ) : (
-              <span>
+              <span key="count">
                 <strong>0</strong> public diagrams
               </span>
             )}
