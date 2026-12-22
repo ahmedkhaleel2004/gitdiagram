@@ -92,6 +92,14 @@ const w :Workerd.Worker = ( modules = [ (name = "worker", esModule = embed "work
       const started = performance.now();
       const pid = child.pid;
       const before = status(pid, "VmRSS");
+      // AFTER=<repo,...>: runs before it in the same isolate, as in production.
+      for (const earlier of (process.env.AFTER ?? "")
+        .split(",")
+        .filter(Boolean))
+        await Promise.race([
+          ask(earlier),
+          ended.then(() => Promise.reject(Error("the runtime died"))),
+        ]);
       const read = await Promise.race([
         ask(slug),
         ended.then(() => Promise.reject(Error("the runtime died"))),

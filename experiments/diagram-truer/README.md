@@ -86,17 +86,19 @@ asked first, with nothing cached. The 12 small ones: 0.34 s and 0.35 s.
 
 ## Memory, in workerd
 
-The most the process grows by, garbage included, and the smallest heap a run finishes in:
+Against `main` with its own fix of the same day. The most the process grows by, garbage
+included, and the smallest heap a run finishes in (measured before that fix):
 
-|            | Before | After  | Smallest heap, before and after |
-| ---------- | ------ | ------ | ------------------------------- |
-| Koel       | 56 MB  | 69 MB  | under 24 MB                     |
-| VS Code    | 184 MB | 198 MB | 32 to 40 MB                     |
-| Next.js    | 177 MB | 205 MB | 48 to 56 MB                     |
-| Kubernetes | 170 MB | 170 MB | under 32 MB                     |
+|                                          | Before | After  | Smallest heap, before and after |
+| ---------------------------------------- | ------ | ------ | ------------------------------- |
+| Koel                                     | 55 MB  | 69 MB  | under 24 MB                     |
+| VS Code                                  | 187 MB | 188 MB | 32 to 40 MB                     |
+| Next.js                                  | 194 MB | 213 MB | 48 to 56 MB                     |
+| Kubernetes                               | 168 MB | 167 MB | under 32 MB                     |
+| VS Code, Next.js, Kubernetes, heap 64 MB | 156 MB | 143 MB |                                 |
 
-Under a small heap the growth is within 15 MB of before. Koel reads 1,745 files instead of 1,164.
-Two runs of VS Code at once finish in 64 MB, two of Next.js in neither version.
+The growth is the whole process with garbage nobody has collected, not what an isolate is
+stopped at. Koel reads 1,745 files instead of 1,164: its front end counts now.
 
 ## Limits
 
