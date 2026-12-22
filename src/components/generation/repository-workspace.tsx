@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -12,7 +14,6 @@ import {
 } from "react";
 import { ChevronDown } from "lucide-react";
 import type { DiagramStreamState } from "~/features/diagram/types";
-import { GenerationAuditPanel } from "~/components/generation-audit-panel";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { cn } from "~/lib/utils";
 import type { FirstDrawing } from "~/features/diagram/first-drawing";
@@ -33,6 +34,13 @@ import styles from "./workspace.module.css";
 import DiagramViewer from "~/components/mermaid-diagram";
 
 const MermaidChart = memo(DiagramViewer);
+
+// Only a failed run shows it.
+const GenerationAuditPanel = lazy(() =>
+  import("~/components/generation-audit-panel").then((module) => ({
+    default: module.GenerationAuditPanel,
+  })),
+);
 
 export function RepositoryWorkspace({
   repository,
@@ -393,7 +401,9 @@ export function RepositoryWorkspace({
             <summary>
               Technical details <ChevronDown size={13} aria-hidden="true" />
             </summary>
-            <GenerationAuditPanel audit={state.latestSessionAudit} />
+            <Suspense fallback={null}>
+              <GenerationAuditPanel audit={state.latestSessionAudit} />
+            </Suspense>
           </details>
         )}
         {(ready || posterShown) && (
