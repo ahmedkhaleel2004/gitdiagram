@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 
-import { withGitDiagramCredit } from "~/features/diagram/export";
+import { withGitDiagramCredit } from "~/features/diagram/mermaid-credit";
 import { validateMermaidSyntax } from "~/server/generate/mermaid";
 
 function createDeferred<T>() {

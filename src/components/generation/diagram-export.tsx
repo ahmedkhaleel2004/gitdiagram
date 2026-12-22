@@ -10,11 +10,8 @@ import {
   Image as ImageIcon,
   ImageDown,
 } from "lucide-react";
-import {
-  exportDiagramPng,
-  withGitDiagramCredit,
-  type PngDrawing,
-} from "~/features/diagram/export";
+import type { PngDrawing } from "~/features/diagram/export";
+import { withGitDiagramCredit } from "~/features/diagram/mermaid-credit";
 import { readmeMarkdown, type ReadmeEmbed } from "~/features/diagram/readme";
 import { captureAnalyticsEvent } from "~/lib/analytics-client";
 import { TooltipProvider } from "~/components/ui/tooltip";
@@ -72,6 +69,9 @@ function ExportOptions({
             await new Promise<void>((resolve) => {
               requestAnimationFrame(() => window.setTimeout(resolve, 0));
             });
+            // Loaded with the first download, as the painter is.
+            const { exportDiagramPng } =
+              await import("~/features/diagram/export");
             await exportDiagramPng(drawing, drawing.background, repository);
             shared("png");
           }}

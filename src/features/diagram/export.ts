@@ -1,3 +1,11 @@
+import {
+  encodePicture,
+  getExportFooter,
+  type PaintDrawing,
+  paintPicture,
+  type PngPicture,
+} from "./png-paint";
+
 const PNG_EXPORT_SCALE = 4;
 const MAX_PNG_EXPORT_DIMENSION = 16_000;
 // A 120M-pixel canvas is ~480 MB of RGBA; a bigger one is halved until it fits.
@@ -12,18 +20,6 @@ function loadSvgImage(sourceUrl: string): Promise<HTMLImageElement> {
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error("Unable to decode diagram SVG."));
     image.src = sourceUrl;
-  });
-}
-
-function encodeCanvasAsPng(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) {
-        resolve(blob);
-      } else {
-        reject(new Error("Unable to encode diagram PNG."));
-      }
-    }, "image/png");
   });
 }
 
@@ -65,21 +61,6 @@ export function getPngExportScale(
   );
 }
 
-/** The link strip under the diagram, in diagram units. */
-export function getExportFooter(width: number, height: number) {
-  const fontSize = Math.min(24, Math.max(12, Math.max(width, height) * 0.007));
-  return { fontSize, height: Math.round(fontSize * 2.2) };
-}
-
-// Muted text that reads on the diagram's own background, light or dark.
-function footerTextColor(backgroundColor: string) {
-  const channels = backgroundColor.match(/\d+(\.\d+)?/g)?.map(Number);
-  if (!channels || channels.length < 3) return "rgba(0, 0, 0, 0.5)";
-  const [red, green, blue] = channels as [number, number, number];
-  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  return luminance < 128 ? "rgba(255, 255, 255, 0.6)" : "rgba(0, 0, 0, 0.5)";
-}
-
 /**
  * A copy of the diagram sized to the pixels it is drawn at, so every browser
  * rasterizes it sharp; the page's own sizing (and any zoom) is left behind.
@@ -111,57 +92,30 @@ export interface PngDrawing {
    * Paints the diagram in diagram units: the context is already scaled by
    * `scale` (pixels per unit). Leave its state as you found it.
    */
-  draw: (
-    context: CanvasRenderingContext2D,
-    scale: number,
-  ) => void | Promise<void>;
+  draw: PaintDrawing;
+  /**
+   * Paints the whole picture off the page's own thread, where the browser
+   * can: a big one holds the thread it is painted on for seconds.
+   */
+  paintApart?: (picture: PngPicture) => Promise<Blob>;
 }
 
 async function renderPng(
   drawing: PngDrawing,
-  scale: number,
-  backgroundColor: string,
-  footerText: string | undefined,
-) {
-  const { width, height } = drawing;
-  const footer = footerText ? getExportFooter(width, height) : null;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.floor(width * scale));
-  canvas.height = Math.max(
-    1,
-    Math.floor((height + (footer?.height ?? 0)) * scale),
-  );
-
-  try {
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("Unable to create an image export canvas.");
-    }
-
-    context.fillStyle = backgroundColor;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.scale(scale, scale);
-    await drawing.draw(context, scale);
-    if (footer && footerText) {
-      context.fillStyle = footerTextColor(backgroundColor);
-      context.font = `500 ${footer.fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
-      context.textAlign = "right";
-      context.textBaseline = "middle";
-      context.fillText(
-        footerText,
-        width - footer.fontSize * 1.2,
-        height + footer.height / 2,
+  picture: PngPicture,
+): Promise<Blob> {
+  if (drawing.paintApart) {
+    try {
+      return await drawing.paintApart(picture);
+    } catch (error) {
+      console.warn(
+        "[gitdiagram] The PNG could not be painted in a worker; painting it on the page.",
+        error,
       );
     }
-
-    // Encoding is asynchronous, avoiding the large synchronous base64 string
-    // created by toDataURL for high-resolution diagrams.
-    return await encodeCanvasAsPng(canvas);
-  } finally {
-    // Release the backing store before retrying at a smaller size. Waiting
-    // for GC can leave two large canvases competing for Safari's budget.
-    canvas.width = canvas.height = 0;
   }
+  const canvas = await paintPicture(picture, drawing.draw);
+  return encodePicture(canvas);
 }
 
 /** "owner-repo-diagram.png": a name that says whose diagram it is. */
@@ -198,7 +152,13 @@ export async function exportDiagramPng(
   // resolution before giving up.
   for (;;) {
     try {
-      const png = await renderPng(drawing, scale, backgroundColor, footerText);
+      const png = await renderPng(drawing, {
+        width,
+        height,
+        scale,
+        background: backgroundColor,
+        footerText,
+      });
       downloadBlob(png, diagramFileName(repository));
       return;
     } catch (error) {
@@ -241,9 +201,4 @@ export async function exportMermaidSvgAsPng(
   repository?: string,
 ): Promise<void> {
   return exportDiagramPng(svgDrawing(svgElement), backgroundColor, repository);
-}
-
-/** The Mermaid source with a comment line crediting its page. */
-export function withGitDiagramCredit(diagram: string, repository: string) {
-  return `%% Generated by https://gitdiagram.com/${repository}\n${diagram}`;
 }
