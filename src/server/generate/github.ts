@@ -191,8 +191,15 @@ async function fetchJsonResult<T>(
   headers: HeadersInit,
   notFoundMessage: string,
   signal?: AbortSignal,
-  ifNoneMatch?: string,
-  conflictMessage?: string,
+  {
+    ifNoneMatch,
+    conflictMessage,
+    retryUnavailable,
+  }: {
+    ifNoneMatch?: string;
+    conflictMessage?: string;
+    retryUnavailable?: boolean;
+  } = {},
 ): Promise<JsonFetchResult<T>> {
   const timeoutSignal = AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS);
   const requestHeaders = new Headers(headers);
@@ -201,11 +208,38 @@ async function fetchJsonResult<T>(
   }
   let response: Response;
   try {
-    response = await fetch(url, {
-      headers: requestHeaders,
-      cache: "no-store",
-      signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
-    });
+    const deadline = signal
+      ? AbortSignal.any([signal, timeoutSignal])
+      : timeoutSignal;
+    const read = () =>
+      fetch(url, {
+        headers: requestHeaders,
+        cache: "no-store",
+        signal: deadline,
+      });
+    response = await read();
+    // Metadata gates even a complete archive. Give a transient GitHub 503
+    // one more chance on the same credential and within the original timeout.
+    if (
+      retryUnavailable &&
+      response.status === 503 &&
+      !response.headers.has("retry-after") &&
+      response.headers.get("x-ratelimit-remaining") !== "0"
+    ) {
+      await response.body?.cancel();
+      deadline.throwIfAborted();
+      console.warn(
+        JSON.stringify({
+          event: "generate.github.retry_unavailable",
+          request_id: response.headers.get("x-github-request-id"),
+        }),
+      );
+      await new Promise((resolve) =>
+        setTimeout(resolve, 500 + Math.random() * 500),
+      );
+      deadline.throwIfAborted();
+      response = await read();
+    }
   } catch (error) {
     if (timeoutSignal.aborted && !signal?.aborted) {
       throw new Error(GITHUB_REQUEST_TIMEOUT_ERROR);
@@ -264,12 +298,14 @@ async function fetchJson<T>(
   headers: HeadersInit,
   notFoundMessage: string,
   signal?: AbortSignal,
+  options?: { retryUnavailable: boolean },
 ): Promise<T> {
   const result = await fetchJsonResult<T>(
     url,
     headers,
     notFoundMessage,
     signal,
+    options,
   );
   if (result.notModified) {
     throw new Error("GitHub returned an unexpected not-modified response.");
@@ -299,6 +335,7 @@ async function getRepoMetadata(
     headers,
     REPOSITORY_NOT_FOUND_ERROR,
     signal,
+    { retryUnavailable: true },
   );
 
   return {
@@ -450,8 +487,7 @@ async function getFileTree(
     headers,
     FILE_TREE_UNAVAILABLE_ERROR,
     signal,
-    cached?.etag,
-    EMPTY_REPOSITORY_ERROR,
+    { ifNoneMatch: cached?.etag, conflictMessage: EMPTY_REPOSITORY_ERROR },
   ).catch(async (error: unknown): Promise<never> => {
     if (!(error instanceof GitHubRequestError) || error.status !== 404)
       throw error;

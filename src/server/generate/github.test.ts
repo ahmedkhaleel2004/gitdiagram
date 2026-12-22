@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getGitHubApiHeaders, hasUnthrottledGitHubCredential } = vi.hoisted(
   () => ({
@@ -598,6 +598,84 @@ describe("getGithubData repository input bounds", () => {
       });
     },
   );
+
+  describe("unavailable repository metadata", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("retries unavailable metadata once with the same credential and deadline", async () => {
+      const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+      const fetchMock = createGitHubFetch({
+        tree: [{ path: "src/main.ts", type: "blob" }],
+      }).mockResolvedValueOnce(jsonResponse({}, 503));
+      vi.stubGlobal("fetch", fetchMock);
+      getGitHubApiHeaders.mockResolvedValue({ Authorization: "Bearer caller" });
+
+      const result = getGithubData("acme", "demo", "caller");
+      await vi.advanceTimersByTimeAsync(499);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(600);
+      await expect(result).resolves.toMatchObject({
+        fileTree: "src/main.ts",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0]);
+      expect(getGitHubApiHeaders).toHaveBeenCalledTimes(1);
+      expect(timeoutSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it("surfaces a persistent metadata 503 after just one retry", async () => {
+      const read = vi.fn(async () => jsonResponse({}, 503));
+      vi.stubGlobal("fetch", read);
+      const result = expect(
+        getGithubData("acme", "demo"),
+      ).rejects.toMatchObject({
+        status: 503,
+        rateLimited: false,
+      });
+      await vi.advanceTimersByTimeAsync(1100);
+      await result;
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(["retry-after", "x-ratelimit-remaining"])(
+      "does not retry unavailable metadata when GitHub signals a limit via %s",
+      async (header) => {
+        const read = vi.fn(
+          async () =>
+            new Response(null, {
+              status: 503,
+              headers: { [header]: header === "retry-after" ? "30" : "0" },
+            }),
+        );
+        vi.stubGlobal("fetch", read);
+        await expect(getGithubData("acme", "demo")).rejects.toMatchObject({
+          status: 503,
+          rateLimited: true,
+        });
+        expect(read).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("stops before retrying metadata if the caller cancels during backoff", async () => {
+      const controller = new AbortController();
+      const read = vi.fn(async () => jsonResponse({}, 503));
+      vi.stubGlobal("fetch", read);
+      const result = expect(
+        getGithubData("acme", "demo", undefined, controller.signal),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      await vi.advanceTimersByTimeAsync(100);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(1000);
+      await result;
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+  });
 
   it("keeps the generic retry message for a 409 outside the tree endpoint", async () => {
     const errorSpy = vi
