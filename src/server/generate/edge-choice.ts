@@ -292,7 +292,9 @@ export function chooseEdges(params: {
       ];
     }
     const unseen = { ...known, dashed: true, support: 0, evidencePath: null };
-    if (use || back) return isSmall ? [unseen] : [];
+    // "Informers > scheduler: observes pods" follows the data, not the import: a
+    // part keeps such an arrow when it has no other.
+    if (use || back) return [isSmall ? unseen : { ...unseen, support: -1 }];
     // Two programs can only talk over the wire. Two parts of one, or a program and
     // a library, would show it.
     const [mine, theirs] = [projectOf(a), projectOf(b)];
@@ -368,7 +370,7 @@ export function chooseEdges(params: {
       ({ from, to, support }) =>
         reached.has(from) &&
         !reached.has(to) &&
-        (support > 0 || (!isSmall && unseen < MAX_UNSEEN)),
+        (support > 0 || (support === 0 && !isSmall && unseen < MAX_UNSEEN)),
     );
     if (!next) break;
     if (next.support === 0) unseen++;
@@ -432,11 +434,14 @@ export function chooseEdges(params: {
   const inWords = (call: (typeof calls)[number]) =>
     toVerb(call.named, byId.get(call.to)!);
   join(inWords);
-  // What the model knows of a part and the code neither shows nor denies.
-  for (const edge of candidates)
+  // What the model knows of a part and the code neither shows nor denies, then
+  // what the code shows the other way around.
+  for (const edge of [0, -1].flatMap((support) =>
+    candidates.filter((candidate) => candidate.support === support),
+  ))
     if (
-      edge.support === 0 &&
       isLoose(edge) &&
+      (hasRoom(edge) || !commons.has(edge.to)) &&
       kept.length < MAX_EDGES_WITH_LOOSE_ENDS
     ) {
       parts.set(partOf(edge.from), partOf(edge.to));

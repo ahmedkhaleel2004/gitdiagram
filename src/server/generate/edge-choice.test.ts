@@ -75,6 +75,30 @@ describe("the arrows a diagram keeps", () => {
     ]);
   });
 
+  it("dashes an arrow that follows the data when a part has no other", () => {
+    // The scheduler's code imports the informers that tell it of a pod.
+    const watching: FileLinks = new Map([
+      ["registry.go", [link("informers.go", "publishChange")]],
+      ["informers.go", []],
+      ["scheduler.go", [link("informers.go", "getInformer")]],
+    ]);
+    const nodes = ["registry.go", "informers.go", "scheduler.go"];
+    const back = edge("informers.go", "scheduler.go");
+    expect(
+      drawn(nodes, [edge("registry.go", "informers.go"), back], {
+        links: watching,
+      }),
+    ).toEqual([
+      "registry.go > informers.go: calls | registry.go",
+      "informers.go ~ scheduler.go: calls | null",
+    ]);
+    expect(
+      drawn(nodes, [edge("scheduler.go", "informers.go"), back], {
+        links: watching,
+      }),
+    ).not.toContain("informers.go ~ scheduler.go: calls | null");
+  });
+
   it("leaves parts in other languages to talk some other way", () => {
     expect(
       drawn(["app.ts", "worker.py"], [edge("app.ts", "worker.py")]),
