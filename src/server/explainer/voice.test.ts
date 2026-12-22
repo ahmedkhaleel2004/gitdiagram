@@ -133,6 +133,22 @@ describe("the voice", () => {
     expect(transcribe.mock.calls[0]![0]).not.toHaveProperty("prompt");
   });
 
+  it("is told how names are said, without touching the script", async () => {
+    fetchMock.mockResolvedValueOnce(take());
+    await speak("Lost? It helps.", [{ name: "Lost", sounds: "LOH-stay" }]);
+    const [, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as {
+      contents: Array<{
+        parts: Array<{ text: string; speech_metadata: { style: string } }>;
+      }>;
+    };
+    const part = body.contents[0]!.parts[0]!;
+    expect(part.text).toBe("Lost? It helps.");
+    expect(part.speech_metadata.style).toMatch(
+      /full stops\. The name "Lost" is pronounced "LOH-stay"$/,
+    );
+  });
+
   it("has the site's Workers AI time the take in a video container", async () => {
     vi.stubEnv("REVALIDATE_ORIGIN", "https://gitdiagram.com");
     fetchMock
@@ -219,7 +235,7 @@ describe("the voice", () => {
       async () => new Response("down", { status: 503 }),
     );
     const controller = new AbortController();
-    const speaking = speak("Lost? It helps.", controller.signal);
+    const speaking = speak("Lost? It helps.", [], controller.signal);
     const failed = expect(speaking).rejects.toThrow("deadline");
     await vi.advanceTimersByTimeAsync(100);
     controller.abort(new Error("deadline"));
@@ -236,7 +252,7 @@ describe("the voice", () => {
     fetchMock
       .mockResolvedValueOnce(new Response("{}", { status: 500 }))
       .mockResolvedValueOnce(take());
-    const speaking = speak("Lost? It helps.", controller.signal);
+    const speaking = speak("Lost? It helps.", [], controller.signal);
     await vi.runAllTimersAsync();
     await speaking;
     const waits = add.mock.calls.filter(([type]) => type === "abort");
@@ -254,7 +270,7 @@ describe("the voice", () => {
   it("encodes through runProcess with the run's signal and a time limit", async () => {
     fetchMock.mockResolvedValueOnce(take());
     const controller = new AbortController();
-    await speak("Lost? It helps.", controller.signal);
+    await speak("Lost? It helps.", [], controller.signal);
     const [, , options] = runProcess.mock.calls[0]! as [
       string,
       string[],

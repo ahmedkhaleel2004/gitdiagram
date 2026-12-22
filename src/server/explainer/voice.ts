@@ -3,6 +3,7 @@ import "server-only";
 import { runProcess } from "~/server/child-process";
 import { logEvent } from "~/server/log";
 import { upstashCommand } from "~/server/storage/upstash";
+import type { Pronunciation } from "./script";
 import { hearWords } from "./voice-words";
 import {
   alignTake,
@@ -23,6 +24,8 @@ export { voiceCreditUsd, VoiceUnavailableError };
 
 // Keep Charon, the voice chosen in experiments/voices, and the same 24 kHz
 // raw PCM for timing and encoding. Vertex reads the whole script in one go.
+// Names it would misread are spelled out in the style, so the script, its
+// captions and its timings keep the real spelling (experiments/video-ending).
 const VOICE_MODEL = "google/gemini-3.8-flash-tts";
 const VOICE_NAME = "Charon";
 const STYLE =
@@ -81,7 +84,7 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /** Ask for raw 24 kHz mono 16-bit PCM so no WAV header reaches the encoder. */
-async function requestTake(text: string, signal?: AbortSignal) {
+async function requestTake(text: string, style: string, signal?: AbortSignal) {
   const { url, token } = await voiceConnection(signal);
   for (let attempt = 0; ; attempt++) {
     const timeout = AbortSignal.timeout(TAKE_TIMEOUT_MS);
@@ -98,7 +101,7 @@ async function requestTake(text: string, signal?: AbortSignal) {
         contents: [
           {
             role: "user",
-            parts: [{ text, speech_metadata: { style: STYLE } }],
+            parts: [{ text, speech_metadata: { style } }],
           },
         ],
         generationConfig: {
@@ -196,10 +199,20 @@ export interface Take {
  * heard cleanly). If that one is not heard well either, its words are spread
  * over the take by length rather than failing a run already paid for.
  */
-export async function speak(text: string, signal?: AbortSignal): Promise<Take> {
+export async function speak(
+  text: string,
+  say: Pronunciation[] = [],
+  signal?: AbortSignal,
+): Promise<Take> {
+  const style = [
+    STYLE,
+    ...say.map(
+      ({ name, sounds }) => `The name "${name}" is pronounced "${sounds}"`,
+    ),
+  ].join(". ");
   let costUsd = 0;
   for (let attempt = 0; ; attempt++) {
-    const { pcm, costUsd: price } = await requestTake(text, signal);
+    const { pcm, costUsd: price } = await requestTake(text, style, signal);
     const seconds = pcm.length / PCM_BYTES_PER_SECOND;
     costUsd += price;
     const audio = await toMp3(pcm, signal);

@@ -234,7 +234,7 @@ describe("generateExplainerVideo", () => {
       untilAborted(signal, log),
     );
     mocks.narrateBeats.mockImplementation(
-      (_beats, signal: AbortSignal) =>
+      (_beats, _say, signal: AbortSignal) =>
         new Promise((_, reject) =>
           signal.addEventListener("abort", () =>
             reject(signal.reason as Error),

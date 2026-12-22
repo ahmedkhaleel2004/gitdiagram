@@ -101,7 +101,7 @@ export async function generateExplainerVideo({
     }),
   );
   const voicing = settle(
-    narrateBeats(script.beats, signal).then((narration) => {
+    narrateBeats(script.beats, script.say, signal).then((narration) => {
       progress.voiced = scenes;
       report();
       return narration;

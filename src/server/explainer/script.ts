@@ -15,9 +15,16 @@ interface ScriptBeat {
   narration: string;
   brief: string;
 }
+/** How the voice should say a name the narration uses. */
+export interface Pronunciation {
+  name: string;
+  sounds: string;
+}
 export interface Script {
   title: string;
   outro: string;
+  /** Names the voice would likely misread; empty for most films. */
+  say?: Pronunciation[];
   beats: ScriptBeat[];
 }
 
@@ -33,6 +40,35 @@ export const SCRIPT_WORD_LIMIT = 260;
 export const MAX_BEATS = 34;
 // Far past anything a director writes; only bounds a runaway reply.
 const MAX_RAW_BEATS = 64;
+
+const MAX_PRONUNCIATIONS = 4;
+
+/**
+ * The director's pronunciations the voice can use: names the narration really
+ * says, spelled out in letters, spaces, hyphens and apostrophes only. They go
+ * into the voice's directions and come from a model that read a stranger's
+ * repository, so nothing that could read as an instruction passes.
+ */
+function pronunciations(value: unknown, narration: string): Pronunciation[] {
+  const spoken = narration.toLowerCase();
+  const seen = new Set<string>();
+  return records(value)
+    .map((entry) => ({
+      name: plainText(entry.name).trim(),
+      sounds: plainText(entry.sounds).trim(),
+    }))
+    .filter(({ name, sounds }) => {
+      const key = name.toLowerCase();
+      if (!key || seen.has(key) || !spoken.includes(key)) return false;
+      if (!/^[\p{L}\p{N}][\p{L}\p{N} .+#'-]{0,39}$/u.test(name)) return false;
+      if (!/^\p{L}[\p{L}\p{M} '-]{0,39}$/u.test(sounds)) return false;
+      if (name.split(" ").length > 3 || sounds.split(" ").length > 4)
+        return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, MAX_PRONUNCIATIONS);
+}
 
 /**
  * The director's script, cleaned. `repository` is the material the director
@@ -63,6 +99,10 @@ export function normalizeScript(
   const script = {
     title: clip(clean(input.title) || name, 40),
     outro: clip(clean(input.outro), 60),
+    say: pronunciations(
+      input.say,
+      beats.map((beat) => beat.narration).join(" "),
+    ),
     beats,
   };
   if (removed)

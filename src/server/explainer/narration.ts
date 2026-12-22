@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { VideoTiming, VideoWord } from "~/features/explainer/types";
+import type { Pronunciation } from "./script";
 import { speak, voicePausedUntil } from "./voice";
 import { normalizeWord } from "./text";
 
@@ -42,6 +43,7 @@ const seconds = (value: number) => Number(value.toFixed(3));
  */
 export async function narrateBeats(
   beats: Array<{ narration: string; scene: string }>,
+  say: Pronunciation[] = [],
   signal?: AbortSignal,
 ): Promise<Narration> {
   let text = "";
@@ -63,7 +65,7 @@ export async function narrateBeats(
     return { from, to: text.length };
   });
 
-  const take = await speak(text, signal);
+  const take = await speak(text, say, signal);
   const words = take.words.map((word): VideoWord & { offset: number } => ({
     w: normalizeWord(text.slice(word.from, word.to)),
     s: seconds(LEAD_IN_SECONDS + word.start),
