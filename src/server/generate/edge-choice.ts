@@ -1,4 +1,4 @@
-import { WEAK_LINK, type FileLink } from "./source-symbols";
+import { saysWhat, WEAK_LINK, type FileLink } from "./source-symbols";
 
 /** An arrow as the model wrote it, between places on the repository map. */
 export interface WrittenEdge {
@@ -15,6 +15,7 @@ export interface GroundedEdge extends WrittenEdge {
 
 export interface MapNode {
   id: string;
+  label: string;
   /** The files and folders it stands for; none for something outside the repository. */
   paths: readonly string[];
 }
@@ -33,6 +34,8 @@ const MAX_UNSEEN = 4;
 const CLEAR_USE = 3;
 // More arrows into one part than this say only that everything uses it.
 const MAX_EDGES_INTO = 6;
+// Into what most of the repository uses, only the ones that say why it is there.
+const MAX_EDGES_INTO_COMMONS = 2;
 
 // Languages where a file that uses another one says so. A Ruby constant, a C
 // header or a page's global script can be used without that.
@@ -54,40 +57,43 @@ function familiesIn(files: readonly string[]): Set<RegExp> {
   );
 }
 
-const VERB =
-  /^(?:add|append|apply|attach|authenticate|authorize|bind|build|calculate|call|check|clear|close|collect|compile|compute|configure|connect|convert|copy|create|decode|decrypt|delete|detect|dispatch|download|draw|emit|encode|encrypt|enqueue|execute|export|extract|fetch|filter|find|format|generate|get|handle|import|index|initialize|insert|install|launch|list|load|log|make|merge|normalize|notify|open|parse|persist|play|poll|prepare|process|publish|push|query|read|receive|record|refresh|register|remove|render|request|resolve|restore|retry|run|save|scan|schedule|search|select|send|serialize|serve|set|show|sign|sort|split|spawn|start|stop|store|stream|submit|subscribe|sync|transform|translate|update|upload|validate|verify|wait|watch|write)$/;
-
-/**
- * A link in the words of an arrow: loadConfig "loads config", new Client()
- * "creates client". Null for a name that says neither.
- */
-function toVerb(link: SeenLink): string | null {
-  if (!link.name || link.weight < WEAK_LINK) return null;
-  const words = link.name
-    .replace(/_+/g, " ")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+function wordsIn(text: string): string[] {
+  return text
+    .replace(/[^A-Za-z]+/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
     .trim()
     .toLowerCase()
     .split(" ");
-  if (words.length > 4) return null;
-  const [verb = "", ...rest] = words;
-  if (rest.length && verb === "new") return ["creates", ...rest].join(" ");
-  if (rest.length && VERB.test(verb)) {
-    const ending = /(?:s|x|ch|sh)$/.test(verb)
-      ? `${verb}es`
-      : /[^aeiou]y$/.test(verb)
-        ? `${verb.slice(0, -1)}ies`
-        : `${verb}s`;
-    return [ending, ...rest].join(" ");
-  }
-  // Go and C# also give functions a capital.
-  return link.isCalled &&
-    /^[A-Z][a-z]/.test(link.name) &&
-    !/\.(?:go|cs)$/i.test(link.file)
-    ? ["creates", ...words].join(" ")
-    : null;
 }
+
+/**
+ * A link in the words of an arrow, when its name is about the part it points
+ * to: renderWithHooks "renders with hooks" for the hooks. Null for one that only
+ * passes by, like createManagerImpl.
+ */
+function toVerb(link: SeenLink, to: MapNode): string | null {
+  if (!link.name || link.weight < WEAK_LINK || !saysWhat(link.name))
+    return null;
+  const [verb = "", ...rest] = wordsIn(link.name);
+  if (!rest.length || rest.length > 3 || PASSING.test(verb)) return null;
+  const about = new Set(
+    [to.label, ...to.paths.map((path) => path.split("/").at(-1)!)]
+      .flatMap(wordsIn)
+      .map(stem),
+  );
+  if (!rest.some((word) => word.length > 3 && about.has(stem(word))))
+    return null;
+  const ending = /(?:s|x|ch|sh)$/.test(verb)
+    ? `${verb}es`
+    : /[^aeiou]y$/.test(verb)
+      ? `${verb.slice(0, -1)}ies`
+      : `${verb}s`;
+  return [ending, ...rest].join(" ");
+}
+
+const stem = (word: string) => word.replace(/(?:ies|es|s|er|or|ing)$/, "");
+const PASSING = /^(?:new|create|install|register|record|prepare|convert|copy)$/;
 
 interface SeenLink extends FileLink {
   file: string;
@@ -156,7 +162,9 @@ function linkPlaces(
       }
       use.strength += link.strength;
       if (link.weight > use.link.weight) use.link = seen;
-      const [says, said] = [toVerb(seen), toVerb(use.named)];
+      const [says, said] = [seen, use.named].map(
+        ({ name }) => name !== undefined && saysWhat(name),
+      );
       if (
         (says && !said) ||
         (!says === !said && link.strength > use.named.strength)
@@ -183,8 +191,17 @@ export function chooseEdges(params: {
   links: FileLinks;
   /** The folders of the programs and packages the repository holds. */
   projects: readonly string[];
+  /** What most of its parts use. */
+  commons: readonly string[];
+  /** Hardly any code: what the model wrote is kept, both ways if it did. */
+  isSmall?: boolean;
 }): GroundedEdge[] {
-  const { nodes, links } = params;
+  const { nodes, links, isSmall = false } = params;
+  const commons = new Set(
+    nodes.flatMap(({ id, paths }) =>
+      paths.some((path) => params.commons.includes(path)) ? [id] : [],
+    ),
+  );
   // Two parts of one file are one place.
   const placeOf = new Map(nodes.map(({ id, paths }) => [id, paths.join("\n")]));
   const projects = [...params.projects].sort((a, b) => b.length - a.length);
@@ -222,6 +239,7 @@ export function chooseEdges(params: {
     const [ends, others] = [extensionsOf(a), extensionsOf(b)];
     const [end = ""] = ends;
     if (
+      !isSmall &&
       ends.size === 1 &&
       others.size === 1 &&
       others.has(end) &&
@@ -258,7 +276,7 @@ export function chooseEdges(params: {
       back !== undefined &&
       back.link.weight >= WEAK_LINK &&
       (!use ||
-        back.strength > 6 * use.strength ||
+        (!isSmall && back.strength > 6 * use.strength) ||
         (use.link.name !== undefined && use.link.weight < WEAK_LINK));
     if (use && !isReversed) {
       const isSure =
@@ -273,14 +291,14 @@ export function chooseEdges(params: {
         },
       ];
     }
-    if (use || back) return [];
     const unseen = { ...known, dashed: true, support: 0, evidencePath: null };
+    if (use || back) return isSmall ? [unseen] : [];
     // Two programs can only talk over the wire. Two parts of one, or a program and
     // a library, would show it.
     const [mine, theirs] = [projectOf(a), projectOf(b)];
     const isApart =
       mine !== theirs && !libraries.has(mine) && !libraries.has(theirs);
-    const isUnread = !filesOf(a).length || !filesOf(b).length;
+    const isUnread = !isSmall && (!filesOf(a).length || !filesOf(b).length);
     if (!isApart && (isUnread || tells(a, b))) return [unseen];
     return [{ ...known, support: isApart ? 2.5 : 2, evidencePath: null }];
   });
@@ -302,6 +320,10 @@ export function chooseEdges(params: {
   };
   const isLoose = ({ from, to }: Pick<WrittenEdge, "from" | "to">) =>
     !joined.has(from) || !joined.has(to);
+  const hasRoom = ({ to }: Pick<WrittenEdge, "to">) =>
+    isSmall ||
+    (into.get(to) ?? 0) <
+      (commons.has(to) ? MAX_EDGES_INTO_COMMONS : MAX_EDGES_INTO);
   /** The arrow a call in the code would make. */
   const shown = (from: string, to: string, label: string, use: Use) => ({
     from,
@@ -321,7 +343,11 @@ export function chooseEdges(params: {
         return use ? [{ from: from.id, to: to.id, ...use }] : [];
       }),
     )
-    .sort((a, b) => b.strength - a.strength);
+    .sort(
+      (a, b) =>
+        Number(commons.has(a.to)) - Number(commons.has(b.to)) ||
+        b.strength - a.strength,
+    );
 
   // First the arrows that lead the reader from where it starts to every part.
   // A person starts it, or whoever the model wrote first. The path often runs
@@ -342,7 +368,7 @@ export function chooseEdges(params: {
       ({ from, to, support }) =>
         reached.has(from) &&
         !reached.has(to) &&
-        (support > 0 || unseen < MAX_UNSEEN),
+        (support > 0 || (!isSmall && unseen < MAX_UNSEEN)),
     );
     if (!next) break;
     if (next.support === 0) unseen++;
@@ -353,6 +379,7 @@ export function chooseEdges(params: {
   // Then the others, the best first. Of two arrows between the same parts one is
   // enough: the one that leads on, or the one the code leans on much more.
   const isTurnedAround = (edge: Candidate) => {
+    if (isSmall) return false;
     const isOpposite = (other: Candidate) =>
       other.from === edge.to && other.to === edge.from;
     if (kept.some(isOpposite)) return true;
@@ -370,12 +397,17 @@ export function chooseEdges(params: {
   for (const edge of others)
     if (
       kept.length < MAX_EDGES &&
-      ((into.get(edge.to) ?? 0) < MAX_EDGES_INTO || !joined.has(edge.from)) &&
+      (hasRoom(edge) || (isLoose(edge) && !commons.has(edge.to))) &&
       !isTurnedAround(edge)
     )
       keep(edge);
   for (const edge of others)
-    if (isLoose(edge) && kept.length < MAX_EDGES_WITH_LOOSE_ENDS) keep(edge);
+    if (
+      isLoose(edge) &&
+      kept.length < MAX_EDGES_WITH_LOOSE_ENDS &&
+      (hasRoom(edge) || !commons.has(edge.to))
+    )
+      keep(edge);
 
   // Parts nothing joins yet, by a call the code shows between them.
   const parts = new Map(nodes.map(({ id }) => [id, id]));
@@ -384,18 +416,22 @@ export function chooseEdges(params: {
     return above === id ? id : partOf(above);
   };
   for (const { from, to } of kept) parts.set(partOf(from), partOf(to));
+  const byId = new Map(nodes.map((node) => [node.id, node]));
   const join = (labelOf: (call: (typeof calls)[number]) => string | null) => {
     for (const call of calls) {
       if (kept.length >= MAX_EDGES_WITH_LOOSE_ENDS) return;
       const { from, to, strength } = call;
       if (strength < CLEAR_USE || partOf(from) === partOf(to)) continue;
+      if (commons.has(to) && !hasRoom(call)) continue;
       const label = labelOf(call);
       if (!label) continue;
       parts.set(partOf(from), partOf(to));
       keep(shown(from, to, label, call));
     }
   };
-  join(({ named }) => toVerb(named));
+  const inWords = (call: (typeof calls)[number]) =>
+    toVerb(call.named, byId.get(call.to)!);
+  join(inWords);
   // What the model knows of a part and the code neither shows nor denies.
   for (const edge of candidates)
     if (
@@ -407,7 +443,8 @@ export function chooseEdges(params: {
       keep(edge);
     }
   // Better said plainly than left out.
-  join((call) => (isLoose(call) ? (toVerb(call.named) ?? "uses") : null));
+  if (!isSmall)
+    join((call) => (isLoose(call) ? (inWords(call) ?? "uses") : null));
   return kept
     .sort((a, b) => a.order - b.order)
     .map(({ from, to, label, dashed, evidencePath }) => ({

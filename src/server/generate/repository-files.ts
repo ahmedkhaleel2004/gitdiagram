@@ -21,7 +21,7 @@ const ARCHIVE_LIMIT_MS = 1_200;
 const NAMED_FILES = 16;
 const LARGEST_FILES = 12;
 // Asked for in one request when the archive will take too long.
-const PACKED_FILES = 900;
+const PACKED_FILES = 3_000;
 const PACKED_BYTES = 8_000_000;
 // From the start, and only while the files are also being read one by one.
 const PACK_LIMIT_MS = 2_400;

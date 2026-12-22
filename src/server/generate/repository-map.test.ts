@@ -69,14 +69,10 @@ describe("the repository map", () => {
     const map = mapOf(files);
     expect(map.text.length).toBeLessThanOrEqual(3_000);
     const folder = map.entries.indexOf("app/workers") + 1;
-    const core = map.entries.indexOf("app/core.ts") + 1;
     expect(folder).toBeGreaterThan(0);
     // What stands beside its own lines is counted as the rest.
     expect(map.text).toMatch(
-      new RegExp(
-        `^app/workers/\\n${folder}\\*? the rest, \\d+ files > ${core}`,
-        "m",
-      ),
+      new RegExp(`^app/workers/\\n${folder}\\*? the rest, \\d+ files`, "m"),
     );
   });
 
@@ -145,6 +141,32 @@ describe("the repository map", () => {
     expect(mapOf(Object.fromEntries([...files].reverse())).text).toBe(
       mapOf(Object.fromEntries(files)).text,
     );
+  });
+
+  it("lists what most parts use on no line, and says so on its own", () => {
+    const files: Record<string, string> = {
+      "lib/base.ts": `export function runBase() {}\n${"x".repeat(9_000)}`,
+    };
+    for (let i = 0; i < 24; i++)
+      files[`src/part${i}/main.ts`] =
+        `import { runBase } from "../../lib/base";\nimport { run${i + 1} } from "../part${i + 1}/main";\nrunBase(); run${i + 1}();\nexport function run${i}() {}\n${"x".repeat(5_000)}`;
+    const { text, commons, entries } = mapOf(files);
+    expect(commons).toEqual(["lib/base.ts"]);
+    const own = entries.indexOf("lib/base.ts") + 1;
+    expect(text).toMatch(new RegExp(`^${own}\\*? base\\.ts < most$`, "m"));
+    expect(text).not.toMatch(new RegExp(`[> ]${own}[(]runBase`));
+    expect(text).toContain("(run2)");
+  });
+
+  it("marks a small program that stands beside a large one", () => {
+    const files: Record<string, string> = {
+      "server/package.json": "{}",
+      "learning/pyproject.toml": "",
+    };
+    for (let i = 0; i < 60; i++)
+      files[`server/src/area${i}/main.ts`] = "x".repeat(30_000);
+    for (let i = 0; i < 6; i++) files[`learning/ml/model${i}.py`] = "x = 1";
+    expect(mapOf(files).text).toMatch(/\d+\* (?:ml\/|model\d\.py)/);
   });
 
   it("is empty for nothing", () => {

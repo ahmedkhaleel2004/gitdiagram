@@ -7,7 +7,8 @@ import OpenAI from "openai";
 import { zodResponseFormat, zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { condenseReadme } from "~/server/generate/repository-context";
-import { fileOf, loadGithubData, OUT, slugsOf } from "./load";
+import { fileOf, OUT, slugsOf } from "./load";
+import { readingOf } from "./read";
 const [name = "", which = "", before = "", after = "", judge = "sol"] =
   process.argv.slice(2);
 const env = await Bun.file(
@@ -102,7 +103,7 @@ await Promise.all(
         );
         const isFlipped = Number(Bun.hash(slug)) % 2 === 1;
         const [first, second] = isFlipped ? [graphs[1], graphs[0]] : graphs;
-        const { data } = await loadGithubData(slug);
+        const data = await readingOf(process.env.READING ?? "new", slug);
         const said = schema.parse(
           JSON.parse(
             await ask(

@@ -2,6 +2,7 @@ import { zodTextFormat } from "openai/helpers/zod";
 import { describe, expect, it } from "vitest";
 import {
   architectureOutputSchema,
+  architectureRequestSchema,
   expandArchitectureOutput,
   readArchitectureProgress,
 } from "./architecture-output";
@@ -50,6 +51,8 @@ const map = {
     ["src/store/db.ts", []],
   ]),
   projects: [""],
+  commons: [],
+  isSmall: false,
 };
 const expand = (...params: Parameters<typeof answer>) =>
   expandArchitectureOutput(answer(...params), map);
@@ -208,7 +211,13 @@ describe("compact architecture answers", () => {
   it("open a lone file into parts, and keep a part the map has no place for", () => {
     const { nodes } = expandArchitectureOutput(
       answer([{ name: "", nodes: ["1 | Window", "1b | Search", "3 | Table"] }]),
-      { entries: ["app.py"], links: new Map(), projects: [] },
+      {
+        entries: ["app.py"],
+        links: new Map(),
+        projects: [],
+        commons: [],
+        isSmall: false,
+      },
     );
     expect(nodes.map((node) => node.path)).toEqual([
       "app.py",
@@ -250,6 +259,8 @@ describe("compact architecture answers", () => {
           ["src/pay/stripe.ts", []],
         ]),
         projects: [""],
+        commons: [],
+        isSmall: false,
       },
     );
     expect(nodes.map(({ path }) => path)).toEqual([
@@ -273,6 +284,8 @@ describe("compact architecture answers", () => {
         entries: ["src/store", "src/store/db.ts"],
         links: new Map(),
         projects: [],
+        commons: [],
+        isSmall: false,
       },
     );
     expect(edges.map(({ from, to }) => [from, to])).toEqual([["app", "store"]]);
@@ -289,7 +302,13 @@ describe("compact architecture answers", () => {
         ],
         ["x1 > 1 calls", "x1 > x2 calls; x3 calls; x4 calls; x5 calls"],
       ),
-      { entries: [], links: new Map(), projects: [] },
+      {
+        entries: [],
+        links: new Map(),
+        projects: [],
+        commons: [],
+        isSmall: false,
+      },
     );
     expect(joined.nodes.map(({ label }) => label)).not.toContain("Part 6");
     expect(joined.nodes).toHaveLength(5);
@@ -305,6 +324,8 @@ describe("compact architecture answers", () => {
         entries: ["app/models", "app/models/user.rb"],
         links: new Map(),
         projects: [],
+        commons: [],
+        isSmall: false,
       },
     );
     expect(nodes.map((node) => node.label)).toEqual([
@@ -325,9 +346,28 @@ describe("compact architecture answers", () => {
     expect(node!.label.length).toBeLessThanOrEqual(72);
   });
 
+  it("ask for no more arrows than fit, and read an answer that has more", () => {
+    const line = "1 > 2 calls; 3 calls; 4 calls";
+    const ask = (edges: string[]) =>
+      architectureRequestSchema(false).safeParse({
+        explanation: "x",
+        groups: [{ name: "", nodes: ["1 | A"] }],
+        edges,
+      }).success;
+    expect(ask([line])).toBe(true);
+    expect(ask([`${line}; 5 calls`])).toBe(false);
+    expect(ask(Array<string>(17).fill(line))).toBe(false);
+    expect(() =>
+      answer(
+        [{ name: "", nodes: ["1 | A"] }],
+        Array<string>(17).fill(`${line}; 5 calls`),
+      ),
+    ).not.toThrow();
+  });
+
   it("ask providers for a strict schema of plain lines", () => {
     const { strict, schema } = zodTextFormat(
-      architectureOutputSchema,
+      architectureRequestSchema(false),
       "repository_architecture",
     );
     expect(strict).toBe(true);

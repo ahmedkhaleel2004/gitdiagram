@@ -165,6 +165,8 @@ function plain(name: string): string {
 export function linkFiles(
   files: ReadonlyMap<string, string>,
   resolve: ReferenceResolver,
+  /** The rarest name of each link, and the rarest first: for hardly any code. */
+  byRarity = false,
 ): Map<string, FileLink[]> {
   // Files arrive in the order GitHub answers; the prompt must not depend on it.
   const paths = [...files.keys()].sort();
@@ -307,12 +309,13 @@ export function linkFiles(
         0.5 * Math.log2(1 + (users.get(name) ?? 1)) -
         (isItself ? 1.5 : 0);
       const [first = ""] = wordsOf(name);
-      const telling =
-        sure +
-        (DOING.test(first) ? 1.5 : BESIDE.test(first) ? -1.5 : 0) +
-        0.5 * Math.log2(use?.count ?? 1) -
-        0.08 * Math.max(0, name.length - 18) -
-        (isItself ? 0.5 : 0);
+      const telling = byRarity
+        ? weight
+        : sure +
+          (DOING.test(first) ? 1.5 : BESIDE.test(first) ? -1.5 : 0) +
+          0.5 * Math.log2(use?.count ?? 1) -
+          0.08 * Math.max(0, name.length - 18) -
+          (isItself ? 0.5 : 0);
       const strength = weight > -1 ? Math.log2(1 + (use?.count ?? 1)) : 0;
       const known = best.get(target);
       if (!known) {
@@ -349,8 +352,8 @@ export function linkFiles(
   for (const list of links.values())
     for (const { target } of list)
       usedBy.set(target, (usedBy.get(target) ?? 0) + 1);
-  const worth = ({ target, strength }: FileLink) =>
-    strength - 0.6 * Math.log2(usedBy.get(target)!);
+  const worth = ({ target, strength, weight }: FileLink) =>
+    byRarity ? weight : strength - 0.6 * Math.log2(usedBy.get(target)!);
   for (const [path, list] of links)
     links.set(
       path,

@@ -166,3 +166,12 @@ export async function slugsOf(which: string): Promise<string[]> {
           all.filter((s) => s.toLowerCase().includes(part.toLowerCase()))),
     );
 }
+
+/** The modules a maintainer would want to see, listed before anything was drawn. */
+export async function expectedModules(): Promise<Record<string, string[]>> {
+  const read = (name: string) => Bun.file(join(import.meta.dir, name)).json();
+  return {
+    ...(await read("../diagram-compact/expected.json")),
+    ...(await read("expected.json")),
+  };
+}

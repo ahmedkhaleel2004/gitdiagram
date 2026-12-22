@@ -30,6 +30,12 @@ const COMPANION =
   /(?:^|\/)[^/]*(?:devtools|debug-tools|test-renderer|noop|eslint|codemod|create-[^/]*app|website|marketing|storybook|i18n|localization|telemetry|icons?)[^/]*\/|(?:^|\/)(?:www|learn|public|static)\//i;
 const PROJECT =
   /(?:^|\/)(?:package\.json|Cargo\.toml|go\.mod|pyproject\.toml|requirements\.txt|build\.gradle(?:\.kts)?|pom\.xml|mix\.exs|composer\.json|Gemfile|CMakeLists\.txt|Dockerfile|[^/]+\.csproj)$/;
+// Used by this much of the other parts, a place is their common ground: Django's
+// utils (96%), Kubernetes' API machinery (79%), React's shared (57%).
+const MAX_PROGRAM_DEPTH = 2;
+const MIN_PROGRAM_FILES = 5;
+const COMMON_SHARE = 0.5;
+const MIN_PARTS_WITH_COMMONS = 20;
 const GENERATED = /@generated|DO NOT EDIT|auto-?generated/i;
 
 export interface RepositoryMap {
@@ -39,6 +45,10 @@ export interface RepositoryMap {
   links: ReadonlyMap<string, readonly FileLink[]>;
   /** The folders of its programs and packages: those with a manifest. */
   projects: string[];
+  /** The places on it that most other parts use: arrows into them say little. */
+  commons: string[];
+  /** Hardly any code (readingRules in repository-context.ts). */
+  isSmall: boolean;
   /** The files, most important first. */
   ranked: string[];
 }
@@ -73,6 +83,14 @@ function weighFile(params: {
   if (TOOLING.test(path)) weight *= 0.05;
   if (COMPANION.test(path)) weight *= 0.2;
   return weight;
+}
+
+/** Whether one link's name says more than another's of what is done there. */
+function tellsMore(link: FileLink, other: FileLink): boolean {
+  const [says, said] = [link, other].map(
+    ({ name }) => name !== undefined && saysWhat(name),
+  );
+  return says === said ? link.strength > other.strength : Boolean(says);
 }
 
 interface Place {
@@ -187,6 +205,48 @@ function sharePlaces(
   return places;
 }
 
+/**
+ * The files of a repository with hardly any code, whose code is shown beside the
+ * map: the most important first, and of one folder not all before the others.
+ */
+function rankFew(
+  paths: readonly string[],
+  params: {
+    size: (path: string) => number;
+    nameRank: ReadonlyMap<string, number>;
+  },
+  users: ReadonlyMap<string, number>,
+  links: ReadonlyMap<string, readonly FileLink[]>,
+): string[] {
+  const left = paths
+    .map((path) => {
+      const size = params.size(path);
+      const score =
+        Math.log(1 + size / 1000) +
+        0.5 * Math.log(1 + (users.get(path) ?? 0)) +
+        0.4 * Math.log(1 + (links.get(path)?.length ?? 0)) -
+        0.4 * path.split("/").length -
+        1.5 * (Math.min(200, params.nameRank.get(path) ?? 200) / 200) -
+        (MODULE_FILE.test(path) && size < MIN_MODULE_BYTES ? 3 : 0) -
+        (SUPPORTING_FILE.test(path) || DECLARATION_FILE.test(path) ? 0.5 : 0) -
+        (TOOLING.test(path) ? 3 : 0);
+      return { path, folder: folderOf(path), score };
+    })
+    .sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : 1));
+  const taken = new Map<string, number>();
+  const ranked: string[] = [];
+  while (left.length) {
+    const worth = left.map(
+      ({ folder, score }) =>
+        score - 0.3 * Math.log(1 + (taken.get(folder) ?? 0)),
+    );
+    const [next] = left.splice(worth.indexOf(Math.max(...worth)), 1);
+    ranked.push(next!.path);
+    taken.set(next!.folder, (taken.get(next!.folder) ?? 0) + 1);
+  }
+  return ranked;
+}
+
 export function buildRepositoryMap(params: {
   /** The files read, whole. */
   texts: ReadonlyMap<string, string>;
@@ -198,6 +258,8 @@ export function buildRepositoryMap(params: {
   resolve: ReferenceResolver;
   /** Characters. */
   budget: number;
+  /** Hardly any code: everything is on it, with every name. */
+  isSmall?: boolean;
 }): RepositoryMap {
   let characters = 0;
   const linked = new Map(
@@ -209,7 +271,7 @@ export function buildRepositoryMap(params: {
           (characters += text.length) <= MAX_LINKED_CHARACTERS,
       ),
   );
-  const links = linkFiles(linked, params.resolve);
+  const links = linkFiles(linked, params.resolve, params.isSmall);
   const paths = params.sourcePaths.filter((path) => !isManifestPath(path));
   const users = new Map<string, number>();
   for (const list of links.values())
@@ -241,17 +303,37 @@ export function buildRepositoryMap(params: {
     ),
   ];
 
+  // Those that nothing else imports, and that are not tests or tooling.
+  const programs = projects.filter(
+    (root) =>
+      root &&
+      root.split("/").length <= MAX_PROGRAM_DEPTH &&
+      !COMPANION.test(`${root}/`) &&
+      paths.filter((path) => path.startsWith(`${root}/`)).length >=
+        MIN_PROGRAM_FILES &&
+      ![...links].some(
+        ([file, list]) =>
+          !file.startsWith(`${root}/`) &&
+          list.some(({ target }) => `${target}/`.startsWith(`${root}/`)),
+      ),
+  );
+
   // Drawn again with less on it until it fits: every number must be right.
   const draw = (count: number, linkCount: number) => {
     const places = sharePlaces(paths, weights, count).sort((a, b) =>
       a.path < b.path ? -1 : 1,
     );
+    const byShare = [...places].sort((a, b) => b.share - a.share);
     const core = new Set(
-      [...places]
-        .sort((a, b) => b.share - a.share)
-        .slice(0, MAX_CORE_ENTRIES)
-        .map(({ path }) => path),
+      byShare.slice(0, MAX_CORE_ENTRIES).map(({ path }) => path),
     );
+    // A small program beside a large one (a server that runs the models) is a
+    // part of how it works, however little code it has.
+    for (const root of programs) {
+      const own = byShare.filter(({ path }) => path.startsWith(`${root}/`));
+      if (own[0] && !own.some(({ path }) => core.has(path)))
+        core.add(own[0].path);
+    }
     // The files of a folder stand together, before what is deeper.
     const headingOf = ({ path, isRest }: Place) =>
       isRest ? path : folderOf(path.replace(/\/$/, ""));
@@ -261,25 +343,65 @@ export function buildRepositoryMap(params: {
     );
     const entries = ordered.map(({ path }) => path.replace(/\/$/, ""));
     const number = new Map(entries.map((path, index) => [path, index + 1]));
+    const known = new Map<string, number | undefined>();
     const numberOf = (path: string): number | undefined => {
-      for (let at = path; at; at = folderOf(at).slice(0, -1)) {
-        const found = number.get(at);
-        if (found) return found;
-      }
-      return undefined;
+      if (known.has(path)) return known.get(path);
+      let found: number | undefined;
+      for (let at = path; at && !found; at = folderOf(at).slice(0, -1))
+        found = number.get(at);
+      known.set(path, found);
+      return found;
     };
+    const usedBy = new Map<number, Set<number>>();
+    const speaking = new Set<number>();
+    for (const [file, list] of links) {
+      const from = numberOf(file);
+      if (!from || !list.length) continue;
+      speaking.add(from);
+      for (const { target } of list) {
+        const to = numberOf(target);
+        if (!to || to === from) continue;
+        const parts = usedBy.get(to);
+        if (parts) parts.add(from);
+        else usedBy.set(to, new Set([from]));
+      }
+    }
+    const commons = new Set(
+      entries.length < MIN_PARTS_WITH_COMMONS
+        ? []
+        : [...usedBy].flatMap(([at, parts]) =>
+            parts.size >= COMMON_SHARE * (speaking.size - 1) ? [at] : [],
+          ),
+    );
+    // What a part leans on, but few others do, says most about it.
     const listed = (list: readonly FileLink[], own: number) => {
-      const seen = new Map<number, string | undefined>();
-      for (const { target, name } of list) {
-        const at = numberOf(target);
-        if (at && at !== own && !seen.has(at)) seen.set(at, name);
+      const seen = new Map<number, { strength: number; link: FileLink }>();
+      for (const link of list) {
+        const at = numberOf(link.target);
+        if (!at || at === own || commons.has(at)) continue;
+        const known = seen.get(at);
+        if (!known) seen.set(at, { strength: link.strength, link });
+        else {
+          known.strength += link.strength;
+          if (!params.isSmall && tellsMore(link, known.link)) known.link = link;
+        }
       }
       const shown = [...seen]
+        .map(([at, { strength, link }]) => {
+          const name =
+            link.name && (params.isSmall || saysWhat(link.name))
+              ? link.name
+              : null;
+          const worth =
+            Math.log2(1 + strength) +
+            (name ? 1.5 : 0) -
+            Math.log2(1 + usedBy.get(at)!.size);
+          return { at, name, worth: params.isSmall ? 0 : worth };
+        })
+        .sort((x, y) => y.worth - x.worth)
         .slice(0, linkCount)
-        .map(([at, name]) =>
-          name && saysWhat(name) ? `${at}(${name})` : `${at}`,
-        );
-      return shown.length ? ` > ${shown.join(" ")}` : "";
+        .map(({ at, name }) => (name ? `${at}(${name})` : `${at}`));
+      return `${commons.has(own) ? " < most" : ""}${shown.length ? ` > ${shown.join(" ")}` : ""}`;
     };
     const lines: string[] = [];
     let heading: string | null = null;
@@ -295,39 +417,35 @@ export function buildRepositoryMap(params: {
         );
         return;
       }
-      // What several of its files use says what the folder does.
-      const together = new Map<string, FileLink>();
-      const strongest = new Map<string, number>();
-      for (const file of place.files)
-        for (const link of links.get(file) ?? []) {
-          const known = together.get(link.target);
-          if (known) known.weight += 1;
-          else together.set(link.target, { ...link, name: undefined });
-          // What it uses most says what for.
-          const named = together.get(link.target)!;
-          if (link.name && link.strength > (strongest.get(link.target) ?? 1)) {
-            strongest.set(link.target, link.strength);
-            named.name = link.name;
-          }
-        }
       lines.push(
         `${own} ${place.isRest ? "the rest," : place.path.slice(heading.length)} ${place.files.length} files${listed(
-          [...together.values()].sort((a, b) => b.weight - a.weight),
+          place.files.flatMap((file) => links.get(file) ?? []),
           index + 1,
         )}`,
       );
     });
-    const ranked = [...places]
-      .sort((a, b) => b.share - a.share)
-      .flatMap(({ path }) => (path.endsWith("/") ? [] : [path]));
-    return { text: lines.join("\n"), entries, links, projects, ranked };
+    const ranked = params.isSmall
+      ? rankFew(entries, params, users, links)
+      : byShare.flatMap(({ path }) => (path.endsWith("/") ? [] : [path]));
+    return {
+      text: lines.join("\n"),
+      entries,
+      links,
+      projects,
+      isSmall: Boolean(params.isSmall),
+      commons: [...commons].map((at) => entries[at - 1]!),
+      ranked,
+    };
   };
   let shown = MAX_LINKS_SHOWN;
   let count = MAX_ENTRIES;
   let map = draw(count, shown);
   while (map.text.length > params.budget && count > MIN_ENTRIES) {
     if (shown > 4) shown--;
-    else count = Math.min(count - 1, Math.floor(count * 0.95));
+    else {
+      const fitting = (count * params.budget) / map.text.length;
+      count = Math.max(MIN_ENTRIES, Math.min(count - 1, Math.ceil(fitting)));
+    }
     map = draw(count, shown);
   }
   return map;

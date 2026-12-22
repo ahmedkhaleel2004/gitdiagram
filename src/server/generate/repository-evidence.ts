@@ -63,6 +63,7 @@ export async function readRepositoryEvidence(params: {
     nameRank: new Map(byName.map((path, index) => [path, index])),
     resolve: createReferenceResolver(pathTypes, readWorkspacePackages(texts)),
     budget: rules.mapCharacters,
+    isSmall: rules.isSmall,
   });
   // The links say who uses whom. Only a small repository has room to show how.
   const room = rules.codeCharacters - map.text.length;

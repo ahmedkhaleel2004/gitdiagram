@@ -39,7 +39,7 @@ describe("evidence and coverage instructions", () => {
 
   // Input is most of what a diagram takes of OpenAI's free daily tokens.
   it("stay short", () => {
-    expect(getArchitecturePrompt().length).toBeLessThan(3_700);
+    expect(getArchitecturePrompt().length).toBeLessThan(3_400);
   });
 
   it("show the single-pass model an example its own format accepts", () => {
@@ -50,6 +50,8 @@ describe("evidence and coverage instructions", () => {
         entries: Array.from({ length: 9 }, (_, i) => `src/part${i + 1}.ts`),
         links: new Map(),
         projects: [],
+        commons: [],
+        isSmall: false,
       },
     );
     expect(graph.nodes.map(({ path }) => path)).toEqual([

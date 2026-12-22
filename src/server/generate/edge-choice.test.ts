@@ -15,7 +15,11 @@ const links: FileLinks = new Map([
   ["mail.ts", []],
   ["worker.py", []],
 ]);
-const node = (id: string) => ({ id, paths: id.startsWith("x") ? [] : [id] });
+const node = (id: string) => ({
+  id,
+  label: id,
+  paths: id.startsWith("x") ? [] : [id],
+});
 const edge = (from: string, to: string, dashed = false): WrittenEdge => ({
   from,
   to,
@@ -25,13 +29,14 @@ const edge = (from: string, to: string, dashed = false): WrittenEdge => ({
 const drawn = (
   nodes: string[],
   edges: WrittenEdge[],
-  options: { links?: FileLinks; projects?: string[] } = {},
+  options: { links?: FileLinks; projects?: string[]; commons?: string[] } = {},
 ) =>
   chooseEdges({
     nodes: nodes.map(node),
     edges,
     links: options.links ?? links,
     projects: options.projects ?? [""],
+    commons: options.commons ?? [],
   }).map(
     (e) =>
       `${e.from} ${e.dashed ? "~" : ">"} ${e.to}: ${e.label} | ${e.evidencePath}`,
@@ -142,8 +147,46 @@ describe("the arrows a diagram keeps", () => {
       drawn(["app.ts", "auth.ts", "db/store.ts"], [edge("app.ts", "auth.ts")]),
     ).toEqual([
       "app.ts > auth.ts: calls | app.ts",
-      "app.ts > db/store.ts: saves order | app.ts",
+      "app.ts > db/store.ts: uses | app.ts",
     ]);
+  });
+
+  it("names a joining arrow by a call only when that is about the part", () => {
+    const calls = (name: string): FileLinks =>
+      new Map([
+        ["app.ts", [link("auth.ts", "checkUser"), link("store.ts", name)]],
+        ["auth.ts", []],
+        ["store.ts", []],
+      ]);
+    const joined = (name: string) =>
+      drawn(["app.ts", "auth.ts", "store.ts"], [edge("app.ts", "auth.ts")], {
+        links: calls(name),
+      })[1];
+    expect(joined("openStore")).toBe("app.ts > store.ts: opens store | app.ts");
+    expect(joined("createHealthClient")).toBe(
+      "app.ts > store.ts: uses | app.ts",
+    );
+  });
+
+  it("spends two arrows at most on what everything uses", () => {
+    const callers = ["a.ts", "b.ts", "c.ts", "d.ts"];
+    const using = new Map([["lib.ts", [] as ReturnType<typeof link>[]]]);
+    callers.forEach((path, i) =>
+      using.set(path, [
+        link("lib.ts", "openLib"),
+        ...(callers[i + 1] ? [link(callers[i + 1]!, "runNext")] : []),
+      ]),
+    );
+    const edges = callers.flatMap((path, i) => [
+      edge(path, "lib.ts"),
+      ...(callers[i + 1] ? [edge(path, callers[i + 1]!)] : []),
+    ]);
+    const into = (commons: string[]) =>
+      drawn([...callers, "lib.ts"], edges, { links: using, commons }).filter(
+        (arrow) => arrow.includes("> lib.ts"),
+      ).length;
+    expect(into([])).toBe(4);
+    expect(into(["lib.ts"])).toBe(2);
   });
 
   it("leads to every part first when there is no room for every arrow", () => {
@@ -161,10 +204,15 @@ describe("the arrows a diagram keeps", () => {
       ]),
     );
     const kept = chooseEdges({
-      nodes: nodes.map((id, i) => ({ id, paths: [`s${i}.ts`] })),
+      nodes: nodes.map((id, i) => ({
+        id,
+        label: id,
+        paths: [`s${i}.ts`],
+      })),
       edges,
       links: stages,
       projects: [""],
+      commons: [],
     }).map(({ from, to }) => `${from} ${to}`);
     expect(kept.length).toBeLessThanOrEqual(28);
     for (let i = 3; i < 11; i++) expect(kept).toContain(`x${i} x${i + 1}`);
@@ -179,6 +227,7 @@ describe("the arrows a diagram keeps", () => {
       ),
       links,
       projects: [""],
+      commons: [],
     });
     expect(kept.length).toBeLessThanOrEqual(36);
     expect(new Set(kept.flatMap((e) => [e.from, e.to])).size).toBe(34);

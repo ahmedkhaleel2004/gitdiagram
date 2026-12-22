@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { CODE, fileOf, OUT, slugsOf } from "./load";
 const [tag = "", which = "all", model = "luna", samples = "1"] =
   process.argv.slice(2);
-const { architectureOutputSchema } = await import(
+const output = await import(
   join(CODE, "src/server/generate/architecture-output.ts")
 );
 const home = `${process.env.HOME}/.config/gitdiagram`;
@@ -35,6 +35,9 @@ async function once(slug: string, sample: number): Promise<void> {
     { role: "system" as const, content: prompt.system as string },
     { role: "user" as const, content: prompt.user as string },
   ];
+  const asked =
+    output.architectureRequestSchema?.(Boolean(prompt.map.isSmall)) ??
+    output.architectureOutputSchema;
   for (let wait = 4_000; ; wait *= 2) {
     const started = performance.now();
     let text = "";
@@ -53,7 +56,7 @@ async function once(slug: string, sample: number): Promise<void> {
           input,
           text: {
             verbosity: "low",
-            format: zodTextFormat(architectureOutputSchema, name),
+            format: zodTextFormat(asked, name),
           },
         });
         for await (const event of stream) {
@@ -72,7 +75,7 @@ async function once(slug: string, sample: number): Promise<void> {
           reasoning_effort: "none",
           max_tokens: 3_000,
           messages: input,
-          response_format: zodResponseFormat(architectureOutputSchema, name),
+          response_format: zodResponseFormat(asked, name),
         });
         for await (const chunk of stream) {
           if (chunk.choices[0]?.delta?.content)

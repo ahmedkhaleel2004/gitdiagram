@@ -28,6 +28,12 @@ const NODE_LINE = new RegExp(
   `^(?:[0-9]+(?:[a-z]|(?:\\+[0-9]+)+)?|x[0-9]+) \\| ${TEXT}( \\| (database|queue|document|circle|hexagon))?$`,
 );
 const EDGE_LINE = new RegExp(`^${ID} > ~?${ID} ${VERB}(; ~?${ID} ${VERB})*$`);
+// GPT-6 Luna copies the map's lines into its answer, 45 arrows where 28 fit,
+// whatever the prompt says. The format it is held to has room for about 30.
+const MAX_CALLERS = 16;
+const SHORT_EDGE_LINE = new RegExp(
+  `^${ID} > ~?${ID} ${VERB}(; ~?${ID} ${VERB})?(; ~?${ID} ${VERB})?$`,
+);
 
 // Keep the human-readable overview first so it can stream before the graph.
 export const architectureOutputSchema = z.object({
@@ -42,6 +48,15 @@ export const architectureOutputSchema = z.object({
     .min(1),
   edges: z.array(z.string().regex(EDGE_LINE)),
 });
+
+const shortOutputSchema = architectureOutputSchema.extend({
+  edges: z.array(z.string().regex(SHORT_EDGE_LINE)).max(MAX_CALLERS),
+});
+
+/** What a model is asked for. An answer with a little more is still read. */
+export function architectureRequestSchema(isSmall: boolean) {
+  return isSmall ? architectureOutputSchema : shortOutputSchema;
+}
 
 // The stored graph's own limit.
 const MAX_LABEL = 72;
@@ -81,7 +96,10 @@ function readEdges(lines: readonly string[]): WrittenEdge[] {
  */
 export function expandArchitectureOutput(
   output: Pick<ArchitectureOutput, "groups" | "edges">,
-  map: Pick<RepositoryMap, "entries" | "links" | "projects">,
+  map: Pick<
+    RepositoryMap,
+    "entries" | "links" | "projects" | "commons" | "isSmall"
+  >,
 ): DiagramGraph {
   const written = readEdges(output.edges);
   const arrows = new Map<string, number>();
@@ -147,12 +165,14 @@ export function expandArchitectureOutput(
     })),
     links: map.links,
     projects: map.projects,
+    commons: map.commons,
+    isSmall: map.isSmall,
   });
   // A box nothing joins says nothing about how the repository works. Where most
   // are loose the answer itself has failed (graph-connections.ts), so they stay.
   const joined = new Set(edges.flatMap(({ from, to }) => [from, to]));
   const nodes =
-    joined.size >= Math.max(5, picked.length / 2)
+    !map.isSmall && joined.size >= Math.max(5, picked.length / 2)
       ? picked.filter(({ id }) => joined.has(id))
       : picked;
 

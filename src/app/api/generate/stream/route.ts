@@ -5,6 +5,7 @@ import {
 import { readRepositoryEvidence } from "~/server/generate/repository-evidence";
 import {
   architectureOutputSchema,
+  architectureRequestSchema,
   expandArchitectureOutput,
   readArchitectureProgress,
 } from "~/server/generate/architecture-output";
@@ -906,7 +907,9 @@ export async function POST(request: Request) {
                   ? getArchitecturePrompt(evidence.isSmall)
                   : SYSTEM_FIRST_PROMPT,
                 ...(singlePass
-                  ? { outputSchema: architectureOutputSchema }
+                  ? {
+                      outputSchema: architectureRequestSchema(evidence.isSmall),
+                    }
                   : {}),
                 userPrompt: evidence.prompt,
                 apiKey,
