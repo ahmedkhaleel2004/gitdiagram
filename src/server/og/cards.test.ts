@@ -137,6 +137,23 @@ describe("repository share card", () => {
     ).toBe("no text widths");
   });
 
+  it("leaves out a diagram with names Satori can't draw", () => {
+    // Drawn, one Arabic word fails the whole card: a 500 instead of a preview.
+    const arabic = {
+      ...layout,
+      nodes: layout.nodes.map((node) =>
+        node.id === "db" ? { ...node, title: "قاعدة البيانات" } : node,
+      ),
+    };
+    expect(
+      prepareCardDiagram(
+        { layout: arabic, text: widthsFor(arabic) },
+        chart.replace("Database", "قاعدة البيانات"),
+        CARD_DIAGRAM_ROOM,
+      ),
+    ).toEqual({ problem: "names in a script pictures can't draw" });
+  });
+
   it("shows a small diagram whole, centred, never past the largest zoom", () => {
     const drawn = prepareCardDiagram(stored, chart, CARD_DIAGRAM_ROOM).diagram!;
     const { x0, y0, x1, y1 } = drawn.geometry.bounds;
