@@ -28,6 +28,8 @@ import {
   getComplimentaryDailyLimitTokens,
   markComplimentaryQuotaStarted,
   modelMatchesComplimentaryFamily,
+  getFreeFirstLimitTokens,
+  mayUseFreeTokensFirst,
   readComplimentaryMode,
   shouldApplyComplimentaryGate,
 } from "~/server/generate/complimentary-gate";
@@ -122,6 +124,43 @@ describe("complimentary gate", () => {
         attempt: 2,
       }),
     ).toBe(22_300);
+  });
+
+  it("leaves 5% of the day's free tokens when Luna goes first", () => {
+    delete process.env.OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS;
+    expect(getFreeFirstLimitTokens()).toBe(9_500_000);
+  });
+
+  it("puts Luna first for public diagrams bound for Sarvam only", () => {
+    delete process.env.OPENAI_COMPLIMENTARY_MODEL_FAMILY;
+    process.env.OPENAI_API_KEY = "test-key";
+    const may = (provider: "sarvam" | "openai" | "meta", isPrivate = false) =>
+      mayUseFreeTokensFirst({ provider, isPrivate });
+    expect(may("sarvam")).toBe(true);
+    expect(may("sarvam", true)).toBe(false);
+    expect(may("openai")).toBe(false);
+    expect(may("meta")).toBe(false);
+    process.env.OPENAI_COMPLIMENTARY_MODEL_FAMILY = "gpt-5.6-terra";
+    expect(may("sarvam")).toBe(false);
+    delete process.env.OPENAI_COMPLIMENTARY_MODEL_FAMILY;
+    delete process.env.OPENAI_API_KEY;
+    expect(may("sarvam")).toBe(false);
+  });
+
+  it("counts a run without limiting it", async () => {
+    checkQuotaInUpstash.mockResolvedValue({
+      admitted: true,
+      usage: { usedTokens: 0 },
+    });
+    await admitComplimentaryQuota({
+      model: "gpt-6-luna",
+      requestedTokens: 1,
+      tokenLimit: Infinity,
+    });
+    // Infinity would reach the store as null.
+    expect(checkQuotaInUpstash).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tokenLimit: Number.MAX_SAFE_INTEGER }),
+    );
   });
 
   it("returns a denial payload with the next UTC reset time", async () => {

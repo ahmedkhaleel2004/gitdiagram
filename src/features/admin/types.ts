@@ -24,7 +24,7 @@ export interface LiveControls {
   videoNetworkDailyLimit: number | null;
   /** Draw new diagrams only while OpenAI's free daily tokens last. */
   freeDiagramsOnly: boolean;
-  /** Draw new diagrams on Sarvam first, with GPT-6 Luna as the backup. */
+  /** Draw new diagrams on Sarvam once OpenAI's free daily tokens are used. */
   sarvamDiagrams: boolean;
 }
 

@@ -10,7 +10,7 @@ import {
 } from "~/server/storage/quota-store";
 import { upstashCommand } from "~/server/storage/upstash";
 import { readIntEnv } from "~/server/env";
-import type { AIProvider } from "~/server/generate/model-config";
+import { LUNA_MODEL, type AIProvider } from "~/server/generate/model-config";
 import {
   EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
   GRAPH_ESTIMATED_OUTPUT_TOKENS,
@@ -19,6 +19,11 @@ import {
 
 const DEFAULT_DAILY_LIMIT_TOKENS = 10_000_000;
 const DEFAULT_MODEL_FAMILY = "gpt-6-luna";
+// Public diagrams stop going to Luna first at this share of the daily limit.
+// OpenAI bills by its own count, which also has what this one cannot see: tests
+// on the same key (320,000 tokens on 2026-12-21) and runs that cross midnight
+// UTC. What is left serves Luna as the backup.
+const FREE_FIRST_SHARE = 0.95;
 const COMPLIMENTARY_QUOTA_BUCKET = "openai-complimentary-small-models";
 const QUOTA_FINALIZATION_ATTEMPTS = 2;
 const DEFAULT_DENIAL_MESSAGE =
@@ -82,6 +87,28 @@ export function getComplimentaryDailyLimitTokens(): number {
     "OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS",
     DEFAULT_DAILY_LIMIT_TOKENS,
     { min: 1 },
+  );
+}
+
+/** Where public diagrams stop going to Luna first for the day. */
+export function getFreeFirstLimitTokens(): number {
+  return Math.floor(getComplimentaryDailyLimitTokens() * FREE_FIRST_SHARE);
+}
+
+/**
+ * Whether a diagram bound for Sarvam may be drawn by Luna first, on OpenAI's
+ * free daily tokens. Never a private repository: OpenAI may train on what the
+ * free tokens pay for.
+ */
+export function mayUseFreeTokensFirst(params: {
+  provider: AIProvider;
+  isPrivate: boolean;
+}): boolean {
+  return (
+    params.provider === "sarvam" &&
+    !params.isPrivate &&
+    Boolean(process.env.OPENAI_API_KEY?.trim()) &&
+    modelMatchesComplimentaryFamily(LUNA_MODEL)
   );
 }
 
@@ -234,6 +261,8 @@ export function getComplimentaryModelMismatchMessage(): string {
 export async function admitComplimentaryQuota(params: {
   model: string;
   requestedTokens: number;
+  /** Defaults to the daily limit. Infinity counts the run without limiting it. */
+  tokenLimit?: number;
   now?: Date;
 }): Promise<
   | { admitted: true; reservation: ComplimentaryQuotaReservation }
@@ -247,7 +276,10 @@ export async function admitComplimentaryQuota(params: {
   const result = await checkQuotaInUpstash({
     quotaDateUtc,
     quotaBucket,
-    tokenLimit: getComplimentaryDailyLimitTokens(),
+    tokenLimit: Math.min(
+      params.tokenLimit ?? getComplimentaryDailyLimitTokens(),
+      Number.MAX_SAFE_INTEGER,
+    ),
     requestedTokens: params.requestedTokens,
     reservationId,
   });

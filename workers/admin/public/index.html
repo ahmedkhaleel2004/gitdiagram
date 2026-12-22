@@ -4369,7 +4369,7 @@
               ...(c.sarvamDiagrams === undefined
                 ? []
                 : [
-                    `<div class="sw tog"><div><h3>Draw on Sarvam first</h3><p>${c.sarvamDiagrams ? "On. DeepSeek V4.1 Flash draws new diagrams on the Sarvam credit. GPT-6 Luna takes over when it can't." : "Off. GPT-6 Luna draws every new diagram."}</p></div><button class="toggle" role="switch" data-key="sarvamDiagrams" aria-checked="${String(c.sarvamDiagrams)}" aria-label="Draw on Sarvam first"></button></div>`,
+                    `<div class="sw tog"><div><h3>Draw on Sarvam</h3><p>${c.sarvamDiagrams ? "On. GPT-6 Luna draws public repos while OpenAI's free tokens last each day. DeepSeek V4.1 Flash draws the rest, and every private repo, on the Sarvam credit. If one can't, the other does." : "Off. GPT-6 Luna draws every new diagram."}</p></div><button class="toggle" role="switch" data-key="sarvamDiagrams" aria-checked="${String(c.sarvamDiagrams)}" aria-label="Draw on Sarvam"></button></div>`,
                   ]),
               `<div class="sw${dim}"><div><h3>Who gets them free</h3></div>${opts(
                 "videoAudience",
@@ -4649,7 +4649,7 @@
                     : "Let new diagrams spend OpenAI credit again?"
                   : key === "sarvamDiagrams"
                     ? on
-                      ? "Draw new diagrams on Sarvam first?"
+                      ? "Draw new diagrams on Sarvam once the day's free tokens are used?"
                       : "Stop using Sarvam? GPT-6 Luna draws every new diagram."
                     : on
                       ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`

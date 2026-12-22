@@ -7,8 +7,9 @@ import {
   type ChatDiagramRequest,
 } from "~/server/generate/chat-completions";
 
-// GitDiagram's own diagrams go here first, paid from a Sarvam credit, with
-// GPT-6 Luna as the backup (SARVAM_RETRY in generation-policy.ts).
+// Draws GitDiagram's own diagrams, paid from a Sarvam credit: private ones, and
+// public ones once OpenAI's free tokens for the day are used. GPT-6 Luna is the
+// backup (FIRST_MODEL_RETRY in generation-policy.ts).
 const SARVAM_BASE_URL = "https://api.sarvam.ai/v2";
 const REQUEST_TIMEOUT_MS = 60_000;
 const SILENCE_MS = 6_000;

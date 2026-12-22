@@ -11,8 +11,9 @@ export const EMBER_RETRY = {
 } as const;
 // DeepSeek V4.1 Flash on Sarvam has its first words in about 1 s and the whole
 // diagram in 5 to 8 (27 of 27, experiments/diagram-cheaper). One that is
-// writing may go on while words keep coming.
-export const SARVAM_RETRY = {
+// writing may go on while words keep coming. GPT-6 Luna, when it goes first,
+// has its first words in 2 to 4 s and is held to the same.
+export const FIRST_MODEL_RETRY = {
   retryAfterMs: 10_000,
   extendOnProgress: { idleMs: 6_000, maxMs: 25_000 },
 } as const;

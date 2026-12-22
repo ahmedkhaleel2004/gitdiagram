@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getGithubData: vi.fn(),
   getModel: vi.fn(),
   readComplimentaryMode: vi.fn(),
+  mayUseFreeTokensFirst: vi.fn(() => false),
   readControls: vi.fn(async () => ({ sarvamDiagrams: true })),
   shouldApplyComplimentaryGate: vi.fn(),
   persistAudit: vi.fn(),
@@ -34,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   cancellationCallback: undefined as undefined | (() => void),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: mocks.after }));
 vi.mock("~/server/admin/controls", () => ({
   readControls: mocks.readControls,
@@ -70,6 +72,8 @@ vi.mock("~/server/generate/complimentary-gate", () => ({
   buildComplimentaryStageTokenEstimate: mocks.buildStageTokenEstimate,
   finalizeComplimentaryQuota: mocks.finalizeQuota,
   markComplimentaryQuotaStarted: mocks.markQuotaStarted,
+  getFreeFirstLimitTokens: vi.fn(() => 9_500_000),
+  mayUseFreeTokensFirst: mocks.mayUseFreeTokensFirst,
   getComplimentaryDenialMessage: vi.fn(() => "Daily limit reached."),
   getComplimentaryModelMismatchMessage: vi.fn(() => "Model mismatch."),
   getComplimentaryProviderMismatchMessage: vi.fn(() => "Provider mismatch."),
@@ -405,13 +409,16 @@ describe("POST /api/generate/stream", () => {
     expect(body).not.toContain('"error_code":"API_KEY_REQUIRED"');
     expect(body).not.toContain('"error_code":"DAILY_FREE_TOKEN_LIMIT_REACHED"');
     expect(body).toContain('"error_code":"STREAM_FAILED"');
-    expect(mocks.admitQuota).not.toHaveBeenCalled();
+    // Only counted, and it was refused here: neither stops the run.
+    expect(mocks.admitQuota).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenLimit: Infinity }),
+    );
     expect(mocks.streamCompletion).toHaveBeenCalledTimes(1);
     expect(mocks.finalizeQuota).not.toHaveBeenCalled();
     expect(mocks.estimateCost).toHaveBeenCalledWith(
       expect.objectContaining({
         apiKey: undefined,
-        includeGraphRepairInputTokens: false,
+        includeGraphRepairInputTokens: true,
       }),
     );
   });
@@ -1342,19 +1349,27 @@ describe("POST /api/generate/stream", () => {
 
     async function draw(options: {
       sarvam: string | Error;
+      luna?: Error;
       freeOnly?: boolean;
-      quotaLeft?: boolean;
+      freeFirst?: boolean;
+      quotaLeft?: boolean | Error;
     }) {
+      mocks.mayUseFreeTokensFirst.mockReturnValueOnce(
+        options.freeFirst ?? false,
+      );
       vi.mocked(getGenerationProvider).mockReturnValueOnce("sarvam");
-      mocks.getModel.mockReturnValue("deepseekv4.1-flash-1214");
+      mocks.getModel.mockImplementation((provider?: string) =>
+        provider === "openai" ? "gpt-6-luna" : "deepseekv4.1-flash-1214",
+      );
       mocks.readComplimentaryMode.mockResolvedValue(options.freeOnly ?? false);
       mocks.shouldApplyComplimentaryGate.mockImplementation(
         (gate: { enabled: boolean; provider: string; apiKey?: string }) =>
           gate.enabled && gate.provider === "openai" && !gate.apiKey,
       );
       mockEstimate(1000);
-      mocks.admitQuota.mockResolvedValue(
-        options.quotaLeft
+      mocks.admitQuota.mockImplementation(async () => {
+        if (options.quotaLeft instanceof Error) throw options.quotaLeft;
+        return options.quotaLeft
           ? {
               admitted: true,
               reservation: {
@@ -1368,13 +1383,14 @@ describe("POST /api/generate/stream", () => {
               admitted: false,
               message: "Daily limit reached.",
               quotaResetAt: "2026-12-25T00:00:00Z",
-            },
-      );
+            };
+      });
       mocks.streamCompletion
         .mockReset()
         .mockImplementation(async ({ provider }: { provider: string }) => {
           const luna = provider === "openai";
           if (!luna && options.sarvam instanceof Error) throw options.sarvam;
+          if (luna && options.luna) throw options.luna;
           return {
             stream: (async function* () {
               yield luna ? answer("Luna result") : (options.sarvam as string);
@@ -1455,8 +1471,12 @@ describe("POST /api/generate/stream", () => {
           fallback_from: "sarvam",
           fallback_reason: reason,
           fallback_status: status,
+          free_tokens_first: null,
         });
-        expect(mocks.admitQuota).not.toHaveBeenCalled();
+        // Paid from OpenAI's credit when need be, but still counted.
+        expect(mocks.admitQuota).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ tokenLimit: Infinity }),
+        );
       },
     );
 
@@ -1478,6 +1498,105 @@ describe("POST /api/generate/stream", () => {
       expect(last?.cost_summary).toMatchObject({
         pricingModel: "deepseekv4.1-flash-1214 + gpt-6-luna",
       });
+    });
+
+    it("gives a public diagram to Luna while the free tokens last", async () => {
+      const { events, last, finished, asked } = await draw({
+        sarvam: answer("Sarvam result"),
+        freeFirst: true,
+        quotaLeft: true,
+      });
+      expect(asked).toEqual(["openai"]);
+      expect(last).toMatchObject({
+        status: "complete",
+        explanation: "Luna result",
+        latest_session_audit: { model: "gpt-6-luna" },
+      });
+      expect(events.some((event) => event.notice)).toBe(false);
+      // One request's worth, below the day's limit, then what it really used.
+      expect(mocks.admitQuota).toHaveBeenCalledExactlyOnceWith({
+        model: "gpt-6-luna",
+        requestedTokens: 7_000,
+        tokenLimit: 9_500_000,
+      });
+      expect(mocks.finalizeQuota).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ committedTokens: 2000 }),
+      );
+      expect(finished).toMatchObject({
+        provider: "openai",
+        free_tokens_first: "used",
+        fallback_reason: null,
+        quota_committed_tokens: 2000,
+      });
+    });
+
+    it.each([
+      ["used up", false, "used_up"],
+      ["unreachable", new Error("Upstash request timed out."), "unreachable"],
+    ])(
+      "goes quietly to Sarvam when the free tokens are %s",
+      async (_name, quotaLeft, state) => {
+        const { events, last, finished, asked } = await draw({
+          sarvam: answer("Sarvam result"),
+          freeFirst: true,
+          quotaLeft,
+        });
+        expect(asked).toEqual(["sarvam"]);
+        expect(last?.status).toBe("complete");
+        expect(events.some((event) => event.notice)).toBe(false);
+        expect(mocks.finalizeQuota).not.toHaveBeenCalled();
+        expect(finished).toMatchObject({
+          provider: "sarvam",
+          free_tokens_first: state,
+          fallback_from: null,
+          fallback_reason: null,
+        });
+      },
+    );
+
+    it.each([
+      // Refused, so nothing was used.
+      ["refused", refused(429), 0],
+      // Broke off: held at one request's estimate, as OpenAI does not say.
+      ["broken off", new UpstreamProviderError("terminated"), 7_000],
+    ])(
+      "draws on Sarvam once when Luna is %s, and still counts Luna",
+      async (_name, luna, committedTokens) => {
+        const { events, last, finished, asked } = await draw({
+          sarvam: answer("Sarvam result"),
+          luna,
+          freeFirst: true,
+          quotaLeft: true,
+        });
+        expect(asked).toEqual(["openai", "sarvam"]);
+        expect(last?.explanation).toBe("Sarvam result");
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            notice: expect.stringContaining("DeepSeek V4.1 Flash"),
+          }),
+        );
+        expect(mocks.finalizeQuota).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ committedTokens }),
+        );
+        expect(finished).toMatchObject({
+          provider: "sarvam",
+          free_tokens_first: "used",
+          fallback_from: "openai",
+          quota_committed_tokens: committedTokens,
+        });
+      },
+    );
+
+    it("asks nobody a third time when both fail", async () => {
+      const { last, asked } = await draw({
+        sarvam: new UpstreamProviderError("503 overloaded"),
+        luna: new UpstreamProviderError("503 overloaded"),
+        freeFirst: true,
+        quotaLeft: true,
+      });
+      expect(asked).toEqual(["openai", "sarvam"]);
+      expect(last?.status).toBe("error");
+      expect(mocks.admitQuota).toHaveBeenCalledTimes(1);
     });
 
     it("stops with the daily message when the free tokens are gone too", async () => {

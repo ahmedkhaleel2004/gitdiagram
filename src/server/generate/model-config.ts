@@ -10,8 +10,8 @@ const DEFAULT_META_MODEL = "muse-ember-1.0";
 const BEDROCK_MODEL = "qwen.qwen3-coder-480b-a35b-instruct";
 // See sarvam.ts. Never a configured provider: it goes ahead of OpenAI.
 const SARVAM_MODEL = "deepseekv4.1-flash-1214";
-/** Draws the diagram when Sarvam or Ember could not. */
-export const BACKUP_MODEL = "gpt-6-luna";
+/** Draws public diagrams on OpenAI's free tokens, and backs up the others. */
+export const LUNA_MODEL = "gpt-6-luna";
 // Muse Ember draws a diagram in about half GPT-6 Luna's time with arrows a
 // blind judge found as well supported (experiments/diagram-ember).
 const MUSE_EMBER_MODEL_PATTERN = /^muse-ember(?:-\d+(?:\.\d+)?)?$/i;

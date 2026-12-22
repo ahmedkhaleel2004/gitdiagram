@@ -33,8 +33,10 @@ import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 //   last, so they cost nothing (generate/complimentary-gate.ts). The server's
 //   balance watch turns it on when the OpenAI credit runs low. Diagrams drawn
 //   on Sarvam neither need nor use those tokens.
-// - sarvamDiagrams: draw GitDiagram's own diagrams on Sarvam first, with GPT-6
-//   Luna as the backup (on unless switched off; needs SARVAM_API_KEY).
+// - sarvamDiagrams: draw GitDiagram's own diagrams on Sarvam, with GPT-6 Luna as
+//   the backup. Public ones go to Luna first while OpenAI's free daily tokens
+//   last (on unless switched off, and then Luna draws them all; needs
+//   SARVAM_API_KEY).
 // Starting a new video needs them read: if Redis is down, nothing new starts.
 
 export const DEFAULT_CONTROLS: LiveControls = {
