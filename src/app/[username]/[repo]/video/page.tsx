@@ -4,6 +4,10 @@ import { unstable_cache } from "next/cache";
 import { notFound, permanentRedirect } from "next/navigation";
 import { JsonLd } from "~/components/json-ld";
 import { videoFileUrl, watchPath } from "~/features/explainer/file-url";
+import {
+  HIDDEN_FROM_GOOGLE,
+  isGoogleRepository,
+} from "~/features/seo/google-index";
 import { isNoindexRepository } from "~/lib/noindex-repos";
 import { repositoryName, type RepositoryName } from "~/lib/repository-name";
 import { PUBLISHER, SITE_URL } from "~/lib/site";
@@ -120,6 +124,15 @@ async function readName(
   return repositoryName(username, repo, state?.githubName);
 }
 
+/** Whether Google leaves the video out: it follows its repository's page. */
+async function isHiddenFromGoogle(
+  username: string,
+  repo: string,
+): Promise<boolean> {
+  const { state, failed } = await readPublicDiagramState(username, repo);
+  return !failed && !isGoogleRepository(repo, state?.stargazerCount);
+}
+
 /** Absolute URLs of a video's stored poster and MP4 (null when not made yet). */
 function summaryFiles(summary: VideoSummary) {
   const version = {
@@ -139,9 +152,10 @@ export async function generateMetadata({
 }: VideoWatchPageProps): Promise<Metadata> {
   const { username, repo } = await params;
   const path = watchPath(username, repo);
-  const [{ summary, failed }, name] = await Promise.all([
+  const [{ summary, failed }, name, hidden] = await Promise.all([
     readSummary(username, repo),
     readName(username, repo),
+    isHiddenFromGoogle(username, repo),
   ]);
   const shown = `${name.owner}/${name.repo}`;
   const fallbackImage = {
@@ -201,7 +215,9 @@ export async function generateMetadata({
     alternates: { canonical: path },
     ...(isNoindexRepository(username, repo)
       ? { robots: { index: false, follow: true } }
-      : {}),
+      : hidden
+        ? { robots: HIDDEN_FROM_GOOGLE }
+        : {}),
     openGraph: {
       title,
       description,

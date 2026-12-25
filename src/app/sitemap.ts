@@ -21,7 +21,12 @@ import {
   REPORT_PUBLISHED,
 } from "~/features/architecture-report/content";
 import { POPULAR, POPULAR_PATH } from "~/features/popular-repos/content";
-import { IMAGE_TEST_ID, searchTestArm } from "~/features/seo/search-test";
+import {
+  GOOGLE_MIN_STARS,
+  GOOGLE_RULE_SINCE,
+  isGoogleRepository,
+  STRUCTURED_SINCE,
+} from "~/features/seo/google-index";
 import { GUIDE_UPDATED } from "~/features/guide/content";
 import {
   SITUATIONS_CHECKED,
@@ -35,7 +40,6 @@ import { SITE_URL } from "~/lib/site";
 import {
   getSitemapCount,
   mostStarredEntries,
-  POPULAR_SITEMAP_COUNT,
   SITEMAP_PAGE_SIZE,
 } from "~/lib/sitemaps";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
@@ -65,15 +69,6 @@ async function readForSitemap<T>(
   }
 }
 
-// The curated list was checked for public graphs (scripts/popular-repos).
-// Older diagrams without a graph only have a generic share card. Test the
-// PNG on half this fixed list, and only while the page itself is listed.
-const diagramImages = new Set(
-  POPULAR.entries
-    .map(({ repository }) => repository.toLowerCase())
-    .filter((key) => searchTestArm(key, IMAGE_TEST_ID) === 1),
-);
-
 // Watch pages render their video client-side, so the sitemap is how search
 // engines find them. The list is small and changes slowly.
 const MAX_VIDEO_ROUTES = 5_000;
@@ -86,7 +81,11 @@ const getVideoRoutes = unstable_cache(
       .slice(0, MAX_VIDEO_ROUTES)
       .map((video) => ({
         url: `${SITE_URL}/${video.owner.toLowerCase()}/${video.repo.toLowerCase()}/video`,
-        lastModified: video.createdAt,
+        lastModified:
+          isGoogleRepository(video.repo, video.stars) ||
+          Date.parse(video.createdAt) > GOOGLE_RULE_SINCE.getTime()
+            ? video.createdAt
+            : GOOGLE_RULE_SINCE,
         changeFrequency: "monthly" as const,
         priority: 0.6,
       }));
@@ -246,36 +245,40 @@ export default async function sitemap(props: {
   );
   const latestBrowseUpdate = getLatestBrowseUpdate(browseIndex);
   const repoRoute = (entry: BrowseIndexEntry, priority: number) => {
-    const key = `${entry.username}/${entry.repo}`.toLowerCase();
-    const url = `${SITE_URL}/${key}`;
+    const madeAt = toValidDate(entry.lastSuccessfulAt);
     return {
-      url,
-      ...(diagramImages.has(key) ? { images: [`${url}/diagram.png`] } : {}),
-      lastModified: toValidDate(entry.lastSuccessfulAt) ?? latestBrowseUpdate,
+      url: `${SITE_URL}/${entry.username}/${entry.repo}`.toLowerCase(),
+      lastModified:
+        madeAt && madeAt > GOOGLE_RULE_SINCE ? madeAt : GOOGLE_RULE_SINCE,
       changeFrequency: "monthly" as const,
       priority,
     };
   };
 
   // The order of every listed page across all shards: the fixed routes, the
-  // most-starred repositories, the video watch pages, then every other
-  // repository in the index's order. Each shard is one slice of it.
+  // repositories Google may show (most stars first), the video watch pages and
+  // hubs, then every other repository in the index's order. Each shard is one
+  // slice of it. The others stay listed for Bing, and so that Google fetches
+  // them again and finds they are not for it (google-index.ts).
   // Owners' opt-outs (src/lib/noindex-repos.ts) are noindex, so never listed.
   const listed = (entry: Pick<BrowseIndexEntry, "username" | "repo">) =>
     !isNoindexRepository(entry.username, entry.repo);
-  // Only the entries that can be among them are made and sorted: those with
-  // 1,000+ stars, or all with a known count when there are too few.
-  let starred = browseIndex.entriesWithStars(1_000);
-  if (starred.length < POPULAR_SITEMAP_COUNT) {
-    starred = browseIndex.entriesWithStars(0);
-  }
-  const popular = mostStarredEntries(starred, POPULAR_SITEMAP_COUNT);
-  const popularKeys = new Set(
-    popular.map((entry) => `${entry.username}/${entry.repo}`),
+  const shown = mostStarredEntries(
+    browseIndex
+      .entriesWithStars(GOOGLE_MIN_STARS)
+      .filter(
+        (entry) =>
+          !entry.renamed &&
+          isGoogleRepository(entry.repo, entry.stargazerCount) &&
+          Date.parse(entry.lastSuccessfulAt) >= STRUCTURED_SINCE,
+      ),
+  );
+  const shownKeys = new Set(
+    shown.map((entry) => `${entry.username}/${entry.repo}`),
   );
   const head: MetadataRoute.Sitemap = [
     ...getStaticRoutes(latestBrowseUpdate),
-    ...popular.filter(listed).map((entry) => repoRoute(entry, 0.7)),
+    ...shown.filter(listed).map((entry) => repoRoute(entry, 0.7)),
     ...((await readForSitemap("videos", getVideoRoutes())) ?? []),
     ...(await getHubRoutes()),
   ];
@@ -287,7 +290,7 @@ export default async function sitemap(props: {
     let position = head.length;
     for (let index = 0; index < browseIndex.count; index++) {
       const name = browseIndex.nameAt(index);
-      if (popularKeys.has(`${name.username}/${name.repo}`)) continue;
+      if (shownKeys.has(`${name.username}/${name.repo}`)) continue;
       if (!listed(name)) continue;
       if (position >= end) break;
       if (position >= start) {

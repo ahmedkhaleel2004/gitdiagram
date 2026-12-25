@@ -51,7 +51,7 @@ export const RELEVANCE_COLLECTION_PENALTY = 1.5;
 
 // Whole words of the repository's name (split on - _ .), never one
 // project's name.
-const COLLECTION_NAME =
+export const COLLECTION_NAME =
   /(?:^|[-_.])(?:awesome|roadmaps?|interviews?|cheat-?sheets?|e?books?|resources?|lists?|curated|collections?|tutorials?|courses?|guides?|notes|tips|prompts?|skills|templates?|jobs|internships?|questions|papers|links|bookmarks|handbook|study|learn|learning|100-?days|system-design|build-your-own|public-apis|free)(?:$|[-_.])/i;
 
 /** Whether a repository reads as a list or collection rather than a project. */

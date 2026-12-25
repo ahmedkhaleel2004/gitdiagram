@@ -24,6 +24,13 @@ bare-name searches.
 
 ## Rounds
 
+All three rounds below ended on 2026-12-25 without a winner. On 2026-12-20
+Google stopped showing nearly the whole site (352k impressions on Dec 19, 6k on
+Dec 21), so no before and after can be compared. Every page is back to the
+control title. "What is X?" reached more people, but it invited them to a page
+that is not the project's own. The report scripts and the title list are in
+git: `git show e95ca7c0:experiments/distribution-hillclimb/`.
+
 ### t1-what-is: repo page titles (started 2026-12-04)
 
 - Control: `Obamify architecture diagram: how spu7nix/obamify works`.

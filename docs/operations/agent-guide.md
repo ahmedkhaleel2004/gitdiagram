@@ -98,6 +98,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 - the edge worker answers mcp handshakes, pings, notifications and lists itself, with what the build's own server said (`scripts/mcp-edge-answers.mjs` records it, `src/lib/mcp-edge.ts` picks it). tool calls and anything unusual go to the server. handshakes also go on to it after the answer, which is how sessions are counted and the local server stays warm for diagram runs. to send everything to the server again without a deploy: `echo 1 | bunx wrangler secret put MCP_FROM_SERVER -c wrangler.edge.jsonc` (undo with `secret delete`).
 - the markdown twin is chosen by `.md` or `Accept: text/markdown`, never by user agent. it is rendered on every request and never stored, so every answer says `no-store` and a new diagram or video has nothing to refresh there.
 - a repo page whose read succeeded with no diagram is `noindex`. a failed read never is.
+- google shows only repo pages with 500+ stars and a structured diagram (`src/features/seo/google-index.ts`), since it dropped the whole site on 2026-12-20 for thin pages. the tag is for googlebot alone: bing and the assistants keep every page. never widen it because traffic is low, only after google has recovered and in steps.
 - an owner who wants their repo page out of google: one line in `src/lib/noindex-repos.ts` (noindex, header and sitemap). robots.txt stays open.
 
 ## known weak spot
