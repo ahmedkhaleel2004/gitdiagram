@@ -1,9 +1,17 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ReelsFeed } from "~/components/explainer/reels/reels-feed";
 import type * as Reels from "~/features/explainer/reels";
+import { loadReelVideo } from "~/features/explainer/reels";
+import type { VideoArtifact } from "~/features/explainer/types";
 import {
   VIDEO_PAGE_SIZE,
   type VideoCard,
@@ -40,6 +48,26 @@ vi.mock("~/features/explainer/reels", async (original) => ({
   reelOutput: () => output,
 }));
 
+vi.mock("~/components/explainer/reels/reel-stage", () => ({
+  REEL_HOLD_SPEED: 2,
+  ReelStage: ({ video }: { video: VideoArtifact }) => (
+    <div data-testid="stage">{video.repository}</div>
+  ),
+}));
+
+/** Moves the feed to a reel, as a swipe that has settled does. */
+async function swipeTo(container: HTMLElement, index: number) {
+  const scroller = container.querySelector("section")!.parentElement!;
+  Object.defineProperty(scroller, "clientHeight", {
+    configurable: true,
+    value: 100,
+  });
+  scroller.scrollTop = index * 100;
+  await act(async () => {
+    fireEvent(scroller, new Event("scrollend"));
+  });
+}
+
 const card = (owner: string, repo: string): VideoCard => ({
   owner,
   repo,
@@ -69,7 +97,10 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/reels");
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.mocked(loadReelVideo).mockImplementation(async () => null);
+});
 
 describe("ReelsFeed", () => {
   it("shows each video with its repository, stars and links", () => {
@@ -170,6 +201,26 @@ describe("ReelsFeed", () => {
       3,
       0.005,
     );
+  });
+
+  it("plays a reel whose first fetch failed once a later one works", async () => {
+    let tries = 0;
+    vi.mocked(loadReelVideo).mockImplementation(async ({ repo }) => {
+      if (repo === "moon" && !tries++) throw new Error("offline");
+      return { repository: `acme/${repo}` } as VideoArtifact;
+    });
+    const { container } = render(
+      <ReelsFeed
+        initial={page([card("acme", "rocket"), card("acme", "moon")])}
+      />,
+    );
+    await act(async () => undefined);
+    await swipeTo(container, 1);
+    expect(tries).toBeGreaterThan(1);
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    expect(
+      screen.getAllByTestId("stage").map((stage) => stage.textContent),
+    ).toEqual(["acme/rocket", "acme/moon"]);
   });
 
   it("says so when there are no videos yet", () => {

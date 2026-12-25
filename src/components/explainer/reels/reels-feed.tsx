@@ -251,7 +251,11 @@ export function ReelsFeed({
         continue;
       }
       loadReelVideo(card)
-        .then((video) => setVideos((known) => ({ ...known, [key]: video })))
+        .then((video) => {
+          setVideos((known) => ({ ...known, [key]: video }));
+          // An earlier try may have failed.
+          setFailed(({ [key]: _, ...others }) => others);
+        })
         .catch(() => setFailed((known) => ({ ...known, [key]: true })));
     }
     const more = pages.current;
