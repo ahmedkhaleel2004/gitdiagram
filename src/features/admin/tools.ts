@@ -9,7 +9,6 @@ import { useSyncExternalStore } from "react";
 // checks the admin session on every action.
 
 const COOKIE = "gd_admin_tools";
-const CHANGED = "gd:admin-tools-changed";
 
 function read(): boolean {
   try {
@@ -19,18 +18,8 @@ function read(): boolean {
   }
 }
 
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener(CHANGED, onChange);
-  return () => window.removeEventListener(CHANGED, onChange);
-}
-
-/** Turns the tools on or off in this browser (the claim link turns them on). */
-export function setAdminTools(on: boolean): void {
-  document.cookie = on
-    ? `${COOKIE}=1; Path=/; SameSite=Lax; Max-Age=${30 * 86_400}`
-    : `${COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
-  window.dispatchEvent(new Event(CHANGED));
-}
+// The link sets the cookie before the page loads; nothing changes it after.
+const subscribe = () => () => undefined;
 
 /** Whether this browser shows operator tools on public pages. */
 export function useAdminTools(): boolean {

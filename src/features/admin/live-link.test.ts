@@ -104,15 +104,15 @@ describe("the dashboard's live state", () => {
     expect(again).toBe(site);
   });
 
-  it("ignores messages it does not know, and notes when anything changed", () => {
+  it("ignores messages it does not know, and takes the ones it does", () => {
     const site = receive(EMPTY_SITE, snapshot(), NOW);
-    expect(site.at).toBe(NOW);
     const unknown = { type: "something-new" } as unknown as PresenceMessage;
     expect(receive(site, unknown, NOW + 5)).toBe(site);
     expect(receive(site, { type: "leave", id: "nobody" }, NOW + 5)).toBe(site);
     expect(
-      receive(site, { type: "join", visitor: visitor() }, NOW + 9).at,
-    ).toBe(NOW + 9);
+      receive(site, { type: "join", visitor: visitor() }, NOW + 9).visitors.tab1
+        ?.id,
+    ).toBe("tab1");
   });
 
   it("notices a worker that speaks another protocol version", () => {
