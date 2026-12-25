@@ -113,8 +113,7 @@ export function frameDiagram(
     const count = (frame: { hidden: Set<string> }) =>
       geometry.tiles.filter((tile) => !frame.hidden.has(tile.id)).length;
     let frame = frameShowcase(geometry, area, { measure });
-    // Too narrow for whole groups: the best handful of connected keys,
-    // as the home page shows on a phone.
+    // Too narrow for whole groups: the best handful of connected keys.
     if (count(frame) < minKeys) {
       const few = frameFew(geometry, area, { measure });
       if (count(few) > count(frame)) frame = few;
@@ -255,7 +254,7 @@ function keepLeads(
  *  edge reads as "more beyond", not as a broken line. */
 export function edgeFade(
   cut: DiagramFrame["cut"],
-  fade = 40,
+  fade: number,
 ): string | undefined {
   const along = (from: boolean, to: boolean, direction: string) =>
     `linear-gradient(${direction}, ${from ? "transparent" : "#000"}, #000 ${

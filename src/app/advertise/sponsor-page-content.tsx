@@ -96,7 +96,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
             </p>
             <ul aria-labelledby="advertisers-label">
               {advertisers.map(
-                ({ name, href, src, darkSrc, mono, width, height }) => {
+                ({ name, href, src, darkSrc, width, height }) => {
                   const size = {
                     width,
                     height,
@@ -115,11 +115,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                           alt=""
                           {...size}
                           className={
-                            mono
-                              ? styles.advertiserLogoMono
-                              : darkSrc
-                                ? styles.advertiserLogoLight
-                                : undefined
+                            darkSrc ? styles.advertiserLogoLight : undefined
                           }
                           loading="eager"
                           unoptimized

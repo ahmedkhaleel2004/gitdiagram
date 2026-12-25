@@ -1,5 +1,10 @@
 import Link from "next/link";
-import { Editorial, EditorialHead, editorial } from "~/components/e6/editorial";
+import {
+  Editorial,
+  EditorialHead,
+  EditorialSection,
+  editorial,
+} from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
 import {
   COMPARE_CHECKED,
@@ -16,7 +21,6 @@ import {
   comparePath,
 } from "~/features/compare/content";
 import {
-  ArticleSection,
   ArticleTable,
   MoreComparisons,
   MoreGuides,
@@ -78,8 +82,8 @@ export default function BestCodebaseVisualizationToolsPage() {
         />
         <p className={editorial.small}>{ROUNDUP_DISCLOSURE}</p>
 
-        <ArticleSection id="at-a-glance" heading="The tools at a glance">
-          <ArticleTable stack>
+        <EditorialSection id="at-a-glance" heading="The tools at a glance">
+          <ArticleTable>
             <thead>
               <tr>
                 <th scope="col" className="w-1/4">
@@ -105,10 +109,10 @@ export default function BestCodebaseVisualizationToolsPage() {
               ))}
             </tbody>
           </ArticleTable>
-        </ArticleSection>
+        </EditorialSection>
 
         {ROUNDUP_TOOLS.map((tool) => (
-          <ArticleSection
+          <EditorialSection
             key={tool.name}
             id={toolId(tool.name)}
             heading={tool.name}
@@ -127,14 +131,14 @@ export default function BestCodebaseVisualizationToolsPage() {
                 richText(`[Website](${tool.href})`)
               ) : null}
             </p>
-          </ArticleSection>
+          </EditorialSection>
         ))}
 
-        <ArticleSection id="also" heading="Also worth knowing">
+        <EditorialSection id="also" heading="Also worth knowing">
           {ROUNDUP_NOTES.map((note) => (
             <p key={note}>{richText(note)}</p>
           ))}
-        </ArticleSection>
+        </EditorialSection>
 
         <Questions questions={ROUNDUP_QUESTIONS} />
 

@@ -395,6 +395,27 @@
   }
 }
 
+/* A key that opens the diagram an article shows: under its words on a
+   phone, as wide as they are. */
+.openKey {
+  flex-shrink: 0;
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+.openKey svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 760px) {
+  .openKey {
+    justify-content: center;
+    min-height: 50px;
+  }
+}
+
 /* An engraved rule above each section: a dark line with a lit edge under
    it, cut into the slab. */
 .section {

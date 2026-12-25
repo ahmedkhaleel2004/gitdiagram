@@ -21,11 +21,8 @@ interface CredentialResponse {
   credentials: CredentialStatus;
 }
 
+/** Also the names older versions saved them under in localStorage. */
 const CREDENTIAL_KINDS = ["openai_api_key", "github_pat"] as const;
-const LEGACY_STORAGE_KEYS: Record<CredentialKind, string> = {
-  openai_api_key: "openai_api_key",
-  github_pat: "github_pat",
-};
 // Names older versions saved keys under (until 2026-03-28) and nothing reads
 // any more. They are removed, not moved: the visitor may have saved a newer
 // key since, or cleared it.
@@ -39,8 +36,7 @@ async function withOriginWideCredentialLock<T>(
 ): Promise<T> {
   let lockManager: LockManager | undefined;
   try {
-    lockManager =
-      typeof navigator === "undefined" ? undefined : navigator.locks;
+    lockManager = navigator.locks;
   } catch {
     return operation();
   }
@@ -68,14 +64,9 @@ async function withOriginWideCredentialLock<T>(
 }
 
 async function runLegacyCredentialMigration(): Promise<boolean> {
-  if (typeof window === "undefined") {
-    return true;
-  }
-
   return withOriginWideCredentialLock(async () => {
     let storage: Storage;
     const pendingMigrations: Array<{
-      storageKey: string;
       credential: CredentialKind;
       value: string;
     }> = [];
@@ -83,10 +74,9 @@ async function runLegacyCredentialMigration(): Promise<boolean> {
       storage = window.localStorage;
       for (const key of ABANDONED_STORAGE_KEYS) storage.removeItem(key);
       for (const credential of CREDENTIAL_KINDS) {
-        const storageKey = LEGACY_STORAGE_KEYS[credential];
-        const value = storage.getItem(storageKey);
+        const value = storage.getItem(credential);
         if (value !== null) {
-          pendingMigrations.push({ storageKey, credential, value });
+          pendingMigrations.push({ credential, value });
         }
       }
     } catch {
@@ -94,14 +84,14 @@ async function runLegacyCredentialMigration(): Promise<boolean> {
     }
 
     const outcomes = await Promise.all(
-      pendingMigrations.map(async ({ storageKey, credential, value }) => {
+      pendingMigrations.map(async ({ credential, value }) => {
         try {
           await performCredentialActionRaw({
             action: "set",
             credential,
             value,
           });
-          storage.removeItem(storageKey);
+          storage.removeItem(credential);
           return true;
         } catch {
           return false;
@@ -156,12 +146,8 @@ async function performCredentialActionRaw(
 }
 
 function removeLegacyCredentialStorage(credential: CredentialKind): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-
   try {
-    window.localStorage.removeItem(LEGACY_STORAGE_KEYS[credential]);
+    window.localStorage.removeItem(credential);
   } catch {
     // The server mutation succeeded. A later app load can retry cleanup if
     // browser storage is temporarily unavailable.

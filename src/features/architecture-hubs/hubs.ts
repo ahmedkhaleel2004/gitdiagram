@@ -345,15 +345,12 @@ export interface HubSummary {
 export interface HubIndex {
   version: 1;
   updatedAt: string;
-  /** Repositories read for the hubs (with a language and enough stars). */
-  candidates: number;
   hubs: HubSummary[];
 }
 
 export interface HubPage {
   version: 1;
   updatedAt: string;
-  slug: string;
   page: number;
   items: HubListItem[];
 }
@@ -586,10 +583,6 @@ export function buildHubs(
 
 export function hubPath(slug: string, page = 1): string {
   return page > 1 ? `${HUBS_PATH}/${slug}/${page}` : `${HUBS_PATH}/${slug}`;
-}
-
-export function repositoryPath(owner: string, repo: string): string {
-  return `/${encodeURIComponent(owner.toLowerCase())}/${encodeURIComponent(repo.toLowerCase())}`;
 }
 
 /** "Python projects", or "AI agents". */

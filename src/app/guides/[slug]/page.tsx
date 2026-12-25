@@ -1,29 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CopyCode } from "~/components/e6/copy-code";
 import {
   Editorial,
   EditorialHead,
+  EditorialSection,
   RelatedLinks,
   editorial,
 } from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
-import {
-  ArticleSection,
-  CodeBlock,
-  Questions,
-  Sources,
-  checkedDate,
-} from "~/features/compare/compare-ui";
+import { Questions, Sources, checkedDate } from "~/features/compare/compare-ui";
 import { ROUNDUP_PATH } from "~/features/compare/content";
 import { compareJsonLd } from "~/features/compare/json-ld";
 import { ArticleDiagram } from "~/features/guide/article-diagram";
 import { articleMetadata } from "~/features/guide/article-metadata";
 import { articleLayout } from "~/features/guide/layouts";
-import { guidePlainText } from "~/features/guide/content";
+import { GUIDE_PATH, guidePlainText } from "~/features/guide/content";
 import { richText } from "~/features/guide/rich-text";
 import {
-  GUIDES_HUB_PATH,
   SITUATIONS_CHECKED,
   SITUATION_PAGES,
   situationPage,
@@ -104,7 +99,7 @@ export default async function SituationPageView({ params }: Props) {
           questions: page.questions,
           about: ["GitDiagram"],
           breadcrumbs: [
-            { name: "How to visualize a codebase", path: GUIDES_HUB_PATH },
+            { name: "How to visualize a codebase", path: GUIDE_PATH },
             { name: page.label, path },
           ],
           date: SITUATIONS_CHECKED,
@@ -113,7 +108,7 @@ export default async function SituationPageView({ params }: Props) {
       />
       <article>
         <EditorialHead
-          kicker={<Link href={GUIDES_HUB_PATH}>Guide</Link>}
+          kicker={<Link href={GUIDE_PATH}>Guide</Link>}
           title={page.title}
           meta={
             <>
@@ -127,7 +122,7 @@ export default async function SituationPageView({ params }: Props) {
           lede={richText(page.answer)}
         />
 
-        <ArticleSection id="steps" heading={page.stepsHeading}>
+        <EditorialSection id="steps" heading={page.stepsHeading}>
           <ol className={editorial.steps}>
             {page.steps.map((step, index) => (
               <li key={step.name} id={`step-${index + 1}`}>
@@ -136,18 +131,18 @@ export default async function SituationPageView({ params }: Props) {
               </li>
             ))}
           </ol>
-        </ArticleSection>
+        </EditorialSection>
 
-        <ArticleSection id="example" heading={example.heading}>
+        <EditorialSection id="example" heading={example.heading}>
           {!example.diagramAtStep && diagram}
           {example.paragraphs.map((paragraph) => (
             <p key={paragraph}>{richText(paragraph)}</p>
           ))}
-          {example.code && <CodeBlock {...example.code} />}
-        </ArticleSection>
+          {example.code && <CopyCode {...example.code} />}
+        </EditorialSection>
 
         {page.sections.map((section) => (
-          <ArticleSection
+          <EditorialSection
             key={section.id}
             id={section.id}
             heading={section.heading}
@@ -155,8 +150,7 @@ export default async function SituationPageView({ params }: Props) {
             {section.paragraphs.map((paragraph) => (
               <p key={paragraph}>{richText(paragraph)}</p>
             ))}
-            {section.code && <CodeBlock {...section.code} />}
-          </ArticleSection>
+          </EditorialSection>
         ))}
 
         {page.questions.length > 0 && <Questions questions={page.questions} />}
@@ -172,7 +166,7 @@ export default async function SituationPageView({ params }: Props) {
                 text: other.label,
               }),
             ),
-            { href: GUIDES_HUB_PATH, text: "How to visualize a codebase" },
+            { href: GUIDE_PATH, text: "How to visualize a codebase" },
             {
               href: ROUNDUP_PATH,
               text: "Codebase visualization tools compared",

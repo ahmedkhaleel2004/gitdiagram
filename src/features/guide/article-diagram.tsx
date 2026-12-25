@@ -67,7 +67,6 @@ export function ArticleDiagram({
       <div
         ref={frameRef}
         className={styles.frame}
-        data-cropped={view?.cropped || undefined}
         style={
           view
             ? { height: view.height + PAD * 2 }
@@ -114,7 +113,7 @@ export function ArticleDiagram({
           <span className={styles.mouse}>Click</span> a part to open its file on
           GitHub.
         </span>
-        <Link href={`/${repo}`} className={`e6-key-quiet ${styles.key}`}>
+        <Link href={`/${repo}`} className={`e6-key-quiet ${editorial.openKey}`}>
           <Expand aria-hidden="true" className={styles.touch} />
           Explore the diagram
           <ArrowRight aria-hidden="true" className={styles.mouse} />

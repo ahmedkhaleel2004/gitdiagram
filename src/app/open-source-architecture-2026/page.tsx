@@ -22,7 +22,7 @@ import {
 } from "~/features/architecture-report/content";
 import { HUBS_PATH } from "~/features/architecture-hubs/hubs";
 import { breadcrumbJsonLd } from "~/lib/breadcrumb-json-ld";
-import { SITE_URL } from "~/lib/site";
+import { PUBLISHER, SITE_URL } from "~/lib/site";
 
 const OG_IMAGE = `${REPORT_PATH}/opengraph-image`;
 
@@ -170,11 +170,6 @@ function Chart({
 }
 
 function reportJsonLd() {
-  const publisher = {
-    "@type": "Organization",
-    name: "GitDiagram",
-    url: SITE_URL,
-  };
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -189,8 +184,8 @@ function reportJsonLd() {
         inLanguage: "en",
         datePublished: REPORT_PUBLISHED,
         dateModified: REPORT_PUBLISHED,
-        author: publisher,
-        publisher,
+        author: PUBLISHER,
+        publisher: PUBLISHER,
         isBasedOn: { "@id": `${REPORT_URL}#dataset` },
       },
       {
@@ -200,7 +195,7 @@ function reportJsonLd() {
         description: `One row per repository: stars, primary language, creation year, component and connection counts, and the architectural traits found in its GitDiagram diagram, for the ${REPORT.sample.size} most-starred public GitHub repositories with a stored diagram.`,
         url: REPORT_URL,
         license: "https://creativecommons.org/licenses/by/4.0/",
-        creator: publisher,
+        creator: PUBLISHER,
         datePublished: REPORT_PUBLISHED,
         temporalCoverage: `${REPORT.sample.diagramDates.first}/${REPORT.sample.diagramDates.last}`,
         isAccessibleForFree: true,

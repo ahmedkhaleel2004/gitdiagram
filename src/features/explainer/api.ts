@@ -309,8 +309,3 @@ export async function isRenderStored(
     stop();
   }
 }
-
-/** The shareable watch page for a repository's video. */
-export function watchPath(username: string, repo: string): string {
-  return `/${username.toLowerCase()}/${repo.toLowerCase()}/video`;
-}

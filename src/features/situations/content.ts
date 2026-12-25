@@ -26,8 +26,6 @@ interface SituationSection {
   id: string;
   heading: string;
   paragraphs: string[];
-  /** A verbatim block (code, a command and its output). */
-  code?: { caption: string; text: string };
 }
 
 interface SituationExample {
@@ -35,6 +33,7 @@ interface SituationExample {
   repo: string;
   heading: string;
   paragraphs: string[];
+  /** A verbatim block (code, a command and its output). */
   code?: { caption: string; text: string };
   /** Show the diagram with this step (1-based), next to the instruction it
    *  illustrates, instead of in the example section. */
@@ -63,15 +62,8 @@ export interface SituationPage {
   sources: CompareSource[];
 }
 
-export const GUIDES_HUB_PATH = "/visualize-codebase";
-
 export function situationPath(slug: string): string {
   return `/guides/${slug}`;
-}
-
-/** The README picture of a stored diagram (see [username]/[repo]/diagram.png). */
-export function diagramPicturePath(repo: string): string {
-  return `/${repo}/diagram.png`;
 }
 
 const LIMITS =

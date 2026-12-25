@@ -1,4 +1,5 @@
 import { breadcrumbJsonLd } from "~/lib/breadcrumb-json-ld";
+import { repositoryPath } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import { REPORT_PATH } from "~/features/architecture-report/content";
 import {
@@ -8,7 +9,6 @@ import {
   hubHeading,
   hubPath,
   hubSubject,
-  repositoryPath,
   type HubIndex,
   type HubListItem,
   type HubPage,
