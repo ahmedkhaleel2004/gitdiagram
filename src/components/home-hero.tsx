@@ -67,9 +67,6 @@ interface Measured {
   /** Where whole keys are framed: the frame, less its margins. */
   area: FrameArea;
   stacked: boolean;
-  /** The relief's size, for what bleeds past the frame. */
-  width: number;
-  height: number;
 }
 
 /** The diagram's frame in the relief, clear of the words. Stacked, its
@@ -266,15 +263,9 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
         frame,
         area: areaIn(frame, stacked),
         stacked,
-        // Only wide screens reach past the frame (a stacked relief's
-        // height follows what it shows).
-        width: relief.clientWidth,
-        height: stacked ? 0 : relief.clientHeight,
       };
       setMeasured((previous) =>
         previous &&
-        previous.width === next.width &&
-        previous.height === next.height &&
         previous.stacked === next.stacked &&
         Math.abs(previous.frame.left - next.frame.left) < 1 &&
         Math.abs(previous.frame.right - next.frame.right) < 1 &&
@@ -543,37 +534,35 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     </div>
   );
   return (
-    <>
-      <section
-        ref={slabRef}
-        className={cn("e6-slab", styles.slab)}
-        aria-label="GitDiagram"
-      >
-        <div ref={lampRef} className={styles.lampBox} aria-hidden="true" />
-        <div ref={poolRef} className={styles.pool} aria-hidden="true" />
-        <div ref={copyRef} className={styles.copy}>
-          {videosEnabled && <VideosPlate />}
-          <h1 className={cn("e6-display", styles.title)}>
-            Repository to <em className="e6-accent">diagram.</em>
-          </h1>
-          <p className={styles.lede}>
-            {videosEnabled
-              ? "Turn any GitHub repository into an interactive diagram or explainer video."
-              : "Turn any GitHub repository into an interactive diagram."}
-          </p>
-          <MemoMainCard
-            sponsor={false}
-            label={false}
-            activeExample={phone ? null : (picked ?? example)}
-            onExamplePreview={phone ? undefined : onExamplePreview}
-          />
-          <SponsorSlot surface="home" className={styles.sponsor} />
-        </div>
+    <section
+      ref={slabRef}
+      className={cn("e6-slab", styles.slab)}
+      aria-label="GitDiagram"
+    >
+      <div ref={lampRef} className={styles.lampBox} aria-hidden="true" />
+      <div ref={poolRef} className={styles.pool} aria-hidden="true" />
+      <div ref={copyRef} className={styles.copy}>
+        {videosEnabled && <VideosPlate />}
+        <h1 className={cn("e6-display", styles.title)}>
+          Repository to <em className="e6-accent">diagram.</em>
+        </h1>
+        <p className={styles.lede}>
+          {videosEnabled
+            ? "Turn any GitHub repository into an interactive diagram or explainer video."
+            : "Turn any GitHub repository into an interactive diagram."}
+        </p>
+        <MemoMainCard
+          sponsor={false}
+          label={false}
+          activeExample={phone ? null : (picked ?? example)}
+          onExamplePreview={phone ? undefined : onExamplePreview}
+        />
+        <SponsorSlot surface="home" className={styles.sponsor} />
+      </div>
 
-        <div ref={reliefRef} className={styles.relief} style={reliefStyle}>
-          {plane}
-        </div>
-      </section>
-    </>
+      <div ref={reliefRef} className={styles.relief} style={reliefStyle}>
+        {plane}
+      </div>
+    </section>
   );
 }
