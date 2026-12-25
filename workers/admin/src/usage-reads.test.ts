@@ -74,3 +74,83 @@ describe("Stripe charges", () => {
     expect(Number(asked[0])).toBeGreaterThan(Date.now() / 1000 - 41 * 86_400);
   });
 });
+
+describe("PostHog's history", () => {
+  type History = {
+    s: { hours: { pageviews?: Record<string, number> } };
+    errors: Record<string, string>;
+    backfilling: Promise<void> | null;
+    readHistory(): void;
+    guard(source: string, job: () => Promise<void>): Promise<void>;
+  };
+  const realTimeout = globalThis.setTimeout;
+  let retries: Array<() => void>;
+  let asked: string[];
+  let broken: ((query: string) => boolean) | null;
+
+  beforeEach(() => {
+    retries = [];
+    asked = [];
+    broken = null;
+    globalThis.setTimeout = ((job: () => void) => {
+      retries.push(job);
+      return { unref() {} };
+    }) as unknown as typeof setTimeout;
+    globalThis.fetch = (async (_: string, init: RequestInit) => {
+      const { query } = (
+        JSON.parse(init.body as string) as { query: { query: string } }
+      ).query;
+      asked.push(query);
+      return broken?.(query)
+        ? Response.json({ detail: "timed out" }, { status: 504 })
+        : Response.json({ results: [] });
+    }) as unknown as typeof fetch;
+  });
+  afterEach(() => {
+    globalThis.setTimeout = realTimeout;
+  });
+
+  const calendar = (query: string) => query.includes("toStartOfMonth");
+  /** The first moment a query reads from (seconds). */
+  const from = (query: string) =>
+    Number(/timestamp >= fromUnixTimestamp\((\d+)\)/.exec(query)![1]);
+
+  it("is tried again after a failure, which stays on show until it works", async () => {
+    const usage = start<History>();
+    broken = (query) => !calendar(query);
+    usage.readHistory();
+    await usage.backfilling;
+    // A good live read doesn't hide it.
+    await usage.guard("posthog", async () => {});
+    expect(usage.errors["posthog history"]).toContain("timed out");
+    expect(retries).toHaveLength(1);
+
+    broken = null;
+    retries.pop()!();
+    await usage.backfilling;
+    expect(usage.errors).toEqual({});
+    expect(retries).toHaveLength(0);
+    expect(asked.some(calendar)).toBe(true);
+  });
+
+  it("reads every visitor day after a restart when only that part failed", async () => {
+    broken = calendar;
+    const first = start<History>();
+    first.readHistory();
+    await first.backfilling;
+    const wanted = from(asked.find(calendar)!);
+
+    asked = [];
+    broken = null;
+    const second = start<History>();
+    second.readHistory();
+    await second.backfilling;
+    expect(asked.filter(calendar).map(from)).toEqual([wanted]);
+
+    asked = [];
+    const third = start<History>();
+    third.readHistory();
+    await third.backfilling;
+    expect(asked).toEqual([]);
+  });
+});

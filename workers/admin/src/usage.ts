@@ -38,6 +38,8 @@ export const FIRST_DAY = "2024-12-01";
 const FIRST_SEC = Date.UTC(2024, 11, 1, 5) / 1000;
 /** Hours of detail the page is sent: 90 days, the hour now and a spare day for a clock change. */
 const HOURS_SENT = 91 * 24;
+/** How long after a failed read of the history it is tried again. */
+const HISTORY_RETRY_MS = 10 * 60_000;
 const NOT_ME = `ifNull(properties.$geoip_city_name, '') != 'Ancaster'`;
 
 /** PostHog event -> the number it adds to. */
@@ -170,6 +172,8 @@ interface Stored {
   v: 5;
   /** Hours PostHog has been read up to (exclusive), in seconds. */
   backfilled: number;
+  /** Visitor days, weeks and months still to be read again, from this date. */
+  calendarFrom?: string;
   /** metric -> hour -> count, for the PostHog counts. */
   hours: Partial<Record<Metric, Record<string, number>>>;
   /** Visitors once per hour, day, week and month. */
@@ -354,16 +358,32 @@ export class Usage {
 
   /** Starts the reading: the long history once, then a steady beat. */
   start() {
+    this.readHistory();
+    void this.tick();
+    setInterval(() => void this.tick(), 5_000).unref();
+  }
+
+  /**
+   * Reads the history, trying again until it is whole. The live numbers go on
+   * meanwhile, so its error has a name of its own: a good live read clears
+   * "posthog".
+   */
+  private readHistory() {
+    const source = "posthog history";
     this.backfilling = this.backfill()
-      .catch((error: unknown) => this.fail("posthog", error))
+      .then(() => {
+        delete this.errors[source];
+      })
+      .catch((error: unknown) => {
+        this.fail(source, error);
+        setTimeout(() => this.readHistory(), HISTORY_RETRY_MS).unref();
+      })
       .finally(() => {
         this.backfilling = null;
         // What waited for the history runs now.
         this.timers = {};
         this.rebuild();
       });
-    void this.tick();
-    setInterval(() => void this.tick(), 5_000).unref();
   }
 
   /** The page is looking: read PostHog every 30 s for the next minute and a half. */
@@ -597,8 +617,10 @@ export class Usage {
     const now = Math.floor(Date.now() / 1000);
     const top = now - (now % HOUR) - 3 * HOUR;
     let from = this.s.backfilled;
-    if (from >= top) return;
-    const firstRun = from <= FIRST_SEC;
+    if (from < top)
+      this.s.calendarFrom ??=
+        from <= FIRST_SEC ? FIRST_DAY : addDays(torontoDate(from), -40);
+    if (!this.s.calendarFrom) return;
     console.info(
       JSON.stringify({
         event: "usage_backfill",
@@ -617,9 +639,8 @@ export class Usage {
       this.s.backfilled = from;
       this.save(true);
     }
-    await this.readUniqCalendar(
-      firstRun ? FIRST_DAY : addDays(torontoDate(this.s.backfilled), -40),
-    );
+    await this.readUniqCalendar(this.s.calendarFrom);
+    delete this.s.calendarFrom;
     this.save(true);
     console.info(JSON.stringify({ event: "usage_backfilled" }));
   }
