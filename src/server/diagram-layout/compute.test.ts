@@ -144,24 +144,24 @@ describe("computeDiagramLayout", () => {
   it("answers busy at once past a short queue", async () => {
     const fake = fakeBrowser();
     launch.mockResolvedValue(fake.browser);
-    const started = Array.from({ length: 9 }, () =>
+    const started = Array.from({ length: 6 }, () =>
       compute
         .computeDiagramLayout("flowchart TD", "http://x")
         .catch((error: unknown) => error),
     );
     await settle();
-    // Three laying out, six waiting: the tenth is turned away.
+    // Three laying out, three waiting: the seventh is turned away.
     await expect(
       compute.computeDiagramLayout("flowchart TD", "http://x"),
     ).rejects.toMatchObject({ kind: "busy" });
     expect(fake.pages).toHaveLength(3);
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 2; round++) {
       for (const resolve of fake.pending.splice(0))
         resolve({ version: "lv1", layout: { nodes: [] } });
       await settle();
     }
     expect(await Promise.all(started)).toEqual(
-      Array.from({ length: 9 }, () => ({
+      Array.from({ length: 6 }, () => ({
         layout: { nodes: [] },
         text: "widths",
       })),

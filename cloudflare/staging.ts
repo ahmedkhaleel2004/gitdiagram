@@ -6,11 +6,11 @@
 //   GET  /__containers/state           every instance's state
 //   POST /__containers/stop?c=render&i=0    SIGTERM (a deploy, a host drain)
 //   POST /__containers/kill?c=render&i=0    SIGKILL (a crash, out of memory)
-//   POST /__containers/kill?c=generate
+//   POST /__containers/kill?c=generate      (or c=layout)
 //   POST /__cron?cron=*/15 * * * *     run a cron handler now
 
 import { getContainer } from "@cloudflare/containers";
-import { instanceName } from "../workers/render/src/router";
+import { instanceName, LAYOUT_INSTANCE } from "../workers/render/src/router";
 import {
   overflowSize,
   poolSize,
@@ -39,6 +39,7 @@ async function hook(request: Request, env: Env, ctx: unknown, url: URL) {
     return new Response("Forbidden.", { status: 403 });
   const render = (index: number) =>
     getContainer(env.RENDER, instanceName(index));
+  const layout = () => getContainer(env.RENDER, LAYOUT_INSTANCE);
   const generate = () => getContainer(env.GENERATE!, "generate");
   if (url.pathname === "/__containers/state") {
     const states = await Promise.all([
@@ -49,6 +50,9 @@ async function hook(request: Request, env: Env, ctx: unknown, url: URL) {
           ...(await render(index).getState()),
         }),
       ),
+      layout()
+        .getState()
+        .then((state) => ({ container: LAYOUT_INSTANCE, ...state })),
       generate()
         .getState()
         .then((state) => ({ container: "generate", ...state })),
@@ -65,10 +69,13 @@ async function hook(request: Request, env: Env, ctx: unknown, url: URL) {
     );
     return Response.json({ ran: url.searchParams.get("cron") });
   }
+  const name = url.searchParams.get("c");
   const stub =
-    url.searchParams.get("c") === "generate"
+    name === "generate"
       ? generate()
-      : render(Number(url.searchParams.get("i") ?? "0"));
+      : name === "layout"
+        ? layout()
+        : render(Number(url.searchParams.get("i") ?? "0"));
   if (url.pathname === "/__containers/kill") {
     await stub.destroy();
     return Response.json({ killed: true });

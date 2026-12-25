@@ -940,7 +940,7 @@ const worker = {
         ),
       );
     }
-    // Start new images on the regular pool and overflow after deploys.
+    // Start new images on every render instance after deploys.
     if (controller.cron === WARM_CRON) {
       ctx.waitUntil(
         warmContainers(env, origin).then(

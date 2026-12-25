@@ -11,6 +11,19 @@ export const SEGMENT_PATH = "/api/video/render/segment";
 /** Video generation: ffmpeg encodes the narration. */
 export const GENERATE_PATH = "/api/video/generate";
 
+/** Lays a public diagram out in Chromium. Asked for by the site itself only. */
+const LAYOUT_PATH = "/api/internal/diagram-layout";
+
+/** The five-minute cron that rewrites the browse index. */
+const BROWSE_DRAIN_PATH = "/api/internal/browse-index/drain";
+
+/** Which of the layout instance's jobs a path names, if any (see `LAYOUT_INSTANCE`). */
+export function layoutInstanceJob(pathname: string): "layout" | "drain" | null {
+  const path = pathname.replace(/\/+$/, "");
+  if (path === LAYOUT_PATH) return "layout";
+  return path === BROWSE_DRAIN_PATH ? "drain" : null;
+}
+
 /**
  * Routes that spawn ffmpeg or Chromium and so must run in a container:
  * the MP4 render (ffmpeg mix and join), its segments (Chromium + ffmpeg) and
@@ -36,6 +49,13 @@ export const isContainerPath = (pathname: string) =>
 
 /** The segment route's header on a 503 that means "this instance is busy, try another". */
 export const SEGMENT_BUSY_HEADER = "X-Video-Segment-Busy";
+
+/**
+ * The layout route's header on a 503 that means "this instance has no room"
+ * (LAYOUT_BUSY_HEADER in src/server/diagram-layout/compute.ts; a test keeps
+ * the two in step). Any other 503 is a failure another instance won't mend.
+ */
+export const LAYOUT_BUSY_HEADER = "X-Diagram-Layout-Busy";
 
 /**
  * How many busy answers a segment job has had so far (the render that sends
@@ -197,3 +217,11 @@ export function renderInstance(body: string, poolSize: number): number {
 
 /** The name of a pool instance; the same name is always the same container. */
 export const instanceName = (index: number) => `render-${index}`;
+
+/**
+ * The instance that lays diagrams out and rewrites the browse index. Layouts
+ * come all day, a few seconds of work each, and every one keeps its container
+ * awake (and billed) for `sleepAfter` more: on one instance they share that
+ * wait instead of keeping the whole pool awake. Films never run here.
+ */
+export const LAYOUT_INSTANCE = "render-layout";

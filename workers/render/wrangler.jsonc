@@ -26,8 +26,9 @@
       "image": "../../Dockerfile",
       "image_build_context": "../..",
       "instance_type": { "vcpu": 2, "memory_mib": 6144, "disk_mb": 6000 },
-      // The pool, its overflow, and one so a deploy can start a replacement.
-      "max_instances": 11,
+      // The pool (5), its overflow (5), the one that lays diagrams out, and
+      // one so a deploy can start a replacement.
+      "max_instances": 12,
     },
     {
       // Video generation: minutes of waiting on model calls, a second of

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   computeDiagramLayout,
   DiagramLayoutError,
+  LAYOUT_BUSY_HEADER,
 } from "~/server/diagram-layout/compute";
 import {
   currentLayoutVersion,
@@ -40,7 +41,7 @@ const answer = (status: number, body: Record<string, unknown>) =>
  * Chromium (the site's Worker hands this route to one); asked for with
  * CRON_SECRET by requestDiagramLayout and the backfill script. The diagram
  * is always the one in the public store: nothing a caller sends is laid out.
- * 503: this instance is busy (try later); 422: the diagram is refused (it
+ * 503 with LAYOUT_BUSY_HEADER: this instance is busy (try another, or later); 422: the diagram is refused (it
  * does not check out, or takes too long); 409: another layout version.
  */
 export async function POST(request: Request) {
@@ -115,7 +116,9 @@ export async function POST(request: Request) {
           status: error.kind === "busy" ? 503 : 422,
           headers: {
             "Cache-Control": "no-store",
-            ...(error.kind === "busy" ? { "Retry-After": "60" } : {}),
+            ...(error.kind === "busy"
+              ? { "Retry-After": "60", [LAYOUT_BUSY_HEADER]: "1" }
+              : {}),
           },
         },
       );

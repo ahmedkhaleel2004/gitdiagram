@@ -27,21 +27,33 @@ import { currentLayoutVersion } from "./store";
  * site ships, so the layout is the one every browser would work out.
  *
  * One Chromium serves every layout on an instance, a few at once, and
- * closes a minute after the last. The same instances render paid films, so
- * a layout never waits long: past a short queue, or while a film segment
- * renders here, it is turned away at once (busy), and the asker tries again
- * later.
+ * closes a minute after the last. Layouts have a container of their own;
+ * past a short queue there one is turned away at once (busy), and the router
+ * (workers/render) tries a container of the film pool. That one renders paid
+ * films, so it turns layouts away while a segment renders on it, and the
+ * asker tries again later.
  */
 
 const ENGINE_PATH = "/diagram-layout/engine.html";
 const AT_ONCE = 3;
-/** Layouts that may wait for a place; past this one is turned away. */
-const MAX_WAITING = 6;
+/**
+ * Layouts that may wait for a place; past this one is turned away. Short,
+ * so one that waits here, beside the browse index drain (up to half a minute
+ * of work every five), still ends before its asker gives up
+ * (REQUEST_TIMEOUT_MS in request.ts).
+ */
+const MAX_WAITING = 3;
 const IDLE_CLOSE_MS = 60_000;
 /** The whole layout: opening the engine page and laying the diagram out. */
 const LAYOUT_TIMEOUT_MS = 45_000;
 /** A page that will not close in this long takes its Chromium with it. */
 const PAGE_CLOSE_TIMEOUT_MS = 5_000;
+
+/**
+ * On the 503 that says "busy", so the router knows another instance may have
+ * room (LAYOUT_BUSY_HEADER in workers/render/src/router.ts; keep in step).
+ */
+export const LAYOUT_BUSY_HEADER = "X-Diagram-Layout-Busy";
 
 /**
  * Why a layout was not worked out, when it is not a fault of this instance:
