@@ -67,21 +67,24 @@ describe("Mp3Frames", () => {
 });
 
 const RATE = 8_000;
+/** Quicker than toEqual, which walks a large file number by number. */
+const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
 const lengthOf = (data: ArrayBuffer) => {
   const counter = new Mp3Frames();
   counter.read(new Uint8Array(data));
   return counter.seconds;
 };
 /** Speech, roughly: noise, with a pause of 0.1 s in every half second. */
+const SPEECH = Float32Array.from({ length: 30 * RATE }, (_, n) =>
+  n % 4000 > 3200 ? 0 : ((n * 7919) % 1000) / 1000 - 0.5,
+);
 function sound(seconds: number, delay = 0): AudioBuffer {
-  const data = Float32Array.from(
-    { length: Math.round(seconds * RATE) },
-    (_, n) => {
-      const at = n - delay;
-      if (at < 0 || at % 4000 > 3200) return 0;
-      return ((at * 7919) % 1000) / 1000 - 0.5;
-    },
-  );
+  const length = Math.round(seconds * RATE);
+  let data = SPEECH.subarray(0, length);
+  if (delay) {
+    data = new Float32Array(length);
+    data.set(SPEECH.subarray(0, length - delay), delay);
+  }
   return {
     sampleRate: RATE,
     numberOfChannels: 1,
@@ -117,6 +120,9 @@ describe("VoiceDownload", () => {
         let at = from;
         const body = new ReadableStream<Uint8Array>({
           async pull(controller) {
+            // Each step waits for all that the one before it set going. How
+            // streams and promises interleave differs between Node versions.
+            await new Promise((resolve) => setTimeout(resolve, 1));
             const step = answer.shift();
             if (step === undefined) return controller.close();
             if (step === "break")
@@ -171,7 +177,7 @@ describe("VoiceDownload", () => {
     void voice.whole.then(done);
     await vi.advanceTimersByTimeAsync(ms);
     expect(done).toHaveBeenCalledOnce();
-    expect(decoded.at(-1)).toEqual(file);
+    expect(same(decoded.at(-1)!, file)).toBe(true);
     expect(voice.seconds).toBe(Infinity);
   }
 
@@ -186,28 +192,124 @@ describe("VoiceDownload", () => {
     expect(playable.length).toBeGreaterThan(1);
     expect(playable).toEqual([...playable].sort((a, b) => a - b));
     for (const part of decoded)
-      expect(part).toEqual(file.slice(0, part.length));
+      expect(same(part, file.subarray(0, part.length))).toBe(true);
     // Whole frames only: never a torn one for the decoder to choke on.
     for (const part of decoded) expect((part.length - 45) % FRAME).toBe(0);
   });
 
+  /** Decodes that finish only when told to, by how much they hold. */
+  function heldDecodes() {
+    const held: Array<{ seconds: number; finish: () => void }> = [];
+    decode.mockImplementation(
+      (data) =>
+        new Promise((resolve) => {
+          const seconds = lengthOf(data);
+          held.push({ seconds, finish: () => resolve(sound(seconds)) });
+        }),
+    );
+    return held;
+  }
+
   it("plays the start while the whole file is still decoding", async () => {
     serve([[90_000, file.length]]);
-    let finish = () => {};
-    const steady = decode.getMockImplementation()!;
-    decode.mockImplementation(async (data) => {
-      if (data.byteLength === file.length)
-        await new Promise<void>((resolve) => (finish = resolve));
-      return steady(data);
-    });
+    const held = heldDecodes();
     const voice = download(() => 0);
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(100);
+    // Everything has arrived: the start at two lengths, and the whole file.
+    expect(held).toHaveLength(3);
+    const [first, half, all] = held;
+    expect(half!.seconds).toBeLessThan(first!.seconds);
+    expect(all!.seconds).toBeCloseTo(800 * FRAME_SECONDS, 5);
+    first!.finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(voice.seconds).toBe(0); // not before it has been checked
+    half!.finish();
+    await vi.advanceTimersByTimeAsync(1);
     expect(voice.seconds).toBeGreaterThan(3);
-    expect(voice.seconds).toBeLessThan(6);
-    finish();
-    await vi.advanceTimersByTimeAsync(10);
+    expect(voice.seconds).toBeLessThan(first!.seconds);
+    // The whole file is on its way: nothing more of its start.
+    expect(held).toHaveLength(3);
+    all!.finish();
+    await vi.advanceTimersByTimeAsync(1);
     expect(voice.seconds).toBe(Infinity);
     expect(voice.jumps).toBe(false);
+  });
+
+  it("keeps to its rules in whatever order bytes and decodes come", async () => {
+    let seed = 1;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2 ** 31;
+    const later = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, random() * ms));
+    let early = 0;
+    for (let round = 0; round < 36; round++) {
+      const slowness = [1, 20, 400, 4_000][round % 4]!;
+      const network = [1, 50, 1_000][round % 3]!;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          let at = 0;
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              async pull(controller) {
+                await later(network);
+                if (at >= file.length) return controller.close();
+                const end = at + 5_000 + Math.floor(random() * 90_000);
+                controller.enqueue(file.slice(at, end));
+                at = end;
+              },
+            }),
+          );
+        }),
+      );
+      const total = 800 * FRAME_SECONDS;
+      let parts = 0;
+      let wholes = 0;
+      let started = 0;
+      let position = 0;
+      decode.mockImplementation(async (data) => {
+        const seconds = lengthOf(data);
+        const isWhole = data.byteLength === file.length;
+        if (isWhole) wholes++;
+        else {
+          started++;
+          // One copy at a time, or the first one's two lengths, and never
+          // more than about 18 s past the player.
+          expect(++parts).toBeLessThanOrEqual(started <= 2 ? 2 : 1);
+          expect(seconds).toBeLessThan(position + 18.1);
+        }
+        await later(slowness);
+        if (!isWhole) parts--;
+        return sound(seconds);
+      });
+      const playable: number[] = [0];
+      const voice: VoiceDownload = download(
+        () => position,
+        () => {
+          // Two decodes had to agree before the first of it was let through.
+          if (voice.seconds < Infinity) expect(started).toBeGreaterThan(1);
+          expect(voice.seconds).toBeGreaterThan(playable.at(-1)!);
+          playable.push(voice.seconds);
+        },
+      );
+      const done = vi.fn();
+      void voice.whole.then(done, done);
+      for (let ms = 0; ms < 60_000 && !done.mock.calls.length; ms += 100) {
+        await vi.advanceTimersByTimeAsync(100);
+        if (voice.seconds > 0)
+          position = Math.min(position + 0.1, voice.seconds, total);
+        voice.decodeSoon();
+      }
+      expect(done.mock.calls[0]![0]).toBe(voice.buffer);
+      expect([voice.seconds, voice.jumps, wholes]).toEqual([
+        Infinity,
+        false,
+        1,
+      ]);
+      expect(VoiceDownload.wholeOnly).toBe(false);
+      if (playable.length > 2) early++;
+    }
+    // Most orders do play some of it early; the rest had it all at once.
+    expect(early).toBeGreaterThan(12);
   });
 
   it("ends each copy in a pause of the voice", async () => {

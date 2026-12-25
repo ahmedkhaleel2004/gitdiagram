@@ -174,6 +174,8 @@ export class VoiceDownload {
   private movedAt = performance.now();
   private decoding = false;
   private arrived = false;
+  /** The latest early decode, and how many bytes it was given. */
+  private latest: { end: number; buffer: Promise<AudioBuffer> } | null = null;
 
   constructor(
     private readonly url: string,
@@ -220,8 +222,10 @@ export class VoiceDownload {
   private async decodePart(end: number, seconds: number) {
     // The first copy is held against one half as long, before any of it plays.
     const half = this.frames.cut(seconds / 2);
+    const decoded = this.decode(this.bytes.slice(0, end).buffer);
+    this.latest = { end, buffer: decoded };
     const [buffer, shorter] = await Promise.all([
-      this.decode(this.bytes.slice(0, end).buffer),
+      decoded,
       this.buffer ?? this.decode(this.bytes.slice(0, half.end).buffer),
     ]);
     // Still worth having while the whole file decodes, not after.
@@ -258,9 +262,15 @@ export class VoiceDownload {
   private async finish(): Promise<AudioBuffer> {
     await this.download();
     this.arrived = true;
-    const data = this.bytes.slice(0, this.length).buffer;
+    // The last early decode may have been given every byte already, if they
+    // came a moment before the end of the answer did: that is the whole file.
+    const whole =
+      this.latest?.end === this.length
+        ? this.latest.buffer
+        : this.decode(this.bytes.slice(0, this.length).buffer);
+    this.latest = null;
     this.bytes = new Uint8Array(0);
-    const buffer = await this.decode(data);
+    const buffer = await whole;
     this.signal.throwIfAborted();
     if (this.buffer && !agree(buffer, this.buffer, this.seconds)) {
       this.jumps = true;

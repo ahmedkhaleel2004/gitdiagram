@@ -414,7 +414,8 @@ describe("ExplainerAudio while the narration downloads", () => {
         // Not a retry this test should wait for: the server refuses.
         vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 404 }));
         body.error(new TypeError("network error"));
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        // It asks again after a pause; the error is logged when that is over.
+        await vi.waitFor(() => expect(console.error).toHaveBeenCalled(), 5_000);
       },
     };
   }
@@ -471,6 +472,7 @@ describe("ExplainerAudio while the narration downloads", () => {
       buffer.getChannelData(0).fill(0.5);
       return buffer;
     });
+    await narration.arrive(6);
     await narration.finish();
     const [first, second] = context.sources;
     const at = second!.start.mock.calls[0]![0] as number;
