@@ -13,6 +13,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildDirectory, type Directory } from "./people-directory";
+import { redis, type RedisSecrets } from "./redis";
 import { saveStateFile } from "./state-file";
 
 const APP_ID = 5127019;
@@ -45,11 +46,6 @@ export interface Person {
   /** When they starred the GitDiagram repo (ms), if they did. */
   starredAt: number | null;
 }
-
-type Secrets = {
-  UPSTASH_REDIS_REST_URL: string;
-  UPSTASH_REDIS_REST_TOKEN: string;
-};
 
 type Profile = Omit<
   Person,
@@ -131,7 +127,7 @@ export class People {
   pending = 0;
 
   constructor(
-    private readonly secrets: Secrets,
+    private readonly secrets: RedisSecrets,
     stateDir: string,
     /** login -> when they starred the repo (seconds), from the Usage tab's record. */
     private readonly stargazers: () => Record<string, number> = () => ({}),
@@ -188,7 +184,7 @@ export class People {
       let changed = this.starsRevision !== this.stargazers();
       try {
         this.snapshot = await readHashSnapshot(
-          this.redis.bind(this),
+          (command) => redis(this.secrets, command),
           "people:v1",
           this.snapshot,
         );
@@ -365,21 +361,6 @@ export class People {
   }
 
   private snapshot?: HashSnapshot;
-
-  private async redis<T>(command: unknown[]): Promise<T> {
-    const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.secrets.UPSTASH_REDIS_REST_TOKEN}`,
-      },
-      body: JSON.stringify(command),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const body = (await response.json()) as { result?: T; error?: string };
-    if (!response.ok || body.error)
-      throw new Error(body.error ?? `Redis ${response.status}`);
-    return body.result as T;
-  }
 
   /**
    * Brings the list of accounts that installed the GitHub App up to date.

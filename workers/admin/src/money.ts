@@ -9,7 +9,9 @@ import {
 } from "../../../src/server/storage/hash-snapshot";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { redis, type RedisSecrets } from "./redis";
 import { saveStateFile } from "./state-file";
+import { stripeCharges } from "./stripe";
 
 import { S3Client } from "bun";
 
@@ -37,9 +39,7 @@ export interface MoneyView {
   } | null;
 }
 
-interface Secrets {
-  UPSTASH_REDIS_REST_URL: string;
-  UPSTASH_REDIS_REST_TOKEN: string;
+interface Secrets extends RedisSecrets {
   R2_ACCOUNT_ID: string;
   R2_ACCESS_KEY_ID: string;
   R2_SECRET_ACCESS_KEY: string;
@@ -81,21 +81,6 @@ export class Money {
 
   private snapshot?: HashSnapshot;
 
-  private async redis<T>(command: unknown[]): Promise<T> {
-    const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.secrets.UPSTASH_REDIS_REST_TOKEN}`,
-      },
-      body: JSON.stringify(command),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const body = (await response.json()) as { result?: T; error?: string };
-    if (!response.ok || body.error)
-      throw new Error(body.error ?? `Redis ${response.status}`);
-    return body.result as T;
-  }
-
   /**
    * One video's cost from its artifact, read once and kept; null when the
    * artifact is gone. Any other failure is thrown: a cost left out would show
@@ -133,7 +118,7 @@ export class Money {
 
   async read(now = Date.now()): Promise<MoneyView> {
     this.snapshot = await readHashSnapshot(
-      this.redis.bind(this),
+      (command) => redis(this.secrets, command),
       "video:v1:index",
       this.snapshot,
     );
@@ -197,46 +182,15 @@ export class Money {
       refunded = 0,
       refundedCents = 0,
       today = 0;
-    let after: string | null = null;
-    for (let page = 0; page < 20; page++) {
-      const query = new URLSearchParams({
-        limit: "100",
-        "created[gte]": String(Math.floor(since / 1000)),
-      });
-      if (after) query.set("starting_after", after);
-      const response = await fetch(
-        `https://api.stripe.com/v1/charges?${query}`,
-        {
-          headers: { Authorization: `Bearer ${key}` },
-          signal: AbortSignal.timeout(20_000),
-        },
-      );
-      const body = (await response.json()) as {
-        data?: Array<{
-          id: string;
-          paid: boolean;
-          status: string;
-          amount: number;
-          amount_refunded: number;
-          created: number;
-          description: string | null;
-        }>;
-        has_more?: boolean;
-        error?: { message?: string };
-      };
-      if (!response.ok || !body.data)
-        throw new Error(body.error?.message ?? `Stripe ${response.status}`);
-      for (const charge of body.data) {
-        if (!charge.paid || charge.status !== "succeeded") continue;
-        if (!/video/i.test(charge.description ?? "")) continue;
-        paid++;
-        gross += charge.amount;
-        if (charge.amount_refunded > 0) refunded++;
-        refundedCents += charge.amount_refunded;
-        if (charge.created * 1000 >= midnight) today++;
-      }
-      if (!body.has_more || !body.data.length) break;
-      after = body.data[body.data.length - 1]!.id;
+    const from = Math.floor(since / 1000);
+    for await (const charge of stripeCharges(key, from, 20)) {
+      if (!charge.paid || charge.status !== "succeeded") continue;
+      if (!/video/i.test(charge.description ?? "")) continue;
+      paid++;
+      gross += charge.amount;
+      if (charge.amount_refunded > 0) refunded++;
+      refundedCents += charge.amount_refunded;
+      if (charge.created * 1000 >= midnight) today++;
     }
     return {
       paid,

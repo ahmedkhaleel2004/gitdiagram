@@ -25,7 +25,9 @@ import {
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { packPayload } from "./payload";
+import { redis, type RedisSecrets } from "./redis";
 import { saveStateFile } from "./state-file";
+import { stripeCharges } from "./stripe";
 
 import { S3Client } from "bun";
 
@@ -106,14 +108,12 @@ const MOMENTS = new Set<Metric>([
   "sponsorRevenue",
 ]);
 
-type Secrets = {
+type Secrets = RedisSecrets & {
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
   R2_PUBLIC_BUCKET?: string;
   POSTHOG_PERSONAL_API_KEY?: string;
-  UPSTASH_REDIS_REST_URL: string;
-  UPSTASH_REDIS_REST_TOKEN: string;
   STRIPE_SECRET_KEY?: string;
 };
 
@@ -912,24 +912,9 @@ export class Usage {
 
   private snapshot?: HashSnapshot;
 
-  private async redis<T>(command: unknown[]): Promise<T> {
-    const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.secrets.UPSTASH_REDIS_REST_TOKEN}`,
-      },
-      body: JSON.stringify(command),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const body = (await response.json()) as { result?: T; error?: string };
-    if (!response.ok || body.error)
-      throw new Error(body.error ?? `Redis ${response.status}`);
-    return body.result as T;
-  }
-
   private async readVideos() {
     this.snapshot = await readHashSnapshot(
-      this.redis.bind(this),
+      (command) => redis(this.secrets, command),
       "video:v1:index",
       this.snapshot,
     );
@@ -956,7 +941,7 @@ export class Usage {
     // and on the first successful poll after each UTC midnight.
     const length = this.mcpHistoryDay === utcDate(now) ? 1 : 120;
     const days = Array.from({ length }, (_, i) => utcDate(now - i * DAY));
-    const result = await this.redis<string[][]>([
+    const result = await redis<string[][]>(this.secrets, [
       "EVAL",
       `local out = {}
 for i = 1, #KEYS do out[i] = redis.call("HGETALL", KEYS[i]) end
@@ -1025,48 +1010,13 @@ return out`,
     const since = this.s.chargesFull
       ? Math.floor(Date.now() / 1000) - 40 * DAY
       : 0;
-    let after: string | null = null;
-    for (let page = 0; page < 50; page++) {
-      const query = new URLSearchParams({ limit: "100" });
-      if (since) query.set("created[gte]", String(since));
-      if (after) query.set("starting_after", after);
-      const response = await fetch(
-        `https://api.stripe.com/v1/charges?${query}`,
-        {
-          headers: { Authorization: `Bearer ${key}` },
-          signal: AbortSignal.timeout(20_000),
-        },
-      );
-      const body = (await response.json()) as {
-        data?: Array<{
-          id: string;
-          paid: boolean;
-          status: string;
-          amount: number;
-          amount_refunded: number;
-          created: number;
-          currency: string;
-          description: string | null;
-        }>;
-        has_more?: boolean;
-        error?: { message?: string };
-      };
-      if (!response.ok || !body.data)
-        throw new Error(body.error?.message ?? `Stripe ${response.status}`);
-      for (const c of body.data) {
-        if (!c.paid || c.status !== "succeeded" || c.currency !== "usd") {
-          delete this.s.charges[c.id];
-          continue;
-        }
-        const sponsor = /video/i.test(c.description ?? "") ? 0 : 1;
-        this.s.charges[c.id] = [
-          c.created,
-          c.amount - c.amount_refunded,
-          sponsor,
-        ];
+    for await (const c of stripeCharges(key, since, 50)) {
+      if (!c.paid || c.status !== "succeeded" || c.currency !== "usd") {
+        delete this.s.charges[c.id];
+        continue;
       }
-      if (!body.has_more || !body.data.length) break;
-      after = body.data[body.data.length - 1]!.id;
+      const sponsor = /video/i.test(c.description ?? "") ? 0 : 1;
+      this.s.charges[c.id] = [c.created, c.amount - c.amount_refunded, sponsor];
     }
     this.s.chargesFull = true;
   }
