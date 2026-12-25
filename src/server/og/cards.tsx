@@ -1,7 +1,11 @@
 import { ImageResponse } from "next/og";
 import type { ReactNode } from "react";
 
-import { CardDiagramDrawing, type CardDiagram } from "~/server/og/card-diagram";
+import {
+  CardDiagramDrawing,
+  shade,
+  type CardDiagram,
+} from "~/server/og/card-diagram";
 import {
   E6,
   MONO,
@@ -60,18 +64,12 @@ export const CARD_DIAGRAM_ROOM = {
   height: SIZE.height - WELL_Y * 2,
 } as const;
 
-const shade = (alpha: number) => `rgba(52, 22, 94, ${alpha})`;
-
 type RepoCardData = {
   username: string;
   repo: string;
   stargazerCount: number | null;
   /** The repository's diagram, drawn on the right; null draws words only. */
   diagram?: CardDiagram | null;
-  // Facts the stored diagram doesn't keep: older callers pass them empty.
-  defaultBranch?: string | null;
-  language?: string | null;
-  isPrivate?: boolean | null;
 };
 
 function formatStarCount(value: number) {

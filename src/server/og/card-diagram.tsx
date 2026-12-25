@@ -36,6 +36,8 @@ const WHOLE_PAD = 36;
 
 const T = VIEWER_TEXT;
 
+export const shade = (alpha: number) => `rgba(52, 22, 94, ${alpha})`;
+
 /** The carved tones, as the page mixes them in light mode
  *  (carved-diagram.module.css, worked out in OKLab). */
 const TONES: Record<
@@ -454,7 +456,6 @@ function Pocket({
   zoom: number;
 }) {
   const colors = toneOf(tone);
-  const shade = (alpha: number) => `rgba(52, 22, 94, ${alpha})`;
   return (
     <div
       style={{
