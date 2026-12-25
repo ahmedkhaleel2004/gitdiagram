@@ -7284,10 +7284,11 @@
       };
       const peopleKey = (view = P.view, sort = P.sort, q = P.q) =>
         [view, sort, q.trim().toLowerCase()].join("|");
-      function mergePool(view, sort, rows) {
+      function mergePool(view, sort, rows, more) {
         if (!Array.isArray(rows)) return;
         if (view === "stars" && sort === "orgs") {
-          if (!P.pool.companies.length || !P.q) P.pool.companies = rows;
+          if (!P.pool.companies.length || !P.q)
+            P.pool.companies = more ? P.rows.concat(rows) : rows;
           return;
         }
         const map = view === "stars" ? P.pool.stars : P.pool.people;
@@ -7519,7 +7520,7 @@
             if (!res.ok) throw new Error(body.error);
           }
           if (seq !== P.seq) return;
-          mergePool(view, sort, body.rows);
+          mergePool(view, sort, body.rows, more);
           const now = Date.now();
           if (!more) {
             if (q.trim()) {

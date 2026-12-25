@@ -258,3 +258,38 @@ describe("the controls", () => {
     expect(dashboard.window.document.querySelector(".pending")).toBeNull();
   });
 });
+
+describe("the people list", () => {
+  it("searches every company loaded so far, not only the last page", async () => {
+    const companies = Array.from({ length: 80 }, (_, i) => ({
+      company: `Company ${i + 1}`,
+      count: 100 - i,
+      top: [],
+    }));
+    const dashboard = open("people", {}, (url) => {
+      // The answer to a search never comes: what shows is the page's own.
+      if (url.searchParams.get("q")) return new Promise(() => {});
+      const offset = Number(url.searchParams.get("offset"));
+      return {
+        total: companies.length,
+        rows: companies.slice(offset, offset + 60),
+      };
+    });
+    const shown = () => [
+      ...dashboard.window.document.querySelectorAll("#p-list li.co"),
+    ];
+    dashboard.find('#p-view [data-v="stars"]').click();
+    dashboard.find('#p-sort [data-s="orgs"]').click();
+    await vi.waitFor(() => expect(shown()).toHaveLength(60));
+    dashboard.find("#p-more").click();
+    await vi.waitFor(() => expect(shown()).toHaveLength(80));
+
+    const search = dashboard.find<HTMLInputElement>("#p-find");
+    search.value = "Company 7";
+    search.dispatchEvent(
+      new dashboard.window.Event("input", { bubbles: true }),
+    );
+    // Company 7 from the first page, 70 to 79 from the second.
+    expect(shown()).toHaveLength(11);
+  });
+});
