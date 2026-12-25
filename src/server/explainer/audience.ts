@@ -19,7 +19,7 @@ import { requestGeo } from "~/server/http/vercel-geo";
 // the PostHog "priority audiences" (docs/operations/posthog.md). Everyone can
 // still watch and download every video already made.
 //
-// Location is Vercel's IP geolocation and the device is the browser's own
+// Location is Cloudflare's IP geolocation and the device is the browser's own
 // report, so this is an access rule, not a security boundary: VPNs and
 // spoofed user agents get through. The daily budgets still bound spend.
 
