@@ -21,10 +21,6 @@ import { join } from "node:path";
 
 const ACCOUNT =
   process.env.CLOUDFLARE_ACCOUNT_ID ?? "8a4f309f2639721dc9f4f0d1790fd6d5";
-// gitdiagram.com moved from Vercel to Cloudflare at this moment; a projection
-// never looks further back.
-const LIVE_SINCE = Date.parse("2026-10-02T10:13:00Z");
-const VERCEL_MONTHLY = 102.56; // the last full Vercel bill: $82.56 usage + $20 Pro
 const MONTH_HOURS = 730;
 const GIB = 2 ** 30;
 
@@ -492,12 +488,7 @@ async function billed() {
 const now = Date.now();
 const period = await billingPeriod(now);
 const hours = Number(option("--hours", "24"));
-// The cost watch looks at the whole window whatever happened in it: a short
-// window would turn one test burst into a month's alarm.
-const windowStart = option("--fail-above")
-  ? now - hours * 3600_000
-  : Math.max(now - hours * 3600_000, LIVE_SINCE);
-const windowHours = (now - windowStart) / 3600_000;
+const windowStart = now - hours * 3600_000;
 
 const [toDate, recent, buckets, charged, kvStorage] = await Promise.all([
   usage(period.start, now),
@@ -520,7 +511,7 @@ toDate.totals.kvStorageGb =
 const storedGb = sum(Object.values(buckets), (gb) => gb);
 toDate.totals.r2StorageGb =
   (storedGb * (now - period.start)) / (period.end - period.start);
-const scale = MONTH_HOURS / windowHours;
+const scale = MONTH_HOURS / hours;
 const monthly = Object.fromEntries(
   Object.entries(recent.totals).map(([line, used]) => [line, used * scale]),
 );
@@ -552,9 +543,9 @@ if (ceiling > 0) {
   const over = projected.total > ceiling;
   const worst = [...projected.lines].sort((a, b) => b.cost - a.cost)[0];
   console.log(
-    `A month at the pace of the last ${windowHours.toFixed(1)} h would cost ${money(projected.total)} ` +
+    `A month at the pace of the last ${hours.toFixed(1)} h would cost ${money(projected.total)} ` +
       `(alarm above ${money(ceiling)}; largest line: ${LABELS[worst.line]}, ${money(worst.cost)}; ` +
-      `${number(siteRequests / windowHours)} site requests an hour).`,
+      `${number(siteRequests / hours)} site requests an hour).`,
   );
   if (over)
     console.log(
@@ -568,11 +559,10 @@ if (ceiling > 0) {
         at: iso(now),
         period: { start: iso(period.start), end: iso(period.end) },
         toDate: { ...toDate, cost: soFar },
-        window: { start: iso(windowStart), hours: windowHours, ...recent },
+        window: { start: iso(windowStart), hours, ...recent },
         projectedMonth: { usage: monthly, cost: projected },
         storageGbByBucket: buckets,
         billed: charged,
-        vercelMonthly: VERCEL_MONTHLY,
         problems,
       },
       null,
@@ -590,18 +580,14 @@ if (ceiling > 0) {
     soFar,
   );
   table(
-    `A month at the pace of the last ${windowHours.toFixed(1)} h (estimate: ${iso(windowStart)} to now, x${scale.toFixed(1)}):`,
+    `A month at the pace of the last ${hours.toFixed(1)} h (estimate: ${iso(windowStart)} to now, x${scale.toFixed(1)}):`,
     projected,
   );
   console.log(
-    `\n  Site Worker in that window: ${number(siteRequests)} requests, ${number(siteRequests / windowHours)} an hour, ` +
+    `\n  Site Worker in that window: ${number(siteRequests)} requests, ${number(siteRequests / hours)} an hour, ` +
       `${siteRequests ? (siteCpuMs / siteRequests).toFixed(1) : "0"} ms CPU a request.`,
   );
-  console.log(
-    `  Vercel's last bill: ${money(VERCEL_MONTHLY)}. Projected Cloudflare: ${money(projected.total)} ` +
-      `(${projected.total < VERCEL_MONTHLY ? "cheaper by" : "DEARER by"} ${money(Math.abs(VERCEL_MONTHLY - projected.total))}).`,
-  );
-  if (windowHours < 20)
+  if (hours < 20)
     console.log(
       "  The window is under a day, so it misses part of the daily cycle; treat the projection as rough.",
     );

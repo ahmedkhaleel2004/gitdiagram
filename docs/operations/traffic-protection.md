@@ -22,12 +22,12 @@ site moved to Cloudflare. They now live in two places.
 `edgeDecision` in `src/lib/cloudflare-edge.ts`, applied by `cloudflare/edge.ts`
 and `cloudflare/worker.ts`; `src/lib/cloudflare-edge.test.ts` covers it.
 
-| Rule                    | Matches                                                                                                                            | Action |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Generation rate limits  | `/api/generate/stream` (20 a minute per address), `/api/generate/cost` and `/api/generate/cancel` (60), `/api/diagram-state` (120) | 429    |
-| Container wake-up limit | `/api/video/generate` and `/api/video/render` (30 a minute per address)                                                            | 429    |
-| Repository page limit   | `/[username]/[repo]`, its `/llms.txt` and social images, 120 a minute per address; crawlers Cloudflare has verified are exempt     | 429    |
-| Scanner paths           | Paths only vulnerability scanners ask for                                                                                          | 404    |
+| Rule                    | Matches                                                                                                                        | Action |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Generation rate limits  | `/api/generate/stream` (20 a minute per address), `/api/generate/cancel` (60), `/api/diagram-state` (120)                      | 429    |
+| Container wake-up limit | `/api/video/generate` and `/api/video/render` (30 a minute per address)                                                        | 429    |
+| Repository page limit   | `/[username]/[repo]`, its `/llms.txt` and social images, 120 a minute per address; crawlers Cloudflare has verified are exempt | 429    |
+| Scanner paths           | Paths only vulnerability scanners ask for                                                                                      | 404    |
 
 The limits themselves are the `ratelimits` bindings in `wrangler.jsonc`.
 

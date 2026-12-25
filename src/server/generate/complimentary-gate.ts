@@ -61,7 +61,7 @@ function readEnvFlag(name: string): boolean {
   return value === "1" || value === "true" || value === "yes" || value === "on";
 }
 
-export function isComplimentaryGateEnabled(): boolean {
+function isComplimentaryGateEnabled(): boolean {
   return readEnvFlag("OPENAI_COMPLIMENTARY_GATE_ENABLED");
 }
 

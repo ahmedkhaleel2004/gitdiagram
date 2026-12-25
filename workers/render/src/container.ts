@@ -1,6 +1,5 @@
 import { Container, getContainer } from "@cloudflare/containers";
 import {
-  containerPath,
   GENERATE_PATH,
   instanceName,
   isSignedSegmentJob,
@@ -30,11 +29,6 @@ export interface RenderEnv {
   GENERATE?: DurableObjectNamespace<GenerateContainer>;
   /** Signs segment jobs; the router checks them before waking a container. */
   CACHE_KEY_SECRET: string;
-  /**
-   * The Worker's public origin, if it should not be taken from the request
-   * that starts a container (see `SiteContainer.fetch`).
-   */
-  RENDER_PUBLIC_ORIGIN?: string;
   /** Container instances a render spreads over (default 5). */
   RENDER_POOL_SIZE?: string;
   /**
@@ -126,14 +120,11 @@ abstract class SiteContainer extends Container<RenderEnv> {
 
   /**
    * The first request starts the container, and names the Worker's public
-   * origin: the host the request came in on (workers.dev before the domain
-   * moves, gitdiagram.com after), unless RENDER_PUBLIC_ORIGIN says otherwise.
+   * origin: the host the request came in on.
    */
   override fetch(request: Request): Promise<Response> {
     if (!this.ctx.container?.running) {
-      const origin =
-        this.env.RENDER_PUBLIC_ORIGIN?.trim() ||
-        new URL(request.url).origin.replace(/^http:/, "https:");
+      const origin = new URL(request.url).origin.replace(/^http:/, "https:");
       this.envVars = containerEnv(this.env, { origin, spread: this.spread });
     }
     return super.fetch(request);
@@ -409,8 +400,8 @@ export async function keepContainersAwake(
 }
 
 /**
- * Hand a request for one of the container routes (see `isContainerPath`) to
- * a container. Segments spread over the render pool, the render itself runs
+ * Hand a request for one of the container routes (`isContainerPath` in
+ * src/lib/cloudflare-edge.ts) to a container. Segments spread over the render pool, the render itself runs
  * on one of the pool's instances (the same one for the same film), and video
  * generation on its own instance.
  */
@@ -418,7 +409,7 @@ export async function forwardToRender(
   request: Request,
   env: RenderEnv,
 ): Promise<Response> {
-  const path = containerPath(new URL(request.url).pathname);
+  const path = new URL(request.url).pathname.replace(/\/+$/, "");
   if (path === SEGMENT_PATH) return forwardSegment(request, env);
   if (path === GENERATE_PATH && env.GENERATE)
     return getContainer(env.GENERATE, "generate").fetch(request);

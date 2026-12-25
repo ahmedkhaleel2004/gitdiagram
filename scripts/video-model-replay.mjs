@@ -19,13 +19,7 @@
 // (which carry API keys) are forwarded when recording and never saved.
 // REPLAY_SPEED (default 1) divides the recorded waits.
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -61,12 +55,10 @@ function shapeOf(path, body) {
   }
 }
 
-const recordings = existsSync(dir)
-  ? readdirSync(dir)
-      .filter((name) => name.endsWith(".json"))
-      .sort()
-      .map((name) => JSON.parse(readFileSync(join(dir, name), "utf8")))
-  : [];
+const recordings = readdirSync(dir)
+  .filter((name) => name.endsWith(".json"))
+  .sort()
+  .map((name) => JSON.parse(readFileSync(join(dir, name), "utf8")));
 let saved = recordings.length;
 // Round-robin position per shape and per path, for inexact matches.
 const turns = new Map();

@@ -15,14 +15,6 @@ export function authorized(request: Request, token: string | undefined) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export function unavailable() {
-  return Response.json({ error: "State unavailable" }, { status: 503 });
-}
-
-export function target(env: Env, name = "gitdiagram") {
-  return env.STATE.get(env.STATE.idFromName(name));
-}
-
 // Workers call the object through a private binding. Only the containers,
 // scripts and operator dashboard need this authenticated HTTP entry point.
 export default {
@@ -34,10 +26,10 @@ export default {
       !authorized(request, env.STATE_TOKEN)
     )
       return new Response(null, { status: 404 });
-    return target(env).fetch("https://state.internal" + path, {
-      method: "POST",
-      body: request.body,
-    });
+    return env.STATE.get(env.STATE.idFromName("gitdiagram")).fetch(
+      "https://state.internal" + path,
+      { method: "POST", body: request.body },
+    );
   },
 } satisfies ExportedHandler<Env>;
 
@@ -65,11 +57,6 @@ export class RuntimeState extends DurableObject<Env> {
     );
   }
 
-  protected run(batch: Batch): Response | Promise<Response> {
-    if (!this.active()) return unavailable();
-    return Response.json(execute(batch, this.store, this.ctx.storage));
-  }
-
   override async fetch(request: Request) {
     let batch: Batch;
     try {
@@ -83,7 +70,9 @@ export class RuntimeState extends DurableObject<Env> {
         { status: 400 },
       );
     }
-    return this.run(batch);
+    if (!this.active())
+      return Response.json({ error: "State unavailable" }, { status: 503 });
+    return Response.json(execute(batch, this.store, this.ctx.storage));
   }
 
   override async alarm() {

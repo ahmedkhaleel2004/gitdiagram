@@ -66,7 +66,6 @@ esac
         CF_NO_CONTAINERS: "1",
         CF_SKIP_CACHE_POPULATE: "1",
         CF_STATIC_HISTORY: "",
-        CF_WARM_ORIGIN: "",
       },
     },
   );

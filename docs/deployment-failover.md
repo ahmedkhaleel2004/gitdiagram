@@ -45,7 +45,7 @@ Do not run these commands during normal operation. In a real recovery:
 
    `railway up` does not connect the service to GitHub and does not create a public domain by itself.
 
-6. Add a temporary Railway domain, then verify health, cost estimation, a small streamed generation, cancellation, and persisted diagram state.
+6. Add a temporary Railway domain, then verify health, a small streamed generation, cancellation, and persisted diagram state.
 7. Only after those checks pass, make an explicit routing decision. Keep the Cloudflare Workers intact until the incident is resolved.
 
 ### Trust boundaries outside Cloudflare

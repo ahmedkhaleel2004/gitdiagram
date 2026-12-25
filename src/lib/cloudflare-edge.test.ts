@@ -149,7 +149,7 @@ describe("CRON_ROUTES", () => {
 });
 
 describe("edgeDecision", () => {
-  it("rate-limits the four generation routes", () => {
+  it("rate-limits the generation routes", () => {
     expect(edgeDecision("/api/generate/stream", null)).toEqual({
       action: "limit",
       limit: "LIMIT_GENERATE_STREAM",
@@ -160,7 +160,7 @@ describe("edgeDecision", () => {
     });
     expect(edgeDecision("/api/video", null)).toBeNull();
     const wrangler = readFileSync("wrangler.jsonc", "utf8");
-    for (const path of ["stream", "cost", "cancel"]) {
+    for (const path of ["stream", "cancel"]) {
       const decision = edgeDecision(`/api/generate/${path}`, null);
       expect(decision?.action).toBe("limit");
       if (decision?.action === "limit")
@@ -757,7 +757,6 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("POST", "/api/generate/stream")).toBe(true);
     expect(local("POST", "/api/generate/stream/")).toBe(true);
     expect(local("GET", "/api/generate/stream")).toBe(false);
-    expect(local("POST", "/api/generate/cost")).toBe(false);
     expect(local("POST", "/api/generate/cancel")).toBe(false);
   });
 

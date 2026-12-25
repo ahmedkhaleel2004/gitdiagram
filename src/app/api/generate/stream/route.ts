@@ -1,7 +1,4 @@
-import {
-  readingWorth,
-  selectAnalysisModel,
-} from "~/server/generate/repository-context";
+import { readingWorth } from "~/server/generate/repository-context";
 import { readRepositoryEvidence } from "~/server/generate/repository-evidence";
 import {
   architectureOutputSchema,
@@ -81,7 +78,6 @@ import {
   getGenerationProvider,
   hasBedrockBackup,
   LUNA_MODEL,
-  shouldUseExactInputTokenCount,
   usesSinglePassArchitecture,
 } from "~/server/generate/model-config";
 import { withSlowRequestRetry } from "~/server/generate/slow-request-retry";
@@ -330,7 +326,6 @@ export async function POST(request: Request) {
           const complimentaryOnly = await readComplimentaryMode();
           let provider = getGenerationProvider({
             apiKey,
-            complimentaryOnly,
             sarvamDiagrams: !apiKey && (await readControls()).sarvamDiagrams,
           });
           let model = getModel(provider);
@@ -419,11 +414,8 @@ export async function POST(request: Request) {
             job: { id: audit.sessionId, state: "start", label: liveLabel },
             ...requestOrigin(request),
           });
-          let analysisModel = selectAnalysisModel({
-            provider,
-            model,
-            apiKey,
-          });
+          // The configured model for every stage; never silently escalate cost.
+          let analysisModel = model;
           const singlePass = usesSinglePassArchitecture({
             provider,
             model,
@@ -463,10 +455,6 @@ export async function POST(request: Request) {
               prompt: evidence.prompt,
               isSmall: evidence.isSmall,
               apiKey,
-              preferExactInputTokenCount: shouldUseExactInputTokenCount({
-                provider,
-                apiKey,
-              }),
               signal: generationAbortController.signal,
               clientRequestId: `${audit.sessionId}:estimate`,
               includeGraphRepairInputTokens: !apiKey,

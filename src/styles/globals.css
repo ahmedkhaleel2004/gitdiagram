@@ -87,33 +87,13 @@
     --e6-font: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
     --e6-mono: var(--font-martian), ui-monospace, monospace;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
     /* Older names the rest of the app still reads (hsl triples), mapped
        onto the E6 palette so untouched pages already match. */
-    --background: 267 73% 90%;
     --foreground: 266 30% 9%;
-    --popover: 269 91% 95%;
-    --popover-foreground: 266 30% 9%;
-    --primary: 266 30% 9%;
-    --primary-foreground: 270 100% 99%;
-    --muted-foreground: 267 11% 49%;
-    --accent: 266 67% 92%;
-    --accent-foreground: 266 30% 9%;
     --border: 267 40% 82%;
-    --input: 267 40% 82%;
     --ring: 272 72% 47%;
     --radius: 0.75rem;
-    --neo-panel: 269 91% 95%;
-    --neo-panel-muted: 266 67% 92%;
-    --neo-button: 270 95% 75%;
-    --neo-button-hover: 269 98% 84%;
-    --neo-subtle: 270 100% 99%;
-    --neo-subtle-muted: 266 64% 96%;
-    --neo-link: 272 72% 47%;
-    --neo-link-hover: 272 80% 38%;
-    --neo-soft-text: 265 15% 28%;
-    --neo-input-bg: 266 67% 92%;
   }
 
   .dark {
@@ -172,28 +152,9 @@
     --e6-t-teal-bot: #222831;
     --e6-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .86  0 0 0 0 .8  0 0 0 0 1  0 0 0 .12 -.055'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 
-    --background: 262 29% 5%;
     --foreground: 265 46% 95%;
-    --popover: 258 20% 13%;
-    --popover-foreground: 265 46% 95%;
-    --primary: 265 46% 95%;
-    --primary-foreground: 262 29% 5%;
-    --muted-foreground: 263 11% 60%;
-    --accent: 259 20% 16%;
-    --accent-foreground: 265 46% 95%;
     --border: 258 16% 20%;
-    --input: 258 16% 20%;
     --ring: 268 96% 80%;
-    --neo-panel: 258 20% 13%;
-    --neo-panel-muted: 259 20% 16%;
-    --neo-button: 270 95% 75%;
-    --neo-button-hover: 269 98% 84%;
-    --neo-subtle: 257 14% 19%;
-    --neo-subtle-muted: 258 16% 16%;
-    --neo-link: 268 96% 80%;
-    --neo-link-hover: 269 98% 88%;
-    --neo-soft-text: 264 19% 79%;
-    --neo-input-bg: 257 18% 8%;
   }
 }
 

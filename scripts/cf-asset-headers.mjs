@@ -11,13 +11,7 @@
 // rules written here never overlap: a folder gets one `/*` rule only when all
 // files under it share their headers; otherwise its entries get their own.
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   normalizePagePath,
@@ -132,16 +126,14 @@ function emit(node) {
 emit(tree(assetsDir, ""));
 
 const lines = [];
-let count = 0;
-for (const [path, headers] of output) {
-  if (!headers.length) continue;
-  count += 1;
+for (const [path, headers] of output)
   lines.push(path, ...headers.map(([key, value]) => `  ${key}: ${value}`), "");
-}
-if (count > MAX_RULES)
-  throw new Error(`_headers would need ${count} rules (limit ${MAX_RULES}).`);
+if (output.length > MAX_RULES)
+  throw new Error(
+    `_headers would need ${output.length} rules (limit ${MAX_RULES}).`,
+  );
 writeFileSync(join(assetsDir, "_headers"), lines.join("\n"));
-console.log(`Wrote ${assetsDir}/_headers (${count} rules).`);
+console.log(`Wrote ${assetsDir}/_headers (${output.length} rules).`);
 
 // The headers next.config.js puts on every path. OpenNext leaves them off
 // redirects, proxy answers and rewritten (PostHog) responses; the Worker entry
@@ -168,13 +160,6 @@ function buildRouteCacheManifest() {
   const prerenderFile = join(nextDir, "prerender-manifest.json");
   const appPathsFile = join(nextDir, "app-path-routes-manifest.json");
   const routesFile = join(nextDir, "routes-manifest.json");
-  if (
-    !existsSync(prerenderFile) ||
-    !existsSync(appPathsFile) ||
-    !existsSync(routesFile)
-  ) {
-    return null;
-  }
   const prerender = JSON.parse(readFileSync(prerenderFile, "utf8"));
   const appPathMap = JSON.parse(readFileSync(appPathsFile, "utf8"));
   const routesManifest = JSON.parse(readFileSync(routesFile, "utf8"));
@@ -187,10 +172,7 @@ function buildRouteCacheManifest() {
     if (!appEntry || appEntry.endsWith("/route")) continue;
     staticRoutes[routePath] = {
       key: `${routeCachePrefix(appEntry)}${normalizePagePath(routePath)}`,
-      revalidate:
-        info.initialRevalidateSeconds === undefined
-          ? false
-          : info.initialRevalidateSeconds,
+      revalidate: info.initialRevalidateSeconds ?? false,
     };
   }
 

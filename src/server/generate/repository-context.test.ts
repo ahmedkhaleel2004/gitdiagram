@@ -6,7 +6,6 @@ import {
   prepareRepositoryContext,
   readingRules,
   rankSourcePaths,
-  selectAnalysisModel,
   digestReadme,
   MAX_SOURCE_FILE_BYTES,
 } from "./repository-context";
@@ -292,26 +291,5 @@ describe("repository evidence preparation", () => {
     expect(prepareRepositoryContext(data).treeTruncated).toBe(false);
     data.treeTruncated = true;
     expect(prepareRepositoryContext(data).treeTruncated).toBe(true);
-  });
-});
-
-describe("analysis model routing", () => {
-  it("keeps managed architecture on the affordable configured model", () => {
-    expect(
-      selectAnalysisModel({ provider: "openai", model: "gpt-5.6-luna" }),
-    ).toBe("gpt-5.6-luna");
-  });
-  it("preserves custom model and BYOK choices", () => {
-    for (const params of [
-      { provider: "openai" as const, model: "gpt-5.4" },
-      { provider: "openrouter" as const, model: "openai/gpt-5.6-luna" },
-      {
-        provider: "openai" as const,
-        model: "gpt-5.6-luna",
-        apiKey: "user-key",
-      },
-    ]) {
-      expect(selectAnalysisModel(params)).toBe(params.model);
-    }
   });
 });

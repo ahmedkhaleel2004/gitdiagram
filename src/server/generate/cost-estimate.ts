@@ -9,10 +9,7 @@ import {
   getArchitectureReasoningEffort,
   GRAPH_REASONING_EFFORT,
 } from "~/server/generate/generation-policy";
-import {
-  createEstimateCostSummary,
-  estimateTextTokenCostUsd,
-} from "~/server/generate/pricing";
+import { createEstimateCostSummary } from "~/server/generate/pricing";
 import {
   SYSTEM_FIRST_PROMPT,
   SYSTEM_GRAPH_PROMPT,
@@ -20,7 +17,7 @@ import {
 } from "~/server/generate/prompts";
 import {
   type AIProvider,
-  supportsExactInputTokenCount,
+  shouldUseExactInputTokenCount,
   getGenerationServiceTier,
   usesSinglePassArchitecture,
   type GenerationServiceTier,
@@ -33,7 +30,6 @@ interface CountPromptInputTokensParams {
   userPrompt: string;
   apiKey?: string;
   reasoningEffort?: ReasoningEffort;
-  preferExactInputTokenCount?: boolean;
   signal?: AbortSignal;
   clientRequestId?: string;
 }
@@ -45,11 +41,6 @@ interface CountPromptInputTokensResult {
 
 export interface GenerationEstimateResult {
   costSummary: ReturnType<typeof createEstimateCostSummary>;
-  estimatedInputTokens: number;
-  estimatedOutputTokens: number;
-  pricingModel: string;
-  pricing: ReturnType<typeof estimateTextTokenCostUsd>["pricing"];
-  analysisPricing?: ReturnType<typeof estimateTextTokenCostUsd>["pricing"];
   explanationInputTokens: number;
   graphStaticInputTokens: number;
   graphRepairStaticInputTokens: number | null;
@@ -63,13 +54,12 @@ async function countPromptInputTokens({
   userPrompt,
   apiKey,
   reasoningEffort,
-  preferExactInputTokenCount = true,
   signal,
   clientRequestId,
 }: CountPromptInputTokensParams): Promise<CountPromptInputTokensResult> {
   signal?.throwIfAborted();
 
-  if (!preferExactInputTokenCount || !supportsExactInputTokenCount(provider)) {
+  if (!shouldUseExactInputTokenCount({ provider, apiKey })) {
     return {
       inputTokens: estimateTokens(`${systemPrompt}\n${userPrompt}`),
       usedFallback: true,
@@ -95,7 +85,7 @@ async function countPromptInputTokens({
   } catch {
     // Provider failures can safely fall back to the local estimate, but an
     // aborted request must stop all parallel token-count calls immediately.
-    // Swallowing the abort here would let the cost route overrun its deadline.
+    // Swallowing the abort here would let the run overrun its deadline.
     signal?.throwIfAborted();
 
     return {
@@ -113,10 +103,7 @@ export async function estimateGenerationCost(params: {
   prompt: string;
   /** Set for a repository with hardly any code. */
   isSmall?: boolean;
-  /** For evidence that has not been read. */
-  evidenceTokenReserve?: number;
   apiKey?: string;
-  preferExactInputTokenCount?: boolean;
   includeGraphRepairInputTokens?: boolean;
   signal?: AbortSignal;
   clientRequestId?: string;
@@ -150,7 +137,6 @@ export async function estimateGenerationCost(params: {
         reasoningEffort: singlePass
           ? getArchitectureReasoningEffort(params.analysisModel ?? params.model)
           : EXPLANATION_REASONING_EFFORT,
-        preferExactInputTokenCount: params.preferExactInputTokenCount,
         signal: params.signal,
         clientRequestId: params.clientRequestId
           ? `${params.clientRequestId}:explanation`
@@ -163,7 +149,6 @@ export async function estimateGenerationCost(params: {
         userPrompt: graphPromptWithoutExplanation,
         apiKey: params.apiKey,
         reasoningEffort: GRAPH_REASONING_EFFORT,
-        preferExactInputTokenCount: params.preferExactInputTokenCount,
         signal: params.signal,
         clientRequestId: params.clientRequestId
           ? `${params.clientRequestId}:graph`
@@ -177,7 +162,6 @@ export async function estimateGenerationCost(params: {
             userPrompt: graphRepairPromptWithoutExplanation,
             apiKey: params.apiKey,
             reasoningEffort: GRAPH_REASONING_EFFORT,
-            preferExactInputTokenCount: params.preferExactInputTokenCount,
             signal: params.signal,
             clientRequestId: params.clientRequestId
               ? `${params.clientRequestId}:graph-repair`
@@ -207,34 +191,15 @@ export async function estimateGenerationCost(params: {
     analysisServiceTier,
     graphServiceTier,
     singlePass,
-    explanationInputTokens:
-      explanationCount.inputTokens + (params.evidenceTokenReserve ?? 0),
+    explanationInputTokens: explanationCount.inputTokens,
     graphStaticInputTokens: graphStaticCount.inputTokens,
     note: noteParts.join(" "),
   });
 
-  const { pricing } = estimateTextTokenCostUsd(
-    params.model,
-    costSummary.usage.inputTokens,
-    costSummary.usage.outputTokens,
-    graphServiceTier,
-  );
-
   return {
     costSummary,
     graphServiceTier,
-    estimatedInputTokens: costSummary.usage.inputTokens,
-    estimatedOutputTokens: costSummary.usage.outputTokens,
-    pricingModel: costSummary.pricingModel,
-    pricing,
-    analysisPricing: estimateTextTokenCostUsd(
-      params.analysisModel ?? params.model,
-      0,
-      0,
-      analysisServiceTier,
-    ).pricing,
-    explanationInputTokens:
-      explanationCount.inputTokens + (params.evidenceTokenReserve ?? 0),
+    explanationInputTokens: explanationCount.inputTokens,
     graphStaticInputTokens: graphStaticCount.inputTokens,
     graphRepairStaticInputTokens: graphRepairStaticCount?.inputTokens ?? null,
   };

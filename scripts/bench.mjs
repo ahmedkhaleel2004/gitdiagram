@@ -31,6 +31,7 @@ import { Resolver } from "node:dns/promises";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
+import { cloudflareToken } from "./cf-api.mjs";
 
 const run = promisify(execFile);
 
@@ -416,11 +417,7 @@ async function vitals() {
 // --- cache -----------------------------------------------------------------
 
 async function cache() {
-  const tokenFile = `${homedir()}/.config/gitdiagram/cloudflare-api-token`;
-  const token =
-    process.env.CLOUDFLARE_API_TOKEN ??
-    (existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : "");
-  if (!token) throw new Error("CLOUDFLARE_API_TOKEN is not set");
+  const token = cloudflareToken();
   const hours = Number(flags.hours ?? 6);
   const until = new Date();
   const since = new Date(until.getTime() - hours * 3600_000);

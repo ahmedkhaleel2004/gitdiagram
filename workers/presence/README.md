@@ -17,8 +17,6 @@ bunx wrangler secret put PRESENCE_SECRET
 
 The tests run the Worker and its Durable Object under Miniflare
 (`src/index.test.ts`) along with the pure parts (`src/logic.test.ts`).
-`@cloudflare/vitest-plugin` supports Vitest 4 only, so this folder stays on
-Vitest 4 while the site uses 5.
 
 The site needs `NEXT_PUBLIC_PRESENCE_URL` (this worker's `wss://` URL) and the same
 `PRESENCE_SECRET`. Allowed page origins are `ALLOWED_ORIGINS` in `wrangler.jsonc`;
