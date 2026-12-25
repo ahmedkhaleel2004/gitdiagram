@@ -23,19 +23,11 @@ function readEnvValue(name: string): string | undefined {
   return value ? value : undefined;
 }
 
-function normalizeProvider(value?: string): AIProvider {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === "openrouter") {
-    return "openrouter";
-  }
-  if (normalized === "meta") {
-    return "meta";
-  }
-  return DEFAULT_PROVIDER;
-}
-
-export function getProvider(overrideProvider?: string): AIProvider {
-  return normalizeProvider(overrideProvider ?? readEnvValue("AI_PROVIDER"));
+export function getProvider(): AIProvider {
+  const provider = readEnvValue("AI_PROVIDER")?.toLowerCase();
+  return provider === "openrouter" || provider === "meta"
+    ? provider
+    : DEFAULT_PROVIDER;
 }
 
 /**
@@ -98,17 +90,11 @@ export function supportsExactInputTokenCount(provider: AIProvider): boolean {
   return provider === "openai";
 }
 
-export function supportsTextVerbosity(
-  provider: AIProvider,
-  model: string,
-): boolean {
-  return (
-    provider === "openai" && MANAGED_OPENAI_MODEL_PATTERN.test(model.trim())
-  );
-}
-
-/** Whether a request may choose which part of its prompt OpenAI caches. */
-export function supportsExplicitPromptCache(
+/**
+ * Whether a request may set how long the answer's text is, and choose which
+ * part of its prompt OpenAI caches.
+ */
+export function isManagedOpenAIModel(
   provider: AIProvider,
   model: string,
 ): boolean {
@@ -129,9 +115,8 @@ export function getGenerationServiceTier(params: {
   apiKey?: string;
 }): GenerationServiceTier {
   return readEnvValue("GENERATION_FAST_LANE") === "1" &&
-    params.provider === "openai" &&
     !params.apiKey?.trim() &&
-    MANAGED_OPENAI_MODEL_PATTERN.test(params.model.trim())
+    isManagedOpenAIModel(params.provider, params.model)
     ? "priority"
     : "default";
 }

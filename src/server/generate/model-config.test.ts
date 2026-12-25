@@ -4,8 +4,8 @@ import {
   getGenerationProvider,
   getModel,
   getGenerationServiceTier,
+  isManagedOpenAIModel,
   shouldUseExactInputTokenCount,
-  supportsTextVerbosity,
   usesSinglePassArchitecture,
 } from "~/server/generate/model-config";
 
@@ -129,7 +129,7 @@ describe("shouldUseExactInputTokenCount", () => {
   });
 });
 
-describe("supportsTextVerbosity", () => {
+describe("isManagedOpenAIModel", () => {
   it.each([
     "gpt-6-luna",
     "gpt-6-luna-2026-09-22",
@@ -140,7 +140,7 @@ describe("supportsTextVerbosity", () => {
     "gpt-5.6-terra-2026-07-09",
     " GPT-5.6-LUNA-2026-07-09 ",
   ])("accepts the supported OpenAI model %s", (model) => {
-    expect(supportsTextVerbosity("openai", model)).toBe(true);
+    expect(isManagedOpenAIModel("openai", model)).toBe(true);
   });
 
   it.each([
@@ -153,7 +153,7 @@ describe("supportsTextVerbosity", () => {
   ] as const)(
     "rejects unsupported provider/model pair %s/%s",
     (provider, model) => {
-      expect(supportsTextVerbosity(provider, model)).toBe(false);
+      expect(isManagedOpenAIModel(provider, model)).toBe(false);
     },
   );
 });
