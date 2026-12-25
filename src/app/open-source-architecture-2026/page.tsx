@@ -21,6 +21,7 @@ import {
   REPORT_URL,
 } from "~/features/architecture-report/content";
 import { HUBS_PATH } from "~/features/architecture-hubs/hubs";
+import { breadcrumbJsonLd } from "~/lib/breadcrumb-json-ld";
 import { SITE_URL } from "~/lib/site";
 
 const OG_IMAGE = `${REPORT_PATH}/opengraph-image`;
@@ -168,22 +169,6 @@ function Chart({
   );
 }
 
-function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <EditorialSection id={id} heading={title}>
-      {children}
-    </EditorialSection>
-  );
-}
-
 function reportJsonLd() {
   const publisher = {
     "@type": "Organization",
@@ -232,23 +217,10 @@ function reportJsonLd() {
           },
         ],
       },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          {
-            "@type": "ListItem",
-            position: 1,
-            name: "GitDiagram",
-            item: SITE_URL,
-          },
-          {
-            "@type": "ListItem",
-            position: 2,
-            name: "Open-source architecture report 2026",
-            item: REPORT_URL,
-          },
-        ],
-      },
+      breadcrumbJsonLd([
+        { name: "GitDiagram", url: SITE_URL },
+        { name: "Open-source architecture report 2026", url: REPORT_URL },
+      ]),
     ],
   };
 }
@@ -296,7 +268,7 @@ export default function ArchitectureReportPage() {
           .
         </p>
 
-        <Section id="findings" title="Key findings">
+        <EditorialSection id="findings" heading="Key findings">
           <ul className={editorial.findings}>
             {REPORT_FINDINGS.map((finding) => (
               <li key={finding.title}>
@@ -304,9 +276,9 @@ export default function ArchitectureReportPage() {
               </li>
             ))}
           </ul>
-        </Section>
+        </EditorialSection>
 
-        <Section id="ai" title="AI shows up in the architecture">
+        <EditorialSection id="ai" heading="AI shows up in the architecture">
           <p>
             Grouped by the year GitHub says each repository was created, the
             newer the project, the more often its diagram has a component for an
@@ -349,9 +321,12 @@ export default function ArchitectureReportPage() {
               </div>
             ))}
           </Chart>
-        </Section>
+        </EditorialSection>
 
-        <Section id="shape" title="What the top repositories are made of">
+        <EditorialSection
+          id="shape"
+          heading="What the top repositories are made of"
+        >
           <p>
             Across all {r.sample.size.toLocaleString("en-US")}:{" "}
             {r.storage.share}% draw a data store and {r.queue.share}% a queue or
@@ -374,9 +349,9 @@ export default function ArchitectureReportPage() {
             ))}
             <Bar label="Queue or event bus" value={r.queue.share} />
           </Chart>
-        </Section>
+        </EditorialSection>
 
-        <Section id="languages" title="By language">
+        <EditorialSection id="languages" heading="By language">
           <p>
             Each language with at least 40 repositories in the sample. Highest
             share in each column:{" "}
@@ -433,9 +408,9 @@ export default function ArchitectureReportPage() {
             </Link>
             .
           </p>
-        </Section>
+        </EditorialSection>
 
-        <Section id="layout" title="How repositories are laid out">
+        <EditorialSection id="layout" heading="How repositories are laid out">
           <p>
             {r.workspace.share}% of diagrams link components to files in
             workspace folders, the sign of a monorepo split into packages.
@@ -482,9 +457,12 @@ export default function ArchitectureReportPage() {
               </div>
             ))}
           </dl>
-        </Section>
+        </EditorialSection>
 
-        <Section id="top-ten" title="The ten most-starred repositories">
+        <EditorialSection
+          id="top-ten"
+          heading="The ten most-starred repositories"
+        >
           <ol className={editorial.ranked}>
             {r.topTen.map((repo, index) => (
               <li key={repo.url}>
@@ -517,9 +495,9 @@ export default function ArchitectureReportPage() {
             diagrams as the structure of their content. They stay in the sample
             because they are what the most-starred repositories are.
           </p>
-        </Section>
+        </EditorialSection>
 
-        <Section id="method" title="Method">
+        <EditorialSection id="method" heading="Method">
           <p>
             We read GitDiagram’s index of stored public diagrams on{" "}
             {r.indexReadAt} and took the{" "}
@@ -566,17 +544,17 @@ export default function ArchitectureReportPage() {
             . Anyone can check a single row by opening that repository’s
             diagram.
           </p>
-        </Section>
+        </EditorialSection>
 
-        <Section id="limits" title="Limits">
+        <EditorialSection id="limits" heading="Limits">
           <ul className={editorial.list}>
             {REPORT_LIMITS.map((limit) => (
               <li key={limit}>{limit}</li>
             ))}
           </ul>
-        </Section>
+        </EditorialSection>
 
-        <Section id="data" title="Download and cite">
+        <EditorialSection id="data" heading="Download and cite">
           <p>
             One row per repository, with its rank, stars, language, creation
             year, counts and traits:{" "}
@@ -602,7 +580,7 @@ export default function ArchitectureReportPage() {
             </Link>
             .
           </p>
-        </Section>
+        </EditorialSection>
       </article>
     </Editorial>
   );

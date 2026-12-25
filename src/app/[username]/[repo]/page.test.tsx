@@ -79,7 +79,6 @@ import { PlaceholderRepo } from "./placeholder-repo";
 
 type ClientProps = {
   initialState: unknown;
-  initialStateIsAuthoritative: boolean;
   readout?: ReactNode;
 };
 
@@ -264,7 +263,6 @@ describe("repository page", () => {
 
     expect(permanentRedirect).not.toHaveBeenCalled();
     expect(client.props.initialState).toBe(storedState);
-    expect(client.props.initialStateIsAuthoritative).toBe(true);
     // A good page keeps the 6-hour lifetime. The three reads start
     // together, so a page nobody has opened waits on one round trip.
     expect(cachedReads).toEqual([
@@ -488,7 +486,6 @@ describe("repository page", () => {
     );
 
     expect(client.props.initialState).toBeNull();
-    expect(client.props.initialStateIsAuthoritative).toBe(false);
     expect(client.props.readout).toBeUndefined();
     expect(jsonLd.props.data["@graph"][0]!["@type"]).toBe("WebPage");
     // The shortest revalidate read during a render sets the page's lifetime

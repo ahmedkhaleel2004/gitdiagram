@@ -178,7 +178,6 @@ export default async function Repo({ params }: RepoPageProps) {
   // state, not after it: a page nobody has opened waits for one storage
   // round trip instead of two. They are used only when there is a diagram.
   const relatedRead = readRelatedDiagrams(username, repo);
-  relatedRead.catch(() => {});
   const hubsRead = readArchitectureHubs().catch(() => null);
   // The stored diagram's layout, read alongside it too (it is kept by
   // repository, not by diagram): the page draws the diagram from it.
@@ -245,7 +244,6 @@ export default async function Repo({ params }: RepoPageProps) {
         username={username}
         repo={repo}
         initialState={state}
-        initialStateIsAuthoritative={Boolean(state)}
         storedLayout={storedLayout}
         firstDrawing={firstDrawing}
         readout={

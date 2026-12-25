@@ -6,8 +6,8 @@ import { loadArchitectureHub } from "~/server/storage/architecture-hubs-read";
 
 // An architecture hub's first page (/architecture-examples/python). Standalone:
 // reached from the sitemap, /llms.txt, /browse's guides line, the comparison
-// pages and the architecture report; nothing in the header, footer, home page
-// or repository pages links here.
+// pages, the architecture report and a repository page's "More Python diagrams"
+// line; nothing in the header, footer or home page links here.
 
 export const revalidate = 21600;
 

@@ -10,7 +10,7 @@ const PER_CHARACTER = { title: 7.1, file: 6.3, label: 6.1, group: 6.6 };
 const measure: Measure = (text, kind) => text.length * PER_CHARACTER[kind];
 
 describe("a diagram always cropped", () => {
-  const express = articleLayout("expressjs/express")!;
+  const express = articleLayout("expressjs/express");
   const phone = { readable: 0.68, cropZoom: 0.72, maxHeight: 480 };
 
   it("zooms out a little on a large phone to show four parts or more", () => {

@@ -97,17 +97,9 @@ const shortDayFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   timeZone: "America/Toronto",
 });
-const shortDateFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "America/Toronto",
-});
 const bookingDateFormatter = new Intl.DateTimeFormat("en-US", {
+  ...dateOptions,
   month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "America/Toronto",
 });
 const format = (value: number) => numberFormatter.format(value);
 const date = (value: string, includeTime = false) =>
@@ -168,7 +160,7 @@ export function createSponsorBooking(
     bookedBy: {
       // The paid run's first and last days ("Jan 18 – Feb 16, 2027"): a run
       // ends at the start of its `endsAt` day in Toronto.
-      label: `${shortDayFormatter.format(new Date(bookedFrom))} – ${shortDateFormatter.format(
+      label: `${shortDayFormatter.format(new Date(bookedFrom))} – ${dateFormatter.format(
         new Date(Date.parse(campaign.endsAt) - 1),
       )} booked by`,
       name: creative.name,

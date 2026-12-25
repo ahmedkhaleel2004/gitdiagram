@@ -1,5 +1,6 @@
 import projectTitles from "./project-titles.json";
 import { searchTestArm } from "./search-test";
+import { breadcrumbJsonLd } from "~/lib/breadcrumb-json-ld";
 import { titleStart } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import {
@@ -175,33 +176,18 @@ export function repositoryJsonLd(params: {
         codeRepository: githubUrl,
         url: githubUrl,
       },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          {
-            "@type": "ListItem",
-            position: 1,
-            name: "GitDiagram",
-            item: SITE_URL,
-          },
-          ...(hub
-            ? [
-                {
-                  "@type": "ListItem",
-                  position: 2,
-                  name: `${hub.name} architecture examples`,
-                  item: `${SITE_URL}${hub.path}`,
-                },
-              ]
-            : []),
-          {
-            "@type": "ListItem",
-            position: hub ? 3 : 2,
-            name,
-            item: url,
-          },
-        ],
-      },
+      breadcrumbJsonLd([
+        { name: "GitDiagram", url: SITE_URL },
+        ...(hub
+          ? [
+              {
+                name: `${hub.name} architecture examples`,
+                url: `${SITE_URL}${hub.path}`,
+              },
+            ]
+          : []),
+        { name, url },
+      ]),
     ],
   };
 }

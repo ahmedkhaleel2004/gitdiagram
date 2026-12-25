@@ -12,10 +12,6 @@ function PostHogPageviewTracker() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
     const queryString = searchParams.toString();
     const currentUrl = `${window.location.origin}${pathname}${
       queryString ? `?${queryString}` : ""

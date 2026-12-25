@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { unstable_cache } from "next/cache";
 import { notFound, permanentRedirect } from "next/navigation";
+import { JsonLd } from "~/components/json-ld";
 import { videoFileUrl } from "~/features/explainer/file-url";
 import { isNoindexRepository } from "~/lib/noindex-repos";
 import { repositoryName, type RepositoryName } from "~/lib/repository-name";
@@ -128,7 +129,7 @@ function summaryFiles(summary: VideoSummary) {
     owner: summary.owner,
     repo: summary.repo,
     createdAt: summary.createdAt,
-    posterAt: typeof summary.poster === "number" ? summary.poster : null,
+    posterAt: summary.poster,
   };
   return {
     poster: summary.poster ? videoFileUrl(version, "poster", SITE_URL) : null,
@@ -261,12 +262,8 @@ function videoJsonLd(
       codeRepository: `https://github.com/${shown}`,
     },
     publisher: { "@type": "Organization", name: "GitDiagram", url: SITE_URL },
-    // Summaries cached before `seconds` was recorded leave it out.
-    // Summaries cached before the transcript was recorded leave it out.
-    ...(summary.transcript ? { transcript: summary.transcript } : {}),
-    ...(typeof summary.seconds === "number"
-      ? { duration: `PT${summary.seconds}S` }
-      : {}),
+    transcript: summary.transcript,
+    duration: `PT${summary.seconds}S`,
     ...(files.mp4 ? { contentUrl: files.mp4 } : {}),
   };
 }
@@ -282,16 +279,7 @@ export default async function VideoWatchPage({ params }: VideoWatchPageProps) {
   ]);
   return (
     <>
-      {summary && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(
-              videoJsonLd(username, repo, name, summary),
-            ).replace(/</g, "\\u003c"),
-          }}
-        />
-      )}
+      {summary && <JsonLd data={videoJsonLd(username, repo, name, summary)} />}
       <VideoWatchPageClient
         username={username}
         repo={repo}

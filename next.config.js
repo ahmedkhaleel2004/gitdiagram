@@ -172,12 +172,12 @@ const config = {
         destination: "/videos",
         permanent: true,
       },
-      // Support replacing github.com in a file, branch, issue or pull-request URL.
       {
         source: "/:username/:repo/twitter-image",
         destination: "/:username/:repo/opengraph-image",
         permanent: true,
       },
+      // Support replacing github.com in a file, branch, issue or pull-request URL.
       {
         source:
           "/:username/:repo/:view(tree|blob|issues|pull|pulls|commit|commits|releases|actions)/:path*",

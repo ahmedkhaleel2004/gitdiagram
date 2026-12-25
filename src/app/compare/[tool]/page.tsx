@@ -39,12 +39,6 @@ export function generateStaticParams() {
 
 type Props = { params: Promise<{ tool: string }> };
 
-function storedLayout(repo: string) {
-  const layout = articleLayout(repo);
-  if (!layout) throw new Error(`No stored layout for ${repo}.`);
-  return layout;
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = comparePage((await params).tool);
   if (!page) return {};
@@ -73,7 +67,7 @@ export default async function ComparePageView({ params }: Props) {
       {section.code && <CodeBlock {...section.code} />}
       {section.diagram && (
         <ArticleDiagram
-          layout={storedLayout(section.diagram)}
+          layout={articleLayout(section.diagram)}
           repo={section.diagram}
           crop
           caption={richText(

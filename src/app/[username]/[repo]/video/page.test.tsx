@@ -1,5 +1,6 @@
 // @vitest-environment node
 import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const store = vi.hoisted(() => ({
@@ -75,6 +76,17 @@ const artifact = {
   },
 };
 
+/** What the page's ld+json script holds, as it is sent. */
+async function structuredData() {
+  const page = (await VideoWatchPage({ params })) as ReactElement<{
+    children: ReactElement[];
+  }>;
+  const html = renderToStaticMarkup(page.props.children[0]);
+  const [, data] =
+    /^<script type="application\/ld\+json">(.*)<\/script>$/s.exec(html) ?? [];
+  return data!;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   store.readVideoArtifact.mockResolvedValue(null);
@@ -146,16 +158,7 @@ describe("video watch page with a video", () => {
   });
 
   it("describes the video as a schema.org VideoObject", async () => {
-    const page = (await VideoWatchPage({ params })) as ReactElement<{
-      children: ReactElement<{
-        dangerouslySetInnerHTML: { __html: string };
-      }>[];
-    }>;
-    const [ld] = page.props.children;
-    const data = JSON.parse(ld!.props.dangerouslySetInnerHTML.__html) as Record<
-      string,
-      unknown
-    >;
+    const data = JSON.parse(await structuredData()) as unknown;
     expect(data).toMatchObject({
       "@type": "VideoObject",
       uploadDate: "2026-09-24T00:00:00.000Z",
@@ -173,13 +176,11 @@ describe("video watch page with a video", () => {
       ...artifact,
       plan: { beats: [{ narration: "</script><script>alert(1)</script>" }] },
     });
-    const page = (await VideoWatchPage({ params })) as ReactElement<{
-      children: ReactElement<{
-        dangerouslySetInnerHTML: { __html: string };
-      }>[];
-    }>;
-    const html = page.props.children[0]!.props.dangerouslySetInnerHTML.__html;
-    expect(html).not.toContain("<");
+    const data = await structuredData();
+    expect(data).not.toContain("<");
+    expect(JSON.parse(data)).toMatchObject({
+      transcript: "</script><script>alert(1)</script>",
+    });
   });
 });
 
