@@ -1,4 +1,4 @@
-import { globSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -30,5 +30,21 @@ describe("the render containers' image tag", () => {
     for (const route of routes) expect(files).toContain(route);
     // What the browse index drain writes the index with.
     expect(files).toContain("src/server/storage/browse-diagrams.ts");
+  });
+});
+
+describe("the Dockerfile", () => {
+  it("takes every setting the client is built with", () => {
+    const read = (file: string) => readFileSync(join(root, file), "utf8");
+    const settings = read(".env.example")
+      .split("\n")
+      .filter((line) => line.startsWith("NEXT_PUBLIC_"))
+      .map((line) => line.split("=")[0]!);
+    expect(settings).toContain("NEXT_PUBLIC_GITHUB_CONNECT");
+    const lines = read("Dockerfile").split("\n");
+    for (const name of settings) {
+      expect(lines).toContain(`ARG ${name}`);
+      expect(lines).toContain(`ENV ${name}=$${name}`);
+    }
   });
 });
