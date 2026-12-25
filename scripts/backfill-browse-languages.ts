@@ -38,7 +38,6 @@ const BATCH = 100;
 // (about 60 s a minute per user); a 100-repository query takes about 3 s, so
 // faster than this trips its secondary limit (403) long before the hourly
 // points run out, and the pause leaves room for the site's own GitHub calls.
-const CONCURRENCY = 1;
 const PAUSE_MS = 2_500;
 
 // key -> language; "" when GitHub has none or says the repository does not
@@ -64,7 +63,7 @@ const missing = entries
     (left, right) => (right.stargazerCount ?? 0) - (left.stargazerCount ?? 0),
   )
   .map(toRepoKey)
-  .filter((key) => !(key in answered) || answered[key] === "=renamed")
+  .filter((key) => !(key in answered))
   .slice(0, limitArgument);
 console.log(
   `${entries.length} entries, ${entries.filter((e) => e.language).length} with a language, ${missing.length} to ask GitHub.`,
@@ -108,13 +107,10 @@ async function lookUp(keys: string[]): Promise<void> {
   }
 }
 
-const batches: string[][] = [];
-for (let start = 0; start < missing.length; start += BATCH) {
-  batches.push(missing.slice(start, start + BATCH));
-}
 let done = 0;
-async function worker() {
-  for (let batch = batches.shift(); batch; batch = batches.shift()) {
+try {
+  for (let start = 0; start < missing.length; start += BATCH) {
+    const batch = missing.slice(start, start + BATCH);
     await lookUp(batch);
     await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
     done += batch.length;
@@ -123,9 +119,6 @@ async function worker() {
       console.log(`${done} / ${missing.length}`);
     }
   }
-}
-try {
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 } finally {
   // A run that stops early keeps what it was told.
   writeFileSync(cachePath, JSON.stringify(answered));
@@ -134,7 +127,6 @@ try {
 const languages = new Map<string, BrowseIndexLanguage>(
   Object.entries(answered).flatMap(
     ([key, value]): [string, BrowseIndexLanguage][] => {
-      if (value === "=renamed") return []; // old format: asked again
       const renamed = value.startsWith(RENAMED);
       const language = renamed ? value.slice(RENAMED.length) : value;
       return language || renamed
