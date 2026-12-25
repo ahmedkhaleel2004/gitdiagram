@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { streamDiagramGeneration } from "~/features/diagram/api";
 import { publicCopyAt } from "~/features/diagram/public-copy";
+import {
+  DiagramConnectionLostError,
+  type GenerationRun,
+} from "~/features/diagram/connection";
 import type {
   DiagramStreamMessage,
   DiagramStreamState,
@@ -21,6 +25,8 @@ export type GenerationOutcome =
 
 interface StreamBuffers {
   explanation: string;
+  /** The finished drawing, which the server sends before saving it. */
+  drawn?: { diagram: string; graph: DiagramStreamState["graph"] };
   outcome?: GenerationOutcome;
 }
 
@@ -72,6 +78,13 @@ export function useDiagramStream({
     explanation: string;
     message: DiagramStreamMessage;
   } | null>(null);
+
+  // Set while the page says a run's connection was lost, and no longer: a
+  // later Regenerate must make a new diagram.
+  const lostRunRef = useRef<GenerationRun | null>(null);
+  useEffect(() => {
+    if (state.errorCode !== "CONNECTION_LOST") lostRunRef.current = null;
+  }, [state.errorCode]);
 
   const flushPendingExplanation = useCallback(() => {
     if (explanationFrameRef.current !== null) {
@@ -152,6 +165,8 @@ export function useDiagramStream({
           flushPendingExplanation();
           if (data.explanation !== undefined)
             buffers.explanation = data.explanation;
+          if (data.diagram)
+            buffers.drawn = { diagram: data.diagram, graph: data.graph };
           setState((prev) => ({
             ...prev,
             status: data.status,
@@ -234,7 +249,48 @@ export function useDiagramStream({
     [flushPendingExplanation, onComplete, scheduleExplanationUpdate],
   );
 
+  const handleConnectionLost = useCallback(
+    async (run: GenerationRun, buffers: StreamBuffers) => {
+      flushPendingExplanation();
+      const { drawn, explanation } = buffers;
+      if (drawn) {
+        buffers.outcome = { status: "complete" };
+        setState((prev) => ({
+          ...prev,
+          status: "complete",
+          message: undefined,
+          saveUnconfirmed: true,
+          persistenceWarning:
+            "We lost the connection while it was being saved. If it’s gone when you come back, generate it again.",
+        }));
+        await onComplete({
+          ...drawn,
+          explanation,
+          latestSessionAudit: undefined,
+          generatedAt: new Date().toISOString(),
+        });
+        return;
+      }
+      lostRunRef.current = run;
+      buffers.outcome = {
+        status: "error",
+        errorCode: "CONNECTION_LOST",
+        failureStage: "stream",
+      };
+      setState((prev) => ({
+        ...prev,
+        status: "error",
+        errorCode: "CONNECTION_LOST",
+        error:
+          "We lost the connection before your diagram was ready. Please try again.",
+      }));
+    },
+    [flushPendingExplanation, onComplete],
+  );
+
   const runGeneration = useCallback(async (): Promise<GenerationOutcome> => {
+    const lostRun = lostRunRef.current ?? undefined;
+    lostRunRef.current = null;
     activeGenerationRef.current?.abort();
     if (explanationFrameRef.current !== null) {
       cancelAnimationFrame(explanationFrameRef.current);
@@ -261,6 +317,7 @@ export function useDiagramStream({
           username,
           repo,
           signal: abortController.signal,
+          lostRun,
         },
         {
           onActivity: () => {
@@ -278,7 +335,8 @@ export function useDiagramStream({
       );
     } catch (error) {
       if (!abortController.signal.aborted) {
-        throw error;
+        if (!(error instanceof DiagramConnectionLostError)) throw error;
+        await handleConnectionLost(error.run, buffers);
       }
     } finally {
       if (activeGenerationRef.current === abortController) {
@@ -289,7 +347,7 @@ export function useDiagramStream({
     return abortController.signal.aborted || !buffers.outcome
       ? { status: "aborted" }
       : buffers.outcome;
-  }, [handleStreamMessage, repo, username]);
+  }, [handleConnectionLost, handleStreamMessage, repo, username]);
 
   const cancelGeneration = useCallback(() => {
     activeGenerationRef.current?.abort();
