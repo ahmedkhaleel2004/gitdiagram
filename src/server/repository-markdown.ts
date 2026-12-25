@@ -1,6 +1,5 @@
 import "server-only";
 
-import { unstable_cache } from "next/cache";
 import { diagramReadout } from "~/features/diagram/readout";
 import {
   missingDiagramMarkdown,
@@ -15,33 +14,35 @@ import {
   type SponsorCampaign,
 } from "~/lib/sponsor-campaign";
 import { sponsorCreatives } from "~/lib/sponsor-creative";
-import { videoSummaryTag } from "~/server/explainer/cache";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { hasIndexedVideo } from "~/server/explainer/video-index";
-import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
+import { errorText, logEvent } from "~/server/log";
+import {
+  keepOnlyBriefly,
+  readPublicDiagramState,
+} from "~/server/storage/public-diagram-state";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 
 // The repository page as Markdown, for agents: the answer of the two
 // llms.txt routes under /[username]/[repo]. It reads the same public artifact
-// as the page, and a new diagram refreshes both by path
-// (repo-page-refresh.ts); only public diagrams are ever read.
+// as the page. A new diagram refreshes both by path (repo-page-refresh.ts), and
+// a new video these answers (refreshVideoPagesHere); only public diagrams are
+// ever read.
 
 export const REPOSITORY_MARKDOWN_REVALIDATE = 21600;
 
 const OWNER = /^[a-z0-9_-]{1,39}$/i;
 const REPO = /^(?!\.{1,2}$)[a-z0-9._-]{1,100}$/i;
 
-/** Whether the repository has a video: one Redis read, refreshed with it. */
-function hasVideo(owner: string, repo: string): Promise<boolean> {
-  if (!isVideoExplainerEnabled()) return Promise.resolve(false);
-  return unstable_cache(
-    () => hasIndexedVideo(owner, repo),
-    ["repository-markdown-video", owner, repo],
-    {
-      revalidate: REPOSITORY_MARKDOWN_REVALIDATE,
-      tags: [videoSummaryTag(owner, repo)],
-    },
-  )().catch(() => false);
+/**
+ * Whether the repository has a video. Asked directly: the finished answer is
+ * what is cached, and keeping this one boolean in the data cache as well cost
+ * an R2 write each time, far more than the state read it saved. Off
+ * Cloudflare it is a fetch, which must not set `cache: "no-store"`: that
+ * fails a render for the cache, where one with no cache option does not.
+ */
+async function hasVideo(owner: string, repo: string): Promise<boolean> {
+  return isVideoExplainerEnabled() && (await hasIndexedVideo(owner, repo));
 }
 
 function markdownResponse(body: string, status: number, canonical: string) {
@@ -107,7 +108,7 @@ export async function repositoryMarkdownResponse(params: {
 
   const [{ state, failed }, video] = await Promise.all([
     readPublicDiagramState(owner, name),
-    hasVideo(owner, name),
+    hasVideo(owner, name).catch((error: unknown) => ({ error })),
   ]);
   if (failed) {
     // Cached for a minute at most (see readPublicDiagramState).
@@ -125,6 +126,14 @@ export async function repositoryMarkdownResponse(params: {
       canonical,
     );
   }
+  if (typeof video === "object") {
+    // The answer goes out without the link, but is not kept for six hours.
+    logEvent("warn", "repository_markdown.video_lookup_failed", {
+      repository: `${owner}/${name}`,
+      error: errorText(video.error),
+    });
+    await keepOnlyBriefly(video.error);
+  }
   // Spelled as GitHub does when the stored diagram knows (the addresses in
   // it stay lowercase).
   const shown = repositoryName(owner, name, state.githubName);
@@ -134,7 +143,7 @@ export async function repositoryMarkdownResponse(params: {
       repo: shown.repo,
       diagram: state.diagram,
       readout,
-      videoUrl: video ? `${canonical}/video` : null,
+      videoUrl: video === true ? `${canonical}/video` : null,
       sponsor,
     }),
     200,

@@ -47,6 +47,16 @@ function isBackgroundRender(): boolean {
   return requests?.getStore()?.isISRRevalidation === true;
 }
 
+/**
+ * For a render that goes on without something it failed to read: its answer
+ * is kept for a minute, not the route's own lifetime. Remaking a page in the
+ * background it throws the error instead, which keeps the good page there is.
+ */
+export async function keepOnlyBriefly(error: unknown): Promise<void> {
+  if (isBackgroundRender()) throw error;
+  await shortenPageLifetime().catch(() => undefined);
+}
+
 export interface PublicDiagramStateRead {
   /** The stored state, or null when there is none (or the read failed). */
   state: DiagramStateResponse | null;
@@ -72,8 +82,7 @@ export const readPublicDiagramState = cache(
         repository: `${username}/${repo}`,
         error: errorText(error),
       });
-      if (isBackgroundRender()) throw error;
-      await shortenPageLifetime().catch(() => undefined);
+      await keepOnlyBriefly(error);
       return { state: null, failed: true };
     }
   },

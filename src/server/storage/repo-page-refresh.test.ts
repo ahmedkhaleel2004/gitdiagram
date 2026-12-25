@@ -4,6 +4,7 @@ const { revalidatePath, revalidateTag } = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
 }));
+vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath, revalidateTag }));
 
 import { proxyDecision } from "~/lib/proxy-rules";
@@ -11,6 +12,7 @@ import {
   scheduledSponsorCampaigns,
   type SponsorCampaign,
 } from "~/lib/sponsor-campaign";
+import { refreshVideoPagesHere } from "~/server/explainer/cache";
 import {
   refreshDiagramPagesHere,
   refreshLayoutPages,
@@ -124,5 +126,23 @@ describe("refreshDiagramPagesHere", () => {
     });
     expect(new Set(served).size).toBeGreaterThan(1);
     for (const path of served) expect(paths).toContain(path);
+  });
+});
+
+describe("refreshVideoPagesHere", () => {
+  it("refreshes every address of the Markdown, which links the video", () => {
+    revalidatePath.mockClear();
+    refreshVideoPagesHere("Vercel", "Next.js");
+    const paths = revalidatePath.mock.calls.map(([path]) => path as string);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        "/vercel/next.js/video",
+        "/vercel/next.js.md",
+        "/vercel/next.js/llms.txt",
+        "/vercel/next.js/llms.txt/sentry-2026-12",
+      ]),
+    );
+    // A route pattern would refresh nothing, or every repository.
+    expect(paths.filter((path) => /[[\]]/.test(path))).toEqual([]);
   });
 });

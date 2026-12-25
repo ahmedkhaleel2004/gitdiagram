@@ -19,9 +19,6 @@ vi.mock("~/server/explainer/config", () => ({
 vi.mock("~/server/explainer/video-index", () => ({
   hasIndexedVideo: vi.fn(),
 }));
-vi.mock("~/server/explainer/cache", () => ({
-  videoSummaryTag: () => "tag",
-}));
 vi.mock("~/lib/sponsor-campaign", async (original) => {
   const actual = await original<typeof SponsorCampaigns>();
   return {

@@ -1,10 +1,10 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getStoredDiagramState: vi.fn(),
   hasIndexedVideo: vi.fn(),
-  cachedReads: [] as Array<{ key: string; tags?: string[] }>,
+  cachedReads: [] as Array<{ key: string; revalidate?: number }>,
   videosOn: true,
 }));
 
@@ -14,10 +14,13 @@ vi.mock("next/cache", () => ({
     (
       read: () => Promise<unknown>,
       keys: string[],
-      options: { tags?: string[] },
+      options: { revalidate?: number },
     ) =>
     () => {
-      mocks.cachedReads.push({ key: keys[0]!, tags: options.tags });
+      mocks.cachedReads.push({
+        key: keys[0]!,
+        revalidate: options.revalidate,
+      });
       return read();
     },
 }));
@@ -29,10 +32,6 @@ vi.mock("~/server/explainer/config", () => ({
 }));
 vi.mock("~/server/explainer/video-index", () => ({
   hasIndexedVideo: mocks.hasIndexedVideo,
-}));
-vi.mock("~/server/explainer/cache", () => ({
-  videoSummaryTag: (owner: string, repo: string) =>
-    `explainer-video-summary:${owner}/${repo}`,
 }));
 
 import { GET, revalidate } from "./route";
@@ -95,7 +94,7 @@ describe("repository Markdown", () => {
     expect(body).toContain("https://gitdiagram.com/acme/demo/video");
   });
 
-  it("reads only the public artifact, and caches the video lookup by its tag", async () => {
+  it("reads only the public artifact, and copies nothing into the data cache", async () => {
     mocks.getStoredDiagramState.mockResolvedValue(stored);
     await call("acme", "demo");
 
@@ -103,14 +102,7 @@ describe("repository Markdown", () => {
       username: "acme",
       repo: "demo",
     });
-    expect(mocks.cachedReads).toEqual(
-      expect.arrayContaining([
-        {
-          key: "repository-markdown-video",
-          tags: ["explainer-video-summary:acme/demo"],
-        },
-      ]),
-    );
+    expect(mocks.cachedReads).toEqual([]);
     expect(revalidate).toBe(21600);
   });
 
@@ -154,5 +146,58 @@ describe("repository Markdown", () => {
     expect((await call("acme", "..")).status).toBe(404);
     expect((await call("a b", "demo")).status).toBe(404);
     expect(mocks.getStoredDiagramState).not.toHaveBeenCalled();
+  });
+});
+
+describe("the video lookup", () => {
+  const inBackground = (isISRRevalidation: boolean) =>
+    vi.stubGlobal("__openNextAls", { getStore: () => ({ isISRRevalidation }) });
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.getStoredDiagramState.mockResolvedValue(stored);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("starts beside the diagram read, not after it", async () => {
+    let arrive = (_state: typeof stored) => {};
+    mocks.getStoredDiagramState.mockReturnValue(
+      new Promise((resolve) => (arrive = resolve)),
+    );
+    const response = call("acme", "demo");
+    await vi.waitFor(() =>
+      expect(mocks.getStoredDiagramState).toHaveBeenCalled(),
+    );
+    expect(mocks.hasIndexedVideo).toHaveBeenCalledWith("acme", "demo");
+    arrive(stored);
+    expect((await response).status).toBe(200);
+  });
+
+  it("answers without the link when it fails, and keeps that for a minute", async () => {
+    inBackground(false);
+    mocks.hasIndexedVideo.mockRejectedValue(new Error("state down"));
+    const response = await call("acme", "demo");
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("/acme/demo/video");
+    expect(mocks.cachedReads.map(({ revalidate }) => revalidate)).toEqual([60]);
+  });
+
+  it("keeps the answer there is when it fails remaking one in the background", async () => {
+    inBackground(true);
+    mocks.hasIndexedVideo.mockRejectedValue(new Error("state down"));
+    await expect(call("acme", "demo")).rejects.toThrow("state down");
+  });
+
+  it("does not matter to an answer that would carry no link", async () => {
+    inBackground(true);
+    mocks.hasIndexedVideo.mockRejectedValue(new Error("state down"));
+    mocks.getStoredDiagramState.mockResolvedValue(null);
+
+    expect((await call("acme", "new")).status).toBe(404);
+    expect(mocks.cachedReads).toEqual([]);
   });
 });
