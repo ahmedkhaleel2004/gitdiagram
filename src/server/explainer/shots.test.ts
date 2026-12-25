@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import {
   DESIGNER_ACTIONS,
@@ -80,6 +81,41 @@ describe("the script's pronunciations", () => {
       ]),
     ).toEqual([]);
     expect(say(undefined)).toEqual([]);
+  });
+});
+
+describe("accents in display text", () => {
+  it("end where the writer closed them, as the stage draws them", () => {
+    const { window } = new JSDOM("", {
+      runScripts: "outside-only",
+      url: "https://gitdiagram.com",
+    });
+    window.eval(readFileSync("public/video-engine/kit.js", "utf8"));
+    const { accentWords } = (
+      window as unknown as {
+        ShotKit: { accentWords: (text: string) => string[] };
+      }
+    ).ShotKit;
+    const accented = (text: string) => {
+      const { plan } = normalizeShots(
+        {
+          ...script,
+          outro: normalizeScript({ ...script, outro: text }, "demo").outro,
+        },
+        new Map([[0, { elements: [{ id: "h", kind: "heading", text }] }]]),
+        facts,
+      );
+      const [heading, outro] = [plan.beats[0]!.elements[0]!.text, plan.outro];
+      expect(heading).toBe(outro);
+      return accentWords(outro)
+        .filter((word) => word.includes("<span"))
+        .map((word) => word.replace(/<[^>]*>/g, ""));
+    };
+    expect(accented("Meet *React*, the library")).toEqual(["React,"]);
+    expect(accented("*Bun*\u2019s fast runtime")).toEqual(["Bun\u2019s"]);
+    expect(accented("Runs (*fast*) every time")).toEqual(["(fast)"]);
+    expect(accented("Requests in, *responses* out")).toEqual(["responses"]);
+    expect(accented("Just *two words*, then more")).toEqual(["two", "words,"]);
   });
 });
 

@@ -35,6 +35,15 @@ export function clip(value: unknown, limit: number): string {
 }
 
 /**
+ * Display text whose *accents* the stage can close: it colours whole words and
+ * looks for the closing asterisk at a word's end, so "*React*, the library"
+ * would run purple to the last word. Both asterisks move out to the word's
+ * edges ("*React,* the library").
+ */
+export const wholeWordAccents = (value: string): string =>
+  value.replace(/([^\s*]*)\*([^\s*]+)\*([^\s*]*)/g, "*$1$2$3*");
+
+/**
  * The same normalization the narration clock applies to spoken words. Ellipses
  * are trimmed too, so "Lambda..." still answers a cue for "Lambda"; a single
  * leading dot stays, as in ".env".

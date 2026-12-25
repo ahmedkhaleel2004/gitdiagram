@@ -20,6 +20,7 @@ import {
   normalizeWord,
   plainText as text,
   records as list,
+  wholeWordAccents,
   withoutStrangeAddresses,
   type PlanRepositoryFacts,
 } from "./text";
@@ -150,7 +151,7 @@ function normalizeElement(
   const tone = SHOT_TONES.includes(text(raw.tone)) ? text(raw.tone) : "plain";
   switch (kind) {
     case "heading":
-      element.text = clip(raw.text, 60);
+      element.text = wholeWordAccents(clip(raw.text, 60));
       break;
     case "text":
       element.text = clip(raw.text, 120);
