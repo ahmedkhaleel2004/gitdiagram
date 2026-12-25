@@ -17,7 +17,7 @@ const EXCLUDED =
 const TEST_NAME =
   /(?:^|\/)(?:[^/]*[a-z0-9._-](?:Tests?|Specs?)|[^/]*-tests?|[^/]*test(?:ing)?-(?:support|utils?))(?:\/|\.(?:kt|java|swift|cs|scala|php|dart|groovy)$)/;
 // Module files that often only declare or re-export their siblings.
-const BARREL = /(?:^|\/)(?:index|mod|__init__)\.(?!html?$)[^/]+$/i;
+export const BARREL = /(?:^|\/)(?:index|mod|__init__)\.(?!html?$)[^/]+$/i;
 const SOURCE =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|kts|swift|cs|cpp|cc|c|h|hpp|rb|php|ex|exs|scala|sc|clj[cs]?|dart|lua|jl|r|vue|svelte|astro|proto|graphql|mm?|zig|odin|nim|hs|ml|fs|erl|sol|cu|cuh|metal|glsl|wgsl|asm|sv|v|vhdl?|pl|pm|vb|pas|f90|gd|ino|tf|y|l)$/i;
 const MANIFEST =

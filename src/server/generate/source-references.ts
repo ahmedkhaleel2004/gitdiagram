@@ -532,6 +532,8 @@ export function createReferenceResolver(
           .map((name) => name.trim().split(/\s+/)[0]!)
           .filter((name) => names.has(name) && /^\w+$/.test(name)),
       );
+      let file: string | null | undefined;
+      let childOf: (name: string) => string | null | undefined;
       if (dots) {
         let base: string | null = directory;
         for (let level = 1; level < dots && base !== null; level++)
@@ -541,27 +543,21 @@ export function createReferenceResolver(
           ? joinPath(base, moduleName.replace(/\./g, "/"))
           : base;
         if (folder === null) continue;
-        const file = pythonFiles.get(folder);
-        let submodule = false;
-        for (const name of imported) {
-          const child = pythonFiles.get(folder ? `${folder}/${name}` : name);
-          if (child) {
-            out.add(child);
-            submodule = true;
-          }
-        }
-        if (file && !submodule) out.add(file);
-        continue;
+        file = pythonFiles.get(folder);
+        childOf = (name) =>
+          pythonFiles.get(folder ? `${folder}/${name}` : name);
+      } else {
+        file = pythonModule(moduleName);
+        childOf = (name) => pythonModule(`${moduleName}.${name}`);
       }
       let submodule = false;
       for (const name of imported) {
-        const child = pythonModule(`${moduleName}.${name}`);
+        const child = childOf(name);
         if (child) {
           out.add(child);
           submodule = true;
         }
       }
-      const file = pythonModule(moduleName);
       if (file && !submodule) out.add(file);
     }
     for (const match of text.matchAll(/^[\t ]*import[\t ]+([^\n#]+)/gm)) {

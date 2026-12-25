@@ -164,7 +164,6 @@ export function excerptSource(text: string, budget: number): string {
       if (/^\s*type\s/.test(entry)) continue;
       const name = entry
         .trim()
-        .replace(/^type\s+/, "")
         .split(/\sas\s+/)
         .at(-1);
       if (name && /^[A-Za-z_$][\w$]*$/.test(name)) {

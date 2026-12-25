@@ -1,9 +1,9 @@
 import type { RepositoryPathType } from "./github";
 import { leadingFiles, type Lead } from "./folder-lead";
-import { isManifestPath } from "./repository-context";
+import { BARREL, isManifestPath } from "./repository-context";
 import { copiedFolders, isFiller } from "./repository-shape";
 import type { ReferenceResolver } from "./source-references";
-import { linkFiles, saysWhat, type FileLink } from "./source-symbols";
+import { folderOf, linkFiles, saysWhat, type FileLink } from "./source-symbols";
 
 // The map of a repository the model draws from: its most important files and
 // folders, numbered, each with what it uses and by what name. Everything on it
@@ -23,7 +23,6 @@ const SUPPORTING_FILE =
   /(?:^|\/)(?:types?|constants?|utils?|helpers?|errors?|[^/]*Error)\.[^/]+$/i;
 const DECLARATION_FILE = /\.d\.[cm]?ts$/i;
 // A module file names its siblings, unless it is large enough to be the module.
-const MODULE_FILE = /(?:^|\/)(?:index|mod|__init__)\.(?!html?$)[^/]+$/i;
 const MIN_MODULE_BYTES = 6_000;
 const TOOLING =
   /(?:^|\/)(?:scripts?|tools?|hack|ci|build|build-logic|evals?|experiments?)\/|\.config\.[^/]+$|(?:^|\/)schema\.rb$/i;
@@ -62,10 +61,6 @@ export interface RepositoryMap {
   ranked: string[];
 }
 
-function folderOf(path: string): string {
-  return path.slice(0, path.lastIndexOf("/") + 1);
-}
-
 /** The folders around a path that are high enough to be a program's. */
 function outerFolders(path: string): string[] {
   const folders: string[] = [];
@@ -98,7 +93,7 @@ function weighFile(params: {
     (1 + params.users) ** 0.5 *
     (1 + params.uses) ** 0.3 *
     Math.exp(-0.8 * (Math.min(200, params.nameRank) / 200));
-  if (MODULE_FILE.test(path) && size < MIN_MODULE_BYTES) weight *= 0.05;
+  if (BARREL.test(path) && size < MIN_MODULE_BYTES) weight *= 0.05;
   if (SUPPORTING_FILE.test(path)) weight *= 0.6;
   if (DECLARATION_FILE.test(path)) weight *= 0.03;
   if (params.isFiller) weight *= FILLER;
@@ -165,11 +160,7 @@ function sharePlaces(
   };
   const places: Place[] = [];
   const divide = (part: Part, slots: number, share: number): void => {
-    if (!part.path.endsWith("/") && part.path) {
-      places.push({ path: part.path, files: part.files, share });
-      return;
-    }
-    if (copies.has(part.path)) {
+    if ((!part.path.endsWith("/") && part.path) || copies.has(part.path)) {
       places.push({ path: part.path, files: part.files, share });
       return;
     }
@@ -249,7 +240,7 @@ function rankFew(
     size: (path: string) => number;
     nameRank: ReadonlyMap<string, number>;
   },
-  users: ReadonlyMap<string, number>,
+  usersOf: ReadonlyMap<string, readonly string[]>,
   links: ReadonlyMap<string, readonly FileLink[]>,
 ): string[] {
   const left = paths
@@ -257,11 +248,11 @@ function rankFew(
       const size = params.size(path);
       const score =
         Math.log(1 + size / 1000) +
-        0.5 * Math.log(1 + (users.get(path) ?? 0)) +
+        0.5 * Math.log(1 + (usersOf.get(path)?.length ?? 0)) +
         0.4 * Math.log(1 + (links.get(path)?.length ?? 0)) -
         0.4 * path.split("/").length -
         1.5 * (Math.min(200, params.nameRank.get(path) ?? 200) / 200) -
-        (MODULE_FILE.test(path) && size < MIN_MODULE_BYTES ? 3 : 0) -
+        (BARREL.test(path) && size < MIN_MODULE_BYTES ? 3 : 0) -
         (SUPPORTING_FILE.test(path) || DECLARATION_FILE.test(path) ? 0.5 : 0) -
         (TOOLING.test(path) ? 3 : 0);
       return { path, folder: folderOf(path), score };
@@ -307,10 +298,13 @@ export function buildRepositoryMap(params: {
   );
   const links = linkFiles(linked, params.resolve, params.isSmall);
   const paths = params.sourcePaths.filter((path) => !isManifestPath(path));
-  const users = new Map<string, number>();
-  for (const list of links.values())
-    for (const { target } of list)
-      users.set(target, (users.get(target) ?? 0) + 1);
+  const usersOf = new Map<string, string[]>();
+  for (const [file, list] of links)
+    for (const { target } of list) {
+      const known = usersOf.get(target);
+      if (known) known.push(file);
+      else usersOf.set(target, [file]);
+    }
   const size = params.size;
   const filler = new Set(
     params.isSmall
@@ -329,22 +323,15 @@ export function buildRepositoryMap(params: {
   const unnamed = new Set(
     params.isSmall || params.texts.size < MANY_READ
       ? []
-      : paths.filter((path) => !params.texts.has(path) && !users.has(path)),
+      : paths.filter((path) => !params.texts.has(path) && !usersOf.has(path)),
   );
-  const usersOf = new Map<string, string[]>();
-  for (const [file, list] of links)
-    for (const { target } of list) {
-      const known = usersOf.get(target);
-      if (known) known.push(file);
-      else usersOf.set(target, [file]);
-    }
   const weights = new Map(
     paths.map((path) => [
       path,
       weighFile({
         path,
         size: params.size(path),
-        users: users.get(path) ?? 0,
+        users: usersOf.get(path)?.length ?? 0,
         uses: links.get(path)?.length ?? 0,
         nameRank: params.nameRank.get(path) ?? 200,
         isFiller: filler.has(path),
@@ -514,7 +501,7 @@ export function buildRepositoryMap(params: {
       );
     });
     const ranked = params.isSmall
-      ? rankFew(entries, params, users, links)
+      ? rankFew(entries, params, usersOf, links)
       : byShare.flatMap(({ path }) => (path.endsWith("/") ? [] : [path]));
     return {
       text: lines.join("\n"),
