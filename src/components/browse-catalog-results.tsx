@@ -288,9 +288,7 @@ export function BrowseCatalogResults({
                 diagram={hoverPreviewDiagram}
                 repoLabel={hoverPreview.repoLabel}
                 width={hoverPreview.width}
-                status={
-                  hoverPreviewStatus === "idle" ? "loading" : hoverPreviewStatus
-                }
+                status={hoverPreviewStatus}
               />
             </div>,
             document.body,

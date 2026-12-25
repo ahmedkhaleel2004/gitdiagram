@@ -11,7 +11,7 @@ import {
   HOVER_PREVIEW_OPEN_DELAY_MS,
   HOVER_PREVIEW_WARM_MS,
   HOVER_PREVIEW_WIDTH_PX,
-  hoverPreviewBodyHeight,
+  hoverPreviewHeight,
   type HoverPreviewState,
   type HoverPreviewStatus,
   type PreviewDiagram,
@@ -246,8 +246,7 @@ function measureRow(
   };
 }
 
-const MAX_PREVIEW_HEIGHT_PX =
-  hoverPreviewBodyHeight(HOVER_PREVIEW_WIDTH_PX) + 46;
+const MAX_PREVIEW_HEIGHT_PX = hoverPreviewHeight(HOVER_PREVIEW_WIDTH_PX);
 
 /** The preview's place beside a row, read when it opens. */
 function anchorBesideRow(row: HTMLElement) {
@@ -296,7 +295,7 @@ export function useBrowseHoverPreview({
   const [hoverPreviewDiagram, setHoverPreviewDiagram] =
     useState<PreviewDiagram | null>(null);
   const [hoverPreviewStatus, setHoverPreviewStatus] =
-    useState<HoverPreviewStatus>("idle");
+    useState<HoverPreviewStatus>("loading");
   const hoverIntentTimeoutRef = useRef<number | null>(null);
   const prefetchTimeoutRef = useRef<number | null>(null);
   /** The open card's next try, kept while the pointer slips over other rows. */
@@ -357,8 +356,6 @@ export function useBrowseHoverPreview({
       lastClosedAtRef.current = performance.now();
       activeHoverPreviewKeyRef.current = null;
       setHoverPreview(null);
-      setHoverPreviewDiagram(null);
-      setHoverPreviewStatus("idle");
     }
   }, [cancelPendingClose, cancelRetry, clearHoverIntentTimeout]);
 
@@ -522,7 +519,6 @@ export function useBrowseHoverPreview({
               }, delay);
               return;
             }
-            setHoverPreviewDiagram(null);
             setHoverPreviewStatus("error");
           },
         );
