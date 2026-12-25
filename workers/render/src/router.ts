@@ -11,29 +11,6 @@ export const SEGMENT_PATH = "/api/video/render/segment";
 /** Video generation: ffmpeg encodes the narration. */
 export const GENERATE_PATH = "/api/video/generate";
 
-/**
- * Routes that spawn ffmpeg or Chromium and so must run in a container:
- * the MP4 render (ffmpeg mix and join), its segments (Chromium + ffmpeg) and
- * video generation.
- */
-export const CONTAINER_PATHS: readonly string[] = [
-  "/api/video/render",
-  SEGMENT_PATH,
-  GENERATE_PATH,
-];
-
-/** The container route a path names (with or without a trailing slash), if any. */
-export function containerPath(pathname: string): string | null {
-  const path =
-    pathname.length > 1 && pathname.endsWith("/")
-      ? pathname.slice(0, -1)
-      : pathname;
-  return CONTAINER_PATHS.includes(path) ? path : null;
-}
-
-export const isContainerPath = (pathname: string) =>
-  containerPath(pathname) !== null;
-
 /** The segment route's header on a 503 that means "this instance is busy, try another". */
 export const SEGMENT_BUSY_HEADER = "X-Video-Segment-Busy";
 

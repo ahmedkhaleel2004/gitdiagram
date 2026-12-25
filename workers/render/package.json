@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -14,13 +13,9 @@
     "@cloudflare/workers-types": "5.20261217.1",
     "@types/node": "26.6.12",
     "typescript": "7.1.2",
-    "vitest": "5.1.2",
-    "wrangler": "4.176.0"
+    "vitest": "5.1.2"
   },
   "overrides": {
-    "sharp": "0.35.6",
-    "undici": "7.30.1",
-    "ws": "8.23.2",
     "vite": "8.3.7"
   }
 }
