@@ -45,10 +45,7 @@ import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { computeCarvedLayout } from "~/features/diagram/compute-layout";
 import { keepLayout, readLayout } from "~/features/diagram/layout-cache";
 import { checkLayout } from "~/features/diagram/layout-check";
-import {
-  fetchStoredLayout,
-  type StoredLayoutFetch,
-} from "~/features/diagram/stored-layout";
+import { fetchStoredLayout } from "~/features/diagram/stored-layout";
 import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-security";
 import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
 import { useScrollLock } from "~/components/ui/scroll-lock";
@@ -131,10 +128,9 @@ const FRAME_CHROME = 236;
 const STACKED_KEYS = 56;
 const WHOLE_READABLE = 0.72;
 const READING_SCALE = 0.82;
-// The viewer's keys take this much room at its top (in the page) or its
-// bottom (full screen), past the fit padding: a fit leaves it clear.
+// The viewer's keys take this much room at its top, past the fit padding:
+// a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
-const BOTTOM_KEYS = { top: 0, bottom: 44 };
 // Full screen on a phone, where the drawing runs the whole height:
 // the title's bar over its top and the keys over its bottom, past the
 // screen's safe areas (keep in step with mermaid-diagram.module.css).
@@ -152,13 +148,6 @@ const INTERACTIVE_VIEWER_PROPS = {
   role: "region",
   tabIndex: 0,
 };
-/** Why a stored layout was not drawn, for the log. */
-function storedLayoutMiss(
-  stored: StoredLayoutFetch,
-  problem: string | undefined,
-): string {
-  return stored.reason ?? `it does not fit: ${problem ?? "unknown"}`;
-}
 
 /** A linked key's file in the repository: …/blob/main/src/app.py → src/app.py. */
 function repositoryPath(href: string): string | null {
@@ -247,7 +236,6 @@ function PickedKey({
   left: number;
   top: number;
 }) {
-  const name = tile.file ?? repositoryPath(href)?.split("/").pop() ?? "";
   return (
     <>
       <span
@@ -266,7 +254,7 @@ function PickedKey({
         data-picked-offer=""
         style={{ left: left + tile.w / 2, top: top + tile.h }}
       >
-        Open {name || "on GitHub"}
+        Open {tile.file || "on GitHub"}
         <ArrowUpRight size={14} strokeWidth={2.3} aria-hidden="true" />
       </a>
     </>
@@ -304,9 +292,8 @@ const MermaidChart = ({
   const viewing = zoomingEnabled || expanded;
   const inPage = zoomingEnabled && !expanded;
   // Full screen on a touch screen: the keys at the bottom, under the thumb.
-  const touchSheet = expanded && !zoomingEnabled;
   // There the drawing runs the whole height, under the title and the keys.
-  const fade = touchSheet;
+  const touchSheet = expanded && !zoomingEnabled;
   // Read on a touch screen before the viewer opens: it fits the drawing
   // clear of them from its first frame.
   const [safe, setSafe] = useState({ top: 0, bottom: 0 });
@@ -401,11 +388,9 @@ const MermaidChart = ({
     openingSize: expanded ? 0.88 : 1,
     inPage,
     onPlainWheel: showWheelHint,
-    toolbarInset: fade
+    toolbarInset: touchSheet
       ? { top: safe.top + FADE_BAR, bottom: safe.bottom + FADE_KEYS }
-      : touchSheet
-        ? BOTTOM_KEYS
-        : TOP_KEYS,
+      : TOP_KEYS,
     onFirstMove: () => {
       setMoved(true);
       setTouchHint(false);
@@ -1030,8 +1015,11 @@ const MermaidChart = ({
             keepLayout(safeChart, checked.layout);
             return;
           }
+          const why =
+            stored.reason ??
+            `it does not fit: ${checked?.problem ?? "unknown"}`;
           console.info(
-            `[gitdiagram] The stored layout can't be drawn (${storedLayoutMiss(stored, checked?.problem)}); laying the diagram out in this browser.`,
+            `[gitdiagram] The stored layout can't be drawn (${why}); laying the diagram out in this browser.`,
           );
         }
         // Lay it out here: Mermaid and ELK, out of sight.
@@ -1241,12 +1229,12 @@ const MermaidChart = ({
             />
           )}
         </div>
-        {viewing && !fade && (
+        {viewing && !touchSheet && (
           // Where the drawing runs on past the frame, its edge fades
           // (use-mermaid-viewport.ts marks the sides: data-more).
           <span ref={edgesRef} className={styles.edges} aria-hidden="true" />
         )}
-        {fade && (
+        {touchSheet && (
           // Separate 18px side strips and top/bottom blur bands so the sheet
           // never allocates a full-screen overlap layer for side fades and
           // side-fade toggles never invalidate the top/bottom blur layers.
