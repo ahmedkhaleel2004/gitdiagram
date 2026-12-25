@@ -238,77 +238,84 @@ export function createEdgeHandler(
       if (crawled !== null)
         countAgentFetch(env, ctx, request.headers.get("user-agent"), crawled);
     };
+    const onTier = (tier: "colo" | "kv", durationMs: number) => {
+      if (tier === "kv") serverTrips.set(request, `kv;dur=${durationMs}`);
+    };
+    // The request as the app saw it on Vercel, marked as the edge Worker's.
+    const askServer = (server: Fetcher, entryWanted?: string) => {
+      const headers = platformHeaders(request.headers, cf, url);
+      headers.set(UNROUTED, "1");
+      // Only this Worker says which entry it wants, never a visitor.
+      if (entryWanted) headers.set(ENTRY_WANTED, entryWanted);
+      else headers.delete(ENTRY_WANTED);
+      if (env.SERVER_VERSION_OVERRIDE)
+        headers.set(
+          "Cloudflare-Workers-Version-Overrides",
+          env.SERVER_VERSION_OVERRIDE,
+        );
+      return server.fetch(
+        new Request(request, {
+          headers,
+          redirect: "manual",
+          cf,
+        } as RequestInit),
+      );
+    };
+    const askSite = (headers: Headers) =>
+      env.SITE.fetch(
+        new Request(request.url, {
+          headers,
+          redirect: "manual",
+          cf,
+        } as RequestInit),
+      );
     // Cached API answers (`/api/browse-index`, `/api/diagram-preview`,
     // `/api/video/catalog`, `/api/video/file`, `/api/video/audio`, `/api/video`)
     // and `/browse` HTML + App Router RSC pages are answered directly here
     // (colo Cache API -> global KV -> warm placed `env.SERVER`) without waking
     // the heavier `gitdiagram` Worker or cold `gitdiagram-server-local`.
-    if (firewallDecision(request, url.pathname) === null) {
-      const edgeOptions = {
-        buildId: build.buildId,
-        sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
-        kv: env.PAGE_CACHE_KV,
-        onTier: (tier: "colo" | "kv", durationMs: number) => {
-          if (tier === "kv") serverTrips.set(request, `kv;dur=${durationMs}`);
+    if (
+      env.SERVER &&
+      firewallDecision(request, url.pathname) === null &&
+      !runsWhereTheVisitorIs(request.method, url) &&
+      (isSharedCacheRequest(request.method, url.pathname, request.headers) ||
+        isEdgeCachedBrowsePage(request.method, url, request.headers))
+    ) {
+      const directAnswer = await withEdgeAnswers(
+        request,
+        url,
+        ctx,
+        {
+          buildId: build.buildId,
+          sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
+          kv: env.PAGE_CACHE_KV,
+          onTier,
         },
-      };
-      const directPlacedServer =
-        env.SERVER &&
-        !runsWhereTheVisitorIs(request.method, url) &&
-        (isSharedCacheRequest(request.method, url.pathname, request.headers) ||
-          isEdgeCachedBrowsePage(request.method, url, request.headers));
-      if (directPlacedServer) {
-        const directAnswer = await withEdgeAnswers(
-          request,
-          url,
-          ctx,
-          edgeOptions,
-          async () => {
-            const headers = platformHeaders(request.headers, cf, url);
-            headers.set(UNROUTED, "1");
-            if (env.SERVER_VERSION_OVERRIDE) {
-              headers.set(
-                "Cloudflare-Workers-Version-Overrides",
-                env.SERVER_VERSION_OVERRIDE,
-              );
+        async () => {
+          const askedAt = Date.now();
+          try {
+            const response = await askServer(env.SERVER!);
+            if (response.status !== 503) {
+              serverTrips.set(request, `render;dur=${Date.now() - askedAt}`);
+              return response;
             }
-            const askedAt = Date.now();
-            try {
-              const response = await env.SERVER!.fetch(
-                new Request(request, {
-                  headers,
-                  redirect: "manual",
-                  cf,
-                } as RequestInit),
-              );
-              if (response.status !== 503) {
-                serverTrips.set(request, `render;dur=${Date.now() - askedAt}`);
-                return response;
-              }
-              void response.body?.cancel();
-            } catch (error) {
-              // SITE answers instead (and retries once if the server's
-              // isolate died under the request).
-              console.error(
-                JSON.stringify({
-                  event: "edge.direct_server_failed",
-                  path: url.pathname,
-                  error: error instanceof Error ? error.message : "unknown",
-                }),
-              );
-            }
-            return env.SITE.fetch(
-              new Request(request.url, {
-                headers: request.headers,
-                redirect: "manual",
-                cf,
-              } as RequestInit),
+            void response.body?.cancel();
+          } catch (error) {
+            // SITE answers instead (and retries once if the server's
+            // isolate died under the request).
+            console.error(
+              JSON.stringify({
+                event: "edge.direct_server_failed",
+                path: url.pathname,
+                error: error instanceof Error ? error.message : "unknown",
+              }),
             );
-          },
-        );
-        counted();
-        return directAnswer;
-      }
+          }
+          return askSite(request.headers);
+        },
+      );
+      counted();
+      return directAnswer;
     }
     const routeCache = build.routeCache;
     const target = edgePageRequest(request, url, routeCache);
@@ -335,22 +342,14 @@ export function createEdgeHandler(
         const headers = new Headers(request.headers);
         headers.set("user-agent", "gitdiagram-refresh");
         if (env.CRON_SECRET) headers.set(WARM_SECRET_HEADER, env.CRON_SECRET);
-        const answer = await env.SITE.fetch(
-          new Request(request.url, {
-            headers,
-            redirect: "manual",
-            cf,
-          } as RequestInit),
-        );
+        const answer = await askSite(headers);
         await answer.body?.cancel();
       },
       {
         routeCache,
         allowRsc: true,
         target,
-        onTier: (tier, durationMs) => {
-          if (tier === "kv") serverTrips.set(request, `kv;dur=${durationMs}`);
-        },
+        onTier,
       },
     );
     if (held) {
@@ -367,25 +366,10 @@ export function createEdgeHandler(
       !edgeMayGoDirectToServer(request.method, url, request.headers)
     )
       return null;
-    // The request as the app saw it on Vercel, marked as the edge Worker's.
-    const headers = platformHeaders(request.headers, cf, url);
-    headers.set(ENTRY_WANTED, key);
-    headers.set(UNROUTED, "1");
-    if (env.SERVER_VERSION_OVERRIDE)
-      headers.set(
-        "Cloudflare-Workers-Version-Overrides",
-        env.SERVER_VERSION_OVERRIDE,
-      );
     let answer: Response;
     const askedAt = Date.now();
     try {
-      answer = await env.SERVER.fetch(
-        new Request(request, {
-          headers,
-          redirect: "manual",
-          cf,
-        } as RequestInit),
-      );
+      answer = await askServer(env.SERVER, key);
     } catch {
       // The site's Worker asks again (and once more if the server's isolate
       // died under the request).

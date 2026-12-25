@@ -607,6 +607,8 @@ describe("cloudflare/edge Worker end-to-end", () => {
             "user-agent": BROWSER_UA,
             "cf-connecting-ip": "198.51.100.22",
             "x-gitdiagram-warm": "not the secret",
+            // Only this Worker says which entry it wants, never a visitor.
+            [ENTRY_WANTED]: "/a/visitor/s/own",
           },
         }),
         env,

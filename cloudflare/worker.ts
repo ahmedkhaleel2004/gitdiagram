@@ -108,7 +108,7 @@ interface Env extends VisitorEnv, RenderEnv {
    * The same server where the visitor is (`gitdiagram-server-local`), for
    * what is long or heavy: see `runsWhereTheVisitorIs`.
    */
-  SERVER_LOCAL?: Fetcher;
+  SERVER_LOCAL: Fetcher;
   /** Global second-tier page cache in Workers KV (pre-compressed). */
   PAGE_CACHE_KV?: KvNamespace;
   /**
@@ -435,23 +435,12 @@ const handler = {
         forwarded.headers.delete(UNROUTED);
         // Long or memory-heavy work stays out of the placed server.
         if (runsWhereTheVisitorIs(request.method, url))
-          return (env.SERVER_LOCAL ?? env.SERVER).fetch(forwarded);
+          return env.SERVER_LOCAL.fetch(forwarded);
         // A browse page the placed server's manifest lacks (it asks for it
         // so: src/server/browse-index-cache.ts). Never back to the placed
         // server, which would only ask again.
-        if (asksToRunLocal(request.method, url, request.headers)) {
-          if (env.SERVER_LOCAL) return env.SERVER_LOCAL.fetch(forwarded);
-          console.error(
-            JSON.stringify({
-              event: "server.no_local_copy",
-              path: url.pathname,
-            }),
-          );
-          return Response.json(
-            { error: "Browse index unavailable." },
-            { status: 503, headers: { "Cache-Control": "no-store" } },
-          );
-        }
+        if (asksToRunLocal(request.method, url, request.headers))
+          return env.SERVER_LOCAL.fetch(forwarded);
         // A read can be asked twice. When the server's isolate dies under
         // the request (out of memory: Cloudflare ends everything it was
         // running) the answer is an error or a bare 503; the second try
