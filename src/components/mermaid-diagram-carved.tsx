@@ -16,14 +16,6 @@ import type {
 } from "~/components/e6/carved-geometry";
 import { CANVAS_PAD, canvasSize, TITLE_SIZE } from "./mermaid-diagram-carving";
 
-export {
-  CANVAS_PAD,
-  canvasSize,
-  pickCarveScale,
-  pickCompactCarving,
-  VIEWER_TEXT,
-} from "./mermaid-diagram-carving";
-
 /*
  * The repository page's diagram, carved: Mermaid lays it out (in a hidden
  * render target, through the same sanitizer and link rules), extractLayout()

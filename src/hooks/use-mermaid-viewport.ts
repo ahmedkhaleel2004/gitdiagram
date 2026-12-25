@@ -25,11 +25,12 @@ import {
   type ViewState,
 } from "~/components/mermaid-diagram-helpers";
 
+import { carvedGeometryOf } from "~/components/mermaid-diagram-carved";
 import {
+  bestCropOf,
   CANVAS_PAD,
-  carvedGeometryOf,
-} from "~/components/mermaid-diagram-carved";
-import { bestCropOf, carvedCrop } from "~/components/mermaid-diagram-carving";
+  carvedCrop,
+} from "~/components/mermaid-diagram-carving";
 import { openingWindow } from "~/components/mermaid-diagram-layout";
 import { useDiagramPointerGestures } from "~/hooks/use-diagram-pointer-gestures";
 import { useDiagramWheelGestures } from "~/hooks/use-diagram-wheel-gestures";
