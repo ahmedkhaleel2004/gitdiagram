@@ -84,14 +84,65 @@ export async function upstashPipeline(
   return (await response.json()) as Array<{ result?: unknown; error?: string }>;
 }
 
-export async function upstashEval<T>(params: {
+interface EvalParams {
   script: string;
   keys?: string[];
   args?: Array<string | number>;
-}): Promise<T> {
+}
+
+export type UpstashEval = <T>(params: EvalParams) => Promise<T>;
+
+function evalCommand(params: EvalParams): unknown[] {
   const keys = params.keys ?? [];
   const args = params.args ?? [];
-  return execute<T>("", ["EVAL", params.script, keys.length, ...keys, ...args]);
+  return ["EVAL", params.script, keys.length, ...keys, ...args];
+}
+
+export async function upstashEval<T>(params: EvalParams): Promise<T> {
+  return execute<T>("", evalCommand(params));
+}
+
+/**
+ * Scripts that share one trip to the store. Hand `evaluate` to what would
+ * otherwise call upstashEval, then `send` once, after everything has asked. Each
+ * script settles on its own reply, so one that fails says nothing about the
+ * others. When the call itself fails they all reject, and any of them may still
+ * have run.
+ */
+export function createUpstashEvalBatch(): {
+  evaluate: UpstashEval;
+  send: () => Promise<void>;
+} {
+  const commands: unknown[][] = [];
+  const waiting: Array<{
+    resolve: (result: unknown) => void;
+    reject: (error: unknown) => void;
+  }> = [];
+  return {
+    evaluate: <T>(params: EvalParams) =>
+      new Promise<T>((resolve, reject) => {
+        commands.push(evalCommand(params));
+        waiting.push({ resolve: (result) => resolve(result as T), reject });
+      }),
+    send: async () => {
+      if (!commands.length) return;
+      try {
+        const replies = await upstashPipeline(commands);
+        waiting.forEach(({ resolve, reject }, index) => {
+          const reply = replies[index];
+          if (reply && !reply.error) resolve(reply.result);
+          else
+            reject(
+              new Error(
+                `Upstash command failed: ${reply?.error ?? "no reply"}`,
+              ),
+            );
+        });
+      } catch (error) {
+        for (const { reject } of waiting) reject(error);
+      }
+    },
+  };
 }
 
 export async function checkUpstashConnection(): Promise<void> {
