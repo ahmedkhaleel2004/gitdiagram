@@ -481,21 +481,11 @@
       .col > * {
         margin: 0;
       }
-      .tiles.side {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        margin: 0;
-      }
       @media (min-width: 861px) {
         .col:last-child {
           position: sticky;
           top: 76px;
         }
-      }
-      .tiles.side .tile {
-        padding: 14px 16px;
-      }
-      .tiles.side .tile b {
-        font-size: 24px;
       }
 
       /* Bar lists */
@@ -710,12 +700,6 @@
       .t-bad b {
         color: var(--red) !important;
       }
-      .t-warn .d {
-        background: var(--amber);
-      }
-      .t-warn b {
-        color: var(--amber) !important;
-      }
       .t-blocked .d {
         background: var(--amber);
       }
@@ -757,17 +741,6 @@
       .big3.pair {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .big3 p.second {
-        font-size: 13px;
-        color: var(--mute);
-      }
-      .big3 p.second b {
-        display: inline;
-        font-size: 18px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-        margin-right: 4px;
-      }
       .pending {
         display: flex;
         align-items: center;
@@ -798,34 +771,6 @@
         font-weight: 600;
         color: var(--faint);
         padding: 8px 0 6px;
-      }
-      .result .row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 6px 0;
-        border-bottom: 1px solid var(--line);
-      }
-      .result .row span {
-        font-size: 14px;
-        color: var(--mute);
-        margin: 0;
-      }
-      .result .row b {
-        font-size: 22px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-      }
-      .result .row b {
-        font-size: 26px !important;
-        white-space: nowrap;
-      }
-      .result .row span {
-        flex: 1;
-      }
-      .result .row:last-of-type {
-        border-bottom: 0;
       }
       .result p {
         margin-top: 4px;
@@ -858,19 +803,6 @@
       #balances .tile > :last-child:is(.btn, form) {
         margin-top: auto;
       }
-      .link {
-        display: inline-block;
-        margin-top: 12px;
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--blue);
-        text-decoration: none;
-      }
-      @media (hover: hover) {
-        .link:hover {
-          text-decoration: underline;
-        }
-      }
 
       /* Controls */
       .sw {
@@ -900,9 +832,6 @@
         font-size: 13px;
         color: var(--mute);
         margin-top: 2px;
-      }
-      .sw p.ask {
-        color: var(--amber);
       }
       .sw details.inline {
         display: inline;
@@ -962,11 +891,6 @@
         transform: translateX(18px);
         background: #fff;
       }
-      .toggle.confirm {
-        box-shadow:
-          0 0 0 2px var(--bg),
-          0 0 0 4px var(--amber);
-      }
       .toggle:active {
         transform: scale(0.96);
       }
@@ -1006,7 +930,6 @@
         color: #c9d8ff;
         box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.45);
       }
-      .opts button.confirm,
       .btn.confirm {
         background: var(--amber);
         color: #1a1205;
@@ -1384,23 +1307,11 @@
         border-bottom: 0;
         padding-bottom: 0;
       }
-      .gaps .fix {
-        overflow-wrap: anywhere;
-      }
-      .gaps .fix a {
-        color: var(--blue);
-        text-decoration: none;
-      }
       .gaps .fix b {
         font-weight: 600;
       }
       .gaps details {
         margin: 0;
-      }
-      .gaps .q {
-        font-size: 13px;
-        color: var(--mute);
-        margin-top: 6px;
       }
       .gaps summary {
         display: flex;
@@ -1638,9 +1549,6 @@
           padding-left: 16px;
           font-size: 13px;
         }
-        .tiles.side {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
         .vis {
           grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
           row-gap: 22px;
@@ -1698,19 +1606,6 @@
         }
         .sw.tog {
           grid-template-columns: minmax(0, 1fr) auto;
-        }
-        .opts {
-          display: flex;
-          width: 100%;
-        }
-        .opts button {
-          flex: 1 1 0;
-          min-width: 0;
-          min-height: 44px;
-          padding: 6px 4px;
-          white-space: normal;
-          line-height: 1.2;
-          font-size: 13px;
         }
         .seg button {
           min-height: 34px;
@@ -1777,15 +1672,6 @@
       }
       .sw details.inline[open] summary::after {
         content: " (hide)";
-      }
-      .sw .again {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--amber);
-        white-space: nowrap;
-      }
-      .sw.tog.arming {
-        grid-template-columns: minmax(0, 1fr) auto auto;
       }
       .tile.go {
         position: relative;
@@ -1987,18 +1873,6 @@
       }
       #balances .tile.dead > :last-child {
         margin-top: 8px;
-      }
-      @media (max-width: 440px) {
-        .opts {
-          flex-direction: column;
-        }
-        .opts button {
-          flex: none;
-          width: 100%;
-          text-align: left;
-          padding: 11px 14px;
-          white-space: normal;
-        }
       }
       .limit input::placeholder {
         font-style: italic;
@@ -2441,10 +2315,6 @@
       }
       #u-svg .grid line.base {
         stroke: #3a3a3e;
-      }
-      #u-svg .grid line.tk {
-        stroke: var(--line);
-        opacity: 0.7;
       }
       #u-svg text {
         fill: var(--faint);
@@ -3070,12 +2940,6 @@
         border-radius: 999px;
         padding: 1px 7px;
         margin-left: 4px;
-      }
-      .u-note {
-        font-size: 12px;
-        color: var(--faint);
-        margin: 14px 2px 0;
-        line-height: 1.5;
       }
       @media (max-width: 860px) {
         .u-tiles {
@@ -4454,18 +4318,9 @@
         const was = armed;
         armed = null;
         was.classList.remove("confirm");
-        if (was.dataset.label !== undefined) {
-          was.textContent = was.dataset.label;
-          was.style.minWidth = "";
-          delete was.dataset.label;
-        }
-        was.closest(".sw")?.classList.remove("arming");
-        was.closest(".sw")?.querySelector(".again")?.remove();
-        const ask = was.closest(".sw")?.querySelector("p.ask");
-        if (ask) {
-          ask.textContent = ask.dataset.orig;
-          ask.classList.remove("ask");
-        }
+        was.textContent = was.dataset.label;
+        was.style.minWidth = "";
+        delete was.dataset.label;
       }
       function arm(btn, text, run) {
         if (armed === btn) {
@@ -4477,11 +4332,9 @@
         disarm();
         armed = btn;
         btn.classList.add("confirm");
-        if (text) {
-          btn.style.minWidth = btn.offsetWidth + "px";
-          btn.dataset.label = btn.textContent;
-          btn.textContent = text;
-        }
+        btn.style.minWidth = btn.offsetWidth + "px";
+        btn.dataset.label = btn.textContent;
+        btn.textContent = text;
         clearTimeout(armTimer);
         armTimer = setTimeout(disarm, 4000);
       }
