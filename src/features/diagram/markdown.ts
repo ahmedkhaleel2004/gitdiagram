@@ -21,6 +21,12 @@ function fence(content: string): string {
   return "`".repeat(longest + 1);
 }
 
+/** A code sample under its caption, as Markdown lines. */
+export function codeBlock(code: { caption: string; text: string }): string[] {
+  const edge = fence(code.text);
+  return [`${code.caption}:`, "", edge, code.text, edge, ""];
+}
+
 /** One line of text (agents read the raw Markdown, so nothing is escaped). */
 function inline(value: string): string {
   return value.replace(/\s+/g, " ").trim();

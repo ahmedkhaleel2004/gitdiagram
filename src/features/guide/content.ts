@@ -171,7 +171,7 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
 ];
 
 /** A link's absolute URL (site paths get the site's origin). */
-function absoluteHref(href: string): string {
+export function absoluteHref(href: string): string {
   return href.startsWith("/") ? `${SITE_URL}${href}` : href;
 }
 
@@ -183,7 +183,7 @@ export function guidePlainText(text: string): string {
 }
 
 /** Guide text as Markdown with absolute links. */
-function guideMarkdownText(text: string): string {
+export function guideMarkdownText(text: string): string {
   return text.replace(
     /\[([^\]]+)\]\(([^)]+)\)/g,
     (_, label: string, href: string) => `[${label}](${absoluteHref(href)})`,
