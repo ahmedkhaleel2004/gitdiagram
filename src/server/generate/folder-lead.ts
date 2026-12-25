@@ -41,7 +41,7 @@ function nameOf(folder: string): string {
   return folder.split("/").filter(Boolean).at(-1) ?? "";
 }
 
-function wordsIn(text: string): string[] {
+export function wordsIn(text: string): string[] {
   return text
     .replace(/[^A-Za-z]+/g, " ")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
