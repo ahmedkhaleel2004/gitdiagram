@@ -9,6 +9,8 @@ vi.mock("~/server/storage/upstash", () => ({
 }));
 
 import {
+  buildGenerationInfrastructureRateLimitKey,
+  buildGenerationRateLimitKey,
   consumeGenerationInfrastructureRateLimit,
   consumeGenerationRateLimit,
   getGenerationInfrastructureRateLimitMax,
@@ -16,7 +18,6 @@ import {
   getGenerationRateLimitMessage,
   getGenerationRateLimitWindowSeconds,
   refundGenerationRateLimit,
-  toRateLimitBucket,
 } from "~/server/generate/rate-limit";
 
 const originalEnv = { ...process.env };
@@ -154,18 +155,21 @@ describe("consumeGenerationInfrastructureRateLimit", () => {
   });
 });
 
-describe("toRateLimitBucket", () => {
-  it("collapses an IPv6 address to its /64 prefix", () => {
+describe("rate limit keys", () => {
+  it.each([
+    ["generate", buildGenerationRateLimitKey],
+    ["generate-infrastructure", buildGenerationInfrastructureRateLimitKey],
+  ])("count an IPv6 address by its /64 prefix (%s)", (name, buildKey) => {
     // A single allocation spans the whole /64, so every address inside it has
     // to share one bucket or the limiter is trivially bypassed.
-    expect(toRateLimitBucket("2001:db8:1:2:3:4:5:6")).toBe(
-      "2001:0db8:0001:0002::/64",
+    expect(buildKey("2001:db8:1:2:3:4:5:6", 60)).toBe(
+      `ratelimit:v2:${name}:${encodeURIComponent("2001:0db8:0001:0002::/64")}:60`,
     );
-    expect(toRateLimitBucket("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe(
-      toRateLimitBucket("2001:db8:1:2:1111:2222:3333:4444"),
+    expect(buildKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd", 60)).toBe(
+      buildKey("2001:db8:1:2:1111:2222:3333:4444", 60),
     );
-    expect(toRateLimitBucket("2001:db8:1:3::1")).not.toBe(
-      toRateLimitBucket("2001:db8:1:2::1"),
+    expect(buildKey("2001:db8:1:3::1", 60)).not.toBe(
+      buildKey("2001:db8:1:2::1", 60),
     );
   });
 });
