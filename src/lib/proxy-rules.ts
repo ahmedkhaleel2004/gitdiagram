@@ -22,6 +22,14 @@ const RESERVED_FIRST_SEGMENTS = new Set([
   ".well-known",
 ]);
 
+// The site's own pages with a Markdown twin ({page}/llms.txt). No sponsor's
+// line is on them, so they have no copy per campaign as repositories do.
+const OWN_MARKDOWN_SECTIONS = new Set([
+  "architecture-examples",
+  "compare",
+  "guides",
+]);
+
 /**
  * Search-engine crawlers and AI agents whose page fetches are counted. The
  * proxy's matcher repeats this list as a literal (Next reads the matcher at
@@ -55,10 +63,9 @@ function markdownRoute(
   const wantsMarkdown =
     Boolean(extension) || MARKDOWN_ACCEPT.test(accept ?? "");
   if (!wantsMarkdown) return null;
-  const sponsor = markdownSponsorCampaign(
-    `/${owner}/${repo}`.toLowerCase(),
-    now,
-  );
+  const sponsor = OWN_MARKDOWN_SECTIONS.has(owner.toLowerCase())
+    ? undefined
+    : markdownSponsorCampaign(`/${owner}/${repo}`.toLowerCase(), now);
   return `/${owner}/${repo}/llms.txt${sponsor ? `/${sponsor.id}` : ""}`;
 }
 

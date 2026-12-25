@@ -259,16 +259,51 @@ export async function getJsonObject<T>(
   }
 }
 
+/** A JSON object with its ETag, for a write that only replaces this one. */
+export async function getJsonObjectWithEtag<T>(
+  bucket: string,
+  key: string,
+): Promise<ObjectReadResult<T> | null> {
+  const result = (body: string | undefined, etag: string | undefined) => {
+    if (!body) return null;
+    if (!etag) throw new Error(`R2 object ${key} did not include an ETag.`);
+    return { value: JSON.parse(body) as T, etag };
+  };
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    return retriedNativeRead(async () => {
+      const object = await r2.get(key);
+      return object ? result(await object.text(), object.etag) : null;
+    });
+  }
+  try {
+    const { client: storageClient, s3 } = await getClient();
+    const response = await storageClient.send(
+      new s3.GetObjectCommand({ Bucket: bucket, Key: key }),
+      requestOptions(),
+    );
+    return result(await response.Body?.transformToString(), response.ETag);
+  } catch (error) {
+    if (isNotFoundError(error)) return null;
+    throw error;
+  }
+}
+
 export async function putJsonObject(
   bucket: string,
   key: string,
   payload: unknown,
+  // { ifMatch } (an ETag of getJsonObjectWithEtag's) replaces only that very
+  // object, and throws PreconditionFailed when another, or none, is there.
+  condition?: { ifMatch: string },
 ): Promise<void> {
   const r2 = nativeBucket(bucket);
   if (r2) {
-    await r2.put(key, JSON.stringify(payload), {
+    const stored = await r2.put(key, JSON.stringify(payload), {
       httpMetadata: { contentType: "application/json" },
+      ...(condition ? { onlyIf: { etagMatches: condition.ifMatch } } : {}),
     });
+    if (condition && stored === null) throw preconditionFailedError(key);
     return;
   }
   const { client: storageClient, s3 } = await getClient();
@@ -278,6 +313,7 @@ export async function putJsonObject(
       Key: key,
       Body: JSON.stringify(payload),
       ContentType: "application/json",
+      ...(condition ? { IfMatch: condition.ifMatch } : {}),
     }),
     requestOptions(),
   );

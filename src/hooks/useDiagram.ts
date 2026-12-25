@@ -628,6 +628,22 @@ export function useDiagram(
     [repository, repositoryAnalytics, setState, state.diagram, state.startedAt],
   );
 
+  // The diagram is still here: only the failure to draw it goes.
+  const handleDrawAgain = useCallback(() => {
+    setState((prev) =>
+      prev.failureStage === "browser_render"
+        ? {
+            ...prev,
+            // Still being saved, or done.
+            status: loading ? "diagram_compiling" : "complete",
+            error: undefined,
+            failureStage: undefined,
+            validationError: undefined,
+          }
+        : prev,
+    );
+  }, [loading, setState]);
+
   return {
     diagram,
     error,
@@ -641,6 +657,7 @@ export function useDiagram(
     handleAccessSaved: getDiagram,
     handleCancel,
     handleDiagramRenderError,
+    handleDrawAgain,
     state,
   };
 }

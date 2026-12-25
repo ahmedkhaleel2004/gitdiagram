@@ -1,4 +1,4 @@
-import { startElkWorker } from "~/features/diagram/elk-in-worker";
+import { startElkWorker } from "~/features/diagram/elk-start";
 import { fetchStoredLayout } from "~/features/diagram/stored-layout";
 
 /**

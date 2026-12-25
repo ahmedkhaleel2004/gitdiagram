@@ -9,8 +9,9 @@ const MAX_README_BLOCK_LINES = 6;
 // Of a README this long only the start is condensed: enough to fill the budget.
 const MAX_README_READ = 30_000;
 
+// The lookahead at the end keeps the work in step with the path's length.
 const EXCLUDED =
-  /(^|\/)(?:\.[^/]+|tests?|specs?|__tests__|__mocks__|mocks?|testdata|testing|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|playgrounds?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|vendored|deps|externals?|third_party|node_modules|dist|build|generated|__generated__|compiled|flow-typed|typings|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.bundle|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.(?:cs|dart)|\.freezed\.dart)$|(?:^|\/)(?:zz_generated[^/]*|(?:jquery|bootstrap|echarts|codemirror|tinymce|ckeditor)[-.\w]*\.(?:js|d\.ts))$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_(?:tests?|specs?)\.[^/]+)$/i;
+  /(^|\/)(?:\.[^/]+|tests?|specs?|__tests__|__mocks__|mocks?|testdata|testing|fixtures?|e2e|cypress|examples?(?:_src)?|samples?|demos?|playgrounds?|stories|storybook|docs?(?:_src)?|tutorials?(?:_src)?|documentation|bench|benchmarks?|vendor|vendored|deps|externals?|third_party|node_modules|dist|build|generated|__generated__|compiled|flow-typed|typings|migrations?|alembic|assets|locales?|translations?)(\/|$)|(?:\.test(?:-d)?|\.spec|\.generated|\.min|\.bundle|\.stories|\.designer)\.|(?:_pb2(?:_grpc)?\.py|\.pb(?:\.gw)?\.go|\.g\.(?:cs|dart)|\.freezed\.dart)$|(?:^|\/)(?:zz_generated[^/]*|(?:jquery|bootstrap|echarts|codemirror|tinymce|ckeditor)[-.\w]*\.(?:js|d\.ts))$|(?:^|\/)(?:test\.[^/]+|bench(?:mark|marker)?\.[^/]+|test_[^/]+|[^/]+_(?:tests?|specs?)\.(?:(?!_(?:tests?|specs?)\.[^/])[^/])+)$/i;
 // "jvmTest/", "AlamofireTests/", "CallTest.kt": the capital tells a test from
 // a word that ends in it.
 const TEST_NAME =
@@ -23,7 +24,7 @@ const MANIFEST =
   /(?:^|\/)(?:package\.json|Cargo\.toml|go\.mod|pyproject\.toml|requirements\.txt|build\.gradle(?:\.kts)?|mix\.exs|composer\.json|Gemfile|CMakeLists\.txt)$/i;
 const PACKAGE_NAME = /(?:^|\/)(?:package\.json|Cargo\.toml|go\.mod)$/;
 const SENSITIVE =
-  /(?:^|\/)(?:.*(?:secrets?|credentials?|passwords?|private[_-]?key).*|\.env.*|.*\.(?:pem|key|p12|pfx))$/i;
+  /secret|credential|password|private[_-]?key|(?:^|\/)\.env|\.(?:pem|key|p12|pfx)$/i;
 
 export function isManifestPath(path: string): boolean {
   return MANIFEST.test(path);
@@ -202,6 +203,8 @@ function score(path: string): number {
   return value;
 }
 
+const MANY_TIES = 8;
+
 type SourceCandidate = {
   path: string;
   directory: string;
@@ -214,20 +217,22 @@ type SourceCandidate = {
 };
 
 /**
- * Whether `a` ranks ahead of `b`: higher priority, then locale order, then
- * (for paths that compare equal) higher score and the tree's own order, which
- * is where a stable sort of the candidates would have left them.
+ * The place of each candidate among those of the same priority: locale order,
+ * then (for paths that compare equal) higher score and the tree's own order,
+ * which is where a stable sort of the candidates would have left them.
  */
-function ranksAhead(
-  a: SourceCandidate,
-  aPriority: number,
-  b: SourceCandidate,
-  bPriority: number,
-): boolean {
-  if (aPriority !== bPriority) return aPriority > bPriority;
-  const order = a.path.localeCompare(b.path);
-  if (order !== 0) return order < 0;
-  return a.score > b.score;
+function placesByPath(candidates: readonly SourceCandidate[]): Uint32Array {
+  const places = new Uint32Array(candidates.length);
+  candidates
+    .map((candidate, index) => ({ candidate, index }))
+    .sort(
+      (a, b) =>
+        a.candidate.path.localeCompare(b.candidate.path) ||
+        b.candidate.score - a.candidate.score ||
+        a.index - b.index,
+    )
+    .forEach(({ index }, place) => (places[index] = place));
+  return places;
 }
 
 /**
@@ -273,8 +278,6 @@ export function rankSourcePaths(
     });
   }
   const selected: string[] = [];
-  const directories = new Map<string, number>();
-  const areas = new Map<string, number>();
   // A soft diversity penalty lets important siblings coexist while keeping
   // another subsystem's entry point ahead of an inventory of helper files.
   // The area penalty stops one family of folders (app/api/*/route.ts, one
@@ -282,6 +285,9 @@ export function rankSourcePaths(
   // Priorities are kept per candidate and recomputed only for the picked
   // file's directory and area, so each pick is a plain scan.
   const priorities = candidates.map((candidate) => candidate.base);
+  // How many of its directory and of its area have been picked.
+  const besideIt = new Uint32Array(candidates.length);
+  const aroundIt = new Uint32Array(candidates.length);
   const byGroup = new Map<string, number[]>();
   candidates.forEach((candidate, index) => {
     for (const key of [`d:${candidate.directory}`, `a:${candidate.area}`]) {
@@ -292,40 +298,38 @@ export function rankSourcePaths(
   });
   const taken = new Uint8Array(candidates.length);
   let manifests = 0;
+  // Comparing paths is slow: after many ties they are put in order once.
+  let places: Uint32Array | null = null;
+  let ties = 0;
+  const isAhead = (index: number, best: number): boolean => {
+    const by = priorities[index]! - priorities[best]!;
+    if (by) return by > 0;
+    if (!places && ++ties > MANY_TIES * candidates.length)
+      places = placesByPath(candidates);
+    if (places) return places[index]! < places[best]!;
+    const [a, b] = [candidates[index]!, candidates[best]!];
+    const order = a.path.localeCompare(b.path);
+    return order ? order < 0 : a.score > b.score;
+  };
   while (selected.length < limit) {
     let best = -1;
     for (let index = 0; index < candidates.length; index++) {
       if (taken[index] || (candidates[index]!.manifest && manifests >= 1))
         continue;
-      if (
-        best === -1 ||
-        ranksAhead(
-          candidates[index]!,
-          priorities[index]!,
-          candidates[best]!,
-          priorities[best]!,
-        )
-      )
-        best = index;
+      if (best === -1 || isAhead(index, best)) best = index;
     }
     if (best === -1) break;
     const picked = candidates[best]!;
     taken[best] = 1;
     selected.push(picked.path);
-    directories.set(
-      picked.directory,
-      (directories.get(picked.directory) ?? 0) + 1,
-    );
-    areas.set(picked.area, (areas.get(picked.area) ?? 0) + 1);
     if (picked.manifest) manifests++;
-    for (const key of [`d:${picked.directory}`, `a:${picked.area}`])
-      for (const index of byGroup.get(key) ?? []) {
-        const candidate = candidates[index]!;
-        priorities[index] =
-          candidate.base -
-          5 * (directories.get(candidate.directory) ?? 0) -
-          3 * (areas.get(candidate.area) ?? 0);
-      }
+    for (const index of byGroup.get(`d:${picked.directory}`) ?? [])
+      besideIt[index]!++;
+    for (const index of byGroup.get(`a:${picked.area}`) ?? []) {
+      aroundIt[index]!++;
+      priorities[index] =
+        candidates[index]!.base - 5 * besideIt[index]! - 3 * aroundIt[index]!;
+    }
   }
   return selected;
 }
@@ -475,12 +479,14 @@ export function prepareRepositoryContext(
   // outermost first, then the other files.
   const named = new Set(selectedPaths);
   const depth = (path: string) => path.split("/").length;
-  const sourceFolders = new Set(
-    runtimePaths.flatMap((path) => {
-      const parts = path.split("/").slice(0, -1);
-      return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
-    }),
-  );
+  const sourceFolders = new Set<string>();
+  for (const path of runtimePaths)
+    for (
+      let cut = path.lastIndexOf("/");
+      cut > 0 && !sourceFolders.has(path.slice(0, cut));
+      cut = path.lastIndexOf("/", cut - 1)
+    )
+      sourceFolders.add(path.slice(0, cut));
   const ordered = [
     ...new Set([
       ...allPaths

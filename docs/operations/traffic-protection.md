@@ -9,7 +9,10 @@ never stored: nearly every request is for a different repository. Both
 social metadata fields use the same Open Graph image; old Twitter image URLs
 redirect without rendering a second image. Mixed-case repository and image URLs
 redirect to lowercase cache entries. Browse links only load a repository page
-when opened; they do not prefetch every visible result.
+when opened; they do not prefetch every visible result. Once idle, browse asks
+for one page, the example address `/user/repo`: the same cached answer for
+everyone, which brings the repository page's code
+(`src/components/generation/warm-repository-code.ts`).
 
 The rules below came from Vercel's firewall and were carried over when the
 site moved to Cloudflare. They now live in two places.

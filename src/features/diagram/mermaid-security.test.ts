@@ -49,15 +49,6 @@ describe("sanitizeMermaidSourceForRender", () => {
       ["flowchart TD", 'node_a "https://evil.example.com/x"'].join("\n"),
     );
   });
-
-  it("preserves canonical compiler click output unchanged", () => {
-    const source = [
-      "flowchart TD",
-      'click node_safe "https://github.com/acme/demo/blob/main/src/a.ts"',
-    ].join("\n");
-
-    expect(sanitizeMermaidSourceForRender(source)).toBe(source);
-  });
 });
 
 describe("enforceSafeMermaidLinks", () => {

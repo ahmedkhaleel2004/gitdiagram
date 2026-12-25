@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { stretchChannels } from "./time-stretch";
 
@@ -44,11 +45,17 @@ describe("stretchChannels", () => {
 
   it("keeps stereo channels the same length and in step", () => {
     const left = tone(220, 1);
-    const [a, b] = stretchChannels([left, left.slice()], SAMPLE_RATE, 1.5);
+    const right = tone(330, 1);
+    const mix = left.map((value, n) => (value + right[n]!) / 2);
+    const [a, b] = stretchChannels([left, right], SAMPLE_RATE, 1.5);
+    const [mono] = stretchChannels([mix], SAMPLE_RATE, 1.5);
     expect(a!.length).toBe(b!.length);
-    expect(Array.from(a!.subarray(1000, 1010))).toEqual(
-      Array.from(b!.subarray(1000, 1010)),
+    // In step, the two mix down to exactly the stretched mono.
+    const drift = mono!.reduce(
+      (max, value, n) => Math.max(max, Math.abs((a![n]! + b![n]!) / 2 - value)),
+      0,
     );
+    expect(drift).toBeLessThan(1e-4);
   });
 
   it("returns copies at normal speed and handles clips too short to window", () => {

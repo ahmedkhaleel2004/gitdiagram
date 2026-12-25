@@ -51,7 +51,7 @@ export function newCards(feed: VideoCard[], more: VideoCard[]): VideoCard[] {
 }
 
 /** How long one draw of the feed's opening lasts. */
-export const REELS_DRAW_MS = 15 * 60 * 1000;
+const REELS_DRAW_MS = 15 * 60 * 1000;
 /** How far each turn's draw reaches, in tenfolds of stars. */
 const REELS_DRAW_SPREAD = 0.3;
 /** What a video made this week adds (in tenfolds of stars), fading by the week. */

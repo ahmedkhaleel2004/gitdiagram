@@ -114,8 +114,8 @@ export function pickCarveScale(
 
 // A compact carving (see pickCompactCarving): tighter spacings, and rows
 // pulled further apart, so a wide diagram comes out narrower and taller.
-const COMPACT_SCALES = [0.8, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42];
-const ROW_STRETCHES = [1, 1.25, 1.5, 1.8, 2.2];
+export const COMPACT_SCALES = [0.8, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42];
+export const ROW_STRETCHES = [1, 1.25, 1.5, 1.8, 2.2];
 // The zoom at which the page's names read (14px names at about 11.5px).
 const COMPACT_TARGET = 0.82;
 // Up to this much smaller, a carving with fewer names broken onto two

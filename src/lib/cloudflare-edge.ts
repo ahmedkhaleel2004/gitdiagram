@@ -1,7 +1,6 @@
 import {
   buildBrowseSearchParams,
   normalizeBrowseQuery,
-  type BrowseSort,
 } from "../features/browse/catalog";
 import { isUnknownComparePath } from "../features/compare/slugs";
 import { isUnknownGuidePath } from "../features/situations/slugs";
@@ -407,18 +406,6 @@ export function isSharedCacheRequest(
 // they never share a streamed browser HTML cache entry.
 const HTML_LIMITED_OR_BOT_UA_RE =
   /[\w-]-Google|Google-[\w-]|Googlebot(?!-)|Googlebot$|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|\b(?:bot|crawler|spider|preview|unfurl|curl|wget|python-requests|go-http-client|oai-searchbot|chatgpt-user|claudebot|claude-user|perplexitybot|amazonbot|bytespider|telegrambot|embedly|outbrain|pinterest|meta-externalagent)\b/i;
-
-/**
- * Pages served from the small browse manifest (~110 KB) without loading the
- * full 280k browse index: 50 pages (1,000 entries) for Relevance and Most
- * stars, 100 pages (2,000 entries) for Newest. A test enforces equality with
- * `src/server/storage/browse-diagrams.ts`.
- */
-export const MANIFEST_BROWSE_PAGES: Partial<Record<BrowseSort, number>> = {
-  relevance: 50,
-  stars_desc: 50,
-  recent_desc: 100,
-};
 
 /**
  * Header presented by internal/post-deploy warmers (value = `CRON_SECRET`) to

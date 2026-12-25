@@ -3,7 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { IntentLink } from "~/components/intent-link";
+import { IntentLink, usePrefetchPage } from "~/components/intent-link";
 import { DEFAULT_BROWSE_SORT, rankByName } from "~/features/browse/catalog";
 import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
 import type {
@@ -23,7 +23,7 @@ import {
   BrowseSortSwitch,
 } from "~/components/browse-catalog-controls";
 import { BrowseCatalogLoadingState } from "~/components/browse-catalog-loading-state";
-import { warmDiagramRenderer } from "~/components/generation/warm-diagram-renderer";
+import { warmRepositoryCode } from "~/components/generation/warm-repository-code";
 import { BrowseCatalogResults } from "~/components/browse-catalog-results";
 import {
   browseStateFromQuery,
@@ -86,8 +86,9 @@ export function BrowseCatalog({
       seedBrowsePageCache(initialQuery, initialResult);
     }
   }, [initialQuery, initialResult]);
-  // Every listing opens a diagram: have its code ready by then.
-  useEffect(() => warmDiagramRenderer(), []);
+  // Every listing opens a diagram: have its page's code ready by then.
+  const prefetchPage = usePrefetchPage();
+  useEffect(() => warmRepositoryCode(prefetchPage), [prefetchPage]);
   const {
     closeHoverPreview,
     desktopHoverEnabled,

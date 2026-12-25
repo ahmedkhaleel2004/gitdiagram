@@ -21,7 +21,7 @@ import { SITE_URL } from "~/lib/site";
 // ignore all of this and read the tool's text.
 
 /** Bump the version with any change old hosts' cached shells can't load. */
-export const DIAGRAM_VIEW_URI = "ui://gitdiagram/diagram-view-v1.html";
+const DIAGRAM_VIEW_URI = "ui://gitdiagram/diagram-view-v1.html";
 
 /**
  * Where the view's script is served from: the site, or MCP_APP_ORIGIN (an

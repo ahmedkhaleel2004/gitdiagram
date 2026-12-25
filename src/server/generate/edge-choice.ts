@@ -204,14 +204,16 @@ export function chooseEdges(params: {
   );
   // Two parts of one file are one place.
   const placeOf = new Map(nodes.map(({ id, paths }) => [id, paths.join("\n")]));
-  const projects = [...params.projects].sort((a, b) => b.length - a.length);
-  const projectOf = (path: string) =>
-    projects.find(
-      (root) => !root || path === root || path.startsWith(`${root}/`),
-    ) ?? "";
+  const projects = new Set(params.projects);
+  /** The closest project around a path. */
+  const projectOf = (path: string): string => {
+    for (let at = path; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/"))))
+      if (projects.has(at)) return at;
+    return "";
+  };
   /** The packages other packages import: what they do not say, they do not do. */
   const libraries = new Set<string>();
-  if (projects.length > 1)
+  if (projects.size > 1)
     for (const [file, list] of links) {
       const mine = projectOf(file);
       for (const { target } of list) {

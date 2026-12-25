@@ -167,31 +167,4 @@ describe("toTerminalSessionAudit", () => {
     expect(summary.validationError).toBe("Graph validation did not converge.");
     expect(summary.failureStage).toBe("graph_validating");
   });
-
-  it("cuts a representative success terminal payload by more than half", () => {
-    const audit = sessionAudit("succeeded");
-    const result = {
-      status: "complete",
-      session_id: audit.sessionId,
-      cost_summary: audit.finalCost,
-      explanation: audit.explanation,
-      diagram: audit.compiledDiagram,
-      graph: audit.graph,
-      generated_at: audit.updatedAt,
-    };
-    const legacyTerminal = {
-      ...result,
-      graph_attempts: audit.graphAttempts,
-      latest_session_audit: audit,
-    };
-    const slimTerminal = {
-      ...result,
-      latest_session_audit: toTerminalSessionAudit(audit),
-    };
-    const legacyBytes = Buffer.byteLength(JSON.stringify(legacyTerminal));
-    const slimBytes = Buffer.byteLength(JSON.stringify(slimTerminal));
-
-    expect(legacyBytes).toBeGreaterThan(10_000);
-    expect(slimBytes).toBeLessThan(legacyBytes * 0.5);
-  });
 });

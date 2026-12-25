@@ -27,15 +27,16 @@ describe("MainCard", () => {
     capture.mockReset();
   });
 
-  it("accepts owner/repo shorthand input", () => {
+  it.each([
+    "facebook/react",
+    "ssh://git@ssh.github.com:443/facebook/react.git",
+  ])("opens the repository for %s", (value) => {
     render(<MainCard />);
 
     const input = screen.getByRole("textbox", {
       name: "GitHub repository",
     });
-    fireEvent.change(input, {
-      target: { value: "facebook/react" },
-    });
+    fireEvent.change(input, { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Diagram" }));
 
     expect(push).toHaveBeenCalledWith("/facebook/react");
@@ -75,14 +76,6 @@ describe("MainCard", () => {
       screen.queryByText(
         "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.",
       ),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows no recent row to a first-time visitor", () => {
-    render(<MainCard />);
-    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Clear recent diagrams" }),
     ).not.toBeInTheDocument();
   });
 

@@ -26,9 +26,13 @@ const NAMESPACE_ID = /^[0-9a-f]{32}$/;
 /**
  * wrangler config text as an object: comments and trailing commas removed.
  * @param {string} text
- * @returns {{ kv_namespaces?: Array<{ binding?: string; id?: string }> }}
+ * @returns {{
+ *   name?: string;
+ *   kv_namespaces?: Array<{ binding?: string; id?: string }>;
+ *   durable_objects?: { bindings?: Array<{ script_name?: string }> };
+ * }}
  */
-function parseJsonc(text) {
+export function parseJsonc(text) {
   const stripped = text.replace(
     /("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
     (/** @type {string} */ _, /** @type {string | undefined} */ string) =>

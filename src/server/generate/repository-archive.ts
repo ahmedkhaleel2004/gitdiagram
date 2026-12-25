@@ -1,4 +1,5 @@
 import type { RepositoryPathType } from "./github";
+import { isWithinLimits, type LeftOut } from "./repository-shape";
 
 // GitHub packs a whole repository into one download, usually in a tenth of a
 // second, where reading 28 of its files one by one took a second and a half.
@@ -11,6 +12,9 @@ const LISTED = /^[05]$/;
 const MAX_KEPT_BYTES = 8_000_000;
 const MAX_ENTRIES = 100_000;
 const MAX_NAME_BYTES = 64_000;
+// All paths together. The largest of 18 has 6.3 million in 100,000 entries; past
+// this GitHub's own listing is used, which it cuts at 7 MB.
+const MAX_LISTED_CHARACTERS = 10_000_000;
 
 interface ArchiveEntry {
   path: string;
@@ -25,6 +29,8 @@ export interface RepositoryArchive {
   /** What has arrived so far, in the repository's own order. */
   entries: ArchiveEntry[];
   files: Map<string, Uint8Array>;
+  /** Entries over a limit, which are not listed. */
+  leftOut: LeftOut;
   /** The commit it holds, which GitHub writes at its start. */
   commit: () => string | null;
   stop: () => void;
@@ -73,6 +79,7 @@ class ByteReader {
 }
 
 const decoder = new TextDecoder();
+const MAX_RUN = 512;
 
 /** How much a file is worth keeping; 0 leaves it out. */
 export type ArchiveWorth = (path: string, size: number) => number;
@@ -82,8 +89,11 @@ export type ArchiveWorth = (path: string, size: number) => number;
  * keeping the first ones kept FastAPI's `docs/` and none of `fastapi/`.
  */
 class KeptFiles {
-  /** The least valuable first. */
-  private readonly order: Array<{ path: string; worth: number }> = [];
+  /** The least valuable first, in runs short enough to insert into. */
+  private readonly runs: Array<{
+    files: Array<{ path: string; worth: number }>;
+    bytes: number;
+  }> = [];
   private bytes = 0;
 
   constructor(private readonly files: Map<string, Uint8Array>) {}
@@ -92,31 +102,64 @@ class KeptFiles {
   admits(size: number, worth: number): boolean {
     if (worth <= 0) return false;
     let free = MAX_KEPT_BYTES - this.bytes;
+    if (free >= size) return true;
+    // Whole runs first: they know their size.
+    let whole = 0;
+    for (let run = this.runs[0]; run; run = this.runs[++whole]) {
+      if (free + run.bytes >= size || run.files.at(-1)!.worth >= worth) break;
+      free += run.bytes;
+    }
+    const partly = this.runs[whole];
     let leaving = 0;
     while (free < size) {
-      const next = this.order[leaving];
+      const next = partly?.files[leaving];
       if (!next || next.worth >= worth) return false;
       free += this.files.get(next.path)!.length;
       leaving++;
     }
-    for (const { path } of this.order.splice(0, leaving)) {
-      this.bytes -= this.files.get(path)!.length;
+    const left = this.runs.splice(0, whole).flatMap(({ files }) => files);
+    if (partly) left.push(...partly.files.splice(0, leaving));
+    for (const { path } of left) {
+      const { length } = this.files.get(path)!;
+      this.bytes -= length;
       this.files.delete(path);
+    }
+    if (partly) {
+      partly.bytes = partly.files.reduce(
+        (sum, { path }) => sum + this.files.get(path)!.length,
+        0,
+      );
+      if (!partly.files.length) this.runs.shift();
     }
     return true;
   }
 
   add(path: string, content: Uint8Array, worth: number): void {
+    const after = this.runs.findIndex(
+      ({ files }) => files.at(-1)!.worth > worth,
+    );
+    const at = after < 0 ? this.runs.length - 1 : after;
+    const run = this.runs[at] ?? { files: [], bytes: 0 };
+    if (!this.runs.length) this.runs.push(run);
     let low = 0;
-    let high = this.order.length;
+    let high = run.files.length;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (this.order[middle]!.worth <= worth) low = middle + 1;
+      if (run.files[middle]!.worth <= worth) low = middle + 1;
       else high = middle;
     }
-    this.order.splice(low, 0, { path, worth });
+    run.files.splice(low, 0, { path, worth });
+    run.bytes += content.length;
     this.files.set(path, content);
     this.bytes += content.length;
+    if (run.files.length <= MAX_RUN) return;
+    const files = run.files.splice(MAX_RUN / 2);
+    const bytes = files.reduce(
+      (sum, file) => sum + this.files.get(file.path)!.length,
+      0,
+    );
+    run.bytes -= bytes;
+    this.runs.splice(at + 1, 0, { files, bytes });
   }
 }
 
@@ -133,7 +176,7 @@ function field(block: Uint8Array, start: number, length: number): string {
 /** Unpacks a tar stream. Returns false when it ends early or makes no sense. */
 async function unpackTar(
   stream: ReadableStream<Uint8Array>,
-  into: Pick<RepositoryArchive, "entries" | "files"> & {
+  into: Pick<RepositoryArchive, "entries" | "files" | "leftOut"> & {
     onCommit: (commit: string) => void;
   },
   worthOf: ArchiveWorth,
@@ -141,6 +184,7 @@ async function unpackTar(
   const reader = stream.getReader();
   const bytes = new ByteReader(reader);
   let longName: string | null = null;
+  let listed = 0;
   const kept = new KeptFiles(into.files);
   try {
     while (into.entries.length < MAX_ENTRIES) {
@@ -179,7 +223,14 @@ async function unpackTar(
       longName = null;
       // Everything lies in one folder named after the repository and commit.
       const path = name.slice(name.indexOf("/") + 1).replace(/\/$/, "");
-      if (path && name.includes("/") && LISTED.test(type)) {
+      listed += path.length;
+      if (listed > MAX_LISTED_CHARACTERS) return false;
+      if (
+        path &&
+        name.includes("/") &&
+        LISTED.test(type) &&
+        isWithinLimits(path, into.leftOut)
+      ) {
         into.entries.push({
           path,
           type: type === "5" ? "tree" : "blob",
@@ -222,6 +273,7 @@ export function startRepositoryArchive(params: {
     : controller.signal;
   const entries: ArchiveEntry[] = [];
   const files = new Map<string, Uint8Array>();
+  const leftOut: LeftOut = { longPaths: 0, deepPaths: 0 };
   let commit: string | null = null;
   const ref = params.ref
     ? params.ref.split("/").map(encodeURIComponent).join("/")
@@ -253,7 +305,7 @@ export function startRepositoryArchive(params: {
           Uint8Array
         >,
       ),
-      { entries, files, onCommit: (found) => (commit = found) },
+      { entries, files, leftOut, onCommit: (found) => (commit = found) },
       params.worthOf,
     );
   };
@@ -262,6 +314,7 @@ export function startRepositoryArchive(params: {
     done: read().catch(() => false),
     entries,
     files,
+    leftOut,
     commit: () => commit,
     // With a word for a reason: without one, the exception made for it
     // remembers the functions on its stack, those hold every file read so far,

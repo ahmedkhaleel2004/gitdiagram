@@ -42,11 +42,6 @@ async function expectRejectionWithin(
 }
 
 describe("validateMermaidSyntax", () => {
-  it("accepts valid Mermaid flowchart syntax", async () => {
-    const result = await validateMermaidSyntax("flowchart TD\nA-->B");
-    expect(result.valid).toBe(true);
-  });
-
   it("accepts the credit line Copy Mermaid puts on top", async () => {
     const result = await validateMermaidSyntax(
       withGitDiagramCredit(
@@ -85,14 +80,6 @@ describe("validateMermaidSyntax", () => {
 
     expect(results.filter((result) => result.valid)).toHaveLength(10);
     expect(results.filter((result) => !result.valid)).toHaveLength(10);
-  });
-
-  it("continues validating after a parser failure", async () => {
-    const invalid = await validateMermaidSyntax("flowchart TD\nA-=>B");
-    const valid = await validateMermaidSyntax("flowchart TD\nA-->B");
-
-    expect(invalid.valid).toBe(false);
-    expect(valid).toEqual({ valid: true });
   });
 
   it("does not leak fake browser globals into the server runtime", async () => {

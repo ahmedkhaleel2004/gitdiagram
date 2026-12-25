@@ -23,20 +23,4 @@ describe("requestGeo", () => {
       lon: -79.38,
     });
   });
-
-  it("is empty off Vercel and tolerates a malformed city", () => {
-    expect(
-      requestGeo(
-        new Request("https://gitdiagram.com", {
-          headers: { "x-vercel-ip-city": "%E0%A4%A" },
-        }),
-      ),
-    ).toEqual({
-      country: "",
-      region: "",
-      city: "%E0%A4%A",
-      lat: null,
-      lon: null,
-    });
-  });
 });

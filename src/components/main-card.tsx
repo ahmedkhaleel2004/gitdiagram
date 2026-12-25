@@ -39,7 +39,10 @@ function connectionIsCostly(): boolean {
   );
 }
 
-/** Only the home examples are fetched in advance without a gesture. */
+/**
+ * Only the home examples are fetched in advance without a gesture. They
+ * bring the repository page's code with them, for any other repository too.
+ */
 function useWarmExamples() {
   const prefetchPage = usePrefetchPage();
   useEffect(() => {

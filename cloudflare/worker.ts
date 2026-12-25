@@ -6,7 +6,7 @@ import { stateRequest, type StateNamespace } from "../src/lib/runtime-state";
 // the Next.js server goes on to a second Worker, `gitdiagram-server`
 // (cloudflare/server.ts), over a service binding. The split is for start-up
 // time: a new isolate of this Worker loads about 0.3 MB of script, the server
-// about 32 MB, and most requests (cached pages, static files' neighbours, the
+// about 19 MB, and most requests (cached pages, static files' neighbours, the
 // analytics proxy) never need the server.
 //
 // Around that it does what Vercel's platform did: geolocation and

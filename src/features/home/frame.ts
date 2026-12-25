@@ -190,9 +190,9 @@ export function hiddenAt(
         cy < group.y + group.h,
     );
   };
-  for (const item of [...geometry.tiles, ...geometry.labels]) {
-    if (!inside(item, offset, area) || inGoneGroup(item)) hidden.add(item.id);
-  }
+  for (const items of [geometry.tiles, geometry.labels])
+    for (const item of items)
+      if (!inside(item, offset, area) || inGoneGroup(item)) hidden.add(item.id);
   const routes = grooveBoxes(geometry);
   const stray = strayGrooves(geometry);
   for (const groove of geometry.grooves) {
@@ -212,12 +212,13 @@ export function hiddenAt(
  *  joined to nothing: it goes too. (One with no channel at all is left to
  *  the carving.) */
 export function hideLoose(geometry: CarvedGeometry, hidden: Set<string>) {
-  const grouped = new Set(geometry.pockets.flatMap((p) => p.members));
-  const joined = new Set(
-    geometry.grooves
-      .filter((groove) => !hidden.has(groove.id))
-      .flatMap((groove) => [groove.from, groove.to]),
-  );
+  const grouped = groupedKeys(geometry);
+  const joined = new Set<string>();
+  for (const groove of geometry.grooves) {
+    if (hidden.has(groove.id)) continue;
+    joined.add(groove.from);
+    joined.add(groove.to);
+  }
   const anyChannel = connected(geometry);
   for (const tile of geometry.tiles)
     if (
@@ -239,6 +240,26 @@ function connected(geometry: CarvedGeometry) {
   return set;
 }
 
+/** The keys inside any group. */
+const keysInGroups = new WeakMap<CarvedGeometry, Set<string>>();
+function groupedKeys(geometry: CarvedGeometry) {
+  let set = keysInGroups.get(geometry);
+  if (!set) {
+    set = new Set(geometry.pockets.flatMap((p) => p.members));
+    keysInGroups.set(geometry, set);
+  }
+  return set;
+}
+
+/** What a key on show adds: one that names its file says more; one that had
+ *  to fold its name reads a little worse. */
+const keyWorth = (tile: CarvedTile, measure: Measure | undefined) =>
+  10 +
+  (tile.file ? 2 : 0) -
+  (tile.wrap ? 2 : 0) -
+  (cutShort(tile, measure) ? CUT_SHORT_COST : 0);
+const ENTRY_BONUS = 10;
+
 /** What a crop is worth: whole keys, the entry, the chosen group. */
 function scoreOf(
   geometry: CarvedGeometry,
@@ -246,11 +267,12 @@ function scoreOf(
   area: FrameArea,
   hidden: Set<string>,
   focusGroup: string | undefined,
-  measure: Measure | undefined,
+  /** Each key's (keyWorth), in the geometry's order. */
+  worth: readonly number[],
 ) {
   let score = 0;
   let entry = false;
-  for (const tile of geometry.tiles) {
+  for (const [i, tile] of geometry.tiles.entries()) {
     if (hidden.has(tile.id)) {
       // A key cut by a side of the strip leaves a hole where it would be.
       const y = tile.y + offset.ty;
@@ -263,16 +285,10 @@ function scoreOf(
       if (cut) score -= CUT_KEY_COST;
       continue;
     }
-    // A key that names its file says more; one that had to fold its name
-    // reads a little worse.
-    score +=
-      10 +
-      (tile.file ? 2 : 0) -
-      (tile.wrap ? 2 : 0) -
-      (cutShort(tile, measure) ? CUT_SHORT_COST : 0);
+    score += worth[i]!;
     if (tile.depth === 0) entry = true;
   }
-  if (entry) score += 10;
+  if (entry) score += ENTRY_BONUS;
   // Each channel on show says how two parts work together; a key with
   // none of its channels on show sits there unexplained.
   const linked = new Set<string>();
@@ -347,22 +363,33 @@ export function frameDiagram(
     ys.add(Math.round(area.top - item.y));
   }
 
+  const worth = geometry.tiles.map((tile) => keyWorth(tile, options.measure));
+  const routes = [...grooveBoxes(geometry).values()];
+  const focus = geometry.pockets.find(({ id }) => id === options.focusGroup);
+  /** The most an offset could score: all that is inside the strip, before
+   *  anything is hidden or held against it. Quick to work out, so most
+   *  offsets are passed over without weighing them. */
+  const atMost = (offset: Frame) => {
+    let most = ENTRY_BONUS;
+    if (focus && inside(focus, offset, area)) most += FOCUS_BONUS;
+    geometry.tiles.forEach((tile, i) => {
+      if (worth[i]! > 0 && inside(tile, offset, area)) most += worth[i]!;
+    });
+    for (const route of routes)
+      if (inside(route, offset, area)) most += CHANNEL_WORTH;
+    return most;
+  };
+
   let best: ScoredFrame | null = null;
   for (const tx of xs) {
     for (const ty of ys) {
       const offset = { tx, ty };
+      if (best && atMost(offset) + ty * 0.01 <= best.score) continue;
       const hidden = hiddenAt(geometry, offset, area);
       if (geometry.tiles.every((tile) => hidden.has(tile.id))) continue;
       // Starting near the top of the diagram reads best.
       const score =
-        scoreOf(
-          geometry,
-          offset,
-          area,
-          hidden,
-          options.focusGroup,
-          options.measure,
-        ) +
+        scoreOf(geometry, offset, area, hidden, options.focusGroup, worth) +
         ty * 0.01;
       if (!best || score > best.score) best = { tx, ty, score, hidden };
     }

@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DiagramConnectionLostError } from "~/features/diagram/connection";
 import { useDiagramStream } from "~/hooks/diagram/useDiagramStream";
 
 const { streamDiagramGenerationMock } = vi.hoisted(() => ({
@@ -335,4 +336,164 @@ it("replaces a cancelled attempt's buffered overview instead of joining two gene
     await result.current.runGeneration();
   });
   expect(result.current.state.explanation).toBe("Fresh overview");
+});
+
+describe("when the connection is lost", () => {
+  const run = { sessionId: "run-1", cancelToken: "token-1" };
+  const lost = () => Promise.reject(new DiagramConnectionLostError(run));
+  const setup = () => {
+    const onComplete = vi.fn(async () => undefined);
+    const { result } = renderHook(() =>
+      useDiagramStream({ username: "acme", repo: "demo", onComplete }),
+    );
+    let outcome: unknown;
+    const start = () =>
+      act(async () => {
+        outcome = await result.current.runGeneration();
+      });
+    return { result, onComplete, start, outcome: () => outcome };
+  };
+  const lostRuns = () =>
+    streamDiagramGenerationMock.mock.calls.map(([params]) => params.lostRun);
+
+  it("says so, keeps the overview, and has only the next try look for the run", async () => {
+    streamDiagramGenerationMock.mockReset();
+    streamDiagramGenerationMock.mockImplementation(
+      async (_params, handlers) => {
+        await handlers.onMessage({
+          status: "explanation_chunk",
+          chunk: "Part",
+        });
+        return lost();
+      },
+    );
+    const { result, start, outcome, onComplete } = setup();
+    await start();
+    expect(result.current.state).toMatchObject({
+      status: "error",
+      errorCode: "CONNECTION_LOST",
+      explanation: "Part",
+    });
+    expect(outcome()).toEqual({
+      status: "error",
+      errorCode: "CONNECTION_LOST",
+      failureStage: "stream",
+    });
+    expect(onComplete).not.toHaveBeenCalled();
+    // Nothing starts by itself.
+    expect(streamDiagramGenerationMock).toHaveBeenCalledTimes(1);
+
+    streamDiagramGenerationMock.mockImplementation(
+      async (_params, handlers) => {
+        await handlers.onMessage({ status: "complete", diagram: "A-->B" });
+      },
+    );
+    await start();
+    expect(result.current.state.status).toBe("complete");
+    // A Regenerate after that wants a new diagram, not that run's.
+    await start();
+    expect(lostRuns()).toEqual([undefined, run, undefined]);
+  });
+
+  it("still looks for the run after a second tap, or a stop during the look", async () => {
+    streamDiagramGenerationMock.mockReset();
+    streamDiagramGenerationMock.mockImplementationOnce(lost);
+    // Looking, until it is stopped.
+    streamDiagramGenerationMock.mockImplementation(
+      ({ signal }: { signal: AbortSignal }) =>
+        new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve()),
+        ),
+    );
+    const { result, start } = setup();
+    await start();
+    act(() => {
+      void result.current.runGeneration();
+      void result.current.runGeneration();
+    });
+    act(() => result.current.cancelGeneration());
+    act(() => void result.current.runGeneration());
+    expect(lostRuns()).toEqual([undefined, run, run, run]);
+  });
+
+  it("forgets the run once the server has begun another", async () => {
+    streamDiagramGenerationMock.mockReset();
+    streamDiagramGenerationMock.mockImplementationOnce(lost);
+    streamDiagramGenerationMock.mockImplementation(
+      async (_params, handlers) => {
+        handlers.onActivity();
+        await handlers.onMessage({ status: "error", error: "Failed" });
+      },
+    );
+    const { start } = setup();
+    await start();
+    await start();
+    await start();
+    expect(lostRuns()).toEqual([undefined, run, undefined]);
+  });
+
+  it("forgets the run once a stored diagram is shown instead", async () => {
+    streamDiagramGenerationMock.mockReset();
+    streamDiagramGenerationMock.mockImplementation(lost);
+    const { result, start } = setup();
+    await start();
+    act(() =>
+      result.current.setState({ status: "complete", diagram: "Stored" }),
+    );
+    await start();
+    expect(lostRuns()).toEqual([undefined, undefined]);
+  });
+
+  it("keeps a finished drawing, and says only that it may not be saved", async () => {
+    streamDiagramGenerationMock.mockReset();
+    streamDiagramGenerationMock.mockImplementation(
+      async (_params, handlers) => {
+        await handlers.onMessage({
+          status: "diagram_compiling",
+          diagram: "A-->B",
+        });
+        return lost();
+      },
+    );
+    const { result, start, outcome, onComplete } = setup();
+    await start();
+    expect(result.current.state).toMatchObject({
+      status: "complete",
+      diagram: "A-->B",
+      saveUnconfirmed: true,
+      persistenceWarning: expect.stringContaining("lost the connection"),
+    });
+    expect(result.current.state.error).toBeUndefined();
+    // Not known to be stored, so nothing is offered to link to.
+    expect(result.current.state.publicCopyAt).toBeUndefined();
+    expect(outcome()).toEqual({ status: "complete" });
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a newer run alone when an older one is lost", async () => {
+    let loseFirst!: (error: Error) => void;
+    streamDiagramGenerationMock.mockReset();
+    streamDiagramGenerationMock.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (loseFirst = reject)),
+    );
+    streamDiagramGenerationMock.mockImplementation(
+      async (_params, handlers) => {
+        await handlers.onMessage({ status: "complete", diagram: "Newer" });
+      },
+    );
+    const { result, start } = setup();
+    let first!: Promise<unknown>;
+    act(() => {
+      first = result.current.runGeneration();
+    });
+    await start();
+    await act(async () => {
+      loseFirst(new DiagramConnectionLostError(run));
+      expect(await first).toEqual({ status: "aborted" });
+    });
+    expect(result.current.state).toMatchObject({
+      status: "complete",
+      diagram: "Newer",
+    });
+  });
 });

@@ -51,6 +51,16 @@ read -r -a server_configs <<<"${CF_SERVER_CONFIGS:-wrangler.server.jsonc wrangle
 # Checked before anything is built or uploaded.
 node scripts/cf-page-cache-kv.mjs check "$front_config" ${edge_config:+"$edge_config"} "${server_configs[@]}"
 
+# The loaded copy of the browse index (workers/browse-search), which runs the
+# servers' own search code and so ships with every site deploy. Staging and the
+# preview deploy theirs themselves.
+browse_config=""
+[[ -n "${CF_FRONT_CONFIG:-}" ]] || browse_config=workers/browse-search/wrangler.jsonc
+
+# Workers this one's servers bind classes of must exist before anything is
+# built: their first deploy is by hand (each folder's README.md).
+node scripts/cf-needed-workers.mjs check "$front_config" ${edge_config:+"$edge_config"} "${server_configs[@]}"
+
 # A deploy that changes what the render containers run builds their image
 # (the repo's Dockerfile); see scripts/cf-container-image.mjs.
 if [[ -z "${CF_NO_CONTAINERS:-}" ]] && ! docker info >/dev/null 2>&1; then
@@ -191,6 +201,12 @@ done
 
 # The containers' image, which every step below needs live.
 wait_for_image
+
+# The copy of the browse index the new servers ask. While it loads, and for the
+# old servers still asking, a search is answered as before there was one.
+if [[ -n "$browse_config" ]]; then
+  bunx wrangler deploy -c "$browse_config"
+fi
 
 # 2. The edge Worker, with this build's static files (and the last builds').
 #    It goes first: until the front below is live it passes pages of the old

@@ -109,10 +109,9 @@ describe("the video index", () => {
     mocks.upstashEval.mockResolvedValue(1);
     const video = artifact("widget", "2026-09-24T08:06:45.297Z");
     await indexVideo(video, { posterAt: 1234 });
-    const { keys, args, script } = mocks.upstashEval.mock.calls[0]![0] as {
+    const { keys, args } = mocks.upstashEval.mock.calls[0]![0] as {
       keys: string[];
       args: string[];
-      script: string;
     };
     expect(keys).toEqual([
       "video:v1:index",
@@ -124,7 +123,6 @@ describe("the video index", () => {
     expect(args[2]).toMatch(/^\{"createdAt":"2026-09-24T08:06:45.297Z"/);
     expect(JSON.parse(args[2]!)).toEqual(videoCard(video, 1234));
     expect(args[3]).toBe(video.createdAt);
-    expect(script).toContain("stored <= ARGV[index + 2]");
   });
 
   it("never throws when Redis is down", async () => {

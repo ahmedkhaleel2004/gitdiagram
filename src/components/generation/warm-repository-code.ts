@@ -1,12 +1,20 @@
+import { REPOSITORY_CODE_PATH } from "~/lib/placeholder-repo";
+
 type NetworkInformation = { saveData?: boolean; effectiveType?: string };
 
 /**
- * On a page that leads to diagrams (browse, home): once it has loaded and
- * the browser is idle, warm just the viewer. Public diagrams usually come
- * with a drawing. The layout engine and its worker are needed only for a
- * missing layout or a new diagram. Skip slow connections and Data Saver.
+ * On browse: once it has loaded and the browser is idle, fetch the
+ * repository page's own code, so the first diagram opened waits only for
+ * its data. The example address is that same page with no repository in it:
+ * a small answer, the same for everyone, that names exactly the files the
+ * page needs. (An `import()` of the page's code from here is packed apart:
+ * it brings other files, and the page still fetches its own.) The layout
+ * engine and its worker are needed only for a missing layout or a new
+ * diagram, so they are left out. Skip slow connections and Data Saver.
  */
-export function warmDiagramRenderer(): () => void {
+export function warmRepositoryCode(
+  prefetchPage: (href: string) => void,
+): () => void {
   const connection = (navigator as { connection?: NetworkInformation })
     .connection;
   const effective = connection?.effectiveType;
@@ -14,10 +22,7 @@ export function warmDiagramRenderer(): () => void {
     return () => {};
   let cancelIdle = () => {};
   const start = () => {
-    const warm = () =>
-      void import("~/components/mermaid-diagram").catch((error: unknown) => {
-        console.warn("[gitdiagram] Could not warm the diagram viewer:", error);
-      });
+    const warm = () => prefetchPage(REPOSITORY_CODE_PATH);
     if (typeof window.requestIdleCallback === "function") {
       const handle = window.requestIdleCallback(warm, { timeout: 3000 });
       cancelIdle = () => window.cancelIdleCallback(handle);

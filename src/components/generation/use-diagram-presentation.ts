@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { DiagramStreamState } from "~/features/diagram/types";
 
+import { ENGINE_FAILED } from "~/features/diagram/elk-start";
 import {
   diagramPresentation,
   type PresentedDiagram,
@@ -23,6 +24,7 @@ export function useDiagramPresentation(
   loading: boolean,
   lastGenerated: Date | undefined,
   onRenderError: (message: string) => void,
+  onDrawAgain: () => void,
 ) {
   // Only this workspace holds the history, including for private repos.
   const [versions, setVersions] = useState<Versions>({ entries: [] });
@@ -88,7 +90,12 @@ export function useDiagramPresentation(
         entry.key === candidateKey ? { ...entry, state, lastGenerated } : entry,
       ),
     }));
+  // The diagram is here but the code that lays it out is not: it can be
+  // drawn again without a new run. Kept here, as the end of the run
+  // clears the state's own error.
+  const [engineFailed, setEngineFailed] = useState(false);
   const fail = (message: string) => {
+    setEngineFailed(message.includes(ENGINE_FAILED));
     setFailedKey(candidateKey);
     onRenderError(message);
   };
@@ -105,6 +112,11 @@ export function useDiagramPresentation(
     layers: [...presentation.layers, ...entries.slice(1)],
     complete: present,
     fail,
+    engineFailed: engineFailed && presentation.renderFailed,
+    drawAgain: () => {
+      setFailedKey(undefined);
+      onDrawAgain();
+    },
     versions: entries,
     viewingPrevious: presented !== latest,
     selectVersion,
