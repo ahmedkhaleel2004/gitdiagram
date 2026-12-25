@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { missingDiagramMarkdown, repositoryMarkdown } from "./markdown";
 import type { DiagramReadout } from "./readout";

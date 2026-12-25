@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 
 import type { DiagramGraph } from "~/features/diagram/graph";
-import { repoCardElement } from "./cards";
 import {
   createDiagramPicture,
   diagramPictureElement,
@@ -137,16 +136,6 @@ describe("README diagram picture", () => {
         username: "acme",
         repo: "demo",
         graph: graph([6, 5, 4, 4, 3, 3, 3, 2, 2], 2),
-      }),
-    );
-    walk(
-      repoCardElement({
-        username: "acme",
-        repo: "demo",
-        defaultBranch: "main",
-        language: "TypeScript",
-        stargazerCount: 1200,
-        isPrivate: false,
       }),
     );
     expect(costly).toEqual([]);

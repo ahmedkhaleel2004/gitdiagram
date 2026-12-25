@@ -17,7 +17,9 @@ import { repositoryName } from "~/lib/repository-name";
 import { earlyStateScript } from "~/features/diagram/early-state";
 import { storedLayoutPath } from "~/features/diagram/stored-layout";
 import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
+import { keepCarvings } from "~/server/diagram-layout/carvings";
 import {
+  currentCarvingVersion,
   diagramChartHash,
   readStoredLayout,
 } from "~/server/diagram-layout/store";
@@ -29,6 +31,7 @@ import {
   readArchitectureHubs,
 } from "~/server/storage/architecture-hubs-read";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
+import { CodeAhead } from "./code-ahead";
 import { PlaceholderRepo, placeholderRepoMetadata } from "./placeholder-repo";
 import RepoPageClient from "./repo-page-client";
 
@@ -131,7 +134,11 @@ function firstDrawingOf(
     return null;
   }
   const startedAt = performance.now();
-  const prepared = prepareFirstDrawing(record!, diagram);
+  const prepared = prepareFirstDrawing(
+    record!,
+    diagram,
+    currentCarvingVersion(),
+  );
   if (!prepared.drawing) {
     logEvent("warn", "diagram_layout.first_drawing_miss", {
       repository,
@@ -142,7 +149,11 @@ function firstDrawingOf(
   logEvent("info", "diagram_layout.first_drawing", {
     repository,
     elapsed_ms: Math.round(performance.now() - startedAt),
+    // Why the carvings were worked out here instead of read, if they were.
+    ...(prepared.carved ? { carved: prepared.carved } : {}),
   });
+  if (prepared.carved)
+    keepCarvings(owner, repo, record!, prepared.drawing.candidates);
   return prepared.drawing;
 }
 
@@ -153,7 +164,14 @@ export default async function Repo({ params }: RepoPageProps) {
   }
   // A copied example address (/user/repo): explain it, read nothing.
   if (isPlaceholderRepo(username, repo)) {
-    return <PlaceholderRepo username={username} repo={repo} />;
+    return (
+      <>
+        <PlaceholderRepo username={username} repo={repo} />
+        <CodeAhead>
+          <RepoPageClient username={username} repo={repo} />
+        </CodeAhead>
+      </>
+    );
   }
   // Without a stored state (none yet, or R2 failed) the client loads the
   // diagram itself, as it does for a new repo.

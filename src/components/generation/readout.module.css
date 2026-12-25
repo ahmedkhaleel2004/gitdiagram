@@ -325,7 +325,7 @@ ol.list > li::marker {
 }
 .entry code {
   flex-shrink: 0;
-  white-space: nowrap;
+  max-width: 100%;
   font-family: var(--e6-mono);
   font-size: 13.5px;
   letter-spacing: -0.01em;
@@ -555,12 +555,6 @@ ol.list > li::marker {
   }
   .prose {
     font-size: 16.5px;
-  }
-  /* The file keeps its name whole; the part's label gives way first. */
-  .entry code {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .details summary {
     padding: 0 14px;

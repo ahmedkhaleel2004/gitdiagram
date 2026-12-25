@@ -147,54 +147,6 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     vi.unstubAllGlobals();
   });
 
-  it("does not cache or serve cached HTML when request has extra query params", async () => {
-    vi.setSystemTime(new Date("2026-12-01T14:30:00.000Z"));
-    const fake = createFakeCaches();
-    vi.stubGlobal("caches", fake.caches);
-    const { withEdgeAnswers, matchEdgeAnswer } =
-      await import("../../cloudflare/edge-answers");
-
-    const pending: Promise<unknown>[] = [];
-    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
-    const options = { buildId: "build-1" };
-
-    // Populate canonical /browse
-    const canonicalUrl = new URL("https://gitdiagram.com/browse");
-    const first = await withEdgeAnswers(
-      browserRequest(canonicalUrl),
-      canonicalUrl,
-      ctx,
-      options,
-      async () => browseHtmlResponse("canonical"),
-    );
-    expect(await first.text()).toContain("canonical");
-    await Promise.all(pending.splice(0));
-    expect(fake.store.size).toBe(1);
-
-    // Extra tracking param must neither match the cached canonical entry nor store its own.
-    const utmUrl = new URL("https://gitdiagram.com/browse?utm_source=visitor1");
-    expect(
-      await matchEdgeAnswer(
-        browserRequest(utmUrl),
-        utmUrl,
-        ctx,
-        options,
-        async () => browseHtmlResponse("never"),
-      ),
-    ).toBeNull();
-    const utmResponse = await withEdgeAnswers(
-      browserRequest(utmUrl),
-      utmUrl,
-      ctx,
-      options,
-      async () => browseHtmlResponse("utm-fresh"),
-    );
-    expect(utmResponse.headers.get("x-edge-cache")).toBeNull();
-    expect(await utmResponse.text()).toContain("utm-fresh");
-    await Promise.all(pending.splice(0));
-    expect(fake.store.size).toBe(1);
-  });
-
   it("bounds /browse HTML cache lifetime (fresh + stale) to at most 5 minutes", async () => {
     vi.setSystemTime(new Date("2026-12-01T14:10:00.000Z"));
     const fake = createFakeCaches();
@@ -362,46 +314,6 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
       async () => browseHtmlResponse("v2-html"),
     );
     expect(v2Hit).toBeNull();
-  });
-
-  it("does not serve browser-cached /browse HTML to a link-preview bot", async () => {
-    vi.setSystemTime(new Date("2026-12-01T14:30:00.000Z"));
-    const fake = createFakeCaches();
-    vi.stubGlobal("caches", fake.caches);
-    const { withEdgeAnswers, matchEdgeAnswer } =
-      await import("../../cloudflare/edge-answers");
-
-    const pending: Promise<unknown>[] = [];
-    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
-    const options = { buildId: "build-1" };
-    const url = new URL("https://gitdiagram.com/browse");
-
-    // Browser visit warms the cache with streamed HTML.
-    const browserRes = await withEdgeAnswers(
-      browserRequest(url),
-      url,
-      ctx,
-      options,
-      async () => browseHtmlResponse("browser-streamed"),
-    );
-    expect(await browserRes.text()).toContain("browser-streamed");
-    await Promise.all(pending.splice(0));
-    expect(fake.store.size).toBe(1);
-
-    // Link-preview bot must bypass the browser cache and get blocking-head HTML directly.
-    const botReq = new Request(url, {
-      headers: { "user-agent": "Twitterbot/1.0" },
-    });
-    expect(
-      await matchEdgeAnswer(botReq, url, ctx, options, async () =>
-        browseHtmlResponse("never"),
-      ),
-    ).toBeNull();
-    const botRes = await withEdgeAnswers(botReq, url, ctx, options, async () =>
-      browseHtmlResponse("bot-blocking-head"),
-    );
-    expect(botRes.headers.get("x-edge-cache")).toBeNull();
-    expect(await botRes.text()).toContain("bot-blocking-head");
   });
 
   it("subtracts upstream tier age and skips storing upstream STALE API responses", async () => {

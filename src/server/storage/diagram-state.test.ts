@@ -142,22 +142,24 @@ describe("saveSuccessfulDiagramState", () => {
   it("does not clear a newer failure when an older success loses artifact ordering", async () => {
     writeDiagramArtifact.mockResolvedValue(false);
 
-    await saveSuccessfulDiagramState({
-      username: "Acme",
-      repo: "Demo",
-      visibility: "public",
-      stargazerCount: 42,
-      githubName: null,
-      explanation: "Stale explanation",
-      graph: {
-        groups: [],
-        nodes: [],
-        edges: [],
-      },
-      diagram: "flowchart TD\nStale-->Result",
-      audit: baseAudit,
-      usedOwnKey: false,
-    });
+    await expect(
+      saveSuccessfulDiagramState({
+        username: "Acme",
+        repo: "Demo",
+        visibility: "public",
+        stargazerCount: 42,
+        githubName: null,
+        explanation: "Stale explanation",
+        graph: {
+          groups: [],
+          nodes: [],
+          edges: [],
+        },
+        diagram: "flowchart TD\nStale-->Result",
+        audit: baseAudit,
+        usedOwnKey: false,
+      }),
+    ).resolves.toBe(false);
 
     expect(clearFailureSummary).not.toHaveBeenCalled();
   });

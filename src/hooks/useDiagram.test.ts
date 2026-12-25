@@ -782,6 +782,20 @@ describe("useDiagram analytics", () => {
     ]);
   });
 
+  it("draws the same diagram again without another run", async () => {
+    const { result } = renderHook(() =>
+      useDiagram("acme", "demo", storedDiagram, true),
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const { diagram } = result.current;
+    act(() => result.current.handleDiagramRenderError("No engine"));
+    expect(result.current.state.status).toBe("error");
+    act(() => result.current.handleDrawAgain());
+    expect(result.current.state).toMatchObject({ status: "complete", diagram });
+    expect(result.current.error).toBe("");
+    expect(events("diagram_generation_started")).toEqual([]);
+  });
+
   it("reports a render failure once per diagram, with the message for public repos", async () => {
     const { result } = renderHook(() =>
       useDiagram("acme", "demo", storedDiagram, true),

@@ -36,6 +36,13 @@ const PLACEHOLDER_REPOS = new Set([
   "your-project",
 ]);
 
+/**
+ * An example address of our own: the repository page with no repository
+ * in it, which carries that page's code (code-ahead.tsx) for a page that
+ * wants it ready before anyone picks a repository (warm-repository-code.ts).
+ */
+export const REPOSITORY_CODE_PATH = "/user/repo";
+
 function normalize(segment: string): string {
   let value = segment;
   try {

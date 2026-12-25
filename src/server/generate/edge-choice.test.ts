@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { chooseEdges, type FileLinks, type WrittenEdge } from "./edge-choice";
 
 const link = (target: string, name?: string, weight = 3, strength = 4) => ({
@@ -126,6 +126,37 @@ describe("the arrows a diagram keeps", () => {
     expect(drawn(nodes, edges, { links: apart })[1]).toBe(
       "web/shop.ts ~ api/orders.ts: calls | null",
     );
+  });
+
+  it("knows a file by the closest project around it", () => {
+    const nodes = ["app/main.ts", "app/plugin/run.ts", "apps/site.ts"];
+    const silent: FileLinks = new Map(nodes.map((path) => [path, []]));
+    const between = (from: string, to: string, projects: string[]) =>
+      drawn([from, to], [edge(from, to)], { links: silent, projects })[0];
+    const [main, plugin, site] = nodes as [string, string, string];
+    // One program inside another, and one whose name starts the same.
+    expect(between(main, plugin, ["app", "app/plugin"])).toContain(" > ");
+    expect(between(main, plugin, ["app"])).toContain(" ~ ");
+    expect(between(main, site, ["app", ""])).toContain(" > ");
+    expect(between(main, site, ["", "other"])).toContain(" ~ ");
+  });
+
+  it("does not search every project for every file", () => {
+    const paths = Array.from({ length: 200 }, (_, i) => `types/p${i}/index.ts`);
+    const many: FileLinks = new Map(
+      paths.map((path, i) => [path, [link(paths[(i + 1) % paths.length]!)]]),
+    );
+    const projects = paths.map((path) => path.replace("/index.ts", ""));
+    const compared = vi.spyOn(String.prototype, "startsWith");
+    try {
+      drawn(paths.slice(0, 2), [edge(paths[0]!, paths[1]!)], {
+        links: many,
+        projects,
+      });
+      expect(compared.mock.calls.length).toBeLessThan(10 * paths.length);
+    } finally {
+      compared.mockRestore();
+    }
   });
 
   it("draws one of two arrows between the same parts", () => {

@@ -4,24 +4,28 @@ import type { ReferenceResolver } from "./source-references";
 // files are related; "BasicAuth" or "load_config" says how, in two tokens, where
 // an excerpt of the call costs a hundred. Found by comparing the names a file
 // declares with the ones the other uses outside its imports.
+// The bounds keep the work in step with the length of a file.
 const DECLARATIONS = [
   /\b(?:class|struct|enum|interface|trait|protocol|actor|record|module)[\t ]+([A-Z]\w{2,})/g,
   /\btype[\t ]+([A-Z]\w{2,})[\t ]+(?:struct|interface|func)\b/g,
-  /\b(?:def|fn|func|function|fun)[\t ]+(?:self\.|\([^)\n]*\)[\t ]*)?([A-Za-z_]\w{2,})/g,
+  /\b(?:def|fn|func|function|fun)[\t ]+(?:self\.|\([^)\n]{0,300}\)[\t ]*)?([A-Za-z_]\w{2,})/g,
   /^[\t ]*export[\t ]+(?:default[\t ]+)?(?:const|let|var)[\t ]+([A-Za-z_$]\w{2,})/gm,
 ];
-// The bounds keep a hostile or generated file from taking quadratic time.
 const C_SOURCE = /\.(?:c|cc|cpp)$/i;
 const C_FUNCTION =
   /^(?!static\b)[A-Za-z_][\w\t *]{0,80}?[\t *\n]([a-z_]\w{3,60})\([^;{}]{0,600}\)\s{0,8}\{/gm;
 const IMPORT_LINE =
-  /^[\t ]*(?:import\b|from\b|use\b|using\b|#[\t ]*include\b|require|export\b[^\n]*\bfrom\b|\}[\t ]*from\b|package\b)[^\n]*$/gm;
+  /^[\t ]*(?:import\b|from\b|use\b|using\b|#[\t ]*include\b|require|export\b.*\bfrom\b|\}[\t ]*from\b|package\b)[^\n]*$/gm;
 // React's beginWork() is at the end of 150 KB.
 const MAX_CHARACTERS = 260_000;
 // Languages that use a neighbour's names without importing them.
 const IMPORTLESS = /\.(?:go|c|cc|cpp|rb)$/i;
 
 const MAX_LINKS_PER_FILE = 40;
+// Of 18 large repositories none declares 10,000 in the files of a run.
+const MAX_NAMES = 100_000;
+/** How many declarations the limit left out, by the links made without them. */
+export const namesOverLimit = new WeakMap<object, number>();
 // A module file that hands on what its neighbours declare.
 const BARREL = /(?:^|\/)(?:index|mod|lib|__init__)\.(?!html?$)[^/]+$/i;
 const WORD = /[A-Za-z_$][\w$]{2,}/g;
@@ -135,14 +139,18 @@ function goNamesByImport(text: string): Array<[string, string[]]> {
     if (names) names.push(match[2]!);
     else byPackage.set(match[1]!, [match[2]!]);
   }
+  // One list for each package, shared by all who import it.
+  for (const [name, names] of byPackage)
+    byPackage.set(name, [...new Set(names)]);
+  const none: string[] = [];
   return Array.from(text.matchAll(GO_IMPORT), (match) => {
     const last = match[2]!.split("/").at(-1)!;
     // The package of ".../go-toml" is usually "toml", of ".../v2" the one before.
     const names =
       byPackage.get(match[1] ?? last) ??
       byPackage.get(last.split(/[-.]/).at(-1)!) ??
-      [];
-    return [match[2]!, [...new Set(names)]];
+      none;
+    return [match[2]!, names];
   });
 }
 
@@ -153,6 +161,23 @@ function stemOf(path: string): string {
 /** Lower case and without underscores: feed_manager declares FeedManager. */
 function plain(name: string): string {
   return name.replace(/[_-]/g, "").toLowerCase();
+}
+
+/** Where in a sorted list a path is, or would be. */
+function placeOf(paths: readonly string[], path: string): number {
+  let low = 0;
+  let high = paths.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (paths[middle]! < path) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Whether a sorted list has a path: a name can have a thousand owners. */
+function includesSorted(paths: readonly string[], path: string): boolean {
+  return paths[placeOf(paths, path)] === path;
 }
 
 /**
@@ -170,7 +195,13 @@ export function linkFiles(
 ): Map<string, FileLink[]> {
   // Files arrive in the order GitHub answers; the prompt must not depend on it.
   const paths = [...files.keys()].sort();
+  // Who declares each name, sorted as `paths` is.
   const owners = new Map<string, string[]>();
+  let overLimit = 0;
+  // For each folder with Go in it, its first file that declares a name.
+  const inPackage = new Map<string, Map<string, string>>();
+  for (const path of paths)
+    if (extensionOf(path) === ".go") inPackage.set(folderOf(path), new Map());
   const start = (path: string) => files.get(path)!.slice(0, MAX_CHARACTERS);
   for (const path of paths) {
     const declared = new Set<string>();
@@ -180,15 +211,18 @@ export function linkFiles(
     for (const name of declared) {
       const known = owners.get(name);
       if (known) known.push(path);
-      else owners.set(name, [path]);
+      else if (owners.size < MAX_NAMES) owners.set(name, [path]);
+      else overLimit++;
     }
+    const first = inPackage.get(folderOf(path));
+    if (!first) continue;
+    for (const name of declared)
+      if (owners.has(name) && !first.has(name)) first.set(name, path);
   }
 
-  // The names of other files each one uses, and whether it calls them.
-  const uses = new Map<
-    string,
-    Map<string, { called: boolean; count: number }>
-  >();
+  // The names of other files each one uses: how often, times two, and one more
+  // when it calls them. In lists, as there can be a million.
+  const uses = new Map<string, { names: string[]; counts: Uint32Array }>();
   const imports = new Map<string, Set<string>>();
   const users = new Map<string, number>();
   for (const path of paths) {
@@ -198,18 +232,17 @@ export function linkFiles(
         if (owners.has(word)) imported.add(word);
       return "";
     });
-    const used = new Map<string, { called: boolean; count: number }>();
+    const used = new Map<string, number>();
     eachUse(body, (name, isCalled) => {
       const known = owners.get(name);
-      if (!known || known.includes(path)) return;
-      const use = used.get(name);
-      if (use) {
-        use.count++;
-        use.called ||= isCalled;
-      } else used.set(name, { called: isCalled, count: 1 });
+      if (!known || includesSorted(known, path)) return;
+      used.set(name, ((used.get(name) ?? 0) + 2) | Number(isCalled));
     });
     for (const name of used.keys()) users.set(name, (users.get(name) ?? 0) + 1);
-    uses.set(path, used);
+    uses.set(path, {
+      names: [...used.keys()],
+      counts: Uint32Array.from(used.values()),
+    });
     imports.set(path, imported);
   }
 
@@ -242,9 +275,15 @@ export function linkFiles(
     const declaring = (root: string): Set<string> => {
       const found = new Set<string>();
       for (const name of isGo ? goNamesFrom(root) : imported) {
-        const inside = (owners.get(name) ?? []).filter(
-          (owner) => owner.startsWith(root) && owner !== path,
-        );
+        // Sorted, so those under `root` are together; two are too many.
+        const known = owners.get(name) ?? [];
+        const inside: string[] = [];
+        for (
+          let at = placeOf(known, root);
+          inside.length < 2 && known[at]?.startsWith(root);
+          at++
+        )
+          if (known[at] !== path) inside.push(known[at]!);
         if (inside.length === 1) found.add(inside[0]!);
       }
       return found;
@@ -255,7 +294,7 @@ export function linkFiles(
         ? BARREL.test(target) && folderOf(target) !== folder
           ? folderOf(target)
           : null
-        : /\.[^/]+$/.test(target)
+        : /\.(?:[^/.]+\.?|\.)$/.test(target)
           ? null
           : `${target}/`;
       const behind = root ? declaring(root) : null;
@@ -263,11 +302,11 @@ export function linkFiles(
       else targets.add(target);
     }
     if (IMPORTLESS.test(path))
-      for (const name of used.keys()) {
+      for (const name of used.names) {
         const known = owners.get(name)!;
         // Go declares a name once in a package, whatever others do.
         const target = isGo
-          ? known.find((other) => folderOf(other) === folder)
+          ? inPackage.get(folder)?.get(name)
           : known.length === 1
             ? known[0]
             : undefined;
@@ -295,9 +334,11 @@ export function linkFiles(
     const consider = (
       name: string,
       target: string,
-      use: { called: boolean; count: number } | undefined,
+      use: number | undefined,
+      times = 1,
     ) => {
-      const isCalled = use?.called ?? false;
+      const count = use === undefined ? 1 : use >> 1;
+      const isCalled = Boolean((use ?? 0) & 1);
       const sure =
         (isCalled ? 1.5 : 0) +
         (isDistinctive(name) ? 1.5 : 0) -
@@ -313,10 +354,10 @@ export function linkFiles(
         ? weight
         : sure +
           (DOING.test(first) ? 1.5 : BESIDE.test(first) ? -1.5 : 0) +
-          0.5 * Math.log2(use?.count ?? 1) -
+          0.5 * Math.log2(count) -
           0.08 * Math.max(0, name.length - 18) -
           (isItself ? 0.5 : 0);
-      const strength = weight > -1 ? Math.log2(1 + (use?.count ?? 1)) : 0;
+      const strength = weight > -1 ? times * Math.log2(1 + count) : 0;
       const known = best.get(target);
       if (!known) {
         best.set(target, { name, isCalled, weight, telling, strength });
@@ -327,15 +368,31 @@ export function linkFiles(
       if (telling > known.telling)
         Object.assign(known, { name, isCalled, telling });
     };
-    for (const [name, use] of used)
-      for (const owner of owners.get(name)!)
-        if (targets.has(owner) && (!isGo || folderOf(owner) === folder))
-          consider(name, owner, use);
-    for (const [, names] of goNames)
-      for (const name of names)
-        for (const owner of owners.get(name) ?? [])
-          if (targets.has(owner) && folderOf(owner) !== folder)
-            consider(name, owner, used.get(name));
+    /** The targets that declare a name, whichever are fewer to go through. */
+    const targetsOf = (name: string): string[] => {
+      const known = owners.get(name) ?? [];
+      return known.length <= targets.size
+        ? known.filter((owner) => targets.has(owner))
+        : [...targets].filter((target) => includesSorted(known, target));
+    };
+    used.names.forEach((name, index) => {
+      for (const owner of targetsOf(name))
+        if (!isGo || folderOf(owner) === folder)
+          consider(name, owner, used.counts[index]);
+    });
+    if (goNames.length) {
+      const counts = new Map(
+        used.names.map((name, index) => [name, used.counts[index]!]),
+      );
+      const imports = new Map<string[], number>();
+      for (const [, names] of goNames)
+        imports.set(names, (imports.get(names) ?? 0) + 1);
+      for (const [names, times] of imports)
+        for (const name of names)
+          for (const owner of targetsOf(name))
+            if (folderOf(owner) !== folder)
+              consider(name, owner, counts.get(name), times);
+    }
     links.set(
       path,
       [...targets].map((target) => {
@@ -366,5 +423,6 @@ export function linkFiles(
         )
         .slice(0, MAX_LINKS_PER_FILE),
     );
+  if (overLimit) namesOverLimit.set(links, overLimit);
   return links;
 }

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,7 @@ const engine = vi.hoisted(() => ({
   loadMermaid: vi.fn(),
   loadLayoutFont: vi.fn(),
 }));
-vi.mock("~/features/diagram/elk-in-worker", () => ({
+vi.mock("~/features/diagram/elk-start", () => ({
   startElkWorker: engine.startElkWorker,
 }));
 vi.mock("~/features/diagram/compute-layout", () => ({

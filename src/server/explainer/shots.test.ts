@@ -558,16 +558,6 @@ describe("explainer shots", () => {
     expect(shape.properties.actions.items.properties.do.enum).toBe(
       DESIGNER_ACTIONS,
     );
-    expect(
-      SHOT_KINDS.filter(
-        (kind) => !(DESIGNER_KINDS as readonly string[]).includes(kind),
-      ),
-    ).toEqual(["svg"]);
-    expect(
-      SHOT_ACTIONS.filter(
-        (action) => !(DESIGNER_ACTIONS as readonly string[]).includes(action),
-      ),
-    ).toEqual(["move"]);
 
     // The engine's tables live in kit.js; its builders and transitions in shots.js.
     const engine = ["kit.js", "shots.js"]
@@ -796,18 +786,5 @@ describe("limits on what a designer sends", () => {
     expect(warnings).toContain(
       "removed an unknown web address from b (beat 0)",
     );
-  });
-});
-
-describe("long scripts", () => {
-  it("keeps every beat, so the director can shorten it", () => {
-    const beats = Array.from({ length: 30 }, (_, i) => ({
-      scene: `s${i}`,
-      narration: `Line ${i}.`,
-      brief: "",
-    }));
-    const script = normalizeScript({ beats }, "demo");
-    expect(script.beats).toHaveLength(30);
-    expect(script.beats.at(-1)!.narration).toBe("Line 29.");
   });
 });

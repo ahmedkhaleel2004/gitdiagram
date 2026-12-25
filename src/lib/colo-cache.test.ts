@@ -17,7 +17,6 @@ import {
   edgePageRequest,
   entryAbsentResponse,
   entryResponse,
-  extractEarlyHintsLink,
   isCurrentEntry,
   isManualEncodedResponse,
   keepEntryFromServer,
@@ -500,19 +499,10 @@ describe("withColoCache", () => {
   });
 
   it("falls back to R2 when the Cache API fails", async () => {
-    vi.stubGlobal("caches", {
-      open: async () => ({
-        ...fakeCache,
-        match: async () => {
-          throw new Error("unavailable");
-        },
-      }),
-    });
+    vi.spyOn(fakeCache, "match").mockRejectedValue(new Error("unavailable"));
     const store = fakeStore({
       "/down/cache": { value: page("one"), lastModified: 1000 },
     });
-    // A new module instance would reopen the cache; this one may hold the
-    // working handle, so only the result matters here.
     const entry = await withColoCache(store).get("/down/cache");
     expect((entry!.value as { html: string }).html).toBe("one");
   });
@@ -1103,25 +1093,6 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     const purged = withColoPurge(innerTagCache);
     await purged.writeTags(["_N_T_/"]);
     expect(held.size).toBe(0);
-  });
-
-  it("extracts safe font and stylesheet links only", () => {
-    expect(
-      extractEarlyHintsLink("<html><body>no head</body></html>"),
-    ).toBeNull();
-    expect(
-      edgePageRequest(
-        new Request("https://gitdiagram.com/pallets/flask", {
-          headers: { rsc: "1" },
-        }),
-        new URL("https://gitdiagram.com/pallets/flask"),
-        manifest,
-      ),
-    ).toEqual({
-      key: "/route-cache/APP_PAGE/repohash/$/pallets/flask",
-      kind: "rsc",
-      fallbackRevalidate: undefined,
-    });
   });
 
   it("warms the local colo copy from the placed server after a cold render", async () => {

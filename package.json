@@ -14,7 +14,7 @@
     "check": "bun run lint && bun run typecheck",
     "gate": "bash scripts/gate.sh",
     "dev": "bun run build:mcp-app && bun run build:layout-engine && ./scripts/dev-turbo.sh",
-    "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 --concurrency auto",
+    "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 --concurrency auto --cache --cache-strategy content --cache-location node_modules/.cache/eslint-$(git hash-object bun.lock)/",
     "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix",
     "preview": "next build && next start",
     "start": "next start",
@@ -31,6 +31,7 @@
     "home:layouts": "node scripts/home-layouts.mjs",
     "video:posters": "bun --conditions=react-server scripts/backfill-video-posters.ts",
     "ai-visibility:run": "bun --conditions=react-server scripts/ai-visibility-run.ts",
+    "shots": "node scripts/shots.mjs",
     "indexnow:submit-sitemap": "bun scripts/indexnow-submit-sitemap.ts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -129,9 +130,11 @@
     "entry": [
       "src/mcp-app/diagram-view.ts",
       "src/features/diagram/layout-engine.ts",
+      "src/lib/not-on-workers.ts",
       "open-next.config.ts",
       "scripts/cf-secrets.mjs",
       "scripts/cf-asset-headers.mjs",
+      "scripts/mcp-edge-answers.mjs",
       "scripts/cf-drop-proxy.mjs",
       "scripts/cf-routes.mjs",
       "scripts/cf-preview.mjs",
@@ -169,8 +172,10 @@
   },
   "packageManager": "bun@1.3.14",
   "patchedDependencies": {
+    "@opennextjs/cloudflare@1.21.2": "patches/@opennextjs%2Fcloudflare@1.21.2.patch",
     "minimatch@3.1.5": "patches/minimatch@3.1.5.patch",
-    "minimatch@9.0.9": "patches/minimatch@9.0.9.patch"
+    "minimatch@9.0.9": "patches/minimatch@9.0.9.patch",
+    "mermaid@12.4.1": "patches/mermaid@12.4.1.patch"
   },
   "trustedDependencies": [
     "ffmpeg-static"

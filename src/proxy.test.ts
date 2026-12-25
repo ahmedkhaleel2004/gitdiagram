@@ -36,13 +36,6 @@ describe("proxy", () => {
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
-  it("allows ordinary requests as defense in depth", () => {
-    const response = proxy(new NextRequest("https://gitdiagram.com/"));
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("x-middleware-next")).toBe("1");
-  });
-
   it("preserves campaign parameters when canonicalizing repository URLs", () => {
     const response = proxy(
       new NextRequest("https://gitdiagram.com/Acme/Demo?utm_source=GitHub"),

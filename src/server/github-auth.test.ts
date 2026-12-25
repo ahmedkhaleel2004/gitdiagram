@@ -17,6 +17,7 @@ afterEach(() => {
   else process.env.GITHUB_PAT = originalGithubPat;
   if (originalGithubPats === undefined) delete process.env.GITHUB_PATS;
   else process.env.GITHUB_PATS = originalGithubPats;
+  vi.useRealTimers();
 });
 
 describe("readGitHubPatPool", () => {
@@ -95,7 +96,8 @@ describe("throttled server credentials", () => {
     expect(hasUnthrottledGitHubCredential(false)).toBe(false);
   });
 
-  it("uses a token again once its reset time has passed", async () => {
+  it("uses a token again once its reset time has passed", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     delete process.env.GITHUB_PAT;
     process.env.GITHUB_PATS = "reset-a";
     noteGitHubRateLimit(
@@ -104,7 +106,7 @@ describe("throttled server credentials", () => {
     );
     // Throttling always lasts at least a second.
     expect(hasUnthrottledGitHubCredential(false)).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    vi.setSystemTime(Date.now() + 1100);
     expect(hasUnthrottledGitHubCredential(false)).toBe(true);
   });
 

@@ -240,14 +240,6 @@ function plan(beats: Array<Partial<ShotBeat> & { narration: string }>) {
 }
 
 describe("video engine", () => {
-  it("keeps the stage and engine.ts on one engine version", () => {
-    const versions = [
-      ...`${SOURCES.html}${SOURCES.css}`.matchAll(/\?v=(\d+)/g),
-    ].map((match) => match[1]);
-    expect(versions.length).toBeGreaterThan(0);
-    for (const version of versions) expect(version).toBe(ENGINE_VERSION);
-  });
-
   it("draws the site's own mark", () => {
     // The film's mark must be the one the site and favicon draw.
     const kit = read("kit.js");

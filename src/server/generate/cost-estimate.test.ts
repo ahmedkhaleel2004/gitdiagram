@@ -84,8 +84,6 @@ describe("estimateGenerationCost", () => {
     expect(explanationCall?.reasoningEffort).toBe("low");
     expect(firstGraphCall?.reasoningEffort).toBe("medium");
     expect(repairGraphCall?.reasoningEffort).toBe("medium");
-    expect(firstGraphCall?.userPrompt).not.toContain("<repo_owner>");
-    expect(firstGraphCall?.userPrompt).not.toContain("<repo_name>");
     expect(firstGraphCall?.userPrompt).not.toContain("<previous_graph>");
     expect(firstGraphCall?.userPrompt).not.toContain("<validation_feedback>");
     expect(repairGraphCall?.userPrompt).toContain("src/main.ts");

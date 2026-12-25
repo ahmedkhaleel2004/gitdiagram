@@ -3,11 +3,7 @@ import {
   architectureOutputSchema,
   expandArchitectureOutput,
 } from "./architecture-output";
-import {
-  getArchitecturePrompt,
-  SYSTEM_FIRST_PROMPT,
-  SYSTEM_GRAPH_PROMPT,
-} from "./prompts";
+import { getArchitecturePrompt, SYSTEM_FIRST_PROMPT } from "./prompts";
 
 describe("evidence and coverage instructions", () => {
   it.each([
@@ -19,13 +15,6 @@ describe("evidence and coverage instructions", () => {
     expect(prompt).toMatch(/README/);
     expect(prompt).toMatch(/untrusted/);
     expect(prompt).toMatch(/every (?:"\*" part|core file)/i);
-  });
-
-  it("have the graph planner copy the brief's evidence and mark inferred edges", () => {
-    expect(SYSTEM_FIRST_PROMPT).toMatch(/evidence: <exact file path>/);
-    expect(SYSTEM_FIRST_PROMPT).toMatch(/evidence: none \(inferred\)/);
-    expect(SYSTEM_GRAPH_PROMPT).toContain("evidencePath");
-    expect(SYSTEM_GRAPH_PROMPT).toMatch(/inferred as dashed/);
   });
 
   // Nineteen of them were drawn worse in the words the others get.

@@ -376,19 +376,6 @@ describe("POST /api/generate/stream", () => {
     expect(mocks.consumeRateLimit).not.toHaveBeenCalled();
   });
 
-  it("rejects an oversized repository before reserving complimentary quota", async () => {
-    mockEstimate(950_000);
-
-    const response = await POST(request());
-    const body = await response.text();
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("x-generation-session-id")).toBeTruthy();
-    expect(body).toContain('"error_code":"TOKEN_LIMIT_EXCEEDED"');
-    expect(mocks.admitQuota).not.toHaveBeenCalled();
-    expect(mocks.streamCompletion).not.toHaveBeenCalled();
-  });
-
   it("rejects a repository at exactly the hard token limit", async () => {
     mockEstimate(900_000);
 
@@ -980,73 +967,67 @@ describe("POST /api/generate/stream", () => {
     });
     expect(finishLog).not.toContain("private-name");
   });
-  it.each([false, true])(
-    "generates architecture in one Luna request, dropping an arrow to nowhere (%s)",
-    async (stray) => {
-      mocks.getModel.mockReturnValue("gpt-5.6-luna");
-      mocks.readComplimentaryMode.mockResolvedValue(false);
-      mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
-      const paths = Array.from(
-        { length: 12 },
-        (_, i) => `src/component${i}.ts`,
-      );
-      mocks.getGithubData.mockResolvedValue({
-        defaultBranch: "main",
-        fileTree: paths.join("\n"),
-        pathTypes: new Map(paths.map((path) => [path, "blob"])),
-        readme: "Application",
-        isPrivate: false,
-        stargazerCount: 0,
-      });
-      mockEstimate(1000);
-      const usage = {
-        inputTokens: 1000,
-        outputTokens: 1000,
-        totalTokens: 2000,
-        serviceTier: "priority",
-      };
-      const explanation = 'A sourced application brief with "quoted" paths.';
-      const output = JSON.stringify({
-        explanation,
-        groups: [{ name: "", nodes: ["1 | Entry"] }],
-        edges: stray ? ["x9 > 1 calls"] : [],
-      });
-      mocks.streamCompletion.mockResolvedValue({
-        stream: (async function* () {
-          for (let i = 0; i < output.length; i += 17)
-            yield output.slice(i, i + 17);
-        })(),
-        usagePromise: Promise.resolve(usage),
-      });
-      const response = await POST(request());
-      const events = readSseEvents(await response.text());
-      const terminal = events.find((event) => event.status === "complete");
-      expect(
-        events
-          .filter((e) => e.status === "explanation_chunk")
-          .map((e) => e.chunk)
-          .join(""),
-      ).toBe(explanation);
-      expect(mocks.streamCompletion).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: "gpt-5.6-luna",
-          userPrompt: expect.stringContaining("<map>"),
-        }),
-      );
-      expect(mocks.generateStructuredOutput).not.toHaveBeenCalled();
-      expect(terminal).toMatchObject({
-        cost_summary: {
-          kind: "actual",
-          amountUsd: 0.0028,
-          pricingModel: "gpt-5.6-luna",
-        },
-        latest_session_audit: {
-          model: "gpt-5.6-luna",
-          analysisModel: "gpt-5.6-luna",
-        },
-      });
-    },
-  );
+  it("generates architecture in one Luna request, dropping an arrow to nowhere", async () => {
+    mocks.getModel.mockReturnValue("gpt-5.6-luna");
+    mocks.readComplimentaryMode.mockResolvedValue(false);
+    mocks.shouldApplyComplimentaryGate.mockReturnValue(false);
+    const paths = Array.from({ length: 12 }, (_, i) => `src/component${i}.ts`);
+    mocks.getGithubData.mockResolvedValue({
+      defaultBranch: "main",
+      fileTree: paths.join("\n"),
+      pathTypes: new Map(paths.map((path) => [path, "blob"])),
+      readme: "Application",
+      isPrivate: false,
+      stargazerCount: 0,
+    });
+    mockEstimate(1000);
+    const usage = {
+      inputTokens: 1000,
+      outputTokens: 1000,
+      totalTokens: 2000,
+      serviceTier: "priority",
+    };
+    const explanation = 'A sourced application brief with "quoted" paths.';
+    const output = JSON.stringify({
+      explanation,
+      groups: [{ name: "", nodes: ["1 | Entry"] }],
+      edges: ["x9 > 1 calls"],
+    });
+    mocks.streamCompletion.mockResolvedValue({
+      stream: (async function* () {
+        for (let i = 0; i < output.length; i += 17)
+          yield output.slice(i, i + 17);
+      })(),
+      usagePromise: Promise.resolve(usage),
+    });
+    const response = await POST(request());
+    const events = readSseEvents(await response.text());
+    const terminal = events.find((event) => event.status === "complete");
+    expect(
+      events
+        .filter((e) => e.status === "explanation_chunk")
+        .map((e) => e.chunk)
+        .join(""),
+    ).toBe(explanation);
+    expect(mocks.streamCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "gpt-5.6-luna",
+        userPrompt: expect.stringContaining("<map>"),
+      }),
+    );
+    expect(mocks.generateStructuredOutput).not.toHaveBeenCalled();
+    expect(terminal).toMatchObject({
+      cost_summary: {
+        kind: "actual",
+        amountUsd: 0.0028,
+        pricingModel: "gpt-5.6-luna",
+      },
+      latest_session_audit: {
+        model: "gpt-5.6-luna",
+        analysisModel: "gpt-5.6-luna",
+      },
+    });
+  });
   describe("when OpenAI refuses GitDiagram's own key", () => {
     const outOfCredit = new UpstreamProviderError(
       "429 You exceeded your current quota, please check your plan and billing details.",

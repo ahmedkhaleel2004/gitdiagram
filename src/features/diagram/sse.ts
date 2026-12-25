@@ -19,7 +19,7 @@ export function parseSSEChunk<T = DiagramStreamMessage>(chunk: string): T[] {
   return messages;
 }
 
-export function parseSSEStreamBuffer<T = DiagramStreamMessage>(
+function parseSSEStreamBuffer<T = DiagramStreamMessage>(
   buffer: string,
 ): {
   messages: T[];

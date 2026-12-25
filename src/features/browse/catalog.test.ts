@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import {
@@ -44,6 +45,27 @@ const entries: BrowseIndexEntry[] = [
 ];
 
 describe("prepared browse index", () => {
+  it.each([
+    "ssh://git@ssh.github.com:443/vercel/next.js.git",
+    "git@github.com:vercel/next.js.git",
+    "https://github.com/vercel/next.js",
+    "https://github.com/Vercel/Next.js/tree/canary/packages?tab=readme#top",
+  ])("searches by the repository name in %s", (q) => {
+    const result = getBrowsePageFromPreparedIndex(prepareBrowseIndex(entries), {
+      q,
+    });
+    expect(result.items.map((entry) => entry.repo)).toEqual(["next.js"]);
+  });
+
+  it("keeps the original remote for the missing diagram link", () => {
+    const q = "ssh://git@ssh.github.com:443/acme/rocket.git.git";
+    const result = getBrowsePageFromPreparedIndex(prepareBrowseIndex(entries), {
+      q,
+    });
+    expect(result.total).toBe(0);
+    expect(result.q).toBe(q);
+  });
+
   it("preserves exact substring search, filtering, and ordering", () => {
     const index = prepareBrowseIndex(entries);
 
@@ -557,6 +579,11 @@ describe("search order", () => {
       "preactjs/preact",
     ]);
     expect(rankByName(byStars, "facebook/react", (entry) => entry)[0]).toEqual({
+      username: "facebook",
+      repo: "react",
+    });
+    const remote = "ssh://git@ssh.github.com:443/facebook/react.git";
+    expect(rankByName(byStars, remote, (entry) => entry)[0]).toEqual({
       username: "facebook",
       repo: "react",
     });

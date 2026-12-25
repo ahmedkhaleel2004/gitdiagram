@@ -1,0 +1,29 @@
+diff --git a/dist/cli/build/bundle-server.js b/dist/cli/build/bundle-server.js
+index 67b16cb..a46ff08 100644
+--- a/dist/cli/build/bundle-server.js
++++ b/dist/cli/build/bundle-server.js
+@@ -118,7 +118,14 @@ export async function bundleServer(buildOpts, projectOpts) {
+     const updater = new ContentUpdater(buildOpts);
+     const useWorkerdCondition = getOpenNextConfig(buildOpts).cloudflare?.useWorkerdCondition !== false;
+     const result = await build({
+-        entryPoints: [openNextServer],
++        // GitDiagram: the server starts from a microtask, not from the script's top
++        // level. V8 parses a whole script again for the first `new Error()` made
++        // with its top level on the stack, and Next.js makes several as it loads.
++        stdin: {
++            contents: `const server = await Promise.resolve().then(() => import("./index.mjs"));\nexport const handler = server.handler;`,
++            resolveDir: path.dirname(openNextServer),
++            sourcefile: "server-entry.mjs",
++        },
+         bundle: true,
+         outfile: openNextServerBundle,
+         format: "esm",
+@@ -169,6 +176,8 @@ export async function bundleServer(buildOpts, projectOpts) {
+             "process.env.__NEXT_PRIVATE_STANDALONE_CONFIG": JSON.stringify(JSON.stringify(nextConfig)),
+             // Next.js tried to access __dirname so we need to define it
+             __dirname: '""',
++            // GitDiagram: Turbopack's runtime reads it as the instrumentation hook loads.
++            __filename: '""',
+             // Note: we need the __non_webpack_require__ variable declared as it is used by next-server:
+             // https://github.com/vercel/next.js/blob/be0c3283/packages/next/src/server/next-server.ts#L116-L119
+             __non_webpack_require__: "require",

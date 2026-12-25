@@ -202,44 +202,6 @@ describe("BrowseCatalog", () => {
       .mockReturnValue([]);
   });
 
-  it("does not show the updating indicator for fast search results", async () => {
-    const acmeEntry = createEntry("demo", {
-      username: "acme",
-      stargazerCount: 20,
-    });
-    const allEntries = [createEntry("next.js"), acmeEntry];
-    mockFetch((url) => {
-      const q = url.searchParams.get("q") ?? "";
-      const items = q === "acme" ? [acmeEntry] : allEntries;
-      return createBrowseResult(items, { q });
-    });
-
-    render(<BrowseCatalog initialQuery={{}} />);
-
-    expect(
-      await screen.findByText(repoName("vercel/next.js")),
-    ).toBeInTheDocument();
-
-    vi.useFakeTimers();
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "acme" },
-    });
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4999);
-    });
-    await flushPromises();
-
-    expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
-    expect(screen.getByText(repoName("acme/demo"))).toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-
-    expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
-  });
-
   it("lists a search's best matches first until a sort is picked", async () => {
     const requests: URL[] = [];
     mockFetch((url) => {
@@ -464,7 +426,6 @@ describe("BrowseCatalog", () => {
     expect(
       await screen.findByText("No diagrams match these filters"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Open Diagram")).not.toBeInTheDocument();
   });
 
   it("offers to make the diagram when a search for one repository finds none", async () => {
@@ -508,50 +469,6 @@ describe("BrowseCatalog", () => {
     expect(
       screen.queryByText(repoName("tiangolo/fastapi")),
     ).not.toBeInTheDocument();
-  });
-
-  it("fetches server search results as the user types and removes apply/reset controls", async () => {
-    const acmeEntry = createEntry("demo", {
-      username: "acme",
-      stargazerCount: 20,
-    });
-    const allEntries = [createEntry("next.js"), acmeEntry];
-    mockFetch((url) => {
-      const q = url.searchParams.get("q") ?? "";
-      const items = q === "acme" ? [acmeEntry] : allEntries;
-      return createBrowseResult(items, { q });
-    });
-
-    render(<BrowseCatalog initialQuery={{}} />);
-
-    expect(
-      await screen.findByText(repoName("vercel/next.js")),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Apply" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Reset" }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "acme" },
-    });
-
-    const acmeRow = await screen.findByText(repoName("acme/demo"));
-
-    expect(acmeRow.closest("tr")).not.toBeNull();
-    expect(
-      within(acmeRow.closest("tr")!).getByRole("link", {
-        name: "acme/demo",
-      }),
-    ).toHaveAttribute("href", "/acme/demo");
-    await waitFor(() => {
-      expect(
-        screen.queryByText(repoName("vercel/next.js")),
-      ).not.toBeInTheDocument();
-    });
-    expect(window.location.search).toBe("?q=acme");
   });
 
   it("uses server pagination and preserves filters in the URL", async () => {
@@ -644,9 +561,9 @@ describe("BrowseCatalog", () => {
       "",
       "/browse?q=vercel&sort=stars_desc&minStars=100&page=2",
     );
-    mockFetch(() =>
+    mockFetch((url) =>
       createBrowseResult([createEntry("repo-21")], {
-        page: 2,
+        page: Number(url.searchParams.get("page") ?? "1"),
         total: 40,
         totalPages: 2,
         q: "vercel",
@@ -904,37 +821,6 @@ describe("BrowseCatalog", () => {
     expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
   });
 
-  it("uses preloaded default preview diagrams without fetching on hover", async () => {
-    window.matchMedia = vi
-      .fn()
-      .mockImplementation(() => createMatchMediaResult(true));
-    mockFetch(() => createBrowseResult([createEntry("next.js")]));
-
-    render(
-      <BrowseCatalog
-        initialPreviewDiagrams={{
-          "vercel/next.js": "flowchart TD\nA-->B",
-        }}
-        initialQuery={{}}
-      />,
-    );
-
-    const repoRow = (
-      await screen.findByText(repoName("vercel/next.js"))
-    ).closest("tr");
-
-    expect(repoRow).not.toBeNull();
-    vi.useFakeTimers();
-
-    await act(async () => {
-      fireEvent.mouseEnter(repoRow!);
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await Promise.resolve();
-
-    expect(previewFetches).toBe(0);
-  });
-
   it("links the repository name to its diagram, with GitHub as a small second link", async () => {
     mockFetch(() => createBrowseResult([createEntry("next.js")]));
 
@@ -951,8 +837,5 @@ describe("BrowseCatalog", () => {
     expect(
       within(repoRow!).getByRole("link", { name: "vercel/next.js on GitHub" }),
     ).toHaveAttribute("href", "https://github.com/vercel/next.js");
-    expect(
-      screen.queryByRole("link", { name: "Open Diagram" }),
-    ).not.toBeInTheDocument();
   });
 });

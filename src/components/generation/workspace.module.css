@@ -33,17 +33,24 @@
 }
 .slab {
   padding: 26px 32px 30px;
-  --e6-glow-x: var(--e6-lamp-x, 22%);
 }
 .slab[data-run-slab="false"] {
   padding: 14px 0 0;
 }
+/* How far across the diagram's slab the lamp stands (.chart; CarvedDiagram
+   moves it with the pointer). Never handed down: set every frame, it would
+   make each of the drawing's hundreds of parts work its style out again. */
+@property --e6-lamp-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 30%;
+}
+
 /* Where the lamp starts, with a mouse (CarvedDiagram sets the same once it
    draws): the server's drawing of the diagram is lit as it will be. */
 @media (hover: hover) and (pointer: fine) {
-  .slab:has([data-diagram-poster]) {
+  .slab:has([data-diagram-poster]) .chart {
     --e6-lamp-x: 25%;
-    --e6-lamp-y: -40%;
   }
 }
 

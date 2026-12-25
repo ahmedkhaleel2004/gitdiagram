@@ -8,7 +8,7 @@ vi.mock("~/server/admin/controls", () => ({ readControls }));
 import { canGenerateVideos } from "./config";
 import { choosePlanner, premiumPlanner } from "./planner";
 
-const OPUS = { model: "claude-opus-5-5", effort: "low" };
+const OPUS = { model: "claude-opus-5-6", effort: "medium" };
 const HAIKU = { model: "claude-haiku-5-5", effort: "medium" };
 const SOL = { model: "gpt-6.2-sol", effort: "medium" };
 // Opus writes the script, Haiku designs the scenes, Sol stands behind both.
@@ -67,7 +67,7 @@ describe("choosing the video planner", () => {
 
   it("gives the operator Opus at high effort in every role only when asked", async () => {
     const takePremium = vi.fn();
-    const all = { model: "claude-opus-5-5", effort: "high" };
+    const all = { model: "claude-opus-5-6", effort: "high" };
     expect(
       (await choose({ operator: true, allOpus: true, takePremium })).planner,
     ).toEqual(all);
@@ -138,7 +138,7 @@ describe("choosing the video planner", () => {
   it("lets Sol make premium films alone when it is the premium model", () => {
     vi.stubEnv("VIDEO_PLANNER_MODEL", "gpt-6.2-sol");
     vi.stubEnv("VIDEO_STANDARD_MODEL", "gpt-6.2-sol");
-    expect(premiumPlanner()).toEqual({ ...SOL, effort: "low" });
+    expect(premiumPlanner()).toEqual(SOL);
   });
 });
 

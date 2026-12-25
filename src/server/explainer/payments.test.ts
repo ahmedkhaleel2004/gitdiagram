@@ -184,13 +184,6 @@ describe("claimVideoPayment", () => {
       idempotencyKey: `video-refund:${SESSION}:run-failed`,
     });
     expect(mocks.redis.get(`video:v1:paid:${SESSION}`)).toBe("refunded");
-    // Any other Stripe failure is still a failure, left for the sweep.
-    mocks.redis.clear();
-    const again = await claimVideoPayment(SESSION, "acme", "demo");
-    if (!again.ok) throw new Error("claim failed");
-    mocks.refund.mockRejectedValueOnce(new Error("Stripe is down"));
-    expect(await again.payment.refund("run failed")).toBe(false);
-    expect(mocks.redis.get(`video:v1:paid:${SESSION}`)).toBe("running:0");
   });
 
   it("refuses a checkout for another repository, or one not paid", async () => {

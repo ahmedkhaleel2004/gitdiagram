@@ -1,5 +1,7 @@
+import { diagramCarvingVersion as diagramCarvingVersionOf } from "./scripts/diagram-carving-version.mjs";
 import { diagramLayoutVersion as diagramLayoutVersionOf } from "./scripts/diagram-layout-version.mjs";
 import { diagramPictureVersion as diagramPictureVersionOf } from "./scripts/diagram-picture-version.mjs";
+import { mermaidParts } from "./scripts/mermaid-parts.mjs";
 
 const isDevelopment = process.env.NODE_ENV !== "production";
 
@@ -80,6 +82,13 @@ const diagramLayoutVersion = diagramLayoutVersionOf(
   new URL("./", import.meta.url),
 );
 
+// The version of the code that weighs a diagram's carvings for its page
+// (scripts/diagram-carving-version.mjs): storage keeps them, with the layout,
+// for exactly one version.
+const diagramCarvingVersion = diagramCarvingVersionOf(
+  new URL("./", import.meta.url),
+);
+
 // The version of the code that draws README pictures
 // (scripts/diagram-picture-version.mjs): storage keeps a picture for exactly
 // one version.
@@ -87,14 +96,32 @@ const diagramPictureVersion = diagramPictureVersionOf(
   new URL("./", import.meta.url),
 );
 
+// What the Cloudflare Workers never run and yet would carry: libraries only a
+// browser runs, which reach the server build because client components import
+// them, and Chromium's driver, which runs in the render containers (a build
+// of their own). Every new isolate of the server parses its whole script
+// before it answers, so in the Workers build these are a stub that throws if
+// it is ever loaded (src/lib/not-on-workers.ts). Browsers get the real ones.
+const NOT_ON_WORKERS = "./src/lib/not-on-workers.ts";
+const forWorkers = process.env.WORKERS_BUILD === "1";
+const browserOnly = [
+  "mermaid",
+  ...mermaidParts(new URL("./", import.meta.url)),
+  "posthog-js/full/no-external",
+  "posthog-js/customizations",
+];
+
 /** @type {import("next").NextConfig} */
 const config = {
   reactStrictMode: false,
   env: {
     NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION: diagramLayoutVersion,
+    DIAGRAM_CARVING_VERSION: diagramCarvingVersion,
     DIAGRAM_PICTURE_VERSION: diagramPictureVersion,
   },
-  serverExternalPackages: ["puppeteer-core", "ffmpeg-static"],
+  serverExternalPackages: forWorkers
+    ? ["ffmpeg-static"]
+    : ["puppeteer-core", "ffmpeg-static"],
   outputFileTracingIncludes: {
     "/api/video/render": ffmpegFiles,
     "/api/video/render/segment": ffmpegFiles,
@@ -109,10 +136,21 @@ const config = {
   turbopack: {
     resolveAlias: {
       // Mermaid's ELK runs in a Web Worker in the browser, off the page's
-      // own thread (src/features/diagram/elk-in-worker.ts).
+      // own thread (src/features/diagram/elk-guarded.ts).
       "elkjs/lib/elk.bundled.js": {
-        browser: "./src/features/diagram/elk-in-worker.ts",
+        browser: "./src/features/diagram/elk-guarded.ts",
       },
+      ...(forWorkers
+        ? {
+            ...Object.fromEntries(
+              browserOnly.map((name) => [
+                name,
+                { browser: name, default: NOT_ON_WORKERS },
+              ]),
+            ),
+            "puppeteer-core": NOT_ON_WORKERS,
+          }
+        : {}),
     },
   },
   async redirects() {

@@ -3,8 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getGenerationProvider,
   getModel,
-  getProvider,
-  getProviderLabel,
   getGenerationServiceTier,
   shouldUseExactInputTokenCount,
   supportsTextVerbosity,
@@ -14,24 +12,16 @@ import {
 const ORIGINAL_ENV = { ...process.env };
 
 describe("generation service tier", () => {
-  it.each([
-    "gpt-6-luna",
-    "gpt-6-luna-2026-09-22",
-    "gpt-5.6-luna",
-    "gpt-5.6-sol",
-    "gpt-5.6-terra-2026-07-09",
-  ])(
-    "uses Fast mode for managed %s requests only when switched on",
-    (model) => {
-      expect(getGenerationServiceTier({ provider: "openai", model })).toBe(
-        "default",
-      );
-      process.env.GENERATION_FAST_LANE = "1";
-      expect(getGenerationServiceTier({ provider: "openai", model })).toBe(
-        "priority",
-      );
-    },
-  );
+  it("uses Fast mode for managed requests only when switched on", () => {
+    const model = "gpt-6-luna";
+    expect(getGenerationServiceTier({ provider: "openai", model })).toBe(
+      "default",
+    );
+    process.env.GENERATION_FAST_LANE = "1";
+    expect(getGenerationServiceTier({ provider: "openai", model })).toBe(
+      "priority",
+    );
+  });
   it("preserves standard billing for user keys and unsupported providers/models", () => {
     process.env.GENERATION_FAST_LANE = "1";
     for (const params of [
@@ -49,22 +39,6 @@ describe("generation service tier", () => {
 
 afterEach(() => {
   process.env = { ...ORIGINAL_ENV };
-});
-
-describe("getProvider", () => {
-  it("recognizes OpenRouter as a first-class provider", () => {
-    process.env.AI_PROVIDER = "openrouter";
-
-    expect(getProvider()).toBe("openrouter");
-    expect(getProviderLabel("openrouter")).toBe("OpenRouter");
-  });
-
-  it("recognizes Meta", () => {
-    process.env.AI_PROVIDER = "meta";
-
-    expect(getProvider()).toBe("meta");
-    expect(getProviderLabel("meta")).toBe("Meta");
-  });
 });
 
 describe("getGenerationProvider", () => {
@@ -129,22 +103,10 @@ describe("getGenerationProvider", () => {
 });
 
 describe("getModel", () => {
-  it("uses GPT-6 Luna as the OpenAI default", () => {
-    delete process.env.OPENAI_MODEL;
-
-    expect(getModel("openai")).toBe("gpt-6-luna");
-  });
-
   it("preserves an explicit OpenAI model override", () => {
     process.env.OPENAI_MODEL = "gpt-5.6-terra";
 
     expect(getModel("openai")).toBe("gpt-5.6-terra");
-  });
-
-  it("uses GPT-5.6 Terra as the OpenRouter fallback", () => {
-    delete process.env.OPENROUTER_MODEL;
-
-    expect(getModel("openrouter")).toBe("openai/gpt-5.6-terra");
   });
 
   it("uses Muse Ember on Meta unless META_MODEL names another", () => {

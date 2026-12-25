@@ -6,6 +6,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -51,6 +52,7 @@ export function RepositoryWorkspace({
   onRegenerate,
   onCancel,
   onRenderError,
+  onDrawAgain,
   regenerateDisabled = false,
   recovery,
   video,
@@ -68,6 +70,8 @@ export function RepositoryWorkspace({
   onRegenerate: () => void;
   onCancel: () => void;
   onRenderError: (message: string) => void;
+  /** Clears a render failure, to draw the same diagram again. */
+  onDrawAgain: () => void;
   regenerateDisabled?: boolean;
   recovery?: ReactNode;
   /** Optional explainer video panel; the diagram stays the default view. */
@@ -114,7 +118,23 @@ export function RepositoryWorkspace({
     candidateKey,
     complete,
     fail,
-  } = useDiagramPresentation(state, loading, lastGenerated, onRenderError);
+    engineFailed,
+    drawAgain,
+  } = useDiagramPresentation(
+    state,
+    loading,
+    lastGenerated,
+    onRenderError,
+    onDrawAgain,
+  );
+  // A phone back online draws the diagram it could not.
+  const drawOnline = useEffectEvent(drawAgain);
+  useEffect(() => {
+    if (!engineFailed) return;
+    const online = () => drawOnline();
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, [engineFailed]);
   // What a visitor waiting for a new diagram has on screen (open-timing.ts).
   const hasWords = state.startedAt !== undefined && Boolean(state.explanation);
   const hasPicture = presented?.state.startedAt !== undefined;
@@ -327,7 +347,7 @@ export function RepositoryWorkspace({
                     active={active}
                     stopRef={stop}
                     onCancel={cancelGeneration}
-                    onRetry={regenerateDiagram}
+                    onRetry={engineFailed ? drawAgain : regenerateDiagram}
                     editable={state.errorCode === "REPOSITORY_NOT_FOUND"}
                   />
                 )}
@@ -336,6 +356,7 @@ export function RepositoryWorkspace({
                   state={state}
                   active={active}
                   renderFailed={renderFailed}
+                  engineFailed={engineFailed}
                   hasPrevious={Boolean(presented && !ready)}
                   recovery={recovery}
                 />
