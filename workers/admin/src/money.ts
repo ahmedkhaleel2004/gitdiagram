@@ -95,7 +95,11 @@ export class Money {
     return body.result as T;
   }
 
-  /** One video's cost from its artifact, read once and kept. */
+  /**
+   * One video's cost from its artifact, read once and kept; null when the
+   * artifact is gone. Any other failure is thrown: a cost left out would show
+   * as money not spent.
+   */
   private async cost(repo: string, createdAt: string): Promise<Cost | null> {
     const key = `${repo.toLowerCase()}@${createdAt}`;
     const known = this.costs.get(key);
@@ -118,8 +122,11 @@ export class Money {
       ];
       this.costs.set(key, cost);
       return cost;
-    } catch {
-      return null;
+    } catch (error) {
+      if ((error as { code?: string }).code === "NoSuchKey") return null;
+      throw new Error(`Could not read what ${repo}'s video cost: ${error}`, {
+        cause: error,
+      });
     }
   }
 

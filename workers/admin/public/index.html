@@ -4260,7 +4260,12 @@
         if (m) {
           const s = m.sales;
           const kept = s ? s.grossUsd - s.refundedUsd : null;
-          put("money-meta", `updated ${esc(time(m.at))}`);
+          put(
+            "money-meta",
+            (money.error
+              ? `<span class="warn">Couldn't read the costs just now</span> · `
+              : "") + `updated ${esc(time(m.at))}`,
+          );
           // Rounded once, from cents, so the rows add up on screen.
           const cents = (x) => Math.round(x * 100) / 100;
           const afterVoice = s
