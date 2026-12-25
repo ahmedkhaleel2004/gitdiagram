@@ -474,7 +474,7 @@ await writeFile(
   path.join(repoRoot, `public/reports/${SLUG}.json`),
   `${JSON.stringify({
     title: "How the most-starred open-source repositories are built (2026)",
-    source: `https://gitdiagram.com/reports/${SLUG}`,
+    source: `https://gitdiagram.com/${SLUG}`,
     license: "CC BY 4.0",
     computedAt: data.computedAt,
     method: `The ${rows.length} most-starred non-fork public GitHub repositories with a stored GitDiagram architecture diagram. Stars and language from the GitHub API on ${data.indexReadAt}. Traits are regular-expression matches over each diagram's component and group names; see the rules.`,
