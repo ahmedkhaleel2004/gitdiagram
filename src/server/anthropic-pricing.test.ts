@@ -17,7 +17,8 @@ describe("Claude prices", () => {
       output: 25,
       cacheRead: 0.5,
     });
-    expect(claudePrice("claude-opus-5-6")).toBeNull();
+    expect(claudePrice("claude-opus-5-6")).toEqual(opus);
+    expect(claudePrice("claude-opus-5-7")).toBeNull();
     expect(claudePrice("gpt-6-sol")).toBeNull();
   });
 

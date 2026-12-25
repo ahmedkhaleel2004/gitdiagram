@@ -162,7 +162,7 @@ function MakingLine({ model, repo }: { model?: string; repo: string }) {
     return (
       <>
         {director} writes the script for {repo}, and {designer} designs every
-        scene while the narration is recorded. Usually about a minute.
+        scene while the narration is recorded. Usually a little over a minute.
       </>
     );
   return (

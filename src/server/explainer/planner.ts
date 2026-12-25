@@ -6,7 +6,8 @@ import { errorText, logEvent } from "~/server/log";
 import type { Effort, Planner } from "./director";
 
 // Which model makes a video. Claude Opus tells the better story (see
-// experiments/video-models), so it writes every script, and Claude Haiku 5.5
+// experiments/video-models), so Opus 5.6 at medium effort writes every script
+// (blind-judged over 5.5 every time, see experiments/video-opus-5-6), and Claude Haiku 5.5
 // at medium effort designs the scenes: blind-judged level with GPT-6.1 Sol at
 // under a third of the price (see experiments/video-haiku-designer). Sol
 // stands behind both, so films are still made when the Claude API fails or
@@ -83,8 +84,8 @@ function withProviderFallback(planner: Planner): Planner {
  * model takes over both roles if its key is set, so the film is still made.
  */
 export function premiumPlanner(): Planner {
-  const model = process.env.VIDEO_PLANNER_MODEL?.trim() || "claude-opus-5-5";
-  const effort = readEffort("VIDEO_PLANNER_EFFORT", "low");
+  const model = process.env.VIDEO_PLANNER_MODEL?.trim() || "claude-opus-5-6";
+  const effort = readEffort("VIDEO_PLANNER_EFFORT", "medium");
   const designer = standardDesigner();
   if (designer.model === model) return { model, effort };
   if (process.env.VIDEO_PREMIUM_OPUS_DESIGNS?.trim() !== "1")
@@ -106,22 +107,22 @@ export function premiumPlanner(): Planner {
 function standardPlanner(): Planner {
   const designer = standardDesigner();
   const director =
-    process.env.VIDEO_STANDARD_DIRECTOR_MODEL?.trim() || "claude-opus-5-5";
+    process.env.VIDEO_STANDARD_DIRECTOR_MODEL?.trim() || "claude-opus-5-6";
   if (director === designer.model) return designer;
   return withProviderFallback({
     model: director,
-    effort: readEffort("VIDEO_PLANNER_EFFORT", "low"),
+    effort: readEffort("VIDEO_PLANNER_EFFORT", "medium"),
     designer,
   });
 }
 
 /**
- * Claude Opus 5.5 at high effort writes and designs the whole film, with no
+ * Claude Opus 5.6 at high effort writes and designs the whole film, with no
  * stand-in: a failure fails the run. Only the operator may ask for it, one
  * video at a time (the generate route's `allOpus`).
  */
 const ALL_OPUS_PLANNER: Planner = {
-  model: "claude-opus-5-5",
+  model: "claude-opus-5-6",
   effort: "high",
 };
 
