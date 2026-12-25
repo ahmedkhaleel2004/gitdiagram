@@ -974,6 +974,7 @@ async function fetchGithubData(
             ),
           ]);
           if (found && !signal?.aborted) return found;
+          archive?.stop();
           throw error;
         },
       ),

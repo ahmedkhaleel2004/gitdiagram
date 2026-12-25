@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GithubData } from "./github";
+import { readRepositoryFiles } from "./repository-files";
 import { readPackedFiles, unpackFiles } from "./repository-pack";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -138,6 +140,76 @@ describe("asking GitHub for chosen files", () => {
     expect(new Headers(init.headers).has("authorization")).toBe(false);
     const body = decode(init.body as Uint8Array);
     expect(body.match(/want /g)).toHaveLength(1);
+  });
+
+  it("brings a large notebook and the files beside it", async () => {
+    const notebook = JSON.stringify({
+      cells: [
+        {
+          cell_type: "code",
+          source: ["train()"],
+          outputs: [{ data: { "image/png": "A".repeat(600_000) } }],
+        },
+      ],
+    });
+    const files = [
+      ["analysis.ipynb", encode(notebook)],
+      ["model.py", encode("def train(): pass")],
+    ] as const;
+    const data = pack(files.map(([, content]) => ({ type: 3, data: content })));
+    const pieces = Array.from(
+      { length: Math.ceil(data.length / 60_000) },
+      (_, i) =>
+        line(
+          Buffer.concat([
+            Uint8Array.of(1),
+            data.subarray(i * 60_000, (i + 1) * 60_000),
+          ]),
+        ),
+    );
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/git-upload-pack")
+        ? new Response(
+            Buffer.concat([
+              line(encode("packfile\n")),
+              ...pieces,
+              encode("0000"),
+            ]),
+          )
+        : new Response(null, { status: 404 }),
+    );
+    const githubData: GithubData = {
+      defaultBranch: "main",
+      fileTree: files.map(([path]) => path).join("\n"),
+      readme: "",
+      isPrivate: false,
+      stargazerCount: 0,
+      pathTypes: new Map(files.map(([path]) => [path, "blob"])),
+      sourceBlobs: new Map(
+        files.map(([path, content]) => [
+          path,
+          { sha: hashOf(content), size: content.length },
+        ]),
+      ),
+      archive: {
+        startedAt: Date.now(),
+        done: new Promise(() => undefined),
+        entries: [],
+        files: new Map(),
+        leftOut: { longPaths: 0, deepPaths: 0 },
+        commit: () => null,
+        stop: () => undefined,
+      },
+    };
+    const { texts } = await readRepositoryFiles({
+      username: "o",
+      repo: "r",
+      githubData,
+      byName: files.map(([path]) => path),
+      isSource: () => true,
+    });
+    expect(texts.get("model.py")).toBe("def train(): pass");
+    expect(texts.get("analysis.ipynb")).toContain("train()");
   });
 
   it("comes to nothing when GitHub refuses or answers something else", async () => {

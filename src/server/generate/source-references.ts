@@ -33,6 +33,10 @@ const TYPE_FAMILIES: Record<string, RegExp> = {
   swift: /\.swift$/i,
   php: /\.php$/i,
 };
+// What a Windows script puts before the name of one beside it: $PSScriptRoot\,
+// %~dp0, or a folder it worked out itself.
+const WINDOWS_FOLDER =
+  /(?:%~dp0|%\w{1,100}%|\$\{?(?:env:)?\w{1,100}\}?(?=[\\/]))/gi;
 const TYPE_NAME = /^[A-Z][A-Za-z0-9]{2,}$/;
 
 function extensionOf(path: string): string {
@@ -182,7 +186,11 @@ export function readWorkspacePackages(
         text,
       )?.[1];
       for (const crate of [name, library])
-        if (crate) add(`crate ${crate.replace(/-/g, "_")}`, `${folder}/src`);
+        if (crate)
+          add(
+            `crate ${crate.replace(/-/g, "_")}`,
+            folder ? `${folder}/src` : "src",
+          );
     }
   }
   return found;
@@ -234,7 +242,7 @@ export function createReferenceResolver(
       files.set(path.slice(0, -3), path);
       const folder = dirname(path);
       const isModule = stem === (isPython ? "__init__" : "mod");
-      if (folder && isModule && !blobs.has(`${folder}${path.slice(-3)}`))
+      if (isModule && !blobs.has(`${folder}${path.slice(-3)}`))
         files.set(folder, path);
     }
     const dot = path.lastIndexOf(".");
@@ -270,7 +278,9 @@ export function createReferenceResolver(
       const declared = packages.get(`crate ${name}`);
       // Deno keeps the code of a crate beside its manifest, not in src/.
       if (declared)
-        return trees.has(declared) ? declared : declared.replace(/\/src$/, "");
+        return trees.has(declared)
+          ? declared
+          : declared.replace(/(?:^|\/)src$/, "");
       const parts = name.split("_");
       for (let start = 0; start < parts.length; start++) {
         const rest = parts.slice(start);
@@ -343,6 +353,8 @@ export function createReferenceResolver(
         kind ? `.${kind}ts` : `.ts${x}`,
       );
       if (swapped !== base && blobs.has(swapped)) return swapped;
+      // App.tsx is compiled to App.js too.
+      if (extension === ".js" && blobs.has(`${swapped}x`)) return `${swapped}x`;
     }
     if (!scripts.has(base)) return null;
     for (const extension of JS_EXTENSIONS)
@@ -532,7 +544,7 @@ export function createReferenceResolver(
         const file = pythonFiles.get(folder);
         let submodule = false;
         for (const name of imported) {
-          const child = pythonFiles.get(`${folder}/${name}`);
+          const child = pythonFiles.get(folder ? `${folder}/${name}` : name);
           if (child) {
             out.add(child);
             submodule = true;
@@ -850,12 +862,18 @@ export function createReferenceResolver(
     else if (/^\.(?:sh|bash|zsh|ps1|bat)$/.test(extension))
       resolveFiles(
         path,
-        text,
-        /(?<![\w./-])((?:\.{1,2}[/\\])?[\w./-]{1,200}\.(?:sh|py|js|rb|ps1|bat|sql))\b/g,
+        /^\.(?:ps1|bat)$/.test(extension)
+          ? text.replace(WINDOWS_FOLDER, "./").replace(/\\/g, "/")
+          : text,
+        /(?<![\w./-])([\w./-]{1,200}\.(?:sh|py|js|rb|ps1|bat|sql))\b/g,
         out,
       );
     else if (extension === ".py" || extension === ".ipynb")
-      resolvePython(path, text.replace(PYTHON_TYPE_CHECKING, ""), out);
+      resolvePython(
+        path,
+        text.replace(PYTHON_TYPE_CHECKING, "").replace(/#[^\n]*/g, ""),
+        out,
+      );
     else if (extension === ".rs")
       resolveRust(path, withoutComments(withoutRustTests(text)), out);
     else if (extension === ".go") resolveGo(text, out);
