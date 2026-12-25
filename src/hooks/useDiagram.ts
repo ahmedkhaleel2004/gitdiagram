@@ -120,7 +120,6 @@ export function useDiagram(
       ? new Date(initialState.lastSuccessfulAt)
       : undefined,
   );
-  const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
   const foregroundOperationRef = useRef<{
     activeId: number | null;
     nextId: number;
@@ -560,14 +559,6 @@ export function useDiagram(
     );
   };
 
-  const handleCloseApiKeyDialog = () => {
-    setShowApiKeyDialog(false);
-  };
-
-  const handleOpenApiKeyDialog = () => {
-    setShowApiKeyDialog(true);
-  };
-
   const handleDiagramRenderError = useCallback(
     (renderMessage: string) => {
       const analytics = repositoryAnalytics();
@@ -628,10 +619,7 @@ export function useDiagram(
     error,
     loading,
     lastGenerated,
-    showApiKeyDialog,
     handleApiKeySaved,
-    handleCloseApiKeyDialog,
-    handleOpenApiKeyDialog,
     handleRegenerate,
     handleAccessSaved: getDiagram,
     handleCancel,

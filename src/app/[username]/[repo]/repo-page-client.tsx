@@ -91,10 +91,7 @@ export default function RepoPageClient({
     error,
     loading,
     lastGenerated,
-    showApiKeyDialog,
     handleApiKeySaved,
-    handleCloseApiKeyDialog,
-    handleOpenApiKeyDialog,
     handleRegenerate,
     handleAccessSaved,
     handleCancel,
@@ -107,6 +104,7 @@ export default function RepoPageClient({
     initialState,
     initialStateIsAuthoritative,
   );
+  const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
   const [apiKeyDialogWanted, setApiKeyDialogWanted] = useState(false);
   if (showApiKeyDialog && !apiKeyDialogWanted) setApiKeyDialogWanted(true);
   const hasDiagram = Boolean(diagram);
@@ -257,7 +255,7 @@ export default function RepoPageClient({
               {showApiKeyCta && (
                 <button
                   type="button"
-                  onClick={handleOpenApiKeyDialog}
+                  onClick={() => setShowApiKeyDialog(true)}
                   onFocus={() => void ApiKeyDialog.preload()}
                   onPointerEnter={() => void ApiKeyDialog.preload()}
                   className={`${controls.actionButton} ${controls.primary}`}
@@ -284,7 +282,7 @@ export default function RepoPageClient({
         {apiKeyDialogWanted && (
           <ApiKeyDialog
             isOpen={showApiKeyDialog}
-            onClose={handleCloseApiKeyDialog}
+            onClose={() => setShowApiKeyDialog(false)}
             onSaved={handleApiKeySaved}
           />
         )}
