@@ -166,11 +166,13 @@ export default function RepoPageClient({
   }, [connectResult]);
   useEffect(() => {
     if (!state.persistenceWarning) return;
-    toast.warning("Diagram generated, but not saved", {
-      description: state.persistenceWarning,
-      duration: 8_000,
-    });
-  }, [state.persistenceWarning]);
+    toast.warning(
+      state.saveUnconfirmed
+        ? "Your diagram may not be saved"
+        : "Diagram generated, but not saved",
+      { description: state.persistenceWarning, duration: 8_000 },
+    );
+  }, [state.persistenceWarning, state.saveUnconfirmed]);
 
   return (
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
