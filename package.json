@@ -132,6 +132,7 @@
       "open-next.config.ts",
       "scripts/cf-secrets.mjs",
       "scripts/cf-asset-headers.mjs",
+      "scripts/mcp-edge-answers.mjs",
       "scripts/cf-drop-proxy.mjs",
       "scripts/cf-routes.mjs",
       "scripts/cf-preview.mjs",
