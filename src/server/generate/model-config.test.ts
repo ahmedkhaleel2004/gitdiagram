@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   getGenerationProvider,
@@ -42,38 +42,11 @@ afterEach(() => {
 });
 
 describe("getGenerationProvider", () => {
-  it("uses only free Ember 1.1 on the managed key, switching back at the cutoff without a restart", () => {
-    process.env.AI_PROVIDER = "openai";
-    process.env.META_API_KEY = "test-key";
-    process.env.META_MODEL = "muse-ember-1.1";
-    process.env.FREE_EMBER_UNTIL = "2026-12-16T07:55:00Z";
-    const cutoff = Date.parse(process.env.FREE_EMBER_UNTIL);
-    const clock = vi.spyOn(Date, "now").mockReturnValue(cutoff - 1);
-    try {
-      expect(getGenerationProvider({})).toBe("meta");
-      expect(getGenerationProvider({ apiKey: "user" })).toBe("openai");
-      expect(getGenerationProvider({ complimentaryOnly: true })).toBe("openai");
-      clock.mockReturnValue(cutoff);
-      expect(getGenerationProvider({})).toBe("openai");
-      clock.mockReturnValue(cutoff - 1);
-      process.env.META_MODEL = "muse-ember-1.0";
-      expect(getGenerationProvider({})).toBe("openai");
-      process.env.META_MODEL = "muse-ember-1.1";
-      delete process.env.META_API_KEY;
-      expect(getGenerationProvider({})).toBe("openai");
-    } finally {
-      clock.mockRestore();
-    }
-  });
-
   it("puts Sarvam ahead of OpenAI for GitDiagram's own diagrams only", () => {
     process.env.AI_PROVIDER = "openai";
     process.env.SARVAM_API_KEY = "test-key";
     const sarvamDiagrams = true;
     expect(getGenerationProvider({ sarvamDiagrams })).toBe("sarvam");
-    expect(
-      getGenerationProvider({ sarvamDiagrams, complimentaryOnly: true }),
-    ).toBe("sarvam");
     expect(getGenerationProvider({ sarvamDiagrams, apiKey: "sk-user" })).toBe(
       "openai",
     );

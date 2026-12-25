@@ -66,7 +66,7 @@ function normalizeModelFamily(model: string): string {
   return withoutProvider.replace(/-\d{4}-\d{2}-\d{2}$/i, "");
 }
 
-export function isComplimentaryGateEnabled(): boolean {
+function isComplimentaryGateEnabled(): boolean {
   return readEnvFlag("OPENAI_COMPLIMENTARY_GATE_ENABLED");
 }
 

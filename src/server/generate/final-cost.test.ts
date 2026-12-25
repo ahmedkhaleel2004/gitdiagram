@@ -22,13 +22,6 @@ function createEstimate(): GenerationEstimateResult {
         totalTokens: 1_500,
       },
     },
-    estimatedInputTokens: 1_000,
-    estimatedOutputTokens: 500,
-    pricingModel: "gpt-5.6-terra",
-    pricing: {
-      inputPerMillionUsd: 2.5,
-      outputPerMillionUsd: 15,
-    },
     explanationInputTokens: 400,
     graphStaticInputTokens: 300,
     graphRepairStaticInputTokens: 800,

@@ -209,7 +209,6 @@ export const CRON_ROUTES: Record<string, string> = {
 /** A rate-limit binding in wrangler.jsonc: requests per 60 s per address. */
 export type EdgeRateLimit =
   | "LIMIT_GENERATE_STREAM"
-  | "LIMIT_GENERATE_COST"
   | "LIMIT_GENERATE_CANCEL"
   | "LIMIT_DIAGRAM_STATE"
   | "LIMIT_VIDEO_START"
@@ -217,7 +216,6 @@ export type EdgeRateLimit =
 
 const RATE_LIMITED_PATHS: Record<string, EdgeRateLimit> = {
   "/api/generate/stream": "LIMIT_GENERATE_STREAM", // 20 a minute
-  "/api/generate/cost": "LIMIT_GENERATE_COST", // 60 a minute
   "/api/generate/cancel": "LIMIT_GENERATE_CANCEL", // 60 a minute
   "/api/diagram-state": "LIMIT_DIAGRAM_STATE", // 120 a minute
   // Not a Vercel rule: these two wake a container, which bills while awake.

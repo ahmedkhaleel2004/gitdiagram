@@ -103,7 +103,6 @@ vi.mock("~/server/generate/model-config", async (importOriginal) => ({
   getModel: mocks.getModel,
   getGenerationProvider: vi.fn(() => "openai"),
   getProviderLabel: vi.fn(() => "OpenAI"),
-  shouldUseExactInputTokenCount: vi.fn(() => true),
 }));
 vi.mock("~/server/generate/openai", () => ({
   estimateTokens: (text: string) => Math.ceil(text.length / 3) + 32,
@@ -149,10 +148,6 @@ function request(
 function mockEstimate(explanationInputTokens: number) {
   mocks.estimateCost.mockResolvedValue({
     costSummary: estimateCostSummary,
-    estimatedInputTokens: explanationInputTokens,
-    estimatedOutputTokens: 200,
-    pricingModel: "gpt-5.6-terra",
-    pricing: { inputPerMillionUsd: 1, outputPerMillionUsd: 1 },
     explanationInputTokens,
     graphStaticInputTokens: 100,
     graphRepairStaticInputTokens: 100,

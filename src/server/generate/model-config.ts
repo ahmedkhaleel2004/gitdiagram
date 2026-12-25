@@ -47,7 +47,6 @@ export function getGenerationProvider(params: {
   apiKey?: string;
   /** The live sarvamDiagrams switch. */
   sarvamDiagrams?: boolean;
-  complimentaryOnly?: boolean;
 }): AIProvider {
   const provider = getProvider();
   if (params.apiKey?.trim()) return provider === "meta" ? "openai" : provider;
@@ -57,18 +56,6 @@ export function getGenerationProvider(params: {
     readEnvValue("SARVAM_API_KEY")
   )
     return "sarvam";
-  // The offer applies only to 1.1. Keep OpenAI as the underlying provider so
-  // expiry needs neither a secret change nor a scheduled deploy.
-  const until = readEnvValue("FREE_EMBER_UNTIL");
-  if (
-    provider === "openai" &&
-    !params.complimentaryOnly &&
-    until &&
-    Date.now() < Date.parse(until) &&
-    getModel("meta") === "muse-ember-1.1" &&
-    readEnvValue("META_API_KEY")
-  )
-    return "meta";
   return provider;
 }
 
@@ -94,7 +81,7 @@ function isMuseEmberModel(model: string): boolean {
   return MUSE_EMBER_MODEL_PATTERN.test(model.trim());
 }
 
-export function supportsExactInputTokenCount(provider: AIProvider): boolean {
+function supportsExactInputTokenCount(provider: AIProvider): boolean {
   return provider === "openai";
 }
 

@@ -1,5 +1,4 @@
 import type { GithubData } from "./github";
-import type { AIProvider } from "./model-config";
 
 export const MAX_SOURCE_FILES = 12;
 // Framework entry points can be large (FastAPI routing, editor controllers).
@@ -534,13 +533,4 @@ export function prepareRepositoryContext(
     treeTruncated:
       Boolean(data.treeTruncated) || paths.length < allPaths.length,
   };
-}
-
-export function selectAnalysisModel(params: {
-  provider: AIProvider;
-  model: string;
-  apiKey?: string;
-}): string {
-  // Honor the configured model for every stage; never silently escalate cost.
-  return params.model;
 }
