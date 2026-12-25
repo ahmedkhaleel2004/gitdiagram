@@ -3,7 +3,7 @@
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
-import { readyLazy } from "~/components/ready-lazy";
+import { ApiKeyDialog, PrivateReposDialog } from "~/components/lazy-dialogs";
 import { IntentLink, usePrefetchPage } from "~/components/intent-link";
 import { BrandMark } from "~/components/e6/brand-mark";
 import { useScrimKey } from "~/components/e6/scrim";
@@ -21,17 +21,6 @@ import { ThemeToggle } from "./theme-toggle";
 
 // Where header.module.css takes the phone menu and its button away.
 const WIDE = "(min-width: 761px)";
-
-const loadApiKeyDialog = () =>
-  import("./api-key-dialog").then((module) => module.ApiKeyDialog);
-const loadPrivateReposDialog = () =>
-  import("./private-repos-dialog").then((module) => module.PrivateReposDialog);
-
-const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
-const PrivateReposDialog = readyLazy(
-  loadPrivateReposDialog,
-  "PrivateReposDialog",
-);
 
 interface HeaderClientProps {
   starCount: Promise<number | null>;
