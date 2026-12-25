@@ -184,7 +184,6 @@ beforeEach(() => {
   mocks.claimVideoPayment.mockResolvedValue({
     ok: true,
     payment: {
-      sessionId: SESSION,
       done: mocks.paymentDone,
       refund: mocks.paymentRefund,
     },
