@@ -16,7 +16,6 @@
     "dev": "bun run build:mcp-app && bun run build:layout-engine && ./scripts/dev-turbo.sh",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 --concurrency auto --cache --cache-strategy content --cache-location node_modules/.cache/eslint-$(git hash-object bun.lock)/",
     "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix",
-    "preview": "next build && next start",
     "start": "next start",
     "quota:today": "bun --conditions=react-server scripts/complimentary-quota-today.mjs",
     "browse:migrate-index": "bun scripts/migrate-browse-index.ts",
@@ -95,7 +94,6 @@
     "source-map-js": "1.3.0",
     "undici": "8.14.1",
     "vite": "7.3.8",
-    "uuid": "^11.1.1",
     "cross-spawn": "7.1.2",
     "terser": "5.51.4",
     "ws": "8.23.2"
@@ -137,15 +135,12 @@
       "scripts/mcp-edge-answers.mjs",
       "scripts/cf-drop-proxy.mjs",
       "scripts/cf-routes.mjs",
-      "scripts/cf-preview.mjs",
       "scripts/cf-staging.mjs",
-      "scripts/cf-preview.mjs",
       "scripts/cf-warm.mjs",
       "scripts/cf-container-image.mjs",
       "scripts/video-model-replay.mjs",
       "scripts/video-pipeline-test.mjs",
       "scripts/compare-hosts.mjs",
-      "scripts/cf-usage.mjs",
       "scripts/bench.mjs"
     ],
     "ignore": [
@@ -174,7 +169,6 @@
   "patchedDependencies": {
     "@opennextjs/cloudflare@1.21.2": "patches/@opennextjs%2Fcloudflare@1.21.2.patch",
     "minimatch@3.1.5": "patches/minimatch@3.1.5.patch",
-    "minimatch@9.0.9": "patches/minimatch@9.0.9.patch",
     "mermaid@12.4.1": "patches/mermaid@12.4.1.patch"
   },
   "trustedDependencies": [
