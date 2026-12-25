@@ -322,6 +322,28 @@ describe("source references", () => {
     ]);
   });
 
+  it("follows the paths of Windows scripts", () => {
+    const resolve = tree([
+      "start.bat",
+      "stop.bat",
+      "scripts/build.ps1",
+      "scripts/lib/log.ps1",
+      "scripts/test.ps1",
+    ]);
+    expect(
+      resolve(
+        "start.bat",
+        'call .\\stop.bat\npowershell -File "%~dp0scripts\\build.ps1"',
+      ),
+    ).toEqual(["stop.bat", "scripts/build.ps1"]);
+    expect(
+      resolve(
+        "scripts/build.ps1",
+        '. "$PSScriptRoot\\lib\\log.ps1"\n& $here\\test.ps1\n..\\stop.bat\n& C:\\lib\\log.ps1',
+      ),
+    ).toEqual(["scripts/lib/log.ps1", "scripts/test.ps1", "stop.bat"]);
+  });
+
   it("never lists the file itself, paths outside the repository, or too many files", () => {
     const files = Array.from({ length: 60 }, (_, index) => `src/m${index}.ts`);
     const resolve = tree(["src/main.ts", ...files]);

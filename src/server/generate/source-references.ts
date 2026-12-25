@@ -33,6 +33,10 @@ const TYPE_FAMILIES: Record<string, RegExp> = {
   swift: /\.swift$/i,
   php: /\.php$/i,
 };
+// What a Windows script puts before the name of one beside it: $PSScriptRoot\,
+// %~dp0, or a folder it worked out itself.
+const WINDOWS_FOLDER =
+  /(?:%~dp0|%\w{1,100}%|\$\{?(?:env:)?\w{1,100}\}?(?=[\\/]))/gi;
 const TYPE_NAME = /^[A-Z][A-Za-z0-9]{2,}$/;
 
 function extensionOf(path: string): string {
@@ -858,8 +862,10 @@ export function createReferenceResolver(
     else if (/^\.(?:sh|bash|zsh|ps1|bat)$/.test(extension))
       resolveFiles(
         path,
-        text,
-        /(?<![\w./-])((?:\.{1,2}[/\\])?[\w./-]{1,200}\.(?:sh|py|js|rb|ps1|bat|sql))\b/g,
+        /^\.(?:ps1|bat)$/.test(extension)
+          ? text.replace(WINDOWS_FOLDER, "./").replace(/\\/g, "/")
+          : text,
+        /(?<![\w./-])([\w./-]{1,200}\.(?:sh|py|js|rb|ps1|bat|sql))\b/g,
         out,
       );
     else if (extension === ".py" || extension === ".ipynb")
