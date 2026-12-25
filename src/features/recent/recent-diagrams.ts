@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { readStored } from "~/lib/browser-storage";
 
 /**
  * The public repositories this browser last opened a diagram for, newest
@@ -71,14 +72,7 @@ function parse(raw: string | null): readonly RecentDiagram[] {
   }
 }
 
-function readRaw(): string | null {
-  try {
-    return window.localStorage.getItem(RECENT_DIAGRAMS_STORAGE_KEY);
-  } catch {
-    // Storage can be blocked (private modes, embedded browsers).
-    return null;
-  }
-}
+const readRaw = () => readStored(RECENT_DIAGRAMS_STORAGE_KEY);
 
 function write(entries: readonly RecentDiagram[]) {
   try {

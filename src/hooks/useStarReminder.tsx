@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { ANALYTICS_EVENT } from "~/lib/analytics-event";
+import { writeStored } from "~/lib/browser-storage";
 import { GITHUB_REPO_URL } from "~/lib/site";
 
 const SHOWN_KEY = "hasShownStarReminder";
@@ -78,11 +79,8 @@ export function useStarReminder() {
         return;
       }
       shown = true;
-      try {
-        localStorage.setItem(SHOWN_KEY, "true");
-      } catch {
-        // Private mode: it may show again on another visit, never twice here.
-      }
+      // Private mode: it may show again on another visit, never twice here.
+      writeStored(SHOWN_KEY, "true");
       toast("Enjoying GitDiagram?", {
         className: "star-reminder-toast",
         action: {

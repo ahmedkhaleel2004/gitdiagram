@@ -7,7 +7,7 @@ import { RepoName } from "~/components/e6/repo-name";
 import type { FoldedItem } from "~/features/browse/renames";
 import type { VideoCard } from "~/features/explainer/catalog-types";
 import { videoFileUrl } from "~/features/explainer/file-url";
-import { formatCompact } from "~/lib/format";
+import { formatClock, formatCompact } from "~/lib/format";
 import styles from "./video-grid.module.css";
 
 /**
@@ -18,10 +18,6 @@ export function teaserText(opening: string) {
   const text = opening.trim().replace(/\s+/g, " ");
   if (!text || /[.!?…]["')\]]?$/.test(text)) return text;
   return `${text.replace(/[\s,;:–—-]+$/, "")}…`;
-}
-
-function formatDuration(seconds: number) {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 /** Share of a still's pixels that stand out from its paper (ink, keys). */
@@ -226,7 +222,7 @@ export function VideoGrid({
                   <span className={styles.length}>
                     <Play aria-hidden="true" fill="currentColor" />
                     <span className="sr-only">Play, </span>
-                    {formatDuration(card.durationSeconds)}
+                    {formatClock(card.durationSeconds)}
                   </span>
                   {card.stars > 0 && (
                     <span>
