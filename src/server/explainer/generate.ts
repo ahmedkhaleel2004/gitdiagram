@@ -4,6 +4,7 @@ import type {
   VideoArtifact,
   VideoGenerationEvent,
 } from "~/features/explainer/types";
+import { logEvent } from "~/server/log";
 import { createFilmWriters, designGroups, type Planner } from "./director";
 import { narrateBeats } from "./narration";
 import { premiumPlanner } from "./planner";
@@ -45,7 +46,7 @@ export async function generateExplainerVideo({
     ? AbortSignal.any([deadline, stop.signal])
     : stop.signal;
 
-  onEvent({ status: "reading", elapsedMs: 0 });
+  onEvent({ status: "reading" });
   const repository = await readRepositoryForVideo({ username, repo, signal });
   const readMs = elapsedMs();
   signal.throwIfAborted();
@@ -60,7 +61,6 @@ export async function generateExplainerVideo({
   });
   onEvent({
     status: "planning",
-    elapsedMs: readMs,
     progress: { sourceFiles: repository.sourceFileCount, model: writers.model },
   });
   signal.throwIfAborted();
@@ -76,14 +76,12 @@ export async function generateExplainerVideo({
     sourceFiles: repository.sourceFileCount,
     model: writers.model,
     scenes,
-    beats: script.beats.length,
     words: narrationLines.join(" ").split(/\s+/).filter(Boolean).length,
     narration: narrationLines,
     designed: 0,
     voiced: 0,
   };
-  const report = () =>
-    onEvent({ status: "designing", elapsedMs: elapsedMs(), progress });
+  const report = () => onEvent({ status: "designing", progress });
   report();
   // If either part fails, the other is stopped, and both have settled before
   // this returns, so no model or voice call outlives the run.
@@ -119,7 +117,7 @@ export async function generateExplainerVideo({
   const voiceMs = elapsedMs() - readMs - planMs;
   signal.throwIfAborted();
 
-  onEvent({ status: "saving", elapsedMs: elapsedMs() });
+  onEvent({ status: "saving" });
   const createdAt = new Date().toISOString();
   // Only pictures the film shows are stored, beside its narration.
   const shown = new Set(
@@ -150,7 +148,6 @@ export async function generateExplainerVideo({
       readMs,
       planMs,
       voiceMs,
-      planner: "api",
       model: writers.model,
       plannerCostUsd: writers.usage.costUsd,
       inputTokens: writers.usage.inputTokens,
@@ -163,21 +160,18 @@ export async function generateExplainerVideo({
   };
   artifact.stats.totalMs = elapsedMs();
   await writeVideo(artifact, narration.clips, pictures);
-  console.info(
-    JSON.stringify({
-      event: "video.generated",
-      repository: artifact.repository,
-      totalMs: artifact.stats.totalMs,
-      readMs,
-      planMs,
-      voiceMs,
-      calls: writers.usage.calls,
-      costUsd: writers.usage.costUsd,
-      voiceCostUsd: narration.costUsd,
-      model: writers.model,
-      pictures: pictures.length,
-      warnings,
-    }),
-  );
+  logEvent("info", "video.generated", {
+    repository: artifact.repository,
+    totalMs: artifact.stats.totalMs,
+    readMs,
+    planMs,
+    voiceMs,
+    calls: writers.usage.calls,
+    costUsd: writers.usage.costUsd,
+    voiceCostUsd: narration.costUsd,
+    model: writers.model,
+    pictures: pictures.length,
+    warnings,
+  });
   return artifact;
 }

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,8 +7,6 @@ import {
   getBrowsePageFromPreparedIndex,
   rankByName,
   getBrowsePageFromRecentIndex,
-  mostStarredBrowseEntries,
-  mostRelevantBrowseEntries,
   browseRelevance,
   RELEVANCE_DECADE_MS,
   RELEVANCE_PAST_KNEE,
@@ -43,7 +42,37 @@ const entries: BrowseIndexEntry[] = [
   },
 ];
 
+/** The first `limit` entries of an order, from the whole index. */
+const firstEntries = (
+  list: BrowseIndexEntry[],
+  sort: "relevance" | "stars_desc",
+  limit: number,
+) =>
+  getBrowsePageFromPreparedIndex(prepareBrowseIndex(list), { sort }, limit)
+    .items;
+
 describe("prepared browse index", () => {
+  it.each([
+    "ssh://git@ssh.github.com:443/vercel/next.js.git",
+    "git@github.com:vercel/next.js.git",
+    "https://github.com/vercel/next.js",
+    "https://github.com/Vercel/Next.js/tree/canary/packages?tab=readme#top",
+  ])("searches by the repository name in %s", (q) => {
+    const result = getBrowsePageFromPreparedIndex(prepareBrowseIndex(entries), {
+      q,
+    });
+    expect(result.items.map((entry) => entry.repo)).toEqual(["next.js"]);
+  });
+
+  it("keeps the original remote for the missing diagram link", () => {
+    const q = "ssh://git@ssh.github.com:443/acme/rocket.git.git";
+    const result = getBrowsePageFromPreparedIndex(prepareBrowseIndex(entries), {
+      q,
+    });
+    expect(result.total).toBe(0);
+    expect(result.q).toBe(q);
+  });
+
   it("preserves exact substring search, filtering, and ordering", () => {
     const index = prepareBrowseIndex(entries);
 
@@ -248,46 +277,6 @@ describe("prepared browse index", () => {
       narrow.items.map((entry) => `${entry.username}/${entry.repo}`),
     ).toEqual(["zeta/needle-one", "alpha/needle-two", "middle/needle-three"]);
   });
-
-  it("matches Date.parse identically for valid, leap-year, ancient, and malformed timestamps", () => {
-    const timestamps = [
-      // Standard valid 24-char and 20-char ISO-8601 UTC
-      "2026-03-29T12:34:56.789Z",
-      "2026-03-29T12:34:56Z",
-      "2024-02-29T23:59:59.999Z", // leap day
-      "2000-02-29T00:00:00.000Z", // 400-year leap day
-      // Year < 100 (Date.UTC adds 1900, Date.parse does not)
-      "0050-01-01T00:00:00Z",
-      // Malformed / overflowing calendar values that Date.UTC would silently roll over
-      "2026-13-01T00:00:00Z",
-      "2026-00-01T00:00:00Z",
-      "2026-01-00T00:00:00Z",
-      "2026-02-29T00:00:00Z", // non-leap year
-      "2026-02-30T00:00:00.000Z",
-      "2026-04-31T00:00:00Z",
-      "1900-02-29T00:00:00Z", // century non-leap year
-      "2026-01-01T24:00:00Z",
-      "2026-01-01T25:00:00Z",
-      "2026-01-01T00:60:00Z",
-      "2026-01-01T00:00:60Z",
-      "2026-1a-01T00:00:00Z",
-      "2026-01-01T00:00:00x00Z",
-      "not-a-date",
-    ];
-    const testEntries: BrowseIndexEntry[] = timestamps.map((ts, i) => ({
-      username: "o",
-      repo: `r-${i}`,
-      lastSuccessfulAt: ts,
-      stargazerCount: 0,
-    }));
-
-    const prepared = prepareBrowseIndex(testEntries);
-    for (let i = 0; i < timestamps.length; i++) {
-      const actual = prepared.preparedEntries[i]!.lastSuccessfulAtTimestamp;
-      const expected = Date.parse(timestamps[i]!);
-      expect(Object.is(actual, expected)).toBe(true);
-    }
-  });
 });
 
 describe("recent browse shard", () => {
@@ -311,7 +300,7 @@ describe("recent browse shard", () => {
   });
 
   it("serves the most-starred pages from the manifest's own list", () => {
-    const starred = mostStarredBrowseEntries(entries, 2);
+    const starred = firstEntries(entries, "stars_desc", 2);
     expect(starred.map((entry) => entry.repo)).toEqual(["next.js", "swr"]);
     const stars = { sort: "stars_desc" };
     expect(
@@ -324,7 +313,7 @@ describe("recent browse shard", () => {
   });
 
   it("serves the default pages from the manifest's relevance list", () => {
-    const relevant = mostRelevantBrowseEntries(entries, 2);
+    const relevant = firstEntries(entries, "relevance", 2);
     expect(relevant.map((entry) => entry.repo)).toEqual(["next.js", "swr"]);
     expect(
       getBrowsePageFromRecentIndex({ entries, total: 2, relevant }, {}),
@@ -332,28 +321,7 @@ describe("recent browse shard", () => {
     expect(getBrowsePageFromRecentIndex({ entries, total: 3 }, {})).toBeNull();
   });
 
-  it("chooses the same first entries as sorting the whole index", () => {
-    const many = Array.from({ length: 200 }, (_, index) => ({
-      username: `owner${index % 7}`,
-      repo: `repo${index}`,
-      lastSuccessfulAt: new Date(
-        Date.UTC(2026, 0, 1) + ((index * 7919) % 400) * 86_400_000,
-      ).toISOString(),
-      stargazerCount: index % 11 === 0 ? null : (index * 104_729) % 90_000,
-    }));
-    const index = prepareBrowseIndex(many);
-    for (const sort of ["relevance", "stars_desc"] as const) {
-      const whole = getBrowsePageFromPreparedIndex(index, { sort }, 200).items;
-      const top =
-        sort === "relevance"
-          ? mostRelevantBrowseEntries(many, 30)
-          : mostStarredBrowseEntries(many, 30);
-      expect(top).toEqual(whole.slice(0, 30));
-    }
-  });
-
-  it("keeps the full order's ties when choosing the most-starred", () => {
-    const starsOrder = { sort: "stars_desc" };
+  it("lists the most-starred with ties by name and unknown counts last", () => {
     const tied = [
       { ...entries[0]!, repo: "b", stargazerCount: 5 },
       { ...entries[0]!, repo: "a", stargazerCount: 5 },
@@ -361,14 +329,7 @@ describe("recent browse shard", () => {
       { ...entries[0]!, repo: "d", stargazerCount: null },
     ];
     expect(
-      mostStarredBrowseEntries(tied, 2).map((entry) => entry.repo),
-    ).toEqual(
-      getBrowsePageFromPreparedIndex(prepareBrowseIndex(tied), starsOrder)
-        .items.slice(0, 2)
-        .map((entry) => entry.repo),
-    );
-    expect(
-      mostStarredBrowseEntries(tied, 9).map((entry) => entry.repo),
+      firstEntries(tied, "stars_desc", 9).map((entry) => entry.repo),
     ).toEqual(["c", "a", "b", "d"]);
   });
 
@@ -560,13 +521,17 @@ describe("search order", () => {
       username: "facebook",
       repo: "react",
     });
+    const remote = "ssh://git@ssh.github.com:443/facebook/react.git";
+    expect(rankByName(byStars, remote, (entry) => entry)[0]).toEqual({
+      username: "facebook",
+      repo: "react",
+    });
   });
 });
 
 describe("the hour's draw of the default order", () => {
-  // A large index (past the size that switches to top-K selection) of
-  // projects with stars from none to 100k (spread like the real index's),
-  // diagrammed over the last month.
+  // A large index of projects with stars from none to 100k (spread like the
+  // real index's), diagrammed over the last month.
   // Addresses may only ask for recent hours, so this is the real clock.
   const now = Date.now();
   const hour = relevanceRotation(now);
@@ -603,9 +568,6 @@ describe("the hour's draw of the default order", () => {
     expect(pages(undefined, RELEVANCE_ROTATION_POOL / 20)).toEqual(
       byHand.slice(0, RELEVANCE_ROTATION_POOL),
     );
-    expect(
-      mostRelevantBrowseEntries(big, RELEVANCE_ROTATION_POOL).map(name),
-    ).toEqual(byHand.slice(0, RELEVANCE_ROTATION_POOL));
     expect(
       byHand
         .slice(0, RELEVANCE_ROTATION_POOL)
@@ -654,7 +616,7 @@ describe("the hour's draw of the default order", () => {
   });
 
   it("draws the same order from the manifest's pool as from the whole index", () => {
-    const relevant = mostRelevantBrowseEntries(big, RELEVANCE_ROTATION_POOL);
+    const relevant = firstEntries(big, "relevance", RELEVANCE_ROTATION_POOL);
     for (const page of [1, 2, 37, 50]) {
       expect(
         getBrowsePageFromRecentIndex(

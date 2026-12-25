@@ -211,6 +211,9 @@ describe("sponsor stats", () => {
         },
       });
     });
+    // No real wait between polls.
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void) =>
+      setImmediate(run)) as unknown as typeof setTimeout);
     const result = await getSponsorStats();
     expect(result?.lifetimeVisitors).toBe(380000);
     expect(result?.monthlyVisitors).toBe(32000);

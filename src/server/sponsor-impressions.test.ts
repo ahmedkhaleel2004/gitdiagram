@@ -192,15 +192,6 @@ it("records one impression per page view and caps each network per hour", async 
   expect(JSON.stringify(upstashEval.mock.calls)).not.toContain("2001:db8");
 });
 
-it("rejects the legacy random event IDs", async () => {
-  const response = await POST(
-    request({ placement: "browse", eventId: pageViewId }),
-    context,
-  );
-  expect(response.status).toBe(400);
-  expect(callbacks).toHaveLength(0);
-});
-
 it("records impressions when Redis is down", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   upstashEval.mockRejectedValue(new Error("Upstash unavailable"));

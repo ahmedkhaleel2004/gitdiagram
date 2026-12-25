@@ -98,13 +98,18 @@ describe("GET /api/video", () => {
     expect(cached.headers.get("set-cookie")).toBeNull();
   });
 
-  it("offers no new video when the live controls cannot be read", async () => {
-    mocks.readAdmissionControls.mockRejectedValue(new Error("redis down"));
-    expect(await (await get()).json()).toMatchObject({
-      canGenerate: false,
-      paused: "limit",
-      generating: false,
-    });
+  it("says new videos are unavailable, and logs why, when Redis cannot be read", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const read of [mocks.readAdmissionControls, mocks.videoLimitReached]) {
+      read.mockRejectedValueOnce(new Error("redis down"));
+      expect(await (await get()).json()).toMatchObject({
+        canGenerate: false,
+        paused: "unavailable",
+        generating: false,
+      });
+      expect(logged.mock.lastCall![0]).toContain("redis down");
+    }
+    logged.mockRestore();
   });
 
   it("offers no new video once this visitor's own or connection's budget is spent", async () => {
@@ -139,7 +144,7 @@ describe("GET /api/video", () => {
     mocks.isNarrationAvailable.mockResolvedValue(false);
     expect(await (await get()).json()).toMatchObject({
       canGenerate: false,
-      paused: "limit",
+      paused: "voice",
     });
     expect(mocks.reportHeldBack).toHaveBeenCalledWith(
       expect.any(Request),
@@ -191,7 +196,7 @@ describe("GET /api/video", () => {
     });
     expect(await (await get()).json()).toMatchObject({
       canGenerate: false,
-      paused: "limit",
+      paused: "paused",
       payable: true,
       priceCents: 300,
     });

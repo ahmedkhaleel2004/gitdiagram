@@ -1,21 +1,14 @@
+// @vitest-environment node
 import { readFileSync } from "node:fs";
 import {
   computeCacheBustingSearchParam,
   computeLegacyCacheBustingSearchParam,
 } from "next/dist/shared/lib/router/utils/cache-busting-search-param";
 import { describe, expect, it } from "vitest";
-import {
-  BROWSE_PAGE_SIZE,
-  RELEVANCE_ROTATION_POOL,
-} from "~/features/browse/catalog";
-import {
-  RECENT_BROWSE_INDEX_SIZE,
-  RELEVANT_BROWSE_INDEX_SIZE,
-  STARRED_BROWSE_INDEX_SIZE,
-} from "~/server/storage/browse-diagrams";
+import { RELEVANCE_ROTATION_POOL } from "~/features/browse/catalog";
+import { RELEVANT_BROWSE_INDEX_SIZE } from "~/server/storage/browse-diagrams";
 import {
   CRON_ROUTES,
-  MANIFEST_BROWSE_PAGES,
   RUN_LOCAL_HEADER,
   WARM_SECRET_HEADER,
   anonymousCredentialStatusAnswer,
@@ -35,6 +28,7 @@ import {
   isAuthorizedWarmRequest,
   isEdgeCachedBrowsePage,
   runsWhereTheVisitorIs,
+  sameText,
   isPagePath,
   isSharedCacheRequest,
   matchesEtag,
@@ -156,85 +150,92 @@ describe("CRON_ROUTES", () => {
 });
 
 describe("edgeDecision", () => {
-  it("rate-limits the four generation routes", () => {
-    expect(edgeDecision("/api/generate/stream", null)).toEqual({
+  it("rate-limits the generation routes", () => {
+    expect(edgeDecision("/api/generate/stream")).toEqual({
       action: "limit",
       limit: "LIMIT_GENERATE_STREAM",
     });
-    expect(edgeDecision("/api/diagram-state", "x")).toEqual({
+    expect(edgeDecision("/api/diagram-state")).toEqual({
       action: "limit",
       limit: "LIMIT_DIAGRAM_STATE",
     });
-    expect(edgeDecision("/api/video", null)).toBeNull();
+    expect(edgeDecision("/api/video")).toBeNull();
     const wrangler = readFileSync("wrangler.jsonc", "utf8");
-    for (const path of ["stream", "cost", "cancel"]) {
-      const decision = edgeDecision(`/api/generate/${path}`, null);
+    for (const path of ["stream", "cancel"]) {
+      const decision = edgeDecision(`/api/generate/${path}`);
       expect(decision?.action).toBe("limit");
       if (decision?.action === "limit")
         expect(wrangler).toContain(`"${decision.limit}"`);
     }
   });
 
+  it("holds a route to the same limit however its address is written", () => {
+    const limit = edgeDecision("/api/video/render");
+    expect(limit).toEqual({ action: "limit", limit: "LIMIT_VIDEO_START" });
+    for (const path of [
+      "/api/video/render/",
+      "/api/video/render//",
+      "//api/video//render",
+      "/api/video/%72ender",
+    ])
+      expect(edgeDecision(path)).toEqual(limit);
+    expect(edgeDecision("/api/video/%")).toBeNull();
+    expect(edgeDecision("/")).toBeNull();
+  });
+
   it("treats the comparison pages as the site's own, not repositories", () => {
-    expect(edgeDecision("/compare/deepwiki", "ClaudeBot/1.0")).toBeNull();
-    expect(edgeDecision("/compare/madge", "Amazonbot/0.1")).toBeNull();
-    expect(edgeDecision("/compare/mermaid", "Mozilla/5.0")).toBeNull();
-    expect(edgeDecision("/compare/mermaid.md", null)).toBeNull();
-    expect(edgeDecision("/compare/mermaid/llms.txt", null)).toBeNull();
+    expect(edgeDecision("/compare/deepwiki")).toBeNull();
+    expect(edgeDecision("/compare/madge")).toBeNull();
+    expect(edgeDecision("/compare/mermaid")).toBeNull();
+    expect(edgeDecision("/compare/mermaid.md")).toBeNull();
+    expect(edgeDecision("/compare/mermaid/llms.txt")).toBeNull();
     // Any other /compare/ path is not a page (and not a repository).
     for (const path of [
       "/compare/nope",
       "/compare/deepwiki/video",
       "/compare/a/b/c",
     ])
-      expect(edgeDecision(path, null)).toEqual({ action: "missing" });
+      expect(edgeDecision(path)).toEqual({ action: "missing" });
   });
 
   it("treats the situation guides as the site's own, not repositories", () => {
-    expect(
-      edgeDecision("/guides/understand-a-monorepo", "ClaudeBot/1.0"),
-    ).toBeNull();
-    expect(edgeDecision("/guides/legacy-codebase", "Mozilla/5.0")).toBeNull();
-    expect(edgeDecision("/guides/legacy-codebase.md", null)).toBeNull();
-    expect(edgeDecision("/guides/legacy-codebase/llms.txt", null)).toBeNull();
+    expect(edgeDecision("/guides/understand-a-monorepo")).toBeNull();
+    expect(edgeDecision("/guides/legacy-codebase")).toBeNull();
+    expect(edgeDecision("/guides/legacy-codebase.md")).toBeNull();
+    expect(edgeDecision("/guides/legacy-codebase/llms.txt")).toBeNull();
     for (const path of ["/guides/nope", "/guides/legacy-codebase/video"])
-      expect(edgeDecision(path, null)).toEqual({ action: "missing" });
+      expect(edgeDecision(path)).toEqual({ action: "missing" });
   });
 
-  it("refuses no crawler by name; they share the page limit", () => {
-    const claude =
-      "Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)";
-    // ClaudeBot reads repository pages under the ordinary limit.
-    expect(edgeDecision("/vercel/next.js", claude)?.action).toBe("limit");
-    expect(edgeDecision("/vercel/next.js/", claude)?.action).toBe("limit");
-    expect(
-      edgeDecision("/vercel/next.js/opengraph-image", claude)?.action,
-    ).toBe("limit");
-    expect(edgeDecision("/", claude)).toBeNull();
-    expect(edgeDecision("/videos", claude)).toBeNull();
-    expect(edgeDecision("/vercel/next.js/video", claude)).toBeNull();
-    expect(edgeDecision("/sitemap/0.xml", claude)).toBeNull();
-    expect(edgeDecision("/api/video", claude)).toBeNull();
-    expect(edgeDecision("/vercel/next.js", "Claude-User/1.0")?.action).toBe(
-      "limit",
-    );
-
-    const amazon = "Mozilla/5.0 (compatible; Amazonbot/0.1)";
-    expect(edgeDecision("/a/b", amazon)?.action).toBe("limit");
-    expect(edgeDecision("/a/b/opengraph-image", amazon)?.action).toBe("limit");
-    expect(edgeDecision("/a/b/diagram.png", amazon)).toBeNull();
-    expect(edgeDecision("/a/b", "Brightbot 1.0")?.action).toBe("limit");
-    // A verified crawler is never held back.
-    expect(edgeDecision("/a/b", amazon, true)).toBeNull();
+  it("holds a repository's page and social picture to one limit, whoever asks", () => {
+    for (const path of [
+      "/vercel/next.js",
+      "/vercel/next.js/",
+      "/vercel/next.js/opengraph-image",
+      "/a/b",
+      "/a/b/opengraph-image",
+    ]) {
+      expect(edgeDecision(path)?.action).toBe("limit");
+      // A verified crawler is never held back.
+      expect(edgeDecision(path, true)).toBeNull();
+    }
+    for (const path of [
+      "/",
+      "/videos",
+      "/vercel/next.js/video",
+      "/sitemap/0.xml",
+      "/api/video",
+      "/a/b/diagram.png",
+    ])
+      expect(edgeDecision(path)).toBeNull();
   });
 
   it("limits repository pages per address, except for verified crawlers", () => {
     const limited = { action: "limit", limit: "LIMIT_REPO_PAGE" };
-    const browser = "Mozilla/5.0 Safari";
-    expect(edgeDecision("/a/b", browser)).toEqual(limited);
-    expect(edgeDecision("/a/b.md", browser)).toEqual(limited);
-    expect(edgeDecision("/a/b/opengraph-image", browser)).toEqual(limited);
-    expect(edgeDecision("/a/b", "bingbot/2.0", true)).toBeNull();
+    expect(edgeDecision("/a/b")).toEqual(limited);
+    expect(edgeDecision("/a/b.md")).toEqual(limited);
+    expect(edgeDecision("/a/b/opengraph-image")).toEqual(limited);
+    expect(edgeDecision("/a/b", true)).toBeNull();
     for (const path of [
       "/",
       "/browse",
@@ -245,7 +246,7 @@ describe("edgeDecision", () => {
       "/out/sent",
       "/mcp-app/view.js",
     ])
-      expect(edgeDecision(path, browser)).toBeNull();
+      expect(edgeDecision(path)).toBeNull();
     expect(readFileSync("wrangler.jsonc", "utf8")).toContain(
       '"LIMIT_REPO_PAGE"',
     );
@@ -264,7 +265,7 @@ describe("edgeDecision", () => {
       "/cgi-bin/luci/stok.cgi",
     ]) {
       expect(isScannerPath(path)).toBe(true);
-      expect(edgeDecision(path, "x")).toEqual({ action: "missing" });
+      expect(edgeDecision(path)).toEqual({ action: "missing" });
     }
     for (const path of [
       "/",
@@ -371,10 +372,31 @@ describe("sharedLifetime", () => {
         "cdn-cache-control": "public, max-age=60, stale-while-revalidate=600",
       }),
     ).toEqual({ fresh: 60, stale: 600 });
+    // Its s-maxage before its max-age, and neither from Cache-Control.
+    expect(
+      lifetime({
+        "cache-control": "public, s-maxage=5, stale-while-revalidate=5",
+        "cdn-cache-control": "public, max-age=60, s-maxage=90",
+      }),
+    ).toEqual({ fresh: 90, stale: 0 });
   });
 
   it.each([
     [{ "cache-control": "public, max-age=3600" }],
+    [{ "cache-control": "s-maxage=60", "cdn-cache-control": "private" }],
+    [
+      {
+        "cache-control": "s-maxage=60",
+        "cdn-cache-control": "no-store, max-age=60",
+      },
+    ],
+    [{ "cache-control": "s-maxage=60", "cdn-cache-control": "" }],
+    [
+      {
+        "cache-control": "s-maxage=60",
+        "cdn-cache-control": "s-maxage=0, max-age=60",
+      },
+    ],
     [{ "cache-control": "no-store" }],
     [{ "cache-control": "private, s-maxage=60" }],
     [{ "cache-control": "public, s-maxage=0" }],
@@ -750,16 +772,10 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("POST", "/api/generate/stream")).toBe(true);
     expect(local("POST", "/api/generate/stream/")).toBe(true);
     expect(local("GET", "/api/generate/stream")).toBe(false);
-    expect(local("POST", "/api/generate/cost")).toBe(false);
     expect(local("POST", "/api/generate/cancel")).toBe(false);
   });
 
-  it("matches the small browse manifest page limits exactly", () => {
-    expect(MANIFEST_BROWSE_PAGES).toEqual({
-      relevance: RELEVANT_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
-      stars_desc: STARRED_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
-      recent_desc: RECENT_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
-    });
+  it("the relevance list is as long as the rotation pool", () => {
     expect(RELEVANT_BROWSE_INDEX_SIZE).toBe(RELEVANCE_ROTATION_POOL);
   });
 
@@ -790,23 +806,9 @@ describe("runsWhereTheVisitorIs", () => {
     );
   });
 
-  it("routes manifest-backed default, Most stars, and Newest browse pages to the warm placed server", () => {
+  it("runs plain browse pages, repository pages and ordinary APIs on the placed server", () => {
     expect(local("GET", "/browse")).toBe(false);
-    expect(local("GET", "/browse?page=50")).toBe(false);
-    expect(local("GET", "/browse?_rsc=abc12")).toBe(false);
-    expect(local("GET", "/browse?sort=stars_desc")).toBe(false);
-    expect(local("GET", "/browse?sort=stars&page=50")).toBe(false);
-    expect(local("GET", "/browse?sort=recent_desc")).toBe(false);
-    expect(local("GET", "/browse?sort=recent_desc&page=100")).toBe(false);
-    expect(local("GET", "/browse?sort=newest&page=3&_rsc=abc")).toBe(false);
-    expect(local("GET", "/browse?sort=recent_desc&q=%20")).toBe(false);
     expect(local("GET", "/api/browse-index")).toBe(false);
-    expect(local("GET", "/api/browse-index?sort=stars_desc&page=50")).toBe(
-      false,
-    );
-    expect(local("GET", "/api/browse-index?sort=recent_desc&page=100")).toBe(
-      false,
-    );
     expect(local("GET", "/")).toBe(false);
     expect(local("GET", "/acme/demo")).toBe(false);
     expect(local("POST", "/api/diagram-state")).toBe(false);
@@ -880,25 +882,6 @@ describe("the two server Workers", () => {
         { binding: "SERVER_LOCAL", service: "gitdiagram-server-local" },
       ]),
     );
-  });
-
-  it("binds PAGE_CACHE_KV across all four Workers", () => {
-    for (const file of [
-      "wrangler.edge.jsonc",
-      "wrangler.jsonc",
-      "wrangler.server.jsonc",
-      "wrangler.server-local.jsonc",
-    ]) {
-      const kvs = config(file).kv_namespaces as {
-        binding: string;
-        id: string;
-      }[];
-      expect(kvs).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ binding: "PAGE_CACHE_KV" }),
-        ]),
-      );
-    }
   });
 });
 
@@ -985,6 +968,12 @@ describe("posthogProxyUrl, posthogProxyHeaders, and warm bypass", () => {
           target.origin === "https://us-assets.i.posthog.com",
       ).toBe(true);
     }
+  });
+
+  it("takes a secret for another only when every character is the same", () => {
+    expect(sameText("Bearer s3cret", "Bearer s3cret")).toBe(true);
+    for (const given of ["", "Bearer s3creT", "bearer s3cret", "Bearer s3cre"])
+      expect(sameText(given, "Bearer s3cret")).toBe(false);
   });
 
   it("verifies warm-up bypass secret in constant time and strips it from platformHeaders", () => {
@@ -1358,14 +1347,14 @@ describe("the limit on a repository's Markdown", () => {
   const paths = ["/a/b.md", "/a/b/llms.txt", "/a/b/llms.txt/acme-2027-01"];
 
   it.each(paths)("holds an unverified caller of %s", (path) => {
-    expect(edgeDecision(path, "GPTBot/1.2")).toEqual({
+    expect(edgeDecision(path)).toEqual({
       action: "limit",
       limit: "LIMIT_REPO_PAGE",
     });
   });
 
   it.each(paths)("never holds a verified crawler back from %s", (path) => {
-    expect(edgeDecision(path, "GPTBot/1.2", true)).toBeNull();
+    expect(edgeDecision(path, true)).toBeNull();
   });
 
   it("leaves the site's own Markdown and other paths alone", () => {
@@ -1378,6 +1367,6 @@ describe("the limit on a repository's Markdown", () => {
       "/a/b/diagram.png",
       "/a/b/video",
     ])
-      expect(edgeDecision(path, "GPTBot/1.2")).toBeNull();
+      expect(edgeDecision(path)).toBeNull();
   });
 });

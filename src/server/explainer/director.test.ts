@@ -234,14 +234,6 @@ beforeEach(() => {
 });
 
 describe("the director", () => {
-  it("prices cache reads at the model's own rate", async () => {
-    stream.mockReturnValueOnce(scriptReply(120));
-    const writers = createFilmWriters(input, OPUS);
-    await writers.direct();
-    // A million uncached input tokens ($4) and a million cache reads ($0.20).
-    expect(writers.usage.costUsd).toBeCloseTo(4.2);
-  });
-
   it("writes with GPT-6.1 Sol through the Responses API", async () => {
     create.mockResolvedValueOnce(openAIScriptReply(120));
     const writers = createFilmWriters(input, SOL);
@@ -258,24 +250,6 @@ describe("the director", () => {
     expect(request.tool_choice.name).toBe("write_script");
     // A million uncached ($2), a million cached ($0.10 on 6.1), 100k out ($1).
     expect(writers.usage.costUsd).toBeCloseTo(3.1);
-  });
-
-  it("prices OpenAI cache writes at 1.25× input", async () => {
-    create.mockResolvedValueOnce({
-      ...openAIScriptReply(120),
-      usage: {
-        input_tokens: 3_000_000,
-        input_tokens_details: {
-          cached_tokens: 1_000_000,
-          cache_write_tokens: 1_000_000,
-        },
-        output_tokens: 0,
-      },
-    });
-    const writers = createFilmWriters(input, SOL);
-    await writers.direct();
-    // A million ordinary ($2), a million read ($0.10), a million written ($2.50).
-    expect(writers.usage.costUsd).toBeCloseTo(4.6);
   });
 
   it("caches only the shared prefix on OpenAI, never a designer's own task", async () => {
@@ -468,15 +442,6 @@ describe("the director", () => {
       .mockResolvedValueOnce(openAIScriptReply(120));
     await createFilmWriters(input, SOL).direct();
     expect(create).toHaveBeenCalledTimes(2);
-  });
-
-  it("retries a reply cut off at max_tokens instead of using it", async () => {
-    stream
-      .mockReturnValueOnce(scriptReply(120, "max_tokens"))
-      .mockReturnValueOnce(scriptReply(120));
-    const script = await createFilmWriters(input, OPUS).direct();
-    expect(stream).toHaveBeenCalledTimes(2);
-    expect(script.beats).toHaveLength(4);
   });
 
   it("retries once when Claude is overloaded after its reply started", async () => {

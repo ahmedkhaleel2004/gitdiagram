@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
+import { utcDay } from "~/lib/agent-families";
 import { networkOf } from "~/lib/network";
 import {
   consumeRateLimit,
@@ -80,32 +81,30 @@ export async function consumeMcpRateLimit(
       windowSeconds,
       unavailableEvent: "mcp.rate_limit.unavailable",
     });
-  const [person, network] = await Promise.all([
-    consumeRateLimit({
-      clientIp,
-      buildKey: (ip, windowStart) =>
-        `ratelimit:v2:mcp-caller:${encodeURIComponent(networkOf(ip))}:${caller}:${windowStart}`,
-      max,
-      windowSeconds,
-      unavailableEvent: "mcp.rate_limit.unavailable",
-    }),
-    consumeRateLimit({
-      clientIp,
-      buildKey: (ip, windowStart) =>
-        `ratelimit:v2:mcp-shared:${encodeURIComponent(networkOf(ip))}:${windowStart}`,
-      max: max * SHARED_NETWORK_MULTIPLIER,
-      windowSeconds,
-      unavailableEvent: "mcp.rate_limit.unavailable",
-    }),
-  ]);
-  return person.allowed ? network : person;
+  const person = await consumeRateLimit({
+    clientIp,
+    buildKey: (ip, windowStart) =>
+      `ratelimit:v2:mcp-caller:${encodeURIComponent(networkOf(ip))}:${caller}:${windowStart}`,
+    max,
+    windowSeconds,
+    unavailableEvent: "mcp.rate_limit.unavailable",
+  });
+  // One after the other: a call refused here must not use up the allowance
+  // everyone else on the network shares.
+  if (!person.allowed) return person;
+  return consumeRateLimit({
+    clientIp,
+    buildKey: (ip, windowStart) =>
+      `ratelimit:v2:mcp-shared:${encodeURIComponent(networkOf(ip))}:${windowStart}`,
+    max: max * SHARED_NETWORK_MULTIPLIER,
+    windowSeconds,
+    unavailableEvent: "mcp.rate_limit.unavailable",
+  });
 }
 
 export function mcpUsageKey(date: string): string {
   return `mcp:v1:calls:${date}`;
 }
-
-const utcDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
  * A client's self-reported name as a short, safe hash field: lowercase,
@@ -149,7 +148,7 @@ async function record(fields: string[], noticeKey?: string): Promise<boolean> {
     const first = await upstashEval<number>({
       script: RECORD_SCRIPT,
       keys: [
-        mcpUsageKey(utcDate(Date.now())),
+        mcpUsageKey(utcDay(Date.now())),
         ...(noticeKey ? [noticeKey] : []),
       ],
       args: [RETENTION_SECONDS, ...fields],
@@ -192,11 +191,6 @@ export interface McpDayUsage {
   date: string;
   /** Tool calls, all tools. */
   calls: number;
-  byTool: Record<string, number>;
-  /** Calls that found nothing stored (a demand signal). */
-  missing: number;
-  limited: number;
-  errors: number;
   /** Handshakes by client name. */
   clients: Record<string, number>;
 }
@@ -210,25 +204,12 @@ return days
 `;
 
 function toDayUsage(date: string, flat: string[]): McpDayUsage {
-  const day: McpDayUsage = {
-    date,
-    calls: 0,
-    byTool: {},
-    missing: 0,
-    limited: 0,
-    errors: 0,
-    clients: {},
-  };
+  const day: McpDayUsage = { date, calls: 0, clients: {} };
   for (let index = 0; index + 1 < flat.length; index += 2) {
     const field = flat[index]!;
     const count = Number(flat[index + 1]) || 0;
     const [kind, name = ""] = field.split(/:(.*)/s);
-    if (kind === "tool") {
-      day.byTool[name] = count;
-      day.calls += count;
-    } else if (kind === "missing") day.missing += count;
-    else if (kind === "limited") day.limited += count;
-    else if (kind === "error") day.errors += count;
+    if (kind === "tool") day.calls += count;
     else if (kind === "client") day.clients[name] = count;
   }
   return day;
@@ -244,7 +225,7 @@ export async function getMcpUsage(
 ): Promise<McpDayUsage[]> {
   const count = Math.min(Math.max(Math.floor(days), 1), 120);
   const dates = Array.from({ length: count }, (_, index) =>
-    utcDate(now - index * 24 * 60 * 60 * 1000),
+    utcDay(now - index * 24 * 60 * 60 * 1000),
   );
   const result = await upstashEval<string[][]>({
     script: HGETALL_SCRIPT,

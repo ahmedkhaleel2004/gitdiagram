@@ -115,20 +115,36 @@ sampled; sampling them would also change the paid campaign reports.
 
 The /advertise page reads its figures through the query API, not ingestion. The
 30-day query is bounded to its window and refreshes hourly; the lifetime query
-scans all history and refreshes daily. Both use `refresh: "async"` on rounded
-cutoffs so PostHog can reuse cached results, and a failed refresh keeps serving
-the last success. With none, the page says the figures could not be loaded.
+scans all history and refreshes daily. Both use `refresh: "async"` and poll for
+the answer, on rounded cutoffs so PostHog can reuse cached results. A failed
+refresh keeps serving the last success; with none, the page says the figures
+could not be loaded (`src/server/sponsor-stats.ts`).
 
 ## Recording boundaries
 
 - Analytics starts only after legacy credentials have been migrated out of browser
   storage, preserving the existing fail-closed migration gate.
-- Only the secret input in each credential dialog has `ph-no-capture`, excluding
-  it from replay and autocapture while keeping the instructions, buttons, and
-  dialog layout visible. Blocking the entire dialog produces an empty box in
-  playback; older recordings cannot recover those omitted contents. All other
-  inputs remain masked; hidden/file inputs are blocked.
+- `ph-no-capture` keeps an element out of replay and autocapture. In each
+  credential dialog only the secret input has it, so the instructions, buttons,
+  and dialog layout stay visible. It is also on the Edit in Mermaid link (which
+  holds the whole diagram), the repository name box on the diagram page and the
+  account name in the private repositories dialog. Blocking an entire dialog
+  produces an empty box in playback; older recordings cannot recover those
+  omitted contents. All other inputs remain masked; hidden/file inputs are
+  blocked.
 - Console recording, request headers/bodies, and network capture are disabled.
+- Style that changes on every frame goes through `src/lib/frame-style.ts`: the
+  lamp's light over a diagram, the home page's pool of light, a film's scrubber
+  between seconds. It changes no attribute, so replay neither works on it nor
+  sends it, and a recording shows the light at rest. Use it for any new per-frame
+  style a recording can do without.
+- Dead clicks count only when nothing on the page changed after the click. Until
+  the lamp moved there, its light counted as a change and hid dead clicks made
+  while it still followed the mouse: the count rises from then on.
+- Each recorded event is packed by itself (`compress_events`, on by default).
+  Leave it on: without it one upload of a busy browse page is about 1 MB as the
+  single message PostHog's intake makes of it, the open-source default limit, and
+  PostHog publishes no limit for its cloud.
 - The network redaction callback preserves PostHog's URL-only page metadata,
   stripping query strings and fragments. Returning `null` for every callback also
   drops rrweb's viewport metadata, causing white-screen playback until a recorded
@@ -139,6 +155,11 @@ the last success. With none, the page says the figures could not be loaded.
   default filters. Remote configuration, flags, events, and replay uploads still
   use the same-origin `/phx9a` proxy; CSP is unchanged. Explicitly blocking that
   path or disabling JavaScript can still prevent collection.
+- The player draws every `<script>` as a `<noscript>` with a line of text and
+  hides them with a rule of its own, which it loses after a jump ahead in a
+  recording. `globals.css` hides `<noscript>` itself, so recordings made since then
+  keep the page where the visitor saw it. In older ones the pointer can stand
+  above what it was on after a jump: play on from the start instead.
 - Surveys are disabled in the client. No new user-facing surveys or experiments are
   launched by enabling telemetry.
 

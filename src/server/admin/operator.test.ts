@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as OperatorModule from "./operator";
@@ -177,17 +176,6 @@ describe("signing out everywhere", () => {
     expect(after.value.split(".")[2]).toBe("1");
     expect(await verifyAdminSession(after.value, now + 6_000)).toBe(true);
     expect(await verifyAdminSession(before.value, now + 6_000)).toBe(false);
-  });
-
-  it("keeps cookies from before generations working until the first sign-out everywhere", async () => {
-    const now = Date.now();
-    const expires = now + 86_400_000;
-    const legacy = `v1.${expires}.${createHmac("sha256", TOKEN)
-      .update(`admin-session:v1:${expires}`)
-      .digest("base64url")}`;
-    expect(await verifyAdminSession(legacy, now)).toBe(true);
-    await revokeAdminSessions();
-    expect(await verifyAdminSession(legacy, now)).toBe(false);
   });
 
   it("accepts a correctly signed session while Redis is down, using what it last knew", async () => {

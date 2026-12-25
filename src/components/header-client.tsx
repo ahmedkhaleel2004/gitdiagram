@@ -3,7 +3,7 @@
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
-import { readyLazy } from "~/components/ready-lazy";
+import { ApiKeyDialog, PrivateReposDialog } from "~/components/lazy-dialogs";
 import { IntentLink, usePrefetchPage } from "~/components/intent-link";
 import { BrandMark } from "~/components/e6/brand-mark";
 import { useScrimKey } from "~/components/e6/scrim";
@@ -19,16 +19,8 @@ import styles from "./header.module.css";
 import { NewBadge } from "./new-badge";
 import { ThemeToggle } from "./theme-toggle";
 
-const loadApiKeyDialog = () =>
-  import("./api-key-dialog").then((module) => module.ApiKeyDialog);
-const loadPrivateReposDialog = () =>
-  import("./private-repos-dialog").then((module) => module.PrivateReposDialog);
-
-const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
-const PrivateReposDialog = readyLazy(
-  loadPrivateReposDialog,
-  "PrivateReposDialog",
-);
+// Where header.module.css takes the phone menu and its button away.
+const WIDE = "(min-width: 761px)";
 
 interface HeaderClientProps {
   starCount: Promise<number | null>;
@@ -95,6 +87,18 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isMenuOpen]);
+
+  // A phone turned on its side can be wide enough to lose the menu and its ✕:
+  // close it, or the page behind stays pinned with nothing to free it.
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const wide = window.matchMedia?.(WIDE);
+    const onChange = () => {
+      if (wide.matches) setIsMenuOpen(false);
+    };
+    wide?.addEventListener("change", onChange);
+    return () => wide?.removeEventListener("change", onChange);
   }, [isMenuOpen]);
 
   // The page stays put behind the open menu (and its ✕ stays in view).
@@ -303,10 +307,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             {/* Phones keep the header to the name, the stars and ☰: the
                 light switch lives here instead, so it shows once. */}
             <ThemeToggle variant="row" className={styles.menuTheme} />
-            {/* The stars, which the phone bar leaves out. */}
             <a
               href={GITHUB_REPO_URL}
-              className={styles.menuStar}
               aria-label="GitDiagram on GitHub"
               onClick={closeMenu}
             >

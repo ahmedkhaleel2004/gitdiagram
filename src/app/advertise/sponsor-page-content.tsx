@@ -16,8 +16,6 @@ import {
 } from "./sponsor-content";
 import styles from "./sponsor-page.module.css";
 
-const STICKY_WATCH = ["sponsor-hero-actions", "sponsor-offer-actions"];
-
 function AudienceMetrics({
   title,
   metrics,
@@ -98,7 +96,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
             </p>
             <ul aria-labelledby="advertisers-label">
               {advertisers.map(
-                ({ name, href, src, darkSrc, mono, width, height }) => {
+                ({ name, href, src, darkSrc, width, height }) => {
                   const size = {
                     width,
                     height,
@@ -117,11 +115,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
                           alt=""
                           {...size}
                           className={
-                            mono
-                              ? styles.advertiserLogoMono
-                              : darkSrc
-                                ? styles.advertiserLogoLight
-                                : undefined
+                            darkSrc ? styles.advertiserLogoLight : undefined
                           }
                           loading="eager"
                           unoptimized
@@ -294,15 +288,11 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
               )}
             </p>
           )}
-          <div className={styles.offerHeading}>
-            <div>
-              <h2 id="offer-title">Advertise for 30 days</h2>
-              <p className={styles.offerDescription}>
-                {content.offerTiming} Choose a shared website spot or an
-                exclusive campaign.
-              </p>
-            </div>
-          </div>
+          <h2 id="offer-title">Advertise for 30 days</h2>
+          <p className={styles.offerDescription}>
+            {content.offerTiming} Choose a shared website spot or an exclusive
+            campaign.
+          </p>
           <dl className={styles.planList}>
             <div className="e6-card">
               <dt>Shared website spot</dt>
@@ -343,11 +333,7 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
           </div>
         </section>
       </div>
-      <SponsorStickyBar
-        price={SPONSOR_PRICE}
-        mailto={SPONSOR_EMAIL}
-        watch={STICKY_WATCH}
-      />
+      <SponsorStickyBar price={SPONSOR_PRICE} mailto={SPONSOR_EMAIL} />
     </main>
   );
 }

@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { PICTURE_ID } from "~/features/explainer/types";
 import { jsonErrorResponse } from "~/server/http/same-origin-json";
 import { videoResponseTag } from "~/server/explainer/cache";
@@ -21,13 +18,10 @@ import {
 import { logEvent } from "~/server/log";
 import { recordAgentFetch } from "~/server/visibility/agent-fetch";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
 
 const querySchema = z.object({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   format: z.enum(["landscape", "vertical", "poster", "still", "picture"]),
   // A README picture the film shows (format "picture").
   id: z.string().regex(PICTURE_ID).optional(),
@@ -171,15 +165,8 @@ export async function GET(request: Request): Promise<Response> {
           "no-store"
         : !current
           ? FALLBACK_CACHE
-          : latest
-            ? // Whichever video is current; a new one purges the CDN's copy.
-              "public, max-age=3600, s-maxage=86400"
-            : p
-              ? // The URL names the video version and when the poster was
-                // made, so its bytes never change.
-                "public, max-age=31536000, s-maxage=31536000, immutable"
-              : // Without a stamp a remade poster would reuse this URL.
-                "public, max-age=3600, s-maxage=86400",
+          : // Whichever video is current; a new one purges the CDN's copy.
+            "public, max-age=3600, s-maxage=86400",
       ...(latest
         ? { "Vercel-Cache-Tag": videoResponseTag(username, repo) }
         : {}),

@@ -72,18 +72,6 @@
   background: color-mix(in srgb, var(--e6-key) 22%, transparent);
 }
 
-.key {
-  flex-shrink: 0;
-  min-height: 46px;
-  padding: 0 18px;
-  font-size: 15px;
-}
-
-.key svg {
-  width: 16px;
-  height: 16px;
-}
-
 @media (max-width: 760px) {
   .swap {
     flex-direction: column;
@@ -96,11 +84,6 @@
 
   .addresses {
     font-size: 13px;
-  }
-
-  .key {
-    justify-content: center;
-    min-height: 50px;
   }
 }
 

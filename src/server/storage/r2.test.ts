@@ -136,7 +136,8 @@ describe("native Cloudflare Workers R2 bindings", () => {
         return {
           key,
           uploaded: item.uploaded,
-          httpEtag: item.etag,
+          etag: item.etag,
+          httpEtag: `"${item.etag}"`,
           text: async () => item.body.toString("utf8"),
           body: new Blob([new Uint8Array(item.body)]).stream(),
           arrayBuffer: async () =>
@@ -149,7 +150,12 @@ describe("native Cloudflare Workers R2 bindings", () => {
       head: vi.fn(async (key: string) => {
         const item = store.get(key);
         return item
-          ? { key, uploaded: item.uploaded, httpEtag: item.etag }
+          ? {
+              key,
+              uploaded: item.uploaded,
+              etag: item.etag,
+              httpEtag: `"${item.etag}"`,
+            }
           : null;
       }),
       put: vi.fn(
@@ -160,6 +166,11 @@ describe("native Cloudflare Workers R2 bindings", () => {
             onlyIf?: { etagMatches?: string; etagDoesNotMatch?: string };
           },
         ) => {
+          // As workerd does.
+          if (options?.onlyIf?.etagMatches?.includes('"'))
+            throw new TypeError(
+              "Conditional ETag should not be wrapped in quotes",
+            );
           const existing = store.get(key);
           if (options?.onlyIf?.etagDoesNotMatch === "*" && existing)
             return null;
@@ -180,10 +191,10 @@ describe("native Cloudflare Workers R2 bindings", () => {
                       value.byteLength,
                     )
                   : Buffer.from(value);
-          const etag = `"etag-${++seq}"`;
+          const etag = `etag-${++seq}`;
           const uploaded = new Date("2026-12-09T00:00:00Z");
           store.set(key, { body, etag, uploaded });
-          return { key, uploaded, httpEtag: etag };
+          return { key, uploaded, etag, httpEtag: `"${etag}"` };
         },
       ),
       delete: vi.fn(async (key: string) => {
@@ -255,7 +266,7 @@ describe("native Cloudflare Workers R2 bindings", () => {
       "manifest.json.gz",
     );
     expect(read?.value).toEqual({ total: 42 });
-    expect(read?.etag).toMatch(/^"etag-\d+"$/);
+    expect(read?.etag).toMatch(/^etag-\d+$/);
     await expect(
       getGzipJsonObject("pub-bucket", "manifest.json.gz"),
     ).resolves.toEqual({ total: 42 });
@@ -264,7 +275,7 @@ describe("native Cloudflare Workers R2 bindings", () => {
         "pub-bucket",
         "manifest.json.gz",
         { total: 43 },
-        { ifMatch: '"wrong"' },
+        { ifMatch: "wrong" },
       ),
     ).rejects.toMatchObject({ name: "PreconditionFailed" });
     await putGzipJsonObject(

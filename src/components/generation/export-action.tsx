@@ -65,7 +65,8 @@ export function ExportAction({
                 await onAction();
                 setStatus("success");
                 reset.current = setTimeout(() => setStatus("idle"), 2000);
-              } catch {
+              } catch (error) {
+                console.error(`${label} failed`, error);
                 setStatus("error");
               }
             }}

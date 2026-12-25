@@ -96,10 +96,8 @@ describe("the dashboard's state", () => {
   it("shows a slow balance as unreadable instead of holding up the poll", async () => {
     const readAdminState = await load();
     mocks.readClaudeCredit.mockImplementation(never);
-    mocks.voiceCreditUsd.mockImplementation(never);
     const state = await read(readAdminState);
     expect(state.claudeCredit).toBe("unreadable");
-    expect(state.voiceCreditUsd).toBeNull();
     expect(state.controls).toBe(CONTROLS);
   });
 
@@ -116,26 +114,11 @@ describe("the dashboard's state", () => {
     });
   });
 
-  it("reads the voice budget at most every half minute", async () => {
+  it("shows a voice budget it could not read as null, and tries again", async () => {
     const readAdminState = await load();
-    expect((await read(readAdminState)).voiceCreditUsd).toBe(12.5);
-    mocks.voiceCreditUsd.mockResolvedValue(11);
-    expect((await read(readAdminState)).voiceCreditUsd).toBe(12.5);
-    expect(mocks.voiceCreditUsd).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect((await read(readAdminState)).voiceCreditUsd).toBe(11);
-  });
-
-  it("keeps a late voice balance for the next poll", async () => {
-    const readAdminState = await load();
-    let answer!: (usd: number) => void;
-    mocks.voiceCreditUsd.mockImplementation(
-      () => new Promise<number>((resolve) => (answer = resolve)),
-    );
+    mocks.voiceCreditUsd.mockRejectedValueOnce(new Error("down"));
     expect((await read(readAdminState)).voiceCreditUsd).toBeNull();
-    answer(9);
-    expect((await read(readAdminState)).voiceCreditUsd).toBe(9);
-    expect(mocks.voiceCreditUsd).toHaveBeenCalledTimes(1);
+    expect((await read(readAdminState)).voiceCreditUsd).toBe(12.5);
   });
 
   it("says when the switches could not be read", async () => {

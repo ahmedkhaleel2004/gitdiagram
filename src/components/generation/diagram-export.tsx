@@ -25,98 +25,8 @@ type ExportableDiagram = PngDrawing & { background: string };
 export type GetExportableDiagram = () =>
   ExportableDiagram | null | Promise<ExportableDiagram | null>;
 
-/** Download PNG, Copy Mermaid and, for a stored public diagram, README
- * embeds: the Export menu's keys. */
-function ExportOptions({
-  repository,
-  diagram,
-  getDiagram,
-  readme,
-}: {
-  repository: string;
-  diagram: string;
-  getDiagram: GetExportableDiagram;
-  readme?: { owner: string; repo: string };
-}) {
-  const shared = (method: string) =>
-    captureAnalyticsEvent("diagram_shared", {
-      method,
-      repository: readme ? `${readme.owner}/${readme.repo}` : null,
-    });
-  const copyReadme = async (kind: ReadmeEmbed) => {
-    if (!readme) return;
-    await navigator.clipboard.writeText(
-      readmeMarkdown(readme.owner, readme.repo, kind),
-    );
-    shared(`readme_${kind}`);
-  };
-  return (
-    <TooltipProvider delayDuration={350} skipDelayDuration={300}>
-      <div className={styles.exportOptions}>
-        <ExportAction
-          label="Download PNG"
-          busyLabel="Drawing PNG…"
-          successLabel="Downloaded"
-          announcement="PNG downloaded"
-          description="Save a high-resolution image of the diagram"
-          errorMessage="Download failed. Try again."
-          icon={ImageDown}
-          onAction={async () => {
-            const drawing = await getDiagram();
-            if (!drawing) throw new Error("Diagram not ready");
-            // Let the pressed key paint before allocating and drawing a
-            // multi-megapixel canvas. Clipboard actions stay in the gesture.
-            await new Promise<void>((resolve) => {
-              requestAnimationFrame(() => window.setTimeout(resolve, 0));
-            });
-            // Loaded with the first download, as the painter is.
-            const { exportDiagramPng } =
-              await import("~/features/diagram/export");
-            await exportDiagramPng(drawing, drawing.background, repository);
-            shared("png");
-          }}
-        />
-        <ExportAction
-          label="Copy Mermaid"
-          successLabel="Copied"
-          announcement="Mermaid copied"
-          description="Copy the editable Mermaid diagram code"
-          errorMessage="Copy failed. Try again."
-          icon={Copy}
-          onAction={async () => {
-            await navigator.clipboard.writeText(
-              withGitDiagramCredit(diagram, repository),
-            );
-            shared("mermaid");
-          }}
-        />
-        {readme && (
-          <>
-            <ExportAction
-              label="README picture"
-              successLabel="Copied"
-              announcement="README picture copied"
-              description="Copy Markdown for a picture of this diagram that opens it. It updates when the diagram does."
-              errorMessage="Copy failed. Try again."
-              icon={ImageIcon}
-              onAction={() => copyReadme("picture")}
-            />
-            <ExportAction
-              label="README badge"
-              successLabel="Copied"
-              announcement="README badge copied"
-              description="Copy Markdown for a README badge that opens this diagram"
-              errorMessage="Copy failed. Try again."
-              icon={Code2}
-              onAction={() => copyReadme("badge")}
-            />
-          </>
-        )}
-      </div>
-    </TooltipProvider>
-  );
-}
-
+/** The Export menu: Download PNG, Copy Mermaid and, for a stored public
+ * diagram, README embeds. */
 export function DiagramExport({
   repository,
   diagram,
@@ -138,6 +48,18 @@ export function DiagramExport({
     trigger,
     disabled,
   );
+  const shared = (method: string) =>
+    captureAnalyticsEvent("diagram_shared", {
+      method,
+      repository: readme ? `${readme.owner}/${readme.repo}` : null,
+    });
+  const copyReadme = async (kind: ReadmeEmbed) => {
+    if (!readme) return;
+    await navigator.clipboard.writeText(
+      readmeMarkdown(readme.owner, readme.repo, kind),
+    );
+    shared(`readme_${kind}`);
+  };
   return (
     <div className={styles.exportControl} ref={container}>
       <button
@@ -162,12 +84,69 @@ export function DiagramExport({
         aria-hidden={!open}
         inert={!open}
       >
-        <ExportOptions
-          repository={repository}
-          diagram={diagram}
-          getDiagram={getDiagram}
-          readme={readme}
-        />
+        <TooltipProvider delayDuration={350} skipDelayDuration={300}>
+          <div className={styles.exportOptions}>
+            <ExportAction
+              label="Download PNG"
+              busyLabel="Drawing PNG…"
+              successLabel="Downloaded"
+              announcement="PNG downloaded"
+              description="Save a high-resolution image of the diagram"
+              errorMessage="Download failed. Try again."
+              icon={ImageDown}
+              onAction={async () => {
+                const drawing = await getDiagram();
+                if (!drawing) throw new Error("Diagram not ready");
+                // Let the pressed key paint before allocating and drawing a
+                // multi-megapixel canvas. Clipboard actions stay in the gesture.
+                await new Promise<void>((resolve) => {
+                  requestAnimationFrame(() => window.setTimeout(resolve, 0));
+                });
+                // Loaded with the first download, as the painter is.
+                const { exportDiagramPng } =
+                  await import("~/features/diagram/export");
+                await exportDiagramPng(drawing, drawing.background, repository);
+                shared("png");
+              }}
+            />
+            <ExportAction
+              label="Copy Mermaid"
+              successLabel="Copied"
+              announcement="Mermaid copied"
+              description="Copy the editable Mermaid diagram code"
+              errorMessage="Copy failed. Try again."
+              icon={Copy}
+              onAction={async () => {
+                await navigator.clipboard.writeText(
+                  withGitDiagramCredit(diagram, repository),
+                );
+                shared("mermaid");
+              }}
+            />
+            {readme && (
+              <>
+                <ExportAction
+                  label="README picture"
+                  successLabel="Copied"
+                  announcement="README picture copied"
+                  description="Copy Markdown for a picture of this diagram that opens it. It updates when the diagram does."
+                  errorMessage="Copy failed. Try again."
+                  icon={ImageIcon}
+                  onAction={() => copyReadme("picture")}
+                />
+                <ExportAction
+                  label="README badge"
+                  successLabel="Copied"
+                  announcement="README badge copied"
+                  description="Copy Markdown for a README badge that opens this diagram"
+                  errorMessage="Copy failed. Try again."
+                  icon={Code2}
+                  onAction={() => copyReadme("badge")}
+                />
+              </>
+            )}
+          </div>
+        </TooltipProvider>
       </div>
     </div>
   );

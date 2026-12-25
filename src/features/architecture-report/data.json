@@ -1,6 +1,4 @@
 {
-  "slug": "open-source-architecture-2026",
-  "computedAt": "2026-11-09",
   "indexReadAt": "2026-11-09",
   "storedPublicDiagrams": 233477,
   "candidatesRead": 1600,
@@ -14,209 +12,21 @@
     "size": 1000,
     "minStars": 25275,
     "maxStars": 561192,
-    "archived": 20,
     "diagramDates": {
       "first": "2026-03-28",
       "last": "2026-11-09"
     },
-    "languages": [
-      {
-        "name": "Python",
-        "repositories": 234
-      },
-      {
-        "name": "TypeScript",
-        "repositories": 173
-      },
-      {
-        "name": "JavaScript",
-        "repositories": 90
-      },
-      {
-        "name": "Go",
-        "repositories": 86
-      },
-      {
-        "name": "Rust",
-        "repositories": 73
-      },
-      {
-        "name": "No primary language",
-        "repositories": 56
-      },
-      {
-        "name": "C++",
-        "repositories": 55
-      },
-      {
-        "name": "Java",
-        "repositories": 47
-      },
-      {
-        "name": "C",
-        "repositories": 24
-      },
-      {
-        "name": "Jupyter Notebook",
-        "repositories": 22
-      },
-      {
-        "name": "C#",
-        "repositories": 16
-      },
-      {
-        "name": "Shell",
-        "repositories": 14
-      },
-      {
-        "name": "HTML",
-        "repositories": 11
-      },
-      {
-        "name": "Swift",
-        "repositories": 10
-      },
-      {
-        "name": "Kotlin",
-        "repositories": 10
-      },
-      {
-        "name": "Ruby",
-        "repositories": 10
-      },
-      {
-        "name": "PHP",
-        "repositories": 7
-      },
-      {
-        "name": "Markdown",
-        "repositories": 6
-      },
-      {
-        "name": "Dart",
-        "repositories": 5
-      },
-      {
-        "name": "MDX",
-        "repositories": 4
-      },
-      {
-        "name": "Vue",
-        "repositories": 4
-      },
-      {
-        "name": "PowerShell",
-        "repositories": 4
-      },
-      {
-        "name": "Zig",
-        "repositories": 3
-      },
-      {
-        "name": "Clojure",
-        "repositories": 3
-      },
-      {
-        "name": "CSS",
-        "repositories": 3
-      },
-      {
-        "name": "Lua",
-        "repositories": 3
-      },
-      {
-        "name": "TeX",
-        "repositories": 3
-      },
-      {
-        "name": "Batchfile",
-        "repositories": 2
-      },
-      {
-        "name": "Svelte",
-        "repositories": 2
-      },
-      {
-        "name": "Dockerfile",
-        "repositories": 2
-      },
-      {
-        "name": "Vim Script",
-        "repositories": 2
-      },
-      {
-        "name": "Scala",
-        "repositories": 2
-      },
-      {
-        "name": "Haskell",
-        "repositories": 2
-      },
-      {
-        "name": "Blade",
-        "repositories": 1
-      },
-      {
-        "name": "Assembly",
-        "repositories": 1
-      },
-      {
-        "name": "Inno Setup",
-        "repositories": 1
-      },
-      {
-        "name": "LLVM",
-        "repositories": 1
-      },
-      {
-        "name": "Emacs Lisp",
-        "repositories": 1
-      },
-      {
-        "name": "V",
-        "repositories": 1
-      },
-      {
-        "name": "Fluent",
-        "repositories": 1
-      },
-      {
-        "name": "Objective-C",
-        "repositories": 1
-      },
-      {
-        "name": "Elixir",
-        "repositories": 1
-      },
-      {
-        "name": "CMake",
-        "repositories": 1
-      },
-      {
-        "name": "PLSQL",
-        "repositories": 1
-      },
-      {
-        "name": "Nix",
-        "repositories": 1
-      }
-    ]
+    "noPrimaryLanguage": 56
   },
   "size": {
     "components": {
-      "p25": 18,
-      "median": 21,
-      "p75": 23
+      "median": 21
     },
     "connections": {
-      "p25": 18,
-      "median": 21,
-      "p75": 25
+      "median": 21
     },
     "groups": {
-      "p25": 4,
-      "median": 4,
-      "p75": 5
+      "median": 4
     },
     "linkedShare": 87.9
   },
@@ -224,248 +34,44 @@
     {
       "key": "llm",
       "label": "Has an LLM or AI-model component",
-      "count": 144,
       "share": 14.4,
-      "rule": "\\b(llms?|language models?|model providers?|ai providers?|llm providers?|openai|anthropic|ollama|gemini|inference (api|providers?|backends?))\\b",
-      "examples": [
-        {
-          "repository": "openclaw/openclaw",
-          "url": "https://gitdiagram.com/openclaw/openclaw",
-          "stars": 394231
-        },
-        {
-          "repository": "NousResearch/hermes-agent",
-          "url": "https://gitdiagram.com/nousresearch/hermes-agent",
-          "stars": 261898
-        },
-        {
-          "repository": "anomalyco/opencode",
-          "url": "https://gitdiagram.com/anomalyco/opencode",
-          "stars": 225630
-        },
-        {
-          "repository": "firecrawl/firecrawl",
-          "url": "https://gitdiagram.com/firecrawl/firecrawl",
-          "stars": 199938
-        }
-      ]
+      "rule": "\\b(llms?|language models?|model providers?|ai providers?|llm providers?|openai|anthropic|ollama|gemini|inference (api|providers?|backends?))\\b"
     },
     {
       "key": "mcp",
       "label": "Speaks MCP",
-      "count": 125,
       "share": 12.5,
-      "rule": "\\bmcp\\b|model context protocol",
-      "examples": [
-        {
-          "repository": "public-apis/public-apis",
-          "url": "https://gitdiagram.com/public-apis/public-apis",
-          "stars": 497404
-        },
-        {
-          "repository": "morluto/rea",
-          "url": "https://gitdiagram.com/morluto/rea",
-          "stars": 445142
-        },
-        {
-          "repository": "n8n-io/n8n",
-          "url": "https://gitdiagram.com/n8n-io/n8n",
-          "stars": 209891
-        },
-        {
-          "repository": "microsoft/markitdown",
-          "url": "https://gitdiagram.com/microsoft/markitdown",
-          "stars": 194515
-        }
-      ]
+      "rule": "\\bmcp\\b|model context protocol"
     },
     {
       "key": "cli",
       "label": "Has a command-line interface",
-      "count": 296,
       "share": 29.6,
-      "rule": "\\bcli\\b|command[- ]line|\\bterminal (ui|interface|app)\\b|\\btui\\b",
-      "examples": [
-        {
-          "repository": "codecrafters-io/build-your-own-x",
-          "url": "https://gitdiagram.com/codecrafters-io/build-your-own-x",
-          "stars": 561192
-        },
-        {
-          "repository": "public-apis/public-apis",
-          "url": "https://gitdiagram.com/public-apis/public-apis",
-          "stars": 497404
-        },
-        {
-          "repository": "morluto/rea",
-          "url": "https://gitdiagram.com/morluto/rea",
-          "stars": 445142
-        },
-        {
-          "repository": "openclaw/openclaw",
-          "url": "https://gitdiagram.com/openclaw/openclaw",
-          "stars": 394231
-        }
-      ]
+      "rule": "\\bcli\\b|command[- ]line|\\bterminal (ui|interface|app)\\b|\\btui\\b"
     },
     {
       "key": "web",
       "label": "Has a web interface",
-      "count": 143,
       "share": 14.3,
-      "rule": "\\bweb (ui|app|application|interface|client|frontend|dashboard|console)\\b|\\bfrontend\\b|\\bdashboard\\b",
-      "examples": [
-        {
-          "repository": "affaan-m/ECC",
-          "url": "https://gitdiagram.com/affaan-m/ecc",
-          "stars": 299872
-        },
-        {
-          "repository": "deepseek-ai/deepseek-harness",
-          "url": "https://gitdiagram.com/deepseek-ai/deepseek-harness",
-          "stars": 277020
-        },
-        {
-          "repository": "DigitalPlatDev/FreeDomain",
-          "url": "https://gitdiagram.com/digitalplatdev/freedomain",
-          "stars": 207617
-        },
-        {
-          "repository": "anthropics/skills",
-          "url": "https://gitdiagram.com/anthropics/skills",
-          "stars": 190037
-        }
-      ]
+      "rule": "\\bweb (ui|app|application|interface|client|frontend|dashboard|console)\\b|\\bfrontend\\b|\\bdashboard\\b"
     },
     {
       "key": "desktop",
       "label": "Has a desktop app",
-      "count": 98,
       "share": 9.8,
-      "rule": "\\bdesktop\\b|\\belectron\\b|\\btauri\\b",
-      "examples": [
-        {
-          "repository": "deepseek-ai/deepseek-harness",
-          "url": "https://gitdiagram.com/deepseek-ai/deepseek-harness",
-          "stars": 277020
-        },
-        {
-          "repository": "anomalyco/opencode",
-          "url": "https://gitdiagram.com/anomalyco/opencode",
-          "stars": 225630
-        },
-        {
-          "repository": "ollama/ollama",
-          "url": "https://gitdiagram.com/ollama/ollama",
-          "stars": 186422
-        },
-        {
-          "repository": "clash-verge-rev/clash-verge-rev",
-          "url": "https://gitdiagram.com/clash-verge-rev/clash-verge-rev",
-          "stars": 157306
-        }
-      ]
+      "rule": "\\bdesktop\\b|\\belectron\\b|\\btauri\\b"
     },
     {
       "key": "plugins",
       "label": "Has a plugin or extension system",
-      "count": 229,
       "share": 22.9,
-      "rule": "\\bplugins?\\b|\\bextensions?\\b|\\badd-?ons?\\b",
-      "examples": [
-        {
-          "repository": "openclaw/openclaw",
-          "url": "https://gitdiagram.com/openclaw/openclaw",
-          "stars": 394231
-        },
-        {
-          "repository": "mattpocock/skills",
-          "url": "https://gitdiagram.com/mattpocock/skills",
-          "stars": 319024
-        },
-        {
-          "repository": "obra/superpowers",
-          "url": "https://gitdiagram.com/obra/superpowers",
-          "stars": 314768
-        },
-        {
-          "repository": "deepseek-ai/deepseek-harness",
-          "url": "https://gitdiagram.com/deepseek-ai/deepseek-harness",
-          "stars": 277020
-        }
-      ]
+      "rule": "\\bplugins?\\b|\\bextensions?\\b|\\badd-?ons?\\b"
     }
   ],
   "storage": {
-    "count": 525,
-    "share": 52.5,
-    "names": [
-      {
-        "name": "application database",
-        "repositories": 9
-      },
-      {
-        "name": "object storage",
-        "repositories": 9
-      },
-      {
-        "name": "postgresql",
-        "repositories": 9
-      },
-      {
-        "name": "database",
-        "repositories": 6
-      },
-      {
-        "name": "session storage",
-        "repositories": 5
-      },
-      {
-        "name": "file storage",
-        "repositories": 4
-      },
-      {
-        "name": "memory storage",
-        "repositories": 4
-      },
-      {
-        "name": "persistent storage",
-        "repositories": 4
-      },
-      {
-        "name": "preferences",
-        "repositories": 4
-      },
-      {
-        "name": "redis",
-        "repositories": 4
-      }
-    ],
-    "examples": [
-      {
-        "repository": "freeCodeCamp/freeCodeCamp",
-        "url": "https://gitdiagram.com/freecodecamp/freecodecamp",
-        "stars": 458787
-      },
-      {
-        "repository": "openclaw/openclaw",
-        "url": "https://gitdiagram.com/openclaw/openclaw",
-        "stars": 394231
-      },
-      {
-        "repository": "nilbuild/developer-roadmap",
-        "url": "https://gitdiagram.com/nilbuild/developer-roadmap",
-        "stars": 371595
-      },
-      {
-        "repository": "jwasham/coding-interview-university",
-        "url": "https://gitdiagram.com/jwasham/coding-interview-university",
-        "stars": 364128
-      }
-    ]
+    "share": 52.5
   },
   "queue": {
-    "count": 74,
     "share": 7.4,
     "examples": [
       {
@@ -492,8 +98,6 @@
   },
   "actors": {
     "share": 87.6,
-    "agentCount": 84,
-    "agentShare": 8.4,
     "agentExamples": [
       {
         "repository": "morluto/rea",
@@ -564,7 +168,6 @@
     {
       "language": "Python",
       "repositories": 234,
-      "medianComponents": 21,
       "llm": 29.5,
       "mcp": 21.8,
       "cli": 34.2,
@@ -577,7 +180,6 @@
     {
       "language": "TypeScript",
       "repositories": 173,
-      "medianComponents": 21,
       "llm": 20.8,
       "mcp": 19.7,
       "cli": 30.1,
@@ -590,7 +192,6 @@
     {
       "language": "JavaScript",
       "repositories": 90,
-      "medianComponents": 20,
       "llm": 4.4,
       "mcp": 2.2,
       "cli": 18.9,
@@ -603,7 +204,6 @@
     {
       "language": "Go",
       "repositories": 86,
-      "medianComponents": 21,
       "llm": 14,
       "mcp": 10.5,
       "cli": 47.7,
@@ -616,7 +216,6 @@
     {
       "language": "Rust",
       "repositories": 73,
-      "medianComponents": 21,
       "llm": 8.2,
       "mcp": 19.2,
       "cli": 56.2,
@@ -629,7 +228,6 @@
     {
       "language": "C++",
       "repositories": 55,
-      "medianComponents": 21,
       "llm": 5.5,
       "mcp": 3.6,
       "cli": 20,
@@ -642,7 +240,6 @@
     {
       "language": "Java",
       "repositories": 47,
-      "medianComponents": 20,
       "llm": 8.5,
       "mcp": 8.5,
       "cli": 17,
@@ -684,7 +281,6 @@
     }
   ],
   "workspace": {
-    "count": 171,
     "share": 17.1,
     "folders": [
       {
@@ -729,18 +325,11 @@
         "url": "https://gitdiagram.com/anomalyco/opencode",
         "stars": 225630
       }
-    ],
-    "medianComponents": 21,
-    "medianComponentsOthers": 20
+    ]
   },
   "conventions": {
     "goCmdInternal": 54.7,
-    "goRepositories": 86,
-    "rustCrates": 37,
-    "rustRepositories": 73,
-    "tsPackages": 53.8,
-    "tsRepositories": 173,
-    "readmeLinked": 10.6
+    "rustCrates": 37
   },
   "entryFilesByLanguage": [
     {
@@ -894,62 +483,6 @@
       ]
     }
   ],
-  "groupNames": [
-    {
-      "name": "user interfaces",
-      "repositories": 57
-    },
-    {
-      "name": "platform services",
-      "repositories": 31
-    },
-    {
-      "name": "agent runtime",
-      "repositories": 23
-    },
-    {
-      "name": "core runtime",
-      "repositories": 23
-    },
-    {
-      "name": "integrations",
-      "repositories": 18
-    },
-    {
-      "name": "extensions",
-      "repositories": 15
-    },
-    {
-      "name": "operations",
-      "repositories": 14
-    },
-    {
-      "name": "runtime services",
-      "repositories": 14
-    },
-    {
-      "name": "external integrations",
-      "repositories": 13
-    },
-    {
-      "name": "application runtime",
-      "repositories": 12
-    },
-    {
-      "name": "public api",
-      "repositories": 12
-    },
-    {
-      "name": "configuration",
-      "repositories": 11
-    }
-  ],
-  "evidence": {
-    "diagrams": 541,
-    "connections": 10612,
-    "cited": 6988,
-    "share": 65.8
-  },
   "topTen": [
     {
       "repository": "codecrafters-io/build-your-own-x",

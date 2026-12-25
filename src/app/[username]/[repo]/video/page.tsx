@@ -2,10 +2,11 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { unstable_cache } from "next/cache";
 import { notFound, permanentRedirect } from "next/navigation";
-import { videoFileUrl } from "~/features/explainer/file-url";
+import { JsonLd } from "~/components/json-ld";
+import { videoFileUrl, watchPath } from "~/features/explainer/file-url";
 import { isNoindexRepository } from "~/lib/noindex-repos";
 import { repositoryName, type RepositoryName } from "~/lib/repository-name";
-import { SITE_URL } from "~/lib/site";
+import { PUBLISHER, SITE_URL } from "~/lib/site";
 import { videoSummaryTag } from "~/server/explainer/cache";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { errorText, logEvent } from "~/server/log";
@@ -30,7 +31,6 @@ type VideoWatchPageProps = {
 // a new diagram, which spells the name (refreshDiagramPagesHere). This interval
 // is only the fallback refresh.
 export const revalidate = 21600;
-export const dynamicParams = true;
 
 export function generateStaticParams() {
   return [];
@@ -120,16 +120,13 @@ async function readName(
   return repositoryName(username, repo, state?.githubName);
 }
 
-const watchPath = (username: string, repo: string) =>
-  `/${username.toLowerCase()}/${repo.toLowerCase()}/video`;
-
 /** Absolute URLs of a video's stored poster and MP4 (null when not made yet). */
 function summaryFiles(summary: VideoSummary) {
   const version = {
     owner: summary.owner,
     repo: summary.repo,
     createdAt: summary.createdAt,
-    posterAt: typeof summary.poster === "number" ? summary.poster : null,
+    posterAt: summary.poster,
   };
   return {
     poster: summary.poster ? videoFileUrl(version, "poster", SITE_URL) : null,
@@ -261,13 +258,9 @@ function videoJsonLd(
       name: shown,
       codeRepository: `https://github.com/${shown}`,
     },
-    publisher: { "@type": "Organization", name: "GitDiagram", url: SITE_URL },
-    // Summaries cached before `seconds` was recorded leave it out.
-    // Summaries cached before the transcript was recorded leave it out.
-    ...(summary.transcript ? { transcript: summary.transcript } : {}),
-    ...(typeof summary.seconds === "number"
-      ? { duration: `PT${summary.seconds}S` }
-      : {}),
+    publisher: PUBLISHER,
+    transcript: summary.transcript,
+    duration: `PT${summary.seconds}S`,
     ...(files.mp4 ? { contentUrl: files.mp4 } : {}),
   };
 }
@@ -283,16 +276,7 @@ export default async function VideoWatchPage({ params }: VideoWatchPageProps) {
   ]);
   return (
     <>
-      {summary && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(
-              videoJsonLd(username, repo, name, summary),
-            ).replace(/</g, "\\u003c"),
-          }}
-        />
-      )}
+      {summary && <JsonLd data={videoJsonLd(username, repo, name, summary)} />}
       <VideoWatchPageClient
         username={username}
         repo={repo}

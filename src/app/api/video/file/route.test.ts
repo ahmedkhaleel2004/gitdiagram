@@ -133,7 +133,9 @@ describe("GET /api/video/file", () => {
       );
     const poster = await request("poster");
     expect(poster.status).toBe(200);
-    expect(poster.headers.get("cache-control")).not.toContain("immutable");
+    expect(poster.headers.get("cache-control")).toBe(
+      "public, max-age=3600, s-maxage=86400",
+    );
     expect(poster.headers.get("vercel-cache-tag")).toBe("video/acme/widget");
     expect(mocks.readRender).toHaveBeenLastCalledWith(
       expect.objectContaining({ createdAt: v }),
@@ -141,6 +143,14 @@ describe("GET /api/video/file", () => {
     );
     for (const format of ["still", "landscape", "vertical", "picture"])
       expect((await request(format)).status).toBe(400);
+    // An older engine's picture is kept only minutes here too.
+    mocks.readRender.mockResolvedValue({
+      body: Buffer.from("jpg"),
+      current: false,
+    });
+    expect((await request("poster")).headers.get("cache-control")).toBe(
+      "public, max-age=60, s-maxage=300",
+    );
   });
 
   it("serves a film's README picture forever, and only picture ids", async () => {

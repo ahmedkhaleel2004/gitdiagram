@@ -3,10 +3,12 @@ import "server-only";
 import type { DiagramGraph } from "~/features/diagram/graph";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { layoutBucket } from "~/server/diagram-layout/store";
+import { logEvent } from "~/server/log";
 import {
   DIAGRAM_PICTURE_CACHE_HEADERS,
   createDiagramPicture,
 } from "~/server/og/diagram-picture";
+import { drawPictureOf } from "~/server/og/emoji";
 import { pictureGraphHash, storedPictureKey } from "~/server/og/picture-keys";
 import { getBinaryObject, putBinaryObject } from "~/server/storage/r2";
 
@@ -22,21 +24,19 @@ function pictureVersion(): string {
   return process.env.DIAGRAM_PICTURE_VERSION ?? "";
 }
 
-function log(event: string, fields: Record<string, unknown>) {
-  console.error(JSON.stringify({ event, ...fields }));
-}
-
 async function drawPicture(data: {
   username: string;
   repo: string;
   graph: DiagramGraph;
-}): Promise<Buffer> {
+}): Promise<{ png: Buffer; whole: boolean }> {
   try {
-    const response = await createDiagramPicture(data);
-    // Satori and resvg run while the body is read: a failure shows here.
-    return Buffer.from(await response.arrayBuffer());
+    return await drawPictureOf(
+      data,
+      createDiagramPicture,
+      `${data.username}/${data.repo}`,
+    );
   } catch (error) {
-    log("diagram_picture.draw_failed", {
+    logEvent("error", "diagram_picture.draw_failed", {
       repo: `${data.username}/${data.repo}`,
       error: error instanceof Error ? error.message : String(error),
     });
@@ -67,19 +67,21 @@ export async function diagramPictureResponse(data: {
       png = await getBinaryObject(layoutBucket(), key);
     } catch (error) {
       // Drawing it is the same picture, only slower.
-      log("diagram_picture.read_failed", {
+      logEvent("error", "diagram_picture.read_failed", {
         key,
         error: error instanceof Error ? error.message : String(error),
       });
     }
   }
   if (!png) {
-    png = await drawPicture(data);
-    if (key) {
+    const drawn = await drawPicture(data);
+    png = drawn.png;
+    // One without its emoji is not kept: the next ask tries for them again.
+    if (key && drawn.whole) {
       try {
         await putBinaryObject(layoutBucket(), key, png, "image/png");
       } catch (error) {
-        log("diagram_picture.store_failed", {
+        logEvent("error", "diagram_picture.store_failed", {
           key,
           error: error instanceof Error ? error.message : String(error),
         });

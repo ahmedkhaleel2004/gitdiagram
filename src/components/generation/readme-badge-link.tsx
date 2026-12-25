@@ -41,7 +41,8 @@ export function ReadmeBadgeLink({
             placement: "readout",
             repository: `${owner}/${repo}`,
           });
-        } catch {
+        } catch (error) {
+          console.error("Copy README badge failed", error);
           setStatus("failed");
         }
         reset.current = setTimeout(() => setStatus("idle"), 2000);

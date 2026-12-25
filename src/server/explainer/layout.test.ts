@@ -277,7 +277,7 @@ describe("solveLayout", () => {
 });
 
 describe("normalizeShots with a layout", () => {
-  const facts = { name: "demo", paths: ["src/a.ts"], sourceText: "" };
+  const facts = { paths: ["src/a.ts"], sourceText: "" };
   const script = {
     title: "T",
     outro: "O",
@@ -337,13 +337,10 @@ describe("normalizeShots with a layout", () => {
   ]);
 
   it("places every element, and makes slot-mates take turns", () => {
-    const { plan, warnings } = normalizeShots(script, designed, facts);
+    const { plan } = normalizeShots(script, designed, facts);
     const all = plan.beats.flatMap((beat) => beat.elements);
     expect(all.map((e) => e.id)).toEqual(["req", "note", "res", "again"]);
-    expect(warnings).toEqual([
-      "dropped svg pic from a laid-out scene (beat 0)",
-    ]);
-    // No coordinates came from the designer, and "move" has none to go to.
+    // Designers are offered neither "svg" nor "move".
     expect(plan.beats[0]!.actions).toEqual([]);
     expect(plan.beats[1]!.actions[0]).toEqual({
       do: "exit",
@@ -363,6 +360,119 @@ describe("normalizeShots with a layout", () => {
     expect(again.y + again.h / 2).toBeCloseTo(4.25, 0);
   });
 
+  it("finds elements whatever way the layout spells their ids", () => {
+    const written = (one: string, two: string) =>
+      normalizeShots(
+        script,
+        new Map<number, Record<string, unknown>>([
+          [
+            0,
+            {
+              layout: { row: [{ slot: [one, { id: two }] }, "api"] },
+              elements: [
+                { id: one, kind: "box", label: "User" },
+                { id: "api", kind: "box", label: "API" },
+              ],
+            },
+          ],
+          [
+            1,
+            {
+              elements: [{ id: two, kind: "box", label: "Bot", at: "answer" }],
+            },
+          ],
+        ]),
+        facts,
+      ).plan;
+    const plan = written("user-box", "replyBox");
+    expect(plan).toEqual(written("user_box", "replybox"));
+    expect(plan.beats[1]!.actions).toEqual([
+      { do: "exit", at: "answer", target: ["user_box"] },
+    ]);
+  });
+
+  it("drops what later beats do to a part its slot sent out", () => {
+    const box = (id: string, at = "") => ({ id, kind: "box", label: id, at });
+    const { plan, warnings } = normalizeShots(
+      script,
+      new Map<number, Record<string, unknown>>([
+        [
+          0,
+          {
+            layout: { row: [{ slot: ["a", "b"] }, "c"] },
+            elements: [
+              box("a"),
+              box("c"),
+              { id: "a_c", kind: "arrow", from: "a", to: "c" },
+            ],
+          },
+        ],
+        [
+          1,
+          {
+            elements: [box("b", "answer")],
+            // One before "b" comes in on "answer", one after.
+            actions: [
+              { do: "dim", target: "a", at: "and" },
+              { do: "strike", target: "a", at: "out" },
+            ],
+          },
+        ],
+        [
+          2,
+          {
+            actions: [
+              { do: "restore", target: ["a", "c"], at: "then" },
+              { do: "flow", target: "a_c", at: "starts" },
+              { do: "check", target: "b", at: "over" },
+            ],
+          },
+        ],
+      ]),
+      facts,
+    );
+    expect(plan.beats[1]!.actions).toEqual([
+      { do: "exit", at: "answer", target: ["a"] },
+      { do: "dim", at: "and", target: ["a"] },
+    ]);
+    expect(plan.beats[2]!.actions).toEqual([
+      { do: "restore", at: "then", target: ["c"] },
+      { do: "check", at: "over", target: ["b"] },
+    ]);
+    expect(warnings).toHaveLength(3);
+  });
+
+  it("lets a part come back once what replaced it has left", () => {
+    const box = (id: string, at = "") => ({ id, kind: "box", label: id, at });
+    const { plan } = normalizeShots(
+      script,
+      new Map<number, Record<string, unknown>>([
+        [
+          0,
+          {
+            layout: { row: [{ slot: ["a", "b"] }, "c"] },
+            elements: [box("a"), box("c")],
+          },
+        ],
+        [1, { elements: [box("b", "answer")] }],
+        [
+          2,
+          {
+            actions: [
+              { do: "exit", target: "b", at: "then" },
+              { do: "restore", target: "a", at: "over" },
+            ],
+          },
+        ],
+      ]),
+      facts,
+    );
+    expect(plan.beats[2]!.actions).toEqual([
+      { do: "exit", at: "then", target: ["b"] },
+      { do: "restore", at: "over", target: ["a"] },
+    ]);
+  });
+
   it("lays a scene out even when the designer sent no layout and no coordinates", () => {
     const bare = new Map(
       [...designed].map(([beat, shot]) => [
@@ -376,27 +486,21 @@ describe("normalizeShots with a layout", () => {
       for (const b of first) if (a !== b) expect(overlap(a, b)).toBe(false);
   });
 
-  it("keeps the coordinates of a film designed by hand", () => {
-    const { plan } = normalizeShots(
-      script,
-      new Map([
-        [
-          0,
-          {
-            elements: [
-              { id: "c", kind: "chip", text: "x", x: 2, y: 3, w: 3, h: 0.6 },
-            ],
-            actions: [],
-          },
-        ],
-      ]),
-      facts,
-    );
-    expect(plan.beats[0]!.elements[0]).toMatchObject({
-      x: 2,
-      y: 3,
-      w: 3,
-      h: 0.6,
-    });
+  it("places every element itself, whatever coordinates come with it", () => {
+    const place = (coordinates: Record<string, number>) =>
+      normalizeShots(
+        script,
+        new Map([
+          [
+            0,
+            {
+              elements: [{ id: "c", kind: "chip", text: "x", ...coordinates }],
+              actions: [],
+            },
+          ],
+        ]),
+        facts,
+      ).plan;
+    expect(place({ x: 2, y: 3, w: 3, h: 0.6 })).toEqual(place({}));
   });
 });

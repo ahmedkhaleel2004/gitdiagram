@@ -12,16 +12,6 @@ const MAX_PNG_EXPORT_DIMENSION = 16_000;
 const MAX_PNG_EXPORT_PIXELS = 120_000_000;
 // iPhone and iPad Safari refuse (or silently blank) canvases over 16.7M pixels.
 const MAX_MOBILE_WEBKIT_PIXELS = 16_000_000;
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-function loadSvgImage(sourceUrl: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("Unable to decode diagram SVG."));
-    image.src = sourceUrl;
-  });
-}
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -61,29 +51,6 @@ export function getPngExportScale(
   );
 }
 
-/**
- * A copy of the diagram sized to the pixels it is drawn at, so every browser
- * rasterizes it sharp; the page's own sizing (and any zoom) is left behind.
- */
-function standaloneSvg(
-  svgElement: SVGSVGElement,
-  width: number,
-  height: number,
-  scale: number,
-) {
-  const clone = svgElement.cloneNode(true) as SVGSVGElement;
-  for (const property of ["width", "height", "max-width", "transform"]) {
-    clone.style.removeProperty(property);
-  }
-  if (!clone.getAttribute("viewBox")) {
-    clone.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  }
-  clone.setAttribute("xmlns", SVG_NS);
-  clone.setAttribute("width", String(Math.ceil(width * scale)));
-  clone.setAttribute("height", String(Math.ceil(height * scale)));
-  return new XMLSerializer().serializeToString(clone);
-}
-
 /** Something the PNG export can draw: its size, in diagram units, and how. */
 export interface PngDrawing {
   width: number;
@@ -119,13 +86,13 @@ async function renderPng(
 }
 
 /** "owner-repo-diagram.png": a name that says whose diagram it is. */
-export function diagramFileName(repository?: string, extension = "png") {
-  const slug = (repository ?? "")
+export function diagramFileName(repository: string) {
+  const slug = repository
     .split("/")
     .map((part) => part.replace(/[^\w.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, ""))
     .filter(Boolean)
     .join("-");
-  return `${slug ? `${slug}-` : ""}diagram.${extension}`;
+  return `${slug ? `${slug}-` : ""}diagram.png`;
 }
 
 /**
@@ -134,19 +101,17 @@ export function diagramFileName(repository?: string, extension = "png") {
  */
 export async function exportDiagramPng(
   drawing: PngDrawing,
-  backgroundColor = "white",
-  repository?: string,
+  background: string,
+  repository: string,
 ): Promise<void> {
   const { width, height } = drawing;
   if (!(width > 0) || !(height > 0)) {
     throw new Error("Diagram has no exportable dimensions.");
   }
-  const footerHeight = repository ? getExportFooter(width, height).height : 0;
-  let scale = getPngExportScale(width, height + footerHeight);
-  if (!Number.isFinite(scale) || scale <= 0) {
-    throw new Error("Diagram is too large to export.");
-  }
-  const footerText = repository ? `gitdiagram.com/${repository}` : undefined;
+  let scale = getPngExportScale(
+    width,
+    height + getExportFooter(width, height).height,
+  );
 
   // A browser that cannot hold the canvas fails to encode it: try at half the
   // resolution before giving up.
@@ -156,8 +121,8 @@ export async function exportDiagramPng(
         width,
         height,
         scale,
-        background: backgroundColor,
-        footerText,
+        background,
+        footerText: `gitdiagram.com/${repository}`,
       });
       downloadBlob(png, diagramFileName(repository));
       return;
@@ -166,39 +131,4 @@ export async function exportDiagramPng(
       scale /= 2;
     }
   }
-}
-
-/** A Mermaid SVG as a drawing for exportDiagramPng. */
-function svgDrawing(svgElement: SVGSVGElement): PngDrawing {
-  const bbox = svgElement.getBBox();
-  const viewBox = svgElement.viewBox.baseVal;
-  const width = viewBox?.width > 0 ? viewBox.width : bbox.width;
-  const height = viewBox?.height > 0 ? viewBox.height : bbox.height;
-  return {
-    width,
-    height,
-    async draw(context, scale) {
-      // Rasterized at the pixels it is drawn at, so every browser keeps it
-      // sharp whatever the page's zoom.
-      const svgBlob = new Blob(
-        [standaloneSvg(svgElement, width, height, scale)],
-        { type: "image/svg+xml;charset=utf-8" },
-      );
-      const svgUrl = URL.createObjectURL(svgBlob);
-      try {
-        const image = await loadSvgImage(svgUrl);
-        context.drawImage(image, 0, 0, width, height);
-      } finally {
-        URL.revokeObjectURL(svgUrl);
-      }
-    },
-  };
-}
-
-export async function exportMermaidSvgAsPng(
-  svgElement: SVGSVGElement,
-  backgroundColor = "white",
-  repository?: string,
-): Promise<void> {
-  return exportDiagramPng(svgDrawing(svgElement), backgroundColor, repository);
 }

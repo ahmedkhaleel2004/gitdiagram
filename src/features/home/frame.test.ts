@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -27,7 +28,6 @@ const tile = (
   file: `${id}.ts`,
   href: null,
   tone: "toneBlue",
-  shape: "rect",
   round: false,
   wrap: false,
   depth,

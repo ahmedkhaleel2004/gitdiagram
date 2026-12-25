@@ -18,11 +18,7 @@ export const plainText = (value: unknown): string =>
 
 /** Clip to a limit at a word boundary so on-screen text never ends mid-word. */
 export function clip(value: unknown, limit: number): string {
-  const s = (
-    typeof value === "string" || typeof value === "number" ? String(value) : ""
-  )
-    .replace(/\s+/g, " ")
-    .trim();
+  const s = plainText(value).replace(/\s+/g, " ").trim();
   if (s.length <= limit) return s;
   const cut = s.slice(0, limit - 1);
   const space = cut.lastIndexOf(" ");
@@ -33,6 +29,15 @@ export function clip(value: unknown, limit: number): string {
     ) + "…"
   );
 }
+
+/**
+ * Display text whose *accents* the stage can close: it colours whole words and
+ * looks for the closing asterisk at a word's end, so "*React*, the library"
+ * would run purple to the last word. Both asterisks move out to the word's
+ * edges ("*React,* the library").
+ */
+export const wholeWordAccents = (value: string): string =>
+  value.replace(/([^\s*]*)\*([^\s*]+)\*([^\s*]*)/g, "*$1$2$3*");
 
 /**
  * The same normalization the narration clock applies to spoken words. Ellipses
@@ -46,8 +51,21 @@ export function normalizeWord(word: string): string {
     .replace(/^\.{2,}|\.+$/g, "");
 }
 
+/**
+ * The one id rule for element ids, layouts, arrow ends and action
+ * targets: lowercase snake_case, at most 32 characters. Names every object
+ * inherits (such as "constructor") get a trailing underscore, so no id can
+ * reach a prototype.
+ */
+export function normalizeShotId(value: unknown): string {
+  const id = plainText(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "_")
+    .slice(0, 32);
+  return id in Object.prototype ? `${id}_` : id;
+}
+
 export interface PlanRepositoryFacts {
-  name: string;
   /** Every path in the repository tree. */
   paths: string[];
   /** Source excerpts the planner saw; code on screen must come from here. */
@@ -109,20 +127,14 @@ export function withoutStrangeAddresses(value: string, known: string): string {
     .join(" ");
 }
 
-// Splitting on this leaves any bracketed direction at the odd indices.
-const TAG = /\[([^\]]*)\]/;
-const tidy = (value: string) =>
-  value.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim();
-
 /**
  * The narration line as voiced, captioned and cued. Punctuation carries the
  * pacing; a bracketed direction the model writes anyway ("[laughs]") is dropped.
  */
 export function writtenLine(value: string): string {
   return value
-    .split(TAG)
-    .filter((_, index) => index % 2 === 0)
-    .map(tidy)
-    .filter(Boolean)
-    .join(" ");
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/[[\]]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }

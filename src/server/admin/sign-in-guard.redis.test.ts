@@ -58,7 +58,11 @@ vi.mock("~/server/admin/live-events", () => ({
   requestOrigin: () => ({}),
 }));
 
-import { writeControls, readControls, DEFAULT_CONTROLS } from "./controls";
+import {
+  writeControls,
+  readControlsForDisplay,
+  DEFAULT_CONTROLS,
+} from "./controls";
 import { checkSignIn, verifyOperatorBearer } from "./sign-in-guard";
 
 const CONNECT_TIMEOUT_MS = 5_000;
@@ -255,8 +259,9 @@ describe("live controls on real Redis", () => {
     });
     // Clearing alone works too.
     await writeControls({ videoNetworkDailyLimit: null });
-    expect((await readControls({ fresh: true })).videoNetworkDailyLimit).toBe(
-      null,
-    );
+    expect(
+      (await readControlsForDisplay({ fresh: true })).controls
+        .videoNetworkDailyLimit,
+    ).toBe(null);
   });
 });

@@ -1175,7 +1175,7 @@
       @media (hover: hover) {
         .btn.small.danger:hover {
           color: var(--red);
-          background: none;
+          background: var(--raise);
         }
       }
       .btn.small.danger.confirm {
@@ -2145,11 +2145,6 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-      }
-      @media (hover: hover) {
-        .btn.small.danger:hover {
-          background: var(--raise);
-        }
       }
       .staged-target {
         box-shadow: inset 0 0 0 2px var(--amber) !important;
@@ -4260,7 +4255,12 @@
         if (m) {
           const s = m.sales;
           const kept = s ? s.grossUsd - s.refundedUsd : null;
-          put("money-meta", `updated ${esc(time(m.at))}`);
+          put(
+            "money-meta",
+            (money.error
+              ? `<span class="warn">Couldn't read the costs just now</span> · `
+              : "") + `updated ${esc(time(m.at))}`,
+          );
           // Rounded once, from cents, so the rows add up on screen.
           const cents = (x) => Math.round(x * 100) / 100;
           const afterVoice = s
@@ -4384,6 +4384,11 @@
                 ? []
                 : [
                     `<div class="sw tog"><div><h3>Draw on Sarvam</h3><p>${c.sarvamDiagrams ? "On. GPT-6 Luna draws public repos while OpenAI's free tokens last each day. DeepSeek V4.1 Flash draws the rest, and every private repo, on the Sarvam credit. If one can't, the other does." : "Off. GPT-6 Luna draws every new diagram."}</p></div><button class="toggle" role="switch" data-key="sarvamDiagrams" aria-checked="${String(c.sarvamDiagrams)}" aria-label="Draw on Sarvam"></button></div>`,
+                  ]),
+              ...(c.mp4sAhead === undefined
+                ? []
+                : [
+                    `<div class="sw tog"><div><h3>Make MP4s ahead</h3><p>${c.mp4sAhead ? "On. A new video's landscape MP4 is made right away when the machines are free, so Download is instant. About $0.01 each." : "Off. An MP4 is made when someone presses Download."}</p></div><button class="toggle" role="switch" data-key="mp4sAhead" aria-checked="${String(c.mp4sAhead)}" aria-label="Make MP4s ahead"></button></div>`,
                   ]),
               `<div class="sw${dim}"><div><h3>Who gets them free</h3></div>${opts(
                 "videoAudience",
@@ -4665,6 +4670,10 @@
                     ? on
                       ? "Draw new diagrams on Sarvam once the day's free tokens are used?"
                       : "Stop using Sarvam? GPT-6 Luna draws every new diagram."
+                  : key === "mp4sAhead"
+                    ? on
+                      ? "Make each new video's MP4 before anyone asks for it?"
+                      : "Stop making MP4s ahead? The first download of a new video takes about 40 seconds."
                     : on
                       ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`
                       : "Pause free videos for everyone? Watching and downloading keep working.";
@@ -4682,10 +4691,14 @@
           window.__stageTarget = t;
           stage(t.closest(".sw"), { [key]: value }, ask);
         } else if (t.dataset.apply) {
-          const patch = pending?.patch,
-            row = pending?.row;
+          const patch = pending?.patch;
           unstage();
-          if (patch) await change(patch, row);
+          // unstage() drew the switches again: find the row now on the page.
+          if (patch)
+            await change(
+              patch,
+              $(`#sw [data-key="${Object.keys(patch)[0]}"]`)?.closest(".sw"),
+            );
         } else if (t.dataset.unstage) {
           unstage();
         } else if (t.dataset.clear) {
@@ -4740,9 +4753,12 @@
         const sel = e.target.closest?.(".pick-opt");
         if (!sel) return;
         const label = sel.options[sel.selectedIndex].textContent,
-          proposed = sel.value;
+          proposed = sel.value,
+          saved = st?.view?.controls[sel.dataset.key];
+        // Back to what is saved: nothing left to apply.
+        if (proposed === saved) return unstage();
         const was = [...sel.options].find(
-          (o) => o.value === st?.view?.controls[sel.dataset.key],
+          (o) => o.value === saved,
         )?.textContent;
         window.__stageTarget = sel;
         stage(
@@ -4926,6 +4942,9 @@
         ["Claude", "with web"],
         ["Claude", "no web"],
       ];
+      /** Why a report is empty: it failed, or it has not run. */
+      const noRuns = (report) =>
+        `<p class="empty">${search.unread?.includes(report) ? "Could not be read." : report === "daily" ? "No daily runs yet." : "No weekly run yet."}</p>`;
       function drawQuestions(d) {
         const qs = d?.questions ?? [];
         const runs = qs[0]?.variants[0]?.days.length ?? 0;
@@ -4934,7 +4953,7 @@
           qs.length ? `last ${runs} ${runs === 1 ? "day" : "days"}` : "",
         );
         if (!qs.length) {
-          put("qs", `<p class="empty">No daily runs yet.</p>`);
+          put("qs", noRuns("daily"));
           return;
         }
         const dots = (days) =>
@@ -5004,7 +5023,7 @@
           "daily",
           d
             ? `<p class="why" style="margin:0 0 10px">7-day mention rate · change from the previous 7 days · 12 questions a day, ChatGPT with web search on Mondays and Thursdays only.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
-            : `<p class="empty">No daily runs yet.</p>`,
+            : noRuns("daily"),
         );
         drawQuestions(d);
         const w = s.weekly;
@@ -5024,7 +5043,7 @@
                     `<div><div class="lab">${esc(e.label)}</div><div class="numrow"><b>${pct(e.named)}</b>${chip(e.named, e.lastWeek)}</div><div class="sub">named it on ${num(Math.round((e.named ?? 0) * e.answered))} of ${num(e.answered)} · ${e.week === w.week ? "change vs the run before" : `week of ${esc(isoDay(e.week))}, asked monthly`}</div></div>`,
                 )
                 .join("")
-            : `<p class="empty">No weekly run yet.</p>`,
+            : noRuns("weekly"),
         );
         $("#weekly").style.gridTemplateColumns = w
           ? `repeat(${Math.max(1, w.engines.filter((e) => e.answered).length)}, minmax(0, 1fr))`
@@ -5963,6 +5982,17 @@
             if (b.v !== null) b.v = run;
           }
         }
+        // New numbers can shift the bars: a pick stays on its own time, and is
+        // let go once part of it has left the graph.
+        const moved = (i) => list.findIndex((b) => b.a === U.list[i]?.a);
+        if (U.sel) {
+          U.sel = U.sel.map(moved);
+          if (U.sel.includes(-1)) U.sel = null;
+        }
+        if (U.drag) {
+          U.drag.start = moved(U.drag.start);
+          if (U.drag.start < 0) U.drag = null;
+        }
         U.list = list;
         const g = geometry();
         const plotH = g.H - g.top - g.bottom;
@@ -6366,6 +6396,7 @@
           drawTops();
         }
         const bad = !D.ready || Object.keys(D.errors || {}).length;
+        const focused = document.activeElement?.id === "u-pick-btn";
         put(
           "u-name",
           `${bad ? `<i class="off" title="${esc(D.ready ? "Some numbers couldn't be read just now" : "Still loading the history")}"></i>` : ""}` +
@@ -6374,6 +6405,7 @@
             `<select id="u-pick" aria-label="What the graph shows">${UM.map((x) => `<option value="${x.k}"${x.k === m.k ? " selected" : ""}>${esc(x.b)}</option>`).join("")}</select></label>` +
             `${D.here !== null && D.here !== undefined && m.k === "visitors" ? ` <em>${num(D.here)} on the site now</em>` : ""}`,
         );
+        if (focused) $("#u-pick-btn").focus({ preventScroll: true });
         const sub = $("#u-sub");
         if (U.sel) {
           const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];
@@ -7264,10 +7296,11 @@
       };
       const peopleKey = (view = P.view, sort = P.sort, q = P.q) =>
         [view, sort, q.trim().toLowerCase()].join("|");
-      function mergePool(view, sort, rows) {
+      function mergePool(view, sort, rows, more) {
         if (!Array.isArray(rows)) return;
         if (view === "stars" && sort === "orgs") {
-          if (!P.pool.companies.length || !P.q) P.pool.companies = rows;
+          if (!P.pool.companies.length || !P.q)
+            P.pool.companies = more ? P.rows.concat(rows) : rows;
           return;
         }
         const map = view === "stars" ? P.pool.stars : P.pool.people;
@@ -7499,7 +7532,7 @@
             if (!res.ok) throw new Error(body.error);
           }
           if (seq !== P.seq) return;
-          mergePool(view, sort, body.rows);
+          mergePool(view, sort, body.rows, more);
           const now = Date.now();
           if (!more) {
             if (q.trim()) {

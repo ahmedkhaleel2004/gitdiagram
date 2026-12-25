@@ -1,13 +1,12 @@
-import { stateRequest, type StateNamespace } from "../src/lib/runtime-state";
-// The site's entry on Cloudflare Workers: the small Worker every request
-// reaches first (`gitdiagram`, wrangler.jsonc). It holds OpenNext's routing
-// layer (`bun run cf:build` writes .open-next/): the proxy, redirects, and
-// the page cache, so a cached page is answered here. Everything that needs
-// the Next.js server goes on to a second Worker, `gitdiagram-server`
-// (cloudflare/server.ts), over a service binding. The split is for start-up
-// time: a new isolate of this Worker loads about 0.3 MB of script, the server
-// about 32 MB, and most requests (cached pages, static files' neighbours, the
-// analytics proxy) never need the server.
+// The site's own Worker on Cloudflare (`gitdiagram`, wrangler.jsonc), behind
+// the edge Worker every request reaches first (cloudflare/edge.ts), and
+// complete without it. It holds OpenNext's routing layer (`bun run cf:build`
+// writes .open-next/): the proxy, redirects, and the page cache, so a cached
+// page is answered here. Everything that needs the Next.js server goes on to
+// another Worker, `gitdiagram-server` (cloudflare/server.ts), over a service
+// binding. The split is for start-up time: a new isolate of this Worker loads
+// about 0.3 MB of script, the server about 19 MB, and most requests (cached
+// pages, static files' neighbours, the analytics proxy) never need the server.
 //
 // Around that it does what Vercel's platform did: geolocation and
 // client-address headers, the firewall, cron, and the hand-off of
@@ -22,7 +21,6 @@ import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 // next.config.js headers for every path (scripts/cf-asset-headers.mjs).
 import build from "../.open-next/build.json";
 import siteHeaders from "../.open-next/site-headers.json";
-import { agentFetchCommands } from "../src/lib/agent-families";
 import {
   SPONSOR_ANSWER_HEADERS,
   sponsorAnswer,
@@ -38,17 +36,11 @@ import {
   warmSchedule,
   analyticsContext,
   containerRefusal,
-  edgeDecision,
-  isAuthorizedWarmRequest,
   isContainerPath,
   isInternalContainerPath,
   runsWhereTheVisitorIs,
-  isPlatformResponseHeader,
-  matchesEtag,
   platformHeaders,
-  visitorCacheControl,
   type CloudflareGeo,
-  type EdgeRateLimit,
 } from "../src/lib/cloudflare-edge";
 
 import {
@@ -56,7 +48,6 @@ import {
   ENTRY_WANTED,
   UNROUTED,
   cacheTimings,
-  isManualEncodedResponse,
   keepEntryFromServer,
   markTiming,
   setRouteCache,
@@ -64,7 +55,6 @@ import {
   type KvNamespace,
   type RouteCacheManifest,
 } from "../src/lib/colo-cache";
-import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
 import { entersProxy, proxyDecision } from "../src/lib/proxy-rules";
 
 import {
@@ -76,6 +66,16 @@ import {
 
 import { withEdgeAnswers } from "./edge-answers";
 import "./outgoing-fetch";
+import {
+  SITE_HOSTNAME,
+  countAgentFetch,
+  firewall,
+  notFound,
+  notModified,
+  visitorResponse,
+  type Fetcher,
+  type VisitorEnv,
+} from "./visitor";
 
 // Read by src/lib/colo-cache.ts: this Worker only routes and answers
 // cached pages.
@@ -99,18 +99,8 @@ export {
   RenderContainer,
 } from "../workers/render/src/container";
 
-interface Fetcher {
-  fetch(request: Request): Promise<Response>;
-}
-
-interface RateLimit {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-
-type RateLimits = { [Name in EdgeRateLimit]?: RateLimit };
-
 // RenderEnv: the render containers' bindings (RENDER, GENERATE) and settings.
-interface Env extends RateLimits, RenderEnv {
+interface Env extends VisitorEnv, RenderEnv {
   WORKER_SELF_REFERENCE: Fetcher;
   /** The Next.js server (cloudflare/server.ts, Worker `gitdiagram-server`). */
   SERVER: Fetcher;
@@ -118,7 +108,7 @@ interface Env extends RateLimits, RenderEnv {
    * The same server where the visitor is (`gitdiagram-server-local`), for
    * what is long or heavy: see `runsWhereTheVisitorIs`.
    */
-  SERVER_LOCAL?: Fetcher;
+  SERVER_LOCAL: Fetcher;
   /** Global second-tier page cache in Workers KV (pre-compressed). */
   PAGE_CACHE_KV?: KvNamespace;
   /**
@@ -129,10 +119,6 @@ interface Env extends RateLimits, RenderEnv {
    */
   SERVER_VERSION_OVERRIDE?: string;
   SPONSOR_PREVIEW_CAMPAIGN?: string;
-  RUNTIME_STATE?: StateNamespace;
-  UPSTASH_REDIS_REST_URL?: string;
-  UPSTASH_REDIS_REST_TOKEN?: string;
-  CRON_SECRET?: string;
   SITE_ORIGIN?: string;
   WARM_UNTIL?: string;
   /** "1" on the branch preview: no diagram or video is made there. */
@@ -148,7 +134,6 @@ interface Context {
   waitUntil(promise: Promise<unknown>): void;
 }
 
-const SITE_HOSTNAME = "gitdiagram.com";
 /** The cron whose every run also checks for a new container image to warm. */
 const WARM_CRON = "*/5 * * * *";
 
@@ -353,36 +338,6 @@ function logWarm(kind: string, tally: WarmTally, startedAt: number): void {
 const IMAGE_PATH = "/_next/image";
 
 /**
- * Counts a page fetch by a known crawler or AI agent (one Redis pipeline,
- * after the response; src/server/visibility/agent-fetch.ts does the same on
- * the server). Never throws and never slows the answer.
- */
-function countAgentFetch(
-  env: Env,
-  ctx: Context,
-  userAgent: string | null,
-  surface: string,
-): void {
-  const commands = agentFetchCommands(userAgent, surface);
-  const base = env.UPSTASH_REDIS_REST_URL?.replace(/\/$/, "");
-  if (!commands || !base || !env.UPSTASH_REDIS_REST_TOKEN) return;
-  ctx.waitUntil(
-    stateRequest(env.RUNTIME_STATE, `${base}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.UPSTASH_REDIS_REST_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(commands),
-      signal: AbortSignal.timeout(5_000),
-    }).then(
-      (response) => response.body?.cancel(),
-      () => undefined,
-    ),
-  );
-}
-
-/**
  * The Next.js proxy (src/proxy.ts), which the Cloudflare build leaves out
  * (scripts/cf-drop-proxy.mjs): the same rules, applied here. Returns the
  * proxy's own answer, or the request to route (rewritten for the Markdown
@@ -480,23 +435,12 @@ const handler = {
         forwarded.headers.delete(UNROUTED);
         // Long or memory-heavy work stays out of the placed server.
         if (runsWhereTheVisitorIs(request.method, url))
-          return (env.SERVER_LOCAL ?? env.SERVER).fetch(forwarded);
+          return env.SERVER_LOCAL.fetch(forwarded);
         // A browse page the placed server's manifest lacks (it asks for it
         // so: src/server/browse-index-cache.ts). Never back to the placed
         // server, which would only ask again.
-        if (asksToRunLocal(request.method, url, request.headers)) {
-          if (env.SERVER_LOCAL) return env.SERVER_LOCAL.fetch(forwarded);
-          console.error(
-            JSON.stringify({
-              event: "server.no_local_copy",
-              path: url.pathname,
-            }),
-          );
-          return Response.json(
-            { error: "Browse index unavailable." },
-            { status: 503, headers: { "Cache-Control": "no-store" } },
-          );
-        }
+        if (asksToRunLocal(request.method, url, request.headers))
+          return env.SERVER_LOCAL.fetch(forwarded);
         // A read can be asked twice. When the server's isolate dies under
         // the request (out of memory: Cloudflare ends everything it was
         // running) the answer is an error or a bare 503; the second try
@@ -536,76 +480,6 @@ const handler = {
   },
 };
 
-/**
- * The app's response as Vercel would have passed it on: without the cache
- * directives and headers meant for the platform, and with next.config.js's
- * site-wide headers on the answers OpenNext leaves them off (redirects, the
- * proxy's own answers). On the PostHog rewrite and on a container's answers
- * (an image built without the Worker's settings) they replace what is there.
- */
-function visitorResponse(
-  response: Response,
-  url: URL,
-  replaceSiteHeaders = url.pathname.startsWith("/phx9a/"),
-): Response {
-  if (response.status === 101) return response;
-  const headers = new Headers(response.headers);
-  const cacheControl = headers.get("cache-control");
-  if (cacheControl)
-    headers.set("cache-control", visitorCacheControl(cacheControl));
-  for (const name of [...headers.keys()])
-    if (isPlatformResponseHeader(name)) headers.delete(name);
-  // The Markdown twin of a repository page answers on the page's own URL.
-  if (
-    headers.get("content-type")?.startsWith("text/markdown") &&
-    !/\baccept\b/i.test(headers.get("vary") ?? "")
-  )
-    headers.append("vary", "Accept");
-  for (const [name, value] of Object.entries(
-    siteHeaders as Record<string, string>,
-  ))
-    if (replaceSiteHeaders || !headers.has(name)) headers.set(name, value);
-  // Only the real site belongs in search results, not its copy on
-  // workers.dev (Vercel does the same on its own hostnames).
-  // Nor a repository page its owner opted out of (src/lib/noindex-repos.ts).
-  if (
-    (url.hostname !== SITE_HOSTNAME || isNoindexRepositoryPath(url.pathname)) &&
-    !/\bnoindex\b/i.test(headers.get("x-robots-tag") ?? "")
-  )
-    headers.append("x-robots-tag", "noindex");
-  const init: ResponseInit & { encodeBody?: "manual" } = {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  };
-  if (isManualEncodedResponse(response)) {
-    init.encodeBody = "manual";
-  }
-  return new Response(response.body, init);
-}
-
-/**
- * A browser that still holds a page asks again with the page's `ETag`
- * (pages are `max-age=0, must-revalidate`). When nothing changed the answer
- * is 304 and no body, as on Vercel; OpenNext sends the whole page again.
- */
-function notModified(request: Request, response: Response): Response {
-  if (
-    response.status !== 200 ||
-    (request.method !== "GET" && request.method !== "HEAD") ||
-    !matchesEtag(
-      request.headers.get("if-none-match"),
-      response.headers.get("etag"),
-    )
-  )
-    return response;
-  void response.body?.cancel();
-  const headers = new Headers(response.headers);
-  headers.delete("content-length");
-  headers.delete("content-encoding");
-  return new Response(null, { status: 304, headers });
-}
-
 const asVercelRequest = (request: Request): Request =>
   new Request(request, {
     headers: platformHeaders(
@@ -614,52 +488,6 @@ const asVercelRequest = (request: Request): Request =>
       new URL(request.url),
     ),
   });
-
-/** The firewall rules Vercel ran in front of the app; null lets it through. */
-async function firewall(
-  request: Request,
-  env: Env,
-  pathname: string,
-): Promise<Response | null> {
-  const decision = edgeDecision(
-    pathname,
-    request.headers.get("user-agent"),
-    Boolean(
-      (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
-        ?.verifiedBotCategory,
-    ),
-  );
-  if (decision?.action === "deny")
-    return new Response("Forbidden", {
-      status: 403,
-      headers: { "Cache-Control": "no-store" },
-    });
-  if (decision?.action === "missing")
-    return new Response("Not Found", {
-      status: 404,
-      headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
-    });
-  if (decision?.action === "limit") {
-    if (
-      decision.limit === "LIMIT_REPO_PAGE" &&
-      isAuthorizedWarmRequest(request.headers, env.CRON_SECRET)
-    ) {
-      return null;
-    }
-    const key = request.headers.get("cf-connecting-ip") ?? "unknown";
-    // A limiter that cannot answer never blocks a visitor.
-    const allowed = await env[decision.limit]
-      ?.limit({ key })
-      .then((outcome) => outcome.success)
-      .catch(() => true);
-    if (allowed === false)
-      return new Response("Too Many Requests", {
-        status: 429,
-        headers: { "Cache-Control": "no-store", "Retry-After": "60" },
-      });
-  }
-  return null;
-}
 
 async function respond(
   request: Request,
@@ -677,11 +505,7 @@ async function respond(
   }
   // The server Worker's own paths (it hands cache entries to this Worker
   // there) are not the visitor's to ask for.
-  if (url.pathname.startsWith("/__gitdiagram/"))
-    return new Response("Not Found", {
-      status: 404,
-      headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
-    });
+  if (url.pathname.startsWith("/__gitdiagram/")) return notFound();
   const refused = await firewall(request, env, url.pathname);
   if (refused) return refused;
   const forwarded = asVercelRequest(request);
@@ -803,13 +627,18 @@ const worker = {
       );
     }
     if (isContainerPath(url.pathname))
-      return visitorResponse(await container(request, env, url), url, true);
+      return visitorResponse(
+        await container(request, env, url),
+        url,
+        siteHeaders,
+        true,
+      );
     const startedAt = Date.now();
     const firstInIsolate = !isolateHasServed;
     isolateHasServed = true;
     const answer = notModified(
       request,
-      visitorResponse(await respond(request, env, ctx, url), url),
+      visitorResponse(await respond(request, env, ctx, url), url, siteHeaders),
     );
     // For anyone measuring from outside: the time until this Worker had its
     // answer's headers (I/O only; a Worker's clock stands still while it

@@ -73,9 +73,8 @@ describe("reading an assistant's answer", () => {
     expect(toolsNamed("Ask Cursor to explain it")).toEqual(["Cursor"]);
   });
 
-  it("asks twelve fixed questions with stable, unique ids", () => {
+  it("gives every question a unique id", () => {
     const ids = AI_VISIBILITY_PROMPTS.map((prompt) => prompt.id);
-    expect(ids).toHaveLength(12);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });

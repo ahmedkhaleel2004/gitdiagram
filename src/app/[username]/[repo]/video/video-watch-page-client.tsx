@@ -8,6 +8,7 @@ import { GitHubIcon } from "~/components/icons/github-icon";
 import styles from "~/components/explainer/explainer-video.module.css";
 import type { ExplainerVideoExtras } from "~/components/explainer/explainer-video";
 import { preloadVideo } from "~/components/explainer/preload-video";
+import { PlayerSkeleton } from "~/components/explainer/player-skeleton";
 import { MoreVideos } from "~/components/explainer/more-videos";
 import { VideoChapters } from "~/components/explainer/video-chapters";
 import type { VideoArtifact } from "~/features/explainer/types";
@@ -24,18 +25,13 @@ const ExplainerVideo = dynamic(
     loading: () => (
       <div className={styles.panel}>
         <div className={styles.shell}>
-          <div className={`${styles.player} ${styles.skeleton}`} />
+          <PlayerSkeleton />
         </div>
       </div>
     ),
   },
 );
 
-/**
- * The shareable page for a repository's video: the player, the ways to pass it
- * on, and the way into the full interactive diagram. It never starts a diagram
- * run, so shared links stay fast and cheap.
- */
 /** The way into the diagram (the one primary key) and GitHub beside it. */
 function WaysOnward({
   username,
@@ -64,7 +60,6 @@ function WaysOnward({
         title="View on GitHub"
       >
         <GitHubIcon width={16} height={16} aria-hidden="true" />
-        <span className={styles.githubWord}>GitHub</span>
       </a>
     </nav>
   );

@@ -12,6 +12,7 @@ import {
   type VideoCard,
   type VideoPage,
 } from "~/features/explainer/catalog-types";
+import { reelKey } from "~/features/explainer/video-names";
 import { errorText, logEvent } from "~/server/log";
 import { sharedRead } from "~/server/shared-read";
 
@@ -28,8 +29,6 @@ import {
   readVideoIndex,
   videoCard,
 } from "./video-index";
-
-export type { VideoCard };
 
 /**
  * Every stored video's card, read from storage itself: slow, but complete
@@ -55,8 +54,12 @@ async function cardsFromStorage(): Promise<{
             () => null,
           );
           return videoCard(video, posterAt ?? undefined);
-        } catch {
+        } catch (error) {
           complete = false;
+          logEvent("error", "video.card_read_failed", {
+            repository: `${owner}/${repo}`,
+            error: errorText(error),
+          });
           return null;
         }
       }),
@@ -101,15 +104,12 @@ export async function listVideoCards(): Promise<VideoCard[]> {
     logEvent("error", "video.index_fill_failed", { error: errorText(error) }),
   );
   // Cards stored while this build ran are in the index, not in this read.
-  const listed = new Set(cards.map((card) => cardKey(card)));
+  const listed = new Set(cards.map((card) => reelKey(card)));
   return newestFirst([
     ...cards,
-    ...indexed.cards.filter((card) => !listed.has(cardKey(card))),
+    ...indexed.cards.filter((card) => !listed.has(reelKey(card))),
   ]);
 }
-
-const cardKey = (card: VideoCard) =>
-  `${card.owner.toLowerCase()}/${card.repo.toLowerCase()}`;
 
 type VideoEntry = {
   username: string;
@@ -179,32 +179,23 @@ export async function getVideoPage(query: BrowseQuery): Promise<VideoPage> {
  * the keep-warm cron stays cheap and reports failures honestly.
  */
 export async function warmVideoCatalogFromIndex(): Promise<{
-  warmed: boolean;
   ready: boolean;
   total: number;
 }> {
-  if (videoStoreBackend() !== "r2") {
+  // Local videos, or a list still fresh: nothing to read from Redis.
+  if (
+    videoStoreBackend() !== "r2" ||
+    (catalog && catalog.expiresAt > Date.now())
+  ) {
     const index = await cachedCatalog();
-    return {
-      warmed: true,
-      ready: true,
-      total: index.preparedEntries.length,
-    };
-  }
-  if (catalog && catalog.expiresAt > Date.now()) {
-    return {
-      warmed: true,
-      ready: true,
-      total: catalog.index.preparedEntries.length,
-    };
+    return { ready: true, total: index.preparedEntries.length };
   }
   const indexed = await readVideoIndex();
-  if (!indexed.ready) {
-    return { warmed: false, ready: false, total: indexed.cards.length };
+  if (indexed.ready) {
+    const index = prepareCatalog(newestFirst(indexed.cards));
+    catalog = { index, expiresAt: Date.now() + CATALOG_TTL_MS };
   }
-  const index = prepareCatalog(newestFirst(indexed.cards));
-  catalog = { index, expiresAt: Date.now() + CATALOG_TTL_MS };
-  return { warmed: true, ready: true, total: indexed.cards.length };
+  return { ready: indexed.ready, total: indexed.cards.length };
 }
 
 /**

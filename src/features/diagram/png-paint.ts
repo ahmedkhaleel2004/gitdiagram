@@ -21,7 +21,7 @@ export interface PngPicture {
   /** Pixels per diagram unit. */
   scale: number;
   background: string;
-  footerText?: string;
+  footerText: string;
 }
 
 export function newCanvas(width: number, height: number): PaintCanvas {
@@ -52,10 +52,10 @@ export async function paintPicture(
   { width, height, scale, background, footerText }: PngPicture,
   draw: PaintDrawing,
 ): Promise<PaintCanvas> {
-  const footer = footerText ? getExportFooter(width, height) : null;
+  const footer = getExportFooter(width, height);
   const canvas = newCanvas(
     Math.max(1, Math.floor(width * scale)),
-    Math.max(1, Math.floor((height + (footer?.height ?? 0)) * scale)),
+    Math.max(1, Math.floor((height + footer.height) * scale)),
   );
   try {
     const context = canvas.getContext("2d") as PaintContext | null;
@@ -65,17 +65,15 @@ export async function paintPicture(
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.scale(scale, scale);
     await draw(context, scale);
-    if (footer && footerText) {
-      context.fillStyle = footerTextColor(background);
-      context.font = `500 ${footer.fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
-      context.textAlign = "right";
-      context.textBaseline = "middle";
-      context.fillText(
-        footerText,
-        width - footer.fontSize * 1.2,
-        height + footer.height / 2,
-      );
-    }
+    context.fillStyle = footerTextColor(background);
+    context.font = `500 ${footer.fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
+    context.textAlign = "right";
+    context.textBaseline = "middle";
+    context.fillText(
+      footerText,
+      width - footer.fontSize * 1.2,
+      height + footer.height / 2,
+    );
     return canvas;
   } catch (error) {
     release(canvas);

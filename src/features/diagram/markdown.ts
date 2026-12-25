@@ -1,3 +1,4 @@
+import { repositoryPath } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import type { DiagramReadout } from "~/features/diagram/readout";
 
@@ -5,9 +6,8 @@ import type { DiagramReadout } from "~/features/diagram/readout";
 // /{owner}/{repo}.md, and at the page URL itself for `Accept: text/markdown`.
 
 function repositoryUrls(owner: string, repo: string) {
-  const path = `/${encodeURIComponent(owner.toLowerCase())}/${encodeURIComponent(repo.toLowerCase())}`;
   return {
-    page: `${SITE_URL}${path}`,
+    page: `${SITE_URL}${repositoryPath(owner, repo)}`,
     github: `https://github.com/${owner}/${repo}`,
   };
 }
@@ -19,6 +19,12 @@ function fence(content: string): string {
     ...Array.from(content.matchAll(/`+/g), (match) => match[0].length),
   );
   return "`".repeat(longest + 1);
+}
+
+/** A code sample under its caption, as Markdown lines. */
+export function codeBlock(code: { caption: string; text: string }): string[] {
+  const edge = fence(code.text);
+  return [`${code.caption}:`, "", edge, code.text, edge, ""];
 }
 
 /** One line of text (agents read the raw Markdown, so nothing is escaped). */

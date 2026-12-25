@@ -27,12 +27,16 @@ const storageMocks = vi.hoisted(() => ({
 vi.mock("~/server/storage/r2", () => storageMocks);
 
 import {
+  type BrowseQuery,
+  getBrowsePageFromPreparedIndex,
+  prepareBrowseIndex,
+} from "~/features/browse/catalog";
+import { getBrowsePageFromCompactIndex } from "~/features/browse/compact-index";
+import {
   applyBrowseIndexLanguages,
   BrowseIndexColumnsUnreadableError,
   BrowseIndexNotFoundError,
   drainPendingBrowseIndex,
-  getBrowsePage,
-  migrateBrowseIndexToAtomicV3,
   readBrowseIndex,
   readBrowseIndexEntries,
   readRecentBrowseIndex,
@@ -83,6 +87,14 @@ function seedAtomicIndex(
     entries: entries.slice(0, 2_000),
   });
   return snapshotKey;
+}
+
+/** A page of the stored index, read and paged as browse-index-cache.ts does. */
+async function browsePage(query: BrowseQuery) {
+  const source = (await readBrowseIndex())!;
+  return Array.isArray(source)
+    ? getBrowsePageFromPreparedIndex(prepareBrowseIndex(source), query)
+    : getBrowsePageFromCompactIndex(source, query);
 }
 
 describe("browse diagram storage", () => {
@@ -250,7 +262,7 @@ describe("browse diagram storage", () => {
       },
     ]);
 
-    const result = await getBrowsePage({});
+    const result = await browsePage({});
 
     expect(result.items[0]).toEqual(
       expect.objectContaining({ username: "vercel", repo: "next.js" }),
@@ -296,15 +308,10 @@ describe("browse diagram storage", () => {
       relevant: entries,
     });
 
-    // Passing the manifest read as a hint to readBrowseIndex skips fetching
-    // the manifest a second time and goes straight to the snapshot object.
-    storageMocks.getGzipJsonObject.mockClear();
-    storageMocks.getGzipJsonObjectWithEtag.mockClear();
-    const recentHint = await readRecentBrowseIndex();
-    expect(storageMocks.getGzipJsonObject).toHaveBeenCalledTimes(1);
-    await expect(readBrowseIndex(recentHint)).resolves.toEqual(entries);
-    expect(storageMocks.getGzipJsonObjectWithEtag).not.toHaveBeenCalled();
-    expect(storageMocks.getGzipJsonObject).toHaveBeenCalledTimes(2);
+    // A manifest without columns still leads to its JSON snapshot.
+    await expect(
+      readBrowseIndex(await readRecentBrowseIndex()),
+    ).resolves.toEqual(entries);
   });
 
   it("keeps a language a newer entry lacks, and learns one an older entry has", async () => {
@@ -440,6 +447,10 @@ describe("browse diagram storage", () => {
   });
 
   it("retries a failed manifest commit with a fresh staged snapshot", async () => {
+    const backoff = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((run: () => void) =>
+        setImmediate(run)) as unknown as typeof setTimeout);
     const previousSnapshotKey = seedAtomicIndex([
       {
         username: "older",
@@ -466,6 +477,7 @@ describe("browse diagram storage", () => {
         stargazerCount: 42,
       }),
     ).resolves.toHaveLength(2);
+    backoff.mockRestore();
 
     const snapshotKeys = storageMocks.putGzipJsonObject.mock.calls
       .map((call) => call[1] as string)
@@ -479,6 +491,10 @@ describe("browse diagram storage", () => {
   });
 
   it("keeps an update journaled when materialization exhausts its retries", async () => {
+    const backoff = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((run: () => void) =>
+        setImmediate(run)) as unknown as typeof setTimeout);
     seedAtomicIndex([
       {
         username: "older",
@@ -504,6 +520,7 @@ describe("browse diagram storage", () => {
         stargazerCount: 42,
       }),
     ).rejects.toThrow("R2 unavailable");
+    backoff.mockRestore();
     expect(pendingEntries).toHaveLength(1);
     expect(
       pendingMocks.acknowledgePendingBrowseIndexEntries,
@@ -514,9 +531,9 @@ describe("browse diagram storage", () => {
         gzipObjects.set(key, structuredClone(payload));
       },
     );
-    await expect(migrateBrowseIndexToAtomicV3()).resolves.toBe(2);
+    await expect(drainPendingBrowseIndex()).resolves.toBe(2);
     expect(pendingEntries).toHaveLength(0);
-    const page = await getBrowsePage({});
+    const page = await browsePage({});
     expect(page.items[0]).toEqual(
       expect.objectContaining({ username: "acme", repo: "demo" }),
     );
@@ -551,27 +568,7 @@ describe("browse diagram storage", () => {
     );
   });
 
-  it("falls back to the legacy manifest during migration", async () => {
-    jsonObjects.set(LEGACY_KEY, {
-      version: 1,
-      updatedAt: "2026-03-29T12:00:00.000Z",
-      entries: [
-        {
-          username: "acme",
-          repo: "demo",
-          lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
-          stargazerCount: 42,
-        },
-      ],
-    });
-
-    const result = await getBrowsePage({});
-
-    expect(result.items).toHaveLength(1);
-    expect(storageMocks.getJsonObject).toHaveBeenCalledWith(BUCKET, LEGACY_KEY);
-  });
-
-  it("migrates a legacy index to an atomic snapshot and manifest", async () => {
+  it("has the drain turn a legacy index into an atomic snapshot and manifest", async () => {
     jsonObjects.set(LEGACY_KEY, {
       version: 1,
       updatedAt: "2026-03-29T12:00:00.000Z",
@@ -585,7 +582,7 @@ describe("browse diagram storage", () => {
       ],
     });
 
-    await expect(migrateBrowseIndexToAtomicV3()).resolves.toBe(1);
+    await expect(drainPendingBrowseIndex()).resolves.toBe(1);
     expect(gzipObjects.get(V3_MANIFEST_KEY)).toMatchObject({
       version: 3,
       total: 1,
@@ -593,22 +590,7 @@ describe("browse diagram storage", () => {
     });
   });
 
-  it("does not rewrite an already-atomic index during migration", async () => {
-    seedAtomicIndex([
-      {
-        username: "acme",
-        repo: "demo",
-        lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
-        stargazerCount: 42,
-      },
-    ]);
-
-    await expect(migrateBrowseIndexToAtomicV3()).resolves.toBe(1);
-    expect(storageMocks.putGzipJsonObject).not.toHaveBeenCalled();
-    expect(storageMocks.deleteObject).not.toHaveBeenCalled();
-  });
-
-  it("refuses to migrate pending rows without a canonical baseline", async () => {
+  it("refuses to write pending rows without a canonical baseline", async () => {
     pendingEntries = [
       {
         field: "acme/demo",
@@ -622,7 +604,7 @@ describe("browse diagram storage", () => {
       },
     ];
 
-    await expect(migrateBrowseIndexToAtomicV3()).rejects.toBeInstanceOf(
+    await expect(drainPendingBrowseIndex()).rejects.toBeInstanceOf(
       BrowseIndexNotFoundError,
     );
     expect(storageMocks.putGzipJsonObject).not.toHaveBeenCalled();
@@ -655,10 +637,10 @@ describe("browse diagram storage", () => {
       ],
     });
 
-    const starsResult = await getBrowsePage({
+    const starsResult = await browsePage({
       sort: "stars_desc",
     });
-    const filteredResult = await getBrowsePage({
+    const filteredResult = await browsePage({
       q: "vercel",
       minStars: "1000",
       sort: "recent_desc",
@@ -721,7 +703,7 @@ describe("browse diagram storage", () => {
       ),
     ).toBe(false);
     await expect(readBrowseIndexEntries()).resolves.toEqual(entries);
-    await expect(getBrowsePage({ q: "acme" })).resolves.toMatchObject({
+    await expect(browsePage({ q: "acme" })).resolves.toMatchObject({
       total: 1,
       items: [entries![0]],
     });
@@ -770,7 +752,7 @@ describe("browse diagram storage", () => {
       await expect(readBrowseIndex()).rejects.toBeInstanceOf(
         BrowseIndexColumnsUnreadableError,
       );
-      await expect(getBrowsePage({ q: "acme" })).rejects.toBeInstanceOf(
+      await expect(browsePage({ q: "acme" })).rejects.toBeInstanceOf(
         BrowseIndexColumnsUnreadableError,
       );
       expect(storageMocks.getGzipJsonObject).not.toHaveBeenCalledWith(
@@ -790,7 +772,7 @@ describe("browse diagram storage", () => {
     await drainPendingBrowseIndex();
     const source = await readBrowseIndex();
     expect(Array.isArray(source)).toBe(false);
-    await expect(getBrowsePage({ q: "acme" })).resolves.toMatchObject({
+    await expect(browsePage({ q: "acme" })).resolves.toMatchObject({
       total: 2,
     });
     expect(
@@ -860,11 +842,12 @@ describe("browse diagram storage", () => {
     expect(deleted).toHaveLength(2);
   });
 
-  it("fails cleanly when every browse index location is missing", async () => {
-    await expect(
-      getBrowsePage({
-        sort: "recent_desc",
-      }),
-    ).rejects.toBeInstanceOf(BrowseIndexNotFoundError);
+  it("finds nothing, and writes nothing, when every browse index location is missing", async () => {
+    await expect(readBrowseIndex()).resolves.toBeNull();
+    await expect(readRecentBrowseIndex()).resolves.toBeNull();
+    await expect(drainPendingBrowseIndex()).rejects.toBeInstanceOf(
+      BrowseIndexNotFoundError,
+    );
+    expect(storageMocks.putGzipJsonObject).not.toHaveBeenCalled();
   });
 });

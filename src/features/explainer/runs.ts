@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { streamExplainerVideo, VideoRequestError } from "./api";
-import { lookUpStoredVideo, rememberStoredVideo } from "./stored-video";
+import { lookUpStoredVideo, videoKey } from "./stored-video";
 import type {
   VideoArtifact,
   VideoGenerationProgress,
@@ -35,9 +35,6 @@ const runs = new Map<string, VideoRun>();
 const listeners = new Set<() => void>();
 // How many mounted components show each repository's run.
 const watchers = new Map<string, number>();
-
-const runKey = (username: string, repo: string) =>
-  `${username}/${repo}`.toLowerCase();
 
 const DROPPED = "The connection dropped before the video was finished.";
 
@@ -75,7 +72,7 @@ function watch(key: string, listener: () => void) {
 
 /** This tab's latest run for a repository, if any. */
 export function useVideoRun(username: string, repo: string) {
-  const key = runKey(username, repo);
+  const key = videoKey(username, repo);
   const subscribe = useCallback(
     (listener: () => void) => watch(key, listener),
     [key],
@@ -87,19 +84,14 @@ export function useVideoRun(username: string, repo: string) {
   );
 }
 
-/** Whether a run for this repository is still streaming. */
-function isVideoRunActive(username: string, repo: string) {
-  return runs.get(runKey(username, repo))?.kind === "generating";
-}
-
 /** Forget this tab's run for a repository (a finished one, or one handed off). */
 export function clearVideoRun(username: string, repo: string) {
-  update(runKey(username, repo), undefined);
+  update(videoKey(username, repo), undefined);
 }
 
 /** Forget a finished run once nothing shows it; a live one keeps going. */
 export function releaseVideoRun(username: string, repo: string) {
-  if (isSettled(runs.get(runKey(username, repo))))
+  if (isSettled(runs.get(videoKey(username, repo))))
     clearVideoRun(username, repo);
 }
 
@@ -119,16 +111,13 @@ export function startVideoRun(
   previous?: VideoArtifact,
   paid?: string,
 ) {
-  const key = runKey(username, repo);
-  if (isVideoRunActive(username, repo)) return;
+  const key = videoKey(username, repo);
+  if (runs.get(key)?.kind === "generating") return;
   const startedAt = Date.now();
   let progress: VideoGenerationProgress = {};
   const fail = (message: string, canGenerate = true) =>
     update(key, { kind: "error", message, canGenerate, previous });
-  const ready = (video: VideoArtifact) => {
-    rememberStoredVideo(username, repo, video);
-    update(key, { kind: "ready", video });
-  };
+  const ready = (video: VideoArtifact) => update(key, { kind: "ready", video });
 
   /**
    * Ask the server what it has once this tab lost sight of the run. `taken`
@@ -169,7 +158,6 @@ export function startVideoRun(
         });
       }
     },
-    undefined,
     paid,
   ).catch(async (error: unknown) => {
     if (error instanceof VideoRequestError) {

@@ -43,6 +43,7 @@ import { readHashSnapshot } from "~/server/storage/hash-snapshot";
 import type { VideoArtifact } from "~/features/explainer/types";
 import {
   isVideoLockHeld,
+  renderLockName,
   reserveVideoSlot,
   resetUsageToday,
   takeGateLookup,
@@ -52,7 +53,13 @@ import {
   tryVideoLock,
   videoLimitReached,
 } from "./limits";
-import { openRun, readVideoHealth, reapOrphanedRuns } from "./run-journal";
+import { admitRenderAhead } from "./render-ahead";
+import {
+  openRun,
+  readVideoHealth,
+  reapOrphanedRuns,
+  rendersRunning,
+} from "./run-journal";
 import { startTestRedis } from "./test-redis";
 import {
   claimVideoIndexBuild,
@@ -245,10 +252,20 @@ describe("the per-repository lock (Redis)", () => {
 });
 
 describe("a lock held as a lease (Redis)", () => {
-  it("is renewed while its holder lives, and free soon after it dies", async () => {
+  it("is renewed while its holder lives, free soon after it dies, and given up at its longest hold", async () => {
     const { tryLeasedLock } = await import("~/server/storage/distributed-lock");
     const key = "video:v1:lock:lease-test";
+    const releaseFailureEvent = "test.release_failed";
     const held = () => redis.current!.command<number>(["EXISTS", key]);
+    // Never let go by its holder. Taken before the spy, so it keeps renewing.
+    const maxKey = "video:v1:lock:lease-max";
+    const maxHeld = () => redis.current!.command<number>(["EXISTS", maxKey]);
+    const releaseMax = await tryLeasedLock({
+      key: maxKey,
+      leaseMs: 1_200,
+      maxMs: 2_000,
+      releaseFailureEvent,
+    });
     // The holder's renewals, so the test can stop them as a kill would.
     const timers: Array<ReturnType<typeof setInterval>> = [];
     const realSetInterval = globalThis.setInterval;
@@ -264,20 +281,37 @@ describe("a lock held as a lease (Redis)", () => {
         key,
         leaseMs: 1_500,
         maxMs: 60_000,
+        releaseFailureEvent,
       });
       expect(release).not.toBeNull();
       expect(
-        await tryLeasedLock({ key, leaseMs: 1_500, maxMs: 60_000 }),
+        await tryLeasedLock({
+          key,
+          leaseMs: 1_500,
+          maxMs: 60_000,
+          releaseFailureEvent,
+        }),
       ).toBeNull();
-      // Well past one lease: still held, because it was renewed.
-      await delay(2_500);
+      // Past its first lease: still held, because it was renewed.
+      await delay(1_500);
+      expect(await held()).toBe(1);
+      expect(await maxHeld()).toBe(1);
+      // Past the longest hold of one; the other is past its lease and renewed.
+      await delay(1_200);
+      expect(await maxHeld()).toBe(0);
+      await releaseMax!();
       expect(await held()).toBe(1);
       // The holder dies: nothing renews, nothing releases.
       for (const timer of timers) clearInterval(timer);
       await delay(1_800);
       expect(await held()).toBe(0);
       // The dead holder's release, were it ever to run, frees nobody else's.
-      const next = await tryLeasedLock({ key, leaseMs: 1_500, maxMs: 60_000 });
+      const next = await tryLeasedLock({
+        key,
+        leaseMs: 1_500,
+        maxMs: 60_000,
+        releaseFailureEvent,
+      });
       await release!();
       expect(await held()).toBe(1);
       await next!();
@@ -285,17 +319,6 @@ describe("a lock held as a lease (Redis)", () => {
     } finally {
       spy.mockRestore();
     }
-  }, 15_000);
-
-  it("is given up at its longest hold even by a holder that never lets go", async () => {
-    const { tryLeasedLock } = await import("~/server/storage/distributed-lock");
-    const key = "video:v1:lock:lease-max";
-    const release = await tryLeasedLock({ key, leaseMs: 1_200, maxMs: 2_000 });
-    await delay(1_500);
-    expect(await redis.current!.command<number>(["EXISTS", key])).toBe(1);
-    await delay(1_200);
-    expect(await redis.current!.command<number>(["EXISTS", key])).toBe(0);
-    await release!();
   }, 15_000);
 });
 
@@ -336,8 +359,8 @@ describe("the run journal (Redis)", () => {
       }),
     ]);
     expect(await readVideoHealth(1)).toEqual({
-      generate: { started: 1, complete: 1, error: 0, lost: 0 },
-      render: { started: 1, complete: 0, error: 1, lost: 0 },
+      generate: { started: 1, complete: 1, error: 0, lost: 0, stopped: 0 },
+      render: { started: 1, complete: 0, error: 1, lost: 0, stopped: 0 },
     });
     expect(await reapOrphanedRuns(Date.now() + 3_600_000)).toBe(0);
     expect(await counter(slot.keys[0]!)).toBe("1");
@@ -359,6 +382,12 @@ describe("the run journal (Redis)", () => {
     expect(await reapOrphanedRuns()).toBe(0);
     expect(await counter(slot.keys[0]!)).toBe("1");
 
+    const [id] = await redis.current!.command<string[]>([
+      "ZRANGE",
+      "video:v1:runs",
+      0,
+      -1,
+    ]);
     const later = Date.now() + 41_000;
     const [first, second] = await Promise.all([
       reapOrphanedRuns(later),
@@ -372,10 +401,14 @@ describe("the run journal (Redis)", () => {
       complete: 0,
       error: 0,
       lost: 1,
+      stopped: 0,
     });
-    // Were the run alive after all, its ending is not counted a second time.
+    // Were the run alive after all, its next beat puts its entry back; its
+    // ending is still not counted a second time.
+    await redis.current!.command(["ZADD", "video:v1:runs", Date.now(), id!]);
     await run.close("complete");
     expect((await readVideoHealth(1)).generate.complete).toBe(0);
+    expect(await redis.current!.command(["ZCARD", "video:v1:runs"])).toBe(0);
   });
 });
 
@@ -474,5 +507,65 @@ describe("the gallery index (Redis)", () => {
     ]);
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("an MP4 made before anyone asks for it", () => {
+  const film = (name: string) =>
+    ({
+      repository: `acme/${name}`,
+      createdAt: "2026-09-24T08:06:45.297Z",
+    }) as VideoArtifact;
+  const admit = async (name: string) => {
+    const admission = await admitRenderAhead(film(name));
+    return admission.ok ? admission : admission.reason;
+  };
+
+  it("starts one at a time, and holds the film's lock as a press would", async () => {
+    const first = await admitRenderAhead(film("one"));
+    expect(await admit("two")).toBe("another ahead");
+    expect(
+      await isVideoLockHeld(renderLockName(film("one"), "landscape")),
+    ).toBe(true);
+    if (first.ok) await first.release();
+    expect(await admit("two")).toMatchObject({ ok: true });
+  });
+
+  it("is skipped while a visitor's MP4 is being made, leaving no lock behind", async () => {
+    const video = openRun({ kind: "generate", repository: "acme/other" });
+    const visitor = openRun({ kind: "render", repository: "acme/asked" });
+    await vi.waitFor(async () => expect(await rendersRunning()).toBe(1));
+    expect(await admit("one")).toBe("busy");
+    expect(
+      await isVideoLockHeld(renderLockName(film("one"), "landscape")),
+    ).toBe(false);
+    await visitor.close("complete");
+    expect(await admit("one")).toMatchObject({ ok: true });
+    await video.close("complete");
+  });
+
+  it("is skipped when someone has pressed for the same film", async () => {
+    await tryVideoLock(renderLockName(film("one"), "landscape"), 60_000);
+    expect(await admit("one")).toBe("taken");
+    expect(await admit("two")).toMatchObject({ ok: true });
+  });
+
+  it("frees the film within seconds of its container dying, for the next press", async () => {
+    const admission = await admitRenderAhead(film("one"));
+    const key = `video:v1:lock:${renderLockName(film("one"), "landscape")}`;
+    const left = await redis.current!.command<number>(["PTTL", key]);
+    expect(left).toBeGreaterThan(5_000);
+    expect(left).toBeLessThanOrEqual(10_000);
+    if (admission.ok) await admission.release();
+  });
+
+  it("stops at the daily cap", async () => {
+    process.env.VIDEO_RENDER_AHEAD_DAILY_LIMIT = "1";
+    const first = await admitRenderAhead(film("one"));
+    if (first.ok) await first.release();
+    expect(await admit("two")).toBe("daily cap");
+    // 0 turns it off.
+    process.env.VIDEO_RENDER_AHEAD_DAILY_LIMIT = "0";
+    expect(await admit("three")).toBe("daily cap");
   });
 });

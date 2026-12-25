@@ -17,7 +17,6 @@
         "dompurify": "^3.5.1",
         "elkjs": "^0.12.0",
         "ffmpeg-static": "5.3.0",
-        "geist": "^1.10.0",
         "lucide-react": "^1.94.0",
         "mermaid": "^12.4.1",
         "next": "~16.5.3",
@@ -66,6 +65,8 @@
   ],
   "patchedDependencies": {
     "minimatch@3.1.5": "patches/minimatch@3.1.5.patch",
+    "mermaid@12.4.1": "patches/mermaid@12.4.1.patch",
+    "@opennextjs/cloudflare@1.21.2": "patches/@opennextjs%2Fcloudflare@1.21.2.patch",
   },
   "overrides": {
     "@babel/core": "7.29.7",
@@ -89,7 +90,6 @@
     "source-map-js": "1.3.0",
     "terser": "5.51.4",
     "undici": "8.14.1",
-    "uuid": "^11.1.1",
     "vite": "7.3.8",
     "ws": "8.23.2",
   },
@@ -1475,8 +1475,6 @@
     "function.prototype.name": ["function.prototype.name@1.2.0", "", { "dependencies": { "call-bind": "^1.0.9", "call-bound": "^1.0.4", "es-define-property": "^1.0.1", "es-errors": "^1.3.0", "functions-have-names": "^1.2.3", "has-property-descriptors": "^1.0.2", "hasown": "^2.0.4", "is-callable": "^1.2.7", "is-document.all": "^1.0.0" } }, "sha512-jObKIik1P2QjPHP5nz5BaOtUlfgS0fWo8IUByNXkM+o+02sJOi94em77GwJKQSJ3gfPHdgzLNrHc1uokV4P/ew=="],
 
     "functions-have-names": ["functions-have-names@1.2.3", "", {}, "sha512-xckBUXyTIqT97tq2x2AMb+g163b5JFysYk0x4qxNFwbfQkmNZoiRHb6sPzI9/QV33WeuvVYBUIiD4NzNIyqaRQ=="],
-
-    "geist": ["geist@1.10.0", "", { "peerDependencies": { "next": ">=13.2.0" }, "optionalPeers": ["next"] }, "sha512-se//HRh8eqvCv5jtWppNgmtAegg9tDHEfLJJcd7uJTDD0PLNwD3HcLQISGXzksmKGEEqSOK2mAxU3foHLI1fjQ=="],
 
     "generator-function": ["generator-function@2.0.1", "", {}, "sha512-SFdFmIJi+ybC0vjlHN0ZGVGHc3lgE0DxPAT0djjVg+kjOnSqclqmj0KQ7ykTOLP6YxoqOvuAODGdcHJn+43q3g=="],
 

@@ -45,10 +45,13 @@ pages (`markdown: true`). Signed contract October 13, 2026 (Functional
 Software, Inc. dba Sentry; Matt Henderson, with Kaytlyn Fehr handling it from
 December), paid by card on October 19, 2026 ($999, non-refundable). It starts
 when Nango and MeteorOps end, `2026-12-19T05:00:00Z`, and runs 30 days to
-`2027-01-18T05:00:00Z`. If a second shared sponsor books those days, the two
-rotate 50/50 (`pickSponsorCampaign`), as the contract allows. Clicks go to
-`https://sentry.io/` with the site's default UTM tags
-(`utm_campaign=sentry_30_days`); no tracking link was supplied. The line,
+`2027-01-18T05:00:00Z`. It rotates 50/50 with Temporal, the other shared
+sponsor on those days (`pickSponsorCampaign`), as the contract allows. Clicks go
+to the tracking link Sentry sent on October 20 (Kaytlyn),
+`https://sentry.io/signup/`, with its own tags on every placement:
+`utm_source=gitdiagram`, `utm_medium=partner`,
+`utm_campaign=general-fy27q3-evergreen` and
+`utm_content=partner-static-trysentry`. The line,
 button text and wordmarks are the ones previewed to them on October 13; no
 changes were asked for before they paid. Their first right to book the next
 30 days was offered on October 14 and declined on October 15.
@@ -129,12 +132,13 @@ parameters are preserved and missing defaults filled in.
 
 A booking can also buy a line in the Markdown twin of repository pages
 (`/{owner}/{repo}.md`, what agents read): set `markdown: true` on its campaign.
-No campaign has it yet. The line reads `Sponsored by [Name](link): message
+Sentry's has it. The line reads `Sponsored by [Name](link): message
 [action](link)`, under the page's links and above the overview, with the
 creative's own name, message and button text. Its link is
-`/out/{campaign}?placement=markdown`, so clicks are counted and tagged
-`utm_content=markdown` like any other placement; fetches by automated agents are
-not counted as clicks. There are no impressions for it: the dashboard counts known
+`/out/{campaign}?placement=markdown`, so clicks are counted like any other
+placement's and tagged `utm_content=markdown`, unless the sponsor's own link sets
+`utm_content` (Sentry's does); fetches by automated agents are not counted as
+clicks. There are no impressions for it: the dashboard counts known
 agents' fetches of Markdown pages as a whole. The line appears and disappears on
 the campaign's dates whatever is cached (the request is routed to a copy named
 after the campaign), and two campaigns with the placement take hourly turns per

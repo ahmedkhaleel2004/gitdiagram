@@ -32,7 +32,7 @@ const FAMILIES = [
   /\.swift$/i,
   /\.php$/i,
 ];
-const BARREL = /(?:^|\/)(?:index\.[^/]+|mod\.rs|lib\.rs|__init__\.py)$/i;
+const BARREL = /(?:^|\/)(?:(?:index|mod)\.[^/]+|lib\.rs|__init__\.py)$/i;
 
 function folderOf(path: string): string {
   return path.slice(0, Math.max(0, path.lastIndexOf("/")));

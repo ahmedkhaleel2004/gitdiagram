@@ -11,16 +11,10 @@ vi.mock("~/server/storage/upstash", () => ({
   upstashPipeline,
 }));
 
-const { askPanelEngine, openRouterBalanceUsd } = vi.hoisted(() => ({
-  askPanelEngine: vi.fn(),
-  openRouterBalanceUsd: vi.fn(),
-}));
+const { askPanelEngine } = vi.hoisted(() => ({ askPanelEngine: vi.fn() }));
 vi.mock("./ai-panel-ask", () => ({
   askPanelEngine,
-  openRouterBalanceUsd,
   panelEngineConfigured: () => true,
-  usesOpenRouter: (engine: string) =>
-    engine === "gemini" || engine === "perplexity",
   panelModels: () => ({
     chatgpt: "gpt",
     claude: "claude",
@@ -50,12 +44,10 @@ const result = (text: string, citations: string[] = []): AskResult => ({
   citations,
   sources: citations,
   costUsd: 0.01,
-  truncated: false,
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  openRouterBalanceUsd.mockResolvedValue(100);
 });
 
 describe("panelWeek", () => {
@@ -138,6 +130,15 @@ describe("askOpenQuestions", () => {
     expect(calls).toBe(8);
   });
 
+  it("keeps going when saving a question over the budget fails", async () => {
+    const save = vi.fn(async () => {
+      throw new DOMException("timed out", "TimeoutError");
+    });
+    const { asked } = await run({ maxUsd: 0, save });
+    expect(asked).toBe(0);
+    expect(save).toHaveBeenCalledTimes(8);
+  });
+
   it("skips what is already answered and retries a failure once", async () => {
     const ok = { costUsd: 0.5, attempts: 1 } as PanelAnswer;
     const stored = new Map<string, PanelAnswer>([
@@ -164,22 +165,6 @@ describe("askOpenQuestions", () => {
     expect(
       saved.filter((a) => a.error === "Over the week's budget.").length,
     ).toBe(6);
-  });
-
-  it("skips Gemini and Perplexity when the OpenRouter balance is under the floor", async () => {
-    const { saved, asked } = await run({
-      openRouterBalance: async () => 4,
-      openRouterFloor: 15,
-    });
-    expect(asked).toBe(4);
-    const skipped = saved.filter((a) => a.error?.startsWith("Skipped"));
-    expect(skipped.map((a) => a.engine).sort()).toEqual([
-      "gemini",
-      "gemini",
-      "perplexity",
-      "perplexity",
-    ]);
-    expect(skipped[0]!.attempts).toBe(2);
   });
 
   it("records a failed question and leaves the rest for the next firing near the deadline", async () => {
@@ -233,10 +218,7 @@ describe("runPanelStep", () => {
     upstashCommand.mockImplementation(async (command: unknown[]) => {
       if (command[0] === "SET") return "OK";
       if (command[0] === "HGETALL") return [];
-      if (command[0] === "GET")
-        return command[1] === "ai-panel:v1:started:2026-12-07"
-          ? "2026-12-07T14:00:00.000Z"
-          : null;
+      if (command[0] === "GET") return null;
       return 1;
     });
     upstashPipeline.mockResolvedValue([]);

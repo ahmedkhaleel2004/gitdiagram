@@ -133,12 +133,21 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
       return {
         title: "MP4 started",
         tone: "video",
-        detail: String(event.format ?? ""),
+        detail: joined([
+          String(event.format ?? ""),
+          event.ahead ? "before anyone asked" : "",
+        ]),
       };
     case "render.finished":
       return {
         title:
-          outcome === "lost" ? "MP4 lost" : failed ? "MP4 failed" : "MP4 made",
+          outcome === "lost"
+            ? "MP4 lost"
+            : failed
+              ? "MP4 failed"
+              : outcome === "stopped"
+                ? "MP4 made room for a visitor's"
+                : "MP4 made",
         tone: failed ? FAILED : DONE,
         detail: joined([
           String(event.format ?? ""),

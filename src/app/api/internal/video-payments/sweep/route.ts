@@ -4,11 +4,10 @@ import {
 } from "~/server/explainer/payments";
 import { reapOrphanedRuns } from "~/server/explainer/run-journal";
 import { readVideoArtifact } from "~/server/explainer/store";
+import { cronRefusal } from "~/server/http/shared-secret";
 import { errorText, logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -18,15 +17,8 @@ const NO_STORE = { "Cache-Control": "no-store" };
  * it every 15 minutes with CRON_SECRET.
  */
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  if (
-    !cronSecret ||
-    request.headers.get("authorization") !== `Bearer ${cronSecret}`
-  )
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      { status: 401, headers: NO_STORE },
-    );
+  const refused = cronRefusal(request);
+  if (refused) return refused;
   // Runs and renders whose server was killed: give back what they reserved.
   const lost = await reapOrphanedRuns();
   if (!isVideoSaleConfigured())

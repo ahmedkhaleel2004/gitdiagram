@@ -32,7 +32,7 @@ export interface ProseClasses {
   rowPath?: string;
   rowText?: string;
   ends?: string;
-  /** Given with `collapseAfter`: blocks a phone hides until asked. */
+  /** Given with `collapseFrom`: blocks a phone hides until asked. */
   more?: string;
 }
 

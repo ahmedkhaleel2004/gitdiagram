@@ -218,6 +218,7 @@ export function ReelsFeed({
       setWarmHold(false);
       setActive(index);
       setPaused(prefersReducedMotion());
+      setTapped(null);
     };
     const onScroll = () => {
       window.clearTimeout(timer);
@@ -251,7 +252,11 @@ export function ReelsFeed({
         continue;
       }
       loadReelVideo(card)
-        .then((video) => setVideos((known) => ({ ...known, [key]: video })))
+        .then((video) => {
+          setVideos((known) => ({ ...known, [key]: video }));
+          // An earlier try may have failed.
+          setFailed(({ [key]: _, ...others }) => others);
+        })
         .catch(() => setFailed((known) => ({ ...known, [key]: true })));
     }
     const more = pages.current;
@@ -628,6 +633,8 @@ function ReelSlide({
   const progress = useRef<HTMLDivElement>(null);
   const fraction = useRef(0);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const name = `${card.owner}/${card.repo}`;
   const diagram = `/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}`;
 
@@ -647,21 +654,27 @@ function ReelSlide({
     const url = new URL(reelPath(card), window.location.origin).toString();
     // Some browsers have no share sheet (desktop Firefox, http pages).
     const native = typeof navigator.share === "function";
-    if (video)
-      captureVideoEvent("video_shared", video, {
-        method: native ? "native" : "link",
-        surface: "reels",
-      });
+    const count = () => {
+      if (video)
+        captureVideoEvent("video_shared", video, {
+          method: native ? "native" : "link",
+          surface: "reels",
+        });
+    };
     if (native) {
+      // Closing the sheet without sharing is not a share.
       await navigator
         .share({ title: `${name} explained`, url })
+        .then(count)
         .catch(() => undefined);
       return;
     }
+    count();
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
       window.prompt("Copy this link", url);
     }
@@ -686,7 +699,6 @@ function ReelSlide({
           rate={holding ? REEL_HOLD_SPEED : 1}
           warmHold={warmHold}
           audible={!silent}
-          captions
           insets={insets}
           onProgress={(played) => {
             fraction.current = played;

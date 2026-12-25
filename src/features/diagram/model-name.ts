@@ -2,14 +2,6 @@
 // is "GPT-6 Luna", "muse-ember-1.1" is "Muse Ember 1.1". Only the recorded
 // id is named; anything that does not look like a model id is shown as is.
 
-const NAMES: Record<string, string> = {
-  gpt: "GPT",
-  claude: "Claude",
-  gemini: "Gemini",
-  muse: "Muse",
-  llama: "Llama",
-};
-
 // Ids that don't read like a name: Amazon Bedrock's carry the maker and the
 // model's size, Sarvam's joins the version to the family.
 const WHOLE_NAMES: Record<string, string> = {
@@ -51,5 +43,5 @@ export function modelDisplayName(id: string): string {
     }
   }
   if (numbers.length) words.push(numbers.join("."));
-  return [NAMES[family] ?? word(family), ...words].join(" ");
+  return [family === "gpt" ? "GPT" : word(family), ...words].join(" ");
 }

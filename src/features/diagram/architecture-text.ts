@@ -1,7 +1,12 @@
 // Older saved explanations used HTML. Convert their formatting to the small
 // Markdown subset our notes renderer supports; never insert HTML into the DOM.
+// A tag inside Markdown code (`<div>`, `Arc<P>`) is the repository's own, so
+// its "<" is escaped here and comes back with the other entities at the end.
+const MARKDOWN_CODE = /```[\s\S]*?```|`[^`\n]+`/g;
+
 export function architectureText(text: string): string {
   return text
+    .replace(MARKDOWN_CODE, (code) => code.replace(/</g, "&lt;"))
     .replace(
       /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
       (_, level: string, heading: string) =>

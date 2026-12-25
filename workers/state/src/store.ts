@@ -405,51 +405,29 @@ export class Store {
     ].map((row) => row.value);
   }
 
-  // The Redis integration tests enumerate their own keys by prefix.
-  private keys(scan: boolean, args: string[], now: number) {
-    syntax(scan ? args.length % 2 === 1 : args.length === 1);
-    const offset = scan ? integer(args[0]!) : 0;
-    let limit = scan ? 10 : -1;
-    let pattern = scan ? "*" : args[0]!;
-    for (let i = 1; i < args.length; i += 2) {
-      const opt = args[i]!.toUpperCase();
-      if (opt === "MATCH") pattern = args[i + 1]!;
-      else {
-        syntax(opt === "COUNT");
-        limit = integer(args[i + 1]!);
-      }
-    }
-    syntax(offset >= 0 && (!scan || limit > 0));
-    const keys = [
+  // The operator's backup lists every key by prefix.
+  private keys(args: string[], now: number) {
+    syntax(args.length === 1);
+    return [
       ...this.sql.exec<{ name: string }>(
         `SELECT name FROM entries
-      WHERE name GLOB ? AND (expires IS NULL OR expires > ?) ORDER BY name LIMIT ? OFFSET ?`,
-        pattern,
+      WHERE name GLOB ? AND (expires IS NULL OR expires > ?) ORDER BY name`,
+        args[0]!,
         now,
-        limit,
-        offset,
       ),
     ].map((row) => row.name);
-    return scan
-      ? [keys.length < limit ? "0" : String(offset + limit), keys]
-      : keys;
   }
 
   call(command: string, ...input: Arg[]): unknown {
     const cmd = command.toUpperCase();
     const now = this.now();
     const all = input.map(String);
-    if (cmd === "PING") {
-      syntax(all.length <= 1);
-      return all[0] ?? "PONG";
-    }
     if (cmd === "DBSIZE") {
       syntax(!all.length);
       return this.count("entries WHERE expires IS NULL OR expires > ?", now);
     }
     syntax(all.length);
-    if (cmd === "SCAN" || cmd === "KEYS")
-      return this.keys(cmd === "SCAN", all, now);
+    if (cmd === "KEYS") return this.keys(all, now);
     if (cmd === "MGET") return this.multiGet(all, now);
     if (cmd === "DEL" || cmd === "EXISTS") {
       let found = 0;

@@ -16,7 +16,7 @@ describe("GET /api/browse-index", () => {
     vi.clearAllMocks();
   });
 
-  it("ignores visitor-supplied x-gitdiagram-* headers and serves normal 200 JSON", async () => {
+  it("serves the browse page as 200 JSON", async () => {
     const page = {
       items: [
         {
@@ -37,17 +37,10 @@ describe("GET /api/browse-index", () => {
     mocks.getCachedBrowsePage.mockResolvedValue(page);
 
     const response = await GET(
-      new Request("https://gitdiagram.com/api/browse-index", {
-        headers: {
-          "x-gitdiagram-manifest-only": "1",
-          "x-gitdiagram-needs-full-index": "1",
-          "x-gitdiagram-custom": "spoof",
-        },
-      }),
+      new Request("https://gitdiagram.com/api/browse-index"),
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("x-gitdiagram-needs-full-index")).toBeNull();
     await expect(response.json()).resolves.toEqual(page);
     expect(mocks.getCachedBrowsePage).toHaveBeenCalledWith({
       q: null,

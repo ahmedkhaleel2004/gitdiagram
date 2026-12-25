@@ -9,6 +9,7 @@ import type { GraphValidationCategory } from "~/server/generate/graph";
 import { sumGenerationUsage } from "~/server/generate/pricing";
 import { refundGenerationRateLimit } from "~/server/generate/rate-limit";
 import type { GenerationStreamState } from "~/server/generate/sse-writer";
+import { errorText, logEvent } from "~/server/log";
 import {
   persistGenerationResult,
   type SuccessfulDiagramState,
@@ -91,14 +92,10 @@ export async function settleFreeTokens(params: {
       quotaResetAt: params.reservation.quotaResetAt,
     };
   } catch (quotaError) {
-    console.error(
-      JSON.stringify({
-        event: "generate.quota.finalization_failed",
-        session_id: params.audit.sessionId,
-        error:
-          quotaError instanceof Error ? quotaError.message : "Unknown error",
-      }),
-    );
+    logEvent("error", "generate.quota.finalization_failed", {
+      session_id: params.audit.sessionId,
+      error: errorText(quotaError),
+    });
   } finally {
     params.recordTiming("quota_finalization", quotaFinalizationStartedAt);
   }
@@ -160,6 +157,8 @@ export function logGenerationFinished(params: {
   /** Set when a backup model took over from the first one. */
   fallback: GenerationFallback | null;
   freeTokens: FreeTokensFirst;
+  /** Set when an early read said "used_up", so no hold was asked for. */
+  freeTokensHoldSkipped: boolean;
   graphValidationCategoryCounts: Partial<
     Record<GraphValidationCategory, number>
   >;
@@ -174,45 +173,43 @@ export function logGenerationFinished(params: {
     ...params.accounting.actualUsages,
   );
   const analysisModel = params.audit.analysisModel ?? params.audit.model;
-  console.info(
-    JSON.stringify({
-      event: "generate.stream.finished",
-      session_id: params.audit.sessionId,
-      outcome: params.streamState.wasCancelled
-        ? "cancelled"
-        : params.audit.status === "succeeded"
-          ? "succeeded"
-          : "failed",
-      error_code: params.terminalErrorCode,
-      stage: params.audit.failureStage ?? params.audit.stage,
-      elapsed_ms: Math.round(performance.now() - params.invocationStartedAt),
-      stage_timings_ms: params.stageTimingsMs,
-      provider: params.audit.provider,
-      model: params.audit.model,
-      analysis_model: analysisModel,
-      fallback_from: params.fallback?.from ?? null,
-      fallback_reason: params.fallback?.reason ?? null,
-      fallback_status: params.fallback?.status ?? null,
-      free_tokens_first: params.freeTokens,
-      source_file_count: params.audit.sourcePaths?.length ?? 0,
-      unavailable_source_count: params.audit.unavailableSourceCount ?? 0,
-      cost_usd: params.audit.finalCost?.amountUsd,
-      cost_is_estimate: params.audit.finalCost?.kind === "estimate",
-      slow_request_retries: params.audit.stageUsages.filter(
-        (stage) =>
-          stage.stage === "explanation" &&
-          stage.model === analysisModel &&
-          stage.costSummary.kind === "estimate",
-      ).length,
-      visibility: params.storageVisibility,
-      input_tokens: totalUsage.inputTokens,
-      output_tokens: totalUsage.outputTokens,
-      total_tokens: totalUsage.totalTokens,
-      cache_write_tokens: totalUsage.cacheWriteTokens ?? 0,
-      cached_input_tokens: totalUsage.cachedInputTokens ?? 0,
-      reasoning_tokens: totalUsage.reasoningTokens ?? 0,
-      graph_validation_categories: params.graphValidationCategoryCounts,
-      quota_committed_tokens: params.audit.actualCommittedTokens ?? null,
-    }),
-  );
+  logEvent("info", "generate.stream.finished", {
+    session_id: params.audit.sessionId,
+    outcome: params.streamState.wasCancelled
+      ? "cancelled"
+      : params.audit.status === "succeeded"
+        ? "succeeded"
+        : "failed",
+    error_code: params.terminalErrorCode,
+    stage: params.audit.failureStage ?? params.audit.stage,
+    elapsed_ms: Math.round(performance.now() - params.invocationStartedAt),
+    stage_timings_ms: params.stageTimingsMs,
+    provider: params.audit.provider,
+    model: params.audit.model,
+    analysis_model: analysisModel,
+    fallback_from: params.fallback?.from ?? null,
+    fallback_reason: params.fallback?.reason ?? null,
+    fallback_status: params.fallback?.status ?? null,
+    free_tokens_first: params.freeTokens,
+    free_tokens_hold_skipped: params.freeTokensHoldSkipped,
+    source_file_count: params.audit.sourcePaths?.length ?? 0,
+    unavailable_source_count: params.audit.unavailableSourceCount ?? 0,
+    cost_usd: params.audit.finalCost?.amountUsd,
+    cost_is_estimate: params.audit.finalCost?.kind === "estimate",
+    slow_request_retries: params.audit.stageUsages.filter(
+      (stage) =>
+        stage.stage === "explanation" &&
+        stage.model === analysisModel &&
+        stage.costSummary.kind === "estimate",
+    ).length,
+    visibility: params.storageVisibility,
+    input_tokens: totalUsage.inputTokens,
+    output_tokens: totalUsage.outputTokens,
+    total_tokens: totalUsage.totalTokens,
+    cache_write_tokens: totalUsage.cacheWriteTokens ?? 0,
+    cached_input_tokens: totalUsage.cachedInputTokens ?? 0,
+    reasoning_tokens: totalUsage.reasoningTokens ?? 0,
+    graph_validation_categories: params.graphValidationCategoryCounts,
+    quota_committed_tokens: params.audit.actualCommittedTokens ?? null,
+  });
 }

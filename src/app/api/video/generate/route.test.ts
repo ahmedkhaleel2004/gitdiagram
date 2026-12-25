@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
       _options: { timeoutMs: number },
     ) => true,
   ),
+  askForRenderAhead: vi.fn(async () => undefined),
   claimVideoPayment: vi.fn(),
   paymentDone: vi.fn(async () => undefined),
   paymentRefund: vi.fn(async (_reason: string) => true),
@@ -92,6 +93,9 @@ vi.mock("~/server/explainer/planner", () => ({
 }));
 vi.mock("~/server/explainer/segments", () => ({
   remakePosterRemotely: mocks.remakePosterRemotely,
+}));
+vi.mock("~/server/explainer/render-ahead", () => ({
+  askForRenderAhead: mocks.askForRenderAhead,
 }));
 vi.mock("~/server/explainer/store", () => ({
   readVideoArtifact: mocks.readVideoArtifact,
@@ -184,7 +188,6 @@ beforeEach(() => {
   mocks.claimVideoPayment.mockResolvedValue({
     ok: true,
     payment: {
-      sessionId: SESSION,
       done: mocks.paymentDone,
       refund: mocks.paymentRefund,
     },
@@ -206,10 +209,10 @@ type RunParams = {
 /** A run that reads the repository, then (maybe) starts paid work, then fails. */
 function failAfter(error: Error, { paid }: { paid: boolean }) {
   mocks.generateExplainerVideo.mockImplementation(async (params: RunParams) => {
-    params.onEvent({ status: "reading", elapsedMs: 0 });
+    params.onEvent({ status: "reading" });
     await params.choosePlanner({ stars: 1 });
     if (paid) {
-      params.onEvent({ status: "planning", elapsedMs: 1 });
+      params.onEvent({ status: "planning" });
       await params.onPaidWork();
     }
     throw error;
@@ -219,7 +222,7 @@ function failAfter(error: Error, { paid }: { paid: boolean }) {
 /** A run that makes its video. */
 function succeed() {
   mocks.generateExplainerVideo.mockImplementation(async (params: RunParams) => {
-    params.onEvent({ status: "planning", elapsedMs: 1 });
+    params.onEvent({ status: "planning" });
     await params.onPaidWork();
     return { repository: "acme/demo", createdAt: "2026-09-25T00:00:00.000Z" };
   });
@@ -710,5 +713,44 @@ describe("refreshing the pages after a run", () => {
     expect(ended).toBe(false);
     told();
     await finished;
+  });
+});
+
+describe("the MP4 of a new video", () => {
+  const order = (mock: { mock: { invocationCallOrder: number[] } }) =>
+    mock.mock.invocationCallOrder[0]!;
+
+  it("is asked for once the visitor has their answer and the poster is made", async () => {
+    succeed();
+    const { events } = await run();
+    expect(events.at(-1)).toMatchObject({ status: "complete" });
+    expect(mocks.askForRenderAhead).toHaveBeenCalledTimes(1);
+    expect(mocks.askForRenderAhead).toHaveBeenCalledWith(
+      expect.objectContaining({ repository: "acme/demo" }),
+      "https://gitdiagram.com",
+    );
+    expect(order(mocks.remakePosterRemotely)).toBeLessThan(
+      order(mocks.askForRenderAhead),
+    );
+    expect(order(mocks.releaseLock)).toBeLessThan(
+      order(mocks.askForRenderAhead),
+    );
+  });
+
+  it("is asked for when the video was bought", async () => {
+    succeed();
+    await run(paidRequest());
+    expect(mocks.askForRenderAhead).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left for a press when the operator made the video, the run failed or no poster could be drawn", async () => {
+    succeed();
+    mocks.verifyAdminRequest.mockResolvedValueOnce(true);
+    await run();
+    mocks.remakePosterRemotely.mockResolvedValueOnce(false);
+    await run();
+    failAfter(new Error("model down"), { paid: true });
+    await run();
+    expect(mocks.askForRenderAhead).not.toHaveBeenCalled();
   });
 });

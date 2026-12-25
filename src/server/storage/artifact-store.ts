@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { DiagramStateResponse } from "~/features/diagram/types";
 import type { GenerationSessionAudit } from "~/features/diagram/graph";
-import { redactUpstreamProviderTextForSharedRecord } from "~/server/generate/errors";
+import { toStoredSessionSummary } from "~/server/generate/session-audit";
 import {
   getPublicPreviewKey,
   getReadLocations,
@@ -28,55 +28,24 @@ import type {
 const ARTIFACT_LOCK_TTL_MS = R2_REQUEST_TIMEOUT_MS * 2 + 25_000;
 const ARTIFACT_LOCK_WAIT_MS = R2_REQUEST_TIMEOUT_MS * 2 + 10_000;
 
-export function toStoredSessionSummary(
-  audit: GenerationSessionAudit,
-): GenerationSessionAudit {
-  return {
-    sessionId: audit.sessionId,
-    status: audit.status,
-    stage: audit.stage,
-    provider: audit.provider,
-    model: audit.model,
-    analysisModel: audit.analysisModel,
-    sourcePaths: audit.sourcePaths,
-    unavailableSourceCount: audit.unavailableSourceCount,
-    quotaStatus: audit.quotaStatus,
-    quotaBucket: audit.quotaBucket,
-    quotaDateUtc: audit.quotaDateUtc,
-    actualCommittedTokens: audit.actualCommittedTokens,
-    quotaResetAt: audit.quotaResetAt,
-    estimatedCost: audit.estimatedCost,
-    finalCost: audit.finalCost,
-    // Successful artifacts already carry the canonical graph at the top level.
-    // Keep failed-session context, but avoid serializing the same successful
-    // graph twice. Older version-1 artifacts with both copies remain readable.
-    graph: audit.status === "failed" ? audit.graph : null,
-    graphAttempts: audit.status === "failed" ? audit.graphAttempts : [],
-    // Keep compact billing evidence for mixed-model runs across reloads.
-    stageUsages: (audit.stageUsages ?? []).filter(
-      (stage) => stage.stage !== "estimate",
-    ),
-    // The live SSE audit may show a caller their own provider's raw error, but
-    // this summary is written to shared storage (the public failure record and
-    // the artifact's latest session summary) and served to later visitors, so
-    // raw upstream provider text must never survive into it.
-    validationError: redactUpstreamProviderTextForSharedRecord(
-      audit.validationError,
-    ),
-    failureStage: audit.failureStage,
-    compilerError: audit.compilerError,
-    renderError: audit.renderError,
-    timeline: [],
-    createdAt: audit.createdAt,
-    updatedAt: audit.updatedAt,
-  };
-}
-
 function getArtifactLockKey(location: StorageLocation): string {
   const digest = createHash("sha256")
     .update(`${location.bucket}:${location.artifactKey}`)
     .digest("hex");
   return `lock:v1:artifact:${digest}`;
+}
+
+/** Every write to a stored diagram, or to what goes with it, holds its lock. */
+function withArtifactLock<T>(
+  location: StorageLocation,
+  callback: () => Promise<T>,
+): Promise<T> {
+  return withDistributedLock({
+    key: getArtifactLockKey(location),
+    ttlMs: ARTIFACT_LOCK_TTL_MS,
+    waitMs: ARTIFACT_LOCK_WAIT_MS,
+    callback,
+  });
 }
 
 function shouldReplaceSessionSummary(
@@ -126,24 +95,6 @@ async function getArtifactForLocation(
   return getJsonObject<DiagramArtifact>(location.bucket, location.artifactKey);
 }
 
-export async function getStoredDiagramArtifact(params: {
-  username: string;
-  repo: string;
-  githubPat?: string;
-}): Promise<{
-  artifact: DiagramArtifact;
-  location: StorageLocation;
-} | null> {
-  for (const location of getReadLocations(params)) {
-    const artifact = await getArtifactForLocation(location);
-    if (artifact) {
-      return { artifact, location };
-    }
-  }
-
-  return null;
-}
-
 /**
  * The stored diagram for a public repository, read from the public namespace
  * only. For callers that carry no GitHub token and must never reach a private
@@ -161,12 +112,12 @@ export async function getStoredDiagramState(params: {
   repo: string;
   githubPat?: string;
 }): Promise<DiagramStateResponse | null> {
-  const result = await getStoredDiagramArtifact(params);
-  if (!result) {
-    return null;
+  for (const location of getReadLocations(params)) {
+    const artifact = await getArtifactForLocation(location);
+    if (artifact) return toDiagramStateResponse(artifact);
   }
 
-  return toDiagramStateResponse(result.artifact);
+  return null;
 }
 
 export async function getPublicDiagramPreview(params: {
@@ -221,33 +172,28 @@ export async function writePublicDiagramPreview(params: {
   // serialize against writeDiagramArtifact for the same repo. The sidecar key
   // itself lives in a separate namespace (see getPublicPreviewKey) and is
   // never written under any other lock.
-  return withDistributedLock({
-    key: getArtifactLockKey(location),
-    ttlMs: ARTIFACT_LOCK_TTL_MS,
-    waitMs: ARTIFACT_LOCK_WAIT_MS,
-    callback: async () => {
-      const artifact = await getArtifactForLocation(location);
-      if (
-        !artifact ||
-        artifact.lastSuccessfulAt !== params.lastSuccessfulAt ||
-        artifact.diagram !== params.diagram
-      ) {
-        return false;
-      }
+  return withArtifactLock(location, async () => {
+    const artifact = await getArtifactForLocation(location);
+    if (
+      !artifact ||
+      artifact.lastSuccessfulAt !== params.lastSuccessfulAt ||
+      artifact.diagram !== params.diagram
+    ) {
+      return false;
+    }
 
-      await putJsonObject(
-        location.bucket,
-        getPublicPreviewKey(params.username, params.repo),
-        {
-          version: 1,
-          username: params.username.trim().toLowerCase(),
-          repo: params.repo.trim().toLowerCase(),
-          diagram: params.diagram,
-          lastSuccessfulAt: params.lastSuccessfulAt,
-        } satisfies PublicDiagramPreview,
-      );
-      return true;
-    },
+    await putJsonObject(
+      location.bucket,
+      getPublicPreviewKey(params.username, params.repo),
+      {
+        version: 1,
+        username: params.username.trim().toLowerCase(),
+        repo: params.repo.trim().toLowerCase(),
+        diagram: params.diagram,
+        lastSuccessfulAt: params.lastSuccessfulAt,
+      } satisfies PublicDiagramPreview,
+    );
+    return true;
   });
 }
 
@@ -284,25 +230,20 @@ export async function writeDiagramArtifact(params: {
     lastSuccessfulAt: params.lastSuccessfulAt,
   };
 
-  return withDistributedLock({
-    key: getArtifactLockKey(location),
-    ttlMs: ARTIFACT_LOCK_TTL_MS,
-    waitMs: ARTIFACT_LOCK_WAIT_MS,
-    callback: async () => {
-      const currentArtifact = await getArtifactForLocation(location);
-      if (
-        currentArtifact &&
-        !shouldReplaceSessionSummary(
-          currentArtifact.latestSessionSummary,
-          artifact.latestSessionSummary,
-        )
-      ) {
-        return false;
-      }
+  return withArtifactLock(location, async () => {
+    const currentArtifact = await getArtifactForLocation(location);
+    if (
+      currentArtifact &&
+      !shouldReplaceSessionSummary(
+        currentArtifact.latestSessionSummary,
+        artifact.latestSessionSummary,
+      )
+    ) {
+      return false;
+    }
 
-      await putJsonObject(location.bucket, location.artifactKey, artifact);
-      return true;
-    },
+    await putJsonObject(location.bucket, location.artifactKey, artifact);
+    return true;
   });
 }
 
@@ -315,31 +256,26 @@ export async function updateArtifactLatestSessionSummary(params: {
 }): Promise<boolean> {
   const location = getWriteLocation(params);
 
-  return withDistributedLock({
-    key: getArtifactLockKey(location),
-    ttlMs: ARTIFACT_LOCK_TTL_MS,
-    waitMs: ARTIFACT_LOCK_WAIT_MS,
-    callback: async () => {
-      const artifact = await getArtifactForLocation(location);
-      if (!artifact) {
-        return false;
-      }
+  return withArtifactLock(location, async () => {
+    const artifact = await getArtifactForLocation(location);
+    if (!artifact) {
+      return false;
+    }
 
-      if (
-        !shouldReplaceSessionSummary(
-          artifact.latestSessionSummary,
-          params.latestSessionSummary,
-        )
-      ) {
-        return true;
-      }
-
-      await putJsonObject(location.bucket, location.artifactKey, {
-        ...artifact,
-        latestSessionSummary: params.latestSessionSummary,
-      } satisfies DiagramArtifact);
+    if (
+      !shouldReplaceSessionSummary(
+        artifact.latestSessionSummary,
+        params.latestSessionSummary,
+      )
+    ) {
       return true;
-    },
+    }
+
+    await putJsonObject(location.bucket, location.artifactKey, {
+      ...artifact,
+      latestSessionSummary: params.latestSessionSummary,
+    } satisfies DiagramArtifact);
+    return true;
   });
 }
 
@@ -356,18 +292,13 @@ export async function setPublicArtifactGithubName(params: {
 }): Promise<boolean> {
   const location = getPublicLocation(params.username, params.repo);
 
-  return withDistributedLock({
-    key: getArtifactLockKey(location),
-    ttlMs: ARTIFACT_LOCK_TTL_MS,
-    waitMs: ARTIFACT_LOCK_WAIT_MS,
-    callback: async () => {
-      const artifact = await getArtifactForLocation(location);
-      if (!artifact || artifact.githubName === params.githubName) return false;
-      await putJsonObject(location.bucket, location.artifactKey, {
-        ...artifact,
-        githubName: params.githubName,
-      } satisfies DiagramArtifact);
-      return true;
-    },
+  return withArtifactLock(location, async () => {
+    const artifact = await getArtifactForLocation(location);
+    if (!artifact || artifact.githubName === params.githubName) return false;
+    await putJsonObject(location.bucket, location.artifactKey, {
+      ...artifact,
+      githubName: params.githubName,
+    } satisfies DiagramArtifact);
+    return true;
   });
 }

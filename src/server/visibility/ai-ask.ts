@@ -5,6 +5,11 @@ import OpenAI from "openai";
 
 import type { AiMode, AiProvider } from "~/features/admin/visibility";
 import { claudeCostUsd, claudePrice } from "~/server/anthropic-pricing";
+import {
+  createCostSummary,
+  normalizeGenerationUsage,
+  resolvePricingModel,
+} from "~/server/generate/pricing";
 import { modelFetchOption } from "~/server/model-fetch";
 
 // Asks one question the way a person would in ChatGPT or Claude: no system
@@ -27,25 +32,7 @@ export interface AskResult {
   /** Every page the search returned (search mode only). */
   sources: string[];
   costUsd: number;
-  truncated: boolean;
 }
-
-// USD per million tokens. Unknown models are priced as the dearest listed, so
-// the cost guard errs high.
-const OPENAI_PRICES: Record<
-  string,
-  { input: number; output: number; cachedRead?: number }
-> = {
-  "gpt-6.2-sol": { input: 2, output: 10, cachedRead: 0.05 },
-  "gpt-6.2-astra": { input: 8, output: 40, cachedRead: 0.05 },
-  "gpt-6.1-sol": { input: 2, output: 10, cachedRead: 0.05 },
-  "gpt-6-sol": { input: 2, output: 10 },
-  "gpt-6-luna": { input: 0.1, output: 0.5 },
-  "gpt-6-astra": { input: 10, output: 50 },
-  "gpt-5.6-sol": { input: 4, output: 20 },
-  "gpt-5.6-terra": { input: 2, output: 12 },
-  "gpt-5.6-luna": { input: 0.2, output: 1.2 },
-};
 
 export function aiVisibilityModels(): Record<AiProvider, string> {
   return {
@@ -64,28 +51,23 @@ export function providerConfigured(provider: AiProvider): boolean {
   );
 }
 
+/**
+ * An unknown model is priced at five times GPT-6 Sol ($10 in and $50 out per
+ * million tokens), so the cost guard errs high.
+ */
 function openAICost(
   model: string,
   usage: OpenAI.Responses.ResponseUsage,
   flex: boolean,
 ) {
-  const price = OPENAI_PRICES[model.replace(/-\d{4}-\d{2}-\d{2}$/, "")] ?? {
-    input: 10,
-    output: 50,
-  };
-  const cached = usage.input_tokens_details?.cached_tokens ?? 0;
-  const written =
-    (usage.input_tokens_details as { cache_write_tokens?: number } | undefined)
-      ?.cache_write_tokens ?? 0;
-  const plain = Math.max(0, usage.input_tokens - cached - written);
-  return (
-    ((plain * price.input +
-      written * price.input * 1.25 +
-      cached * price.input * (price.cachedRead ?? 0.1) +
-      usage.output_tokens * price.output) *
-      (flex ? 0.5 : 1)) /
-    1_000_000
-  );
+  const known = resolvePricingModel(model);
+  const { amountUsd } = createCostSummary({
+    kind: "actual",
+    model: known ?? "gpt-6-sol",
+    approximate: false,
+    usage: normalizeGenerationUsage(usage)!,
+  });
+  return amountUsd * (known ? 1 : 5) * (flex ? 0.5 : 1);
 }
 
 async function askOpenAI(
@@ -158,7 +140,6 @@ async function askOpenAI(
         ? openAICost(model, response.usage, response.service_tier === "flex")
         : 0) +
       searches * SEARCH_CALL_USD,
-    truncated: response.status === "incomplete",
   };
 }
 
@@ -222,7 +203,6 @@ async function askClaude(
     costUsd:
       claudeCostUsd(price ?? { input: 10, output: 50, cacheRead: 1 }, tokens) +
       (usage.server_tool_use?.web_search_requests ?? 0) * SEARCH_CALL_USD,
-    truncated: message.stop_reason === "max_tokens",
   };
 }
 

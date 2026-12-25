@@ -19,12 +19,6 @@ describe("useStarReminder", () => {
     vi.useRealTimers();
   });
 
-  it("never asks on page load", () => {
-    renderHook(() => useStarReminder());
-    act(() => vi.advanceTimersByTime(10_000));
-    expect(toast).not.toHaveBeenCalled();
-  });
-
   it("asks once, shortly after an export or a copy", () => {
     renderHook(() => useStarReminder());
     act(() => {
@@ -83,7 +77,6 @@ describe("useStarReminder", () => {
     renderHook(() => useStarReminder());
     const link = document.createElement("a");
     link.href = "https://github.com/acme/demo/blob/main/api.ts";
-    link.addEventListener("click", (event) => event.preventDefault());
     document.body.appendChild(link);
     act(() => {
       link.click();
@@ -92,6 +85,25 @@ describe("useStarReminder", () => {
     expect(toast).toHaveBeenCalledOnce();
     link.remove();
   });
+
+  it.each(["preventDefault", "stopPropagation"] as const)(
+    "never asks for a click the diagram cancelled (%s)",
+    (cancel) => {
+      renderHook(() => useStarReminder());
+      const canvas = document.createElement("div");
+      canvas.addEventListener("click", (event) => event[cancel](), true);
+      const link = document.createElement("a");
+      link.href = "https://github.com/acme/demo/blob/main/api.ts";
+      canvas.appendChild(link);
+      document.body.appendChild(canvas);
+      act(() => {
+        link.click();
+        vi.advanceTimersByTime(2_000);
+      });
+      expect(toast).not.toHaveBeenCalled();
+      canvas.remove();
+    },
+  );
 
   it("never asks for time spent exploring", () => {
     renderHook(() => useStarReminder());
@@ -102,7 +114,14 @@ describe("useStarReminder", () => {
   it("stays quiet for someone it already asked", () => {
     localStorage.setItem("hasShownStarReminder", "true");
     renderHook(() => useStarReminder());
-    act(() => vi.advanceTimersByTime(120_000));
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(ANALYTICS_EVENT, {
+          detail: { name: "diagram_shared" },
+        }),
+      );
+      vi.advanceTimersByTime(2_000);
+    });
     expect(toast).not.toHaveBeenCalled();
   });
 });

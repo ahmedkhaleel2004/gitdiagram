@@ -1,0 +1,25 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // The one loaded copy of the browse index (src/index.ts, README.md).
+  "name": "gitdiagram-browse-search",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // No address of its own: only a Worker that binds the class reaches it.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 0.05 },
+  // As for the site's Workers: failures are also logged by workers/errors.
+  "tail_consumers": [{ "service": "gitdiagram-errors" }],
+  // The public bucket, where the browse index lives. Only read.
+  "r2_buckets": [
+    {
+      "binding": "BROWSE_INDEX",
+      "bucket_name": "gitdiagram-public-cache-8a4f309f",
+    },
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "BROWSE_SEARCH", "class_name": "BrowseSearch" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BrowseSearch"] }],
+}
