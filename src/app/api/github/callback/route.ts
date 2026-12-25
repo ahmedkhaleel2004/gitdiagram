@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { githubApiHeaders } from "~/server/github-auth";
 import { readGitHubConnectConfig } from "~/server/github-connect/config";
 import {
   toGitHubConnection,
@@ -23,7 +24,6 @@ import {
   exchangeCodeForTokens,
   fetchAccountId,
   fetchGitHubUser,
-  githubApiHeaders,
   GITHUB_CONNECT_CALLBACK_PATH,
   GitHubTokenError,
 } from "~/server/github-connect/oauth";

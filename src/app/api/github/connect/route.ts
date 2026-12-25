@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { getGitHubApiHeaders } from "~/server/github-auth";
+import { getGitHubApiHeaders, githubApiHeaders } from "~/server/github-auth";
 import { readGitHubConnectConfig } from "~/server/github-connect/config";
 import { readGitHubConnection } from "~/server/github-connect/connection";
 import {
@@ -16,7 +16,6 @@ import {
   createOAuthState,
   createPkcePair,
   fetchAccountId,
-  githubApiHeaders,
   GITHUB_CONNECT_CALLBACK_PATH,
 } from "~/server/github-connect/oauth";
 
