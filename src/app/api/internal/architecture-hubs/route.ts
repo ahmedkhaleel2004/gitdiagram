@@ -1,5 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { rebuildArchitectureHubs } from "~/server/storage/architecture-hubs";
+import { errorText, logEvent } from "~/server/log";
 import { ARCHITECTURE_HUBS_TAG } from "~/server/storage/architecture-hubs-read";
 
 // Daily cron (wrangler.jsonc): rebuilds the /architecture-examples hubs from
@@ -30,12 +31,9 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "hubs.rebuild_failed",
-        error: error instanceof Error ? error.message : "Unknown error",
-      }),
-    );
+    logEvent("error", "hubs.rebuild_failed", {
+      error: errorText(error, Infinity),
+    });
     return Response.json(
       { ok: false, error: "Architecture hubs rebuild failed." },
       { status: 503, headers: { "Cache-Control": "no-store" } },

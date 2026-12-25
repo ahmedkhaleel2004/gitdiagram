@@ -12,8 +12,7 @@ import type { ChatDiagramRequest } from "~/server/generate/chat-completions";
 import {
   getProviderLabel,
   getGenerationServiceTier,
-  supportsExplicitPromptCache,
-  supportsTextVerbosity,
+  isManagedOpenAIModel,
   type AIProvider,
 } from "~/server/generate/model-config";
 import { normalizeGenerationUsage } from "~/server/generate/pricing";
@@ -45,16 +44,14 @@ function getEnvApiKey(provider: AIProvider): string | undefined {
 }
 
 function getOpenRouterHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = {
+    "X-OpenRouter-Title":
+      process.env.OPENROUTER_APP_NAME?.trim() || "GitDiagram",
+  };
   const siteUrl = process.env.OPENROUTER_SITE_URL?.trim();
-  const appName = process.env.OPENROUTER_APP_NAME?.trim() || "GitDiagram";
 
   if (siteUrl) {
     headers["HTTP-Referer"] = siteUrl;
-  }
-
-  if (appName) {
-    headers["X-OpenRouter-Title"] = appName;
   }
 
   return headers;
@@ -149,7 +146,7 @@ function buildPrompt(params: {
   userPrompt: string;
 }) {
   const [system, user] = buildMessages(params.systemPrompt, params.userPrompt);
-  if (!supportsExplicitPromptCache(params.provider, params.model)) {
+  if (!isManagedOpenAIModel(params.provider, params.model)) {
     return { input: [system!, user!] };
   }
   return {
@@ -168,6 +165,17 @@ function buildPrompt(params: {
       user!,
     ],
   };
+}
+
+/** Only OpenAI is told a tier. */
+function serviceTierOption(
+  provider: AIProvider,
+  model: string,
+  apiKey?: string,
+) {
+  return provider === "openai"
+    ? { service_tier: getGenerationServiceTier({ provider, model, apiKey }) }
+    : {};
 }
 
 export function estimateTokens(text: string): number {
@@ -220,7 +228,7 @@ const STRUCTURED_OUTPUT_REJECTION_STATUSES = new Set([400, 404, 422]);
 const STRUCTURED_OUTPUT_REJECTION_PATTERN =
   /structured outputs?|response_format|json_schema|text\.format/i;
 
-function isStructuredOutputRejection(error: unknown): boolean {
+function isStructuredOutputRejection(error: unknown): error is Error {
   if (!(error instanceof Error)) {
     return false;
   }
@@ -324,20 +332,12 @@ export async function streamCompletion({
     .create(
       {
         model,
-        ...(provider === "openai"
-          ? {
-              service_tier: getGenerationServiceTier({
-                provider,
-                model,
-                apiKey,
-              }),
-            }
-          : {}),
+        ...serviceTierOption(provider, model, apiKey),
         stream: true,
         ...buildPrompt({ provider, model, systemPrompt, userPrompt }),
         ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
         ...(outputSchema ||
-        (textVerbosity && supportsTextVerbosity(provider, model))
+        (textVerbosity && isManagedOpenAIModel(provider, model))
           ? {
               text: {
                 ...(outputSchema
@@ -348,7 +348,7 @@ export async function streamCompletion({
                       ),
                     }
                   : {}),
-                ...(textVerbosity && supportsTextVerbosity(provider, model)
+                ...(textVerbosity && isManagedOpenAIModel(provider, model)
                   ? { verbosity: textVerbosity }
                   : {}),
               },
@@ -359,7 +359,6 @@ export async function streamCompletion({
     )
     .catch(rethrowAsUpstreamProviderError);
 
-  let usageSettled = false;
   let resolveUsage!: (usage: GenerationTokenUsage | null) => void;
   const usagePromise = new Promise<GenerationTokenUsage | null>((resolve) => {
     resolveUsage = resolve;
@@ -424,18 +423,13 @@ export async function streamCompletion({
         }
       }
 
-      usageSettled = true;
       resolveUsage(finalUsage);
     } catch (error) {
-      resolveUsage(null);
-      usageSettled = true;
       rethrowAsUpstreamProviderError(error);
     } finally {
-      // Covers the generator being returned early (a consumer that stops
-      // iterating), which resolves neither branch above.
-      if (!usageSettled) {
-        resolveUsage(null);
-      }
+      // After a failure or a consumer that stops iterating early; a no-op once
+      // it has settled.
+      resolveUsage(null);
     }
   }
 
@@ -523,19 +517,11 @@ export async function generateStructuredOutput<T>({
     const response = await client.responses.parse(
       {
         model,
-        ...(provider === "openai"
-          ? {
-              service_tier: getGenerationServiceTier({
-                provider,
-                model,
-                apiKey,
-              }),
-            }
-          : {}),
+        ...serviceTierOption(provider, model, apiKey),
         ...buildPrompt({ provider, model, systemPrompt, userPrompt }),
         text: {
           format: zodTextFormat(schema, schemaName),
-          ...(textVerbosity && supportsTextVerbosity(provider, model)
+          ...(textVerbosity && isManagedOpenAIModel(provider, model)
             ? { verbosity: textVerbosity }
             : {}),
         },
@@ -559,12 +545,8 @@ export async function generateStructuredOutput<T>({
     };
   } catch (error) {
     if (provider === "openrouter" && isStructuredOutputRejection(error)) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Structured output request failed.";
       throw new UpstreamProviderError(
-        `OpenRouter model does not support the required structured graph output: ${message}`,
+        `OpenRouter model does not support the required structured graph output: ${error.message}`,
         { cause: error },
       );
     }

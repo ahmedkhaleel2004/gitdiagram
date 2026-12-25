@@ -11,7 +11,7 @@ import {
   normalizeKnownGraphPaths,
   validateDiagramGraph,
 } from "~/server/generate/graph";
-import { validateMermaidSyntax } from "~/server/generate/mermaid";
+import { validateMermaidSyntax } from "~/server/generate/mermaid-validator";
 
 function nodeFixture(id: string, path: string | null) {
   return {

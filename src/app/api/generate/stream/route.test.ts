@@ -81,9 +81,9 @@ vi.mock("~/server/generate/complimentary-gate", () => ({
   finalizeComplimentaryQuota: mocks.finalizeQuota,
   getFreeFirstLimitTokens: vi.fn(() => 9_500_000),
   mayUseFreeTokensFirst: mocks.mayUseFreeTokensFirst,
-  getComplimentaryDenialMessage: vi.fn(() => "Daily limit reached."),
-  getComplimentaryModelMismatchMessage: vi.fn(() => "Model mismatch."),
-  getComplimentaryProviderMismatchMessage: vi.fn(() => "Provider mismatch."),
+  COMPLIMENTARY_DENIAL_MESSAGE: "Daily limit reached.",
+  COMPLIMENTARY_MODEL_MISMATCH_MESSAGE: "Model mismatch.",
+  COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE: "Provider mismatch.",
   readComplimentaryMode: mocks.readComplimentaryMode,
   readSettledFreeTokens: mocks.readSettledFreeTokens,
   modelMatchesComplimentaryFamily: vi.fn(() => true),
@@ -1294,7 +1294,6 @@ describe("POST /api/generate/stream", () => {
             }
           : {
               admitted: false,
-              message: "Daily limit reached.",
               quotaResetAt: "2026-12-25T00:00:00Z",
             };
       });
@@ -1427,7 +1426,6 @@ describe("POST /api/generate/stream", () => {
       expect(events.some((event) => event.notice)).toBe(false);
       // One request's worth, below the day's limit, then what it really used.
       expect(mocks.admitQuota).toHaveBeenCalledExactlyOnceWith({
-        model: "gpt-6-luna",
         requestedTokens: 7_000,
         tokenLimit: 9_500_000,
       });

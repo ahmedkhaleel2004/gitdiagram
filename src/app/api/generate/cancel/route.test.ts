@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   upstashEval: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("~/server/storage/upstash", () => ({
   upstashEval: mocks.upstashEval,
 }));

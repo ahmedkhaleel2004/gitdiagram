@@ -15,6 +15,7 @@ import {
   GRAPH_ESTIMATED_OUTPUT_TOKENS,
   GRAPH_RETRY_INPUT_BUFFER_TOKENS,
 } from "~/server/generate/generation-policy";
+import { modelFamily } from "~/server/generate/pricing";
 
 const DEFAULT_DAILY_LIMIT_TOKENS = 10_000_000;
 const DEFAULT_MODEL_FAMILY = "gpt-6-luna";
@@ -23,13 +24,13 @@ const DEFAULT_MODEL_FAMILY = "gpt-6-luna";
 // on the same key (320,000 tokens on 2026-12-21) and runs that cross midnight
 // UTC. What is left serves Luna as the backup.
 const FREE_FIRST_SHARE = 0.95;
-const COMPLIMENTARY_QUOTA_BUCKET = "openai-complimentary-small-models";
+export const COMPLIMENTARY_QUOTA_BUCKET = "openai-complimentary-small-models";
 const QUOTA_FINALIZATION_ATTEMPTS = 2;
-const DEFAULT_DENIAL_MESSAGE =
+export const COMPLIMENTARY_DENIAL_MESSAGE =
   "GitDiagram's free daily OpenAI capacity is used up for now. I'm a solo student engineer running this free and open source, so please try again after 00:00 UTC or use your own OpenAI API key.";
-const DEFAULT_PROVIDER_MISMATCH_MESSAGE =
+export const COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE =
   "GitDiagram's complimentary-only mode requires AI_PROVIDER=openai on the default server key. I'm a solo student engineer running this free and open source, so please switch the server back to OpenAI or use your own API key.";
-const DEFAULT_MODEL_MISMATCH_MESSAGE =
+export const COMPLIMENTARY_MODEL_MISMATCH_MESSAGE =
   "GitDiagram's complimentary-only mode requires the configured complimentary model family on the default server key. Please use your own API key or try again later.";
 
 export interface ComplimentaryQuotaReservation {
@@ -58,18 +59,6 @@ export type ComplimentaryGenerationStage =
 function readEnvFlag(name: string): boolean {
   const value = process.env[name]?.trim().toLowerCase();
   return value === "1" || value === "true" || value === "yes" || value === "on";
-}
-
-function readEnvString(name: string, fallback: string): string {
-  return process.env[name]?.trim().toLowerCase() || fallback;
-}
-
-function normalizeModelFamily(model: string): string {
-  const normalized = model.trim().toLowerCase();
-  const withoutProvider = normalized.includes("/")
-    ? (normalized.split("/").at(-1) ?? normalized)
-    : normalized;
-  return withoutProvider.replace(/-\d{4}-\d{2}-\d{2}$/i, "");
 }
 
 export function isComplimentaryGateEnabled(): boolean {
@@ -118,8 +107,9 @@ export function mayUseFreeTokensFirst(params: {
 }
 
 function getComplimentaryModelFamily(): string {
-  return normalizeModelFamily(
-    readEnvString("OPENAI_COMPLIMENTARY_MODEL_FAMILY", DEFAULT_MODEL_FAMILY),
+  return modelFamily(
+    process.env.OPENAI_COMPLIMENTARY_MODEL_FAMILY?.trim() ||
+      DEFAULT_MODEL_FAMILY,
   );
 }
 
@@ -129,15 +119,7 @@ function getComplimentaryQuotaDateUtc(now = new Date()): string {
 
 function getComplimentaryQuotaResetAt(now = new Date()): string {
   return new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate() + 1,
-      0,
-      0,
-      0,
-      0,
-    ),
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
   ).toISOString();
 }
 
@@ -146,53 +128,22 @@ export function shouldApplyComplimentaryGate(params: {
   provider: AIProvider;
   apiKey?: string;
 }): boolean {
-  if (!params.enabled) {
-    return false;
-  }
-
-  if (params.provider !== "openai") {
-    return false;
-  }
-
-  return !params.apiKey;
+  return params.enabled && params.provider === "openai" && !params.apiKey;
 }
 
 export function modelMatchesComplimentaryFamily(model: string): boolean {
-  return normalizeModelFamily(model) === getComplimentaryModelFamily();
-}
-
-export function getComplimentaryQuotaBucket(): string {
-  return COMPLIMENTARY_QUOTA_BUCKET;
+  return modelFamily(model) === getComplimentaryModelFamily();
 }
 
 export function buildComplimentaryAdmissionTokens(
   estimate: ComplimentaryAdmissionEstimate,
 ): number {
-  const explanationStageTokens = buildComplimentaryStageTokenEstimate(
-    estimate,
-    {
-      stage: "explanation",
-    },
-  );
-  const firstGraphAttemptTokens = buildComplimentaryStageTokenEstimate(
-    estimate,
-    {
-      stage: "graph",
-      attempt: 1,
-    },
-  );
-  const retryGraphAttemptTokens = buildComplimentaryStageTokenEstimate(
-    estimate,
-    {
-      stage: "graph",
-      attempt: 2,
-    },
-  );
-
+  const tokens = (stage: ComplimentaryGenerationStage) =>
+    buildComplimentaryStageTokenEstimate(estimate, stage);
   return (
-    explanationStageTokens +
-    firstGraphAttemptTokens +
-    retryGraphAttemptTokens * Math.max(MAX_GRAPH_ATTEMPTS - 1, 0)
+    tokens({ stage: "explanation" }) +
+    tokens({ stage: "graph", attempt: 1 }) +
+    tokens({ stage: "graph", attempt: 2 }) * (MAX_GRAPH_ATTEMPTS - 1)
   );
 }
 
@@ -237,10 +188,7 @@ export async function readComplimentaryUsageToday(): Promise<{
 }> {
   const [used, reserved] = await upstashCommand<Array<string | null>>([
     "HMGET",
-    buildQuotaKey(
-      getComplimentaryQuotaDateUtc(),
-      getComplimentaryQuotaBucket(),
-    ),
+    buildQuotaKey(getComplimentaryQuotaDateUtc(), COMPLIMENTARY_QUOTA_BUCKET),
     "used_tokens",
     "reserved_tokens",
   ]);
@@ -263,7 +211,7 @@ export async function readSettledFreeTokens(): Promise<
   const quotaDateUtc = getComplimentaryQuotaDateUtc();
   const used = await upstashCommand<unknown>([
     "HGET",
-    buildQuotaKey(quotaDateUtc, getComplimentaryQuotaBucket()),
+    buildQuotaKey(quotaDateUtc, COMPLIMENTARY_QUOTA_BUCKET),
     "used_tokens",
   ]);
   return typeof used === "string" && /^\d{1,15}$/.test(used)
@@ -271,20 +219,8 @@ export async function readSettledFreeTokens(): Promise<
     : undefined;
 }
 
-export function getComplimentaryDenialMessage(): string {
-  return DEFAULT_DENIAL_MESSAGE;
-}
-
-export function getComplimentaryProviderMismatchMessage(): string {
-  return DEFAULT_PROVIDER_MISMATCH_MESSAGE;
-}
-
-export function getComplimentaryModelMismatchMessage(): string {
-  return DEFAULT_MODEL_MISMATCH_MESSAGE;
-}
 /** Holds tokens for a run and marks them started, before the model is asked. */
 export async function admitComplimentaryQuota(params: {
-  model: string;
   requestedTokens: number;
   /** Defaults to the daily limit. Infinity counts the run without limiting it. */
   tokenLimit?: number;
@@ -296,7 +232,6 @@ export async function admitComplimentaryQuota(params: {
   | {
       admitted: false;
       quotaResetAt: string;
-      message: string;
       /** Refused on the early read alone. */
       holdSkipped?: true;
     }
@@ -304,7 +239,6 @@ export async function admitComplimentaryQuota(params: {
   const now = params.now ?? new Date();
   const quotaDateUtc = getComplimentaryQuotaDateUtc(now);
   const quotaResetAt = getComplimentaryQuotaResetAt(now);
-  const quotaBucket = getComplimentaryQuotaBucket();
   const tokenLimit = Math.min(
     params.tokenLimit ?? getComplimentaryDailyLimitTokens(),
     Number.MAX_SAFE_INTEGER,
@@ -321,32 +255,27 @@ export async function admitComplimentaryQuota(params: {
     return {
       admitted: false,
       quotaResetAt,
-      message: getComplimentaryDenialMessage(),
       holdSkipped: true,
     };
   }
   const reservationId = randomUUID();
   const result = await reserveQuotaInUpstash({
     quotaDateUtc,
-    quotaBucket,
+    quotaBucket: COMPLIMENTARY_QUOTA_BUCKET,
     tokenLimit,
     requestedTokens: params.requestedTokens,
     reservationId,
   });
 
   if (!result.admitted) {
-    return {
-      admitted: false,
-      quotaResetAt,
-      message: getComplimentaryDenialMessage(),
-    };
+    return { admitted: false, quotaResetAt };
   }
 
   return {
     admitted: true,
     reservation: {
       reservationId,
-      quotaBucket,
+      quotaBucket: COMPLIMENTARY_QUOTA_BUCKET,
       quotaDateUtc,
       quotaResetAt,
       reservedTokens: params.requestedTokens,

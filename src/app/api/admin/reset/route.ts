@@ -8,6 +8,7 @@ import {
   NO_STORE_RESPONSE_HEADERS,
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
+import { errorText, logEvent } from "~/server/log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,13 +36,10 @@ export async function POST(request: Request): Promise<Response> {
       { headers: NO_STORE_RESPONSE_HEADERS },
     );
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "admin.reset_failed",
-        target,
-        error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
-      }),
-    );
+    logEvent("error", "admin.reset_failed", {
+      target,
+      error: errorText(error),
+    });
     return jsonErrorResponse("The reset did not go through. Try again.", 503);
   }
 }

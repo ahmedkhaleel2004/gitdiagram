@@ -1,3 +1,4 @@
+import { wordsIn } from "./folder-lead";
 import { saysWhat, WEAK_LINK, type FileLink } from "./source-symbols";
 
 /** An arrow as the model wrote it, between places on the repository map. */
@@ -55,16 +56,6 @@ function familiesIn(files: readonly string[]): Set<RegExp> {
   return new Set(
     FAMILIES.filter((family) => files.some((file) => family.test(file))),
   );
-}
-
-function wordsIn(text: string): string[] {
-  return text
-    .replace(/[^A-Za-z]+/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
-    .trim()
-    .toLowerCase()
-    .split(" ");
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   NO_STORE_RESPONSE_HEADERS,
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
+import { logEvent } from "~/server/log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,13 +69,10 @@ export async function POST(request: Request): Promise<Response> {
       { headers: NO_STORE_RESPONSE_HEADERS },
     );
   } catch {
-    console.error(
-      JSON.stringify({
-        event: "credentials.update_failed",
-        action: parsed.data.action,
-        error: "Credential settings are temporarily unavailable.",
-      }),
-    );
+    logEvent("error", "credentials.update_failed", {
+      action: parsed.data.action,
+      error: "Credential settings are temporarily unavailable.",
+    });
     return jsonErrorResponse(
       "Credential settings are temporarily unavailable.",
       503,

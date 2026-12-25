@@ -113,11 +113,16 @@ function stripProviderPrefix(model: string): string {
   return model.includes("/") ? (model.split("/").at(-1) ?? model) : model;
 }
 
+/** A model's id without its provider or snapshot date. */
+export function modelFamily(model: string): string {
+  return stripDateSnapshotSuffix(stripProviderPrefix(normalizeModelId(model)));
+}
+
 export function resolvePricingModel(model: string): string | null {
   const normalized = normalizeModelId(model);
   if (MODEL_PRICING[normalized]) return normalized;
 
-  const withoutDate = stripDateSnapshotSuffix(stripProviderPrefix(normalized));
+  const withoutDate = modelFamily(normalized);
   if (MODEL_PRICING[withoutDate]) return withoutDate;
 
   if (withoutDate === "gpt-5.6") return "gpt-5.6-sol";

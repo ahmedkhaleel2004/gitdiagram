@@ -23,8 +23,8 @@ vi.mock("~/server/generate/cost-estimate", () => ({
   estimateGenerationCost: mocks.estimateCost,
 }));
 vi.mock("~/server/generate/complimentary-gate", () => ({
-  getComplimentaryModelMismatchMessage: vi.fn(() => "Model mismatch."),
-  getComplimentaryProviderMismatchMessage: vi.fn(() => "Provider mismatch."),
+  COMPLIMENTARY_MODEL_MISMATCH_MESSAGE: "Model mismatch.",
+  COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE: "Provider mismatch.",
   isComplimentaryGateEnabled: vi.fn(() => false),
   modelMatchesComplimentaryFamily: vi.fn(() => true),
 }));

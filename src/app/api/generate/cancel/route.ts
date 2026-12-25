@@ -10,6 +10,7 @@ import {
   NO_STORE_RESPONSE_HEADERS,
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
+import { logEvent } from "~/server/log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,13 +38,10 @@ export async function POST(request: Request): Promise<Response> {
       parsed.data.cancel_token,
     );
   } catch {
-    console.error(
-      JSON.stringify({
-        event: "generate.cancellation.write_failed",
-        session_id: parsed.data.session_id,
-        error: "Cancellation could not be recorded.",
-      }),
-    );
+    logEvent("error", "generate.cancellation.write_failed", {
+      session_id: parsed.data.session_id,
+      error: "Cancellation could not be recorded.",
+    });
     return jsonErrorResponse("Cancellation is temporarily unavailable.", 503);
   }
 

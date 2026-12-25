@@ -10,8 +10,8 @@ import { NextResponse } from "next/server";
 import { readControls } from "~/server/admin/controls";
 import { estimateGenerationCost } from "~/server/generate/cost-estimate";
 import {
-  getComplimentaryModelMismatchMessage,
-  getComplimentaryProviderMismatchMessage,
+  COMPLIMENTARY_MODEL_MISMATCH_MESSAGE,
+  COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE,
   isComplimentaryGateEnabled,
   modelMatchesComplimentaryFamily,
 } from "~/server/generate/complimentary-gate";
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
         return jsonResponse(
           {
             ok: false,
-            error: getComplimentaryProviderMismatchMessage(),
+            error: COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE,
             error_code: "COMPLIMENTARY_GATE_PROVIDER_MISMATCH",
           },
           { requestId },
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
         return jsonResponse(
           {
             ok: false,
-            error: getComplimentaryModelMismatchMessage(),
+            error: COMPLIMENTARY_MODEL_MISMATCH_MESSAGE,
             error_code: "COMPLIMENTARY_GATE_MODEL_MISMATCH",
           },
           { requestId },

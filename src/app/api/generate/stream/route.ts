@@ -19,10 +19,10 @@ import {
   admitComplimentaryQuota,
   buildComplimentaryAdmissionTokens,
   buildComplimentaryStageTokenEstimate,
+  COMPLIMENTARY_DENIAL_MESSAGE,
+  COMPLIMENTARY_MODEL_MISMATCH_MESSAGE,
+  COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE,
   getFreeFirstLimitTokens,
-  getComplimentaryDenialMessage,
-  getComplimentaryModelMismatchMessage,
-  getComplimentaryProviderMismatchMessage,
   mayUseFreeTokensFirst,
   modelMatchesComplimentaryFamily,
   readComplimentaryMode,
@@ -120,7 +120,7 @@ import {
   type FreeTokensFirst,
 } from "~/server/generate/stream-finalization";
 import { readControls } from "~/server/admin/controls";
-import { errorText } from "~/server/log";
+import { errorText, logEvent } from "~/server/log";
 import { emitLiveEvent, requestOrigin } from "~/server/admin/live-events";
 
 export const runtime = "nodejs";
@@ -137,12 +137,6 @@ class GenerationStoppedError extends Error {}
 
 function createAbortError() {
   return new DOMException("Generation aborted.", "AbortError");
-}
-
-function throwIfAborted(signal: AbortSignal) {
-  if (signal.aborted) {
-    throw signal.reason instanceof Error ? signal.reason : createAbortError();
-  }
 }
 
 export async function POST(request: Request) {
@@ -175,13 +169,10 @@ export async function POST(request: Request) {
       try {
         await unregisterActiveGeneration(sessionId, cancelToken);
       } catch {
-        console.warn(
-          JSON.stringify({
-            event: "generate.cancellation.cleanup_failed",
-            session_id: sessionId,
-            error: "Active cancellation registration cleanup failed.",
-          }),
-        );
+        logEvent("warn", "generate.cancellation.cleanup_failed", {
+          session_id: sessionId,
+          error: "Active cancellation registration cleanup failed.",
+        });
       }
     });
   }
@@ -236,17 +227,14 @@ export async function POST(request: Request) {
     const results = await Promise.allSettled(
       postResponseTasks.map((task) => task()),
     );
-    console.info(
-      JSON.stringify({
-        event: "generate.post_response.finished",
-        session_id: sessionId,
-        task_count: results.length,
-        rejected_task_count: results.filter(
-          (result) => result.status === "rejected",
-        ).length,
-        elapsed_ms: Math.round(performance.now() - postResponseStartedAt),
-      }),
-    );
+    logEvent("info", "generate.post_response.finished", {
+      session_id: sessionId,
+      task_count: results.length,
+      rejected_task_count: results.filter(
+        (result) => result.status === "rejected",
+      ).length,
+      elapsed_ms: Math.round(performance.now() - postResponseStartedAt),
+    });
   });
 
   const stream = new ReadableStream<Uint8Array>({
@@ -324,7 +312,7 @@ export async function POST(request: Request) {
         };
 
         try {
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
           send({
             status: "started",
             session_id: audit.sessionId,
@@ -351,24 +339,11 @@ export async function POST(request: Request) {
           audit = { ...audit, provider, model };
           assertModelPricingAvailable(model);
 
-          console.info(
-            JSON.stringify({
-              event: "generate.stream.started",
-              session_id: audit.sessionId,
-              used_own_ai_key: Boolean(apiKey),
-              used_private_github_token: Boolean(githubPat),
-            }),
-          );
-          const announceStarted = () => {
-            liveStarted = true;
-            void emitLiveEvent({
-              kind: "diagram.started",
-              repo: liveLabel,
-              ownKey: Boolean(apiKey),
-              job: { id: audit.sessionId, state: "start", label: liveLabel },
-              ...requestOrigin(request),
-            });
-          };
+          logEvent("info", "generate.stream.started", {
+            session_id: audit.sessionId,
+            used_own_ai_key: Boolean(apiKey),
+            used_private_github_token: Boolean(githubPat),
+          });
 
           // Ends a run that free-only mode does not allow, before OpenAI is
           // asked for anything.
@@ -395,20 +370,18 @@ export async function POST(request: Request) {
               failure_stage: "started",
               validation_error: error,
               ...(quotaResetAt ? { quota_reset_at: quotaResetAt } : {}),
-              cost_summary: audit.finalCost ?? audit.estimatedCost,
-              latest_session_audit: audit,
             });
             throw new GenerationStoppedError(errorCode);
           };
           const assertFreeModel = () => {
             if (provider !== "openai")
               stopForFreeMode(
-                getComplimentaryProviderMismatchMessage(),
+                COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE,
                 "COMPLIMENTARY_GATE_PROVIDER_MISMATCH",
               );
             if (!modelMatchesComplimentaryFamily(model))
               stopForFreeMode(
-                getComplimentaryModelMismatchMessage(),
+                COMPLIMENTARY_MODEL_MISMATCH_MESSAGE,
                 "COMPLIMENTARY_GATE_MODEL_MISMATCH",
               );
           };
@@ -440,7 +413,14 @@ export async function POST(request: Request) {
           storageVisibility = githubData.isPrivate ? "private" : "public";
           if (!githubPat?.trim() && !githubData.isPrivate)
             liveLabel = `${username}/${repo}`;
-          announceStarted();
+          liveStarted = true;
+          void emitLiveEvent({
+            kind: "diagram.started",
+            repo: liveLabel,
+            ownKey: Boolean(apiKey),
+            job: { id: audit.sessionId, state: "start", label: liveLabel },
+            ...requestOrigin(request),
+          });
           let analysisModel = selectAnalysisModel({
             provider,
             model,
@@ -515,7 +495,6 @@ export async function POST(request: Request) {
                 current.graphRepairStaticInputTokens,
             };
             const admission = await admitComplimentaryQuota({
-              model: LUNA_MODEL,
               requestedTokens: options.oneRequest
                 ? buildComplimentaryStageTokenEstimate(held, {
                     stage: "explanation",
@@ -547,7 +526,7 @@ export async function POST(request: Request) {
               const admission = await holdTokens(current);
               if (!admission.admitted)
                 stopForFreeMode(
-                  admission.message || getComplimentaryDenialMessage(),
+                  COMPLIMENTARY_DENIAL_MESSAGE,
                   "DAILY_FREE_TOKEN_LIMIT_REACHED",
                   admission.quotaResetAt,
                 );
@@ -562,13 +541,10 @@ export async function POST(request: Request) {
             try {
               await holdTokens(current, { tokenLimit: Infinity });
             } catch (error) {
-              console.warn(
-                JSON.stringify({
-                  event: "generate.quota.count_failed",
-                  session_id: audit.sessionId,
-                  error: errorText(error),
-                }),
-              );
+              logEvent("warn", "generate.quota.count_failed", {
+                session_id: audit.sessionId,
+                error: errorText(error),
+              });
             }
           };
           estimate = await estimateCurrentModel();
@@ -592,13 +568,10 @@ export async function POST(request: Request) {
                 !admission.admitted && Boolean(admission.holdSkipped);
             } catch (error) {
               freeTokens = "unreachable";
-              console.warn(
-                JSON.stringify({
-                  event: "generate.free_tokens.unreachable",
-                  session_id: audit.sessionId,
-                  error: errorText(error),
-                }),
-              );
+              logEvent("warn", "generate.free_tokens.unreachable", {
+                session_id: audit.sessionId,
+                error: errorText(error),
+              });
             }
             if (freeTokens === "used") {
               provider = "openai";
@@ -634,7 +607,7 @@ export async function POST(request: Request) {
             cost_summary: estimate.costSummary,
           });
 
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
           if (tokenCount >= MAX_GENERATION_INPUT_TOKENS) {
             const error = REPOSITORY_TOO_LARGE_ERROR;
             audit = withFailure(audit, {
@@ -648,8 +621,6 @@ export async function POST(request: Request) {
               error_code: "TOKEN_LIMIT_EXCEEDED",
               validation_error: error,
               failure_stage: "started",
-              cost_summary: audit.finalCost ?? audit.estimatedCost,
-              latest_session_audit: audit,
             });
             return;
           }
@@ -662,7 +633,7 @@ export async function POST(request: Request) {
             session_id: audit.sessionId,
             message: `Sending explanation request to ${analysisModel}...`,
           });
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
 
           audit = withStage(audit, "explanation");
           send({
@@ -786,20 +757,17 @@ export async function POST(request: Request) {
                   error,
                 });
                 fallback = replaced;
-                console.warn(
-                  JSON.stringify({
-                    event: "generate.stream.fallback",
-                    session_id: audit.sessionId,
-                    from: replaced.from,
-                    to: next,
-                    reason: replaced.reason,
-                    upstream_status: replaced.status,
-                    elapsed_ms: Math.round(
-                      performance.now() - explanationStartedAt,
-                    ),
-                    stage: audit.stage,
-                  }),
-                );
+                logEvent("warn", "generate.stream.fallback", {
+                  session_id: audit.sessionId,
+                  from: replaced.from,
+                  to: next,
+                  reason: replaced.reason,
+                  upstream_status: replaced.status,
+                  elapsed_ms: Math.round(
+                    performance.now() - explanationStartedAt,
+                  ),
+                  stage: audit.stage,
+                });
                 // An answer cut short is billed without saying how much. A
                 // refused request (it has a status) costs nothing, and a
                 // finished one is already in the audit.
@@ -940,7 +908,7 @@ export async function POST(request: Request) {
               for await (const chunk of coalesceTextChunks(
                 explanationStream.stream,
               )) {
-                throwIfAborted(signal);
+                signal.throwIfAborted();
                 // Count graph JSON too, even after the visible overview ends.
                 reportProgress?.();
                 explanationResponse += chunk;
@@ -1032,8 +1000,6 @@ export async function POST(request: Request) {
               error_code: "GRAPH_VALIDATION_FAILED",
               validation_error: graphResult.validationError,
               failure_stage: "graph_validating",
-              cost_summary: audit.finalCost ?? audit.estimatedCost,
-              latest_session_audit: audit,
             });
             return;
           }
@@ -1048,7 +1014,7 @@ export async function POST(request: Request) {
             graph_attempts: audit.graphAttempts,
           });
 
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
           const diagramCompileStartedAt = performance.now();
           const diagram = compileDiagramGraph({
             graph: validGraph,
@@ -1070,12 +1036,11 @@ export async function POST(request: Request) {
           const finalCost = createFinalGenerationCostSummary({
             model,
             estimate,
-            actualUsages: accounting.actualUsages,
             stageUsages: audit.stageUsages,
             hasCompleteMeasuredUsage: accounting.hasCompleteMeasuredUsage,
             graphAttemptCount: audit.graphAttempts.length,
           });
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
           audit = withFinalCost(audit, finalCost);
           audit = withSuccess(withStage(audit, "complete"));
           successfulDiagramState = {
@@ -1090,7 +1055,6 @@ export async function POST(request: Request) {
           queueTerminal({
             status: "complete",
             session_id: audit.sessionId,
-            cost_summary: audit.finalCost ?? audit.estimatedCost,
             diagram,
             explanation,
             graph: validGraph,
@@ -1125,14 +1089,11 @@ export async function POST(request: Request) {
           if (normalized.message !== rawMessage) {
             // The client and the persisted audit only ever see the normalized
             // message, so this is the one place the original survives.
-            console.error(
-              JSON.stringify({
-                event: "generate.stream.error_redacted",
-                session_id: audit.sessionId,
-                error_code: normalized.errorCode,
-                raw_error: rawMessage.slice(0, 500),
-              }),
-            );
+            logEvent("error", "generate.stream.error_redacted", {
+              session_id: audit.sessionId,
+              error_code: normalized.errorCode,
+              raw_error: rawMessage.slice(0, 500),
+            });
           }
           audit = withFailure(audit, {
             failureStage: audit.stage || "started",
@@ -1145,8 +1106,6 @@ export async function POST(request: Request) {
             error_code: normalized.errorCode,
             failure_stage: audit.failureStage,
             validation_error: audit.validationError,
-            cost_summary: audit.finalCost ?? audit.estimatedCost,
-            latest_session_audit: audit,
           });
         } finally {
           const sendTerminal = async (
@@ -1246,13 +1205,10 @@ export async function POST(request: Request) {
 
       void run()
         .catch((error: unknown) => {
-          console.error(
-            JSON.stringify({
-              event: "generate.stream.unhandled_failure",
-              session_id: sessionId,
-              error: error instanceof Error ? error.message : "Unknown error",
-            }),
-          );
+          logEvent("error", "generate.stream.unhandled_failure", {
+            session_id: sessionId,
+            error: errorText(error, Infinity),
+          });
         })
         .finally(resolveGenerationDone);
     },

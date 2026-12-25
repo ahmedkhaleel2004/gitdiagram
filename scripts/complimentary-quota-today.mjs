@@ -1,6 +1,6 @@
 import {
+  COMPLIMENTARY_QUOTA_BUCKET as quotaBucket,
   getComplimentaryDailyLimitTokens,
-  getComplimentaryQuotaBucket,
 } from "../src/server/generate/complimentary-gate";
 import {
   buildQuotaKey,
@@ -10,7 +10,6 @@ import { upstashCommand } from "../src/server/storage/upstash";
 
 const tokenLimit = getComplimentaryDailyLimitTokens();
 const quotaDateUtc = new Date().toISOString().slice(0, 10);
-const quotaBucket = getComplimentaryQuotaBucket();
 const nowMs = Date.now();
 
 const result = await upstashCommand([
