@@ -26,6 +26,7 @@ production is cloudflare workers (opennext). vercel no longer builds or serves i
 bun run dev            # localhost:3000
 bun run test           # vitest (server project: node, client project: jsdom)
 bun run check          # lint + typecheck
+bun run typecheck      # about 1 s. never `bunx tsc`: that is the old compiler, over 10 times slower
 bun run build
 bun run gate           # everything ci checks, side by side, about 30 s
 ```
