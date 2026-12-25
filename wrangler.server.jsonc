@@ -35,6 +35,9 @@
     // what that lacks comes from gitdiagram-server-local
     // (src/server/browse-index-cache.ts). Not in wrangler.server-local.jsonc.
     "BROWSE_INDEX_MANIFEST_ONLY": "1",
+    // Queue objects for page re-renders: the same number as in wrangler.jsonc,
+    // which says why.
+    "MAX_REVALIDATE_CONCURRENCY": "2",
   },
   // Only what server code reads through the ASSETS binding: the fonts of the
   // social pictures (src/server/og/cards.tsx). The site's own static files
