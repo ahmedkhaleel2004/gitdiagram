@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { SfxCue } from "~/features/explainer/audio-mixer";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { untilAborted, wait } from "~/lib/abort";
 import { readIntEnv } from "~/server/env";
 import {
   githubRepoSchema,
@@ -17,7 +18,6 @@ import {
   mixSoundtrack,
   planVerticalEdit,
   segmentRanges,
-  untilAborted,
   type RenderFormat,
 } from "./ffmpeg";
 
@@ -241,18 +241,6 @@ async function renderRemotely(
   throw new SegmentFailure(`${what} failed (stream ended early)`, "retry");
 }
 
-const pause = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(done, ms);
-    function done() {
-      signal.removeEventListener("abort", done);
-      clearTimeout(timer);
-      if (signal.aborted) reject(signal.reason as Error);
-      else resolve();
-    }
-    signal.addEventListener("abort", done);
-  });
-
 /**
  * Run `attempt` until it works, the failure is final, real failures use up
  * their budget, or the deadline leaves no room for another try. A busy
@@ -299,10 +287,7 @@ export async function withSegmentRetries<T>(
           : 1_000 * failures;
       const asked =
         error instanceof SegmentFailure ? (error.retryAfterMs ?? 0) : 0;
-      await pause(
-        Math.max(backoff * (0.75 + Math.random() / 2), asked),
-        signal,
-      );
+      await wait(Math.max(backoff * (0.75 + Math.random() / 2), asked), signal);
     }
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { untilAborted } from "~/lib/abort";
 import { fetchExplainerVideo, type ExplainerVideoState } from "./api";
 import type { VideoArtifact } from "./types";
 
@@ -33,18 +34,6 @@ export function rememberStoredVideo(
   for (const listener of listeners) listener();
 }
 
-function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(signal.reason);
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
-    promise.then(resolve, reject).finally(() => {
-      signal.removeEventListener("abort", abort);
-    });
-  });
-}
-
 /**
  * What the server has for a repository now. A lookup already under way is
  * joined rather than repeated; `signal` only stops this caller waiting.
@@ -65,7 +54,7 @@ export function lookUpStoredVideo(
       .finally(() => pending.delete(key));
     pending.set(key, lookup);
   }
-  return abortable(lookup, signal);
+  return untilAborted(lookup, signal);
 }
 
 /**

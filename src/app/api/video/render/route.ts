@@ -24,7 +24,6 @@ import {
   tryVideoLock,
   type Reservation,
 } from "~/server/explainer/limits";
-import { untilAborted } from "~/server/explainer/ffmpeg";
 import {
   internalOrigin,
   segmentOrigin,
@@ -46,6 +45,7 @@ import {
   type Visitor,
 } from "~/server/explainer/visitor";
 import type { VideoRenderEvent } from "~/features/explainer/types";
+import { untilAborted } from "~/lib/abort";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

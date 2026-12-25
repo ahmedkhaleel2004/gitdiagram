@@ -15,7 +15,6 @@ import {
   mixSoundtrack,
   segmentRanges,
   soundtrackGraph,
-  untilAborted,
   videoCodecArgs,
   voiceSilences,
 } from "./ffmpeg";
@@ -256,18 +255,5 @@ describe("the vertical MP4's feed cut", () => {
     expect(vertical).toContain("-crf 14");
     expect(vertical).toContain("-maxrate 8M -bufsize 16M");
     expect(vertical).toContain("-pix_fmt yuv420p");
-  });
-});
-
-describe("untilAborted", () => {
-  it("rejects a pending promise when its signal aborts", async () => {
-    const controller = new AbortController();
-    const waiting = untilAborted(
-      new Promise(() => undefined),
-      controller.signal,
-    );
-    controller.abort(new Error("gone"));
-    await expect(waiting).rejects.toThrow("gone");
-    await expect(untilAborted(Promise.resolve(1), undefined)).resolves.toBe(1);
   });
 });

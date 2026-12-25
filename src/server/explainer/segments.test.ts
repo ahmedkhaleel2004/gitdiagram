@@ -1,27 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as FfmpegModule from "./ffmpeg";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./store", () => ({ readVoiceClip: vi.fn() }));
-vi.mock("./ffmpeg", async (importActual) => {
-  const actual = await importActual<typeof FfmpegModule>();
-  return {
-    untilAborted: actual.untilAborted,
-    segmentRanges: vi.fn(() => [
-      { from: 0, to: 300 },
-      { from: 300, to: 400 },
-    ]),
-    mixSoundtrack: vi.fn(async () => Buffer.from("sound")),
-    planVerticalEdit: vi.fn(async () => [
-      [0.5, 6, 5.5],
-      [6, 7.5, 0.3],
-      [7.5, 12, 4.5],
-    ]),
-    assembleMp4: vi.fn(async ({ segments }: { segments: Buffer[] }) =>
-      Buffer.concat(segments),
-    ),
-  };
-});
+vi.mock("./ffmpeg", () => ({
+  segmentRanges: vi.fn(() => [
+    { from: 0, to: 300 },
+    { from: 300, to: 400 },
+  ]),
+  mixSoundtrack: vi.fn(async () => Buffer.from("sound")),
+  planVerticalEdit: vi.fn(async () => [
+    [0.5, 6, 5.5],
+    [6, 7.5, 0.3],
+    [7.5, 12, 4.5],
+  ]),
+  assembleMp4: vi.fn(async ({ segments }: { segments: Buffer[] }) =>
+    Buffer.concat(segments),
+  ),
+}));
 
 import { createHmac } from "node:crypto";
 import type { VideoArtifact } from "~/features/explainer/types";

@@ -11,7 +11,10 @@ const { runProcess, transcribe, upstashCommand } = vi.hoisted(() => ({
   upstashCommand: vi.fn(),
 }));
 vi.mock("~/server/storage/upstash", () => ({ upstashCommand }));
-vi.mock("~/server/child-process", () => ({ runProcess }));
+vi.mock("~/server/child-process", async (original) => ({
+  ...(await original<typeof ChildProcessModule>()),
+  runProcess,
+}));
 vi.mock("openai", async (importOriginal) => ({
   ...(await importOriginal<typeof OpenAIModule>()),
   default: class {

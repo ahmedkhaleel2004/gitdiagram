@@ -6,6 +6,7 @@ import type { IncomingMessage } from "node:http";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 
+import { untilAborted } from "~/lib/abort";
 import type { FilmImage } from "./director";
 
 // The pictures a README shows (a logo, a screenshot of the product) make a
@@ -215,18 +216,6 @@ export function isPublicAddress(address: string): boolean {
   return !PRIVATE.check(address, family === 4 ? "ipv4" : "ipv6");
 }
 
-/** A promise that rejects once the signal aborts. */
-function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason as Error);
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason as Error);
-    signal.addEventListener("abort", abort, { once: true });
-    work.then(resolve, reject).finally(() => {
-      signal.removeEventListener("abort", abort);
-    });
-  });
-}
-
 type LookupCallback = (
   error: NodeJS.ErrnoException | null,
   address: string | LookupAddress[],
@@ -246,7 +235,7 @@ export function publicLookup(
 ): void {
   const refuse = (message: string) =>
     callback(Object.assign(new Error(message), { code: "EPICTURE" }), []);
-  abortable(lookup(hostname, { all: true }), AbortSignal.timeout(LOOKUP_MS))
+  untilAborted(lookup(hostname, { all: true }), AbortSignal.timeout(LOOKUP_MS))
     .then((found) => {
       const family =
         options.family === "IPv4"
@@ -270,7 +259,7 @@ export function publicLookup(
 
 /** One GET, connected only through publicLookup, with TLS checked as usual. */
 function get(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
-  return abortable(
+  return untilAborted(
     new Promise<IncomingMessage>((resolve, reject) => {
       const req = request(
         url,
@@ -335,7 +324,7 @@ async function* abortableStream(
 ): AsyncGenerator<Buffer> {
   const chunks = response[Symbol.asyncIterator]();
   while (true) {
-    const next = await abortable(chunks.next(), signal);
+    const next = await untilAborted(chunks.next(), signal);
     if (next.done) return;
     yield next.value as Buffer;
   }

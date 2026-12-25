@@ -11,7 +11,8 @@ import {
   sfxGain,
 } from "~/features/explainer/engine";
 import type { VideoArtifact } from "~/features/explainer/types";
-import { runProcess } from "~/server/child-process";
+import { untilAborted } from "~/lib/abort";
+import { ffmpegPath, runProcess } from "~/server/child-process";
 import {
   audioPieces,
   editDuration,
@@ -87,33 +88,6 @@ export function segmentRanges(
   for (let from = 0; from < frames; from += SEGMENT_FRAMES)
     ranges.push({ from, to: Math.min(frames, from + SEGMENT_FRAMES) });
   return ranges;
-}
-
-/**
- * `promise`, or a rejection with the signal's reason once it aborts. For work
- * that takes no signal of its own (the store's reads and writes, which have
- * their own request timeouts), so a deadline is never left waiting on it.
- */
-export function untilAborted<T>(
-  promise: Promise<T>,
-  signal: AbortSignal | undefined,
-): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(signal.reason as Error);
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason as Error);
-    signal.addEventListener("abort", abort, { once: true });
-    promise.then(resolve, reject).finally(() => {
-      signal.removeEventListener("abort", abort);
-    });
-  });
-}
-
-export async function ffmpegPath(): Promise<string> {
-  const path = (await import("ffmpeg-static")).default as unknown as
-    string | null;
-  if (!path) throw new Error("No ffmpeg binary for this platform.");
-  return path;
 }
 
 function ffmpeg(binary: string, args: string[], signal?: AbortSignal) {

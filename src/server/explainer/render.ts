@@ -9,13 +9,9 @@ import type { Browser, Page } from "puppeteer-core";
 import type { SfxCue } from "~/features/explainer/audio-mixer";
 import { STAGE_PATH } from "~/features/explainer/engine";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { ffmpegPath } from "~/server/child-process";
 import { sourceTime, type TimeEdit } from "./feed-edit";
-import {
-  ffmpegPath,
-  RENDER_FPS,
-  videoCodecArgs,
-  type RenderFormat,
-} from "./ffmpeg";
+import { RENDER_FPS, videoCodecArgs, type RenderFormat } from "./ffmpeg";
 
 // The stage lays out in CSS pixels at its native size; the device scale factor
 // turns that into the output resolution.
