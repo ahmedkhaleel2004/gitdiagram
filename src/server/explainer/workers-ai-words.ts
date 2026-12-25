@@ -3,6 +3,7 @@ import "server-only";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { errorText, logEvent } from "~/server/log";
 import { upstashPipeline } from "~/server/storage/upstash";
+import { within } from "~/server/within";
 import type { HeardWord } from "./voice-alignment";
 
 // Whisper on Workers AI, called through the server Workers' AI binding.
@@ -41,19 +42,6 @@ async function holdFreeSeconds(seconds: number) {
     throw new Error("The day's free Workers AI allowance is used up.");
 }
 
-function within<T>(work: Promise<T>, model: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  return Promise.race([
-    work,
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(`${model} took too long.`)),
-        TIMEOUT_MS,
-      );
-    }),
-  ]).finally(() => clearTimeout(timer));
-}
-
 const wordsOf = (answer: unknown): HeardWord[] => {
   const { words, segments } = (answer ?? {}) as WhisperAnswer;
   const heard = words ?? (segments ?? []).flatMap((part) => part.words ?? []);
@@ -84,7 +72,13 @@ export async function hearOnWorkersAi(
   for (const [model, input] of attempts) {
     await holdFreeSeconds(seconds);
     try {
-      const words = wordsOf(await within(ai.run(model, input()), model));
+      const words = wordsOf(
+        await within(
+          ai.run(model, input()),
+          TIMEOUT_MS,
+          `${model} took too long.`,
+        ),
+      );
       if (words.length) return { words, model };
       throw new Error(`${model} heard no words.`);
     } catch (error) {

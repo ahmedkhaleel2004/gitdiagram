@@ -14,6 +14,7 @@ import * as voice from "~/server/explainer/voice";
 import { readComplimentaryUsageToday } from "~/server/generate/complimentary-gate";
 import { getMcpUsage } from "~/server/mcp/usage";
 import { outliveRequest } from "~/server/shared-read";
+import { within } from "~/server/within";
 
 // The dashboard polls this every 5 s. The two balances come from outside
 // services (state worker, Anthropic) that can be slow, so each gets a short
@@ -33,15 +34,6 @@ async function orNull<T>(promise: Promise<T>): Promise<T | null> {
   }
 }
 
-/** Rejects once `ms` pass; the work itself carries on. */
-function within<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Too slow.")), ms);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
 let voiceCache: { at: number; usd: Promise<number | null> } | null = null;
 
 /** The voice budget, read from the state worker at most every half minute. */
@@ -56,7 +48,10 @@ function cachedVoiceCredit(now = Date.now()): Promise<number | null> {
 
 async function claudeCreditState(): Promise<AdminState["claudeCredit"]> {
   try {
-    return (await within(readClaudeCredit(), BALANCE_DEADLINE_MS)) ?? "no-key";
+    return (
+      (await within(readClaudeCredit(), BALANCE_DEADLINE_MS, "Too slow.")) ??
+      "no-key"
+    );
   } catch {
     return "unreadable";
   }
@@ -108,7 +103,7 @@ export async function readAdminState(): Promise<AdminState> {
     orNull(videoUsageToday()),
     orNull(readVideoHealth()),
     orNull(voice.voicePausedUntil()),
-    orNull(within(cachedVoiceCredit(), BALANCE_DEADLINE_MS)),
+    orNull(within(cachedVoiceCredit(), BALANCE_DEADLINE_MS, "Too slow.")),
     claudeCreditState(),
     orNull(readComplimentaryUsageToday()),
     orNull(mcpUsage()),
