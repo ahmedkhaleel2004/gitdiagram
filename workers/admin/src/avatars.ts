@@ -9,7 +9,8 @@ const WEEK = 7 * 24 * 60 * 60_000;
 export class Avatars {
   faces: Faces = {};
   version = 0;
-  private checked = 0;
+  /** When each photo was last asked for (ms). */
+  private checked: Record<string, number> = {};
   private busy = false;
   private file: string;
   constructor(dir: string) {
@@ -17,28 +18,31 @@ export class Avatars {
     try {
       const snapshot = JSON.parse(readFileSync(this.file, "utf8"));
       this.faces = snapshot.faces;
-      this.checked = snapshot.checked;
+      // One time for all of them (an older file) says nothing about each.
+      if (typeof snapshot.checked === "object") this.checked = snapshot.checked;
     } catch {}
   }
 
   async refresh(urls: string[]) {
     if (this.busy) return;
-    if (
-      !urls.length ||
-      (Date.now() - this.checked < WEEK && urls.every((u) => this.faces[u]))
-    )
-      return;
+    const due = (u: string) =>
+      !this.faces[u] || Date.now() - (this.checked[u] ?? 0) >= WEEK;
+    if (!urls.some(due)) return;
     this.busy = true;
     try {
       const old = this.faces;
-      const expired = Date.now() - this.checked >= WEEK;
       const next: Faces = {};
+      const checked: Record<string, number> = {};
       const pending = [...urls];
       const read = async () => {
         for (let u = pending.pop(); u; u = pending.pop()) {
           const previous = old[u];
           if (previous) next[u] = previous;
-          if (next[u] && !expired) continue;
+          if (!due(u)) {
+            checked[u] = this.checked[u]!;
+            continue;
+          }
+          checked[u] = Date.now();
           const url = new URL(u);
           if (
             url.origin !== "https://avatars.githubusercontent.com" ||
@@ -90,11 +94,11 @@ export class Avatars {
       };
       await Promise.all([read(), read()]);
       this.faces = next;
-      this.checked = Date.now();
+      this.checked = checked;
       this.version++;
       writeFileSync(
         this.file + ".tmp",
-        JSON.stringify({ faces: next, checked: this.checked }),
+        JSON.stringify({ faces: next, checked }),
         { mode: 0o600 },
       );
       renameSync(this.file + ".tmp", this.file);
