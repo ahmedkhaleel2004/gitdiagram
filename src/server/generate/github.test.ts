@@ -523,6 +523,38 @@ describe("getGithubData repository input bounds", () => {
     );
   });
 
+  it("refuses a repository whose source is all over the limits, and logs only counts", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const over = `${"x".repeat(1_000)}.ts`;
+    const list = (paths: string[]) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) =>
+          url.includes("/git/trees/")
+            ? jsonResponse({
+                tree: paths.map((path) => ({ path, type: "blob" })),
+              })
+            : url.endsWith("/readme")
+              ? jsonResponse({ message: "Not Found" }, 404)
+              : jsonResponse({ default_branch: "main", private: false }),
+        ),
+      );
+    list([over, "README.md", "package.json"]);
+    await expect(getGithubData("acme", "over")).rejects.toThrow(
+      EMPTY_REPOSITORY_ERROR,
+    );
+    expect(info.mock.calls).toEqual([
+      [
+        '{"event":"generate.reading_limits","long_paths":1,"deep_paths":0,"names":0}',
+      ],
+    ]);
+    list([over, "src/main.ts"]);
+    const data = await getGithubData("acme", "partly");
+    expect([...data.pathTypes.keys()]).toEqual(["src/main.ts"]);
+    expect(data.leftOut).toEqual({ longPaths: 1, deepPaths: 0 });
+    info.mockRestore();
+  });
+
   it("confirms an empty default branch after a tree 404 using the same credentials", async () => {
     getGitHubApiHeaders.mockResolvedValue({ Authorization: "Bearer caller" });
     const fetchMock = vi.fn(async (input: string, init: RequestInit) => {

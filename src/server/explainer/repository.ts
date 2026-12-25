@@ -12,6 +12,7 @@ import {
   prepareRepositoryContext,
   VIDEO_READING_LIMITS,
 } from "~/server/generate/repository-context";
+import { logLeftOut } from "~/server/generate/repository-shape";
 import { fetchSourceContext } from "~/server/generate/source-context";
 import type { VideoMeta } from "~/features/explainer/types";
 import { readReadmeImages, type StoredPicture } from "./readme-images";
@@ -103,6 +104,7 @@ export async function readRepositoryForVideo(params: {
       throw message ? new VideoInputError(message) : error;
     },
   );
+  logLeftOut(data.leftOut);
   const prepared = prepareRepositoryContext(data, VIDEO_READING_LIMITS);
   const [source, pictures] = await Promise.all([
     fetchSourceContext({

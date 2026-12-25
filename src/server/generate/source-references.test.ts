@@ -280,4 +280,12 @@ describe("source references", () => {
     expect(references).not.toContain("src/main.ts");
     expect(references).toHaveLength(MAX_REFERENCES_PER_FILE);
   });
+
+  it("follows a Rust path whose generated name is as long as a file's can be", () => {
+    const name = "a".repeat(251);
+    const resolve = tree(["src/lib.rs", `src/${name}/mod.rs`]);
+    expect(resolve("src/lib.rs", `use crate::${name}::Stream;`)).toEqual([
+      `src/${name}/mod.rs`,
+    ]);
+  });
 });
