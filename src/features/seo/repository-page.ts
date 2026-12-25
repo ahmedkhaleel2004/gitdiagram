@@ -1,7 +1,7 @@
 import projectTitles from "./project-titles.json";
 import { searchTestArm } from "./search-test";
-import { titleStart } from "~/lib/repository-name";
-import { SITE_URL } from "~/lib/site";
+import { repositoryPath, titleStart } from "~/lib/repository-name";
+import { PUBLISHER, SITE_URL } from "~/lib/site";
 import {
   explanationSummary,
   type DiagramReadout,
@@ -14,12 +14,9 @@ import {
 
 const MAX_TITLE_LENGTH = 60;
 
-const repoPath = (owner: string, repo: string) =>
-  `/${encodeURIComponent(owner.toLowerCase())}/${encodeURIComponent(repo.toLowerCase())}`;
-
 /** The Markdown twin agents read (rewritten by src/proxy.ts). */
 export const repositoryMarkdownPath = (owner: string, repo: string) =>
-  `${repoPath(owner, repo)}.md`;
+  `${repositoryPath(owner, repo)}.md`;
 
 /**
  * A search-title split test. Each repository page lands in arm 0 (today's
@@ -118,16 +115,11 @@ export function repositoryJsonLd(params: {
 }) {
   const { owner, repo, description, readout, hub } = params;
   const name = `${owner}/${repo}`;
-  const url = `${SITE_URL}${repoPath(owner, repo)}`;
+  const url = `${SITE_URL}${repositoryPath(owner, repo)}`;
   const githubUrl = `https://github.com/${name}`;
   const site = {
     "@type": "WebSite",
     "@id": `${SITE_URL}/#website`,
-    name: "GitDiagram",
-    url: SITE_URL,
-  };
-  const publisher = {
-    "@type": "Organization",
     name: "GitDiagram",
     url: SITE_URL,
   };
@@ -144,8 +136,8 @@ export function repositoryJsonLd(params: {
         ...(readout.lastSuccessfulAt
           ? { dateModified: readout.lastSuccessfulAt }
           : {}),
-        author: publisher,
-        publisher,
+        author: PUBLISHER,
+        publisher: PUBLISHER,
         about: { "@id": `${url}#repository` },
         isPartOf: site,
         encoding: {

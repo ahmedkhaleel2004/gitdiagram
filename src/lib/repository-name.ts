@@ -9,6 +9,11 @@ export interface RepositoryName {
   repo: string;
 }
 
+/** The repository's address on the site, as its canonical URL has it. */
+export function repositoryPath(owner: string, repo: string): string {
+  return `/${encodeURIComponent(owner.toLowerCase())}/${encodeURIComponent(repo.toLowerCase())}`;
+}
+
 /**
  * The repository as GitHub spells it, or the names given when `githubName`
  * is missing or names another repository (GitHub answers a renamed one under

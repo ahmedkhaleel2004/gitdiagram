@@ -6,7 +6,7 @@ import { Play, Star } from "lucide-react";
 import { RepoName } from "~/components/e6/repo-name";
 import type { FoldedItem } from "~/features/browse/renames";
 import type { VideoCard } from "~/features/explainer/catalog-types";
-import { videoFileUrl } from "~/features/explainer/file-url";
+import { videoFileUrl, watchPath } from "~/features/explainer/file-url";
 import { formatCompact } from "~/lib/format";
 import styles from "./video-grid.module.css";
 
@@ -193,7 +193,7 @@ export function VideoGrid({
             className={styles.item}
           >
             <IntentLink
-              href={`/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}/video`}
+              href={watchPath(card.owner, card.repo)}
               className={`e6-card ${styles.card}`}
               title={
                 formerly

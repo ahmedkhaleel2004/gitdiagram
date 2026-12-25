@@ -1,3 +1,4 @@
+import { repositoryPath } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import type { DiagramReadout } from "~/features/diagram/readout";
 
@@ -5,9 +6,8 @@ import type { DiagramReadout } from "~/features/diagram/readout";
 // /{owner}/{repo}.md, and at the page URL itself for `Accept: text/markdown`.
 
 function repositoryUrls(owner: string, repo: string) {
-  const path = `/${encodeURIComponent(owner.toLowerCase())}/${encodeURIComponent(repo.toLowerCase())}`;
   return {
-    page: `${SITE_URL}${path}`,
+    page: `${SITE_URL}${repositoryPath(owner, repo)}`,
     github: `https://github.com/${owner}/${repo}`,
   };
 }

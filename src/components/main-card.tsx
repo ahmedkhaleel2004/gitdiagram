@@ -180,10 +180,7 @@ export default function MainCard({
       return;
     }
 
-    const { username, repo } = parsed;
-    const sanitizedUsername = encodeURIComponent(username);
-    const sanitizedRepo = encodeURIComponent(repo);
-    router.push(`/${sanitizedUsername}/${sanitizedRepo}`);
+    router.push(`/${parsed.username}/${parsed.repo}`);
   };
 
   const intent = usePrefetchOnIntent();

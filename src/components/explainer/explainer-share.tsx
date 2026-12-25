@@ -16,9 +16,9 @@ import {
   renderFileUrl,
   streamExplainerRender,
   VideoRequestError,
-  watchPath,
   type RenderFormat,
 } from "~/features/explainer/api";
+import { watchPath } from "~/features/explainer/file-url";
 import type {
   VideoArtifact,
   VideoRenderStep,

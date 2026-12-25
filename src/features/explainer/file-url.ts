@@ -36,6 +36,11 @@ export function videoFileUrl(
   return `${origin}/api/video/file?${params.toString()}`;
 }
 
+/** The shareable watch page for a repository's video. */
+export function watchPath(username: string, repo: string): string {
+  return `/${username.toLowerCase()}/${repo.toLowerCase()}/video`;
+}
+
 export function voiceClipUrl(artifact: VideoArtifact, index: number): string {
   const params = new URLSearchParams({
     username: artifact.meta.owner,

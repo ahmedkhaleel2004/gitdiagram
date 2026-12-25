@@ -607,10 +607,6 @@ export function hubPath(slug: string, page = 1): string {
   return page > 1 ? `${HUBS_PATH}/${slug}/${page}` : `${HUBS_PATH}/${slug}`;
 }
 
-export function repositoryPath(owner: string, repo: string): string {
-  return `/${encodeURIComponent(owner.toLowerCase())}/${encodeURIComponent(repo.toLowerCase())}`;
-}
-
 /** "Python projects", or "AI agents". */
 export function hubSubject(hub: Pick<HubSummary, "kind" | "name">): string {
   return hub.kind === "language" ? `${hub.name} projects` : hub.name;

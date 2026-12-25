@@ -1,5 +1,5 @@
 import { guidePlainText, type GuideQuestion } from "~/features/guide/content";
-import { SITE_URL } from "~/lib/site";
+import { PUBLISHER, SITE_URL } from "~/lib/site";
 import { COMPARE_CHECKED } from "./content";
 
 /**
@@ -31,11 +31,6 @@ export function compareJsonLd({
   extra?: Array<Record<string, unknown>>;
 }) {
   const url = `${SITE_URL}${path}`;
-  const publisher = {
-    "@type": "Organization",
-    name: "GitDiagram",
-    url: SITE_URL,
-  };
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -49,8 +44,8 @@ export function compareJsonLd({
         inLanguage: "en",
         datePublished: date,
         dateModified: date,
-        author: publisher,
-        publisher,
+        author: PUBLISHER,
+        publisher: PUBLISHER,
         about: about.map((name) => ({ "@type": "SoftwareApplication", name })),
         articleSection: sections,
       },

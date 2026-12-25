@@ -2,10 +2,10 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { unstable_cache } from "next/cache";
 import { notFound, permanentRedirect } from "next/navigation";
-import { videoFileUrl } from "~/features/explainer/file-url";
+import { videoFileUrl, watchPath } from "~/features/explainer/file-url";
 import { isNoindexRepository } from "~/lib/noindex-repos";
 import { repositoryName, type RepositoryName } from "~/lib/repository-name";
-import { SITE_URL } from "~/lib/site";
+import { PUBLISHER, SITE_URL } from "~/lib/site";
 import { videoSummaryTag } from "~/server/explainer/cache";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { errorText, logEvent } from "~/server/log";
@@ -119,9 +119,6 @@ async function readName(
   const { state } = await readPublicDiagramState(username, repo);
   return repositoryName(username, repo, state?.githubName);
 }
-
-const watchPath = (username: string, repo: string) =>
-  `/${username.toLowerCase()}/${repo.toLowerCase()}/video`;
 
 /** Absolute URLs of a video's stored poster and MP4 (null when not made yet). */
 function summaryFiles(summary: VideoSummary) {
@@ -261,7 +258,7 @@ function videoJsonLd(
       name: shown,
       codeRepository: `https://github.com/${shown}`,
     },
-    publisher: { "@type": "Organization", name: "GitDiagram", url: SITE_URL },
+    publisher: PUBLISHER,
     // Summaries cached before `seconds` was recorded leave it out.
     // Summaries cached before the transcript was recorded leave it out.
     ...(summary.transcript ? { transcript: summary.transcript } : {}),
