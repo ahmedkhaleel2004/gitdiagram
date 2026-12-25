@@ -198,6 +198,14 @@
 }
 
 @layer base {
+  /* Session replay's player draws every script as a <noscript> with a line of
+     text, and loses its own rule hiding them after a jump ahead: the text
+     pushed the recorded page down from under the pointer. Nobody sees one here:
+     the site's only <noscript> holds a <style>, which works hidden too. */
+  noscript {
+    display: none;
+  }
+
   * {
     border-color: hsl(var(--border));
   }

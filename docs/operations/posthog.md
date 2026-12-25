@@ -129,6 +129,11 @@ the last success (or the dated snapshot in `src/server/sponsor-stats.ts`).
   default filters. Remote configuration, flags, events, and replay uploads still
   use the same-origin `/phx9a` proxy; CSP is unchanged. Explicitly blocking that
   path or disabling JavaScript can still prevent collection.
+- The player draws every `<script>` as a `<noscript>` with a line of text and
+  hides them with a rule of its own, which it loses after a jump ahead in a
+  recording. `globals.css` hides `<noscript>` itself, so recordings made since then
+  keep the page where the visitor saw it. In older ones the pointer can stand
+  above what it was on after a jump: play on from the start instead.
 - Surveys are disabled in the client. No new user-facing surveys or experiments are
   launched by enabling telemetry.
 
