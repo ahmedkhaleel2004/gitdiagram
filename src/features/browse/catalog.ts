@@ -897,53 +897,6 @@ export function getBrowsePageFromEntries<T extends BrowseIndexEntry>(
   );
 }
 
-/**
- * The first `limit` entries of an order (`stars_desc` or `relevance`, ties by
- * name), without sorting the whole index: only the entries that score at
- * least as well as the cut-off are fully sorted.
- */
-function topBrowseEntries<T extends BrowseIndexEntry>(
-  entries: T[],
-  sort: "stars_desc" | "relevance",
-  limit: number,
-): T[] {
-  if (limit <= 0 || entries.length === 0) return [];
-  const scores = Float64Array.from(entries, (entry) =>
-    sort === "relevance"
-      ? browseRelevance(
-          entry.stargazerCount,
-          parseTimestampMs(entry.lastSuccessfulAt),
-        )
-      : (entry.stargazerCount ?? -1),
-  );
-  const cutOff = topCutOff(scores, sort, limit);
-  const candidates = prepareBrowseIndex(
-    entries.filter((_, index) => scores[index]! >= cutOff),
-  ).preparedEntries;
-  return getSortedPreparedEntries(
-    { preparedEntries: candidates, sortedEntries: new Map() },
-    sort,
-  )
-    .slice(0, limit)
-    .map(({ entry }) => entry);
-}
-
-/** The `limit` most-starred entries in the `stars_desc` order. */
-export function mostStarredBrowseEntries<T extends BrowseIndexEntry>(
-  entries: T[],
-  limit: number,
-): T[] {
-  return topBrowseEntries(entries, "stars_desc", limit);
-}
-
-/** The first `limit` entries of the default order (`relevance`). */
-export function mostRelevantBrowseEntries<T extends BrowseIndexEntry>(
-  entries: T[],
-  limit: number,
-): T[] {
-  return topBrowseEntries(entries, "relevance", limit);
-}
-
 export function getBrowsePageFromRecentIndex(
   index: RecentBrowseIndex,
   query: BrowseQuery,

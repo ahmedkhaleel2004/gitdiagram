@@ -7,8 +7,6 @@ import {
   getBrowsePageFromPreparedIndex,
   rankByName,
   getBrowsePageFromRecentIndex,
-  mostStarredBrowseEntries,
-  mostRelevantBrowseEntries,
   browseRelevance,
   RELEVANCE_DECADE_MS,
   RELEVANCE_PAST_KNEE,
@@ -43,6 +41,15 @@ const entries: BrowseIndexEntry[] = [
     stargazerCount: 130_000,
   },
 ];
+
+/** The first `limit` entries of an order, from the whole index. */
+const firstEntries = (
+  list: BrowseIndexEntry[],
+  sort: "relevance" | "stars_desc",
+  limit: number,
+) =>
+  getBrowsePageFromPreparedIndex(prepareBrowseIndex(list), { sort }, limit)
+    .items;
 
 describe("prepared browse index", () => {
   it.each([
@@ -333,7 +340,7 @@ describe("recent browse shard", () => {
   });
 
   it("serves the most-starred pages from the manifest's own list", () => {
-    const starred = mostStarredBrowseEntries(entries, 2);
+    const starred = firstEntries(entries, "stars_desc", 2);
     expect(starred.map((entry) => entry.repo)).toEqual(["next.js", "swr"]);
     const stars = { sort: "stars_desc" };
     expect(
@@ -346,7 +353,7 @@ describe("recent browse shard", () => {
   });
 
   it("serves the default pages from the manifest's relevance list", () => {
-    const relevant = mostRelevantBrowseEntries(entries, 2);
+    const relevant = firstEntries(entries, "relevance", 2);
     expect(relevant.map((entry) => entry.repo)).toEqual(["next.js", "swr"]);
     expect(
       getBrowsePageFromRecentIndex({ entries, total: 2, relevant }, {}),
@@ -354,28 +361,7 @@ describe("recent browse shard", () => {
     expect(getBrowsePageFromRecentIndex({ entries, total: 3 }, {})).toBeNull();
   });
 
-  it("chooses the same first entries as sorting the whole index", () => {
-    const many = Array.from({ length: 200 }, (_, index) => ({
-      username: `owner${index % 7}`,
-      repo: `repo${index}`,
-      lastSuccessfulAt: new Date(
-        Date.UTC(2026, 0, 1) + ((index * 7919) % 400) * 86_400_000,
-      ).toISOString(),
-      stargazerCount: index % 11 === 0 ? null : (index * 104_729) % 90_000,
-    }));
-    const index = prepareBrowseIndex(many);
-    for (const sort of ["relevance", "stars_desc"] as const) {
-      const whole = getBrowsePageFromPreparedIndex(index, { sort }, 200).items;
-      const top =
-        sort === "relevance"
-          ? mostRelevantBrowseEntries(many, 30)
-          : mostStarredBrowseEntries(many, 30);
-      expect(top).toEqual(whole.slice(0, 30));
-    }
-  });
-
-  it("keeps the full order's ties when choosing the most-starred", () => {
-    const starsOrder = { sort: "stars_desc" };
+  it("lists the most-starred with ties by name and unknown counts last", () => {
     const tied = [
       { ...entries[0]!, repo: "b", stargazerCount: 5 },
       { ...entries[0]!, repo: "a", stargazerCount: 5 },
@@ -383,14 +369,7 @@ describe("recent browse shard", () => {
       { ...entries[0]!, repo: "d", stargazerCount: null },
     ];
     expect(
-      mostStarredBrowseEntries(tied, 2).map((entry) => entry.repo),
-    ).toEqual(
-      getBrowsePageFromPreparedIndex(prepareBrowseIndex(tied), starsOrder)
-        .items.slice(0, 2)
-        .map((entry) => entry.repo),
-    );
-    expect(
-      mostStarredBrowseEntries(tied, 9).map((entry) => entry.repo),
+      firstEntries(tied, "stars_desc", 9).map((entry) => entry.repo),
     ).toEqual(["c", "a", "b", "d"]);
   });
 
@@ -631,9 +610,6 @@ describe("the hour's draw of the default order", () => {
       byHand.slice(0, RELEVANCE_ROTATION_POOL),
     );
     expect(
-      mostRelevantBrowseEntries(big, RELEVANCE_ROTATION_POOL).map(name),
-    ).toEqual(byHand.slice(0, RELEVANCE_ROTATION_POOL));
-    expect(
       byHand
         .slice(0, RELEVANCE_ROTATION_POOL)
         .filter((key) => key.includes("/awesome-")).length,
@@ -681,7 +657,7 @@ describe("the hour's draw of the default order", () => {
   });
 
   it("draws the same order from the manifest's pool as from the whole index", () => {
-    const relevant = mostRelevantBrowseEntries(big, RELEVANCE_ROTATION_POOL);
+    const relevant = firstEntries(big, "relevance", RELEVANCE_ROTATION_POOL);
     for (const page of [1, 2, 37, 50]) {
       expect(
         getBrowsePageFromRecentIndex(

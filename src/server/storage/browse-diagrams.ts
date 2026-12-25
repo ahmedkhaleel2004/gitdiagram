@@ -651,9 +651,8 @@ async function writeBrowseIndex(
 
 /**
  * Writes the entries in columns and returns the manifest's first pages of
- * Most stars and Relevance, read off the orders the columns already hold
- * (the same lists `mostStarredBrowseEntries` and `mostRelevantBrowseEntries`
- * give). Nothing of the columns is kept.
+ * Most stars and Relevance, read off the orders the columns already hold.
+ * Nothing of the columns is kept.
  */
 async function writeCompactSnapshot(
   entries: readonly BrowseIndexEntry[],
