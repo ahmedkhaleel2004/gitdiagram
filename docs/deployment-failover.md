@@ -2,7 +2,7 @@
 
 GitDiagram has one application implementation and one live deployment target:
 
-- **Live production:** Cloudflare Workers serve the site at `gitdiagram.com` (see "Hosting on Cloudflare" in [CLAUDE.md](../CLAUDE.md)). A bad release is rolled back there, with `wrangler rollback`.
+- **Live production:** Cloudflare Workers serve the site at `gitdiagram.com` (see "hosting on cloudflare" in [the agent guide](operations/agent-guide.md)). A bad release is rolled back there, with `wrangler rollback`.
 - **Offline recovery option:** `Dockerfile` and `railway.json` can package the same application for Railway if Cloudflare itself must be replaced. The `Dockerfile` is also the image the render containers run, so it is built on every change to what they run.
 
 There is no deployed Railway service, connected Railway source, Railway domain, or Railway DNS record. Railway is not receiving traffic and is not part of the normal request path.
@@ -57,7 +57,7 @@ Several controls read request headers that the site's Worker writes on every req
 
 The overall daily caps, the per-browser limits and the complimentary token quota still bound total spend. Before sending real traffic to any other host, pause new videos or open the gate to everyone from the dashboard so the location rule is not relied on, and consider lowering the overall daily limits.
 
-Because the whole Next.js application moves together, recovery does not need a browser CORS toggle, a public backend selector, or a data migration. R2 owns diagram artifacts and Upstash owns shared quota, cancellation, lock, and failure state.
+Because the whole Next.js application moves together, recovery does not need a browser CORS toggle, a public backend selector, or a data migration. R2 owns diagram artifacts. The state Worker's Durable Object ([workers/state](../workers/state/README.md)) owns shared quota, cancellation, lock, and failure state, and the `UPSTASH_REDIS_REST_*` settings point at its HTTP endpoint. Both are on Cloudflare: if those are down too, moving the application alone does not bring them back.
 
 ## Return to Cloudflare
 

@@ -558,7 +558,7 @@ if (ceiling > 0) {
   );
   if (over)
     console.log(
-      "Over the ceiling: run `bun run cf:usage --hours 2` for the table, and see CLAUDE.md (Cloudflare, Cost).",
+      "Over the ceiling: run `bun run cf:usage --hours 2` for the table, and see docs/operations/agent-guide.md (hosting on cloudflare, credits).",
     );
   process.exit(over ? 1 : 0);
 } else if (flag("--json")) {

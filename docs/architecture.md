@@ -14,7 +14,7 @@
 
 There is no separate FastAPI implementation, Postgres database, or Neon runtime.
 
-The same application also serves feature-flagged explainer videos (`/api/video/*`, the `/[username]/[repo]/video` watch page and the `/videos` gallery; Claude/GPT scripts and scenes, Gemini narration on Vertex AI, MP4s rendered with headless Chromium and ffmpeg) and the admin API (`/api/admin/*`) behind the operator dashboard, which runs on the operator's own server (`workers/admin`, at vps.ahmedkhaleel.com/gitdiagram/) and takes live presence from a separate Cloudflare Worker (`workers/presence`). See the "Explainer videos" and "Operator dashboard" sections of [CLAUDE.md](../CLAUDE.md) for how they work.
+The same application also serves feature-flagged explainer videos (`/api/video/*`, the `/[username]/[repo]/video` watch page and the `/videos` gallery; Claude/GPT scripts and scenes, Gemini narration on Vertex AI, MP4s rendered with headless Chromium and ffmpeg) and the admin API (`/api/admin/*`) behind the operator dashboard, which runs on the operator's own server (`workers/admin`, at vps.ahmedkhaleel.com/gitdiagram/) and takes live presence from a separate Cloudflare Worker (`workers/presence`). See the "explainer videos" and "ai visibility, admin, mcp" sections of [the agent guide](operations/agent-guide.md) for how they work.
 
 ## Production architecture
 

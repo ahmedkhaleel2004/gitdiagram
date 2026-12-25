@@ -2,18 +2,8 @@
 # (linted, but not type-checked or formatted); gsap.min.js is vendored.
 public/video-engine/
 
-# The MCP App diagram view, built by scripts/build-mcp-app.mjs.
-public/mcp-app/
-
-# The server's diagram layout engine, built by scripts/build-diagram-layout-engine.mjs.
-public/diagram-layout/engine/
-
 # Local output of experiments (videos, reports); ignored by git too.
 experiments/*/out/
-
-# The Cloudflare build (OpenNext output).
-.open-next/
-.open-next-history/
 
 # Generated datasets of the architecture report (scripts/architecture-report).
 public/reports/

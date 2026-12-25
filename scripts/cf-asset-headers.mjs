@@ -19,6 +19,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import {
+  normalizePagePath,
+  selectAppPageEntry,
+} from "@opennextjs/aws/utils/routeCacheKey.js";
 import { ENGINE_VERSION } from "../src/features/explainer/engine.ts";
 
 const assetsDir = ".open-next/assets";
@@ -153,49 +157,6 @@ writeFileSync(".open-next/site-headers.json", JSON.stringify(sitewide));
 // `/route-cache/APP_PAGE/<sha256(sourceRoute)>/$<normalizePagePath(pathname)>`.
 // Export the exact mapping from this build's manifests so `gitdiagram-edge`
 // and `withColoPurge` compute the identical keys without loading OpenNext.
-function normalizeAppPath(entry) {
-  const pathname = entry.split("/").reduce((acc, segment, index, segments) => {
-    if (!segment) return acc;
-    if (segment.startsWith("(") && segment.endsWith(")")) return acc;
-    if (segment.startsWith("@")) return acc;
-    if (
-      (segment === "page" || segment === "route") &&
-      index === segments.length - 1
-    ) {
-      return acc;
-    }
-    return `${acc}/${segment}`;
-  }, "");
-  return pathname === "" ? "/" : pathname;
-}
-
-function normalizePagePath(page) {
-  if (/^\/index(\/|$)/.test(page)) return `/index${page}`;
-  if (page === "/") return "/index";
-  return page.startsWith("/") ? page : `/${page}`;
-}
-
-function selectAppPageEntry(route, appPaths) {
-  let chosen;
-  for (const appPath of appPaths) {
-    if (normalizeAppPath(appPath).replace(/%5F/g, "_") !== route) continue;
-    if (chosen === undefined) {
-      chosen = appPath;
-      continue;
-    }
-    const aHasSlot = appPath.includes("/@");
-    const bHasSlot = chosen.includes("/@");
-    const cmp =
-      aHasSlot && !bHasSlot
-        ? -1
-        : !aHasSlot && bHasSlot
-          ? 1
-          : appPath.localeCompare(chosen);
-    if (cmp < 0) chosen = appPath;
-  }
-  return chosen;
-}
-
 function routeCachePrefix(sourceRoute) {
   const digest = createHash("sha256").update(sourceRoute).digest("hex");
   const kind = sourceRoute.endsWith("/route") ? "APP_ROUTE" : "APP_PAGE";
