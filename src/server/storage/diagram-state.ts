@@ -2,9 +2,9 @@ import type {
   DiagramGraph,
   GenerationSessionAudit,
 } from "~/features/diagram/graph";
+import { toStoredSessionSummary } from "~/server/generate/session-audit";
 import {
   getStoredDiagramState,
-  toStoredSessionSummary,
   updateArtifactLatestSessionSummary,
   writeDiagramArtifact,
 } from "~/server/storage/artifact-store";

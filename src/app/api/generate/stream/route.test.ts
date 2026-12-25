@@ -743,8 +743,8 @@ describe("POST /api/generate/stream", () => {
       graph: null,
       graphAttempts: [],
       stageUsages: [],
-      timeline: [],
     });
+    expect(terminalAudit).not.toHaveProperty("timeline");
     expect(terminalAudit).not.toHaveProperty("explanation");
     expect(terminalAudit).not.toHaveProperty("compiledDiagram");
     expect(console.info).toHaveBeenCalledWith(

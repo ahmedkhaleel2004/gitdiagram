@@ -89,9 +89,6 @@ export function GenerationAuditPanel({
               {JSON.stringify(audit.graph, null, 2)}
             </Block>
           ) : null}
-          {audit.compiledDiagram ? (
-            <Block label="Compiled Mermaid">{audit.compiledDiagram}</Block>
-          ) : null}
         </div>
       )}
     </div>

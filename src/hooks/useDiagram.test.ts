@@ -200,7 +200,6 @@ describe("useDiagram", () => {
           stageUsages: [],
           graph: null,
           graphAttempts: [],
-          timeline: [],
           createdAt: "2026-04-30T12:00:00.000Z",
           updatedAt: "2026-04-30T12:00:00.000Z",
           failureStage: "started",

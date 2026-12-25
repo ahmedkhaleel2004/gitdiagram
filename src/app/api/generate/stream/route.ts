@@ -93,14 +93,12 @@ import { sameRepositoryName } from "~/lib/repository-name";
 import {
   createGenerationSessionAudit,
   toTerminalSessionAudit,
-  withCompiledDiagram,
   withEstimatedCost,
-  withExplanation,
   withFinalCost,
   withFailure,
+  withStage,
   withStageUsage,
   withSuccess,
-  withTimelineEvent,
 } from "~/server/generate/session-audit";
 import { coalesceTextChunks } from "~/server/generate/stream-buffer";
 import {
@@ -629,11 +627,7 @@ export async function POST(request: Request) {
 
           if (!quota.reservation) await holdTokensForLuna(estimate);
 
-          audit = withTimelineEvent(
-            audit,
-            "explanation_sent",
-            `Sending explanation request to ${model}...`,
-          );
+          audit = withStage(audit, "explanation_sent");
           send({
             status: "explanation_sent",
             session_id: audit.sessionId,
@@ -641,11 +635,7 @@ export async function POST(request: Request) {
           });
           throwIfAborted(generationAbortController.signal);
 
-          audit = withTimelineEvent(
-            audit,
-            "explanation",
-            "Analyzing repository structure...",
-          );
+          audit = withStage(audit, "explanation");
           send({
             status: "explanation",
             session_id: audit.sessionId,
@@ -696,7 +686,6 @@ export async function POST(request: Request) {
                 "OpenAI explanation generation returned no usable output.",
               );
             }
-            audit = withExplanation(audit, explanation);
 
             const fileTreeLookup = buildFileTreeLookup(githubData.fileTree);
             const graphResult = await generateValidatedGraph({
@@ -843,7 +832,6 @@ export async function POST(request: Request) {
                     analysisModel,
                     graphAttempts: [],
                     graph: null,
-                    explanation: undefined,
                   },
                   estimate.costSummary,
                 );
@@ -882,7 +870,7 @@ export async function POST(request: Request) {
                   createdAt: new Date().toISOString(),
                 });
               }
-              audit = withTimelineEvent(audit, "explanation", message);
+              audit = withStage(audit, "explanation");
               explanationResponse = "";
               streamedExplanationLength = 0;
               graphProgressAnnounced = false;
@@ -950,11 +938,7 @@ export async function POST(request: Request) {
                   );
                 if (progress?.complete && !graphProgressAnnounced) {
                   graphProgressAnnounced = true;
-                  audit = withTimelineEvent(
-                    audit,
-                    "graph",
-                    "Mapping repository architecture...",
-                  );
+                  audit = withStage(audit, "graph");
                   await send({
                     status: "graph",
                     session_id: audit.sessionId,
@@ -1026,11 +1010,7 @@ export async function POST(request: Request) {
           }
           const validGraph = graphResult.graph;
 
-          audit = withTimelineEvent(
-            audit,
-            "diagram_compiling",
-            "Compiling Mermaid diagram...",
-          );
+          audit = withStage(audit, "diagram_compiling");
           send({
             status: "diagram_compiling",
             session_id: audit.sessionId,
@@ -1049,7 +1029,6 @@ export async function POST(request: Request) {
             pathTypes: githubData.pathTypes,
           });
           recordTiming("diagram_compile", diagramCompileStartedAt);
-          audit = withCompiledDiagram(audit, diagram);
           send({
             status: "diagram_compiling",
             session_id: audit.sessionId,
@@ -1069,13 +1048,7 @@ export async function POST(request: Request) {
           });
           throwIfAborted(generationAbortController.signal);
           audit = withFinalCost(audit, finalCost);
-          audit = withSuccess(
-            withTimelineEvent(
-              audit,
-              "complete",
-              "Diagram generation complete.",
-            ),
-          );
+          audit = withSuccess(withStage(audit, "complete"));
           successfulDiagramState = {
             stargazerCount: githubData.stargazerCount,
             githubName: sameRepositoryName(username, repo, githubData.fullName),

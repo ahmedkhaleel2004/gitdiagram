@@ -31,7 +31,7 @@ import {
   withGraph,
   withGraphAttempt,
   withStageUsage,
-  withTimelineEvent,
+  withStage,
 } from "./session-audit";
 
 export interface GenerationUsageAccounting {
@@ -110,7 +110,7 @@ export async function generateValidatedGraph(
         ? "Planning repository graph..."
         : `Retrying graph planning (${attempt}/${maxAttempts})...`;
 
-    audit = withTimelineEvent(audit, status, message);
+    audit = withStage(audit, status);
     void params.send({
       status,
       session_id: params.sessionId,
@@ -273,11 +273,7 @@ export async function generateValidatedGraph(
 
     validationFeedback = formatGraphValidationFeedback(graphValidation.issues);
     previousGraphRaw = rawText;
-    audit = withTimelineEvent(
-      audit,
-      "graph_validating",
-      `Graph validation failed on attempt ${attempt}/${maxAttempts}.`,
-    );
+    audit = withStage(audit, "graph_validating");
     void params.send({
       status: "graph_validating",
       session_id: params.sessionId,
