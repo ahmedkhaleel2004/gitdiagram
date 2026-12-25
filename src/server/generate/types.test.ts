@@ -122,7 +122,11 @@ describe("parseGenerateRequest", () => {
           body: "not-json",
         }),
       ),
-    ).resolves.toMatchObject({ success: false, status: 415 });
+    ).resolves.toMatchObject({
+      success: false,
+      status: 415,
+      errorCode: "VALIDATION_ERROR",
+    });
 
     await expect(
       parseGenerateRequest(
@@ -133,6 +137,17 @@ describe("parseGenerateRequest", () => {
         }),
       ),
     ).resolves.toMatchObject({ success: false, status: 400 });
+  });
+
+  it("accepts JSON with a charset, from a caller that sends no Origin", async () => {
+    await expect(
+      parseGenerateRequest(
+        jsonRequest(
+          { username: "openai", repo: "openai-node" },
+          { "Content-Type": "Application/JSON; charset=utf-8" },
+        ),
+      ),
+    ).resolves.toMatchObject({ success: true });
   });
 
   it("rejects payloads above the endpoint bound", async () => {
