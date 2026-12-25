@@ -16,7 +16,7 @@ export interface CarveRequest {
 export type CarveAnswer =
   /** Sent once, when this code is in and running. */
   | { ready: true }
-  | { ready?: undefined; carving: Carving | null; error?: undefined }
+  | { ready?: undefined; carving: Carving; error?: undefined }
   | { ready?: undefined; error: string };
 
 const scope = self as unknown as {

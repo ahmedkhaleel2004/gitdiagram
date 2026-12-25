@@ -30,7 +30,7 @@ describe("carving an example", () => {
         // A text whose width was not sent would throw here.
         const apart = carveBest(sent.job, measureFrom(sent.widths, undefined));
         expect(structuredClone(apart)).toEqual(carveBest(job, measure));
-        expect(apart!.geometry.tiles.length).toBeGreaterThan(0);
+        expect(apart.geometry.tiles.length).toBeGreaterThan(0);
       }
     },
   );

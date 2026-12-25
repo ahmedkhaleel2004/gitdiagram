@@ -5,7 +5,13 @@ import type { CarvedLayout } from "~/features/diagram/carved-layout";
 
 import { carveBest, measureFrom } from "./carve";
 import type { CarveAnswer, CarveRequest } from "./carve.worker";
-import { readyCarving, startCarver, type Carved, type Slab } from "./carvings";
+import {
+  carvingNow,
+  readyCarving,
+  startCarver,
+  type Carved,
+  type Slab,
+} from "./carvings";
 
 // Six parts of each example: enough to carve, and quick.
 vi.mock("./layouts", async (original) => {
@@ -187,10 +193,118 @@ describe("the home page's carver", () => {
       await after?.();
       await vi.waitFor(() => expect(paths()).toEqual([FASTAPI, FLASK]), 4_000);
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(carved[0]!.carving!.geometry.tiles.length).toBeGreaterThan(0);
+      expect(carved[0]!.carving.geometry.tiles.length).toBeGreaterThan(0);
       carver.stop();
     },
   );
+
+  describe("when the worker goes quiet", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("carves what it never answered on the page, and ignores it later", async () => {
+      const { carver, worker } = await ready();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const slab = newSlab();
+      carver.want([FASTAPI, FLASK], slab, measure);
+      expect(worker.asked).toHaveLength(1);
+      vi.advanceTimersByTime(2_900);
+      expect(warn).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(paths()).toEqual([FASTAPI, FLASK]), 4_000);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(worker.terminate).toHaveBeenCalledTimes(1);
+      // The answer comes after all.
+      worker.answer();
+      worker.ready();
+      carver.want([FASTAPI, FLASK], newSlab(), measure);
+      await vi.waitFor(() => expect(carved).toHaveLength(4), 4_000);
+      expect(paths()).toEqual([FASTAPI, FLASK, FASTAPI, FLASK]);
+      expect(worker.asked).toHaveLength(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      carver.stop();
+    });
+
+    it("goes on by itself when it dies between two jobs", async () => {
+      const { carver, worker } = await ready();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      carver.want([FASTAPI], newSlab(), measure);
+      worker.answer();
+      // An answered job leaves no deadline behind.
+      vi.advanceTimersByTime(60_000);
+      expect(warn).not.toHaveBeenCalled();
+      // Dead now, without a word: the system took it.
+      carver.want([FLASK], newSlab(), measure);
+      vi.advanceTimersByTime(3_100);
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(paths()).toEqual([FASTAPI, FLASK]), 4_000);
+      expect(warn).toHaveBeenCalledTimes(1);
+      carver.stop();
+    });
+
+    it("makes the rest itself when it never starts", async () => {
+      const carver = startCarver(onCarved);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      carver.want([FASTAPI, FLASK], newSlab(), measure);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(paths()).toEqual([FASTAPI]);
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(warn).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(paths()).toEqual([FASTAPI, FLASK]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      carver.stop();
+    });
+  });
+
+  it("logs an example it can't carve and goes on to the next", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const slab = newSlab();
+    let broken = true;
+    const failing: Measure = (text, kind) => {
+      if (broken) {
+        broken = false;
+        throw new RangeError("Out of memory");
+      }
+      return measure(text, kind);
+    };
+    const carver = startCarver(onCarved);
+    carver.want([FASTAPI, FLASK], slab, failing);
+    await vi.waitFor(() => expect(paths()).toEqual([FLASK]), 4_000);
+    expect(error).toHaveBeenCalledTimes(1);
+    // Not kept as an empty carving: it is tried again when next looked at.
+    expect(readyCarving(FASTAPI, slab)).toBeUndefined();
+    broken = true;
+    expect(carvingNow(FASTAPI, slab, failing)).toBeNull();
+    expect(carvingNow(FASTAPI, slab, failing)).not.toBeNull();
+    error.mockRestore();
+    carver.stop();
+  });
+
+  it("passes over an example it can't measure for the worker", async () => {
+    const { carver, worker } = await ready();
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    let broken = true;
+    const failing: Measure = (text, kind) => {
+      if (broken) {
+        broken = false;
+        throw new RangeError("Out of memory");
+      }
+      return measure(text, kind);
+    };
+    carver.want([FASTAPI, FLASK], newSlab(), failing);
+    worker.answer();
+    expect(paths()).toEqual([FLASK]);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+    error.mockRestore();
+    carver.stop();
+  });
 
   it("stops carving on the page once the visitor leaves it", async () => {
     vi.stubGlobal("Worker", undefined);

@@ -63,7 +63,7 @@ export interface CarveJob {
 export function* carveSteps(
   { layout, focusGroup, area, stacked }: CarveJob,
   measure: Measure,
-): Generator<void, Carving | null> {
+): Generator<void, Carving> {
   const scales = DESK_SCALES;
   let best: Carving | null = null;
   for (const scale of scales) {
@@ -103,7 +103,7 @@ export function* carveSteps(
       }
     }
   }
-  if (!best) return null;
+  if (!best) throw new Error("No scale to carve at.");
   // Carved again with only the channels between the keys on show, so
   // channels running off the crop don't crowd the names of those in it.
   const { hidden } = best.frame;
@@ -143,7 +143,7 @@ export function* carveSteps(
 }
 
 /** The same, in one go. */
-export function carveBest(job: CarveJob, measure: Measure): Carving | null {
+export function carveBest(job: CarveJob, measure: Measure): Carving {
   const steps = carveSteps(job, measure);
   for (;;) {
     const step = steps.next();

@@ -306,11 +306,12 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     // Beside the words and under them are drawn differently: nothing from
     // the one stands in for the other.
     if (onShow && onShow.stacked !== measured.stacked)
-      return carvingNow(example, measured, measure);
+      return carvingNow(example, measured, measure) ?? onShow;
     return onShow;
   }, [example, measure, measured, onShow]);
   if (carved && carved !== onShow) setOnShow(carved);
 
+  const windowRef = useRef<HTMLDivElement>(null);
   const exampleRef = useRef(example);
   useLayoutEffect(() => {
     exampleRef.current = example;
@@ -321,11 +322,14 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     // Asked of the window too: the first render doesn't know it yet.
     if (phone || matchMedia(PHONE).matches) return;
     const carver = startCarver((made) => {
-      if (
-        made.path === exampleRef.current &&
-        made.stacked === matchMedia(STACKED).matches
-      )
-        setOnShow(made);
+      if (made.stacked !== matchMedia(STACKED).matches) return;
+      if (made.path !== exampleRef.current) {
+        if (windowRef.current) return;
+        // Nothing is on show, so the one looked at could not be carved:
+        // this one, rather than an empty slab.
+        setExample(made.path);
+      }
+      setOnShow(made);
     });
     carverRef.current = carver;
     return () => {
@@ -341,8 +345,8 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     );
     carverRef.current?.want([example, ...others], measured, measure);
   }, [example, measure, measured, phone]);
-  const geometry = carved?.carving?.geometry ?? null;
-  const frame = carved?.carving?.frame ?? null;
+  const geometry = carved?.carving.geometry ?? null;
+  const frame = carved?.carving.frame ?? null;
   const hidden = frame?.hidden;
 
   // A stacked frame is as tall as what it shows.
@@ -383,7 +387,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   const [shownArrival, setShownArrival] = useState(arrival);
   if (carved?.path === example && shownArrival !== arrival)
     setShownArrival(arrival);
-  const windowRef = useRef<HTMLDivElement>(null);
   const landTimer = useRef(0);
   // An example landed: the window shows again (the new plane fades itself
   // in from the same frame, so the two never blink).

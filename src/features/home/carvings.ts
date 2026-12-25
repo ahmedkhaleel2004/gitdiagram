@@ -18,7 +18,9 @@ import { HOME_LAYOUTS } from "./layouts";
  * worker is up, the example being looked at is carved on the page itself, in
  * short steps: a visitor never waits for the worker's download, and it only
  * starts once the first example is made, so the two don't compete. A worker
- * that can't start or fails is logged, and the page carves the lot.
+ * that can't start, fails or goes quiet is logged once, and the page carves
+ * the lot. What can't be carved at all is logged and never shown: the slab
+ * keeps what it had, or takes the next example.
  */
 
 /** Where an example goes: the part of the slab it may use. */
@@ -30,7 +32,7 @@ export interface Slab {
 export interface Carved {
   path: HomeExamplePath;
   stacked: boolean;
-  carving: Carving | null;
+  carving: Carving;
 }
 
 /** Each example carved for a slab once: pointing back at a pill, or at one
@@ -58,24 +60,36 @@ function jobFor(path: HomeExamplePath, { area, stacked }: Slab): CarveJob {
 export const readyCarving = (path: HomeExamplePath, slab: Slab) =>
   CARVINGS.get(keyOf(path, slab));
 
-/** The carving for this slab, made here and now if it isn't yet. */
+const couldNotCarve = (path: HomeExamplePath, error: unknown) =>
+  console.error(`[gitdiagram] Could not carve ${path}:`, error);
+
+/** The carving for this slab, made here and now if it isn't yet; null when
+ *  it can't be. */
 export function carvingNow(
   path: HomeExamplePath,
   slab: Slab,
   measure: Measure,
-): Carved {
-  return (
-    readyCarving(path, slab) ??
-    keep(keyOf(path, slab), {
-      path,
-      stacked: slab.stacked,
-      carving: carveBest(jobFor(path, slab), measure),
-    })
-  );
+): Carved | null {
+  const ready = readyCarving(path, slab);
+  if (ready) return ready;
+  try {
+    const carving = carveBest(jobFor(path, slab), measure);
+    return keep(keyOf(path, slab), { path, stacked: slab.stacked, carving });
+  } catch (error) {
+    couldNotCarve(path, error);
+    return null;
+  }
 }
 
 /** The page carves this long before it draws a frame or answers a click. */
 const TURN_MS = 16;
+
+/** A worker that takes longer than this to answer is given up: several times
+ *  what its first carving takes on a slow, busy laptop. What was on show
+ *  stays until then. */
+const ANSWER_MS = 3_000;
+/** And one that takes longer than this to download and start. */
+const START_MS = 10_000;
 
 /** Lets the page draw and answer, then goes on as soon as it can. */
 function nextTurn(): Promise<void> {
@@ -120,16 +134,27 @@ export function startCarver(onCarved: (carved: Carved) => void): Carver {
   let busy = false;
   /** What the worker is on. */
   let asked: Want | null = null;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
 
-  const made = ({ key, path, slab }: Want, carving: Carving | null) => {
+  const made = ({ key, path, slab }: Want, carving: Carving) => {
     busy = false;
     wants = wants.filter((want) => want.key !== key);
     onCarved(keep(key, { path, stacked: slab.stacked, carving }));
     next();
   };
 
+  /** It can't be carved: on to the next, and tried again when next asked
+   *  for. */
+  const passOver = ({ key, path }: Want, error: unknown) => {
+    couldNotCarve(path, error);
+    busy = false;
+    wants = wants.filter((want) => want.key !== key);
+    next();
+  };
+
   const failed = (reason: unknown) => {
     if (stopped || state === "failed") return;
+    clearTimeout(deadline);
     console.warn(
       "[gitdiagram] The home page's diagrams are carved on the page, without a worker:",
       reason,
@@ -143,6 +168,11 @@ export function startCarver(onCarved: (carved: Carved) => void): Carver {
     next();
   };
 
+  const giveUpAfter = (ms: number, what: string) => {
+    clearTimeout(deadline);
+    deadline = setTimeout(() => failed(`no ${what} in ${ms} ms`), ms);
+  };
+
   /** On the page, a step at a time; undefined when something else is
    *  wanted by now, or nothing. */
   const stepThrough = async ({ key, path, slab, measure, first }: Want) => {
@@ -153,32 +183,42 @@ export function startCarver(onCarved: (carved: Carved) => void): Carver {
       if (stopped || wants[0]?.key !== key) return undefined;
       const step = steps.next();
       if (step.done) return step.value;
-      if (first && performance.now() - turn > TURN_MS) {
+      // A tab in the background has nothing to draw, and its pauses can take
+      // a second each.
+      if (first && !document.hidden && performance.now() - turn > TURN_MS) {
         await nextTurn();
         turn = performance.now();
       }
     }
   };
   const carveHere = async (want: Want) => {
-    const carving = await stepThrough(want).catch((error: unknown) => {
-      console.error(`[gitdiagram] Could not carve ${want.path}:`, error);
-      return null;
-    });
-    if (carving !== undefined) made(want, carving);
-    else {
-      busy = false;
-      next();
+    let carving: Carving | undefined;
+    try {
+      carving = await stepThrough(want);
+    } catch (error) {
+      passOver(want, error);
+      return;
     }
+    if (carving) {
+      made(want, carving);
+      return;
+    }
+    busy = false;
+    next();
   };
 
   const start = () => {
     state = "starting";
     try {
+      // Built as a classic worker whatever this says (Turbopack drops the
+      // type), so it runs wherever the page's own code does.
       worker = new Worker(new URL("./carve.worker.ts", import.meta.url), {
         type: "module",
       });
       worker.onmessage = ({ data }: MessageEvent<CarveAnswer>) => {
-        if (stopped) return;
+        // Given up already: too late.
+        if (stopped || state === "failed") return;
+        clearTimeout(deadline);
         if (data.ready) {
           state = "ready";
           next();
@@ -197,6 +237,7 @@ export function startCarver(onCarved: (carved: Carved) => void): Carver {
         event.preventDefault();
         failed(event.message || "it did not start");
       };
+      giveUpAfter(START_MS, "start");
     } catch (error) {
       failed(error);
     }
@@ -219,13 +260,23 @@ export function startCarver(onCarved: (carved: Carved) => void): Carver {
       void carveHere(want);
       return;
     }
-    asked = want;
     const job = jobFor(want.path, want.slab);
-    worker!.postMessage({
-      job,
-      widths: widthsFor(job.layout, want.measure),
-      size: want.measure.size,
-    } satisfies CarveRequest);
+    const { measure } = want;
+    let request: CarveRequest;
+    try {
+      const widths = widthsFor(job.layout, measure);
+      request = { job, widths, size: measure.size };
+    } catch (error) {
+      passOver(want, error);
+      return;
+    }
+    asked = want;
+    giveUpAfter(ANSWER_MS, "answer");
+    try {
+      worker!.postMessage(request);
+    } catch (error) {
+      failed(error);
+    }
   };
 
   return {
@@ -241,6 +292,7 @@ export function startCarver(onCarved: (carved: Carved) => void): Carver {
     },
     stop() {
       stopped = true;
+      clearTimeout(deadline);
       worker?.terminate();
     },
   };
