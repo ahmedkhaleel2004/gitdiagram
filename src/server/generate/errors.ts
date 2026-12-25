@@ -84,10 +84,6 @@ export function redactUpstreamProviderTextForSharedRecord(
 
 function isOpenAiQuotaExhaustedError(message: string): boolean {
   const normalized = message.trim().toLowerCase();
-  if (!normalized) {
-    return false;
-  }
-
   return (
     normalized.includes("insufficient_quota") ||
     (normalized.includes("exceeded your current quota") &&

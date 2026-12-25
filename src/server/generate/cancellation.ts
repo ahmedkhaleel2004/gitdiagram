@@ -171,10 +171,6 @@ export function startGenerationCancellationPolling(params: {
   };
 
   const poll = async () => {
-    if (stopped) {
-      return;
-    }
-
     try {
       const cancelled = await isGenerationCancelled(params.sessionId);
       if (stopped) {
@@ -184,9 +180,6 @@ export function startGenerationCancellationPolling(params: {
       pollFailureLogged = false;
       if (cancelled) {
         stopped = true;
-        if (timer) {
-          clearTimeout(timer);
-        }
         params.onCancelled();
         return;
       }
