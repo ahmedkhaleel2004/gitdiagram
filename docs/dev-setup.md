@@ -128,7 +128,7 @@ bun run start
 bun run gate
 ```
 
-The gate runs every check CI runs, side by side, in about 30 s: lint (fails on any warning), formatting, knip (unused files, exports and dependencies), the dependency audit (`scripts/audit.sh` lists the ignored advisories and why), the tests, the build, and typecheck, typecheck and test for `workers/presence` and `workers/render`. After the build it runs the TypeScript 7 type check (with the route types the build writes), `check:video-tracing` (video routes trace ffmpeg, never the Chromium launcher where it is not needed, within size ceilings) and `perf:budget` (route, chunk and video engine size budgets). `bun run gate test lint` runs only the checks named. Each is also its own script (`bun run lint`, `bun run test` and so on).
+The gate runs every check CI runs, side by side, in about 30 s: lint (fails on any warning), formatting, knip (unused files, exports and dependencies), the dependency audit (`scripts/audit.sh`), the tests, the build, and typecheck, typecheck and test for `workers/presence` and `workers/render`. After the build it runs the TypeScript 7 type check (with the route types the build writes), `check:video-tracing` (video routes trace ffmpeg, never the Chromium launcher where it is not needed, within size ceilings) and `perf:budget` (route, chunk and video engine size budgets). `bun run gate test lint` runs only the checks named. Each is also its own script (`bun run lint`, `bun run test` and so on).
 
 CI runs the same checks as parallel jobs (`.github/workflows/ci.yml`), plus a build of the `Dockerfile`.
 

@@ -34,8 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      # One line per check and the full log of any that fails. The audit's
-      # ignored advisories and why: scripts/audit.sh.
+      # One line per check and the full log of any that fails.
       - name: Checks (${{ matrix.checks }})
         run: bun run gate ${{ matrix.checks }}
 
@@ -150,8 +149,7 @@ jobs:
         run: bun run test
       - name: Dependency audit
         if: matrix.worker != 'admin'
-        # GHSA-fc5q-39xc-vjpf: picomatch in test tooling only, no fix yet (see the app job).
-        run: bun audit --ignore=GHSA-fc5q-39xc-vjpf
+        run: bun audit
 
   # The loaded copy of the browse index; its logic is tested with the app.
   browse-search:
