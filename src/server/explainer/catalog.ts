@@ -12,6 +12,7 @@ import {
   type VideoCard,
   type VideoPage,
 } from "~/features/explainer/catalog-types";
+import { reelKey } from "~/features/explainer/video-names";
 import { errorText, logEvent } from "~/server/log";
 import { sharedRead } from "~/server/shared-read";
 
@@ -105,15 +106,12 @@ export async function listVideoCards(): Promise<VideoCard[]> {
     logEvent("error", "video.index_fill_failed", { error: errorText(error) }),
   );
   // Cards stored while this build ran are in the index, not in this read.
-  const listed = new Set(cards.map((card) => cardKey(card)));
+  const listed = new Set(cards.map((card) => reelKey(card)));
   return newestFirst([
     ...cards,
-    ...indexed.cards.filter((card) => !listed.has(cardKey(card))),
+    ...indexed.cards.filter((card) => !listed.has(reelKey(card))),
   ]);
 }
-
-const cardKey = (card: VideoCard) =>
-  `${card.owner.toLowerCase()}/${card.repo.toLowerCase()}`;
 
 type VideoEntry = {
   username: string;

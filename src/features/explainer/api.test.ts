@@ -47,6 +47,21 @@ describe("explainer video streams", () => {
     ]);
   });
 
+  it("sends a payer's checkout session, and nothing extra without one", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+      sse('data: {"status":"error","error":"Nope."}\n\n'),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await streamExplainerVideo("acme", "tiny", () => undefined, "cs_live_1");
+    await streamExplainerVideo("acme", "tiny", () => undefined);
+    expect(
+      fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string)),
+    ).toEqual([
+      { username: "acme", repo: "tiny", paid: "cs_live_1" },
+      { username: "acme", repo: "tiny" },
+    ]);
+  });
+
   it("rejects a stream that closes before a complete or error event", async () => {
     vi.stubGlobal(
       "fetch",

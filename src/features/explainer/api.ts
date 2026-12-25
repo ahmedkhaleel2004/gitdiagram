@@ -1,6 +1,6 @@
 import { readSiteData } from "~/lib/read-site-data";
 import { readSSEStream } from "~/features/diagram/sse";
-import { videoFileUrl, type VideoFileFormat } from "./file-url";
+import { videoFileUrl } from "./file-url";
 import type {
   VideoArtifact,
   VideoGenerationEvent,
@@ -180,7 +180,6 @@ export function streamExplainerVideo(
   username: string,
   repo: string,
   onEvent: (event: VideoGenerationEvent) => void,
-  signal?: AbortSignal,
   paid?: string,
 ): Promise<void> {
   return streamEvents(
@@ -188,7 +187,6 @@ export function streamExplainerVideo(
     paid ? { username, repo, paid } : { username, repo },
     onEvent,
     "Could not start video generation.",
-    signal,
   );
 }
 
@@ -261,21 +259,16 @@ export async function streamExplainerRender(
   }
 }
 
-/**
- * Where a stored render downloads from; the version pins the exact file.
- * `posterAt` (when the poster was made) stamps poster and still URLs.
- */
+/** Where a stored render downloads from; the version pins the exact file. */
 export function renderFileUrl(
   video: VideoArtifact,
-  format: VideoFileFormat,
-  posterAt?: number | null,
+  format: RenderFormat,
 ): string {
   return videoFileUrl(
     {
       owner: video.meta.owner,
       repo: video.meta.repo,
       createdAt: video.createdAt,
-      posterAt,
     },
     format,
   );

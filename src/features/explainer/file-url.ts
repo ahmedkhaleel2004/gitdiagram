@@ -2,7 +2,7 @@ import { ENGINE_VERSION } from "./engine";
 import type { VideoArtifact } from "./types";
 
 /** A stored file of a repository's video, as served by /api/video/file. */
-export type VideoFileFormat = "landscape" | "vertical" | "poster" | "still";
+type VideoFileFormat = "landscape" | "vertical" | "poster" | "still";
 
 /** Which video a file belongs to: its repository and version (`createdAt`). */
 export interface VideoFileVersion {
