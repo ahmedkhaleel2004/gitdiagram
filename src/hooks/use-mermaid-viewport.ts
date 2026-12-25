@@ -335,6 +335,12 @@ function getFitScale(
   );
 }
 
+/** `scale`, kept to how far the viewer may zoom. */
+function clampScale(fitScale: number, scale: number) {
+  const { min, max } = getViewerZoomLimits(fitScale);
+  return Math.min(max, Math.max(min, scale));
+}
+
 export function useMermaidViewport({
   fitPadding,
   onRenderComplete,
@@ -859,12 +865,9 @@ export function useMermaidViewport({
       const bounds = readBounds(containerElement, false);
       const localX = clientX - bounds.left;
       const localY = clientY - bounds.top;
-      const { min: minScale, max: maxScale } = getViewerZoomLimits(
+      const nextScale = clampScale(
         currentView.fitScale,
-      );
-      const nextScale = Math.min(
-        maxScale,
-        Math.max(minScale, currentView.scale * scaleFactor),
+        currentView.scale * scaleFactor,
       );
       const contentX = (localX - currentView.x) / currentView.scale;
       const contentY = (localY - currentView.y) / currentView.scale;
@@ -938,12 +941,9 @@ export function useMermaidViewport({
       const localStartY = startClientY - bounds.top;
       const localX = clientX - bounds.left;
       const localY = clientY - bounds.top;
-      const { min: minScale, max: maxScale } = getViewerZoomLimits(
+      const nextScale = clampScale(
         baseView.fitScale,
-      );
-      const nextScale = Math.min(
-        maxScale,
-        Math.max(minScale, baseView.scale * scaleFactor),
+        baseView.scale * scaleFactor,
       );
       const contentX = (localStartX - baseView.x) / baseView.scale;
       const contentY = (localStartY - baseView.y) / baseView.scale;
@@ -982,10 +982,9 @@ export function useMermaidViewport({
       if (!(containerElement instanceof HTMLDivElement)) return;
       if (!content || !currentView || !(rect.width > 0)) return;
       const bounds = readBounds(containerElement, true);
-      const limits = getViewerZoomLimits(currentView.fitScale);
-      const scale = Math.min(
-        limits.max,
-        Math.max(limits.min, rect.width / content.width),
+      const scale = clampScale(
+        currentView.fitScale,
+        rect.width / content.width,
       );
       const position = clampWithinViewer({
         containerHeight: bounds.height,
@@ -1081,31 +1080,26 @@ export function useMermaidViewport({
 
   /**
    * Puts a point of the drawing (in its own pixels) in the middle of the
-   * view, as near as the edges allow: the overview map's click and drag,
-   * and a part picked before the viewer opened.
+   * view, as near as the edges allow: the overview map's click and drag.
    */
   const centerOn = useCallback(
-    (x: number, y: number, animate = false, scale?: number) => {
+    (x: number, y: number, animate = false) => {
       const containerElement = interactionLayerRef.current;
       const currentView =
         (animate ? animationTargetRef.current : null) ?? viewStateRef.current;
       if (!(containerElement instanceof HTMLDivElement) || !currentView) return;
       const bounds = readBounds(containerElement, true);
-      const limits = getViewerZoomLimits(currentView.fitScale);
-      const nextScale = Math.min(
-        limits.max,
-        Math.max(limits.min, scale ?? currentView.scale),
-      );
+      const { scale } = currentView;
       const clamped = clampViewState({
         containerHeight: bounds.height,
         containerWidth: bounds.width,
         contentHeight: currentView.height,
         contentWidth: currentView.width,
-        nextScale,
-        nextX: bounds.width / 2 - x * nextScale,
-        nextY: bounds.height / 2 - y * nextScale,
+        nextScale: scale,
+        nextX: bounds.width / 2 - x * scale,
+        nextY: bounds.height / 2 - y * scale,
       });
-      const nextView = { ...currentView, scale: nextScale, ...clamped };
+      const nextView = { ...currentView, ...clamped };
       markMoved();
       if (animate) {
         animateViewState(nextView);
@@ -1311,11 +1305,7 @@ export function useMermaidViewport({
             top: insetTop,
             bottom: insetBottom,
           });
-          const limits = getViewerZoomLimits(fitScale);
-          const scale = Math.min(
-            limits.max,
-            Math.max(limits.min, current.scale),
-          );
+          const scale = clampScale(fitScale, current.scale);
           const centerX = (previous.width / 2 - current.x) / current.scale;
           const centerY = (previous.height / 2 - current.y) / current.scale;
           const position = clampViewState({
