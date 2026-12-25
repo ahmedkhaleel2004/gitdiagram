@@ -40,6 +40,11 @@ export interface DiagramStreamState {
   failureStage?: string;
   latestSessionAudit?: GenerationSessionAudit;
   persistenceWarning?: string;
+  /**
+   * When the public copy of `diagram` was stored (public-copy.ts). Absent for
+   * a private or unsaved diagram, and while a run has not finished.
+   */
+  publicCopyAt?: string;
 }
 
 export interface DiagramStreamMessage {

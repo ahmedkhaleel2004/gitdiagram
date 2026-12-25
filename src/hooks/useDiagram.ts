@@ -9,6 +9,7 @@ import {
   DiagramStreamHttpError,
   getDiagramState,
 } from "~/features/diagram/api";
+import { publicCopyAt } from "~/features/diagram/public-copy";
 import type {
   DiagramStateResponse,
   DiagramStreamState,
@@ -60,6 +61,7 @@ function toFailureOutcome(error: unknown): GenerationOutcome {
 
 function toInitialStreamState(
   stateRecord: DiagramStateResponse | null | undefined,
+  isAuthoritative: boolean,
 ): DiagramStreamState {
   if (!stateRecord?.diagram) {
     return { status: "idle" };
@@ -74,6 +76,11 @@ function toInitialStreamState(
     costSummary:
       stateRecord.latestSessionAudit?.finalCost ??
       stateRecord.latestSessionAudit?.estimatedCost,
+    publicCopyAt: publicCopyAt({
+      // The page reads its own state from the public store only.
+      visibility: isAuthoritative ? "public" : stateRecord.visibility,
+      storedAt: stateRecord.lastSuccessfulAt,
+    }),
   };
 }
 
@@ -186,7 +193,10 @@ export function useDiagram(
       username,
       repo,
       onComplete: onStreamComplete,
-      initialState: toInitialStreamState(initialState),
+      initialState: toInitialStreamState(
+        initialState,
+        initialStateIsAuthoritative,
+      ),
     },
   );
 
@@ -316,6 +326,13 @@ export function useDiagram(
             ? "error"
             : prev.status,
         diagram: storedDiagram ?? prev.diagram,
+        // The visitor's own private copy can replace the public one here.
+        publicCopyAt: storedDiagram
+          ? publicCopyAt({
+              visibility: stateRecord.visibility,
+              storedAt: stateRecord.lastSuccessfulAt,
+            })
+          : prev.publicCopyAt,
         explanation: stateRecord.explanation ?? prev.explanation,
         latestSessionAudit: latestAudit ?? prev.latestSessionAudit,
         costSummary:
