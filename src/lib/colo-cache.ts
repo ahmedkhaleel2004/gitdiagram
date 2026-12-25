@@ -336,7 +336,7 @@ async function isCurrent(tags: string[], lastModified: number) {
 /**
  * Build-time map of OpenNext 1.20+ route-scoped cache keys (written to
  * `.open-next/build.json` by `scripts/cf-asset-headers.mjs`). When present,
- * `plainPageKey`, `edgePageRequest`, `prepare`, and `withColoPurge` resolve
+ * `edgePageRequest`, `prepare`, and `withColoPurge` resolve
  * every prerendered and ISR page to its exact `/route-cache/APP_PAGE/...` key.
  */
 export interface RouteCacheManifest {
@@ -392,14 +392,10 @@ export function setRouteCache(manifest: RouteCacheManifest | null | undefined) {
   ).__gitdiagramRouteCache = manifest ?? null;
 }
 
-function activeRouteCache(
-  explicit?: RouteCacheManifest | null,
-): CompiledRouteCache | null {
-  const manifest =
-    explicit !== undefined
-      ? explicit
-      : ((globalThis as { __gitdiagramRouteCache?: RouteCacheManifest | null })
-          .__gitdiagramRouteCache ?? null);
+function activeRouteCache(): CompiledRouteCache | null {
+  const manifest = (
+    globalThis as { __gitdiagramRouteCache?: RouteCacheManifest | null }
+  ).__gitdiagramRouteCache;
   return manifest ? compileRouteCache(manifest) : null;
 }
 
@@ -453,20 +449,16 @@ function routeAnswerKey(
     : undefined;
 }
 
-function fallbackRevalidateForKey(
-  key: string,
-  explicit?: RouteCacheManifest | null,
-): number | false | undefined {
-  return activeRouteCache(explicit)?.revalidateByKey.get(key);
-}
+const fallbackRevalidateForKey = (key: string) =>
+  activeRouteCache()?.revalidateByKey.get(key);
+
+const SAFE_NEXT_STATIC_HREF = /^\/_next\/static\/[A-Za-z0-9_.~/-]+$/;
 
 /**
  * Extracts preloadable local fonts and stylesheets from a cached HTML page's
  * `<head>` into an RFC 8288 `Link` header so Cloudflare 103 Early Hints (and
  * HTTP/2 header parsing) can start fetching critical assets a full RTT sooner.
  */
-const SAFE_NEXT_STATIC_HREF = /^\/_next\/static\/[A-Za-z0-9_.~/-]+$/;
-
 export function extractEarlyHintsLink(html: string): string | null {
   const headEnd = html.indexOf("</head>");
   if (headEnd === -1) return null;
@@ -933,10 +925,7 @@ async function compressPage(
   };
 }
 
-function currentKv(bindings?: {
-  PAGE_CACHE_KV?: KvNamespace;
-}): KvNamespace | undefined {
-  if (bindings) return bindings.PAGE_CACHE_KV;
+function currentKv(): KvNamespace | undefined {
   try {
     return requestContext().env.PAGE_CACHE_KV;
   } catch {
@@ -1811,25 +1800,26 @@ export interface EdgePageTarget {
 }
 
 export interface EdgeCopyOptions {
-  routeCache?: RouteCacheManifest | null;
-  /** When true, also answer App Router RSC and segment prefetch GETs at the edge. */
-  allowRsc?: boolean;
-  /** Target computed by `edgePageRequest` (avoids recomputing it). */
-  target?: EdgePageTarget;
+  /** The routing layer's own pass over the request (see `answerFromCopy`). */
+  restart?: () => Promise<unknown>;
   /** Called on a cache hit so the edge Worker can record Server-Timing. */
   onTier?: (tier: "colo" | "kv", durationMs: number) => void;
 }
 
-function pageTargetFor(
+/**
+ * Resolves a cacheable page GET (HTML, RSC navigation, or segment prefetch) to
+ * its exact OpenNext cache key and response kind, or null when the routing
+ * layer must handle it.
+ */
+export function edgePageRequest(
   request: Request,
   url: URL,
-  allowRsc: boolean,
   routeCache?: RouteCacheManifest | null,
 ): EdgePageTarget | null {
   if (request.method !== "GET") return null;
   const headers = request.headers;
   const rsc = headers.get("rsc");
-  if (rsc !== null && (!allowRsc || rsc !== "1")) return null;
+  if (rsc !== null && rsc !== "1") return null;
   // A kept page is its HTML, its full RSC payload and its segments: what a
   // visit, a navigation and a static prefetch get. Runtime prefetch modes
   // ("2" to "4", rendered with the request's cookies) and development
@@ -1878,32 +1868,6 @@ function pageTargetFor(
     return { key, kind: "rsc", fallbackRevalidate };
   }
   return { key, kind: "html", fallbackRevalidate };
-}
-
-/**
- * The cache key of the page a request asks for when it is the plain case (a
- * GET for a page's HTML at a path with nothing to decode), else null:
- * anything else is the routing layer's to answer.
- */
-export function plainPageKey(
-  request: Request,
-  url: URL,
-  routeCache?: RouteCacheManifest | null,
-): string | null {
-  return pageTargetFor(request, url, false, routeCache)?.key ?? null;
-}
-
-/**
- * Resolves a cacheable page GET (HTML, RSC navigation, or segment prefetch) to
- * its exact OpenNext cache key and response kind, or null when the routing
- * layer must handle it.
- */
-export function edgePageRequest(
-  request: Request,
-  url: URL,
-  routeCache?: RouteCacheManifest | null,
-): EdgePageTarget | null {
-  return pageTargetFor(request, url, true, routeCache);
 }
 
 type EdgeEnv = ReturnType<RequestContext>["env"] & {
@@ -1955,17 +1919,6 @@ export async function warmCopyFromServer(
   );
 }
 
-/**
- * The page a GET asks for, from this location's copy, or null when the
- * routing layer must answer: no copy, not a cacheable page request, an error
- * page, or anything unusual about the request.
- *
- * A page past its lifetime is answered stale, as OpenNext's cache interceptor
- * answers it, when the caller gives `restart`: the routing layer's own pass
- * over the request, which queues the re-render. It runs after the response
- * (at most once per RESTART_HOLD_MS per isolate), and the copy is replaced
- * as soon as the server holds the new render. Without `restart`: null.
- */
 async function writeReadyFromKv(
   address: string,
   kind: "html" | "rsc" | "segment",
@@ -2084,20 +2037,26 @@ function scheduleCopyRefresh(
   }
 }
 
+/**
+ * The page a GET asks for (`target`, from `edgePageRequest`), from this
+ * location's copy or Workers KV, or null when the routing layer must answer:
+ * no copy, an error page, or anything unusual about it.
+ *
+ * A page past its lifetime is answered stale, as OpenNext's cache interceptor
+ * answers it, when the caller gives `restart`: the routing layer's own pass
+ * over the request, which queues the re-render. It runs after the response
+ * (at most once per RESTART_HOLD_MS per isolate), and the copy is replaced
+ * as soon as the server holds the new render. Without `restart`: null.
+ */
 export async function answerFromCopy(
   request: Request,
-  url: URL,
+  target: EdgePageTarget,
   env: EdgeEnv,
   ctx: { waitUntil(promise: Promise<unknown>): void },
   /** The build whose pages these are (the cache's addresses carry it). */
   build: string,
-  restart?: () => Promise<unknown>,
-  options: EdgeCopyOptions = {},
+  { restart, onTier }: EdgeCopyOptions = {},
 ): Promise<Response | null> {
-  const target =
-    options.target ??
-    pageTargetFor(request, url, Boolean(options.allowRsc), options.routeCache);
-  if (!target) return null;
   const { key, kind, segment, fallbackRevalidate } = target;
   const where = {
     prefix: env.NEXT_INC_CACHE_R2_PREFIX ?? "incremental-cache",
@@ -2226,7 +2185,7 @@ export async function answerFromCopy(
       fallbackRevalidate,
       restart,
     );
-    options.onTier?.("kv", Date.now() - kvStart);
+    onTier?.("kv", Date.now() - kvStart);
 
     const answer = new Headers(meta.hd);
     answer.set(
@@ -2294,7 +2253,7 @@ export async function answerFromCopy(
     fallbackRevalidate,
     restart,
   );
-  options.onTier?.("colo", Date.now() - coloStart);
+  onTier?.("colo", Date.now() - coloStart);
 
   // Its own notes, and what the Cache API adds to a response it kept.
   for (const name of [

@@ -317,8 +317,7 @@ export function createEdgeHandler(
       counted();
       return directAnswer;
     }
-    const routeCache = build.routeCache;
-    const target = edgePageRequest(request, url, routeCache);
+    const target = edgePageRequest(request, url, build.routeCache);
     if (!target) return null;
     const { key } = target;
     // The firewall first (the per-address limit on repository pages): a
@@ -332,23 +331,20 @@ export function createEdgeHandler(
     // the request afterwards and queues the re-render, as it always has.
     const held = await answerFromCopy(
       request,
-      url,
+      target,
       env,
       ctx,
       build.buildId,
-      async () => {
-        // This Worker's own request, not a second visit: the site's Worker
-        // counts neither a crawler's fetch nor the per-address limit again.
-        const headers = new Headers(request.headers);
-        headers.set("user-agent", "gitdiagram-refresh");
-        if (env.CRON_SECRET) headers.set(WARM_SECRET_HEADER, env.CRON_SECRET);
-        const answer = await askSite(headers);
-        await answer.body?.cancel();
-      },
       {
-        routeCache,
-        allowRsc: true,
-        target,
+        restart: async () => {
+          // This Worker's own request, not a second visit: the site's Worker
+          // counts neither a crawler's fetch nor the per-address limit again.
+          const headers = new Headers(request.headers);
+          headers.set("user-agent", "gitdiagram-refresh");
+          if (env.CRON_SECRET) headers.set(WARM_SECRET_HEADER, env.CRON_SECRET);
+          const answer = await askSite(headers);
+          await answer.body?.cancel();
+        },
         onTier,
       },
     );

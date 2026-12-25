@@ -647,12 +647,7 @@ async function fromCopy(
   const target = edgePageRequest(asked, url, routeCache);
   return (
     target &&
-    answerFromCopy(asked, url, env, ctx, build, restart, {
-      routeCache,
-      allowRsc: true,
-      target,
-      onTier,
-    })
+    answerFromCopy(asked, target, env, ctx, build, { restart, onTier })
   );
 }
 
