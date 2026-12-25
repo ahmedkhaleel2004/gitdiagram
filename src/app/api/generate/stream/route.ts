@@ -19,10 +19,10 @@ import {
   admitComplimentaryQuota,
   buildComplimentaryAdmissionTokens,
   buildComplimentaryStageTokenEstimate,
+  COMPLIMENTARY_DENIAL_MESSAGE,
+  COMPLIMENTARY_MODEL_MISMATCH_MESSAGE,
+  COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE,
   getFreeFirstLimitTokens,
-  getComplimentaryDenialMessage,
-  getComplimentaryModelMismatchMessage,
-  getComplimentaryProviderMismatchMessage,
   mayUseFreeTokensFirst,
   modelMatchesComplimentaryFamily,
   readComplimentaryMode,
@@ -374,12 +374,12 @@ export async function POST(request: Request) {
           const assertFreeModel = () => {
             if (provider !== "openai")
               stopForFreeMode(
-                getComplimentaryProviderMismatchMessage(),
+                COMPLIMENTARY_PROVIDER_MISMATCH_MESSAGE,
                 "COMPLIMENTARY_GATE_PROVIDER_MISMATCH",
               );
             if (!modelMatchesComplimentaryFamily(model))
               stopForFreeMode(
-                getComplimentaryModelMismatchMessage(),
+                COMPLIMENTARY_MODEL_MISMATCH_MESSAGE,
                 "COMPLIMENTARY_GATE_MODEL_MISMATCH",
               );
           };
@@ -472,7 +472,6 @@ export async function POST(request: Request) {
                 current.graphRepairStaticInputTokens,
             };
             const admission = await admitComplimentaryQuota({
-              model: LUNA_MODEL,
               requestedTokens: options.oneRequest
                 ? buildComplimentaryStageTokenEstimate(held, {
                     stage: "explanation",
@@ -503,7 +502,7 @@ export async function POST(request: Request) {
               const admission = await holdTokens(current);
               if (!admission.admitted)
                 stopForFreeMode(
-                  admission.message || getComplimentaryDenialMessage(),
+                  COMPLIMENTARY_DENIAL_MESSAGE,
                   "DAILY_FREE_TOKEN_LIMIT_REACHED",
                   admission.quotaResetAt,
                 );
