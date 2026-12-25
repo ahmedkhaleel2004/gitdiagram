@@ -1313,3 +1313,43 @@ describe("production warming", () => {
     expect(warmRepositoryPath("api", "internal")).toBeNull();
   });
 });
+
+describe("the page re-render queue", () => {
+  const config = (file: string) =>
+    JSON.parse(
+      readFileSync(file, "utf8")
+        .replace(/^\s*\/\/.*$/gm, "")
+        .replace(/,(\s*[}\]])/g, "$1"),
+    ) as {
+      vars: Record<string, string>;
+      durable_objects: { bindings: { name: string; script_name?: string }[] };
+    };
+  const queue = (file: string) =>
+    config(file).durable_objects.bindings.find(
+      ({ name }) => name === "NEXT_CACHE_DO_QUEUE",
+    );
+
+  // The object is picked by hashing the page over this number: Workers that
+  // disagree would queue one page in two objects and render it twice.
+  it("is the same two objects for every Worker that queues a page", () => {
+    for (const file of [
+      "wrangler.jsonc",
+      "wrangler.server.jsonc",
+      "wrangler.server-local.jsonc",
+    ]) {
+      expect(queue(file), file).toBeDefined();
+      expect(config(file).vars.MAX_REVALIDATE_CONCURRENCY, file).toBe("2");
+    }
+    // The edge Worker hands a page past its lifetime to the site's Worker.
+    expect(queue("wrangler.edge.jsonc")).toBeUndefined();
+  });
+
+  it("keeps 50 slots, set in the Worker the objects live in", () => {
+    const { vars } = config("wrangler.jsonc");
+    expect(queue("wrangler.jsonc")?.script_name).toBeUndefined();
+    expect(
+      Number(vars.MAX_REVALIDATE_CONCURRENCY) *
+        Number(vars.NEXT_CACHE_DO_QUEUE_MAX_REVALIDATION),
+    ).toBe(50);
+  });
+});
