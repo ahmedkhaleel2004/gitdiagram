@@ -590,15 +590,16 @@ const LOCK_LEASE_MS = 45_000;
 /**
  * One holder at a time across every server instance, or null if someone else
  * holds it. The holder keeps it for at most ttlMs; if its process dies, the
- * lock is free again within LOCK_LEASE_MS.
+ * lock is free again within leaseMs.
  */
 export function tryVideoLock(
   name: string,
   ttlMs: number,
+  leaseMs = LOCK_LEASE_MS,
 ): Promise<(() => Promise<void>) | null> {
   return tryLeasedLock({
     key: videoLockKey(name),
-    leaseMs: LOCK_LEASE_MS,
+    leaseMs,
     maxMs: ttlMs,
     releaseFailureEvent: "video.lock.release_failed",
   });

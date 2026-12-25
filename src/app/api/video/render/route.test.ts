@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   closeRun: vi.fn(async (_outcome: string) => undefined),
   reapOrphanedRuns: vi.fn(async () => 0),
   admitRenderAhead: vi.fn(),
+  // A new one each test: the route remembers films that failed.
+  film: "",
   markWanted: vi.fn(async (_film: string) => undefined),
 }));
 
@@ -42,7 +44,7 @@ vi.mock("~/server/explainer/limits", () => ({
 }));
 vi.mock("~/server/explainer/render-ahead", () => ({
   admitRenderAhead: mocks.admitRenderAhead,
-  filmName: () => "film",
+  filmName: () => mocks.film,
   markWanted: mocks.markWanted,
   isSiteRequest: (request: Request) =>
     request.headers.get("authorization") === "Bearer cron",
@@ -97,6 +99,7 @@ function request(
 beforeEach(() => {
   process.env = { ...originalEnv, NODE_ENV: "production" };
   mocks.after.length = 0;
+  mocks.film = crypto.randomUUID();
   mocks.readVideoArtifact.mockResolvedValue(artifact);
   mocks.hasRender.mockResolvedValue(false);
   mocks.isTrustedVideoCaller.mockReturnValue(false);
@@ -398,17 +401,44 @@ describe("an MP4 made before anyone asked for it", () => {
     expect(mocks.closeRun).toHaveBeenCalledWith("error", "Chromium died");
   });
 
-  it.each(["gave way", "Chromium died"])(
-    "starts over, once, for a viewer who is following it (%s)",
-    async (reason) => {
-      await ahead();
-      const viewer = await press();
-      renders[0]!.fail(new Error(reason));
-      await vi.waitFor(() => expect(renders).toHaveLength(2));
-      renders[1]!.fail(new Error("Chromium died"));
-      expect(await viewer.text()).toContain("could not be made");
-      expect(renders).toHaveLength(2);
-      await settled();
-    },
-  );
+  it("lets a follower of a failed render ask again, and tells everyone the second time", async () => {
+    const first = await press();
+    const follower = await press();
+    expect(renders).toHaveLength(1);
+    renders[0]!.fail(new Error("Chromium died"));
+    expect(await first.text()).toContain("could not be made");
+    // Closed with no ending, which the page answers by asking again.
+    expect(await follower.text()).not.toContain('"status":"error"');
+    await settled();
+
+    const again = await press();
+    const another = await press();
+    expect(renders).toHaveLength(2);
+    expect(mocks.reserveRenderSlot).toHaveBeenCalledTimes(2);
+    renders[1]!.fail(new Error("Chromium died"));
+    for (const response of [again, another])
+      expect(await response.text()).toContain("could not be made");
+    await settled();
+  });
+
+  it("starts over at once for a viewer following it as it gave way", async () => {
+    await ahead();
+    const viewer = await press();
+    renders[0]!.fail(new Error("gave way"));
+    await vi.waitFor(() => expect(renders).toHaveLength(2));
+    renders[1]!.finish(Buffer.from("mp4"));
+    expect(await viewer.text()).toContain('"status":"complete"');
+    await settled();
+  });
+
+  it("starts over once for a viewer following it as it failed, then says so", async () => {
+    await ahead();
+    const viewer = await press();
+    renders[0]!.fail(new Error("Chromium died"));
+    await vi.waitFor(() => expect(renders).toHaveLength(2));
+    renders[1]!.fail(new Error("Chromium died"));
+    expect(await viewer.text()).toContain("could not be made");
+    expect(renders).toHaveLength(2);
+    await settled();
+  });
 });

@@ -525,6 +525,15 @@ describe("an MP4 made before anyone asks for it", () => {
     expect(await admit("two")).toMatchObject({ ok: true });
   });
 
+  it("frees the film within seconds of its container dying, for the next press", async () => {
+    const admission = await admitRenderAhead(film("one"));
+    const key = `video:v1:lock:${renderLockName(film("one"), "landscape")}`;
+    const left = await redis.current!.command<number>(["PTTL", key]);
+    expect(left).toBeGreaterThan(5_000);
+    expect(left).toBeLessThanOrEqual(10_000);
+    if (admission.ok) await admission.release();
+  });
+
   it("stops at the daily cap", async () => {
     process.env.VIDEO_RENDER_AHEAD_DAILY_LIMIT = "1";
     const first = await admitRenderAhead(film("one"));

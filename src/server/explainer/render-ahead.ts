@@ -22,6 +22,13 @@ import { upstashCommand } from "~/server/storage/upstash";
 
 /** The whole ask: a container may have to wake (about 5 s) to answer it. */
 const ASK_TIMEOUT_MS = 30_000;
+/**
+ * If the container making it is killed, the film is free for a press this
+ * soon, not after a usual lock's 45 s. That is safe: there is no budget
+ * place to settle first, and should its holder only have been out of touch,
+ * two renders store the same file under the same name.
+ */
+const FILM_LEASE_MS = 10_000;
 /** As long as any render may take (the render route's own lock). */
 export const RENDER_LOCK_MS = 14 * 60_000;
 
@@ -135,6 +142,7 @@ export async function admitRenderAhead(
     const releaseFilm = await tryVideoLock(
       renderLockName(artifact, "landscape"),
       RENDER_LOCK_MS,
+      FILM_LEASE_MS,
     );
     if (!releaseFilm) return { ok: false, reason: "taken" };
     admitted = true;

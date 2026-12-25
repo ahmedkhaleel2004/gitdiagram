@@ -84,6 +84,13 @@ const EVENT_STREAM_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
+interface Watcher {
+  send(event: VideoRenderEvent): void;
+  close(): void;
+  /** Its own press started this render, rather than finding it running. */
+  own: boolean;
+}
+
 /** An MP4 being made in this process, and who is following it. */
 interface Rendering {
   /** Made before anyone asked, and still nobody is waiting for it. */
@@ -91,7 +98,7 @@ interface Rendering {
   /** Set once it has failed: a new viewer starts their own instead. */
   over: boolean;
   last: VideoRenderEvent | null;
-  watchers: Set<{ send(event: VideoRenderEvent): void; close(): void }>;
+  watchers: Set<Watcher>;
   /** Settles once its locks are free. */
   ended: Promise<void>;
 }
@@ -104,14 +111,22 @@ interface Rendering {
  */
 const renderings = new Map<string, Rendering>();
 
+/**
+ * Films whose last render here failed. Someone who only followed that one is
+ * let go without the error, so their page asks again and makes its own; when
+ * the next one fails too, everyone is told.
+ */
+const failedOnce = new Set<string>();
+
 /** The progress of a render, from where it is now to its end. */
-function follow(rendering: Rendering): Response {
+function follow(rendering: Rendering, own: boolean): Response {
   const encoder = new TextEncoder();
-  let watcher: { send(event: VideoRenderEvent): void; close(): void };
+  let watcher: Watcher;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let open = true;
       watcher = {
+        own,
         send(event) {
           if (!open) return;
           try {
@@ -204,7 +219,7 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
         running.ahead = false;
         void markWanted(film);
       }
-      return follow(running);
+      return follow(running, false);
     }
     await running.ended;
   }
@@ -360,6 +375,7 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
         format,
         error: errorText(error, 300),
       });
+      if (!gaveWay(error)) failedOnce.add(film);
       return make();
     })
     .then(async (mp4) => {
@@ -383,6 +399,7 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
         ...(ahead ? { ahead } : {}),
       });
       outcome = "complete";
+      failedOnce.delete(film);
       send({ status: "complete" });
     })
     .catch(async (error: unknown) => {
@@ -406,6 +423,12 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
         ...(ahead ? { ahead } : {}),
         error: errorText(error, 300),
       });
+      // Forgotten again on the second failure in a row.
+      if (!failedOnce.delete(film)) {
+        failedOnce.add(film);
+        for (const watcher of rendering.watchers)
+          if (!watcher.own) watcher.close();
+      }
       send({
         status: "error",
         error: "The MP4 could not be made. Try again.",
@@ -449,5 +472,5 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
         { ok: true, started: true },
         { status: 202, headers: NO_STORE_RESPONSE_HEADERS },
       )
-    : follow(rendering);
+    : follow(rendering, true);
 }

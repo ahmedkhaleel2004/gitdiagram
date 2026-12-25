@@ -1,143 +1,193 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type * as Segments from "~/server/explainer/segments";
-import { SEGMENT_AHEAD_HEADER as ROUTER_AHEAD_HEADER } from "../../../../../../workers/render/src/router";
+import { createHmac } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   renderVideoSegment: vi.fn(),
-  storePoster: vi.fn(async () => true),
-  isWanted: vi.fn(async (_film: string) => false),
+  readVideoArtifact: vi.fn(),
+  storePoster: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("~/server/explainer/config", () => ({
   isVideoExplainerEnabled: () => true,
 }));
+vi.mock("~/server/explainer/render", () => ({
+  renderVideoSegment: mocks.renderVideoSegment,
+  renderHostStats: async () => ({}),
+}));
+vi.mock("~/server/explainer/store", () => ({
+  readVideoArtifact: mocks.readVideoArtifact,
+}));
 vi.mock("~/server/explainer/posters", () => ({
   storePoster: mocks.storePoster,
 }));
-vi.mock("~/server/explainer/render-ahead", () => ({
-  filmName: (video: { repo: string }) => video.repo,
-  isWanted: mocks.isWanted,
-}));
-vi.mock("~/server/explainer/render", () => ({
-  renderHostStats: async () => ({}),
-  renderVideoSegment: mocks.renderVideoSegment,
-}));
-vi.mock("~/server/explainer/store", () => ({
-  readVideoArtifact: async () => ({ createdAt }),
-}));
-vi.mock("~/server/explainer/segments", async (importOriginal) => ({
-  ...(await importOriginal<typeof Segments>()),
-  verifySegmentJob: () => true,
-}));
 
-import {
-  SEGMENT_AHEAD_HEADER,
-  SEGMENT_BUSY_HEADER,
-} from "~/server/explainer/segments";
-import { videoSegmentsRunning } from "~/server/render-load";
+import type { SegmentJob } from "~/server/explainer/segments";
 import { POST } from "./route";
 
 const createdAt = "2026-09-24T08:06:45.297Z";
-type Finish = () => void;
-let finish: Finish[] = [];
+const originalEnv = { ...process.env };
 
-function segment(repo: string, { ahead = false, format = "landscape" } = {}) {
-  return POST(
-    new Request("https://gitdiagram.com/api/video/render/segment", {
-      method: "POST",
-      headers: ahead ? { [SEGMENT_AHEAD_HEADER]: "1" } : {},
-      body: JSON.stringify({
-        username: "acme",
-        repo,
-        v: createdAt,
-        format,
-        from: 0,
-        to: 150,
-        exp: Date.now() + 60_000,
-      }),
-    }),
-  );
+function request(overrides: Partial<SegmentJob> = {}, signal?: AbortSignal) {
+  const job: SegmentJob = {
+    username: "acme",
+    repo: "widget",
+    v: createdAt,
+    format: "landscape",
+    from: 0,
+    to: 25,
+    exp: Date.now() + 60_000,
+    ...overrides,
+  };
+  const key = createHmac("sha256", "secret")
+    .update("video-segment-key/v1")
+    .digest();
+  const signature = createHmac("sha256", key)
+    .update(
+      JSON.stringify([
+        job.username,
+        job.repo,
+        job.v,
+        job.format,
+        job.from,
+        job.to,
+        job.exp,
+        ...(job.edit ? [job.edit] : []),
+      ]),
+    )
+    .digest("hex");
+  return new Request("https://gitdiagram.com/api/video/render/segment", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Video-Segment": signature,
+    },
+    body: JSON.stringify(job),
+    signal,
+  });
 }
 
-const isBusy = (response: Response) =>
-  response.status === 503 && response.headers.has(SEGMENT_BUSY_HEADER);
+const lines = async (response: Response) =>
+  (await response.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as { type: string; done?: number });
 
 beforeEach(() => {
-  finish = [];
-  vi.stubEnv("VIDEO_SEGMENT_CONCURRENCY", "2");
-  mocks.renderVideoSegment.mockImplementation(
-    ({ signal }: { signal: AbortSignal }) =>
-      new Promise((resolve, reject) => {
-        finish.push(() => resolve(Buffer.from("mp4")));
-        signal.addEventListener("abort", () => reject(signal.reason as Error));
-      }),
-  );
+  process.env = {
+    ...originalEnv,
+    CACHE_KEY_SECRET: "secret",
+    VIDEO_SEGMENT_CONCURRENCY: "1",
+  };
+  mocks.readVideoArtifact.mockResolvedValue({
+    createdAt,
+    meta: { owner: "acme", repo: "widget" },
+  });
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  process.env = { ...originalEnv };
+  vi.clearAllMocks();
 });
 
-/** Ends what still renders, so the next test starts on an idle instance. */
-async function idle(...running: Response[]) {
-  for (const end of finish) end();
-  await Promise.all(running.map((response) => response.text()));
-}
-
-describe("a segment nobody is waiting for", () => {
-  it("is marked the way the router looks for", () => {
-    expect(SEGMENT_AHEAD_HEADER).toBe(ROUTER_AHEAD_HEADER);
+describe("POST /api/video/render/segment", () => {
+  it("streams progress, always reporting the last frame", async () => {
+    mocks.renderVideoSegment.mockImplementation(
+      async (params: { onFrame: (done: number) => void }) => {
+        for (let done = 1; done <= 25; done++) params.onFrame(done);
+        return Buffer.from("mp4");
+      },
+    );
+    const events = await lines(await POST(request()));
+    expect(
+      events.filter((e) => e.type === "frames").map((e) => e.done),
+    ).toEqual([10, 20, 25]);
+    expect(events.at(-1)?.type).toBe("done");
   });
 
-  it("leaves the instance to a visitor's film the moment one arrives", async () => {
-    const first = await segment("early", { ahead: true });
-    const second = await segment("early", { ahead: true });
-    const visitors = [await segment("asked"), await segment("asked")];
-    expect(visitors.map((response) => response.status)).toEqual([200, 200]);
-    for (const response of [first, second])
-      expect(await response.text()).toContain('{"type":"yielded","to":"film"}');
-    expect(isBusy(await segment("asked"))).toBe(true);
-    await idle(...visitors);
+  it("draws a vertical segment on the feed cut it was signed with", async () => {
+    mocks.renderVideoSegment.mockResolvedValue(Buffer.from("mp4"));
+    const edit: SegmentJob["edit"] = [
+      [0.5, 6, 5.5],
+      [6, 7.5, 0.3],
+    ];
+    const response = await POST(request({ format: "vertical", edit }));
+    await response.text();
+    expect(mocks.renderVideoSegment).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "vertical", edit }),
+    );
   });
 
-  it("takes only a free place, never a visitor's", async () => {
-    const visitors = [await segment("asked"), await segment("asked")];
-    expect(isBusy(await segment("early", { ahead: true }))).toBe(true);
-    await idle(...visitors);
+  it("turns a render away with a busy 503 while this instance is full", async () => {
+    let finish: () => void = () => undefined;
+    mocks.renderVideoSegment.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(Buffer.from("mp4"));
+        }),
+    );
+    const first = await POST(request());
+    const second = await POST(request({ from: 25, to: 50 }));
+    expect(second.status).toBe(503);
+    expect(second.headers.get("X-Video-Segment-Busy")).toBe("1");
+    finish();
+    await first.text();
+    // The slot is free again once the first render ends.
+    mocks.renderVideoSegment.mockResolvedValue(Buffer.from("mp4"));
+    const third = await POST(request({ from: 25, to: 50 }));
+    expect(third.status).toBe(200);
+    await third.text();
   });
 
-  it("keeps its place when its own film is asked for", async () => {
-    const early = await segment("early", { ahead: true });
-    const own = await segment("early");
-    for (const end of finish) end();
-    for (const response of [early, own])
-      expect(await response.text()).toContain('"type":"done"');
+  it("refuses a stale version without holding a slot", async () => {
+    mocks.readVideoArtifact.mockResolvedValue({
+      createdAt: "2026-09-25T00:00:00.000Z",
+    });
+    expect((await POST(request())).status).toBe(409);
+    mocks.readVideoArtifact.mockResolvedValue({ createdAt });
+    mocks.renderVideoSegment.mockResolvedValue(Buffer.from("mp4"));
+    const next = await POST(request());
+    expect(next.status).toBe(200);
+    await next.text();
   });
 
-  it("keeps its place against another film once a viewer waits for it", async () => {
-    mocks.isWanted.mockImplementation(async (film) => film === "early");
-    const early = await segment("early", { ahead: true });
-    const asked = await segment("asked");
-    mocks.isWanted.mockImplementation(async () => false);
-    for (const end of finish) end();
-    for (const response of [early, asked])
-      expect(await response.text()).toContain('"type":"done"');
+  it("stops the render when the caller goes away", async () => {
+    const caller = new AbortController();
+    let seen: AbortSignal | undefined;
+    mocks.renderVideoSegment.mockImplementation(
+      (params: { signal: AbortSignal }) =>
+        new Promise((_, reject) => {
+          seen = params.signal;
+          params.signal.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        }),
+    );
+    const response = await POST(request({}, caller.signal));
+    caller.abort();
+    await response.text().catch(() => "");
+    expect(seen?.aborted).toBe(true);
   });
 
-  it("gives a poster one place, and only on a full instance", async () => {
-    const first = await segment("early", { ahead: true });
-    expect((await segment("new", { format: "poster" })).status).toBe(200);
-    const second = await segment("early", { ahead: true });
-    expect((await segment("new", { format: "poster" })).status).toBe(200);
-    expect(await first.text()).toContain('{"type":"yielded","to":"poster"}');
-    finish[1]!();
-    expect(await second.text()).toContain('"type":"done"');
+  it("loads the stage over loopback in a container, not the 0.0.0.0 it listens on", async () => {
+    Object.assign(process.env, { NODE_ENV: "production", PORT: "3000" });
+    delete process.env.VERCEL;
+    delete process.env.VIDEO_INTERNAL_ORIGIN;
+    mocks.renderVideoSegment.mockResolvedValue(Buffer.from("mp4"));
+    const job = request();
+    const response = await POST(
+      new Request("http://0.0.0.0:3000/api/video/render/segment", job),
+    );
+    await response.text();
+    expect(mocks.renderVideoSegment).toHaveBeenCalledWith(
+      expect.objectContaining({ origin: "http://127.0.0.1:3000" }),
+    );
   });
 
-  it("does not turn diagram layouts away, as a visitor's film does", async () => {
-    const early = await segment("early", { ahead: true });
-    expect(videoSegmentsRunning()).toBe(0);
-    await idle(early);
-    const asked = await segment("asked");
-    expect(videoSegmentsRunning()).toBe(1);
-    await idle(asked);
-    expect(videoSegmentsRunning()).toBe(0);
+  it("remakes a poster as a signed job", async () => {
+    mocks.storePoster.mockResolvedValue(true);
+    const response = await POST(request({ format: "poster", from: 0, to: 1 }));
+    expect(await response.json()).toEqual({ stored: true });
+    expect(mocks.renderVideoSegment).not.toHaveBeenCalled();
   });
 });
