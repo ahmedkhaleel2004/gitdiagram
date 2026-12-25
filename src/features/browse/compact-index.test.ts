@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   getBrowsePageFromPreparedIndex,
   prepareBrowseIndex,
+  toRepoKey,
   relevanceRotation,
   type BrowseIndexEntry,
   type BrowseQuery,
@@ -333,6 +334,14 @@ describe("compact browse index", () => {
           Date.parse(entry.lastSuccessfulAt),
         );
       });
+      const extra = new Set(entries.slice(0, 12).map(toRepoKey));
+      expect(listing.entriesWithStars(1_000, extra)).toEqual(
+        entries.filter(
+          (entry) =>
+            (entry.stargazerCount ?? -1) >= 1_000 ||
+            extra.has(toRepoKey(entry)),
+        ),
+      );
       expect(listing.entriesWithStars(1_000)).toEqual(
         entries.filter((entry) => (entry.stargazerCount ?? -1) >= 1_000),
       );

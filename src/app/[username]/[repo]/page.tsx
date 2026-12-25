@@ -12,10 +12,8 @@ import {
   repositoryPageDescription,
   repositoryPageTitle,
 } from "~/features/seo/repository-page";
-import {
-  HIDDEN_FROM_GOOGLE,
-  isGoogleRepository,
-} from "~/features/seo/google-index";
+import { HIDDEN_FROM_GOOGLE } from "~/features/seo/google-index";
+import { isGoogleDiagram } from "~/features/seo/reviewed-diagrams";
 import { isRenamedRepository } from "~/features/seo/renamed-repos";
 import { SITE_URL } from "~/lib/site";
 import { repositoryName } from "~/lib/repository-name";
@@ -93,8 +91,7 @@ export async function generateMetadata({
         // (src/features/seo/google-index.ts).
         state &&
           !(
-            readout?.componentCount &&
-            isGoogleRepository(repo, state.stargazerCount) &&
+            isGoogleDiagram(username, repo, state.stargazerCount, readout) &&
             !isRenamedRepository(username, repo)
           )
         ? { robots: HIDDEN_FROM_GOOGLE }

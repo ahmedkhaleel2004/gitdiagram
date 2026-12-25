@@ -1000,8 +1000,11 @@ export interface BrowseIndexListing {
   nameAt(position: number): { username: string; repo: string };
   /** `Date.parse` of the entry's `lastSuccessfulAt`. */
   timestampAt(position: number): number;
-  /** The entries with at least `minimum` stars (unknown counts as -1). */
-  entriesWithStars(minimum: number): BrowseIndexEntry[];
+  /** Match by stars or an explicit lowercase owner/repo, without expanding the index. */
+  entriesWithStars(
+    minimum: number,
+    includedKeys?: ReadonlySet<string>,
+  ): BrowseIndexEntry[];
 }
 
 export function browseIndexListing(
@@ -1020,11 +1023,14 @@ export function browseIndexListing(
         return { username: key.slice(0, slash), repo: key.slice(slash + 1) };
       },
       timestampAt: (position) => index.timestamps[position]!,
-      entriesWithStars: (minimum) => {
+      entriesWithStars: (minimum, includedKeys) => {
         const entries: BrowseIndexEntry[] = [];
         for (let i = 0; i < index.count; i++) {
           const stars = index.stars[i]!;
-          if ((Number.isNaN(stars) ? -1 : stars) >= minimum) {
+          if (
+            (Number.isNaN(stars) ? -1 : stars) >= minimum ||
+            includedKeys?.has(compactKeyAt(index, i))
+          ) {
             entries.push(compactEntryAt(index, i));
           }
         }
@@ -1038,8 +1044,12 @@ export function browseIndexListing(
     entryAt: (position) => entries[position]!,
     nameAt: (position) => entries[position]!,
     timestampAt: (position) => Date.parse(entries[position]!.lastSuccessfulAt),
-    entriesWithStars: (minimum) =>
-      entries.filter((entry) => (entry.stargazerCount ?? -1) >= minimum),
+    entriesWithStars: (minimum, includedKeys) =>
+      entries.filter(
+        (entry) =>
+          (entry.stargazerCount ?? -1) >= minimum ||
+          includedKeys?.has(toRepoKey(entry)),
+      ),
   };
 }
 

@@ -1,17 +1,8 @@
 import type { Metadata } from "next";
 import { COLLECTION_NAME } from "~/features/browse/catalog";
 
-/**
- * Which repository pages Google may show. On 2026-12-20 Google stopped showing
- * nearly the whole site, days after its index had gone from 44,000 of our
- * pages to 228,000, most of them for repositories nobody had starred. So
- * Google gets only the pages worth a search result; every page still works,
- * and Bing and the AI assistants, whose visitors do use the others, keep all
- * of them (the tag is for Googlebot alone).
- *
- * To widen or narrow it, change this number: pages follow on their next
- * render, the sitemap within the hour.
- */
+// The default for Google, videos, hubs and related links. Individually
+// reviewed diagrams can also qualify (reviewed-diagrams.ts).
 export const GOOGLE_MIN_STARS = 500;
 
 /**
@@ -38,11 +29,11 @@ export function isGoogleRepository(
   repo: string,
   stars: number | null | undefined,
 ): boolean {
-  return (
-    (stars ?? 0) >= GOOGLE_MIN_STARS &&
-    !COLLECTION_NAME.test(repo) &&
-    !UNWANTED_NAME.test(repo)
-  );
+  return (stars ?? 0) >= GOOGLE_MIN_STARS && isGoogleRepositoryName(repo);
+}
+
+export function isGoogleRepositoryName(repo: string) {
+  return !COLLECTION_NAME.test(repo) && !UNWANTED_NAME.test(repo);
 }
 
 /** The robots metadata of a page Google leaves out and everyone else keeps. */

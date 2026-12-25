@@ -221,6 +221,52 @@ describe("repository page", () => {
     expect(cachedReads).toEqual([]);
   });
 
+  it("lets a reviewed smaller diagram qualify only while it has useful source links and detail", async () => {
+    const params = Promise.resolve({
+      username: "FlightCtl",
+      repo: "FlightCtl",
+    });
+    const nodes = Array.from({ length: 5 }, (_, i) => ({
+      ...storedState.graph.nodes[0],
+      id: "part" + i,
+      path: "src/part" + i + ".go",
+    }));
+    const edges = nodes
+      .slice(1)
+      .map((n) => ({ ...storedState.graph.edges[0], from: "part0", to: n.id }));
+    const graph = { ...storedState.graph, nodes, edges };
+    const state = {
+      ...storedState,
+      stargazerCount: 166,
+      explanation: storedState.explanation.repeat(3),
+      graph,
+    };
+    getStoredDiagramState.mockResolvedValue(state);
+    expect((await generateMetadata({ params })).robots).toBeUndefined();
+    const hidden = { googleBot: { index: false, follow: true } };
+    expect(
+      (
+        await generateMetadata({
+          params: Promise.resolve({ username: "fork", repo: "flightctl" }),
+        })
+      ).robots,
+    ).toMatchObject(hidden);
+    for (const change of [
+      { graph: null },
+      { graph: { ...graph, edges: edges.slice(0, 3) } },
+      {
+        graph: {
+          ...graph,
+          nodes: nodes.map((n) => ({ ...n, path: "main.go" })),
+        },
+      },
+      { explanation: "A short stub." },
+    ]) {
+      getStoredDiagramState.mockResolvedValue({ ...state, ...change });
+      expect((await generateMetadata({ params })).robots).toMatchObject(hidden);
+    }
+  });
+
   it("hides a thin page from Googlebot alone", async () => {
     const hidden = {
       index: true,

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { REVIEWED_SINCE } from "~/features/seo/reviewed-diagrams";
 import { GOOGLE_RULE_SINCE } from "~/features/seo/google-index";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Sitemaps from "~/lib/sitemaps";
@@ -218,6 +219,38 @@ describe("sitemap", () => {
 });
 
 describe("sitemap order", () => {
+  it("moves a reviewed diagram forward exactly once, leaving its forks and old names alone", async () => {
+    const reviewed = {
+      ...entry(1),
+      username: "FlightCtl",
+      repo: "FlightCtl",
+      stargazerCount: 166,
+    };
+    const oldName = {
+      ...entry(2),
+      username: "posit-dev",
+      repo: "ark",
+      stargazerCount: 337,
+      renamed: true,
+    };
+    store.browse = [{ ...reviewed, username: "fork" }, oldName, reviewed];
+    const pages = (
+      await Promise.all(
+        [0, 1, 2].map((id) => sitemap({ id: Promise.resolve(String(id)) })),
+      )
+    ).flat();
+    const repos = pages.filter(
+      (p) => p.url.endsWith("/flightctl") || p.url.endsWith("/ark"),
+    );
+    expect(repos.map((p) => [p.url, p.priority])).toEqual([
+      ["https://gitdiagram.com/flightctl/flightctl", 0.7],
+      ["https://gitdiagram.com/fork/flightctl", 0.5],
+      ["https://gitdiagram.com/posit-dev/ark", 0.5],
+    ]);
+    expect(repos[0]?.lastModified).toEqual(REVIEWED_SINCE);
+    expect(repos[1]?.lastModified).toEqual(GOOGLE_RULE_SINCE);
+  });
+
   it("opens the first page with the repositories Google may show, each once", async () => {
     store.videos = [{ owner: "acme", repo: "video-0" }];
     const stars: Record<number, number> = {

@@ -27,6 +27,11 @@ import {
   isGoogleRepository,
   STRUCTURED_SINCE,
 } from "~/features/seo/google-index";
+import {
+  isReviewedDiagram,
+  REVIEWED_DIAGRAMS,
+  REVIEWED_SINCE,
+} from "~/features/seo/reviewed-diagrams";
 import { GUIDE_UPDATED } from "~/features/guide/content";
 import {
   SITUATIONS_CHECKED,
@@ -246,10 +251,12 @@ export default async function sitemap(props: {
   const latestBrowseUpdate = getLatestBrowseUpdate(browseIndex);
   const repoRoute = (entry: BrowseIndexEntry, priority: number) => {
     const madeAt = toValidDate(entry.lastSuccessfulAt);
+    const since = isReviewedDiagram(entry.username, entry.repo)
+      ? REVIEWED_SINCE
+      : GOOGLE_RULE_SINCE;
     return {
       url: `${SITE_URL}/${entry.username}/${entry.repo}`.toLowerCase(),
-      lastModified:
-        madeAt && madeAt > GOOGLE_RULE_SINCE ? madeAt : GOOGLE_RULE_SINCE,
+      lastModified: madeAt && madeAt > since ? madeAt : since,
       changeFrequency: "monthly" as const,
       priority,
     };
@@ -265,11 +272,12 @@ export default async function sitemap(props: {
     !isNoindexRepository(entry.username, entry.repo);
   const shown = mostStarredEntries(
     browseIndex
-      .entriesWithStars(GOOGLE_MIN_STARS)
+      .entriesWithStars(GOOGLE_MIN_STARS, REVIEWED_DIAGRAMS)
       .filter(
         (entry) =>
           !entry.renamed &&
-          isGoogleRepository(entry.repo, entry.stargazerCount) &&
+          (isGoogleRepository(entry.repo, entry.stargazerCount) ||
+            isReviewedDiagram(entry.username, entry.repo)) &&
           Date.parse(entry.lastSuccessfulAt) >= STRUCTURED_SINCE,
       ),
   );
