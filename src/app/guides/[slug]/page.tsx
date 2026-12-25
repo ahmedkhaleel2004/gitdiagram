@@ -164,7 +164,6 @@ export default async function SituationPageView({ params }: Props) {
         <Sources sources={page.sources} checked={SITUATIONS_CHECKED} />
 
         <RelatedLinks
-          label="More guides"
           title="More guides"
           links={[
             ...SITUATION_PAGES.filter((other) => other.slug !== page.slug).map(

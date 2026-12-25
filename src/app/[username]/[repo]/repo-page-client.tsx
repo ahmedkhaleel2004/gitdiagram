@@ -21,6 +21,7 @@ import { getCredentialStatus } from "~/features/credentials/api";
 import { GITHUB_CONNECT_ENABLED } from "~/features/credentials/github-connect";
 import { githubAccessTitle } from "~/features/diagram/github-access";
 import controls from "~/components/generation/workspace.module.css";
+import { ApiKeyDialog, PrivateReposDialog } from "~/components/lazy-dialogs";
 import { readyLazy } from "~/components/ready-lazy";
 
 const ExplainerVideo = readyLazy(
@@ -30,19 +31,6 @@ const ExplainerVideo = readyLazy(
     ),
   "ExplainerVideo",
   (failed) => <PlayerSkeleton failed={failed} />,
-);
-
-const loadApiKeyDialog = () =>
-  import("~/components/api-key-dialog").then((module) => module.ApiKeyDialog);
-// Loaded when first wanted; stays mounted after so it can animate closed.
-const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
-
-const PrivateReposDialog = readyLazy(
-  () =>
-    import("~/components/private-repos-dialog").then(
-      (module) => module.PrivateReposDialog,
-    ),
-  "PrivateReposDialog",
 );
 
 type RepoPageClientProps = {
@@ -100,6 +88,7 @@ export default function RepoPageClient({
     handleDrawAgain,
     state,
   } = useDiagram(normalizedUsername, normalizedRepo, initialState);
+  // Once opened it stays mounted, so it can animate closed.
   const [apiKeyDialogWanted, setApiKeyDialogWanted] = useState(false);
   if (showApiKeyDialog && !apiKeyDialogWanted) setApiKeyDialogWanted(true);
   const hasDiagram = Boolean(diagram);

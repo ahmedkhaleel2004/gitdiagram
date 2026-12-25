@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { describeEvent, eventTopic, movesCounters } from "./events";
-import { since, tally } from "../../../src/features/admin/format";
+import { tally } from "../../../src/features/admin/format";
 
 const event = (kind: string, details: Record<string, unknown> = {}) => ({
   id: 1,
@@ -126,13 +126,6 @@ describe("the live feed's words", () => {
 });
 
 describe("formatting", () => {
-  it("counts time since", () => {
-    expect(since(0, 42_000)).toBe("42s");
-    expect(since(0, 303_000)).toBe("5m 3s");
-    expect(since(0, 8_040_000)).toBe("2h 14m");
-    expect(since(10_000, 0)).toBe("0s");
-  });
-
   it("tallies the largest first and folds the rest into Other", () => {
     expect(tally(["a", "b", "a", "c", "a", "b"], (x) => x, 2)).toEqual([
       ["a", 3],

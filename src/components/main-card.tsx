@@ -7,7 +7,6 @@ import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
 import { HOME_EXAMPLES } from "~/features/home/examples";
 
 import { usePrefetchOnIntent, usePrefetchPage } from "~/components/intent-link";
-import { SponsorSlot } from "~/components/sponsor-slot";
 import {
   clearRecentDiagrams,
   OWNER_PATTERN,
@@ -60,9 +59,8 @@ function useWarmExamples() {
 }
 
 // The field narrows with the screen; so does its placeholder.
-const PLACEHOLDERS = [
-  { query: "(max-width: 430px)", text: "owner/repo or URL" },
-];
+const NARROW = "(max-width: 430px)";
+const NARROW_PLACEHOLDER = "owner/repo or URL";
 const WIDE_PLACEHOLDER = "GitHub URL or owner/repo";
 /** What the field takes, with an example. */
 const INVALID_REPOSITORY =
@@ -70,20 +68,18 @@ const INVALID_REPOSITORY =
 const canMatch = () => typeof window.matchMedia === "function";
 const subscribeWidth = (onChange: () => void) => {
   if (!canMatch()) return () => undefined;
-  const queries = PLACEHOLDERS.map(({ query }) => window.matchMedia(query));
-  for (const query of queries) query.addEventListener("change", onChange);
-  return () => {
-    for (const query of queries) query.removeEventListener("change", onChange);
-  };
+  const narrow = window.matchMedia(NARROW);
+  narrow.addEventListener("change", onChange);
+  return () => narrow.removeEventListener("change", onChange);
 };
 const placeholderNow = () =>
-  (canMatch() &&
-    PLACEHOLDERS.find(({ query }) => window.matchMedia(query).matches)?.text) ||
-  WIDE_PLACEHOLDER;
+  canMatch() && window.matchMedia(NARROW).matches
+    ? NARROW_PLACEHOLDER
+    : WIDE_PLACEHOLDER;
 // Before the page knows its width: the shortest, which fits any field.
 // Hydrating, the one the first-paint script already put in the field.
 const placeholderAtFirstPaint = () =>
-  firstPaint()?.placeholder ?? PLACEHOLDERS[0]!.text;
+  firstPaint()?.placeholder ?? NARROW_PLACEHOLDER;
 const NO_RECENT: readonly RecentDiagram[] = [];
 const recentAtFirstPaint = () => firstPaint()?.recent ?? NO_RECENT;
 
@@ -106,7 +102,8 @@ const FIRST_PAINT_SCRIPT = firstPaintScript({
   storageKey: RECENT_DIAGRAMS_STORAGE_KEY,
   ownerPattern: OWNER_PATTERN.source,
   repoPattern: REPO_PATTERN.source,
-  placeholders: PLACEHOLDERS.map(({ query, text }) => [query, text] as const),
+  narrow: NARROW,
+  narrowPlaceholder: NARROW_PLACEHOLDER,
   widePlaceholder: WIDE_PLACEHOLDER,
   classes: CLASSES,
   clearLabel: CLEAR_LABEL,
@@ -132,9 +129,6 @@ function ChipArrow() {
 }
 
 interface MainCardProps {
-  /** Show the sponsor line under the examples (pages that place it
-   *  themselves, like the home page, pass false). */
-  sponsor?: boolean;
   /** The example whose diagram is on show: its LED is lit. */
   activeExample?: string | null;
   /** Pointing at (or tabbing to) an example: show its diagram. */
@@ -152,7 +146,6 @@ interface MainCardProps {
  * diagrams.
  */
 export default function MainCard({
-  sponsor = true,
   activeExample = null,
   onExamplePreview,
   hint = true,
@@ -355,8 +348,6 @@ export default function MainCard({
       {!hydrated && (
         <script dangerouslySetInnerHTML={{ __html: FIRST_PAINT_SCRIPT }} />
       )}
-
-      {sponsor && <SponsorSlot surface="home" className={styles.sponsor} />}
     </div>
   );
 }
