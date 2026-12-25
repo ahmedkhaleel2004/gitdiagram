@@ -19,6 +19,7 @@ import DOMPurify from "dompurify";
 import { useTheme } from "next-themes";
 
 import { useTextMeasure } from "~/components/e6/carved-diagram";
+import { measureTogether } from "~/components/e6/measure-together";
 import { ArrowUpRight, Expand, X } from "lucide-react";
 import {
   CANVAS_PAD,
@@ -129,6 +130,8 @@ interface MermaidChartProps {
 /** How far (px) this browser's text may measure from the stored widths
  *  before the diagram is carved again with its own. */
 const TEXT_DRIFT = 1;
+/** How many texts that check measures at a time (one layout each time). */
+const WIDTH_CHECK_BATCH = 128;
 
 const INTERACTIVE_FIT_PADDING = 24;
 // The in-page viewer opens on the whole diagram, fitted across the page.
@@ -691,9 +694,8 @@ const MermaidChart = ({
   // not measured in) is carved again with this browser's widths.
   useEffect(() => {
     if (!fromServer || !storedWidths || !domMeasure || !isPanZoomReady) return;
-    // Each first measurement writes a probe, then asks the browser for
-    // layout. Yield between batches and stop on the first mismatch. This
-    // also bounds work for drawings bigger than the probe's text cache.
+    // Each batch is measured in one layout (most diagrams are one batch).
+    // Yield between batches and stop on the first mismatch.
     const texts = MEASURE_KINDS.flatMap((kind) =>
       Array.from(storedWidths[kind], ([text, width]) => ({
         kind,
@@ -719,12 +721,15 @@ const MermaidChart = ({
     const check = (deadline?: IdleDeadline) => {
       const stop = performance.now() + 4;
       while (index < texts.length) {
-        const end = Math.min(index + 8, texts.length);
+        const end = Math.min(index + WIDTH_CHECK_BATCH, texts.length);
         for (; index < end; index++) {
           const { kind, text, width } = texts[index]!;
           batch[kind].set(text, width);
         }
-        const { drift, text } = widthsDrift(batch, domMeasure);
+        const { drift, text } = widthsDrift(
+          batch,
+          widthsMeasure(measureTogether(batch)),
+        );
         if (drift > TEXT_DRIFT) {
           console.info(
             `[gitdiagram] This browser measures the diagram's text ${drift.toFixed(2)}px off its stored widths ("${text ?? ""}"); carving it with its own.`,
