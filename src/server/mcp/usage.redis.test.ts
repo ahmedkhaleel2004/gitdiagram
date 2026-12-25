@@ -79,11 +79,14 @@ describe("MCP usage in Redis", () => {
       clients: { "claude-code": 2 },
     });
     // The hash itself, which the dashboard and the operator read.
-    const hash = await redis.current!.command<Record<string, string>>([
+    const hash = await redis.current!.command<string[]>([
       "HGETALL",
       mcpUsageKey(today()),
     ]);
-    expect({ ...hash }).toEqual({
+    const fields = hash.flatMap((name, i) =>
+      i % 2 ? [] : [[name, hash[i + 1]]],
+    );
+    expect(Object.fromEntries(fields)).toEqual({
       "tool:get_repository_diagram": "2",
       "tool:find_repository_diagrams": "1",
       "missing:get_repository_diagram": "1",
