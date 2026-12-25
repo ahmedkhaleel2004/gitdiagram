@@ -343,6 +343,8 @@ export function createReferenceResolver(
         kind ? `.${kind}ts` : `.ts${x}`,
       );
       if (swapped !== base && blobs.has(swapped)) return swapped;
+      // App.tsx is compiled to App.js too.
+      if (extension === ".js" && blobs.has(`${swapped}x`)) return `${swapped}x`;
     }
     if (!scripts.has(base)) return null;
     for (const extension of JS_EXTENSIONS)

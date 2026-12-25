@@ -49,6 +49,16 @@ describe("source references", () => {
     ]);
   });
 
+  it("finds App.tsx behind an import of App.js, after App.ts", () => {
+    const main = 'import { App } from "./App.js";';
+    expect(tree(["src/main.tsx", "src/App.tsx"])("src/main.tsx", main)).toEqual(
+      ["src/App.tsx"],
+    );
+    expect(
+      tree(["src/main.tsx", "src/App.tsx", "src/App.ts"])("src/main.tsx", main),
+    ).toEqual(["src/App.ts"]);
+  });
+
   it("maps scoped workspace packages to their folder but never unscoped names", () => {
     const resolve = tree(
       ["packages/next/src/server.ts", "packages/server/src/index.ts"],
