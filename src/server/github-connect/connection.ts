@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, createHmac } from "node:crypto";
 import { z } from "zod";
 
+import { errorText, logEvent } from "~/server/log";
 import { readRequiredEnv } from "~/server/storage/config";
 
 import { outliveRequest } from "~/server/shared-read";
@@ -159,12 +160,9 @@ function refreshOnce(refreshToken: string): Promise<GitHubUserTokens | null> {
   const promise = config
     ? outliveRequest(
         refreshUserTokens(config, refreshToken).catch((error: unknown) => {
-          console.error(
-            JSON.stringify({
-              event: "github_connect.refresh_failed",
-              error: error instanceof Error ? error.message : "unknown",
-            }),
-          );
+          logEvent("error", "github_connect.refresh_failed", {
+            error: errorText(error),
+          });
           return null;
         }),
       )

@@ -4,6 +4,7 @@ import type {
   VideoArtifact,
   VideoGenerationEvent,
 } from "~/features/explainer/types";
+import { logEvent } from "~/server/log";
 import { createFilmWriters, designGroups, type Planner } from "./director";
 import { narrateBeats } from "./narration";
 import { premiumPlanner } from "./planner";
@@ -163,21 +164,18 @@ export async function generateExplainerVideo({
   };
   artifact.stats.totalMs = elapsedMs();
   await writeVideo(artifact, narration.clips, pictures);
-  console.info(
-    JSON.stringify({
-      event: "video.generated",
-      repository: artifact.repository,
-      totalMs: artifact.stats.totalMs,
-      readMs,
-      planMs,
-      voiceMs,
-      calls: writers.usage.calls,
-      costUsd: writers.usage.costUsd,
-      voiceCostUsd: narration.costUsd,
-      model: writers.model,
-      pictures: pictures.length,
-      warnings,
-    }),
-  );
+  logEvent("info", "video.generated", {
+    repository: artifact.repository,
+    totalMs: artifact.stats.totalMs,
+    readMs,
+    planMs,
+    voiceMs,
+    calls: writers.usage.calls,
+    costUsd: writers.usage.costUsd,
+    voiceCostUsd: narration.costUsd,
+    model: writers.model,
+    pictures: pictures.length,
+    warnings,
+  });
   return artifact;
 }

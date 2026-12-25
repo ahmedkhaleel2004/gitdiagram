@@ -16,6 +16,7 @@ import { parseGenerateRequest } from "./types";
 import { getClientIp } from "~/server/http/client-ip";
 import { resolveRequestCredentials } from "~/server/http/request-credentials";
 import { hasCronSecret } from "~/server/http/shared-secret";
+import { logEvent } from "~/server/log";
 import { createUpstashEvalBatch } from "~/server/storage/upstash";
 
 interface AdmittedGenerationRequest {
@@ -167,13 +168,10 @@ export async function admitGenerationRequest(
             cancelToken,
             undo.evaluate,
           ).catch(() => {
-            console.warn(
-              JSON.stringify({
-                event: "generate.cancellation.cleanup_failed",
-                session_id: sessionId,
-                error: "Active cancellation registration cleanup failed.",
-              }),
-            );
+            logEvent("warn", "generate.cancellation.cleanup_failed", {
+              session_id: sessionId,
+              error: "Active cancellation registration cleanup failed.",
+            });
           })
         : null,
     ]);

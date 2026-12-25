@@ -3,6 +3,7 @@ import { revalidateBrowseIndexCache } from "~/server/browse-index-cache";
 import { notifyIndexNow } from "~/server/visibility/indexnow";
 import { requestDiagramLayout } from "~/server/diagram-layout/request";
 import { diagramChartHash } from "~/server/diagram-layout/keys";
+import { errorText, logEvent } from "~/server/log";
 import type {
   DiagramGraph,
   GenerationSessionAudit,
@@ -48,12 +49,9 @@ export async function persistGenerationResult(params: {
   // the public bucket would expose it, and the private bucket is namespaced by
   // the caller's token. Skip persistence rather than write something unreadable.
   if (!canPersistVisibility(params)) {
-    console.info(
-      JSON.stringify({
-        event: "generate.persistence.skipped_private_without_token",
-        session_id: params.audit.sessionId,
-      }),
-    );
+    logEvent("info", "generate.persistence.skipped_private_without_token", {
+      session_id: params.audit.sessionId,
+    });
     params.recordTiming("persistence", persistenceStartedAt);
     return params.successfulDiagramState && params.audit.status === "succeeded"
       ? "This private repository was read with GitDiagram's own GitHub access, so the diagram cannot be cached. Connect your own GitHub token to keep it."
@@ -89,12 +87,13 @@ export async function persistGenerationResult(params: {
               visibility: params.visibility,
             });
           } catch (error) {
-            console.error(
-              JSON.stringify({
-                event: "generate.persistence.failure_summary_cleanup_failed",
+            logEvent(
+              "error",
+              "generate.persistence.failure_summary_cleanup_failed",
+              {
                 session_id: params.audit.sessionId,
-                error: error instanceof Error ? error.message : "Unknown error",
-              }),
+                error: errorText(error),
+              },
             );
           }
         });
@@ -112,13 +111,10 @@ export async function persistGenerationResult(params: {
               lastSuccessfulAt,
             });
           } catch (error) {
-            console.warn(
-              JSON.stringify({
-                event: "generate.persistence.preview_write_failed",
-                session_id: params.audit.sessionId,
-                error: error instanceof Error ? error.message : "Unknown error",
-              }),
-            );
+            logEvent("warn", "generate.persistence.preview_write_failed", {
+              session_id: params.audit.sessionId,
+              error: errorText(error),
+            });
           }
         });
         params.postResponseTasks.push(async () => {
@@ -171,18 +167,15 @@ export async function persistGenerationResult(params: {
       params.recordTiming("audit_persistence", auditPersistenceStartedAt);
     }
   } catch (persistenceError) {
-    console.error(
-      JSON.stringify({
-        event:
-          params.successfulDiagramState && params.audit.status === "succeeded"
-            ? "generate.persistence.diagram_failed"
-            : "generate.persistence.audit_failed",
+    logEvent(
+      "error",
+      params.successfulDiagramState && params.audit.status === "succeeded"
+        ? "generate.persistence.diagram_failed"
+        : "generate.persistence.audit_failed",
+      {
         session_id: params.audit.sessionId,
-        error:
-          persistenceError instanceof Error
-            ? persistenceError.message
-            : "Unknown error",
-      }),
+        error: errorText(persistenceError),
+      },
     );
     if (params.successfulDiagramState && params.audit.status === "succeeded") {
       return "The diagram was generated, but could not be cached. It may need to be regenerated after a refresh.";

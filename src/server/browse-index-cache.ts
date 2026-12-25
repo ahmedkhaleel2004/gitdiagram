@@ -20,6 +20,7 @@ import {
 } from "~/features/browse/search-copy";
 import { RUN_LOCAL_HEADER } from "~/lib/cloudflare-edge";
 import { cloudflareContext } from "~/server/cloudflare-context";
+import { logEvent } from "~/server/log";
 import { sharedRead } from "~/server/shared-read";
 import {
   browseIndexHasCompactCopy,
@@ -140,14 +141,11 @@ async function browsePageFromLocalServer(
   const env = cloudflareContext()?.env as
     { WORKER_SELF_REFERENCE?: Fetcher; SITE_ORIGIN?: unknown } | undefined;
   const fail = (reason: string) => {
-    console.error(
-      JSON.stringify({
-        event: "browse.local_page_failed",
-        sort: query.sort,
-        page: query.page,
-        reason,
-      }),
-    );
+    logEvent("error", "browse.local_page_failed", {
+      sort: query.sort,
+      page: query.page,
+      reason,
+    });
     return null;
   };
   if (!env?.WORKER_SELF_REFERENCE) return fail("no WORKER_SELF_REFERENCE");

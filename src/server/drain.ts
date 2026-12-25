@@ -1,5 +1,7 @@
 import "server-only";
 
+import { logEvent } from "~/server/log";
+
 // A container is told to stop with SIGTERM: on a deploy, when its host is
 // drained, or when the platform thinks it idle (a viewer who leaves closes
 // the request, but the render or video they started carries on). Next's own
@@ -56,22 +58,17 @@ export function drainOnSignals(
     draining = true;
     const started = Date.now();
     const code = signal === "SIGINT" ? 130 : 143;
-    console.info(
-      JSON.stringify({ event: "server.draining", signal, work: state.count }),
-    );
+    logEvent("info", "server.draining", { signal, work: state.count });
     const check = () => {
       const waited = Date.now() - started;
       if (state.count > 0 && waited < (options.limitMs ?? DRAIN_LIMIT_MS))
         return;
       clearInterval(timer);
-      console.info(
-        JSON.stringify({
-          event: "server.drained",
-          signal,
-          work: state.count,
-          ms: waited,
-        }),
-      );
+      logEvent("info", "server.drained", {
+        signal,
+        work: state.count,
+        ms: waited,
+      });
       exit(code);
     };
     const timer = setInterval(check, options.pollMs ?? 250);

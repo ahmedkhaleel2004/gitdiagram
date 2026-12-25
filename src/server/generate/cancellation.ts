@@ -1,3 +1,4 @@
+import { logEvent } from "~/server/log";
 import {
   upstashCommand,
   upstashEval,
@@ -193,13 +194,10 @@ export function startGenerationCancellationPolling(params: {
     } catch {
       if (!stopped && !pollFailureLogged) {
         pollFailureLogged = true;
-        console.warn(
-          JSON.stringify({
-            event: "generate.cancellation.poll_failed",
-            session_id: params.sessionId,
-            error: "Cancellation status is temporarily unavailable.",
-          }),
-        );
+        logEvent("warn", "generate.cancellation.poll_failed", {
+          session_id: params.sessionId,
+          error: "Cancellation status is temporarily unavailable.",
+        });
       }
     }
 
