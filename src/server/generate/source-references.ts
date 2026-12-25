@@ -33,10 +33,10 @@ const TYPE_FAMILIES: Record<string, RegExp> = {
   swift: /\.swift$/i,
   php: /\.php$/i,
 };
-// What a Windows script puts before the name of one beside it: $PSScriptRoot\,
-// %~dp0, or a folder it worked out itself.
-const WINDOWS_FOLDER =
-  /(?:%~dp0|%\w{1,100}%|\$\{?(?:env:)?\w{1,100}\}?(?=[\\/]))/gi;
+// What a Windows script puts before the name of one beside it.
+const WINDOWS_OWN_FOLDER = /(?:%~dp0|\$\{?PSScriptRoot\}?(?=[\\/]))/gi;
+// A folder it worked out itself: its own, or the repository's.
+const WINDOWS_FOLDER = /(?:%\w{1,100}%|\$\{?(?:env:)?\w{1,100}\}?)[\\/]/gi;
 const TYPE_NAME = /^[A-Z][A-Za-z0-9]{2,}$/;
 
 function extensionOf(path: string): string {
@@ -805,6 +805,8 @@ export function createReferenceResolver(
     text: string,
     pattern: RegExp,
     out: Set<string>,
+    /** Also from the repository's root, when nothing is beside the file. */
+    orRoot = false,
   ) => {
     const named = new Set(Array.from(text.matchAll(pattern), (m) => m[1]!));
     for (const name of named) {
@@ -820,11 +822,10 @@ export function createReferenceResolver(
         decoded,
       );
       if (base === null) continue;
-      for (const file of [base, `${base}.html`, `${base}/index.html`])
-        if (blobs.has(file)) {
-          out.add(file);
-          break;
-        }
+      const files = [base, `${base}.html`, `${base}/index.html`];
+      if (orRoot && !decoded.startsWith(".")) files.push(decoded);
+      const file = files.find((candidate) => blobs.has(candidate));
+      if (file) out.add(file);
     }
   };
 
@@ -863,10 +864,14 @@ export function createReferenceResolver(
       resolveFiles(
         path,
         /^\.(?:ps1|bat)$/.test(extension)
-          ? text.replace(WINDOWS_FOLDER, "./").replace(/\\/g, "/")
+          ? text
+              .replace(WINDOWS_OWN_FOLDER, "./")
+              .replace(WINDOWS_FOLDER, "")
+              .replace(/\\/g, "/")
           : text,
         /(?<![\w./-])([\w./-]{1,200}\.(?:sh|py|js|rb|ps1|bat|sql))\b/g,
         out,
+        /^\.(?:ps1|bat)$/.test(extension),
       );
     else if (extension === ".py" || extension === ".ipynb")
       resolvePython(

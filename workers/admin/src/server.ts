@@ -51,6 +51,8 @@ const HISTORY_MS = 24 * 60 * 60_000;
 const LIVE_HISTORY_SENT_MS = (3 * 60 + 5) * 60_000;
 const SAMPLE_MS = 60_000;
 const SEARCH_TTL_MS = 5 * 60_000;
+// How soon an open page may have unreadable reports asked for again.
+const SEARCH_RETRY_MS = 60_000;
 const SEARCH_REFRESH_MS = 4 * 60_000;
 const MONEY_MS = 10 * 60_000;
 
@@ -339,8 +341,12 @@ async function searchReport<T>(path: string): Promise<T | null> {
   }
 }
 
+/** When the reports were last asked for, whatever came back. */
+let searchTriedAt = 0;
+
 async function refreshSearch(): Promise<SearchView> {
   searching ??= (async () => {
+    searchTriedAt = Date.now();
     try {
       const [visibility, panel] = await Promise.all([
         searchReport<VisibilityReport>("/api/admin/visibility"),
@@ -353,12 +359,17 @@ async function refreshSearch(): Promise<SearchView> {
       const now = !complete && search ? search.at : Date.now();
       const nextJson = JSON.stringify(view);
       const changed = searchPayload?.json !== nextJson;
+      const news = changed || search?.at !== now;
       search = { at: now, view };
       if (changed || !searchPayload) {
         searchPayload = packPayload(nextJson);
       }
-      searchRev++;
-      broadcast("search", { v: searchRev });
+      // A page reads the reports again when told of them, and a read of old
+      // ones asks the site again: say nothing when there is nothing new.
+      if (news) {
+        searchRev++;
+        broadcast("search", { v: searchRev });
+      }
       try {
         saveStateFile(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
       } catch {}
@@ -809,7 +820,8 @@ Bun.serve({
       if (
         !search ||
         url.searchParams.has("fresh") ||
-        Date.now() - search.at >= SEARCH_TTL_MS
+        (Date.now() - search.at >= SEARCH_TTL_MS &&
+          Date.now() - searchTriedAt >= SEARCH_RETRY_MS)
       ) {
         void refreshSearch().catch(() => undefined);
       }

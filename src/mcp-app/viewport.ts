@@ -99,6 +99,22 @@ export function createViewport(
     place(scale, cx - (cx - from.x) * ratio, cy - (cy - from.y) * ratio);
   }
 
+  /** The scale at which all of it shows in the stage as it is now. */
+  function wholeScale(width: number, height: number) {
+    const stageSize = bounds();
+    return Math.min(
+      Math.max(stageSize.width - FIT_PADDING * 2, 1) / width,
+      Math.max(stageSize.height - FIT_PADDING * 2, 1) / height,
+    );
+  }
+
+  /** Keeps the reader's view in a stage of another size. */
+  function resized() {
+    if (!view || bounds().width <= 0 || bounds().height <= 0) return;
+    view = { ...view, fitScale: wholeScale(view.width, view.height) };
+    place(view.scale, view.x, view.y);
+  }
+
   function fit(mode: "whole" | "readable") {
     fitted = mode;
     const element = svg();
@@ -110,10 +126,7 @@ export function createViewport(
     element.style.width = `${width}px`;
     element.style.height = `${height}px`;
     element.style.maxWidth = "none";
-    const fitScale = Math.min(
-      Math.max(stageSize.width - FIT_PADDING * 2, 1) / width,
-      Math.max(stageSize.height - FIT_PADDING * 2, 1) / height,
-    );
+    const fitScale = wholeScale(width, height);
     const scale =
       mode === "readable"
         ? getReadableScale(fitScale, getDiagramFontSize(element))
@@ -242,9 +255,7 @@ export function createViewport(
       ? null
       : new ResizeObserver(() => {
           cancelAnimationFrame(resizeFrame);
-          resizeFrame = requestAnimationFrame(() => {
-            if (view) place(view.scale, view.x, view.y);
-          });
+          resizeFrame = requestAnimationFrame(resized);
         });
   resizeObserver?.observe(stage);
 
@@ -259,6 +270,7 @@ export function createViewport(
     fit,
     refit() {
       if (fitted) fit(fitted);
+      else resized();
     },
     step,
     consumeDrag() {

@@ -292,6 +292,8 @@ export class Usage {
   private tops = new Map<string, { at: number; view: TopView }>();
   private topping = new Map<string, Promise<TopView>>();
   private backfilling: Promise<void> | null = null;
+  /** The history was read once, or failed: from then on live reads never wait for it. */
+  private historyTried = false;
   private timers: Record<string, number> = {};
 
   constructor(
@@ -380,6 +382,7 @@ export class Usage {
       })
       .finally(() => {
         this.backfilling = null;
+        this.historyTried = true;
         // What waited for the history runs now.
         this.timers = {};
         this.rebuild();
@@ -421,13 +424,19 @@ export class Usage {
         this.unshown = true;
       });
     };
-    if (due("fast", watched ? 30_000 : 5 * 60_000))
+    // The wide PostHog reads wait for the history. The live one only waits
+    // for the first try: a later one can take minutes while PostHog struggles.
+    const history = this.backfilling !== null;
+    if (
+      (!history || this.historyTried) &&
+      due("fast", watched ? 30_000 : 5 * 60_000)
+    )
       read("fast", [this.guard("posthog", () => this.readRecent())]);
     if (due("mcp", 30_000))
       read("mcp", [this.guard("mcp", () => this.readMcp())]);
     // Keep every preset warm. All of the underlying queries share the
     // existing two-slot PostHog queue, including custom chart selections.
-    if (!this.backfilling)
+    if (!history)
       for (const r of RANGES) {
         const long = r === "d90" || r === "y1" || r === "all";
         if (due("top_" + r, long ? 10 * 60_000 : watched ? 60_000 : 3 * 60_000))
@@ -435,13 +444,15 @@ export class Usage {
       }
     if (due("slow", 5 * 60_000))
       read("slow", [
-        this.guard("posthog", () => this.readLate()),
+        ...(history ? [] : [this.guard("posthog", () => this.readLate())]),
         this.guard("videos", () => this.readVideos()),
         this.guard("stripe", () => this.readStripe()),
       ]);
     if (due("long", 10 * 60_000))
       read("long", [
-        this.guard("posthog", () => this.readLongPresets()),
+        ...(history
+          ? []
+          : [this.guard("posthog", () => this.readLongPresets())]),
         this.guard("stars", () => this.readStars()),
       ]);
     if (due("saved", 6 * 60 * 60_000))
@@ -651,7 +662,6 @@ export class Usage {
 
   /** Every 30 s while watched: the last three hours by the minute, and who is here. */
   private async readRecent() {
-    if (this.backfilling) return;
     const now = Math.floor(Date.now() / 1000);
     const hour = now - (now % HOUR);
     const from = hour - 2 * HOUR;
@@ -700,7 +710,6 @@ export class Usage {
 
   /** Every 5 minutes: the last day again (late events), and this week and month. */
   private async readLate() {
-    if (this.backfilling) return;
     const now = Math.floor(Date.now() / 1000);
     const hour = now - (now % HOUR);
     await Promise.all([
@@ -711,7 +720,6 @@ export class Usage {
   }
 
   private async readLongPresets() {
-    if (this.backfilling) return;
     // One range at a time: together they can pass PostHog's time limit.
     for (const r of LONG_RANGES)
       await this.presetQuery([r], Math.floor(Date.now() / 1000));
@@ -1392,7 +1400,7 @@ return out`,
       now: Date.now(),
       tz: TZ,
       here: this.here(),
-      ready: !this.backfilling,
+      ready: !this.backfilling || this.historyTried,
       hours: { start: hourStart, m: hours },
       days: { start: FIRST_DAY, m: days },
       weeks: { visitors: this.s.uniq.w },

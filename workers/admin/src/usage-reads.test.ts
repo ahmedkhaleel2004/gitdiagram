@@ -186,4 +186,37 @@ describe("the beat", () => {
     });
     expect(shown).toBe(2);
   });
+
+  it("reads the live numbers while the history is tried again, not the wide ones", async () => {
+    const usage = start<Record<string, unknown> & { tick(): void }>();
+    const reads: string[] = [];
+    for (const name of [
+      "readRecent",
+      "readMcp",
+      "readLate",
+      "readVideos",
+      "readStripe",
+      "readStars",
+      "readSaved",
+      "readLongPresets",
+      "top",
+    ])
+      usage[name] = async () => void reads.push(name);
+
+    usage.backfilling = new Promise<void>(() => {});
+    usage.tick();
+    await Bun.sleep(0);
+    expect(reads).toContain("readMcp");
+    expect(reads).not.toContain("readRecent");
+    // Nothing was read, so nothing may say it was.
+    expect(usage.readAt).not.toHaveProperty("posthog");
+
+    usage.historyTried = true;
+    usage.timers = {};
+    usage.tick();
+    await Bun.sleep(0);
+    expect(reads).toContain("readRecent");
+    for (const wide of ["readLate", "readLongPresets", "top"])
+      expect(reads).not.toContain(wide);
+  });
 });

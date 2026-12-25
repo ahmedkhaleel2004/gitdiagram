@@ -71,4 +71,12 @@ describe("the chat view's pan and zoom", () => {
     pointer("move", 2, 290, 200);
     expect(at()).not.toBe(pinched);
   });
+
+  it("can still be stepped out to the whole diagram in a smaller stage", () => {
+    vi.spyOn(stage, "clientWidth", "get").mockReturnValue(200);
+    viewport.refit();
+    for (let step = 0; step < 30; step++) viewport.step(-1);
+    const scale = Number(/scale\(([\d.]+)\)/.exec(at())?.[1]);
+    expect(scale * 1200).toBeLessThanOrEqual(200);
+  });
 });

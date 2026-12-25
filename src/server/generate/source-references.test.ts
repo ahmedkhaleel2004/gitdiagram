@@ -342,6 +342,16 @@ describe("source references", () => {
         '. "$PSScriptRoot\\lib\\log.ps1"\n& $here\\test.ps1\n..\\stop.bat\n& C:\\lib\\log.ps1',
       ),
     ).toEqual(["scripts/lib/log.ps1", "scripts/test.ps1", "stop.bat"]);
+    // Named from the repository's root instead of the script's own folder.
+    for (const line of [
+      '& "$RepoRoot\\scripts\\test.ps1"',
+      "cd ..\npowershell scripts\\test.ps1",
+      "call %ROOT%\\scripts\\test.ps1",
+    ])
+      expect(resolve("scripts/build.ps1", line)).toEqual(["scripts/test.ps1"]);
+    expect(
+      resolve("scripts/build.ps1", '. "$PSScriptRoot\\scripts\\test.ps1"'),
+    ).toEqual([]);
   });
 
   it("never lists the file itself, paths outside the repository, or too many files", () => {
