@@ -44,7 +44,6 @@ const result = (text: string, citations: string[] = []): AskResult => ({
   citations,
   sources: citations,
   costUsd: 0.01,
-  truncated: false,
 });
 
 beforeEach(() => {

@@ -45,7 +45,6 @@ function fakeAsk(provider: AiProvider, prompt: string, mode: AiMode) {
     citations: [],
     sources: [],
     costUsd: 0.01,
-    truncated: false,
   });
 }
 
