@@ -11,8 +11,9 @@ import { currentLayoutVersion, layoutsStoredLocally } from "./store";
  * layout route). The work runs on a render container, which has Chromium
  * (/api/internal/diagram-layout); this only asks, once per diagram (its
  * hash) and layout version in a while, so a busy page never asks twice at
- * once. The containers also render paid films, so all asks together are
- * held to ASKS_PER_MINUTE: past it an ask is skipped (and logged), and a
+ * once. One container lays them all out, and what it has no room for goes to
+ * those that render paid films, so all asks together are held to
+ * ASKS_PER_MINUTE: past it an ask is skipped (and logged), and a
  * later visit asks again.
  */
 
@@ -173,7 +174,8 @@ export async function requestDiagramLayout(
         Authorization: `Bearer ${process.env.CRON_SECRET?.trim() ?? ""}`,
         "Content-Type": "application/json",
       },
-      // The render router spreads requests over the pool by this body.
+      // When the layout container is busy, the render router picks one of the
+      // film pool's by this body.
       body: JSON.stringify({
         username: owner,
         repo,

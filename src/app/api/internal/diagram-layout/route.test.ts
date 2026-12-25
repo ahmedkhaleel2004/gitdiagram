@@ -42,6 +42,7 @@ import {
 } from "~/features/diagram/first-drawing.fixture";
 import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
 import { DiagramLayoutError } from "~/server/diagram-layout/compute";
+import { LAYOUT_BUSY_HEADER } from "../../../../../workers/render/src/router";
 import { POST } from "./route";
 
 const ask = (body: Record<string, unknown> = {}) =>
@@ -135,5 +136,28 @@ describe("POST /api/internal/diagram-layout", () => {
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining("no text widths"),
     );
+  });
+});
+
+describe("the mark on a busy answer", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("CRON_SECRET", "secret");
+    artifact.mockResolvedValue({
+      diagram: "flowchart TD",
+      visibility: "public",
+    });
+    readStoredLayout.mockResolvedValue(null);
+  });
+
+  it("is the one the render router looks for, and on no other refusal", async () => {
+    computeDiagramLayout.mockRejectedValueOnce(
+      new DiagramLayoutError("3 layouts running and 3 waiting here", "busy"),
+    );
+    expect((await ask()).headers.has(LAYOUT_BUSY_HEADER)).toBe(true);
+    computeDiagramLayout.mockRejectedValueOnce(
+      new DiagramLayoutError("The layout does not check out.", "refused"),
+    );
+    expect((await ask()).headers.has(LAYOUT_BUSY_HEADER)).toBe(false);
   });
 });

@@ -4,6 +4,9 @@ import {
   GENERATE_PATH,
   instanceName,
   isSignedSegmentJob,
+  LAYOUT_BUSY_HEADER,
+  LAYOUT_INSTANCE,
+  layoutInstanceJob,
   parseSegmentJob,
   renderInstance,
   SEGMENT_BUSY_HEADER,
@@ -19,7 +22,10 @@ import {
  * Worker: R2, Redis, CACHE_KEY_SECRET and so on.
  */
 export interface RenderEnv {
-  /** The render pool: MP4s, their segments and posters. */
+  /**
+   * The render pool (MP4s, their segments and posters) and the instance that
+   * lays diagrams out.
+   */
   RENDER: DurableObjectNamespace<RenderContainer>;
   /**
    * A small instance for video generation, which only needs ffmpeg for a
@@ -209,7 +215,10 @@ abstract class SiteContainer extends Container<RenderEnv> {
   }
 }
 
-/** One instance of the render pool: Chromium and ffmpeg at full size. */
+/**
+ * One instance of the render pool, or the one for layouts: Chromium and
+ * ffmpeg at full size.
+ */
 export class RenderContainer extends SiteContainer {
   protected readonly spread = poolSize(this.env) > 1;
 }
@@ -231,10 +240,13 @@ const json = (body: unknown, status: number, headers?: HeadersInit) =>
 const instance = (env: RenderEnv, index: number) =>
   getContainer(env.RENDER, instanceName(index));
 
+const layoutInstance = (env: RenderEnv) =>
+  getContainer(env.RENDER, LAYOUT_INSTANCE);
+
 /** The response with a header naming the instance that answered (for logs and tests). */
-function from(response: Response, index: number): Response {
+function from(response: Response, name: number | "layout"): Response {
   const named = new Response(response.body, response);
-  named.headers.set("X-Render-Instance", String(index));
+  named.headers.set("X-Render-Instance", String(name));
   return named;
 }
 
@@ -343,6 +355,33 @@ async function forwardSegment(
 }
 
 /**
+ * Lay a diagram out on the layout instance. Only its marked busy answer (a
+ * full queue) sends the ask on, to the pool instance its diagram hashes to:
+ * any other failure would fail there too, and wake a film's container for
+ * nothing.
+ */
+async function forwardLayout(
+  request: Request,
+  env: RenderEnv,
+): Promise<Response> {
+  const body = await request.text();
+  // A new one each time: a Request whose body was sent cannot be sent again.
+  const ask = () =>
+    new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body,
+      signal: request.signal,
+    });
+  const response = await layoutInstance(env).fetch(ask());
+  if (response.status !== 503 || !response.headers.has(LAYOUT_BUSY_HEADER))
+    return from(response, "layout");
+  await response.body?.cancel();
+  const index = renderInstance(body, poolSize(env));
+  return from(await instance(env, index).fetch(ask()), index);
+}
+
+/**
  * After a deploy that changed the containers' image, start every instance
  * once (the overflow ones too: a burst right after a deploy otherwise waits
  * for each of them to fetch it) so no visitor's render waits for the image.
@@ -359,6 +398,7 @@ export async function warmContainers(
     ...Array.from({ length: poolSize(env) + overflowSize(env) }, (_, index) =>
       instance(env, index),
     ),
+    layoutInstance(env),
     ...(env.GENERATE ? [getContainer(env.GENERATE, "generate")] : []),
   ];
   const started = await Promise.all(
@@ -408,18 +448,25 @@ export async function keepContainersAwake(
 /**
  * Hand a request for one of the container routes (see `isContainerPath`) to
  * a container. Segments spread over the render pool, the render itself runs
- * on one of the pool's instances (the same one for the same film), and video
- * generation on its own instance.
+ * on one of the pool's instances (the same one for the same film), video
+ * generation on its own instance, and diagram layouts and the browse index
+ * drain on theirs.
  */
 export async function forwardToRender(
   request: Request,
   env: RenderEnv,
 ): Promise<Response> {
-  const path = containerPath(new URL(request.url).pathname);
+  const { pathname } = new URL(request.url);
+  const job = layoutInstanceJob(pathname);
+  if (job === "layout") return forwardLayout(request, env);
+  // Never tried elsewhere: its 503 means storage or the index's lock failed.
+  if (job === "drain")
+    return from(await layoutInstance(env).fetch(request), "layout");
+  const path = containerPath(pathname);
   if (path === SEGMENT_PATH) return forwardSegment(request, env);
   if (path === GENERATE_PATH && env.GENERATE)
     return getContainer(env.GENERATE, "generate").fetch(request);
-  // A GET (the browse index drain) has no body, and a Request can't carry one.
+  // A GET has no body, and a Request can't carry one.
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const body = hasBody ? await request.text() : "";
   const index = renderInstance(body, poolSize(env));
