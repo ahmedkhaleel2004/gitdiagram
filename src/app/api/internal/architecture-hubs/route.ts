@@ -7,7 +7,6 @@ import { ARCHITECTURE_HUBS_TAG } from "~/server/storage/architecture-hubs-read";
 // again (within a time budget; the rest waits a day). Runs where the visitor
 // is, like every internal route.
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
 
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET?.trim();

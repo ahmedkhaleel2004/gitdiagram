@@ -26,7 +26,7 @@ The Workers serve both the UI and the generation endpoints:
 - `/api/diagram-state` reads and writes the persisted result contract.
 - `/api/healthz` provides a lightweight deployment health check.
 
-Long-running generation uses a 300-second route budget with a shorter application deadline so quota reconciliation and persistence still have time to finish. Requests use explicit upstream deadlines, retries, structured logs, heartbeats, and distributed cancellation rather than process-local state.
+Long-running generation stops at the application's own 220-second deadline so quota reconciliation and persistence still have time to finish. Requests use explicit upstream deadlines, retries, structured logs, heartbeats, and distributed cancellation rather than process-local state.
 
 The server sends a keep-alive every 15 seconds, so the page counts 35 seconds without a byte as a lost connection (`src/features/diagram/connection.ts`). It then asks `/api/diagram-state` whether that very run (by its session id) was stored, shows it if so, and otherwise says the connection was lost. It never starts another run by itself, and Try again asks once more before paying for one. Changing the keep-alive interval means changing that limit too.
 

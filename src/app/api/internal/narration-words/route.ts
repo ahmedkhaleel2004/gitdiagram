@@ -3,7 +3,6 @@ import { hearOnWorkersAi } from "~/server/explainer/workers-ai-words";
 import { errorText, logEvent } from "~/server/log";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 80;
 
 const HEADERS = { "Cache-Control": "no-store" };
 // A take is about 1.3 MB at 128 kbps (80 s); the longest script fits twice.

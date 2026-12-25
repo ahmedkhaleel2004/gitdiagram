@@ -12,7 +12,6 @@ import {
 } from "~/server/http/same-origin-json";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 10;
 
 const MAX_CANCELLATION_REQUEST_BYTES = 256;
 const cancellationRequestSchema = z.strictObject({

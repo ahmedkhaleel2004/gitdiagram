@@ -8,7 +8,6 @@ import {
 } from "~/server/storage/repo-page-refresh";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
 
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
 

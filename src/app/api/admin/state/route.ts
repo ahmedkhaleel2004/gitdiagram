@@ -6,7 +6,6 @@ import {
 } from "~/server/http/same-origin-json";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
 
 /** The dashboard's polled state: switches, today's budgets and balances. */
 export async function GET(request: Request): Promise<Response> {

@@ -2,7 +2,6 @@ import { timingSafeEqual } from "node:crypto";
 import { relayModelRequest } from "~/server/model-fetch";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
 
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim();

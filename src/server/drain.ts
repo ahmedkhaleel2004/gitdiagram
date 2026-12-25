@@ -7,8 +7,7 @@ import "server-only";
 // remaining segments, the stage and the effect sounds are all requests to
 // this server. So in a container the server handles the signal itself
 // (NEXT_MANUAL_SIG_HANDLE, set in the Dockerfile; see instrumentation.ts):
-// it keeps serving until the work below has finished, then exits. Vercel
-// freezes and resumes functions instead, and none of this runs there.
+// it keeps serving until the work below has finished, then exits.
 
 /** Longest wait for work to finish; Cloudflare kills a container 15 minutes after SIGTERM. */
 const DRAIN_LIMIT_MS = 14 * 60_000;

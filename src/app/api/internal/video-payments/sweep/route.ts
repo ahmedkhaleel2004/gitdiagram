@@ -7,7 +7,6 @@ import { readVideoArtifact } from "~/server/explainer/store";
 import { errorText, logEvent } from "~/server/log";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 

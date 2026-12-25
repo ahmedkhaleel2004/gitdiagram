@@ -23,7 +23,6 @@ import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
 import { refreshLayoutPages } from "~/server/storage/repo-page-refresh";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
 
 const bodySchema = z.object({
   username: githubUsernameSchema,

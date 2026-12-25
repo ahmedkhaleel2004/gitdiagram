@@ -9,7 +9,6 @@ import { readAgentFetches } from "~/server/visibility/agent-fetch";
 import { getAiVisibility } from "~/server/visibility/ai-visibility";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
 
 const TREND_DAYS = 30;
 const AGENT_DAYS = 14;

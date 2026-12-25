@@ -2,11 +2,10 @@ import { errorText, logEvent } from "~/server/log";
 import { runPanelStep } from "~/server/visibility/ai-panel";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "no-store" };
-// Questions stop starting well before the function's limit, so every answer
-// is stored.
+// No question starts after this long, so one call ends, with every answer
+// stored, well before the next one 10 minutes later.
 const RUN_MS = 240_000;
 
 /**

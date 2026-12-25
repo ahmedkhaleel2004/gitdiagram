@@ -4,7 +4,6 @@ import { handleMcpRequest } from "~/server/mcp/handler";
 // src/server/mcp/). Stateless streamable HTTP; public and read-only.
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
 
 export {
   handleMcpRequest as GET,
