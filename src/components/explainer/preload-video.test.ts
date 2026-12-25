@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { preload } from "react-dom";
 import { expect, it, vi } from "vitest";
 import fixture from "~/features/explainer/__fixtures__/gitdiagram-video.json";

@@ -72,10 +72,14 @@ describe("segment routing", () => {
   });
 
   it("uses overflow on the same request when regular slots stay busy", async () => {
+    vi.useFakeTimers();
     dispatch.mockImplementation((name) =>
       name === "render-2" ? new Response("accepted") : busy(),
     );
-    const answer = await forwardToRender(await segment(), env);
+    const pending = forwardToRender(await segment(), env);
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
+    await vi.advanceTimersByTimeAsync(1000);
+    const answer = await pending;
     expect(answer.headers.get("X-Render-Instance")).toBe("2");
     expect(dispatch.mock.calls.flat()).toEqual([
       "render-0",

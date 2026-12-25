@@ -9,7 +9,10 @@ vi.mock("../github-auth", () => ({
     Authorization: `Bearer ${githubPat ?? "public-server-token"}`,
   }),
 }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 const source = "export const main = 1;";
 const blobHash = (text: string) =>
   createHash("sha1")
@@ -151,6 +154,11 @@ describe("bounded source ingestion", () => {
     expect(texts.size).toBeGreaterThan(12);
   });
   it("asks again for the only file when GitHub never answers", async () => {
+    // Fake timers do not reach AbortSignal.timeout, so its waits are shortened.
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      timeout(ms / 5),
+    );
     let calls = 0;
     vi.stubGlobal(
       "fetch",

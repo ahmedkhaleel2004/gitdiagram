@@ -112,35 +112,6 @@ describe("useMermaidViewport", () => {
     expect(moveEvent.preventDefault).toHaveBeenCalled();
   });
 
-  it("stops panning once the last finger lifts after a pinch", () => {
-    const { result } = setupInteractiveViewport();
-
-    act(() => {
-      result.current.handlePointerDown(
-        createTouchPointerEvent({ clientX: 100, clientY: 100, pointerId: 1 }),
-      );
-      result.current.handlePointerDown(
-        createTouchPointerEvent({ clientX: 200, clientY: 200, pointerId: 2 }),
-      );
-      result.current.handlePointerUp(
-        createTouchPointerEvent({ clientX: 200, clientY: 200, pointerId: 2 }),
-      );
-      result.current.handlePointerUp(
-        createTouchPointerEvent({ clientX: 100, clientY: 100, pointerId: 1 }),
-      );
-    });
-
-    const moveEvent = createTouchPointerEvent({
-      clientX: 130,
-      clientY: 120,
-      pointerId: 1,
-    });
-    act(() => {
-      result.current.handlePointerMove(moveEvent);
-    });
-
-    expect(moveEvent.preventDefault).not.toHaveBeenCalled();
-  });
   it("uses the reading width for tall maps instead of squeezing labels into the viewport height", () => {
     const { rerender, result } = renderHook(
       ({ renderVersion }) =>

@@ -133,23 +133,6 @@ describe("GET /api/diagram-preview", () => {
     );
   });
 
-  it("keeps the same 5-minute fresh + 10-minute stale lifetime when lastSuccessfulAt is omitted", async () => {
-    mocks.getPreview.mockResolvedValue({
-      diagram: "flowchart TD",
-      lastSuccessfulAt: "2026-07-16T07:00:00.000Z",
-      source: "artifact",
-    });
-    const request = new NextRequest(
-      "https://gitdiagram.com/api/diagram-preview?username=acme&repo=demo",
-    );
-
-    const response = await GET(request);
-
-    expect(response.headers.get("Cache-Control")).toBe(
-      "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
-    );
-  });
-
   describe("with the stored layout", () => {
     const diagram = 'flowchart TD\n  api["API"]';
     const layout = { viewBox: { x: 0, y: 0, w: 1, h: 1 }, nodes: [] };

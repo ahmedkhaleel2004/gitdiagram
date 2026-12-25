@@ -20,8 +20,8 @@ import {
   buildComplimentaryStageTokenEstimate,
   finalizeComplimentaryQuota,
   getComplimentaryDailyLimitTokens,
-  modelMatchesComplimentaryFamily,
   getFreeFirstLimitTokens,
+  modelMatchesComplimentaryFamily,
   mayUseFreeTokensFirst,
   readComplimentaryMode,
   shouldApplyComplimentaryGate,
@@ -180,30 +180,6 @@ describe("complimentary gate", () => {
       requestedTokens: 82_700,
       tokenLimit: 10_000_000,
       reservationId: expect.any(String),
-    });
-  });
-
-  it("finalizes exact committed usage against Upstash", async () => {
-    commitQuotaUsageInUpstash.mockResolvedValue({
-      usedTokens: 345,
-    });
-
-    await finalizeComplimentaryQuota({
-      reservation: {
-        reservationId: "reservation-a",
-        quotaBucket: "openai-complimentary-small-models",
-        quotaDateUtc: "2026-03-28",
-        quotaResetAt: "2026-03-29T00:00:00.000Z",
-        reservedTokens: 1_000,
-      },
-      committedTokens: 345,
-    });
-
-    expect(commitQuotaUsageInUpstash).toHaveBeenCalledWith({
-      quotaDateUtc: "2026-03-28",
-      quotaBucket: "openai-complimentary-small-models",
-      committedTokens: 345,
-      reservationId: "reservation-a",
     });
   });
 

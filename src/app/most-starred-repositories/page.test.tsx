@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   POPULAR,
@@ -21,9 +21,7 @@ describe("/most-starred-repositories", () => {
 
   it("links every listed repository to its lowercase diagram page", () => {
     const { container } = render(<MostStarredRepositoriesPage />);
-    expect(
-      screen.getByRole("heading", { level: 1, name: /most-starred/i }),
-    ).toBeInTheDocument();
+    expect(container.querySelector("h1")?.textContent).toMatch(/most-starred/i);
     const hrefs = new Set(
       Array.from(container.querySelectorAll("ol a")).map((a) =>
         a.getAttribute("href"),

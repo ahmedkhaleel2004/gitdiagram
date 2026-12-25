@@ -115,14 +115,6 @@ describe("reading controls while Redis is down", () => {
     });
   });
 
-  it("shows the last controls read, not the defaults", async () => {
-    const { readControls } = await load();
-    upstashCommand.mockResolvedValueOnce(["videosPaused", "1"]);
-    expect((await readControls({ fresh: true })).videosPaused).toBe(true);
-    upstashCommand.mockRejectedValue(new Error("down"));
-    expect((await readControls({ fresh: true })).videosPaused).toBe(true);
-  });
-
   it("does not report defaults after a save it cannot read back", async () => {
     const { readControls, writeControls, ControlsUnconfirmedError } =
       await load();

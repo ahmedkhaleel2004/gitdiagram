@@ -1,3 +1,4 @@
+// @vitest-environment node
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

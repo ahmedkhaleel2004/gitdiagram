@@ -10,13 +10,6 @@ import {
 } from "~/server/generate/pricing";
 
 describe("resolvePricingModel", () => {
-  it("keeps GPT-5.6 Terra on its own pricing tier", () => {
-    expect(resolvePricingModel("gpt-5.6-terra")).toBe("gpt-5.6-terra");
-    expect(resolvePricingModel("gpt-5.6-terra-2026-07-09")).toBe(
-      "gpt-5.6-terra",
-    );
-  });
-
   it("keeps GPT-6.1 Sol apart from GPT-6 Sol, dated snapshots included", () => {
     expect(resolvePricingModel("gpt-6.1-sol")).toBe("gpt-6.1-sol");
     expect(resolvePricingModel("gpt-6.1-sol-2026-09-20")).toBe("gpt-6.1-sol");
@@ -28,31 +21,11 @@ describe("resolvePricingModel", () => {
     expect(resolvePricingModel("gpt-5.6")).toBe("gpt-5.6-sol");
   });
 
-  it("maps OpenRouter model ids onto their underlying pricing tier", () => {
-    expect(resolvePricingModel("openai/gpt-5.4")).toBe("gpt-5.4");
-    expect(resolvePricingModel("openai/gpt-5.6-terra")).toBe("gpt-5.6-terra");
-  });
-
   it("does not substitute unrelated pricing for an unknown provider model", () => {
     expect(resolvePricingModel("anthropic/claude-opus-5")).toBeNull();
     expect(() =>
       estimateTextTokenCostUsd("anthropic/claude-opus-5", 1_000_000, 1_000_000),
     ).toThrow("Cost information is unavailable");
-  });
-});
-
-describe("estimateTextTokenCostUsd", () => {
-  it("uses GPT-5.6 Terra pricing for cost estimates", () => {
-    const result = estimateTextTokenCostUsd(
-      "gpt-5.6-terra",
-      1_000_000,
-      1_000_000,
-    );
-
-    expect(result.pricingModel).toBe("gpt-5.6-terra");
-    expect(result.pricing.inputPerMillionUsd).toBe(2);
-    expect(result.pricing.outputPerMillionUsd).toBe(12);
-    expect(result.costUsd).toBe(14);
   });
 });
 

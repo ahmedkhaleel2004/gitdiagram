@@ -24,7 +24,7 @@ production is cloudflare workers (opennext). vercel no longer builds or serves i
 
 ```bash
 bun run dev            # localhost:3000
-bun run test           # vitest (server project: node, client project: jsdom)
+bun run test           # vitest (server project: node, client project: jsdom, or node when the file says so)
 bun run check          # lint + typecheck
 bun run build
 bun run gate           # everything ci checks, side by side, about 30 s

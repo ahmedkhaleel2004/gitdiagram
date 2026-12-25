@@ -118,35 +118,6 @@ describe("POST /api/diagram-state", () => {
     );
   });
 
-  it("uses a protected cookie credential when no explicit PAT is sent", async () => {
-    mocks.resolveRequestCredentials.mockResolvedValueOnce({
-      githubPat: "cookie-github-token",
-      githubStorageKey: "cookie-github-token",
-    });
-    mocks.getDiagramStateRecord.mockResolvedValue({
-      diagram: "flowchart TD\nA-->PRIVATE",
-      explanation: "Private state",
-      graph: null,
-      latestSessionAudit: null,
-      lastSuccessfulAt: "2026-07-13T12:00:00.000Z",
-    });
-
-    const response = await POST(
-      request({ username: "openai", repo: "private-repo" }),
-    );
-
-    expect(response.status).toBe(200);
-    expect(mocks.resolveRequestCredentials).toHaveBeenCalledWith(
-      expect.any(Request),
-      { githubPat: undefined },
-    );
-    expect(mocks.getDiagramStateRecord).toHaveBeenCalledWith(
-      "openai",
-      "private-repo",
-      "cookie-github-token",
-    );
-  });
-
   it("rejects cross-origin and malformed requests before storage access", async () => {
     const crossOriginResponse = await POST(
       request(

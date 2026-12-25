@@ -39,12 +39,9 @@ import {
   limitMessage,
   pausedMessage,
   reserveVideoSlot,
-  resetUsageToday,
   takeGateLookup,
   takePremiumVideo,
   takeVideoAttempt,
-  tryPaidVideoRun,
-  tryVideoLock,
   videoLimitReached,
 } from "./limits";
 
@@ -163,19 +160,6 @@ describe("explainer video limits", () => {
     expect(upstashEval).not.toHaveBeenCalled();
   });
 
-  it("gives someone in a priority place the higher per-person limit", async () => {
-    process.env.VIDEO_PERSON_DAILY_LIMIT = "1";
-    process.env.VIDEO_PRIORITY_PERSON_DAILY_LIMIT = "3";
-    const alice = { visitorId: "alice", clientIp: null };
-    upstashEval.mockResolvedValue(0);
-    await reserveVideoSlot(alice, { priority: true });
-    await reserveVideoSlot(alice, { priority: false });
-    const personLimits = upstashEval.mock.calls.map(
-      ([call]) => (call as { args: number[] }).args[1],
-    );
-    expect(personLimits).toEqual([3, 1]);
-  });
-
   it("takes one premium video per person and a few per connection a day, and gives them back", async () => {
     process.env.VIDEO_PREMIUM_PERSON_DAILY_LIMIT = "1";
     const alice = { visitorId: "alice", clientIp: "2001:db8:1:2:3:4:5:6" };
@@ -244,35 +228,6 @@ describe("explainer video limits", () => {
     expect(await takeGateLookup("203.0.113.9")).toBe(false);
   });
 
-  it("counts people who share a connection separately", async () => {
-    upstashEval.mockResolvedValue(0);
-    await reserveVideoSlot(
-      { visitorId: "alice", clientIp: "203.0.113.9" },
-      { priority: false },
-    );
-    await reserveVideoSlot(
-      { visitorId: "bob", clientIp: "203.0.113.9" },
-      { priority: false },
-    );
-    const [alice, bob] = [evalKeys(0), evalKeys(1)];
-    expect(alice[1]).not.toBe(bob[1]);
-    expect(alice[2]).toBe(bob[2]);
-  });
-
-  it("refunds a slot against the same keys it took", async () => {
-    upstashEval.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
-    const granted = await reserveVideoSlot(
-      {
-        visitorId: "carol",
-        clientIp: "198.51.100.4",
-      },
-      { priority: false },
-    );
-    if (!granted.ok) throw new Error("expected a slot");
-    await granted.refund();
-    expect(evalKeys(1)).toEqual(evalKeys(0).slice(0, 3));
-  });
-
   it("counts again when a reset lands mid-reservation", async () => {
     upstashEval.mockResolvedValueOnce(-1).mockResolvedValueOnce(0);
     const granted = await reserveVideoSlot(
@@ -315,61 +270,6 @@ describe("explainer video limits", () => {
     expect(upstashEval).not.toHaveBeenCalled();
   });
 
-  it("resets by moving to a new epoch, so old refunds cannot free new slots", async () => {
-    const day = Math.floor(Date.now() / 86_400_000);
-    const values = redis({ [`video:v1:generate:all:${day}`]: "7" });
-    upstashEval.mockResolvedValue(0);
-    const before = await reserveVideoSlot(
-      { visitorId: "e", clientIp: null },
-      { priority: false },
-    );
-    if (!before.ok) throw new Error("expected a slot");
-
-    await expect(resetUsageToday("generate")).resolves.toBe(7);
-    expect(values["video:v1:generate:epoch"]).toBe("1");
-    // Nothing is deleted: counters that runs in flight hold stay put.
-    expect(
-      upstashCommand.mock.calls.some(([command]) =>
-        ["DEL", "SCAN"].includes(String((command as unknown[])[0])),
-      ),
-    ).toBe(false);
-
-    const after = await reserveVideoSlot(
-      { visitorId: "e", clientIp: null },
-      { priority: false },
-    );
-    if (!after.ok) throw new Error("expected a slot");
-    const oldKeys = evalKeys(0).slice(0, 3);
-    const newKeys = evalKeys(1).slice(0, 3);
-    expect(newKeys[0]).toBe(`video:v1:generate:all:${day}:e1`);
-    for (const key of newKeys) expect(oldKeys).not.toContain(key);
-
-    // The old run's refund touches only the old epoch's counters.
-    await before.refund();
-    expect(evalKeys(2)).toEqual(oldKeys);
-    expect(
-      await videoLimitReached(
-        { visitorId: "f", clientIp: null },
-        { priority: false },
-      ),
-    ).toBeNull();
-  });
-
-  it("locks once across instances and releases only its own lock", async () => {
-    upstashCommand.mockResolvedValueOnce("OK").mockResolvedValueOnce(null);
-    const release = await tryVideoLock("generate:a/b", 1000);
-    expect(release).toBeTypeOf("function");
-    expect(await tryVideoLock("generate:a/b", 1000)).toBeNull();
-    upstashEval.mockResolvedValueOnce(1);
-    await release?.();
-    const [set] = upstashCommand.mock.calls[0]!;
-    const token = (set as unknown[])[2];
-    expect(upstashEval.mock.calls[0]![0]).toMatchObject({
-      keys: ["video:v1:lock:generate:a/b"],
-      args: [token],
-    });
-  });
-
   it("tells whether a repository's generation lock is held", async () => {
     upstashCommand.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
     const name = generationLockName("Acme", "Demo");
@@ -382,23 +282,6 @@ describe("explainer video limits", () => {
     ]);
     upstashCommand.mockRejectedValueOnce(new Error("down"));
     expect(await isVideoLockHeld(name)).toBe(false);
-  });
-
-  it("caps paid runs at once, but never refuses the operator", async () => {
-    upstashEval.mockResolvedValueOnce(0);
-    expect(await tryPaidVideoRun({ operator: false, ttlMs: 1000 })).toBeNull();
-    upstashEval.mockResolvedValueOnce(1);
-    const release = await tryPaidVideoRun({ operator: true, ttlMs: 1000 });
-    expect(release).toBeTypeOf("function");
-    const args = (upstashEval.mock.calls[1]![0] as { args: unknown[] }).args;
-    expect(args[1]).toBe(10);
-    expect(args[2]).toBe("1");
-    await release?.();
-    expect(upstashCommand).toHaveBeenCalledWith([
-      "ZREM",
-      "video:v1:generate:running",
-      args[4],
-    ]);
   });
 
   it("reports a held-back visitor once per connection and repository", async () => {

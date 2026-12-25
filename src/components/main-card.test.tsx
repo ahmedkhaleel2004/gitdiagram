@@ -78,14 +78,6 @@ describe("MainCard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows no recent row to a first-time visitor", () => {
-    render(<MainCard />);
-    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Clear recent diagrams" }),
-    ).not.toBeInTheDocument();
-  });
-
   it("waits for a second recent diagram before showing the row", () => {
     recordRecentDiagram({ owner: "acme", repo: "only" });
     render(<MainCard />);

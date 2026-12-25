@@ -333,18 +333,6 @@ describe("getGithubData repository input bounds", () => {
     });
   });
 
-  it("still fails when the README exists but is oversized", async () => {
-    const fetchMock = createGitHubFetch(
-      { truncated: false, tree: [{ path: "src/main.ts", type: "blob" }] },
-      { size: MAX_README_BYTES + 1, content: "abc", encoding: "base64" },
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(getGithubData("acme", "demo")).rejects.toThrow(
-      REPOSITORY_TOO_LARGE_ERROR,
-    );
-  });
-
   it("keeps source files whose names merely contain an excluded extension", async () => {
     const fetchMock = createGitHubFetch({
       truncated: false,

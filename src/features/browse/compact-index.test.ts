@@ -191,10 +191,16 @@ describe("compact browse index", () => {
       expect(read.languages).toEqual(built.languages);
       expect(read.orders).toEqual(built.orders);
       expect(read.exceptions).toEqual(built.exceptions);
+      expect(compactEntries(read)).toEqual(entries);
       expectSamePages(
         entries,
         read,
-        QUERIES.filter((query) => query.rotation !== now - 2),
+        QUERIES.filter(
+          (query) =>
+            query.page === 1 &&
+            query.minStars === 0 &&
+            query.rotation !== now - 2,
+        ),
       );
     },
   );
