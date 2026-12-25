@@ -8,12 +8,12 @@ import type {
   GenerationSessionAudit,
 } from "~/features/diagram/graph";
 import {
-  clearSuccessfulDiagramFailureSummary,
   persistTerminalSessionAudit,
   saveSuccessfulDiagramState,
-  updatePublicBrowseIndexForSuccessfulDiagram,
 } from "./diagram-state";
 import { writePublicDiagramPreview } from "./artifact-store";
+import { upsertBrowseIndexEntry } from "./browse-diagrams";
+import { clearFailureSummary } from "./status-store";
 import { canPersistVisibility } from "./cache-key";
 import { getRepoPagePath } from "./repo-page-cache";
 import { refreshDiagramPagesHere } from "./repo-page-refresh";
@@ -82,7 +82,7 @@ export async function persistGenerationResult(params: {
       if (artifactWritten) {
         params.postResponseTasks.push(async () => {
           try {
-            await clearSuccessfulDiagramFailureSummary({
+            await clearFailureSummary({
               username: params.username,
               repo: params.repo,
               githubPat: params.githubPat,
@@ -101,8 +101,7 @@ export async function persistGenerationResult(params: {
       }
 
       if (params.visibility === "public" && artifactWritten) {
-        const lastSuccessfulAt =
-          params.audit.updatedAt ?? new Date().toISOString();
+        const lastSuccessfulAt = params.audit.updatedAt;
         params.postResponseTasks.push(async () => {
           try {
             await writePublicDiagramPreview({
@@ -124,14 +123,14 @@ export async function persistGenerationResult(params: {
         params.postResponseTasks.push(async () => {
           try {
             refreshDiagramPagesHere(params.username, params.repo);
-            const written = await updatePublicBrowseIndexForSuccessfulDiagram({
+            const written = await upsertBrowseIndexEntry({
               username: params.username,
               repo: params.repo,
               lastSuccessfulAt,
               stargazerCount: successfulDiagramState.stargazerCount,
-              language: successfulDiagramState.language,
+              language: successfulDiagramState.language ?? undefined,
             });
-            // Only queued on a Worker: the index in storage is the one this
+            // Null when only queued, as on a Worker: the index in storage is the one this
             // isolate already holds, so there is nothing newer to read.
             if (written) revalidateBrowseIndexCache();
           } catch (error) {
