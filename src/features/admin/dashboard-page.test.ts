@@ -238,4 +238,23 @@ describe("the controls", () => {
     );
     expect(row().classList.contains("busy")).toBe(false);
   });
+
+  it("asks nothing when a phone's menu goes back to the saved option", () => {
+    const dashboard = openControls(() => ({}));
+    const pick = (value: string) => {
+      const select = dashboard.find<HTMLSelectElement>(
+        '.pick-opt[data-key="videoAudience"]',
+      );
+      select.value = value;
+      select.dispatchEvent(
+        new dashboard.window.Event("change", { bubbles: true }),
+      );
+    };
+    pick("everyone");
+    expect(dashboard.text(".pending span")).toBe(
+      "Change from “Priority places” to “Everyone”?",
+    );
+    pick("priority");
+    expect(dashboard.window.document.querySelector(".pending")).toBeNull();
+  });
 });

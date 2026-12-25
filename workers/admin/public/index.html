@@ -4744,9 +4744,12 @@
         const sel = e.target.closest?.(".pick-opt");
         if (!sel) return;
         const label = sel.options[sel.selectedIndex].textContent,
-          proposed = sel.value;
+          proposed = sel.value,
+          saved = st?.view?.controls[sel.dataset.key];
+        // Back to what is saved: nothing left to apply.
+        if (proposed === saved) return unstage();
         const was = [...sel.options].find(
-          (o) => o.value === st?.view?.controls[sel.dataset.key],
+          (o) => o.value === saved,
         )?.textContent;
         window.__stageTarget = sel;
         stage(
