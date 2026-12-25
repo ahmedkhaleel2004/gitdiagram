@@ -45,7 +45,7 @@ import {
   SPONSOR_ANSWER_HEADERS,
   sponsorAnswer,
 } from "../src/lib/sponsor-campaign";
-import { matchEdgeAnswer, withEdgeAnswers } from "./edge-answers";
+import { withEdgeAnswers } from "./edge-answers";
 
 export interface EdgeBuildInfo {
   buildId: string;
@@ -486,24 +486,6 @@ export function createEdgeHandler(
         );
         counted();
         return directAnswer;
-      }
-      const cachedAnswer = await matchEdgeAnswer(
-        request,
-        url,
-        ctx,
-        edgeOptions,
-        () =>
-          env.SITE.fetch(
-            new Request(request.url, {
-              headers: request.headers,
-              redirect: "manual",
-              cf,
-            } as RequestInit),
-          ),
-      );
-      if (cachedAnswer) {
-        counted();
-        return cachedAnswer;
       }
     }
     const routeCache = build.routeCache;

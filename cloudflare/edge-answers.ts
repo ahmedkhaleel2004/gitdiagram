@@ -396,55 +396,6 @@ async function browseVariantFor(
 }
 
 /**
- * Checks this location's Cache API (and Workers KV for `/browse`) directly
- * (used by the tiny `gitdiagram-edge` Worker to answer cached API and `/browse`
- * hits without waking `gitdiagram`). Returns null on a miss so the caller can
- * forward to the server or site Worker.
- */
-export async function matchEdgeAnswer(
-  request: Request,
-  url: URL,
-  ctx: Context,
-  options: EdgeAnswerOptions,
-  refresh: () => Promise<Response>,
-): Promise<Response | null> {
-  const browseVariant = await browseVariantFor(request, url, options);
-  if (
-    !browseVariant &&
-    !isSharedCacheRequest(request.method, url.pathname, request.headers)
-  ) {
-    return null;
-  }
-  const key = browseVariant
-    ? browsePageEdgeKey(url, {
-        buildId: options.buildId,
-        variant: browseVariant,
-      })
-    : edgeAnswerKey(url);
-  const onStale = async () => {
-    const response = await refresh();
-    await response.body?.cancel();
-  };
-  let held: Response | undefined;
-  try {
-    held = await (await answers()).match(key);
-  } catch {
-    held = undefined;
-  }
-  if (held) {
-    const answered = answerFromHeld(request, key, held, ctx, onStale);
-    if (answered) {
-      if (browseVariant) options.onTier?.("colo", 0);
-      return answered;
-    }
-  }
-  if (browseVariant) {
-    return matchBrowseKv(request, key, browseVariant, ctx, options, onStale);
-  }
-  return null;
-}
-
-/**
  * Answers a cacheable API read or `/browse` HTML/RSC page from this location's
  * copy (or Workers KV for `/browse`) when there is one, else from `app`,
  * keeping the answer when it qualifies.
