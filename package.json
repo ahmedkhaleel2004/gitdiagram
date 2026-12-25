@@ -14,7 +14,7 @@
     "check": "bun run lint && bun run typecheck",
     "gate": "bash scripts/gate.sh",
     "dev": "bun run build:mcp-app && bun run build:layout-engine && ./scripts/dev-turbo.sh",
-    "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 --concurrency auto",
+    "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 --concurrency auto --cache --cache-strategy content --cache-location node_modules/.cache/eslint-$(git hash-object bun.lock)/",
     "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix",
     "preview": "next build && next start",
     "start": "next start",
