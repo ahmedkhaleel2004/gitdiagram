@@ -1,6 +1,7 @@
 // How a planner model is named to people: "Claude Opus 5.5", "GPT-6.1 Sol".
 const LABELS: Array<[RegExp, string]> = [
   [/^claude-fable-5-1/, "Claude Fable 5.1"],
+  [/^claude-opus-5-6/, "Claude Opus 5.6"],
   [/^claude-opus-5-5/, "Claude Opus 5.5"],
   [/^claude-opus-5/, "Claude Opus 5"],
   [/^claude-sonnet-5/, "Claude Sonnet 5"],

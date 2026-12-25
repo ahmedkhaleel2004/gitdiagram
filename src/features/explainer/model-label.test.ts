@@ -15,6 +15,9 @@ describe("model labels", () => {
   });
 
   it("names the Haiku designer", () => {
+    expect(modelLabel("claude-opus-5-6+claude-haiku-5-5")).toBe(
+      "Claude Opus 5.6 and Claude Haiku 5.5",
+    );
     expect(modelLabel("claude-opus-5-5+claude-haiku-5-5")).toBe(
       "Claude Opus 5.5 and Claude Haiku 5.5",
     );
