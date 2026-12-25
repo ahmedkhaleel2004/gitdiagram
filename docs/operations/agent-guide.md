@@ -57,7 +57,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 
 ### staging
 
-`node scripts/cf-staging.mjs deploy` puts the whole site on `gitdiagram-staging` with its own bucket, redis and a test stripe key. `destroy` removes it. a branch preview with live data: `bun run cf:preview deploy` puts this checkout on its own four `gitdiagram-preview*` workers at gd.ahmedkhaleel.com (behind my login), reading live diagrams and never changing them (no crons but the warm-up, no containers, test stripe key). `scripts/video-model-replay.mjs` replays a recorded generation, so load tests cost nothing.
+`node scripts/cf-staging.mjs deploy` puts the whole site on `gitdiagram-staging` with its own bucket, redis and a test stripe key. `destroy` removes it. a branch preview with live data: `bun run cf:preview deploy` puts this checkout on its own five `gitdiagram-preview*` workers at gd.ahmedkhaleel.com (behind my login), reading live diagrams and never changing them (no crons but the warm-up, no containers, test stripe key). `scripts/video-model-replay.mjs` replays a recorded generation, so load tests cost nothing.
 
 ## diagram pipeline (`src/server/generate/`, details in `docs/architecture.md`)
 
