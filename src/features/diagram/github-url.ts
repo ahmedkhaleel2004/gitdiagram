@@ -27,7 +27,7 @@ function repoFromMatch(match: RegExpExecArray | null): ParsedGitHubRepo | null {
   return { username: match[1], repo: stripGitSuffix(match[2]) };
 }
 
-export function parseGitHubSshRemote(input: string): ParsedGitHubRepo | null {
+function parseGitHubSshRemote(input: string): ParsedGitHubRepo | null {
   return repoFromMatch(GITHUB_SSH_PATTERN.exec(input.trim()));
 }
 

@@ -48,6 +48,8 @@ describe("prepared browse index", () => {
   it.each([
     "ssh://git@ssh.github.com:443/vercel/next.js.git",
     "git@github.com:vercel/next.js.git",
+    "https://github.com/vercel/next.js",
+    "https://github.com/Vercel/Next.js/tree/canary/packages?tab=readme#top",
   ])("searches by the repository name in %s", (q) => {
     const result = getBrowsePageFromPreparedIndex(prepareBrowseIndex(entries), {
       q,

@@ -158,6 +158,14 @@ describe("compact browse index", () => {
     expect(JSON.stringify(compactEntries(index))).toBe(JSON.stringify(entries));
   });
 
+  it("finds a repository by its pasted GitHub link", () => {
+    const index = buildCompactBrowseIndex(makeEntries(60), "g");
+    const page = getBrowsePageFromCompactIndex(index, {
+      q: "https://github.com/upper/case/issues",
+    });
+    expect(page.items.map(({ repo }) => repo)).toEqual(["Case"]);
+  });
+
   it("keeps the manifest's first pages of Most stars and Relevance", () => {
     const entries = makeEntries(4_500);
     const index = buildCompactBrowseIndex(entries, "g");
