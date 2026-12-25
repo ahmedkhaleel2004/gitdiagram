@@ -22,6 +22,7 @@ import {
   browsePageEdgeKey,
   browsePageEdgeVariant,
   containerRefusal,
+  interruptedLayout,
   edgeAnswerKey,
   edgeDecision,
   edgeMayGoDirectToServer,
@@ -137,6 +138,39 @@ describe("isContainerPath", () => {
     expect(isContainerPath("/api/video/file")).toBe(false);
     expect(isContainerPath("/api/video/catalog")).toBe(false);
     expect(isContainerPath("/api/generate/stream")).toBe(false);
+  });
+});
+
+describe("interruptedLayout", () => {
+  const path = "/api/internal/diagram-layout";
+  const closed = JSON.stringify({
+    ok: false,
+    error: "Protocol error (Runtime.callFunctionOn): Target closed",
+  });
+
+  it.each([
+    closed,
+    "Error proxying request to container: The container just exited",
+    "Failed to start container: The container is not running",
+    "Container suddenly disconnected, try again",
+  ])("recognizes an interrupted layout: %s", async (body) => {
+    const response = new Response(body, { status: 500 });
+    expect(await interruptedLayout(path + "/", response)).toBe(true);
+  });
+
+  it("leaves failed diagrams, busy replies and other jobs intact", async () => {
+    for (const [route, status, body] of [
+      [path, 500, JSON.stringify({ error: "The diagram has no parts." })],
+      [path, 503, closed],
+      [path, 422, closed],
+      ["/api/video/generate", 500, closed],
+      ["/api/video/render", 500, closed],
+      ["/api/internal/browse-index/drain", 500, closed],
+    ] as const) {
+      const response = new Response(body, { status });
+      expect(await interruptedLayout(route, response)).toBe(false);
+      expect(await response.text()).toBe(body);
+    }
   });
 });
 
