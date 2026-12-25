@@ -16,7 +16,7 @@ function errorSummary(reason: unknown): string {
 
 /**
  * Lightweight keep-warm endpoint hit every minute by Cloudflare cron on the
- * placed `gitdiagram-server` Worker (`aws:ca-central-1`): keeps the 32 MB
+ * placed `gitdiagram-server` Worker (`aws:ca-central-1`): keeps the 19 MB
  * isolate warm and refreshes its tiny in-memory browse manifest (~110 KB) and
  * Redis video index without ever loading the 280k full browse snapshot or
  * scanning R2 for videos.
