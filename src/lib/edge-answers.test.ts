@@ -151,8 +151,7 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     vi.setSystemTime(new Date("2026-12-01T14:10:00.000Z"));
     const fake = createFakeCaches();
     vi.stubGlobal("caches", fake.caches);
-    const { withEdgeAnswers, matchEdgeAnswer } =
-      await import("../../cloudflare/edge-answers");
+    const { withEdgeAnswers } = await import("../../cloudflare/edge-answers");
 
     const pending: Promise<unknown>[] = [];
     const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
@@ -174,37 +173,43 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
 
     // At 120s: fresh HIT.
     vi.setSystemTime(new Date("2026-12-01T14:12:00.000Z"));
-    const hit = await matchEdgeAnswer(
+    const hit = await withEdgeAnswers(
       browserRequest(url),
       url,
       ctx,
       options,
-      async () => browseHtmlResponse("refreshed"),
+      async () => browseHtmlResponse("unexpected"),
     );
-    expect(hit?.headers.get("x-edge-cache")).toBe("HIT");
+    expect(hit.headers.get("x-edge-cache")).toBe("HIT");
+    expect(await hit.text()).toContain("fresh-copy");
 
-    // At 240s: STALE (within 5 min total), triggers refresh.
+    // At 240s: STALE (within 5 min total), asks for a new one once. This
+    // refresh fails, so the old copy stays.
     vi.setSystemTime(new Date("2026-12-01T14:14:00.000Z"));
-    const stale = await matchEdgeAnswer(
+    const failedRefresh = vi.fn(async () => new Response("", { status: 500 }));
+    const stale = await withEdgeAnswers(
       browserRequest(url),
       url,
       ctx,
       options,
-      async () => browseHtmlResponse("refreshed"),
+      failedRefresh,
     );
-    expect(stale?.headers.get("x-edge-cache")).toBe("STALE");
+    expect(stale.headers.get("x-edge-cache")).toBe("STALE");
+    expect(await stale.text()).toContain("fresh-copy");
     await Promise.all(pending.splice(0));
+    expect(failedRefresh).toHaveBeenCalledTimes(1);
 
     // At 301s (> 5 min): expired, must NOT serve stale HTML.
     vi.setSystemTime(new Date("2026-12-01T14:15:01.000Z"));
-    const expired = await matchEdgeAnswer(
+    const expired = await withEdgeAnswers(
       browserRequest(url),
       url,
       ctx,
       options,
-      async () => browseHtmlResponse("never"),
+      async () => browseHtmlResponse("rendered-again"),
     );
-    expect(expired).toBeNull();
+    expect(expired.headers.get("x-edge-cache")).toBe("MISS");
+    expect(await expired.text()).toContain("rendered-again");
   });
 
   it("never serves cached /browse HTML across a sponsor rotation boundary and caps max-age to slot end", async () => {
@@ -212,8 +217,7 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     vi.setSystemTime(new Date("2026-12-01T14:59:15.000Z"));
     const fake = createFakeCaches();
     vi.stubGlobal("caches", fake.caches);
-    const { withEdgeAnswers, matchEdgeAnswer } =
-      await import("../../cloudflare/edge-answers");
+    const { withEdgeAnswers } = await import("../../cloudflare/edge-answers");
 
     const pending: Promise<unknown>[] = [];
     const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
@@ -236,27 +240,27 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
 
     // 10s later (14:59:25): still inside hour 14, serves cached HIT.
     vi.setSystemTime(new Date("2026-12-01T14:59:25.000Z"));
-    const hit = await matchEdgeAnswer(
+    const hit = await withEdgeAnswers(
       browserRequest(url),
       url,
       ctx,
       options,
       async () => browseHtmlResponse("unexpected"),
     );
-    expect(hit).not.toBeNull();
-    expect(hit?.headers.get("x-edge-cache")).toBe("HIT");
-    expect(await hit?.text()).toContain("hour-14-sponsor");
+    expect(hit.headers.get("x-edge-cache")).toBe("HIT");
+    expect(await hit.text()).toContain("hour-14-sponsor");
 
     // At 15:00:00.000Z: new sponsor rotation slot -> must MISS, never serve hour 14 HTML.
     vi.setSystemTime(new Date("2026-12-01T15:00:00.000Z"));
-    const afterBoundary = await matchEdgeAnswer(
+    const afterBoundary = await withEdgeAnswers(
       browserRequest(url),
       url,
       ctx,
       options,
-      async () => browseHtmlResponse("unexpected"),
+      async () => browseHtmlResponse("hour-15-sponsor"),
     );
-    expect(afterBoundary).toBeNull();
+    expect(afterBoundary.headers.get("x-edge-cache")).toBe("MISS");
+    expect(await afterBoundary.text()).toContain("hour-15-sponsor");
   });
 
   it("skips caching /browse HTML when rendering straddles a sponsor rotation boundary", async () => {
@@ -288,8 +292,7 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     vi.setSystemTime(new Date("2026-12-01T14:30:00.000Z"));
     const fake = createFakeCaches();
     vi.stubGlobal("caches", fake.caches);
-    const { withEdgeAnswers, matchEdgeAnswer } =
-      await import("../../cloudflare/edge-answers");
+    const { withEdgeAnswers } = await import("../../cloudflare/edge-answers");
 
     const pending: Promise<unknown>[] = [];
     const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
@@ -306,14 +309,15 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     await Promise.all(pending.splice(0));
 
     // Same URL on deploy-v2 must MISS rather than serving v1 hydration HTML.
-    const v2Hit = await matchEdgeAnswer(
+    const v2 = await withEdgeAnswers(
       browserRequest(url),
       url,
       ctx,
       { buildId: "deploy-v2" },
       async () => browseHtmlResponse("v2-html"),
     );
-    expect(v2Hit).toBeNull();
+    expect(v2.headers.get("x-edge-cache")).toBe("MISS");
+    expect(await v2.text()).toContain("v2-html");
   });
 
   it("subtracts upstream tier age and skips storing upstream STALE API responses", async () => {
@@ -379,8 +383,7 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     const fake = createFakeCaches();
     const kv = createFakeKv();
     vi.stubGlobal("caches", fake.caches);
-    const { withEdgeAnswers, matchEdgeAnswer } =
-      await import("../../cloudflare/edge-answers");
+    const { withEdgeAnswers } = await import("../../cloudflare/edge-answers");
 
     const pending: Promise<unknown>[] = [];
     const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
@@ -435,7 +438,7 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
       rsc: "1",
       "next-router-state-tree": fromRepoTree,
     });
-    const kvHit = await matchEdgeAnswer(
+    const kvHit = await withEdgeAnswers(
       browserRequest(urlRepo, {
         rsc: "1",
         "next-router-state-tree": fromRepoTree,
@@ -446,19 +449,46 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
       options,
       async () => browseRscResponse("never"),
     );
-    expect(kvHit).not.toBeNull();
-    expect(kvHit!.headers.get("x-edge-cache")).toBe("HIT");
-    expect(kvHit!.headers.get("content-type")).toBe("text/x-component");
-    expect(kvHit!.headers.get("content-encoding")).toBe("gzip");
-    expect(isManualEncodedResponse(kvHit!)).toBe(true);
+    expect(kvHit.headers.get("x-edge-cache")).toBe("HIT");
+    expect(kvHit.headers.get("content-type")).toBe("text/x-component");
+    expect(kvHit.headers.get("content-encoding")).toBe("gzip");
+    expect(isManualEncodedResponse(kvHit)).toBe(true);
     expect(
-      gunzipSync(Buffer.from(await kvHit!.arrayBuffer())).toString("utf8"),
+      gunzipSync(Buffer.from(await kvHit.arrayBuffer())).toString("utf8"),
     ).toContain("demo-repo");
     expect(tiers).toEqual(["kv"]);
 
     // KV hit promoted back into local Cache API.
     await Promise.all(pending.splice(0));
     expect(fake.store.size).toBe(1);
+
+    // Three minutes on, a cold location still answers from KV: with nothing
+    // but the visitor's own headers, and one refresh behind it.
+    fake.store.clear();
+    vi.setSystemTime(new Date("2026-12-01T14:33:00.000Z"));
+    const refresh = vi.fn(async () => new Response("", { status: 500 }));
+    const staleHit = await withEdgeAnswers(
+      browserRequest(urlHome, {
+        rsc: "1",
+        "next-router-state-tree": fromHomeTree,
+        "accept-encoding": "gzip",
+      }),
+      urlHome,
+      ctx,
+      options,
+      refresh,
+    );
+    expect(Object.fromEntries(staleHit.headers)).toEqual({
+      age: "180",
+      "cache-control":
+        "private, no-cache, no-store, max-age=0, must-revalidate",
+      "content-encoding": "gzip",
+      "content-type": "text/x-component",
+      vary: `${browseRscResponse("x").headers.get("vary")}, Accept-Encoding`,
+      "x-edge-cache": "STALE",
+    });
+    await Promise.all(pending.splice(0));
+    expect(refresh).toHaveBeenCalledTimes(1);
 
     // Invalid RSC payload (missing initialResult.items) is never cached.
     fake.store.clear();
@@ -489,17 +519,18 @@ describe("cloudflare/edge-answers /browse HTML caching", () => {
     const kv = createFakeKv();
     kv.getWithMetadata.mockRejectedValueOnce(new Error("kv down"));
     vi.stubGlobal("caches", fake.caches);
-    const { matchEdgeAnswer } = await import("../../cloudflare/edge-answers");
+    const { withEdgeAnswers } = await import("../../cloudflare/edge-answers");
 
     const url = new URL("https://gitdiagram.com/browse");
-    const hit = await matchEdgeAnswer(
+    const answer = await withEdgeAnswers(
       browserRequest(url),
       url,
       { waitUntil: () => undefined },
       { buildId: "build-1", kv },
-      async () => browseHtmlResponse("never"),
+      async () => browseHtmlResponse("rendered"),
     );
-    expect(hit).toBeNull();
+    expect(answer.headers.get("x-edge-cache")).toBe("MISS");
+    expect(await answer.text()).toContain("rendered");
     expect(errorSpy).toHaveBeenCalledWith(
       expect.stringContaining('"event":"edge.browse_kv_read_failed"'),
     );

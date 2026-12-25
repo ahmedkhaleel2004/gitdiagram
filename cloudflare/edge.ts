@@ -23,10 +23,10 @@
 // - an AI agent's MCP handshakes, pings, notifications and lists (`/mcp`),
 //   with what this build's server answered when the build asked it
 //   (src/lib/mcp-edge.ts). Every tool call goes to the server.
-// It also refuses what the firewall refuses outright (a blocked crawler, a
-// scanner's path) and counts known crawlers on the pages it answers. A
-// request the Next.js proxy would answer or rewrite itself (a Markdown twin,
-// a mixed-case address) is the site's Worker's.
+// It also refuses what the firewall refuses outright (a scanner's path) and
+// counts known crawlers on the pages it answers. A request the Next.js proxy
+// would answer or rewrite itself (a Markdown twin, a mixed-case address) is
+// the site's Worker's.
 //
 // Not part of the Vercel build; wrangler bundles it. The root tsconfig skips
 // this folder: .open-next only exists after a build.

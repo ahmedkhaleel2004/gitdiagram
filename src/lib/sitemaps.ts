@@ -40,18 +40,15 @@ export function getSitemapUrls(siteUrl: string, sitemapCount: number) {
  */
 export const POPULAR_SITEMAP_COUNT = 1_000;
 
-/** The `count` most-starred entries, most stars first (ties by name). */
+/**
+ * The `count` most-starred of `entries`, most stars first (ties by name).
+ * Sorts the list it is given.
+ */
 export function mostStarredEntries(
   entries: BrowseIndexEntry[],
   count: number,
 ): BrowseIndexEntry[] {
-  const starred = (minimum: number) =>
-    entries.filter((entry) => (entry.stargazerCount ?? -1) >= minimum);
-  // Sorting 170,000 entries per shard is wasted work: the top thousand all
-  // have thousands of stars, so sort only those unless there are too few.
-  let candidates = starred(1_000);
-  if (candidates.length < count) candidates = starred(0);
-  return candidates
+  return entries
     .sort(
       (left, right) =>
         (right.stargazerCount ?? 0) - (left.stargazerCount ?? 0) ||

@@ -70,6 +70,7 @@ import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
 import { useScrollLock } from "~/components/ui/scroll-lock";
 import { carveForViewer } from "~/components/mermaid-diagram-layout";
 import { DiagramOverview } from "~/components/mermaid-diagram-overview";
+import { safeDecode } from "~/lib/safe-decode";
 import { cn } from "~/lib/utils";
 
 import styles from "./mermaid-diagram.module.css";
@@ -193,13 +194,7 @@ function repositoryPath(href: string): string | null {
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts.length < 5 || (parts[2] !== "blob" && parts[2] !== "tree"))
       return null;
-    const path = parts.slice(4).map((part) => {
-      try {
-        return decodeURIComponent(part);
-      } catch {
-        return part;
-      }
-    });
+    const path = parts.slice(4).map(safeDecode);
     return path.join("/") + (parts[2] === "tree" ? "/" : "");
   } catch {
     return null;

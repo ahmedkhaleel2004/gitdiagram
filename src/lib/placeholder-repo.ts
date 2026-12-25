@@ -1,3 +1,5 @@
+import { safeDecode } from "./safe-decode";
+
 // Words people leave in a copied example URL (`gitdiagram.com/user/repo`)
 // instead of a real repository. A Reddit post in September 2026 sent about
 // 2,000 visitors to /user/repo alone. None of these pairs is a real GitHub
@@ -44,14 +46,8 @@ const PLACEHOLDER_REPOS = new Set([
 export const REPOSITORY_CODE_PATH = "/user/repo";
 
 function normalize(segment: string): string {
-  let value = segment;
-  try {
-    value = decodeURIComponent(segment);
-  } catch {
-    // Keep the raw segment; it still compares below.
-  }
   // `<user>/<repo>`, `{owner}/{repo}`, `[user]/[repo]` and `:owner/:repo`.
-  return value
+  return safeDecode(segment)
     .trim()
     .toLowerCase()
     .replace(/^[<{[:]+|[>}\]]+$/gu, "");

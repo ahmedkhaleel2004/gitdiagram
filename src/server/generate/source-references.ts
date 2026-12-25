@@ -1,3 +1,5 @@
+import { safeDecode } from "~/lib/safe-decode";
+
 import type { RepositoryPathType } from "./github";
 
 // Which repository files a source file imports or names, found by reading its
@@ -807,12 +809,7 @@ export function createReferenceResolver(
     const named = new Set(Array.from(text.matchAll(pattern), (m) => m[1]!));
     for (const name of named) {
       if (!name.includes("%") && !isNamed(name)) continue;
-      let decoded = name;
-      try {
-        decoded = decodeURIComponent(name);
-      } catch {
-        // Not an encoded address: it is taken as written.
-      }
+      const decoded = safeDecode(name);
       const base = joinPath(
         decoded.startsWith("/") ? "" : dirname(path),
         decoded,

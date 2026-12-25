@@ -9,8 +9,10 @@ interface HeaderReader {
   get(name: string): string | null;
 }
 
-// First path segments that are the site's own, never a GitHub owner.
-const RESERVED_FIRST_SEGMENTS = new Set([
+// First path segments that are the site's own, never a GitHub owner. The
+// longer list in cloudflare-edge.ts adds sections that must not be here: a
+// page under one of these has no Markdown twin.
+export const RESERVED_FIRST_SEGMENTS = new Set([
   "api",
   "phx9a",
   "_next",

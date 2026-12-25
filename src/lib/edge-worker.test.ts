@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEdgeHandler } from "../../cloudflare/edge-handler";
 import { agentFamily } from "./agent-families";
 import { WARM_SECRET_HEADER, nextRscCacheBuster } from "./cloudflare-edge";
-import { kvPageKey, type KvNamespace } from "./colo-cache";
+import {
+  ENTRY_WANTED,
+  UNROUTED,
+  kvPageKey,
+  type KvNamespace,
+} from "./colo-cache";
 import { isNoindexRepositoryPath } from "./noindex-repos";
 
 const TEST_BUILD = {
@@ -472,6 +477,163 @@ describe("cloudflare/edge Worker end-to-end", () => {
     expect(limit).toHaveBeenCalledTimes(2);
     const onward = siteFetch.mock.calls[0]![0];
     expect(onward.headers.get(WARM_SECRET_HEADER)).toBe("warm-secret-xyz");
+  });
+
+  it("answers scanners with its own 404 and a caller over the limit with 429, on the site's headers", async () => {
+    vi.stubGlobal("caches", createFakeCaches().caches);
+    const siteFetch = vi.fn(async () => new Response("site"));
+    const env = {
+      SITE: { fetch: siteFetch },
+      PAGE_CACHE_KV: createFakeKv(),
+      LIMIT_REPO_PAGE: { limit: vi.fn(async () => ({ success: false })) },
+    };
+    const ctx = { waitUntil: () => undefined };
+    const visit = (path: string) =>
+      loadEdgeWorker().fetch(
+        new Request(`https://gitdiagram.com${path}`, {
+          headers: { "user-agent": BROWSER_UA },
+        }),
+        env,
+        ctx,
+      );
+
+    const scanned = await visit("/wp-login.php");
+    expect(scanned.status).toBe(404);
+    expect(await scanned.text()).toBe("Not Found");
+    const limited = await visit("/some-owner/some-repo");
+    expect(limited.status).toBe(429);
+    expect(await limited.text()).toBe("Too Many Requests");
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect(limited.headers.get("x-robots-tag")).toBeNull();
+    expect(scanned.headers.get("x-robots-tag")).toBe("noindex");
+    for (const { headers } of [scanned, limited]) {
+      expect(headers.get("cache-control")).toBe("no-store");
+      expect(headers.get("x-content-type-options")).toBe("nosniff");
+    }
+    expect(siteFetch).not.toHaveBeenCalled();
+
+    // The www domain is the site's Worker's to redirect, whatever the path.
+    const www = await loadEdgeWorker().fetch(
+      new Request("https://www.gitdiagram.com/wp-login.php"),
+      env,
+      ctx,
+    );
+    expect(await www.text()).toBe("site");
+  });
+
+  it("answers a held page with 304 when nothing changed, and keeps other hosts out of search", async () => {
+    vi.stubGlobal("caches", createFakeCaches().caches);
+    const counts = vi.fn(
+      async (_url: string, _init: RequestInit) => new Response("[]"),
+    );
+    vi.stubGlobal("fetch", counts);
+    const kv = createFakeKv();
+    const key = await kvPageKey("/route-cache/APP_PAGE/repohash/$/held/page", {
+      prefix: "incremental-cache",
+      build: TEST_BUILD.buildId,
+    });
+    await kv.put(key, gzipSync("<!doctype html><html></html>"), {
+      metadata: {
+        v: 2,
+        enc: "gzip",
+        lm: Date.now() - 1000,
+        wa: Date.now() - 1000,
+        rv: "21600",
+        et: '"held"',
+        hd: { "vercel-cdn-cache-control": "max-age=60" },
+      },
+    });
+    const pending: Promise<unknown>[] = [];
+    const visit = (host: string, headers: Record<string, string>) =>
+      loadEdgeWorker().fetch(
+        new Request(`https://${host}/held/page`, { headers }),
+        {
+          SITE: { fetch: vi.fn(async () => new Response("site")) },
+          PAGE_CACHE_KV: kv,
+          UPSTASH_REDIS_REST_URL: "https://state.example/",
+          UPSTASH_REDIS_REST_TOKEN: "token",
+        },
+        { waitUntil: (work: Promise<unknown>) => void pending.push(work) },
+      );
+
+    const same = await visit("gitdiagram.com", {
+      "user-agent": "Mozilla/5.0; compatible; GPTBot/1.2",
+      "accept-encoding": "gzip",
+      "if-none-match": 'W/"held"',
+    });
+    expect(same.status).toBe(304);
+    expect(same.body).toBeNull();
+    expect(same.headers.get("content-encoding")).toBeNull();
+    // What spoke to the platform's own cache stays here.
+    expect(same.headers.get("cache-control")).toBe(
+      "public, max-age=0, must-revalidate",
+    );
+    expect(same.headers.get("vercel-cdn-cache-control")).toBeNull();
+    expect(same.headers.get("x-robots-tag")).toBeNull();
+    // The crawler is counted, by one request that names itself.
+    expect(counts).toHaveBeenCalledTimes(1);
+    const [address, sent] = counts.mock.calls[0]!;
+    expect(address).toBe("https://state.example/pipeline");
+    expect(sent.headers).toMatchObject({
+      Authorization: "Bearer token",
+      "User-Agent": "node",
+    });
+
+    const elsewhere = await visit("copy.example", {
+      "user-agent": BROWSER_UA,
+      "accept-encoding": "gzip",
+    });
+    expect(elsewhere.status).toBe(200);
+    expect(elsewhere.headers.get("x-robots-tag")).toBe("noindex");
+    await Promise.all(pending);
+  });
+
+  it("asks the placed server itself for an API read and a page, marked and pinned to its build", async () => {
+    vi.stubGlobal("caches", createFakeCaches().caches);
+    const serverFetch = vi.fn(async (request: Request) =>
+      Response.json({ asked: new URL(request.url).pathname }),
+    );
+    const edge = loadEdgeWorker();
+    const env = {
+      SITE: { fetch: vi.fn(async () => new Response("site")) },
+      SERVER: { fetch: serverFetch },
+      SERVER_VERSION_OVERRIDE: 'gitdiagram-server="v1"',
+    };
+    const pending: Promise<unknown>[] = [];
+    const visit = async (path: string) => {
+      const response = await edge.fetch(
+        new Request(`https://gitdiagram.com${path}`, {
+          headers: {
+            "user-agent": BROWSER_UA,
+            "cf-connecting-ip": "198.51.100.22",
+            "x-gitdiagram-warm": "not the secret",
+            // Only this Worker says which entry it wants, never a visitor.
+            [ENTRY_WANTED]: "/a/visitor/s/own",
+          },
+        }),
+        env,
+        { waitUntil: (work: Promise<unknown>) => void pending.push(work) },
+      );
+      await response.text();
+      return serverFetch.mock.lastCall![0].headers;
+    };
+    const api = await visit("/api/video/catalog");
+    expect(api.get(ENTRY_WANTED)).toBeNull();
+    const page = await visit("/not-held/here");
+    expect(page.get(ENTRY_WANTED)).toBe(
+      "/route-cache/APP_PAGE/repohash/$/not-held/here",
+    );
+    for (const headers of [api, page]) {
+      expect(headers.get(UNROUTED)).toBe("1");
+      expect(headers.get("cloudflare-workers-version-overrides")).toBe(
+        'gitdiagram-server="v1"',
+      );
+      expect(headers.get("x-real-ip")).toBe("198.51.100.22");
+      expect(headers.get(WARM_SECRET_HEADER)).toBeNull();
+    }
+    expect(serverFetch).toHaveBeenCalledTimes(2);
+    expect(env.SITE.fetch).not.toHaveBeenCalled();
+    await Promise.all(pending);
   });
 
   it("renders a stale page again without counting the crawler who asked for it twice", async () => {

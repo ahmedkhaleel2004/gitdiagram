@@ -4,6 +4,7 @@ import {
 } from "../features/browse/catalog";
 import { isUnknownComparePath } from "../features/compare/slugs";
 import { isUnknownGuidePath } from "../features/situations/slugs";
+import { RESERVED_FIRST_SEGMENTS } from "./proxy-rules";
 import { sponsorRotationSlot } from "./sponsor-campaign";
 
 // Pure helpers for the Cloudflare Worker entry (cloudflare/worker.ts). They
@@ -238,15 +239,7 @@ function routedPath(pathname: string): string {
 
 // First path segments that are the site's own, never a GitHub owner.
 const OWN_FIRST_SEGMENTS = new Set([
-  "api",
-  "phx9a",
-  "_next",
-  "out",
-  "sitemap",
-  "admin",
-  "mcp",
-  "mcp-app",
-  ".well-known",
+  ...RESERVED_FIRST_SEGMENTS,
   "video-engine",
   "sponsors",
   "sponsor-previews",
@@ -265,17 +258,15 @@ const OWN_FIRST_SEGMENTS = new Set([
 ]);
 
 /**
- * `/owner/repo`, or with `extras` its social pictures and the addresses its
- * Markdown is rendered at (`/llms.txt`, `/llms.txt/{campaign}`) too.
+ * `/owner/repo`, its social pictures and the addresses its Markdown is
+ * rendered at (`/llms.txt`, `/llms.txt/{campaign}`).
  */
-function isRepositoryRoute(pathname: string, extras: boolean): boolean {
+function isRepositoryRoute(pathname: string): boolean {
   const match =
-    /^\/([^/]+)\/[^/]+(\/(?:opengraph-image|twitter-image|llms\.txt(?:\/[^/]+)?))?\/?$/.exec(
+    /^\/([^/]+)\/[^/]+(?:\/(?:opengraph-image|twitter-image|llms\.txt(?:\/[^/]+)?))?\/?$/.exec(
       pathname,
     );
-  if (!match?.[1] || OWN_FIRST_SEGMENTS.has(match[1].toLowerCase()))
-    return false;
-  return extras || !match[2];
+  return Boolean(match?.[1] && !OWN_FIRST_SEGMENTS.has(match[1].toLowerCase()));
 }
 
 /**
@@ -301,10 +292,7 @@ export function isScannerPath(pathname: string): boolean {
 }
 
 export type EdgeDecision =
-  | { action: "deny"; rule: string }
-  | { action: "missing" }
-  | { action: "limit"; limit: EdgeRateLimit }
-  | null;
+  { action: "missing" } | { action: "limit"; limit: EdgeRateLimit } | null;
 
 /**
  * What the firewall does with a request before the app sees it.
@@ -313,7 +301,6 @@ export type EdgeDecision =
  */
 export function edgeDecision(
   pathname: string,
-  userAgent: string | null,
   verifiedCrawler = false,
 ): EdgeDecision {
   const limit = RATE_LIMITED_PATHS[routedPath(pathname)];
@@ -334,7 +321,7 @@ export function edgeDecision(
   // on every request, and there is no end of names to ask for. 120 a minute is
   // far above a person, and room for a classroom behind one address; search
   // engines Cloudflare has verified are never held back.
-  if (!verifiedCrawler && isRepositoryRoute(pathname, true))
+  if (!verifiedCrawler && isRepositoryRoute(pathname))
     return { action: "limit", limit: "LIMIT_REPO_PAGE" };
   return null;
 }
@@ -371,21 +358,15 @@ export function sharedLifetime(
   const cacheControl = headers.get("cache-control") ?? "";
   if (/\b(?:private|no-store)\b/i.test(cacheControl)) return null;
   const cdn = headers.get("cdn-cache-control");
-  if (cdn !== null) {
-    if (/\b(?:private|no-store)\b/i.test(cdn)) return null;
-    const fresh =
-      directiveSeconds(cdn, "s-maxage") ?? directiveSeconds(cdn, "max-age");
-    if (fresh === null || fresh <= 0) return null;
-    return {
-      fresh,
-      stale: directiveSeconds(cdn, "stale-while-revalidate") ?? 0,
-    };
-  }
-  const fresh = directiveSeconds(cacheControl, "s-maxage");
+  if (cdn !== null && /\b(?:private|no-store)\b/i.test(cdn)) return null;
+  const source = cdn ?? cacheControl;
+  const fresh =
+    directiveSeconds(source, "s-maxage") ??
+    (cdn === null ? null : directiveSeconds(cdn, "max-age"));
   if (fresh === null || fresh <= 0) return null;
   return {
     fresh,
-    stale: directiveSeconds(cacheControl, "stale-while-revalidate") ?? 0,
+    stale: directiveSeconds(source, "stale-while-revalidate") ?? 0,
   };
 }
 
@@ -423,6 +404,15 @@ const HTML_LIMITED_OR_BOT_UA_RE =
  */
 export const WARM_SECRET_HEADER = "x-gitdiagram-warm";
 
+/** Whether two secrets are equal, in the same time wherever they differ. */
+export function sameText(given: string, wanted: string): boolean {
+  if (given.length !== wanted.length) return false;
+  let difference = 0;
+  for (let index = 0; index < given.length; index += 1)
+    difference |= given.charCodeAt(index) ^ wanted.charCodeAt(index);
+  return difference === 0;
+}
+
 /** Constant-time verification of the warm-up bypass header. */
 export function isAuthorizedWarmRequest(
   headers: Headers,
@@ -430,12 +420,7 @@ export function isAuthorizedWarmRequest(
 ): boolean {
   const secret = cronSecret?.trim();
   const given = headers.get(WARM_SECRET_HEADER);
-  if (!secret || !given || given.length !== secret.length) return false;
-  let diff = 0;
-  for (let i = 0; i < given.length; i += 1) {
-    diff |= given.charCodeAt(i) ^ secret.charCodeAt(i);
-  }
-  return diff === 0;
+  return Boolean(secret && given && sameText(given, secret));
 }
 
 const POSTHOG_API_ORIGIN = "https://us.i.posthog.com";
@@ -503,15 +488,7 @@ export function posthogProxyHeaders(
 
 export type BrowseEdgeVariant =
   | "html"
-  | "rsc:root"
-  | "rsc:from-other"
-  | "rsc:from-browse"
-  | "rsc-prefetch:root"
-  | "rsc-prefetch:from-other"
-  | "rsc-prefetch:from-browse"
-  | `rsc-seg:${string}:root`
-  | `rsc-seg:${string}:from-other`
-  | `rsc-seg:${string}:from-browse`;
+  | `${"rsc" | "rsc-prefetch" | `rsc-seg:${string}`}:${BrowseStateTreeClass}`;
 
 type BrowseStateTreeClass = "root" | "from-other" | "from-browse";
 
@@ -535,11 +512,7 @@ function classifyBrowseStateTree(
   try {
     parsed = JSON.parse(decodeURIComponent(rawHeader));
   } catch {
-    try {
-      parsed = JSON.parse(rawHeader);
-    } catch {
-      return null;
-    }
+    return null;
   }
   if (!Array.isArray(parsed) || parsed[0] !== "") return null;
   if (parsed[3] === "metadata-only") return null;
@@ -930,8 +903,8 @@ export function matchesEtag(
  *
  * - a diagram run: a stream open for 10 to 60 s, which a dying isolate cuts;
  * - whatever loads the whole browse index (170,000 entries, tens of MB once
- *   parsed, kept in the isolate): a browse search or sort, the MCP server's
- *   search, the sitemaps, and the cron that rewrites the index;
+ *   parsed, kept in the isolate): the MCP server's search, the sitemaps, and
+ *   the cron that rewrites the index;
  * - the other crons.
  *
  * Each location's isolates of the local copy run one or two requests at a
@@ -948,7 +921,6 @@ export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
   // compact copy (about 25 MB, src/features/browse/compact-index.ts). Until
   // storage has that copy, the placed server asks the local copy for what
   // its manifest lacks (RUN_LOCAL_HEADER), never reading the JSON index.
-  if (path === "/browse" || path === "/api/browse-index") return false;
   return false;
 }
 
@@ -957,7 +929,7 @@ export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
  * `gitdiagram-server-local`. The placed server asks this way for what its
  * small manifest cannot answer (src/server/browse-index-cache.ts), so the
  * whole index is never read there. A visitor sending it only moves their own
- * request to the copy that runs every search.
+ * request to the copy where they are.
  */
 export const RUN_LOCAL_HEADER = "x-gitdiagram-run-local";
 
