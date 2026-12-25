@@ -18,6 +18,7 @@ import {
 } from "~/features/diagram/walkthrough";
 import { getStoredDiagramState } from "~/server/storage/artifact-store";
 import { condenseReadme } from "~/server/generate/repository-context";
+import { evidenceFor } from "~/server/walkthrough/evidence";
 import { excerptAround } from "~/server/walkthrough/places";
 import { keepReplies } from "./replies";
 
@@ -42,7 +43,7 @@ const AUDIT = `First you audit statements about a software repository against it
 - right: the source shows it. Ordinary summarising is fine.
 - wrong: the source contradicts at least one detail that would mislead a developer: a wrong caller, order, condition, number, owner or consequence.
 - not shown: neither shown nor contradicted by what you have ("[...]" marks lines left out).
-Be strict and check each detail, but call something wrong only when you can name the code that contradicts it. "why" is one short sentence that names that code.`;
+Be strict and check each detail, but call something wrong only when you can name the code that contradicts it. "why" is one short sentence that names that code. "error" is for wrong ones: "wrong place" when it would send a reader to a function or file that does not do this, "wrong order" when steps run in another order, else "detail".`;
 const score = z.number().int().min(1).max(10);
 const marks = z.object({ truth: score, depth: score, clarity: score });
 const reviewSchema = z.object({
@@ -50,6 +51,7 @@ const reviewSchema = z.object({
     z.object({
       number: z.number().int(),
       verdict: z.enum(["right", "wrong", "not shown"]),
+      error: z.enum(["none", "wrong place", "wrong order", "detail"]),
       why: z.string(),
     }),
   ),
@@ -91,16 +93,24 @@ async function review(slug: string) {
   for (const { path } of old.entryPoints)
     if (!names.has(path)) names.set(path, []);
   const raw = `https://raw.githubusercontent.com/${slug}/${made.commit}/`;
-  const files = await Promise.all(
-    [...names].map(async ([path, cited]) => {
+  const texts = new Map<string, string>();
+  await Promise.all(
+    [...names.keys()].map(async (path) => {
       const reply = await fetch(
         raw + path.split("/").map(encodeURIComponent).join("/"),
       );
-      return reply.ok
-        ? `FILE ${path}\n${excerptAround(await reply.text(), [...new Set(cited)], Math.min(16_000, 190_000 / names.size))}`
-        : "";
+      if (reply.ok) texts.set(path, await reply.text());
     }),
   );
+  const claims = walkthroughSections(made).flatMap((section) => section.claims);
+  const cited = new Set(claims.flatMap(({ at }) => at.map(({ path }) => path)));
+  const files = [
+    evidenceFor(claims, texts, [...cited], 170_000),
+    // Only the old page's entry points: a look at each.
+    ...[...texts]
+      .filter(([path]) => !cited.has(path))
+      .map(([path, text]) => `FILE ${path}\n${excerptAround(text, [], 8_000)}`),
+  ];
   const readme = await fetch(`${raw}README.md`).then((r) =>
     r.ok ? r.text() : "",
   );
@@ -115,7 +125,7 @@ async function review(slug: string) {
       })),
     ),
     ...sentences(old.explanation)
-      .slice(0, 40)
+      .slice(0, 10)
       .map((text) => ({ from: "old", text })),
   ].sort((a, b) => (Bun.hash(a.text) < Bun.hash(b.text) ? -1 : 1));
   const oldText = [

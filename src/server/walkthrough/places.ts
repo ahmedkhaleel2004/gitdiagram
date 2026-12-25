@@ -34,39 +34,65 @@ const TYPE =
   /^\s*(?:(?:export|default|public|private|protected|internal|static|final|abstract|sealed|partial|open|data|pub(?:\([^)]*\))?|unsafe)\s+)*(?:class|struct|interface|type|enum|trait|impl|module|namespace|protocol|extension|object|record|defmodule)\b/;
 
 /**
+ * How surely a line that has the name defines it: 0 a comment or an import, 1
+ * a use, 2 a prototype, up to 5 a definition in the type it is said to be in.
+ */
+function definitions(text: string, name: string) {
+  const names = namesIn(name);
+  const wanted = names.at(-1) ?? "";
+  if (wanted.length < 2) return [];
+  const word = (of: string) =>
+    new RegExp(`(?<![\\w$])${escaped(of)}(?![\\w$])`);
+  const isWanted = word(wanted);
+  const owner = names.length > 1 ? word(names.at(-2)!) : null;
+  const keyword = new RegExp(
+    `(?:function\\*?|func(?:\\s*\\([^)]*\\))?|fun|defp?|class|struct|interface|type|enum|trait|fn|module|namespace|protocol|object|record|const|let|var|val|define|defmodule|macro)\\s+(?:[\\w$.]+\\.)?${escaped(wanted)}(?![\\w$])`,
+  );
+  const typed = new RegExp(`^[\\w$~*&<>:,\\s]*?${escaped(wanted)}(?![\\w$])`);
+  // "run(" on a line of its own is a call; "int run(" and "run() {" are not.
+  const bare = new RegExp(`^\\s*${escaped(wanted)}\\s*\\(`);
+  let isInOwner = false;
+  return text.split("\n").flatMap((line, index) => {
+    if (owner && TYPE.test(line)) isInOwner = owner.test(line);
+    if (!isWanted.test(line)) return [];
+    let worth = 1;
+    if (COMMENT.test(line) || IMPORT.test(line)) worth = 0;
+    else if (isDefinition(line)) {
+      const ends = /;\s*$/.test(line);
+      if (keyword.test(line)) worth = 3.5;
+      else if (typed.test(line) && !(bare.test(line) && !/\{\s*$/.test(line)))
+        worth = 3;
+      if (ends && worth > 1) worth = 2;
+    }
+    if (worth > 1 && (isInOwner || owner?.test(line))) worth += 2;
+    return [{ line: index + 1, worth }];
+  });
+}
+
+/**
  * The line a name is on, counted from 1: where it is defined (in the type it
  * is said to belong to, when several have one), else where it is first used.
  * Null when the file does not have it.
  */
 export function lineOf(text: string, name: string): number | null {
-  const names = namesIn(name);
-  const wanted = names.at(-1) ?? "";
-  if (wanted.length < 2) return null;
-  const word = (of: string) =>
-    new RegExp(`(?<![\\w$])${escaped(of)}(?![\\w$])`);
-  const isWanted = word(wanted);
-  const owner = names.length > 1 ? word(names.at(-2)!) : null;
-  const defined = new RegExp(
-    `(?:(?:function\\*?|func(?:\\s*\\([^)]*\\))?|fun|defp?|class|struct|interface|type|enum|trait|fn|module|namespace|protocol|object|record|const|let|var|val|define|defmodule|macro)\\s+(?:[\\w$.]+\\.)?|^[\\w$~*&<>:,\\s]*?)${escaped(wanted)}(?![\\w$])`,
-  );
-  let best: { line: number; worth: number } | null = null;
-  let isInOwner = false;
-  for (const [index, line] of text.split("\n").entries()) {
-    if (owner && TYPE.test(line)) isInOwner = owner.test(line);
-    if (!isWanted.test(line)) continue;
-    let worth = 1;
-    if (COMMENT.test(line) || IMPORT.test(line)) worth = 0;
-    else if (isDefinition(line) && defined.test(line))
-      // A C prototype or an abstract signature ends there.
-      worth = /;\s*$/.test(line) ? 2 : 3;
-    if (worth > 1 && (isInOwner || owner?.test(line))) worth += 2;
-    if (!best || worth > best.worth) best = { line: index + 1, worth };
-  }
-  return best?.line ?? null;
+  return linesOf(text, name)[0] ?? null;
+}
+
+/** Whether a file defines a name, and does not only use it. */
+export function defines(text: string, name: string): boolean {
+  return definitions(text, name).some(({ worth }) => worth > 1);
+}
+
+/** The same with every overload: all the lines as good as the best one. */
+export function linesOf(text: string, name: string): number[] {
+  const found = definitions(text, name);
+  const best = Math.max(...found.map(({ worth }) => worth));
+  const lines = found.filter(({ worth }) => worth === best);
+  return (best > 1 ? lines : lines.slice(0, 1)).map(({ line }) => line);
 }
 
 const HEAD_LINES = 25;
-const BODY_LINES = 130;
+const BODY_LINES = 220;
 
 /** How many lines a definition runs, up to the next one beside it. */
 function bodyLength(lines: readonly string[], from: number): number {
@@ -78,6 +104,47 @@ function bodyLength(lines: readonly string[], from: number): number {
     if (line.trim() && indent(line) <= own && isDefinition(line)) return count;
   }
   return BODY_LINES;
+}
+
+const LEAD_LINES = 14;
+
+/**
+ * A definition as it is written, to its end, with the comment above it: what
+ * it does in every branch. One longer than `budget` keeps its start and end.
+ */
+export function wholeDefinition(
+  text: string,
+  /** Its line, as lineOf gives it. */
+  definedAt: number,
+  budget: number,
+): { text: string; line: number } {
+  const lines = text.split("\n");
+  const at = definedAt - 1;
+  const indent = (line: string) => line.search(/\S/);
+  const own = indent(lines[at]!);
+  let start = at;
+  while (
+    start > 0 &&
+    at - start < LEAD_LINES &&
+    (COMMENT.test(lines[start - 1]!) || /^\s*[@[]/.test(lines[start - 1]!))
+  )
+    start--;
+  let end = at + 1;
+  for (; end < lines.length; end++) {
+    const line = lines[end]!;
+    if (!line.trim() || indent(line) > own) continue;
+    // "}", "end" and "});" close it; "{", ") {" and "#ifdef" do not.
+    if (/^\s*(?:\}|end\b)/.test(line)) {
+      end++;
+      break;
+    }
+    if (!/^\s*(?:[{)\]#]|where\b|\w+:$)/.test(line)) break;
+  }
+  const body = lines.slice(start, end);
+  let whole = body.join("\n");
+  if (whole.length > budget)
+    whole = `${whole.slice(0, Math.floor(budget * 0.7))}\n[...]\n${whole.slice(-Math.floor(budget * 0.28))}`;
+  return { text: whole, line: start + 1 };
 }
 
 /**

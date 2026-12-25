@@ -27,11 +27,15 @@ const claim = (changes: Partial<Answer["flow"][number]> = {}) => ({
   ...changes,
 });
 const answer = (flow: Answer["flow"]): Answer => ({
-  opening: "Jobs go through one queue.",
+  opening: [
+    {
+      text: "Jobs go through one queue.",
+      at: [{ file: 1, name: "enqueue" }],
+    },
+  ],
   flowTitle: "From a call to a finished job:",
   flow,
   parts: [],
-  choices: [],
   start: [],
 });
 
@@ -57,10 +61,20 @@ describe("checkAnswer", () => {
     ["code nobody wrote", { text: "Calls `retryForever` on failure." }],
     ["talk about the reading", { text: "The excerpt omits the retry." }],
     ["nothing", { text: "  " }],
+    ["one endless sentence", { text: `It ${"runs and ".repeat(30)}stops.` }],
   ])("drops a claim with %s", (_, changes) => {
     const { draft, dropped } = checkAnswer(answer([claim(changes)]), source);
     expect(draft.flow).toEqual([]);
     expect(dropped).toHaveLength(1);
+  });
+
+  it("keeps the first sentence of a long text", () => {
+    const first = "The call puts the job on a queue.";
+    const { draft } = checkAnswer(
+      answer([claim({ text: `${first} ${"It waits there. ".repeat(20)}` })]),
+      source,
+    );
+    expect(draft.flow[0]?.text).toBe(first);
   });
 
   it("knows the README's names, and says a title once", () => {
@@ -79,7 +93,7 @@ it("calls it too little when the path or the parts are mostly gone", () => {
   expect(
     tooLittle({
       ...draft,
-      flow: [part, part, part, part],
+      flow: [part, part, part],
       parts: [part, part, part],
     }),
   ).toBeNull();

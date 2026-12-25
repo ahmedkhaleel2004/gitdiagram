@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { excerptAround, lineOf, namesIn } from "./places";
+import {
+  excerptAround,
+  lineOf,
+  linesOf,
+  namesIn,
+  wholeDefinition,
+} from "./places";
 
 describe("lineOf", () => {
   it("finds the definition, not an import, a comment or an earlier call", () => {
@@ -67,5 +73,43 @@ describe("excerptAround", () => {
     expect(excerpt).toContain("call0();");
     expect(excerpt).toContain("function wanted() {\n  call1501();");
     expect(excerpt).toContain("[...]");
+  });
+});
+
+it("finds every overload, and no call on a line of its own", () => {
+  const text = [
+    "class V {",
+    "  void visit(A a) {",
+    "    visit((Node) a);",
+    "  }",
+    "  void visit(B b) {",
+    "  }",
+    "}",
+  ].join("\n");
+  expect(linesOf(text, "V.visit")).toEqual([2, 5]);
+  const calls = "  run(\n    root\n  );\nfunction run(\n  root\n) {\n}";
+  expect(lineOf(calls, "run")).toBe(4);
+});
+
+describe("wholeDefinition", () => {
+  it("goes to the end, whatever the language closes it with", () => {
+    const js =
+      "// Starts it.\nfunction run(\n  a\n) {\n  a();\n}\nfunction b() {}";
+    expect(wholeDefinition(js, 2, 1_000)).toEqual({
+      text: js.split("\n").slice(0, 6).join("\n"),
+      line: 1,
+    });
+    const c = "int run(void)\n{\n#ifdef A\n  a();\n#endif\n}\nint b;";
+    expect(wholeDefinition(c, 1, 1_000).text).toMatch(/#endif\n}$/);
+    const python = "def run(a):\n    a()\n\n    return 1\n\ndef b(): ...";
+    expect(wholeDefinition(python, 1, 1_000).text).toContain("return 1");
+    expect(wholeDefinition(python, 1, 1_000).text).not.toContain("def b");
+  });
+
+  it("keeps the start and the end of a very long one", () => {
+    const text = `function run() {\n${"  step();\n".repeat(500)}  last();\n}`;
+    const { text: cut } = wholeDefinition(text, 1, 1_000);
+    expect(cut.length).toBeLessThan(1_010);
+    expect(cut).toContain("last();");
   });
 });

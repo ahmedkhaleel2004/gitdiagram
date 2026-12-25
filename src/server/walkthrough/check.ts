@@ -10,28 +10,27 @@ import type { Answer } from "./prompts";
 // repository.
 
 type Written = Answer["flow"][number];
-export type Section = "flow" | "parts" | "choices" | "start";
-export const SECTIONS: readonly Section[] = [
-  "flow",
-  "parts",
-  "choices",
-  "start",
-];
+type Section = "flow" | "parts" | "start";
 type Draft = Pick<
   Walkthrough,
-  "opening" | "flowTitle" | "flow" | "parts" | "choices" | "start"
+  "opening" | "flowTitle" | "flow" | "parts" | "start"
 >;
 
 const ABOUT_THE_READING =
   /\b(?:excerpts?|the (?:given|provided|supplied|shown) (?:files?|source|code)|(?:is|are|was|were) not shown|not visible|sampled|source index|the map (?:shows|lists)|file \d+)\b/i;
+// Longer texts carry a second fact, and with it most of the mistakes: of 547
+// reviewed claims those over 200 characters were wrong twice as often.
+const LONGEST_TEXT = 190;
 // Fewer than these and there is no explanation left.
-const LEAST = { flow: 4, parts: 3 };
+const LEAST = { flow: 3, parts: 3 };
 
 export interface Shown {
   /** By number, from 1: what the model was given. */
   files: ReadonlyArray<{ path: string; whole: string; shown: string }>;
   readme: string;
 }
+
+const OPENING_TITLE = "The whole system";
 
 const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
 const heading = (text: string) => tidy(text).replace(/[.:]$/, "");
@@ -51,7 +50,7 @@ function codeWords(text: string): string[] {
   );
 }
 
-export function createChecker(source: Shown) {
+function createChecker(source: Shown) {
   const words = new Set<string>();
   for (const { path, shown } of source.files)
     for (const word of `${path}\n${shown}`.match(
@@ -69,9 +68,17 @@ export function createChecker(source: Shown) {
     return unknown ? `\`${unknown}\` is not in the source` : null;
   };
 
+  /** A long text keeps its first sentence. */
+  const shortened = (text: string) =>
+    text.length <= LONGEST_TEXT
+      ? text
+      : text.split(/(?<=[.!?])\s+(?=[A-Z`"])/)[0]!;
+
   const claimOf = (written: Written): WalkthroughClaim | string => {
-    const problem = problemWith(written.text) ?? problemWith(written.title);
+    const text = shortened(withoutTitle(heading(written.title), written.text));
+    const problem = problemWith(text) ?? problemWith(written.title);
     if (problem) return problem;
+    if (text.length > LONGEST_TEXT) return "too long to be one fact";
     const seen = new Set<string>();
     const places = written.at.flatMap(({ file, name }) => {
       const cited = source.files[file - 1];
@@ -89,7 +96,7 @@ export function createChecker(source: Shown) {
     const title = heading(written.title);
     return {
       title,
-      text: withoutTitle(title, written.text),
+      text,
       at: places.slice(0, 2),
     };
   };
@@ -101,7 +108,7 @@ export function createChecker(source: Shown) {
 export function checkAnswer(
   answer: Answer,
   source: Shown,
-): { draft: Draft; dropped: string[] } {
+): { draft: Draft; opening: WalkthroughClaim[]; dropped: string[] } {
   const { claimOf, problemWith } = createChecker(source);
   const dropped: string[] = [];
   const claims = (section: Section) =>
@@ -111,15 +118,19 @@ export function checkAnswer(
       dropped.push(`${section} "${written.title}": ${claim}`);
       return [];
     });
-  const opening = problemWith(answer.opening);
-  if (opening) dropped.push(`opening: ${opening}`);
+  const opening = answer.opening.flatMap(({ text, at }) => {
+    const claim = claimOf({ title: OPENING_TITLE, text, at });
+    if (typeof claim !== "string") return [claim];
+    dropped.push(`opening: ${claim}`);
+    return [];
+  });
   return {
+    opening,
     draft: {
-      opening: opening ? "" : tidy(answer.opening),
+      opening: opening.map(({ text }) => text).join(" "),
       flowTitle: heading(answer.flowTitle),
       flow: claims("flow"),
       parts: claims("parts"),
-      choices: claims("choices"),
       start: claims("start"),
     },
     dropped,

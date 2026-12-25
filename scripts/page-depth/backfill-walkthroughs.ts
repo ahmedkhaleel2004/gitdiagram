@@ -12,6 +12,7 @@
  *
  *   bun run walkthroughs:backfill [--min-stars 2000] [--limit N]
  *     [--concurrency 3] [--cap-usd 5] [--log FILE] [--only owner/repo,...]
+ *     [--list FILE of rank-repositories.ts, in its order]
  *     [--origin https://gitdiagram.com] [--apply]
  */
 import { readFileSync } from "node:fs";
@@ -45,7 +46,14 @@ const concurrency = Math.min(
 const capUsd = numberOption(args, "--cap-usd", 5);
 const origin = new URL(textOption(args, "--origin") ?? "https://gitdiagram.com")
   .origin;
-const only = textOption(args, "--only")?.toLowerCase().split(",");
+// In the order they are named, whatever their stars.
+const list = textOption(args, "--list");
+const named =
+  textOption(args, "--only")?.toLowerCase().split(",") ??
+  (list
+    ? readFileSync(list, "utf8").toLowerCase().split("\n").filter(Boolean)
+    : undefined);
+const place = new Map(named?.map((slug, index) => [slug, index]));
 const log = openLog(
   textOption(args, "--log") ??
     join(homedir(), ".local/state/gitdiagram/walkthroughs.jsonl"),
@@ -69,16 +77,21 @@ const queue = entries
     stars: entry.stargazerCount ?? 0,
   }))
   .filter(({ username, repo, stars }) =>
-    only
-      ? only.includes(`${username}/${repo}`)
+    named
+      ? place.has(`${username}/${repo}`)
       : stars >= minStars && !isNoindexRepository(username, repo),
   )
-  .sort((a, b) => b.stars - a.stars)
+  .sort((a, b) =>
+    named
+      ? place.get(`${a.username}/${a.repo}`)! -
+        place.get(`${b.username}/${b.repo}`)!
+      : b.stars - a.stars,
+  )
   .filter(({ username, repo }) => !log.settled.has(`${username}/${repo}`))
   .slice(0, limit);
 
 console.log(
-  `${queue.length} explanations to write (version ${WALKTHROUGH_VERSION}, ${only ? "named" : `${minStars}+ stars`}, ${log.settled.size} settled before), ${concurrency} at a time. About $${(queue.length * USUAL_USD).toFixed(2)} of the Sarvam credit and ${((queue.length * USUAL_SECONDS) / concurrency / 3600).toFixed(1)} hours; stops at $${capUsd}, $${log.usd.toFixed(2)} of it spent.${apply ? "" : " Dry run: pass --apply to write them."}`,
+  `${queue.length} explanations to write (version ${WALKTHROUGH_VERSION}, ${named ? "named" : `${minStars}+ stars`}, ${log.settled.size} settled before), ${concurrency} at a time. About $${(queue.length * USUAL_USD).toFixed(2)} of the Sarvam credit and ${((queue.length * USUAL_SECONDS) / concurrency / 3600).toFixed(1)} hours; stops at $${capUsd}, $${log.usd.toFixed(2)} of it spent.${apply ? "" : " Dry run: pass --apply to write them."}`,
 );
 if (!apply) {
   for (const { username, repo, stars } of queue.slice(0, 20))

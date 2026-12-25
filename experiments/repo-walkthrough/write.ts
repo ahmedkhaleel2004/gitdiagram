@@ -26,14 +26,13 @@ async function worker() {
       const file = join(out, walkthroughKey(owner, repo));
       await mkdir(join(file, ".."), { recursive: true });
       await Bun.write(file, JSON.stringify(made.walkthrough, null, 1));
-      const { flow, parts, choices, start } = made.walkthrough;
+      const { flow, parts, start } = made.walkthrough;
       row = {
         slug,
         ok: true,
         readMs,
-        kept: [flow.length, parts.length, choices.length, start.length],
+        kept: [flow.length, parts.length, start.length],
         dropped: made.dropped,
-        changed: made.changed,
       };
     } catch (error) {
       row = { slug, ok: false, error: String(error).slice(0, 300) };

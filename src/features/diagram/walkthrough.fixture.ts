@@ -14,6 +14,5 @@ export const walkthroughFixture: Walkthrough = {
     { title: "Answer", text: "The result goes back.", at },
   ],
   parts: [{ title: "Queue", text: "Holds the jobs in order.", at }],
-  choices: [],
   start: [{ title: "Server.start", text: "Shows the whole path.", at }],
 };

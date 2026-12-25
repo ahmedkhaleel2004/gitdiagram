@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 // The longer written explanation of a well-known public repository: what
-// happens from its entry point to its result, what each main part does, the
-// choices behind it and where to start reading. Written apart from the diagram
+// happens from its entry point to its result, what each main part does and
+// where to start reading. Written apart from the diagram
 // (src/server/walkthrough/), by an operator's back-fill only. The repository
 // page's readout and its Markdown twin show it; without one both stay as they
 // are.
@@ -32,7 +32,6 @@ export const storedWalkthrough = z.object({
   flowTitle: z.string().min(1),
   flow: z.array(claim).min(1),
   parts: z.array(claim).min(1),
-  choices: z.array(claim),
   start: z.array(claim),
 });
 
@@ -64,12 +63,6 @@ export function walkthroughSections(walkthrough: Walkthrough) {
       title: "What each part does",
       ordered: false,
       claims: walkthrough.parts,
-    },
-    {
-      id: "choices",
-      title: "Design choices",
-      ordered: false,
-      claims: walkthrough.choices,
     },
     {
       id: "start",

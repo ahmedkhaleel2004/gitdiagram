@@ -4,20 +4,18 @@ import OpenAI from "openai";
 import { zodResponseFormat } from "openai/helpers/zod";
 import type { ZodType } from "zod";
 
-import type { Walkthrough } from "~/features/diagram/walkthrough";
+import type {
+  Walkthrough,
+  WalkthroughClaim,
+} from "~/features/diagram/walkthrough";
 import { toTaggedMessage } from "~/server/generate/format";
-import {
-  checkAnswer,
-  createChecker,
-  SECTIONS,
-  tooLittle,
-  type Shown,
-} from "./check";
+import { checkAnswer, tooLittle, type Shown } from "./check";
+import { evidenceFor } from "./evidence";
 import { excerptAround } from "./places";
 import {
   answerSchema,
-  CHECK_PROMPT,
-  checkSchema,
+  AUDIT_PROMPT,
+  auditSchema,
   PLAN_PROMPT,
   planSchema,
   WALKTHROUGH_VERSION,
@@ -25,7 +23,7 @@ import {
 } from "./prompts";
 import { NoWalkthrough, type WalkthroughSource } from "./source";
 
-// One model writes, another checks, both paid from the Sarvam credit. In
+// One model writes, two others check, all paid from the Sarvam credit. In
 // rupees for a million tokens (docs.sarvam.ai, and what the bills say).
 const MODELS = {
   writer: {
@@ -34,7 +32,9 @@ const MODELS = {
     cached: 0.25,
     output: 55,
   },
-  checker: { id: "glm5.3-flash", input: 13.5, cached: 2.5, output: 45 },
+  // Neither is of the writer's family, nor of the other's.
+  auditor: { id: "glm5.3-flash", input: 13.5, cached: 2.5, output: 45 },
+  second: { id: "gemma4", input: 35, cached: 10, output: 90 },
 };
 type Role = keyof typeof MODELS;
 
@@ -109,7 +109,16 @@ function createAsker(apiKey: string, spent: Spending, signal?: AbortSignal) {
   };
 }
 
-const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+(?=[A-Z`"])/);
+/** A text by its letters and digits: models mend spaces and quotes. */
+const lettersOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
+/** Whether each line it quotes is there: they need not be neighbours. */
+const isQuoted = (quote: string, known: string) => {
+  const lines = quote
+    .split(/\n|\[\.\.\.\]|\s\.\.\.\s|\.\.\.$|…/)
+    .map(lettersOf)
+    .filter((line) => line.length >= 6);
+  return lines.length > 0 && lines.every((line) => known.includes(line));
+};
 
 /** The files the plan asked for, then the weightiest, within the budget. */
 function chooseFiles(
@@ -144,7 +153,6 @@ export async function writeWalkthroughOf(params: {
   walkthrough: Walkthrough;
   spent: Spending;
   dropped: string[];
-  changed: string[];
 }> {
   const { source } = params;
   const spent = params.spent ?? { rupees: 0, inputTokens: 0, outputTokens: 0 };
@@ -187,111 +195,73 @@ export async function writeWalkthroughOf(params: {
     effort: "low",
     maxTokens: 14_000,
   });
-  const { draft, dropped } = checkAnswer(answer, shown);
+  const { draft, opening, dropped } = checkAnswer(answer, shown);
   const little = tooLittle(draft);
   if (little) throw new Error(`Too little can be backed: ${little}.`);
 
-  // Another model reads the same code with only the sentences in hand, half of
-  // them at a time: over a long list it grows careless.
-  const numberOf = new Map(files.map(({ path }, index) => [path, index + 1]));
-  const claims = [
-    { id: "opening", title: "The whole system", at: "", text: draft.opening },
-    ...SECTIONS.flatMap((section) =>
-      draft[section].map(({ title, text, at }, index) => ({
-        id: `${section}-${index + 1}`,
-        title,
-        at: ` [${at.map(({ path, name }) => `file ${numberOf.get(path)} ${name}`).join(", ")}]`,
-        text,
-      })),
-    ),
-  ];
-  let count = 0;
-  const listed = claims.map((claim) => ({
-    ...claim,
-    sentences: sentencesOf(claim.text).map((text) => ({
-      number: ++count,
-      text,
-    })),
-  }));
-  type Verdict = ReturnType<typeof checkSchema.parse>["verdicts"][number];
-  const verdictOf = new Map<number, Verdict>();
-  const check = async (part: typeof listed) => {
-    // It leaves some out now and then: those are asked again, once.
-    for (let round = 0; round < 2; round++) {
-      const open = part.filter(({ sentences }) =>
-        sentences.some(({ number }) => !verdictOf.has(number)),
-      );
-      if (!open.length) return;
-      const { verdicts } = await ask({
-        role: "checker",
-        system: CHECK_PROMPT,
-        user: toTaggedMessage({
-          repository: about,
-          readme: source.readme,
-          code,
-          claims: open
-            .map(
-              ({ title, at, sentences }) =>
-                `${title}${at}\n${sentences.map(({ number, text }) => `  ${number}. ${text}`).join("\n")}`,
-            )
-            .join("\n"),
-        }),
-        schema: checkSchema,
-        effort: "high",
-        maxTokens: 24_000,
-      });
-      for (const verdict of verdicts) verdictOf.set(verdict.number, verdict);
-    }
-  };
-  const half = Math.ceil(listed.length / 2);
-  await Promise.all([check(listed.slice(0, half)), check(listed.slice(half))]);
-
-  const { problemWith } = createChecker(shown);
-  const changed: string[] = [];
-  /** The text as the checker leaves it; null when its first sentence goes. */
-  const settled = (id: string): string | null => {
-    const kept: string[] = [];
-    const { sentences } = listed.find((claim) => claim.id === id)!;
-    for (const [index, { number, text }] of sentences.entries()) {
-      const found = verdictOf.get(number);
-      if (found?.verdict === "right") {
-        kept.push(text);
-        continue;
-      }
-      const fixed = found?.verdict === "fix" ? found.text.trim() : "";
-      const problem = !found
-        ? "not checked"
-        : found.verdict === "drop"
-          ? found.doubt
-          : problemWith(fixed);
-      if (!problem) {
-        changed.push(`${id}: ${text} => ${fixed}`);
-        kept.push(fixed);
-        continue;
-      }
-      dropped.push(`${id}: ${text} (${problem})`);
-      // The rest of a claim leans on how it starts.
-      if (!index) return null;
-    }
-    return kept.join(" ");
-  };
-  const kept = (section: (typeof SECTIONS)[number]) =>
-    draft[section].flatMap((claim, index) => {
-      const text = settled(`${section}-${index + 1}`);
-      return text ? [{ ...claim, text }] : [];
+  // Two other models each read what the claims cite, whole, and strike out.
+  // Nothing is reworded: a claim is right as it was written, or it goes.
+  const shownPaths = files.map(({ path }) => path);
+  const audit = async (
+    role: "auditor" | "second",
+    claims: readonly WalkthroughClaim[],
+    isFlow: boolean,
+  ): Promise<WalkthroughClaim[]> => {
+    if (!claims.length) return [];
+    const evidence = evidenceFor(claims, source.texts, shownPaths);
+    const { verdicts } = await ask({
+      role,
+      system: AUDIT_PROMPT,
+      user: toTaggedMessage({
+        code: evidence,
+        claims: claims
+          .map(
+            ({ title, text, at }, index) =>
+              `${index + 1}. ${isFlow ? "(step) " : ""}${title}: ${text} [${at.map(({ path, name }) => `${path} ${name}`).join(", ")}]`,
+          )
+          .join("\n"),
+      }),
+      schema: auditSchema,
+      effort: "high",
+      maxTokens: 24_000,
     });
+    const known = lettersOf(evidence);
+    return claims.filter((claim, index) => {
+      const found = verdicts.find(({ number }) => number === index + 1);
+      const problem = !found
+        ? "not judged"
+        : !found.holds
+          ? found.against
+          : isQuoted(found.quote, known)
+            ? null
+            : `quotes what is not there: ${found.quote}`;
+      if (problem)
+        dropped.push(`${role}: ${claim.title}: ${claim.text} (${problem})`);
+      return !problem;
+    });
+  };
+  const audited = async (claims: readonly WalkthroughClaim[], isFlow = false) =>
+    audit("second", await audit("auditor", claims, isFlow), isFlow);
+  const [openingLeft, flow, parts, start] = await Promise.all([
+    audited(opening),
+    audited(draft.flow, true),
+    audited(draft.parts),
+    audited(draft.start),
+  ]);
   const final = {
-    opening: settled("opening") ?? "",
+    opening: openingLeft
+      .slice(0, 3)
+      .map(({ text }) => text)
+      .join(" "),
     flowTitle: draft.flowTitle,
-    flow: kept("flow"),
-    parts: kept("parts"),
-    choices: kept("choices"),
-    start: kept("start"),
+    flow,
+    parts,
+    start,
   };
   const left = tooLittle(final);
   if (left)
     throw new Error(
-      `Too little is left after the check: ${left} (${dropped.at(-1)}).`,
+      `Too little is left after the check: ${left}. ${dropped.slice(0, 3).join(" | ")}`,
     );
   return {
     walkthrough: {
@@ -303,6 +273,5 @@ export async function writeWalkthroughOf(params: {
     },
     spent,
     dropped,
-    changed,
   };
 }
