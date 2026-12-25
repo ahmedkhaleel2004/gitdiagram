@@ -179,7 +179,8 @@ export function SponsorPageContent({ content }: { content: SponsorContent }) {
               <p>
                 Figures refresh about every hour, lifetime totals daily. The
                 30-day window ends at the time shown. Visitors are unique within
-                each window. Pageviews measure site traffic, not ad impressions.
+                each window. Pageviews measure site traffic, not ad impressions;
+                a search counts once, not once per letter.
               </p>
             </div>
           )}

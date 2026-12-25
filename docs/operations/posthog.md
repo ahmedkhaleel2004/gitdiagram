@@ -6,6 +6,16 @@ The browser enables click/submit autocapture, page views and exits, click/scroll
 heatmaps, rage/dead clicks, native Web Vitals, unhandled errors, and session replay configured for all sessions. Native `$web_vitals` replaces the separate custom `web_vital` events, avoiding
 duplicate collection and making the metrics available in PostHog's built-in views.
 
+## What counts as a page view
+
+`src/app/providers.tsx` sends one `$pageview` per address, paging, sorting and
+filters included. The searches on `/browse` and `/videos` rewrite the address
+with every letter, so there a search counts once it has rested for two seconds
+(`src/lib/typed-search.ts`). Until December 2026 every letter counted.
+The figures on /advertise leave those out by the same rule (`letterByLetterViews`
+in `src/server/sponsor-stats.ts`); the dashboard's Usage tab and PostHog itself
+still show them.
+
 ## How long a new diagram takes
 
 `diagram_generated` carries `duration_ms`, from asking for the run to its saved
