@@ -10,7 +10,7 @@ import {
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { redis, type RedisSecrets } from "./redis";
-import { saveStateFile } from "./state-file";
+import { tryStateFile } from "./state-file";
 import { stripeCharges } from "./stripe";
 
 import { S3Client } from "bun";
@@ -199,19 +199,11 @@ export class Money {
       const at = Date.parse(key.slice(key.lastIndexOf("@") + 1));
       if (!(at >= since)) this.costs.delete(key);
     }
-    try {
-      saveStateFile(
-        this.cacheFile,
-        JSON.stringify(Object.fromEntries(this.costs)),
-      );
-    } catch (error) {
-      console.error(
-        JSON.stringify({
-          event: "cost_cache_write_failed",
-          error: String(error),
-        }),
-      );
-    }
+    tryStateFile(
+      this.cacheFile,
+      JSON.stringify(Object.fromEntries(this.costs)),
+      "cost_cache_write_failed",
+    );
   }
 }
 

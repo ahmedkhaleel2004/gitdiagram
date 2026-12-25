@@ -14,7 +14,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildDirectory, type Directory } from "./people-directory";
 import { redis, type RedisSecrets } from "./redis";
-import { saveStateFile } from "./state-file";
+import { saveStateFile, tryStateFile } from "./state-file";
 
 const APP_ID = 5127019;
 const HOUR = 60 * 60_000;
@@ -217,11 +217,7 @@ export class People {
         this.signedInError = null;
         if (nextJson !== prevJson) {
           changed = true;
-          try {
-            saveStateFile(this.signedInFile, nextJson);
-          } catch {
-            // Only a head start for the next restart.
-          }
+          tryStateFile(this.signedInFile, nextJson);
         }
       } catch (error) {
         changed ||= this.signedInError === null;
@@ -573,13 +569,11 @@ export class People {
   }
 
   private saveProfiles() {
-    try {
-      saveStateFile(this.cacheFile, JSON.stringify(this.profiles));
-    } catch (error) {
-      console.error(
-        JSON.stringify({ event: "people_cache_failed", error: String(error) }),
-      );
-    }
+    tryStateFile(
+      this.cacheFile,
+      JSON.stringify(this.profiles),
+      "people_cache_failed",
+    );
   }
 }
 

@@ -25,7 +25,7 @@ import { Worker } from "node:worker_threads";
 import { directoryPage, type Directory } from "./people-directory";
 import { searchView, type SearchView } from "./search";
 import { Site, SiteError } from "./site";
-import { saveStateFile } from "./state-file";
+import { saveStateFile, tryStateFile } from "./state-file";
 import { Usage } from "./usage";
 import { liveView, stateView } from "./view";
 
@@ -285,13 +285,7 @@ function sample() {
   const now = Date.now();
   history.push([now, liveView(live.site, "cities", now).people]);
   history = history.filter(([at]) => at > now - HISTORY_MS);
-  try {
-    saveStateFile(HISTORY_FILE, JSON.stringify(history));
-  } catch (error) {
-    console.error(
-      JSON.stringify({ event: "history_write_failed", error: String(error) }),
-    );
-  }
+  tryStateFile(HISTORY_FILE, JSON.stringify(history), "history_write_failed");
 }
 setInterval(sample, SAMPLE_MS).unref();
 // A first point soon after the socket opens, so the line starts at once.
@@ -358,9 +352,7 @@ async function refreshSearch(): Promise<SearchView> {
       }
       searchRev++;
       broadcast("search", { v: searchRev });
-      try {
-        saveStateFile(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
-      } catch {}
+      tryStateFile(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
       return view;
     } finally {
       searching = null;

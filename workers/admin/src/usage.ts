@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { packPayload, type EncodedPayload } from "./payload";
 import { redis, type RedisSecrets } from "./redis";
-import { saveStateFile } from "./state-file";
+import { tryStateFile } from "./state-file";
 import { stripeCharges } from "./stripe";
 
 import { S3Client } from "bun";
@@ -463,13 +463,7 @@ export class Usage {
     this.s.tops = Object.fromEntries(
       [...this.tops.entries()].filter(([k]) => !k.includes("-")),
     );
-    try {
-      saveStateFile(this.file, JSON.stringify(this.s));
-    } catch (error) {
-      console.error(
-        JSON.stringify({ event: "usage_write_failed", error: String(error) }),
-      );
-    }
+    tryStateFile(this.file, JSON.stringify(this.s), "usage_write_failed");
   }
 
   // ---- PostHog -----------------------------------------------------------------
