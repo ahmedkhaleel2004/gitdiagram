@@ -67,7 +67,6 @@ export function ArticleDiagram({
       <div
         ref={frameRef}
         className={styles.frame}
-        data-cropped={view?.cropped || undefined}
         style={
           view
             ? { height: view.height + PAD * 2 }
