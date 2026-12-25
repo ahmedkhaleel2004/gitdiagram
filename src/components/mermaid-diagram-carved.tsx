@@ -52,6 +52,7 @@ export const CarvedCanvas = memo(function CarvedCanvas({
   geometry,
   rise,
   lamp,
+  glow,
   hidden,
   reading = false,
   still = false,
@@ -61,6 +62,8 @@ export const CarvedCanvas = memo(function CarvedCanvas({
   geometry: CarvedGeometry;
   rise: boolean;
   lamp?: RefObject<HTMLElement | null>;
+  /** The surface whose glow follows the lamp: see CarvedDiagram. */
+  glow?: RefObject<HTMLElement | null>;
   /** Parts out of view (a phone's crop in the page). */
   hidden?: ReadonlySet<string>;
   /** Drawn for reading (the repository page): see CarvedDiagram. */
@@ -103,6 +106,7 @@ export const CarvedCanvas = memo(function CarvedCanvas({
         geometry={geometry}
         rise={rise}
         lamp={lamp ?? false}
+        glow={glow}
         hidden={hidden}
         reading={reading}
         still={still}

@@ -1327,6 +1327,7 @@ const MermaidChart = ({
               geometry={geometry}
               rise={rise}
               lamp={lampRef}
+              glow={containerRef}
               reading
             />
           )}
