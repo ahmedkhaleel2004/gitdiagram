@@ -43,7 +43,6 @@ import { recordAgentFetch } from "~/server/visibility/agent-fetch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
 
 const querySchema = z.object({
   ...repositoryFields,

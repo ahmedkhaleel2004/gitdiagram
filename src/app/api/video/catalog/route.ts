@@ -5,7 +5,6 @@ import { errorText, logEvent } from "~/server/log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
 
 /**
  * One page of the /videos gallery (search, sort, star filter and page as on

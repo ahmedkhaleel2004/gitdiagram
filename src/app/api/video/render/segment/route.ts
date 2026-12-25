@@ -18,12 +18,9 @@ import { readVideoArtifact } from "~/server/explainer/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Above one attempt's timeout (SEGMENT_ATTEMPT_MS), which the caller enforces.
-export const maxDuration = 300;
 
 /**
- * Chromium renders running on this instance. Fluid compute sends many
- * requests to one instance, and each render is a whole Chromium plus an
+ * Chromium renders running on this instance. Each is a whole Chromium plus an
  * encoder, so past the limit the caller is told to retry: its next attempt
  * usually lands on an instance with room.
  */
@@ -53,9 +50,10 @@ function busyResponse(): Response {
 
 /**
  * Render one ~5 s segment of a film, or (format "poster") remake a video's
- * poster. Called only by the render route, server to server, with a signature
- * over the exact job. A segment's answer streams progress as JSON lines and
- * ends with the segment itself; the render stops if the caller goes away.
+ * poster. Called by the render and generate routes, server to server, with a
+ * signature over the exact job. A segment's answer streams progress as JSON
+ * lines and ends with the segment itself; the render stops if the caller goes
+ * away.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!isVideoExplainerEnabled())

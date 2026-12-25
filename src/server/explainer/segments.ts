@@ -53,10 +53,10 @@ export const segmentJobSchema = z.strictObject({
 
 export type SegmentJob = z.infer<typeof segmentJobSchema>;
 
-// The render route runs for at most 800 s. The whole render (segments, the
-// soundtrack, joining and storing) has one deadline inside that; segments get
-// a shorter one, leaving time to join the film and store it, and their
-// signatures stay valid until then, so a retry late in a render still passes.
+// The whole render (segments, the soundtrack, joining and storing) has one
+// deadline; segments get a shorter one, leaving time to join the film and
+// store it, and their signatures stay valid until then, so a retry late in a
+// render still passes.
 /** How long a whole render has, from the first segment to the stored file. */
 export const RENDER_TOTAL_DEADLINE_MS = 780_000;
 /** How long every segment of a render has, retries included. */

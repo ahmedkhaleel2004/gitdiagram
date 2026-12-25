@@ -20,7 +20,6 @@ import { modelLabel } from "~/features/explainer/model-label";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
 
 const MAX_MESSAGE = 4000;
 
