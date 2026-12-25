@@ -173,7 +173,8 @@
   "patchedDependencies": {
     "@opennextjs/cloudflare@1.21.2": "patches/@opennextjs%2Fcloudflare@1.21.2.patch",
     "minimatch@3.1.5": "patches/minimatch@3.1.5.patch",
-    "minimatch@9.0.9": "patches/minimatch@9.0.9.patch"
+    "minimatch@9.0.9": "patches/minimatch@9.0.9.patch",
+    "mermaid@12.4.1": "patches/mermaid@12.4.1.patch"
   },
   "trustedDependencies": [
     "ffmpeg-static"
