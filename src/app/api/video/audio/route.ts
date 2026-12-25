@@ -36,8 +36,24 @@ export async function GET(request: Request): Promise<Response> {
     parsed.data.beat,
   );
   if (!clip) return jsonErrorResponse("Narration not found.", 404);
-  return new Response(new Uint8Array(clip), {
+  // A player whose download broke asks for the rest, "bytes=N-". The edge
+  // sends these here, past its cache. Any other kind of range gets it all.
+  const from = /^bytes=(\d{1,12})-$/.exec(request.headers.get("range") ?? "");
+  const start = from ? Number(from[1]) : 0;
+  if (from && start >= clip.length)
+    return new Response(null, {
+      status: 416,
+      headers: {
+        "Content-Range": `bytes */${clip.length}`,
+        "Cache-Control": "no-store",
+      },
+    });
+  return new Response(new Uint8Array(clip.subarray(start)), {
+    status: from ? 206 : 200,
     headers: {
+      ...(from && {
+        "Content-Range": `bytes ${start}-${clip.length - 1}/${clip.length}`,
+      }),
       "Content-Type": "audio/mpeg",
       // A clip URL names its video version, so its bytes never change and
       // the CDN and browsers can keep it forever.

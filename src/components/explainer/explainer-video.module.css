@@ -375,6 +375,12 @@
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
+/* Chosen, but the narration it needs is still loading: faint until it
+   plays at this speed. */
+.speedButton[data-waiting] {
+  color: color-mix(in srgb, currentColor 40%, transparent);
+  transition: color 120ms ease-out 250ms;
+}
 
 /* The volume control shares the seek bar's groove and key. */
 .scrubber {
@@ -1249,11 +1255,21 @@
   --muted: #7b6f8a;
   --ink: #16101e;
 }
-[role="alert"] > .skeletonLabel {
+[role="alert"] > .skeletonLabel,
+.skeletonLabel[data-waiting] {
   background: rgba(253, 251, 255, 0.86);
   box-shadow:
     0 0 0 1px rgba(58, 26, 100, 0.14),
     0 6px 16px -6px rgba(52, 22, 94, 0.3);
+}
+/* Over the film, and only for a wait long enough to notice. */
+.skeletonLabel[data-waiting] {
+  animation: waiting-in 160ms ease-out 400ms both;
+}
+@keyframes waiting-in {
+  from {
+    opacity: 0;
+  }
 }
 [role="alert"] > .skeletonLabel .metaButton {
   color: #16101e;

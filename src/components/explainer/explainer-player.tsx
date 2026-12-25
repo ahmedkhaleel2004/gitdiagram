@@ -120,6 +120,8 @@ export function ExplainerPlayer({
       });
   }, []);
   const [playing, setPlaying] = useState(false);
+  // Playing, but the narration has not arrived this far yet.
+  const [waiting, setWaiting] = useState(false);
   const [ended, setEnded] = useState(false);
   // Where the play key stands on the paused frame (see play-key-spot.ts);
   // null until it has been placed, and the key waits unseen till then.
@@ -144,6 +146,8 @@ export function ExplainerPlayer({
   const { volume, muted, setMuted, changeVolume } = useVideoVolume();
   const readVolume = useEffectEvent(() => volume);
   const [holding, setHolding] = useState(false);
+  // The speed it really plays at: a new one takes the whole narration.
+  const [heardSpeed, setHeardSpeed] = useState(1);
   // The floating keys are hidden; the next touch only brings them back.
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef(0);
@@ -407,6 +411,14 @@ export function ExplainerPlayer({
           tracker.current?.pause();
           setPlaying(false);
         };
+        // The download gave up, and the film has played all that arrived.
+        mixer.onLost = () => {
+          if (cancelled) return;
+          mixer.pause();
+          tracker.current?.pause();
+          setPlaying(false);
+          fail("The narration could not be loaded.");
+        };
         wait("The narration took too long to load.");
         mixer
           .load(message.sfx)
@@ -414,6 +426,7 @@ export function ExplainerPlayer({
             window.clearTimeout(timeout);
             if (cancelled) return;
             setError(null);
+            setHeardSpeed(1);
             setReady(true);
           })
           .catch(() => {
@@ -444,11 +457,18 @@ export function ExplainerPlayer({
 
   const rate = holding && playing ? HOLD_SPEED : speed;
   useEffect(() => {
-    if (ready)
-      audio.current?.setRate(rate).catch((error: unknown) => {
+    const mixer = audio.current;
+    if (!ready || !mixer) return;
+    mixer
+      .setRate(rate)
+      .then(() => {
+        if (audio.current === mixer) setHeardSpeed(mixer.speed);
+      })
+      .catch((error: unknown) => {
         console.error("Explainer speed change failed", error);
       });
   }, [rate, ready]);
+  const speedWaiting = ready && rate !== heardSpeed;
 
   // While playing, every frame seeks the stage to the audio clock.
   useEffect(() => {
@@ -458,6 +478,7 @@ export function ExplainerPlayer({
       const mixer = audio.current;
       if (!mixer?.isPlaying) return;
       const time = mixer.currentTime();
+      setWaiting(mixer.isWaiting);
       watch().frame(Math.min(time, duration));
       if (time >= duration) {
         watch().pause();
@@ -471,7 +492,10 @@ export function ExplainerPlayer({
       frameId = requestAnimationFrame(loop);
     };
     frameId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frameId);
+    return () => {
+      cancelAnimationFrame(frameId);
+      setWaiting(false);
+    };
   }, [playing, duration, seekStage, watch]);
 
   // Paused, the key finds a place on the frame where nothing is: on the
@@ -795,6 +819,12 @@ export function ExplainerPlayer({
                   </span>
                 </span>
               ))}
+            {waiting && (
+              <span className={styles.skeletonLabel} data-waiting="">
+                <ActivityMark />
+                <span className={styles.shimmer}>Loading…</span>
+              </span>
+            )}
           </button>
         )}
         {expanded && barsShowing && (
@@ -804,7 +834,11 @@ export function ExplainerPlayer({
         )}
         {holding && playing && (
           <span className={styles.holdBadge} aria-hidden="true">
-            <FastForward size={13} fill="currentColor" />
+            {speedWaiting ? (
+              <ActivityMark />
+            ) : (
+              <FastForward size={13} fill="currentColor" />
+            )}
             {HOLD_SPEED}×
           </span>
         )}
@@ -851,7 +885,8 @@ export function ExplainerPlayer({
           type="button"
           className={`e6-key-quiet ${styles.controlButton} ${styles.speedButton}`}
           onClick={cycleSpeed}
-          aria-label={`Playback speed ${speed}×, change`}
+          data-waiting={(speedWaiting && !holding) || undefined}
+          aria-label={`Playback speed ${speed}×${speedWaiting && !holding ? " once it has loaded" : ""}, change`}
           title="Playback speed"
         >
           {speed}×
