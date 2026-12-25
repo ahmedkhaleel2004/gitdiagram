@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
-
 import { diagramLayoutVersion as diagramLayoutVersionOf } from "./scripts/diagram-layout-version.mjs";
 import { diagramPictureVersion as diagramPictureVersionOf } from "./scripts/diagram-picture-version.mjs";
+import { mermaidParts } from "./scripts/mermaid-parts.mjs";
 
 const isDevelopment = process.env.NODE_ENV !== "production";
 
@@ -99,18 +98,7 @@ const NOT_ON_WORKERS = "./src/lib/not-on-workers.ts";
 const forWorkers = process.env.WORKERS_BUILD === "1";
 const browserOnly = [
   "mermaid",
-  // The parts of Mermaid the viewer fetches ahead, by the names it uses: an
-  // upgrade renames them, and they are only written there.
-  ...Array.from(
-    readFileSync(
-      new URL(
-        "./src/components/generation/load-diagram-renderer.ts",
-        import.meta.url,
-      ),
-      "utf8",
-    ).matchAll(/import\("(mermaid\/[^"]+)"\)/g),
-    (match) => match[1] ?? "",
-  ),
+  ...mermaidParts(new URL("./", import.meta.url)),
   "posthog-js/full/no-external",
   "posthog-js/customizations",
 ];
