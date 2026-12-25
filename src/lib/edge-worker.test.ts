@@ -6,6 +6,7 @@ import { createEdgeHandler } from "../../cloudflare/edge-handler";
 import { WARM_SECRET_HEADER, nextRscCacheBuster } from "./cloudflare-edge";
 import { kvPageKey, type KvNamespace } from "./colo-cache";
 import { isNoindexRepositoryPath } from "./noindex-repos";
+import { staticFileKey, staticFileType } from "./static-files";
 
 const TEST_BUILD = {
   buildId: "edge-test-build",
@@ -428,6 +429,78 @@ describe("cloudflare/edge Worker end-to-end", () => {
     );
     expect(warmed.status).toBe(200);
     expect(await warmed.text()).toContain("html");
+  });
+
+  it("answers a newer build's file from KV, and never lets a missing one be kept", async () => {
+    vi.stubGlobal("caches", createFakeCaches().caches);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const kv = createFakeKv();
+    const path = "/_next/static/chunks/new-build.js";
+    await kv.put(staticFileKey(path), "console.log(1)", {
+      metadata: { type: staticFileType(path) },
+    });
+    // The site's Worker: one file of its own, and a careless "not found".
+    const site = vi.fn(async (request: Request) =>
+      request.url.endsWith("/site-has-it.js")
+        ? new Response("site", { headers: { "Cache-Control": "immutable" } })
+        : new Response("no", {
+            status: 404,
+            headers: { "Cache-Control": "public, max-age=60" },
+          }),
+    );
+    const env = {
+      SITE: { fetch: site },
+      PAGE_CACHE_KV: kv,
+    };
+    const ask = (pathname: string, method = "GET") =>
+      loadEdgeWorker().fetch(
+        new Request(`https://gitdiagram.com${pathname}`, {
+          method,
+          headers: { "user-agent": BROWSER_UA },
+        }),
+        env,
+        { waitUntil: () => undefined },
+      );
+
+    const found = await ask(path);
+    expect(found.status).toBe(200);
+    expect(await found.text()).toBe("console.log(1)");
+    expect(found.headers.get("content-type")).toBe("text/javascript");
+    expect(found.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+    expect(found.headers.get("access-control-allow-origin")).toBe("*");
+    expect(found.headers.get("x-content-type-options")).toBe("nosniff");
+    const head = await ask(path, "HEAD");
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    expect(site).not.toHaveBeenCalled();
+
+    const own = await ask("/_next/static/chunks/site-has-it.js");
+    expect(await own.text()).toBe("site");
+    expect(own.headers.get("cache-control")).toBe("immutable");
+
+    const missing = await ask("/_next/static/chunks/gone.js");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("cache-control")).toBe("no-store");
+
+    // Workers KV down: said so, and the site's Worker still answers.
+    kv.getWithMetadata.mockRejectedValueOnce(new Error("kv down"));
+    const spare = await ask("/_next/static/chunks/site-has-it.js");
+    expect(await spare.text()).toBe("site");
+    expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+      {
+        event: "edge.static_file_missing",
+        path: "/_next/static/chunks/gone.js",
+        status: 404,
+      },
+      {
+        event: "edge.static_file_missing",
+        path: "/_next/static/chunks/site-has-it.js",
+        status: 200,
+        error: "kv down",
+      },
+    ]);
   });
 
   it("refuses a caller over the repository-page limit before any cache read, and counts each request once", async () => {

@@ -27,6 +27,7 @@ on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/c
 
 - deploy: push to `main`. by hand: `bun run cf:deploy` (`--skip-build`, `--secrets`). it refuses to start while any config binds a placeholder KV id: `node scripts/cf-page-cache-kv.mjs set <id>` sets the page cache namespace in all four. the site's worker warms each new build itself for its first 12 minutes (cron).
 - a new durable object class the server binds must ship in `gitdiagram` one deploy earlier.
+- a deploy takes up to about 25 seconds to reach every machine, so the deploy first writes the build's `_next/static` files to the page cache's KV namespace for a week, where an edge worker without a file looks before it asks the site's worker (`src/lib/static-files.ts`). `edge.static_file_missing` in its logs is a file found nowhere, or KV failing.
 - every deploy empties the page cache and cuts open streams. many deploys in a day cost R2 writes and slow first views.
 - `workers/state` owns live counters, locks, payments, controls and sign-in and video indexes. the four site workers call its one SQLite durable object directly. the dashboard, containers and scripts use its authenticated HTTP endpoint under the old `UPSTASH_REDIS_REST_*` names. ship it by hand before a site change that needs it. see `workers/state/README.md`.
 - `workers/presence` and `workers/errors` deploy by hand (`bunx wrangler deploy` in the folder), before a site deploy that needs them. bump `PRESENCE_PROTOCOL` with any protocol change, worker first.

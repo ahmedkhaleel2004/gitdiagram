@@ -41,6 +41,11 @@ import {
   SPONSOR_ANSWER_HEADERS,
   sponsorAnswer,
 } from "../src/lib/sponsor-campaign";
+import {
+  STATIC_FILES_PATH,
+  staticFileKey,
+  type StaticFileMetadata,
+} from "../src/lib/static-files";
 import { matchEdgeAnswer, withEdgeAnswers } from "./edge-answers";
 
 export interface EdgeBuildInfo {
@@ -209,6 +214,57 @@ function refusal(request: Request, url: URL): Response | null {
   return null;
 }
 
+/**
+ * A hashed file this version was not deployed with. Workers Assets answers
+ * the ones it has before this Worker runs, so this is a newer build's file,
+ * asked for while a deploy spreads, or one long gone. The deploy wrote the
+ * new build's to KV before anything went live (src/lib/static-files.ts);
+ * the site's Worker, with files of its own, is asked after that. A "not
+ * found" is never kept: the file may be there a second later.
+ */
+async function otherBuildFile(
+  request: Request,
+  env: EdgeWorkerEnv,
+  pathname: string,
+): Promise<Response> {
+  let failure: string | undefined;
+  try {
+    const kept = await env.PAGE_CACHE_KV?.getWithMetadata<StaticFileMetadata>(
+      staticFileKey(pathname),
+      { type: "arrayBuffer" },
+    );
+    if (kept?.value)
+      return new Response(request.method === "HEAD" ? null : kept.value, {
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "Content-Type": kept.metadata?.type ?? "application/octet-stream",
+        },
+      });
+  } catch (error) {
+    failure = error instanceof Error ? error.message : "unknown";
+  }
+  const answer = await env.SITE.fetch(
+    new Request(request, {
+      redirect: "manual",
+      cf: (request as Request & { cf?: object }).cf,
+    } as RequestInit),
+  );
+  if (answer.ok && !failure) return answer;
+  console.warn(
+    JSON.stringify({
+      event: "edge.static_file_missing",
+      path: pathname,
+      status: answer.status,
+      ...(failure ? { error: failure } : {}),
+    }),
+  );
+  if (answer.ok || answer.status === 304) return answer;
+  const missing = new Response(answer.body, answer);
+  missing.headers.set("Cache-Control", "no-store");
+  return missing;
+}
+
 export function createEdgeHandler(
   build: EdgeBuildInfo,
   siteHeaders: Record<string, string>,
@@ -309,6 +365,11 @@ export function createEdgeHandler(
     if (request.method === "POST") {
       return anonymousCredentialStatusAnswer(request, url);
     }
+    if (
+      url.pathname.startsWith(STATIC_FILES_PATH) &&
+      (request.method === "GET" || request.method === "HEAD")
+    )
+      return otherBuildFile(request, env, url.pathname);
     if (request.method !== "GET") return null;
     const path = url.pathname.replace(/\/+$/, "");
     if (path === "/api/sponsor")
