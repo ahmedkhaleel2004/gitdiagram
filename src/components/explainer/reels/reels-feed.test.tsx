@@ -30,6 +30,9 @@ const output = vi.hoisted(() => ({
   destination: { gain: { setTargetAtTime: vi.fn() } },
 }));
 
+const capture = vi.hoisted(() => vi.fn());
+vi.mock("~/lib/analytics-client", () => ({ captureAnalyticsEvent: capture }));
+
 vi.mock("next/link", () => ({
   default: ({
     href,
@@ -242,6 +245,36 @@ describe("ReelsFeed", () => {
       screen.getByRole("button", { name: "Pause acme/moon" }),
     ).toBeTruthy();
     expect(container.querySelectorAll(sign)).toHaveLength(0);
+  });
+
+  it("counts a share only when the share sheet was used", async () => {
+    vi.mocked(loadReelVideo).mockResolvedValue({
+      repository: "acme/rocket",
+      stats: {},
+      timing: { DURATION: 60 },
+    } as VideoArtifact);
+    const share = vi
+      .fn(async () => undefined)
+      .mockRejectedValueOnce(new DOMException("Closed", "AbortError"));
+    vi.stubGlobal("navigator", { ...navigator, share });
+    try {
+      render(<ReelsFeed initial={page([card("acme", "rocket")])} />);
+      await act(async () => undefined);
+      const button = screen.getByRole("button", { name: "Share acme/rocket" });
+      const shares = () =>
+        capture.mock.calls.filter(([event]) => event === "video_shared");
+      await act(async () => fireEvent.click(button));
+      expect(share).toHaveBeenCalledOnce();
+      expect(shares()).toHaveLength(0);
+      await act(async () => fireEvent.click(button));
+      expect(shares()).toHaveLength(1);
+      expect(shares()[0]![1]).toMatchObject({
+        method: "native",
+        surface: "reels",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says so when there are no videos yet", () => {
