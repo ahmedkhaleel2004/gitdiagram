@@ -52,4 +52,26 @@ describe("scripts/cf-usage.mjs", () => {
     expect(status).toBe(2);
     expect(stdout).toContain(`${name}: no data (502)`);
   });
+
+  it("leaves a branch preview out of the site's cost", () => {
+    const worker = (scriptName: string, requests: number) => ({
+      sum: { requests, cpuTimeUs: requests * 1000 },
+      dimensions: { scriptName },
+    });
+    const { stdout } = usage(["--site", "--json"], {
+      rows: {
+        workersInvocationsAdaptive: [
+          worker("gitdiagram-edge", 100),
+          worker("gitdiagram-server", 40),
+          worker("gitdiagram-preview-edge", 7),
+          worker("gitdiagram-preview", 7),
+          worker("gitdiagram-preview-server", 7),
+        ],
+      },
+    });
+    expect(JSON.parse(stdout).window.totals).toMatchObject({
+      workerRequests: 100,
+      workerCpuMs: 140,
+    });
+  });
 });

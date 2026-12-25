@@ -4,7 +4,7 @@
 //
 //   node scripts/cf-usage.mjs               period to date + projection from the last 24 h
 //   node scripts/cf-usage.mjs --hours 6     project from the last 6 hours instead
-//   node scripts/cf-usage.mjs --site        without test and staging Workers
+//   node scripts/cf-usage.mjs --site        without test, staging and preview Workers
 //   node scripts/cf-usage.mjs --json        the same numbers as JSON
 //   node scripts/cf-usage.mjs --hours 6 --fail-above 150
 //                                           fail above $150 when run manually
@@ -188,10 +188,10 @@ async function names() {
 }
 
 const named = await names();
-// --site: leave out test and staging Workers (and their containers, Durable
+// --site: leave out test, staging and preview Workers (and their containers, Durable
 // Objects, buckets and logs), which are billed but are not the site's cost.
 const SITE_ONLY = flag("--site");
-const NOT_THE_SITE = /staging|perf|test|egress|xreq/;
+const NOT_THE_SITE = /staging|preview|perf|test|egress|xreq/;
 // A deleted container application or Durable Object class keeps its id and
 // loses its name; tonight every deleted one was a test.
 const DELETED =
@@ -581,7 +581,7 @@ if (ceiling > 0) {
   );
 } else {
   if (SITE_ONLY)
-    console.log("Site only: test and staging Workers are left out.");
+    console.log("Site only: test, staging and preview Workers are left out.");
   console.log(
     `Cloudflare usage for account ${ACCOUNT.slice(0, 8)}…, ${iso(now)}`,
   );
