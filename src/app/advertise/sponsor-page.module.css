@@ -322,15 +322,6 @@
   display: none;
 }
 
-/* A white monochrome mark, drawn in the page's ink on a light page. */
-.advertiserLogoMono {
-  filter: invert(1);
-}
-
-:global(.dark) .advertiserLogoMono {
-  filter: none;
-}
-
 :global(.dark) .advertiserLogoDark {
   display: block;
 }
