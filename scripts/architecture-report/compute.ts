@@ -27,13 +27,7 @@ import {
   topFolders,
   type Trait,
 } from "../../src/features/architecture-report/traits";
-
-function flag(name: string, fallback?: string): string {
-  const index = process.argv.indexOf(`--${name}`);
-  const value = index >= 0 ? process.argv[index + 1] : fallback;
-  if (!value) throw new Error(`Missing --${name}`);
-  return value;
-}
+import { flag } from "./flag";
 
 const inDir = path.resolve(flag("in"));
 const sampleSize = Number(flag("sample", "1000"));
@@ -45,7 +39,6 @@ interface Stored {
   username: string;
   repo: string;
   graph: DiagramGraph | null;
-  generatedAt: string;
   lastSuccessfulAt: string;
 }
 interface GitHubMeta {

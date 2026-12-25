@@ -22,13 +22,7 @@ import { readBrowseIndexEntries } from "../../src/server/storage/browse-diagrams
 import { getPublicLocation } from "../../src/server/storage/cache-key";
 import { getJsonObject } from "../../src/server/storage/r2";
 import type { DiagramArtifact } from "../../src/server/storage/types";
-
-function flag(name: string, fallback?: string): string {
-  const index = process.argv.indexOf(`--${name}`);
-  const value = index >= 0 ? process.argv[index + 1] : fallback;
-  if (!value) throw new Error(`Missing --${name}`);
-  return value;
-}
+import { flag } from "./flag";
 
 const outDir = path.resolve(flag("out"));
 const candidateCount = Number(flag("candidates", "1600"));
@@ -47,8 +41,6 @@ await writeFile(
     {
       readAt: new Date().toISOString(),
       indexEntries: index.length,
-      withStars: index.filter((e) => typeof e.stargazerCount === "number")
-        .length,
       candidates,
     },
     null,
@@ -92,11 +84,8 @@ async function worker() {
         const kept = {
           username: artifact.username,
           repo: artifact.repo,
-          stargazerCount: artifact.stargazerCount,
           graph: artifact.graph,
-          generatedAt: artifact.generatedAt,
           lastSuccessfulAt: artifact.lastSuccessfulAt,
-          sourcePaths: artifact.latestSessionSummary?.sourcePaths ?? [],
         };
         await writeFile(file, JSON.stringify(kept));
       } else {
