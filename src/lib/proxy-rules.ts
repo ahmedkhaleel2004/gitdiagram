@@ -71,6 +71,10 @@ function markdownRoute(
 
 /** Which part of the site a counted fetch was for. */
 function fetchSurface(path: string, markdown: boolean): string {
+  // The site's own sections (/compare/{tool}) look like /{owner}/{repo}.
+  const first = path.split("/")[1]?.toLowerCase() ?? "";
+  if (OWN_MARKDOWN_SECTIONS.has(first) || RESERVED_FIRST_SEGMENTS.has(first))
+    return markdown ? `${first}-md` : first;
   if (markdown) return "repo-md";
   if (path === "/") return "home";
   if (path === "/llms.txt" || path === "/llms-full.txt") return path.slice(1);
