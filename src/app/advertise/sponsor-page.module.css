@@ -58,11 +58,6 @@
   text-wrap: pretty;
 }
 
-.introduction strong {
-  font-weight: 640;
-  color: var(--e6-ink);
-}
-
 /* The headline figure: the live 30-day reach, set as a number, not a
    phrase. Tabular figures, so a new count never shifts the line. */
 .heroStat {
@@ -182,9 +177,6 @@
 
 .availability {
   padding-left: 14px;
-  font-size: 14.5px;
-  font-weight: 500;
-  line-height: 1.4;
   color: var(--e6-ink);
 }
 
@@ -656,12 +648,6 @@
   display: block;
 }
 
-.offerHeading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-
 .offerDescription {
   max-width: 560px;
   margin: 16px 0 0;
@@ -855,7 +841,6 @@
   .advertisers > ul {
     grid-auto-flow: row;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 0;
   }
 
   .advertisers li + li,
@@ -866,8 +851,10 @@
 }
 
 @media (max-width: 760px) {
+  /* Room under the booking keys so the page's end never hides behind the
+     sticky bar. */
   .page {
-    padding: 2px 10px 16px;
+    padding: 2px 10px 24px;
   }
 
   .slab {
@@ -921,10 +908,6 @@
   .heroActions {
     justify-content: flex-start;
     margin-top: 22px;
-  }
-
-  .heroActions > .contactActions {
-    justify-content: flex-start;
   }
 
   .contactActions {
@@ -1158,11 +1141,6 @@
   .stickyKey svg {
     width: 16px;
     height: 16px;
-  }
-
-  /* Room under the booking keys so the page's end never hides behind it. */
-  .page {
-    padding-bottom: 24px;
   }
 
   .planList > div {
