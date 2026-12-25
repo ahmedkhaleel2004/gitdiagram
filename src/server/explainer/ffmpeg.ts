@@ -283,54 +283,6 @@ export async function planVerticalEdit(
   });
 }
 
-async function mixSoundtrackInto(
-  dir: string,
-  artifact: VideoArtifact,
-  sfx: SfxCue[],
-  origin: string,
-  signal: AbortSignal | undefined,
-  edit: TimeEdit | undefined,
-): Promise<string> {
-  const voices = await writeVoiceClips(dir, artifact, signal);
-  const effects = new Map<string, string>();
-  for (const name of new Set(sfx.map((cue) => cue.name))) {
-    if (!isKnownEffect(name)) continue;
-    const response = await fetch(
-      `${origin}/video-engine/assets/sfx/${name}.mp3?v=${ENGINE_VERSION}`,
-      { signal },
-    );
-    if (!response.ok) continue;
-    const path = join(dir, `sfx-${name}.mp3`);
-    await writeFile(path, Buffer.from(await response.arrayBuffer()));
-    effects.set(name, path);
-  }
-  const { inputs, graph } = soundtrackGraph({
-    voices,
-    effects,
-    cues: sfx,
-    duration: artifact.timing.DURATION,
-    ...(edit ? { edit } : {}),
-  });
-  const out = join(dir, "soundtrack.m4a");
-  await ffmpeg(
-    await ffmpegPath(),
-    [
-      ...inputs.flatMap((path) => ["-i", path]),
-      "-filter_complex",
-      graph,
-      "-map",
-      "[mix]",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "160k",
-      out,
-    ],
-    signal,
-  );
-  return out;
-}
-
 /**
  * The finished soundtrack as AAC. It needs only the effect cues, which the
  * first segment reports as soon as its stage is built, so it is mixed while
@@ -347,13 +299,43 @@ export async function mixSoundtrack(params: {
 }): Promise<Buffer> {
   const dir = await mkdtemp(join(tmpdir(), "explainer-"));
   try {
-    const out = await mixSoundtrackInto(
-      dir,
-      params.artifact,
-      params.sfx,
-      params.origin,
-      params.signal,
-      params.edit,
+    const { artifact, sfx, origin, signal, edit } = params;
+    const voices = await writeVoiceClips(dir, artifact, signal);
+    const effects = new Map<string, string>();
+    for (const name of new Set(sfx.map((cue) => cue.name))) {
+      if (!isKnownEffect(name)) continue;
+      const response = await fetch(
+        `${origin}/video-engine/assets/sfx/${name}.mp3?v=${ENGINE_VERSION}`,
+        { signal },
+      );
+      if (!response.ok) continue;
+      const path = join(dir, `sfx-${name}.mp3`);
+      await writeFile(path, Buffer.from(await response.arrayBuffer()));
+      effects.set(name, path);
+    }
+    const { inputs, graph } = soundtrackGraph({
+      voices,
+      effects,
+      cues: sfx,
+      duration: artifact.timing.DURATION,
+      ...(edit ? { edit } : {}),
+    });
+    const out = join(dir, "soundtrack.m4a");
+    await ffmpeg(
+      await ffmpegPath(),
+      [
+        ...inputs.flatMap((path) => ["-i", path]),
+        "-filter_complex",
+        graph,
+        "-map",
+        "[mix]",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        out,
+      ],
+      signal,
     );
     return await readFile(out);
   } finally {

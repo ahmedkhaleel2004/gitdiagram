@@ -22,7 +22,7 @@ export function reportHeldBack(
 ): void {
   const origin = requestOrigin(request);
   const clientIp = getClientIp(request);
-  const task = async () => {
+  after(async () => {
     const repository = `${params.username}/${params.repo}`;
     const first = await firstGateNotice({
       clientIp,
@@ -38,10 +38,5 @@ export function reportHeldBack(
       step: params.step,
       ...origin,
     });
-  };
-  try {
-    after(task);
-  } catch {
-    // Outside a request scope: nothing to report to.
-  }
+  });
 }
