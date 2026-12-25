@@ -13,17 +13,13 @@ const config = [
   },
   {
     ignores: [
-      ".next/**",
       ".open-next/**",
       ".open-next-history/**",
       ".claude/**",
       ".agents/**",
       ".playwright-mcp/**",
       "tmp/**",
-      "node_modules/**",
-      "dist/**",
       "coverage/**",
-      "next-env.d.ts",
       "public/video-engine/assets/**",
       // Built by scripts/build-mcp-app.mjs.
       "public/mcp-app/**",
@@ -39,8 +35,6 @@ const config = [
   {
     files: ["**/*.{ts,tsx}"],
     rules: {
-      "@typescript-eslint/array-type": "off",
-      "@typescript-eslint/consistent-type-definitions": "off",
       "@typescript-eslint/consistent-type-imports": [
         "warn",
         {
@@ -55,7 +49,6 @@ const config = [
           argsIgnorePattern: "^_",
         },
       ],
-      "@typescript-eslint/require-await": "off",
       "react-hooks/set-state-in-effect": "off",
     },
   },
