@@ -95,3 +95,43 @@ export function copiedFolders(
     )
     .sort();
 }
+
+// Work on a path grows with its length and depth, and GitHub limits neither. Of
+// 18 large repositories none has one over 221 characters or 18 folders deep.
+const MAX_PATH_CHARACTERS = 1_000;
+const MAX_PATH_DEPTH = 50;
+
+/** How much of a repository the limits left out. Counts only: names stay here. */
+export interface LeftOut {
+  longPaths: number;
+  deepPaths: number;
+}
+
+/** Whether a path is within the limits; one that is not is counted. */
+export function isWithinLimits(path: string, leftOut: LeftOut): boolean {
+  if (path.length > MAX_PATH_CHARACTERS) {
+    leftOut.longPaths++;
+    return false;
+  }
+  let depth = 1;
+  for (let at = path.indexOf("/"); at >= 0; at = path.indexOf("/", at + 1))
+    if (++depth > MAX_PATH_DEPTH) {
+      leftOut.deepPaths++;
+      return false;
+    }
+  return true;
+}
+
+/** One line for a run in which a limit was reached. */
+export function logLeftOut(leftOut: LeftOut | undefined, names = 0): void {
+  const { longPaths = 0, deepPaths = 0 } = leftOut ?? {};
+  if (longPaths || deepPaths || names)
+    console.info(
+      JSON.stringify({
+        event: "generate.reading_limits",
+        long_paths: longPaths,
+        deep_paths: deepPaths,
+        names,
+      }),
+    );
+}

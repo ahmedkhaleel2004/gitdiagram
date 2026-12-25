@@ -33,6 +33,7 @@ function archived(
         new TextEncoder().encode(body),
       ]),
     ),
+    leftOut: { longPaths: 0, deepPaths: 0 },
     commit: () => commit,
     stop: vi.fn(),
   };

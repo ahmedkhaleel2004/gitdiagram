@@ -18,11 +18,68 @@ export function readNotebook(text: string): string {
     .join("\n");
 }
 
+/** The first match at or after a place, for places that only move forward. */
+function finder(text: string, pattern: RegExp) {
+  let found: RegExpExecArray | null | undefined;
+  return (from: number) => {
+    if (found === undefined || (found && found.index < from)) {
+      pattern.lastIndex = from;
+      found = pattern.exec(text);
+    }
+    return found;
+  };
+}
+
+/**
+ * Replaces what goes from an opening to the closing found for it, if any. One
+ * search for a closing serves every opening before it, so the work grows with
+ * the text and no faster.
+ */
+function replaceSpans(
+  text: string,
+  opening: RegExp,
+  closingOf: (opening: RegExpExecArray, from: number) => RegExpExecArray | null,
+  write: (
+    opening: RegExpExecArray,
+    from: number,
+    closing: RegExpExecArray,
+  ) => string = () => "",
+): string {
+  let kept = "";
+  let done = 0;
+  for (let match; (match = opening.exec(text));) {
+    const from = opening.lastIndex;
+    const closing = closingOf(match, from);
+    if (!closing) {
+      opening.lastIndex = match.index + 1;
+      continue;
+    }
+    kept += text.slice(done, match.index) + write(match, from, closing);
+    done = opening.lastIndex = closing.index + closing[0].length;
+  }
+  return kept + text.slice(done);
+}
+
+/** The next `closing` for replaceSpans, when it is near enough. */
+function closedWithin(text: string, closing: RegExp, most: number) {
+  const next = finder(text, closing);
+  return (_: unknown, from: number) => {
+    const found = next(from);
+    return found && found.index - from <= most ? found : null;
+  };
+}
+
 /** A page's structure: ids, links, scripts and words, without its styling. */
 function condensePage(text: string): string {
-  return text
-    .replace(/<(style|svg)\b[^>]{0,2000}>[\s\S]{0,60000}?<\/\1>/gi, "")
-    .replace(/<!--[\s\S]{0,8000}?-->/g, "")
+  const styleEnd = closedWithin(text, /<\/style>/gi, 60_000);
+  const svgEnd = closedWithin(text, /<\/svg>/gi, 60_000);
+  const plain = replaceSpans(
+    text,
+    /<(style|svg)\b[^>]{0,2000}>/gi,
+    (opening, from) =>
+      (opening[1]!.toLowerCase() === "svg" ? svgEnd : styleEnd)(opening, from),
+  );
+  return replaceSpans(plain, /<!--/g, closedWithin(plain, /-->/g, 8_000))
     .replace(
       /\s(?:class|style|alt|width|height|rel|target|aria-[a-z]+|data-[\w-]+)="[^"]{0,2000}"/gi,
       "",
@@ -45,8 +102,30 @@ function condenseDocument(text: string): string {
 }
 
 const HASH_COMMENTS = /^[\t ]*#(?!!).*$/gm;
-const PYTHON_DOCSTRING =
-  /^([\t ]*)[rbu]?("""|\'\'\')([^\n]*?)(?:\2[\t ]*$|\n[\s\S]{0,8000}?\2[\t ]*$)/gm;
+const MAX_COMMENT = 8_000;
+
+/** With only the first line of each docstring, as a comment. */
+function shortenDocstrings(text: string): string {
+  const nextLine = finder(text, /\n/g);
+  const double = finder(text, /"""[\t ]*$/gm);
+  const single = finder(text, /\'\'\'[\t ]*$/gm);
+  const lineEnd = (from: number) => nextLine(from)?.index ?? text.length;
+  return replaceSpans(
+    text,
+    /^([\t ]*)[rbu]?("""|\'\'\')/gm,
+    (opening, from) => {
+      const closing = (opening[2] === '"""' ? double : single)(from);
+      return closing && closing.index - lineEnd(from) - 1 <= MAX_COMMENT
+        ? closing
+        : null;
+    },
+    (opening, from, closing) => {
+      const end = Math.min(lineEnd(from), closing.index);
+      const first = text.slice(from, end).trim();
+      return first ? `${opening[1]}# ${first}` : "";
+    },
+  );
+}
 
 /** A file's code without blank lines and comments, and with only the first
  * line of a Python docstring: they are a quarter of a typical file, and the
@@ -56,16 +135,12 @@ export function condenseSource(text: string, path: string): string {
   if (/\.(?:mdx?|markdown|rmd|qmd|rst|adoc|tex)$/i.test(path))
     return condenseDocument(text);
   const code = /\.(?:py|rb|exs?|ipynb|sh|bash|zsh|ps1|jl|r)$/i.test(path)
-    ? text
-        .replace(HASH_COMMENTS, "")
-        .replace(
-          PYTHON_DOCSTRING,
-          (_, indent: string, _quote, first: string) =>
-            first.trim() ? `${indent}# ${first.trim()}` : "",
-        )
-    : text
-        .replace(/^[\t ]*\/\*[\s\S]{0,8000}?\*\/[\t ]*$/gm, "")
-        .replace(/^[\t ]*\/\/.*$/gm, "");
+    ? shortenDocstrings(text.replace(HASH_COMMENTS, ""))
+    : replaceSpans(
+        text,
+        /^[\t ]*\/\*/gm,
+        closedWithin(text, /\*\/[\t ]*$/gm, MAX_COMMENT),
+      ).replace(/^[\t ]*\/\/.*$/gm, "");
   return code
     .split("\n")
     .map((line) => line.trimEnd())
@@ -82,7 +157,7 @@ export function excerptSource(text: string, budget: number): string {
   const importedNames = new Set<string>();
   const imports: Array<{ names: string[]; source: string }> = [];
   for (const match of text.matchAll(
-    /^[\t ]*import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/gm,
+    /^[\t ]*import\s*\{([^{}]+)\}\s*from\s*["']([^"']+)["']/gm,
   )) {
     const names: string[] = [];
     for (const entry of match[1]!.split(",")) {
@@ -90,7 +165,7 @@ export function excerptSource(text: string, budget: number): string {
       const name = entry
         .trim()
         .replace(/^type\s+/, "")
-        .split(/\s+as\s+/)
+        .split(/\sas\s+/)
         .at(-1);
       if (name && /^[A-Za-z_$][\w$]*$/.test(name)) {
         importedNames.add(name);
@@ -110,8 +185,9 @@ export function excerptSource(text: string, budget: number): string {
     : 0;
   const excerptBudget = budget - importBudget;
   const references = (line: string) => [
-    ...[...line.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)].map(
-      (match) => match[1]!,
+    // Each word is read whole, and once.
+    ...[...line.matchAll(/(?<![\w$])[\w$]+(?=\s*\()/g)].flatMap(
+      ([word]) => /\b[A-Za-z_$][\w$]*/.exec(word) ?? [],
     ),
     ...[...line.matchAll(/<([A-Z][\w$]*)(?=[\s/>])/g)].map(
       (match) => match[1]!,
