@@ -15,7 +15,7 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 import { readBrowseIndexEntries } from "../../src/server/storage/browse-diagrams";
@@ -64,6 +64,8 @@ function artifactFile(username: string, repo: string) {
   );
 }
 
+// Reads that failed. Nothing is saved for them, so a rerun asks again.
+let unread = 0;
 let done = 0;
 const queue = [...candidates];
 async function worker() {
@@ -74,10 +76,17 @@ async function worker() {
     if (!existsSync(file)) {
       const location = getPublicLocation(entry.username, entry.repo);
       if (location.visibility !== "public") throw new Error("not public");
-      const artifact = await getJsonObject<DiagramArtifact>(
-        location.bucket,
-        location.artifactKey,
-      ).catch(() => null);
+      let artifact: DiagramArtifact | null;
+      try {
+        artifact = await getJsonObject<DiagramArtifact>(
+          location.bucket,
+          location.artifactKey,
+        );
+      } catch (error) {
+        unread += 1;
+        console.error(`${entry.username}/${entry.repo}: ${String(error)}`);
+        continue;
+      }
       if (artifact && artifact.visibility === "public") {
         // Keep only what the report reads.
         const kept = {
@@ -116,24 +125,41 @@ for (let i = 0; i < missing.length; i += 50) {
         `r${n}: repository(owner: ${JSON.stringify(e.username)}, name: ${JSON.stringify(e.repo)}) { nameWithOwner stargazerCount isArchived isFork createdAt primaryLanguage { name } }`,
     )
     .join("\n");
-  let data: Record<string, unknown> = {};
+  // Deleted repositories make GraphQL return partial data with errors; gh
+  // exits non-zero but still prints the body.
+  const { error, stdout, stderr } = spawnSync(
+    "gh",
+    ["api", "graphql", "-f", `query=query { ${fields} }`],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  if (error) throw error;
+  let body: {
+    data?: Record<string, unknown> | null;
+    errors?: Array<{ type?: string; path?: unknown[] }>;
+  } = {};
   try {
-    const raw = execFileSync(
-      "gh",
-      ["api", "graphql", "-f", `query=query { ${fields} }`],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-    data = JSON.parse(raw).data ?? {};
-  } catch (error) {
-    // Renamed or deleted repositories make GraphQL return partial data with
-    // errors; gh exits non-zero but still prints the body.
-    const stdout = (error as { stdout?: string }).stdout;
-    data = stdout ? (JSON.parse(stdout).data ?? {}) : {};
+    body = JSON.parse(stdout);
+  } catch {
+    // Not GitHub's answer: the whole batch is unread.
   }
+  const notFound = new Set(
+    (body.errors ?? [])
+      .filter((error) => error.type === "NOT_FOUND")
+      .map((error) => error.path?.[0]),
+  );
+  const unreadBefore = unread;
   batch.forEach((e, n) => {
-    github[`${e.username}/${e.repo}`] = data[`r${n}`] ?? null;
+    const repository = body.data?.[`r${n}`];
+    if (repository || notFound.has(`r${n}`))
+      github[`${e.username}/${e.repo}`] = repository ?? null;
+    else unread += 1;
   });
+  if (unread > unreadBefore) console.error(`gh: ${stderr.trim()}`);
   console.log(`github ${Math.min(i + 50, missing.length)}/${missing.length}`);
 }
 await writeFile(githubFile, JSON.stringify(github));
+if (unread) {
+  console.error(`${unread} could not be read; run this again to ask for them.`);
+  process.exit(1);
+}
 console.log("done");
