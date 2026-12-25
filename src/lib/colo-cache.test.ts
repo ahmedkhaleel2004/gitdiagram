@@ -1897,3 +1897,74 @@ describe("a page KV already has is not written there again", () => {
     ).toBe(true);
   });
 });
+
+describe("how long KV keeps a page", () => {
+  const KEY = "/acme/demo";
+  const HOUR = 60 * 60 * 1000;
+  const appPage = (revalidate: number | false) =>
+    ({
+      type: "app",
+      html: "<p>one</p>",
+      revalidate,
+      meta: { status: 200 },
+    }) as never;
+
+  let kv: ReturnType<typeof createFakeKv>;
+
+  beforeEach(() => {
+    kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+  });
+
+  it.each([
+    [21_600, 172_800],
+    [86_400, 172_800],
+    [86_401, 604_800],
+    [false, 604_800],
+  ] as const)("revalidate %s: %i seconds", async (revalidate, seconds) => {
+    await withColoCache(fakeStore({})).set(KEY, appPage(revalidate));
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    expect(kv.put.mock.calls[0]![2]?.expirationTtl).toBe(seconds);
+  });
+
+  it("a page in use is written again after a day, not before", async () => {
+    const cache = withColoCache(fakeStore({}));
+    await cache.set(KEY, appPage(21_600));
+    await settle();
+    vi.advanceTimersByTime(23 * HOUR);
+    await cache.get(KEY);
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(HOUR);
+    await cache.get(KEY);
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a page nobody asked for in two days comes from the server and is written again", async () => {
+    const cache = withColoCache(fakeStore({}));
+    await cache.set(KEY, appPage(21_600));
+    await settle();
+    vi.advanceTimersByTime(48 * HOUR);
+    held.clear();
+    for (const [key, { expirationTtl }] of kv.store)
+      if (expirationTtl! * 1000 <= 48 * HOUR) kv.store.delete(key);
+
+    const url = new URL(`https://gitdiagram.com${KEY}`);
+    expect(
+      await answerFromCopy(
+        new Request(url),
+        url,
+        { PAGE_CACHE_KV: kv },
+        request.ctx,
+        "no-build-id",
+        async () => {},
+      ),
+    ).toBeNull();
+    // The request goes on to the server, which still has the page.
+    expect(isCurrentEntry(await cache.entryForLocation(KEY, false))).toBe(true);
+    await settle();
+    expect(kv.store.size).toBe(1);
+  });
+});
