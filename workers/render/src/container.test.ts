@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forwardToRender, type RenderEnv } from "./container";
 import {
+  SEGMENT_AHEAD_HEADER,
   SEGMENT_BUSY_HEADER,
   SEGMENT_PATH,
   SEGMENT_WAITED_HEADER,
@@ -27,7 +28,7 @@ const busy = () =>
     headers: { [SEGMENT_BUSY_HEADER]: "1", "Retry-After": "1" },
   });
 
-async function segment(waited = 0, signal?: AbortSignal) {
+async function segment(waited = 0, signal?: AbortSignal, ahead = false) {
   const job = {
     username: "owner",
     repo: "repo",
@@ -43,6 +44,7 @@ async function segment(waited = 0, signal?: AbortSignal) {
     headers: {
       "X-Video-Segment": await segmentSignature(job, env.CACHE_KEY_SECRET),
       [SEGMENT_WAITED_HEADER]: String(waited),
+      ...(ahead ? { [SEGMENT_AHEAD_HEADER]: "1" } : {}),
     },
     signal,
   });
@@ -129,6 +131,19 @@ describe("segment routing", () => {
     expect(answer.status).toBe(503);
     expect(await answer.text()).toBe("unavailable");
     expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("never waits for, or wakes overflow for, a film nobody is waiting for", async () => {
+    dispatch.mockImplementation(busy);
+    for (const waited of [0, 3]) {
+      dispatch.mockClear();
+      const answer = await forwardToRender(
+        await segment(waited, undefined, true),
+        env,
+      );
+      expect(answer.headers.get(SEGMENT_BUSY_HEADER)).toBe("1");
+      expect(dispatch.mock.calls.flat()).toEqual(["render-0", "render-1"]);
+    }
   });
 
   it("still returns a retryable refusal when even overflow is full", async () => {

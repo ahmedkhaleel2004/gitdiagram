@@ -41,6 +41,8 @@ describe("live controls", () => {
         "1",
         "sarvamDiagrams",
         "0",
+        "mp4sAhead",
+        "0",
       ]),
     ).toEqual({
       videoAudience: "everyone",
@@ -55,6 +57,7 @@ describe("live controls", () => {
       videoNetworkDailyLimit: 3,
       freeDiagramsOnly: true,
       sarvamDiagrams: false,
+      mp4sAhead: false,
     });
   });
 

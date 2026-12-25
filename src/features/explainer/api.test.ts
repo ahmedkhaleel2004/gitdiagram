@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   fetchExplainerVideo,
+  isRenderStored,
   streamExplainerRender,
   streamExplainerVideo,
   VideoRequestError,
@@ -181,5 +182,46 @@ describe("fetchExplainerVideo", () => {
       video: null,
       generating: true,
     });
+  });
+});
+
+describe("asking whether an MP4 is stored", () => {
+  const answers = (response: unknown) => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => response);
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+
+  it("takes the redirect, or the file itself, for a yes and anything else for a no", async () => {
+    // What a browser makes of a redirect it was told not to follow.
+    const fetch = answers({ type: "opaqueredirect", ok: false, status: 0 });
+    expect(await isRenderStored("/file")).toBe(true);
+    expect(fetch.mock.calls[0]![1]).toMatchObject({ redirect: "manual" });
+    answers(new Response("mp4"));
+    expect(await isRenderStored("/file")).toBe(true);
+    answers(new Response(null, { status: 404 }));
+    expect(await isRenderStored("/file")).toBe(false);
+    answers(Promise.reject(new TypeError("offline")));
+    expect(await isRenderStored("/file")).toBe(false);
+  });
+
+  it("stops waiting for a site that does not answer", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        (_url: string, { signal }: RequestInit) =>
+          new Promise((_, reject) =>
+            signal!.addEventListener("abort", () =>
+              reject(signal!.reason as Error),
+            ),
+          ),
+      );
+      const stored = isRenderStored("/file");
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(await stored).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -26,6 +26,8 @@ export interface LiveControls {
   freeDiagramsOnly: boolean;
   /** Draw new diagrams on Sarvam once OpenAI's free daily tokens are used. */
   sarvamDiagrams: boolean;
+  /** Make a new video's landscape MP4 before anyone presses Download. */
+  mp4sAhead: boolean;
 }
 
 interface DailyBudget {
@@ -72,7 +74,13 @@ export interface AdminState {
    */
   videoHealth?: Record<
     "generate" | "render",
-    { started: number; complete: number; error: number; lost: number }
+    {
+      started: number;
+      complete: number;
+      error: number;
+      lost: number;
+      stopped: number;
+    }
   > | null;
   /** When new videos can be voiced again (ms); null when they can now or unknown. */
   voicePausedUntil: number | null;

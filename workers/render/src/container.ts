@@ -6,6 +6,7 @@ import {
   isSignedSegmentJob,
   parseSegmentJob,
   renderInstance,
+  SEGMENT_AHEAD_HEADER,
   SEGMENT_BUSY_HEADER,
   SEGMENT_PATH,
   SEGMENT_WAITED_HEADER,
@@ -314,6 +315,8 @@ async function forwardSegment(
   const first = await tryPool();
   let response = first.response;
   if (!overflow.length || response.status < 500) return response;
+  // Nobody is waiting for this one: it takes a free place or none.
+  if (request.headers.has(SEGMENT_AHEAD_HEADER)) return response;
   if (!waited) {
     // Only explicit busy replies allow the first backoff here. Keep the
     // route's one-second Retry-After and give regular slots first refusal

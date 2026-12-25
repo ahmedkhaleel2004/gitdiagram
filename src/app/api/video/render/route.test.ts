@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   openRun: vi.fn(),
   closeRun: vi.fn(async (_outcome: string) => undefined),
   reapOrphanedRuns: vi.fn(async () => 0),
+  admitRenderAhead: vi.fn(),
+  markWanted: vi.fn(async (_film: string) => undefined),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -36,6 +38,15 @@ vi.mock("~/server/explainer/limits", () => ({
   reserveRenderSlot: mocks.reserveRenderSlot,
   renderLimitMessage: () => "limit",
   tryVideoLock: mocks.tryVideoLock,
+  renderLockName: () => "render:acme/widget",
+}));
+vi.mock("~/server/explainer/render-ahead", () => ({
+  admitRenderAhead: mocks.admitRenderAhead,
+  filmName: () => "film",
+  markWanted: mocks.markWanted,
+  isSiteRequest: (request: Request) =>
+    request.headers.get("authorization") === "Bearer cron",
+  RENDER_LOCK_MS: 840_000,
 }));
 vi.mock("~/server/explainer/run-journal", () => ({
   openRun: mocks.openRun,
@@ -44,6 +55,8 @@ vi.mock("~/server/explainer/run-journal", () => ({
 vi.mock("~/server/explainer/segments", () => ({
   isStaleRender: (error: unknown) =>
     error instanceof Error && error.message === "stale",
+  gaveWay: (error: unknown) =>
+    error instanceof Error && error.message === "gave way",
   RENDER_TOTAL_DEADLINE_MS: 780_000,
   renderMp4InSegments: mocks.renderMp4InSegments,
   remakePosterRemotely: mocks.remakePosterRemotely,
@@ -65,13 +78,17 @@ const artifact = {
 };
 const originalEnv = { ...process.env };
 
-function request(body: Record<string, unknown>) {
+function request(
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {},
+) {
   return new Request("https://gitdiagram.com/api/video/render", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Origin: "https://gitdiagram.com",
       "Sec-Fetch-Site": "same-origin",
+      ...headers,
     },
     body: JSON.stringify({ username: "acme", repo: "widget", ...body }),
   });
@@ -258,4 +275,140 @@ describe("refreshing the watch page after a render", () => {
     expect(mocks.refreshVideoPages).not.toHaveBeenCalled();
     expect(workInFlight()).toBe(before);
   });
+});
+
+describe("an MP4 made before anyone asked for it", () => {
+  type RenderParams = {
+    ahead: () => boolean;
+    onStarted: () => void;
+    onProgress: (progress: { fraction: number; step: string }) => void;
+  };
+  /** Renders wait here until a test ends them. */
+  let renders: Array<{
+    params: RenderParams;
+    finish: (mp4: Buffer) => void;
+    fail: (error: Error) => void;
+  }>;
+  const ahead = () =>
+    POST(
+      request(
+        { format: "landscape", v: createdAt, ahead: true },
+        { Authorization: "Bearer cron" },
+      ),
+    );
+  const press = () => POST(request({ format: "landscape", v: createdAt }));
+  const settled = () => Promise.all(mocks.after.map((task) => task()));
+  const logged = (event: string) =>
+    [console.info, console.warn, console.error].flatMap((log) =>
+      vi
+        .mocked(log)
+        .mock.calls.filter(([line]) =>
+          String(line).includes(`"event":"${event}"`),
+        ),
+    ).length;
+
+  beforeEach(() => {
+    renders = [];
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.admitRenderAhead.mockResolvedValue({
+      ok: true,
+      release: mocks.release,
+    });
+    mocks.renderMp4InSegments.mockImplementation(
+      (params: RenderParams) =>
+        new Promise<Buffer>((finish, fail) => {
+          params.onStarted();
+          renders.push({ params, finish, fail });
+        }),
+    );
+  });
+
+  it("is only started by the site itself", async () => {
+    const response = await POST(
+      request({ format: "landscape", v: createdAt, ahead: true }),
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.admitRenderAhead).not.toHaveBeenCalled();
+  });
+
+  it("answers at once, is stored like any other and uses up nobody's downloads", async () => {
+    const response = await ahead();
+    expect(response.status).toBe(202);
+    expect(renders[0]!.params.ahead()).toBe(true);
+    renders[0]!.finish(Buffer.from("mp4"));
+    await settled();
+    expect(mocks.writeRender).toHaveBeenCalledTimes(1);
+    expect(mocks.reserveRenderSlot).not.toHaveBeenCalled();
+    expect(mocks.openRun).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "render", refund: [] }),
+    );
+    expect(mocks.closeRun).toHaveBeenCalledWith("complete", undefined);
+    expect(mocks.release).toHaveBeenCalledTimes(1);
+    expect(mocks.refreshVideoPages).toHaveBeenCalledWith("acme", "widget");
+  });
+
+  it("says why it was not started, once, and renders nothing", async () => {
+    mocks.admitRenderAhead.mockResolvedValue({ ok: false, reason: "busy" });
+    expect(await (await ahead()).json()).toMatchObject({ started: false });
+    mocks.admitRenderAhead.mockRejectedValue(new Error("Redis down"));
+    expect(await (await ahead()).json()).toMatchObject({ started: false });
+    expect(renders).toHaveLength(0);
+    expect(logged("video.render.ahead_skipped")).toBe(2);
+    expect(mocks.openRun).not.toHaveBeenCalled();
+  });
+
+  it("shows its progress to whoever presses, who from then on is waited for", async () => {
+    await ahead();
+    renders[0]!.params.onProgress({ fraction: 0.4, step: "rendering" });
+    // One viewer's connection drops; the page asks again and finds it.
+    await (await press()).body!.cancel();
+    const viewer = await press();
+    expect(renders[0]!.params.ahead()).toBe(false);
+    expect(mocks.markWanted).toHaveBeenCalledTimes(1);
+    renders[0]!.finish(Buffer.from("mp4"));
+    const text = await viewer.text();
+    expect(text).toContain('"progress":0.4');
+    expect(text).toContain('"status":"complete"');
+    expect(renders).toHaveLength(1);
+    expect(mocks.reserveRenderSlot).not.toHaveBeenCalled();
+    await settled();
+  });
+
+  it("gives way with one line, and the next press makes the MP4 itself", async () => {
+    await ahead();
+    renders[0]!.fail(new Error("gave way"));
+    await settled();
+    expect(logged("video.render.gave_way")).toBe(1);
+    expect(logged("video.render.failed")).toBe(0);
+    expect(mocks.closeRun).toHaveBeenCalledWith("stopped", undefined);
+    expect(mocks.release).toHaveBeenCalledTimes(1);
+
+    const viewer = await press();
+    expect(mocks.reserveRenderSlot).toHaveBeenCalledTimes(1);
+    renders[1]!.finish(Buffer.from("mp4"));
+    expect(await viewer.text()).toContain('"status":"complete"');
+  });
+
+  it("logs a failure once and is not tried again by itself", async () => {
+    await ahead();
+    renders[0]!.fail(new Error("Chromium died"));
+    await settled();
+    expect(renders).toHaveLength(1);
+    expect(logged("video.render.failed")).toBe(1);
+    expect(mocks.closeRun).toHaveBeenCalledWith("error", "Chromium died");
+  });
+
+  it.each(["gave way", "Chromium died"])(
+    "starts over, once, for a viewer who is following it (%s)",
+    async (reason) => {
+      await ahead();
+      const viewer = await press();
+      renders[0]!.fail(new Error(reason));
+      await vi.waitFor(() => expect(renders).toHaveLength(2));
+      renders[1]!.fail(new Error("Chromium died"));
+      expect(await viewer.text()).toContain("could not be made");
+      expect(renders).toHaveLength(2);
+      await settled();
+    },
+  );
 });
