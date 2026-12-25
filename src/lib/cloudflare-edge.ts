@@ -267,17 +267,15 @@ const OWN_FIRST_SEGMENTS = new Set([
 ]);
 
 /**
- * `/owner/repo`, or with `extras` its social pictures and the addresses its
- * Markdown is rendered at (`/llms.txt`, `/llms.txt/{campaign}`) too.
+ * `/owner/repo`, its social pictures and the addresses its Markdown is
+ * rendered at (`/llms.txt`, `/llms.txt/{campaign}`).
  */
-function isRepositoryRoute(pathname: string, extras: boolean): boolean {
+function isRepositoryRoute(pathname: string): boolean {
   const match =
-    /^\/([^/]+)\/[^/]+(\/(?:opengraph-image|twitter-image|llms\.txt(?:\/[^/]+)?))?\/?$/.exec(
+    /^\/([^/]+)\/[^/]+(?:\/(?:opengraph-image|twitter-image|llms\.txt(?:\/[^/]+)?))?\/?$/.exec(
       pathname,
     );
-  if (!match?.[1] || OWN_FIRST_SEGMENTS.has(match[1].toLowerCase()))
-    return false;
-  return extras || !match[2];
+  return Boolean(match?.[1] && !OWN_FIRST_SEGMENTS.has(match[1].toLowerCase()));
 }
 
 /**
@@ -303,10 +301,7 @@ export function isScannerPath(pathname: string): boolean {
 }
 
 export type EdgeDecision =
-  | { action: "deny"; rule: string }
-  | { action: "missing" }
-  | { action: "limit"; limit: EdgeRateLimit }
-  | null;
+  { action: "missing" } | { action: "limit"; limit: EdgeRateLimit } | null;
 
 /**
  * What the firewall does with a request before the app sees it.
@@ -315,7 +310,6 @@ export type EdgeDecision =
  */
 export function edgeDecision(
   pathname: string,
-  userAgent: string | null,
   verifiedCrawler = false,
 ): EdgeDecision {
   const limit = RATE_LIMITED_PATHS[routedPath(pathname)];
@@ -336,7 +330,7 @@ export function edgeDecision(
   // on every request, and there is no end of names to ask for. 120 a minute is
   // far above a person, and room for a classroom behind one address; search
   // engines Cloudflare has verified are never held back.
-  if (!verifiedCrawler && isRepositoryRoute(pathname, true))
+  if (!verifiedCrawler && isRepositoryRoute(pathname))
     return { action: "limit", limit: "LIMIT_REPO_PAGE" };
   return null;
 }

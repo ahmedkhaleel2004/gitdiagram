@@ -623,17 +623,11 @@ async function firewall(
 ): Promise<Response | null> {
   const decision = edgeDecision(
     pathname,
-    request.headers.get("user-agent"),
     Boolean(
       (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
         ?.verifiedBotCategory,
     ),
   );
-  if (decision?.action === "deny")
-    return new Response("Forbidden", {
-      status: 403,
-      headers: { "Cache-Control": "no-store" },
-    });
   if (decision?.action === "missing")
     return new Response("Not Found", {
       status: 404,

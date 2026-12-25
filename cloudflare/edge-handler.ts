@@ -152,17 +152,11 @@ async function firewall(
 ): Promise<Response | null> {
   const decision = edgeDecision(
     pathname,
-    request.headers.get("user-agent"),
     Boolean(
       (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
         ?.verifiedBotCategory,
     ),
   );
-  if (decision?.action === "deny")
-    return new Response("Forbidden", {
-      status: 403,
-      headers: { "Cache-Control": "no-store" },
-    });
   if (decision?.action === "missing")
     return new Response("Not Found", {
       status: 404,
@@ -191,25 +185,19 @@ async function firewall(
 }
 
 /**
- * The firewall's refusals that need nothing but the request (a blocked
- * crawler, a scanner's path): answered here, so the junk a site attracts
- * goes no further. The rate limits are the site's Worker's.
+ * The firewall's refusal that needs nothing but the request (a scanner's
+ * path): answered here, so the junk a site attracts goes no further. The
+ * rate limits are the site's Worker's.
  */
 function refusal(request: Request, url: URL): Response | null {
   if (url.hostname === `www.${SITE_HOSTNAME}`) return null;
   const decision = edgeDecision(
     url.pathname,
-    request.headers.get("user-agent"),
     Boolean(
       (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
         ?.verifiedBotCategory,
     ),
   );
-  if (decision?.action === "deny")
-    return new Response("Forbidden", {
-      status: 403,
-      headers: { "Cache-Control": "no-store" },
-    });
   if (decision?.action === "missing")
     return new Response("Not Found", {
       status: 404,
@@ -415,7 +403,6 @@ export function createEdgeHandler(
     if (
       edgeDecision(
         url.pathname,
-        request.headers.get("user-agent"),
         Boolean(
           (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
             ?.verifiedBotCategory,
