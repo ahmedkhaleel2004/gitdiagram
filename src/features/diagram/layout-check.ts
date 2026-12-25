@@ -57,6 +57,26 @@ function mermaidClickLinks(source: string): Map<string, string> {
   return links;
 }
 
+/**
+ * The layout with each part linked where the diagram's own click line sends
+ * it, or nowhere. The link a layout carries is never used: Mermaid decodes a
+ * link's escapes before drawing it ("%5Bid%5D" as "[id]", "%23" as "#"), so
+ * the one read off its drawing can open another page.
+ */
+export function withDiagramLinks(
+  layout: CarvedLayout,
+  chart: string,
+): CarvedLayout {
+  const links = mermaidClickLinks(chart);
+  return {
+    ...layout,
+    nodes: layout.nodes.map((node) => ({
+      ...node,
+      href: links.get(node.id) ?? null,
+    })),
+  };
+}
+
 const SHAPES = new Set<CarvedShape>(["rect", "circle", "database", "hexagon"]);
 
 // Far past anything the generator writes (it caps a diagram's parts and
@@ -158,7 +178,7 @@ export type LayoutCheck =
 
 /**
  * `value` as a layout of `chart` (its Mermaid source), rebuilt from the
- * checked fields with GitHub links only, or the reason it is not one.
+ * checked fields with the diagram's own links, or the reason it is not one.
  */
 export function checkLayout(value: unknown, chart: string): LayoutCheck {
   const problem = layoutProblem(value);
@@ -213,13 +233,5 @@ export function checkLayout(value: unknown, chart: string): LayoutCheck {
   // No part the diagram doesn't name: every id is a word of its source.
   const words = new Set(chart.match(/[A-Za-z][\w-]*/g) ?? []);
   for (const id of ids) if (!words.has(id)) return { problem: "extra parts" };
-  // Each part links only where the diagram's own click line sends it; any
-  // other link is dropped, as a non-GitHub one is.
-  const links = mermaidClickLinks(chart);
-  // (withGitHubLinksOnly left only links that parse.)
-  const linked = (node: CarvedLayout["nodes"][number]) =>
-    node.href !== null && links.get(node.id) === new URL(node.href).href
-      ? node
-      : { ...node, href: null };
-  return { layout: { ...layout, nodes: layout.nodes.map(linked) } };
+  return { layout: withDiagramLinks(layout, chart) };
 }

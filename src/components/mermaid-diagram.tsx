@@ -42,7 +42,7 @@ import type { CarvedGeometry } from "~/components/e6/carved-geometry";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { computeCarvedLayout } from "~/features/diagram/compute-layout";
 import { keepLayout, readLayout } from "~/features/diagram/layout-cache";
-import { checkLayout } from "~/features/diagram/layout-check";
+import { checkLayout, withDiagramLinks } from "~/features/diagram/layout-check";
 import { fetchStoredLayout } from "~/features/diagram/stored-layout";
 import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-security";
 import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
@@ -1020,11 +1020,11 @@ const MermaidChart = ({
           cancelled: () => cancelled,
         });
         if (cancelled || !computed) return;
-        setLayout(computed.layout);
+        const drawn = withDiagramLinks(computed.layout, safeChart);
+        setLayout(drawn);
         // A layout measured in this device's fonts (the site's did not
         // load) is drawn, never kept.
-        if (keepsLayout && computed.inLayoutFont)
-          keepLayout(safeChart, computed.layout);
+        if (keepsLayout && computed.inLayoutFont) keepLayout(safeChart, drawn);
       } catch (error) {
         if (cancelled) return;
         console.error("Mermaid render failed:", error);
