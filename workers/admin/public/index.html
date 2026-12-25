@@ -5963,6 +5963,17 @@
             if (b.v !== null) b.v = run;
           }
         }
+        // New numbers can shift the bars: a pick stays on its own time, and is
+        // let go once part of it has left the graph.
+        const moved = (i) => list.findIndex((b) => b.a === U.list[i]?.a);
+        if (U.sel) {
+          U.sel = U.sel.map(moved);
+          if (U.sel.includes(-1)) U.sel = null;
+        }
+        if (U.drag) {
+          U.drag.start = moved(U.drag.start);
+          if (U.drag.start < 0) U.drag = null;
+        }
         U.list = list;
         const g = geometry();
         const plotH = g.H - g.top - g.bottom;
