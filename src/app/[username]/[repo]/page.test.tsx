@@ -297,6 +297,42 @@ describe("repository page", () => {
     expect(html).not.toContain("diagrams:");
   });
 
+  it("distinguishes entry points with the same parent directory and filename", async () => {
+    const paths = ["packages/web/src/index.ts", "packages/api/src/index.ts"];
+    getStoredDiagramState.mockResolvedValue({
+      ...storedState,
+      diagram: "flowchart TD\n  node_app --> node_db",
+      graph: {
+        ...storedState.graph,
+        nodes: storedState.graph.nodes.map((node, i) => ({
+          ...node,
+          path: paths[i],
+        })),
+      },
+    });
+    const { client } = parts(
+      await Repo({
+        params: Promise.resolve({ username: "acme", repo: "demo" }),
+      }),
+    );
+    const html = renderToStaticMarkup(<>{client.props.readout}</>);
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const files = Array.from(doc.querySelectorAll("a > code"), (file) => [
+      file.textContent,
+      file.closest("a")?.href,
+    ]);
+    expect(files).toEqual([
+      [
+        "web/src/index.ts",
+        "https://github.com/acme/demo/blob/HEAD/packages/web/src/index.ts",
+      ],
+      [
+        "api/src/index.ts",
+        "https://github.com/acme/demo/blob/HEAD/packages/api/src/index.ts",
+      ],
+    ]);
+  });
+
   it("caches a page briefly when the related shard cannot be read", async () => {
     getStoredDiagramState.mockResolvedValue(storedState);
     readRelatedShard.mockResolvedValueOnce(null);
