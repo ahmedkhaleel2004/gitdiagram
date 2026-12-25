@@ -23,6 +23,12 @@ fi
 first=(lint format knip audit test build presence render admin state)
 after_build=(typecheck tracing perf fonts)
 
+is_wanted() {
+  local name
+  for name in "${wanted[@]}"; do [[ "$name" == "$1" ]] && return 0; done
+  return 1
+}
+
 command_for() {
   case "$1" in
     lint) echo "bun run lint" ;;
@@ -30,7 +36,13 @@ command_for() {
     knip) echo "bun run knip" ;;
     audit) echo "bun run audit" ;;
     test) echo "bun run test" ;;
-    build) echo "bun run build" ;;
+    # Next's own type check runs the older TypeScript, single-threaded. The
+    # typecheck below reads the same files right after, route types included,
+    # so the build skips its own (as scripts/cf-build.sh does) unless it runs
+    # without that one.
+    build)
+      if is_wanted typecheck; then echo "NEXT_SKIP_TYPECHECK=1 bun run build"; else echo "bun run build"; fi
+      ;;
     typecheck) echo "bun run typecheck" ;;
     tracing) echo "bun run check:video-tracing" ;;
     perf) echo "bun run perf:budget" ;;
@@ -53,12 +65,6 @@ for name in "${wanted[@]}"; do
     exit 2
   }
 done
-is_wanted() {
-  local name
-  for name in "${wanted[@]}"; do [[ "$name" == "$1" ]] && return 0; done
-  return 1
-}
-
 logs="$(mktemp -d)"
 start=$SECONDS
 failed=()
