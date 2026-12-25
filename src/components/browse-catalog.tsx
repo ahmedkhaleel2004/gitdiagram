@@ -29,9 +29,6 @@ import {
   browseStateFromQuery,
   browseStateFromSearchParams,
   buildBrowseStateHref,
-  isHistoryTraversalNavigation,
-  persistBrowseState,
-  readPersistedBrowseState,
   syncBrowseUrl,
 } from "~/components/browse-catalog-shared";
 import { useBrowseHoverPreview } from "~/hooks/use-browse-hover-preview";
@@ -128,42 +125,15 @@ export function BrowseCatalog({
   }, [isLoaded, result]);
 
   useEffect(() => {
-    const urlState = browseStateFromSearchParams(
-      new URLSearchParams(window.location.search),
-    );
-
     if (window.location.search) {
-      setQuery(urlState);
-      setIsQueryReady(true);
-      return;
+      setQuery(
+        browseStateFromSearchParams(
+          new URLSearchParams(window.location.search),
+        ),
+      );
     }
-
-    if (!isHistoryTraversalNavigation()) {
-      setIsQueryReady(true);
-      return;
-    }
-
-    const restoredState = readPersistedBrowseState();
-    if (!restoredState) {
-      setIsQueryReady(true);
-      return;
-    }
-
-    setQuery(restoredState);
-    syncBrowseUrl(restoredState, "replace");
     setIsQueryReady(true);
   }, []);
-
-  useEffect(() => {
-    if (!isQueryReady) {
-      return;
-    }
-
-    persistBrowseState({
-      ...query,
-      q: query.q.trim(),
-    });
-  }, [isQueryReady, query]);
 
   useEffect(() => {
     if (!isQueryReady) {

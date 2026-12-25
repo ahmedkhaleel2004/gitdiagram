@@ -107,7 +107,6 @@ describe("BrowseCatalog", () => {
     await import("~/components/browse-diagram-preview");
   });
 
-  let getEntriesByTypeSpy: ReturnType<typeof vi.spyOn>;
   let fetchSpy: ReturnType<typeof vi.spyOn> | undefined;
   let previewFetches = 0;
   let previewRequestInits: Array<RequestInit | undefined> = [];
@@ -182,13 +181,11 @@ describe("BrowseCatalog", () => {
     cleanup();
     clearBrowsePageCacheForTest();
     clearDiagramPreviewCacheForTest();
-    getEntriesByTypeSpy?.mockRestore();
     fetchSpy?.mockRestore();
     previewFetches = 0;
     previewRequestInits = [];
     previewStatuses = [];
     vi.useRealTimers();
-    window.sessionStorage.clear();
   });
 
   beforeEach(() => {
@@ -197,9 +194,6 @@ describe("BrowseCatalog", () => {
     window.matchMedia = vi
       .fn()
       .mockImplementation(() => createMatchMediaResult(false));
-    getEntriesByTypeSpy = vi
-      .spyOn(window.performance, "getEntriesByType")
-      .mockReturnValue([]);
   });
 
   it("lists a search's best matches first until a sort is picked", async () => {
@@ -520,39 +514,29 @@ describe("BrowseCatalog", () => {
     });
   });
 
-  it("restores the last browse state on browser back when the URL returns bare", async () => {
-    window.sessionStorage.setItem(
-      "gitdiagram:browse-query",
-      JSON.stringify({
-        q: "vercel",
-        sort: "stars_desc",
-        minStars: 100,
-        page: 2,
+  it("opens the plain list from a link after a Back that reloaded the page", async () => {
+    mockFetch((url) =>
+      createBrowseResult([createEntry("next.js")], {
+        q: url.searchParams.get("q") ?? "",
       }),
     );
-    getEntriesByTypeSpy.mockReturnValue([
-      { type: "back_forward" } as PerformanceNavigationTiming,
-    ]);
-    mockFetch(() =>
-      createBrowseResult([createEntry("repo-21")], {
-        page: 2,
-        total: 40,
-        totalPages: 2,
-        q: "vercel",
-        sort: "stars_desc",
-        minStars: 100,
-      }),
-    );
+    const navigation = vi
+      .spyOn(window.performance, "getEntriesByType")
+      .mockReturnValue([
+        { type: "back_forward" } as PerformanceNavigationTiming,
+      ]);
+    window.history.replaceState(null, "", "/browse?q=vercel");
+    const search = render(<BrowseCatalog initialQuery={{ q: "vercel" }} />);
+    await screen.findByText(repoName("vercel/next.js"));
 
+    // A listing opens, then the header's Browse link.
+    search.unmount();
+    window.history.replaceState(null, "", "/browse");
     render(<BrowseCatalog initialQuery={{}} />);
-
-    expect(await screen.findByRole("searchbox")).toHaveValue("vercel");
-    expect(screen.getByDisplayValue("Most stars")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("100+")).toBeInTheDocument();
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
-    expect(window.location.search).toBe(
-      "?q=vercel&sort=stars_desc&minStars=100&page=2",
-    );
+    await screen.findByText(repoName("vercel/next.js"));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(window.location.search).toBe("");
+    navigation.mockRestore();
   });
 
   it("prefers the live URL page over stale initial query state on mount", async () => {

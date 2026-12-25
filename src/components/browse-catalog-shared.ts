@@ -129,7 +129,6 @@ const utcMonthNames = [
   "Dec",
 ] as const;
 
-const BROWSE_SESSION_STORAGE_KEY = "gitdiagram:browse-query";
 export const HOVER_PREVIEW_MEDIA_QUERY =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
 export const HOVER_PREVIEW_WIDTH_PX = 460;
@@ -235,47 +234,6 @@ export function syncBrowseUrl(
     mode === "push" ? window.history.pushState : window.history.replaceState;
 
   historyMethod.call(window.history, null, "", nextHref);
-}
-
-export function persistBrowseState(state: BrowseCatalogState) {
-  try {
-    window.sessionStorage.setItem(
-      BROWSE_SESSION_STORAGE_KEY,
-      JSON.stringify(state),
-    );
-  } catch {
-    // Ignore session storage failures and keep URL-based state as the fallback.
-  }
-}
-
-export function readPersistedBrowseState() {
-  try {
-    const storedState = window.sessionStorage.getItem(
-      BROWSE_SESSION_STORAGE_KEY,
-    );
-    if (!storedState) {
-      return null;
-    }
-
-    const stored = JSON.parse(storedState) as BrowseQuery & {
-      sortChosen?: boolean;
-    };
-    const state = browseStateFromQuery(stored);
-    // Saved before the choice was recorded, a saved sort was a picked one.
-    return stored.sortChosen === false
-      ? { ...state, sort: DEFAULT_BROWSE_SORT, sortChosen: false }
-      : state;
-  } catch {
-    return null;
-  }
-}
-
-export function isHistoryTraversalNavigation() {
-  const [navigationEntry] = window.performance.getEntriesByType(
-    "navigation",
-  ) as PerformanceNavigationTiming[];
-
-  return navigationEntry?.type === "back_forward";
 }
 
 /** The diagram area's height in a card of this width. */
