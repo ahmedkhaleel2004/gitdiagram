@@ -51,22 +51,7 @@ Choose one AI provider:
 - OpenRouter: `AI_PROVIDER=openrouter` and `OPENROUTER_API_KEY`
 - Meta: `AI_PROVIDER=meta` and `META_API_KEY` (Muse Ember unless `META_MODEL` names another)
 
-Optional generation controls include:
-
-- `OPENAI_MODEL`
-- `SARVAM_API_KEY` (DeepSeek V4.1 Flash on Sarvam draws diagrams once OpenAI's free daily tokens are used, GPT-6 Luna when it fails or is slow; needs `AI_PROVIDER=openai`)
-- `BEDROCK_API_KEY` (Amazon Bedrock draws the diagram when the credit on `OPENAI_API_KEY` is used up, only with `BEDROCK_BACKUP_ENABLED=true`)
-- `OPENAI_COMPLIMENTARY_GATE_ENABLED`
-- `OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS`
-- `OPENAI_COMPLIMENTARY_MODEL_FAMILY`
-- `OPENROUTER_MODEL`
-- `OPENROUTER_SITE_URL`
-- `OPENROUTER_APP_NAME`
-- `GENERATION_RATE_LIMIT_MAX` / `GENERATION_RATE_LIMIT_WINDOW_SECONDS` (per-IP limit on server-funded runs, default 8 an hour)
-- `GENERATION_INFRASTRUCTURE_RATE_LIMIT_MAX` / `GENERATION_INFRASTRUCTURE_RATE_LIMIT_WINDOW_SECONDS` (per-IP limit on every caller, default 60 an hour)
-- `MCP_RATE_LIMIT_MAX` / `MCP_RATE_LIMIT_WINDOW_SECONDS` (per-network limit on tool calls to the MCP server at `/mcp`, default 120 an hour; per person, with 20 times that per network, when a chat app such as ChatGPT names the person)
-- `MCP_APP_ORIGIN` (where the MCP App diagram view's script loads from, default `https://gitdiagram.com`; point it at a tunnel to try the view in ChatGPT's developer mode)
-- `OPENAI_APPS_CHALLENGE` (the domain-verification token from OpenAI's plugin portal, served at `/.well-known/openai-apps-challenge`; or `SET` it in Redis at `openai:v1:apps-challenge`, which needs no redeploy)
+The models, the Sarvam and Bedrock keys, the complimentary token gate, the rate limits and the MCP settings are optional; `.env.example` explains each next to its default.
 
 Optional GitHub authentication:
 
@@ -89,23 +74,6 @@ Optional explainer videos, operator dashboard and live presence:
 - `NEXT_PUBLIC_PRESENCE_URL` and `PRESENCE_SECRET` connect the site to the presence worker (see [workers/presence/README.md](../workers/presence/README.md)).
 - Local MP4 renders need `VIDEO_RENDER_CHROME_PATH` and must run `next dev` under Node, not Bun.
 - The `VIDEO_*` limits, `SPONSOR_*` settings and `CRON_SECRET` are documented in `.env.example`.
-
-The default OpenAI configuration is:
-
-```dotenv
-AI_PROVIDER=openai
-OPENAI_MODEL=gpt-6-luna
-```
-
-An OpenRouter example:
-
-```dotenv
-AI_PROVIDER=openrouter
-OPENROUTER_API_KEY=...
-OPENROUTER_MODEL=openai/gpt-5.6-terra
-OPENROUTER_SITE_URL=http://localhost:3000
-OPENROUTER_APP_NAME=GitDiagram
-```
 
 ## Run
 
