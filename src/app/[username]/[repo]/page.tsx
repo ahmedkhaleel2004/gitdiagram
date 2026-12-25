@@ -42,7 +42,6 @@ type RepoPageProps = {
 // Successful generations invalidate the page on demand. Keep unchanged
 // diagrams warm; this interval is only the fallback refresh.
 export const revalidate = 21600;
-export const dynamicParams = true;
 
 export function generateStaticParams() {
   return [];

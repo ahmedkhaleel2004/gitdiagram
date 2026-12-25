@@ -39,9 +39,7 @@ import { classifyGitHubError } from "~/server/generate/github-errors";
 import { resolveRequestCredentials } from "~/server/http/request-credentials";
 import { isSameOriginRequest } from "~/server/http/same-origin";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
 
 const COST_REQUEST_DEADLINE_MS = 55_000;
 

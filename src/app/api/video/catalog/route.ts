@@ -3,7 +3,6 @@ import { getVideoPage } from "~/server/explainer/catalog";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { errorText, logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**

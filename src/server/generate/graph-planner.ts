@@ -7,6 +7,7 @@ import {
   type GraphAttemptAudit,
 } from "~/features/diagram/graph";
 import type { DiagramStreamMessage } from "~/features/diagram/types";
+import { logEvent } from "~/server/log";
 import type { ComplimentaryAdmissionEstimate } from "./complimentary-gate";
 import { buildComplimentaryStageTokenEstimate } from "./complimentary-gate";
 import {
@@ -253,16 +254,13 @@ export async function generateValidatedGraph(
     if (accepted) {
       const contradictedEdgeCount = cited?.contradictedEdgeCount ?? 0;
       if (strippedPathCount || strippedEvidenceCount || contradictedEdgeCount) {
-        console.info(
-          JSON.stringify({
-            event: "generate.graph.paths_stripped",
-            session_id: params.sessionId,
-            attempt,
-            stripped_path_count: strippedPathCount,
-            stripped_evidence_count: strippedEvidenceCount,
-            contradicted_edge_count: contradictedEdgeCount,
-          }),
-        );
+        logEvent("info", "generate.graph.paths_stripped", {
+          session_id: params.sessionId,
+          attempt,
+          stripped_path_count: strippedPathCount,
+          stripped_evidence_count: strippedEvidenceCount,
+          contradicted_edge_count: contradictedEdgeCount,
+        });
       }
       return {
         ok: true,

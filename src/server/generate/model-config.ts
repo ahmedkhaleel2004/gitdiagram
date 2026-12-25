@@ -1,3 +1,5 @@
+import { readEnv } from "~/server/storage/config";
+
 export type AIProvider =
   "openai" | "openrouter" | "meta" | "bedrock" | "sarvam";
 export type GenerationServiceTier = "default" | "priority";
@@ -18,13 +20,8 @@ const MUSE_EMBER_MODEL_PATTERN = /^muse-ember(?:-\d+(?:\.\d+)?)?$/i;
 const MANAGED_OPENAI_MODEL_PATTERN =
   /^gpt-(?:5\.6(?:-(?:sol|terra|luna))?|6-luna)(?:-\d{4}-\d{2}-\d{2})?$/i;
 
-function readEnvValue(name: string): string | undefined {
-  const value = process.env[name]?.trim();
-  return value ? value : undefined;
-}
-
 export function getProvider(): AIProvider {
-  const provider = readEnvValue("AI_PROVIDER")?.toLowerCase();
+  const provider = readEnv("AI_PROVIDER")?.toLowerCase();
   return provider === "openrouter" || provider === "meta"
     ? provider
     : DEFAULT_PROVIDER;
@@ -46,19 +43,19 @@ export function getGenerationProvider(params: {
   if (
     provider === "openai" &&
     params.sarvamDiagrams &&
-    readEnvValue("SARVAM_API_KEY")
+    readEnv("SARVAM_API_KEY")
   )
     return "sarvam";
   // The offer applies only to 1.1. Keep OpenAI as the underlying provider so
   // expiry needs neither a secret change nor a scheduled deploy.
-  const until = readEnvValue("FREE_EMBER_UNTIL");
+  const until = readEnv("FREE_EMBER_UNTIL");
   if (
     provider === "openai" &&
     !params.complimentaryOnly &&
     until &&
     Date.now() < Date.parse(until) &&
     getModel("meta") === "muse-ember-1.1" &&
-    readEnvValue("META_API_KEY")
+    readEnv("META_API_KEY")
   )
     return "meta";
   return provider;
@@ -70,8 +67,8 @@ export function getGenerationProvider(params: {
  */
 export function hasBedrockBackup(): boolean {
   return (
-    readEnvValue("BEDROCK_BACKUP_ENABLED") === "true" &&
-    Boolean(readEnvValue("BEDROCK_API_KEY"))
+    readEnv("BEDROCK_BACKUP_ENABLED") === "true" &&
+    Boolean(readEnv("BEDROCK_API_KEY"))
   );
 }
 
@@ -114,7 +111,7 @@ export function getGenerationServiceTier(params: {
   model: string;
   apiKey?: string;
 }): GenerationServiceTier {
-  return readEnvValue("GENERATION_FAST_LANE") === "1" &&
+  return readEnv("GENERATION_FAST_LANE") === "1" &&
     !params.apiKey?.trim() &&
     isManagedOpenAIModel(params.provider, params.model)
     ? "priority"
@@ -150,11 +147,11 @@ export function getModel(provider = getProvider()): string {
   if (provider === "bedrock") return BEDROCK_MODEL;
   if (provider === "sarvam") return SARVAM_MODEL;
   if (provider === "openrouter") {
-    return readEnvValue("OPENROUTER_MODEL") ?? DEFAULT_OPENROUTER_MODEL;
+    return readEnv("OPENROUTER_MODEL") ?? DEFAULT_OPENROUTER_MODEL;
   }
   if (provider === "meta") {
-    return readEnvValue("META_MODEL") ?? DEFAULT_META_MODEL;
+    return readEnv("META_MODEL") ?? DEFAULT_META_MODEL;
   }
 
-  return readEnvValue("OPENAI_MODEL") ?? DEFAULT_OPENAI_MODEL;
+  return readEnv("OPENAI_MODEL") ?? DEFAULT_OPENAI_MODEL;
 }

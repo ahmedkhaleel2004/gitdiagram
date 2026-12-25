@@ -12,7 +12,6 @@ import {
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const limit = (max: number) => z.number().int().min(0).max(max).nullable();

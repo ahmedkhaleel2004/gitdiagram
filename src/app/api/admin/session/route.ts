@@ -18,7 +18,6 @@ import {
 } from "~/server/http/same-origin-json";
 import { errorText, logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const requestSchema = z.strictObject({ token: z.string().min(1).max(512) });

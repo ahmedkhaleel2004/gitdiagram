@@ -1,4 +1,5 @@
 import { networkOf } from "~/lib/network";
+import { logEvent } from "~/server/log";
 import { upstashEval, type UpstashEval } from "~/server/storage/upstash";
 
 const DEFAULT_MAX_GENERATIONS = 8;
@@ -173,12 +174,9 @@ export async function consumeRateLimit(params: {
       windowStartSeconds,
     };
   } catch {
-    console.warn(
-      JSON.stringify({
-        event: params.unavailableEvent,
-        error: "Rate limit check failed; allowing the request.",
-      }),
-    );
+    logEvent("warn", params.unavailableEvent, {
+      error: "Rate limit check failed; allowing the request.",
+    });
     return {
       allowed: true,
       retryAfterSeconds: 0,
@@ -241,12 +239,9 @@ async function refundRateLimit(params: {
       args: [],
     });
   } catch {
-    console.warn(
-      JSON.stringify({
-        event: params.failureEvent,
-        error: "Rate limit refund failed; the slot stays consumed.",
-      }),
-    );
+    logEvent("warn", params.failureEvent, {
+      error: "Rate limit refund failed; the slot stays consumed.",
+    });
   }
 }
 

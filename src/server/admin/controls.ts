@@ -166,10 +166,8 @@ export async function readControlsForDisplay(options?: {
  * or the defaults. Deciding whether to start paid work uses
  * readAdmissionControls instead.
  */
-export async function readControls(options?: {
-  fresh?: boolean;
-}): Promise<LiveControls> {
-  return (await readControlsForDisplay(options)).controls;
+export async function readControls(): Promise<LiveControls> {
+  return (await readControlsForDisplay()).controls;
 }
 
 /**
@@ -217,7 +215,6 @@ export async function writeControls(
       keys: [KEY],
       args: [set.length, ...set, ...unset],
     });
-  cache = null;
   try {
     return await cached(true);
   } catch (error) {

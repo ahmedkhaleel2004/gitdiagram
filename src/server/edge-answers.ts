@@ -10,8 +10,8 @@ interface AnswerCache {
 /**
  * Drops this Cloudflare location's kept answers for the given addresses (the
  * shared cache in front of API routes, cloudflare/edge-answers.ts). Other
- * locations keep theirs until they expire. A no-op off Cloudflare, where the
- * CDN's copies are purged by tag instead; never throws.
+ * locations keep theirs until they expire. A no-op off Cloudflare; never
+ * throws.
  */
 export async function dropEdgeAnswers(urls: URL[]): Promise<void> {
   if (!cloudflareContext()) return;

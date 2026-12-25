@@ -1,11 +1,12 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import type { SfxCue } from "~/features/explainer/audio-mixer";
 import type { VideoArtifact } from "~/features/explainer/types";
 import { readIntEnv } from "~/server/env";
 import { repositoryFields } from "~/server/generate/types";
+import { sameText } from "~/server/http/shared-secret";
 import { errorText, logEvent } from "~/server/log";
 import { readRequiredEnv } from "~/server/storage/config";
 import type { TimeEdit } from "./feed-edit";
@@ -127,11 +128,7 @@ function sign(job: SegmentJob): string {
 
 export function verifySegmentJob(job: SegmentJob, signature: string): boolean {
   if (job.exp < Date.now() || job.to <= job.from) return false;
-  const expected = Buffer.from(sign(job));
-  const presented = Buffer.from(signature);
-  return (
-    presented.length === expected.length && timingSafeEqual(presented, expected)
-  );
+  return sameText(signature, sign(job));
 }
 
 export type SegmentEvent =

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { logEvent } from "~/server/log";
+
 // A container is told to stop with SIGTERM: on a deploy, when its host is
 // drained, or when the platform thinks it idle (a viewer who leaves closes
 // the request, but the render or video they started carries on). Next's own
@@ -7,8 +9,7 @@ import "server-only";
 // remaining segments, the stage and the effect sounds are all requests to
 // this server. So in a container the server handles the signal itself
 // (NEXT_MANUAL_SIG_HANDLE, set in the Dockerfile; see instrumentation.ts):
-// it keeps serving until the work below has finished, then exits. Vercel
-// freezes and resumes functions instead, and none of this runs there.
+// it keeps serving until the work below has finished, then exits.
 
 /** Longest wait for work to finish; Cloudflare kills a container 15 minutes after SIGTERM. */
 const DRAIN_LIMIT_MS = 14 * 60_000;
@@ -57,22 +58,17 @@ export function drainOnSignals(
     draining = true;
     const started = Date.now();
     const code = signal === "SIGINT" ? 130 : 143;
-    console.info(
-      JSON.stringify({ event: "server.draining", signal, work: state.count }),
-    );
+    logEvent("info", "server.draining", { signal, work: state.count });
     const check = () => {
       const waited = Date.now() - started;
       if (state.count > 0 && waited < (options.limitMs ?? DRAIN_LIMIT_MS))
         return;
       clearInterval(timer);
-      console.info(
-        JSON.stringify({
-          event: "server.drained",
-          signal,
-          work: state.count,
-          ms: waited,
-        }),
-      );
+      logEvent("info", "server.drained", {
+        signal,
+        work: state.count,
+        ms: waited,
+      });
       exit(code);
     };
     const timer = setInterval(check, options.pollMs ?? 250);

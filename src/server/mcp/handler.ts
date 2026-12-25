@@ -4,9 +4,9 @@ import {
   CLIENT_INFO_META_KEY,
   createMcpHandler,
 } from "@modelcontextprotocol/server";
-import { after } from "next/server";
 
-import { createGitDiagramMcpServer } from "./server";
+import { errorText, logEvent } from "~/server/log";
+import { createGitDiagramMcpServer, later } from "./server";
 import { normalizeClientName, recordMcpConnect } from "./usage";
 
 // The HTTP face of the MCP server at /mcp (src/app/mcp/route.ts): streamable
@@ -111,11 +111,7 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   const client = describeClient(await peekBody(request));
   if (client.handshake && client.name) {
     const name = client.name;
-    try {
-      after(() => recordMcpConnect(name));
-    } catch {
-      void recordMcpConnect(name);
-    }
+    later(() => recordMcpConnect(name));
   }
 
   return serveMcp(request, client.name);
@@ -140,12 +136,7 @@ export async function serveMcp(
       maxSubscriptions: 0,
       maxRequestBodySize: MAX_BODY_BYTES,
       onerror: (error) =>
-        console.warn(
-          JSON.stringify({
-            event: "mcp.request_rejected",
-            error: error.message.slice(0, 200),
-          }),
-        ),
+        logEvent("warn", "mcp.request_rejected", { error: errorText(error) }),
     },
   );
   return withCors(await handler.fetch(request));

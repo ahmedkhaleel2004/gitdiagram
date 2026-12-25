@@ -53,7 +53,6 @@ import {
 } from "~/server/explainer/visitor";
 import type { VideoRenderEvent } from "~/features/explainer/types";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const requestSchema = z.strictObject({

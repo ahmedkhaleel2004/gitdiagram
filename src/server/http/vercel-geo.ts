@@ -1,6 +1,9 @@
 import "server-only";
 
-/** Where Vercel's edge placed the caller. Off Vercel every field is empty. */
+/**
+ * Where the caller is, from headers named after Vercel's that our Worker fills
+ * from Cloudflare's geolocation (src/lib/cloudflare-edge.ts). Empty without it.
+ */
 export interface RequestGeo {
   country: string;
   region: string;
@@ -22,7 +25,7 @@ export function requestGeo(request: Request): RequestGeo {
   };
 }
 
-/** Vercel percent-encodes the city; off Vercel the header may be anything. */
+/** Our Worker percent-encodes the city; on another host it may be anything. */
 function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value);

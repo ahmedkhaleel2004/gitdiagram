@@ -18,7 +18,6 @@ import { readVideoArtifact } from "~/server/explainer/store";
 import { errorText, logEvent } from "~/server/log";
 import { modelLabel } from "~/features/explainer/model-label";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_MESSAGE = 4000;

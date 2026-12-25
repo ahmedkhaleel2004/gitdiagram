@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 const mocks = vi.hoisted(() => ({
   getCachedRecentBrowseIndex: vi.fn(),
   warmVideoCatalogFromIndex: vi.fn(),

@@ -20,6 +20,7 @@ import {
 } from "~/features/browse/search-copy";
 import { RUN_LOCAL_HEADER } from "~/lib/cloudflare-edge";
 import { cloudflareContext } from "~/server/cloudflare-context";
+import { logEvent } from "~/server/log";
 import { sharedRead } from "~/server/shared-read";
 import {
   browseIndexHasCompactCopy,
@@ -112,10 +113,6 @@ const sharedBrowseIndexRead = sharedRead(() => {
   });
 });
 
-interface Fetcher {
-  fetch(request: Request): Promise<Response>;
-}
-
 /**
  * On `gitdiagram-server`, the placed server (BROWSE_INDEX_MANIFEST_ONLY in
  * wrangler.server.jsonc), only the small manifest is ever read. Its few
@@ -137,17 +134,13 @@ function manifestOnly(): boolean {
 async function browsePageFromLocalServer(
   query: ReturnType<typeof normalizeBrowseQuery>,
 ): Promise<BrowsePageResult | null> {
-  const env = cloudflareContext()?.env as
-    { WORKER_SELF_REFERENCE?: Fetcher; SITE_ORIGIN?: unknown } | undefined;
+  const env = cloudflareContext()?.env;
   const fail = (reason: string) => {
-    console.error(
-      JSON.stringify({
-        event: "browse.local_page_failed",
-        sort: query.sort,
-        page: query.page,
-        reason,
-      }),
-    );
+    logEvent("error", "browse.local_page_failed", {
+      sort: query.sort,
+      page: query.page,
+      reason,
+    });
     return null;
   };
   if (!env?.WORKER_SELF_REFERENCE) return fail("no WORKER_SELF_REFERENCE");
@@ -180,7 +173,10 @@ async function browsePageFromLocalServer(
 
 interface SearchCopyNamespace {
   idFromName(name: string): unknown;
-  get(id: unknown, options?: { locationHint: string }): Fetcher;
+  get(
+    id: unknown,
+    options?: { locationHint: string },
+  ): { fetch(request: Request): Promise<Response> };
 }
 
 /**

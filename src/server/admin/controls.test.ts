@@ -119,7 +119,7 @@ describe("reading controls while Redis is down", () => {
   });
 
   it("does not report defaults after a save it cannot read back", async () => {
-    const { readControls, writeControls, ControlsUnconfirmedError } =
+    const { readControlsForDisplay, writeControls, ControlsUnconfirmedError } =
       await load();
     upstashCommand.mockRejectedValue(new Error("down"));
     await expect(writeControls({ videosPaused: true })).rejects.toBeInstanceOf(
@@ -127,7 +127,7 @@ describe("reading controls while Redis is down", () => {
     );
 
     upstashCommand.mockResolvedValueOnce(["videoDailyLimit", "40"]);
-    await readControls({ fresh: true });
+    await readControlsForDisplay({ fresh: true });
     await expect(writeControls({ videosPaused: true })).resolves.toEqual({
       ...DEFAULT_CONTROLS,
       videoDailyLimit: 40,

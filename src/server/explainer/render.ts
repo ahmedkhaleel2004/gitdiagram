@@ -9,6 +9,7 @@ import type { Browser, Page } from "puppeteer-core";
 import type { SfxCue } from "~/features/explainer/audio-mixer";
 import { STAGE_PATH } from "~/features/explainer/engine";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { launchChromium } from "~/server/chromium";
 import { sourceTime, type TimeEdit } from "./feed-edit";
 import {
   ffmpegPath,
@@ -38,31 +39,6 @@ const FEED_INSETS = { top: 140, bottom: 320, right: 150 };
 type StageWindow = Window & {
   __renderSeek: (time: number, resting?: boolean) => void;
 };
-
-/** Launch Chromium with its profile in `dir`, which the caller removes. */
-async function launchBrowser(dir: string): Promise<Browser> {
-  const userDataDir = join(dir, "profile");
-  const puppeteer = (await import("puppeteer-core")).default;
-  const executablePath = process.env.VIDEO_RENDER_CHROME_PATH?.trim();
-  if (!executablePath)
-    throw new Error(
-      "Set VIDEO_RENDER_CHROME_PATH to a headless Chromium to render locally.",
-    );
-  // Extra Chromium flags for this host, such as a container's --no-sandbox.
-  const args =
-    process.env.VIDEO_RENDER_CHROME_ARGS?.split(/\s+/).filter(Boolean);
-  return puppeteer.launch({
-    executablePath,
-    headless: "shell",
-    userDataDir,
-    // Puppeteer would close Chromium on the server's stop signal; a container
-    // finishes its renders first (drain.ts), and every render closes its own.
-    handleSIGTERM: false,
-    handleSIGINT: false,
-    handleSIGHUP: false,
-    ...(args?.length ? { args } : {}),
-  });
-}
 
 const closings = new WeakMap<Browser, Promise<void>>();
 
@@ -273,7 +249,7 @@ export async function renderVideoSegment(params: {
   const stop = () => Promise.all([encoder?.kill(), closeBrowser(browser)]);
   signal?.addEventListener("abort", stop);
   try {
-    browser = await launchBrowser(dir);
+    browser = await launchChromium(dir, "shell");
     signal?.throwIfAborted();
     const ffmpeg = await ffmpegPath();
     const { page, sfx } = await openStage(
@@ -342,7 +318,7 @@ export async function renderExplainerPoster(params: {
   const dir = await mkdtemp(join(tmpdir(), "explainer-"));
   let browser: Browser | null = null;
   try {
-    browser = await launchBrowser(dir);
+    browser = await launchChromium(dir, "shell");
     const { page, rest } = await openStage(
       browser,
       origin,

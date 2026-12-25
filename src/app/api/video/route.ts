@@ -41,7 +41,6 @@ import { errorText, logEvent } from "~/server/log";
 import type { VideoPausedReason } from "~/features/explainer/api";
 import { recordAgentFetch } from "~/server/visibility/agent-fetch";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const querySchema = z.object({

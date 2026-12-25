@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { generateKeyPairSync } from "node:crypto";
+import { createVerify, generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -134,7 +134,9 @@ describe("the GitHub App before it has a token", () => {
   });
 
   it("lets a ready token take the read, and is used once its own is here", async () => {
-    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+    });
     vi.stubEnv("GITHUB_PATS", "ready");
     vi.stubEnv("GITHUB_PAT", "");
     vi.stubEnv("GITHUB_CLIENT_ID", "app");
@@ -145,7 +147,8 @@ describe("the GitHub App before it has a token", () => {
     );
     let answer!: (response: Response) => void;
     const fetchMock = vi.fn(
-      () => new Promise<Response>((resolve) => (answer = resolve)),
+      (_url: string, _init: RequestInit) =>
+        new Promise<Response>((resolve) => (answer = resolve)),
     );
     vi.stubGlobal("fetch", fetchMock);
     vi.resetModules();
@@ -156,6 +159,30 @@ describe("the GitHub App before it has a token", () => {
     expect(await read()).toBe("Bearer ready");
     expect(await read()).toBe("Bearer ready");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // It asks as the App: a token of its own, signed with its key.
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(
+      "https://api.github.com/app/installations/1/access_tokens",
+    );
+    const headers = new Headers(init.headers);
+    expect(headers.get("accept")).toBe("application/vnd.github+json");
+    expect(headers.get("x-github-api-version")).toBe("2022-11-28");
+    const [header, payload, signature] = headers
+      .get("authorization")!
+      .replace("Bearer ", "")
+      .split(".") as [string, string, string];
+    const read64 = (part: string) =>
+      JSON.parse(Buffer.from(part, "base64url").toString()) as unknown;
+    expect(read64(header)).toEqual({ alg: "RS256", typ: "JWT" });
+    const claims = read64(payload) as { iat: number; exp: number };
+    expect(claims).toMatchObject({ iss: "app" });
+    expect(claims.exp - claims.iat).toBe(600);
+    expect(
+      createVerify("RSA-SHA256")
+        .update(`${header}.${payload}`)
+        .verify(publicKey, signature, "base64url"),
+    ).toBe(true);
 
     answer(
       Response.json({

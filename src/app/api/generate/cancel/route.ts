@@ -12,9 +12,7 @@ import {
 } from "~/server/http/same-origin-json";
 import { logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 10;
 
 const MAX_CANCELLATION_REQUEST_BYTES = 256;
 const cancellationRequestSchema = z.strictObject({

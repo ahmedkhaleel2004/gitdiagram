@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 import { evaluate } from "../../../workers/state/src/scripts";
 import type * as Cancellation from "./cancellation";
 import type * as RateLimit from "./rate-limit";

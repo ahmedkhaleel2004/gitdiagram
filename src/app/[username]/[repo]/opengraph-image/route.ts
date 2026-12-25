@@ -2,7 +2,6 @@ import { permanentRedirect } from "next/navigation";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 import { renderRepoSocialImage } from "../social-image";
 
-export const runtime = "nodejs";
 export const dynamic = "force-static";
 export const revalidate = 86400;
 

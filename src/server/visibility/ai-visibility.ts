@@ -10,6 +10,7 @@ import {
   type AiVisibilityDetail,
   type AiVisibilitySummary,
 } from "~/features/admin/visibility";
+import { utcDay } from "~/lib/agent-families";
 import { errorText, logEvent } from "~/server/log";
 import { upstashCommand, upstashPipeline } from "~/server/storage/upstash";
 import {
@@ -55,10 +56,6 @@ export function variantsOn(ms: number): AiVariant[] {
 const summaryKey = (date: string) => `${PREFIX}summary:${date}`;
 const detailKey = (date: string) => `${PREFIX}detail:${date}`;
 const lockKey = (date: string) => `${PREFIX}lock:${date}`;
-
-function utcDate(ms: number) {
-  return new Date(ms).toISOString().slice(0, 10);
-}
 
 function maxRunUsd() {
   const value = Number.parseFloat(process.env.AI_VISIBILITY_MAX_USD ?? "");
@@ -227,7 +224,7 @@ export async function runAiVisibility(params: {
   now?: number;
 }): Promise<AiVisibilitySummary | null> {
   const startedAt = params.now ?? Date.now();
-  const date = utcDate(startedAt);
+  const date = utcDay(startedAt);
   if (!params.force) {
     const claimed = await upstashCommand<string | null>([
       "SET",
@@ -291,7 +288,7 @@ export async function getAiVisibility(
   latest: AiVisibilityDetail | null;
 }> {
   const dates = Array.from({ length: days }, (_, index) =>
-    utcDate(now - index * DAY_SECONDS * 1000),
+    utcDay(now - index * DAY_SECONDS * 1000),
   );
   const results = await upstashPipeline(
     dates.map((date) => ["GET", summaryKey(date)]),

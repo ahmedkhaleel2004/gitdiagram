@@ -3,6 +3,7 @@ import "server-only";
 import type { DiagramGraph } from "~/features/diagram/graph";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { layoutBucket } from "~/server/diagram-layout/store";
+import { logEvent } from "~/server/log";
 import {
   DIAGRAM_PICTURE_CACHE_HEADERS,
   createDiagramPicture,
@@ -23,10 +24,6 @@ function pictureVersion(): string {
   return process.env.DIAGRAM_PICTURE_VERSION ?? "";
 }
 
-function log(event: string, fields: Record<string, unknown>) {
-  console.error(JSON.stringify({ event, ...fields }));
-}
-
 async function drawPicture(data: {
   username: string;
   repo: string;
@@ -39,7 +36,7 @@ async function drawPicture(data: {
       `${data.username}/${data.repo}`,
     );
   } catch (error) {
-    log("diagram_picture.draw_failed", {
+    logEvent("error", "diagram_picture.draw_failed", {
       repo: `${data.username}/${data.repo}`,
       error: error instanceof Error ? error.message : String(error),
     });
@@ -70,7 +67,7 @@ export async function diagramPictureResponse(data: {
       png = await getBinaryObject(layoutBucket(), key);
     } catch (error) {
       // Drawing it is the same picture, only slower.
-      log("diagram_picture.read_failed", {
+      logEvent("error", "diagram_picture.read_failed", {
         key,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -84,7 +81,7 @@ export async function diagramPictureResponse(data: {
       try {
         await putBinaryObject(layoutBucket(), key, png, "image/png");
       } catch (error) {
-        log("diagram_picture.store_failed", {
+        logEvent("error", "diagram_picture.store_failed", {
           key,
           error: error instanceof Error ? error.message : String(error),
         });

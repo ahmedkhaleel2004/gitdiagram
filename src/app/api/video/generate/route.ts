@@ -67,7 +67,6 @@ import type {
   VideoGenerationEvent,
 } from "~/features/explainer/types";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // A run gives up here, leaving the rest of FUNCTION_BUDGET_MS to report the

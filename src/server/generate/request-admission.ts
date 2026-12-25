@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import {
   registerActiveGeneration,
@@ -15,6 +15,8 @@ import {
 import { parseGenerateRequest } from "./types";
 import { getClientIp } from "~/server/http/client-ip";
 import { resolveRequestCredentials } from "~/server/http/request-credentials";
+import { hasCronSecret } from "~/server/http/shared-secret";
+import { logEvent } from "~/server/log";
 import { createUpstashEvalBatch } from "~/server/storage/upstash";
 
 interface AdmittedGenerationRequest {
@@ -47,13 +49,7 @@ interface AdmittedGenerationRequest {
  * limits that would otherwise make two such runs from one machine share
  * eight generations an hour. Everything else about the run is unchanged.
  */
-function isOperatorBackfillRequest(request: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return false;
-  const given = Buffer.from(request.headers.get("authorization") ?? "");
-  const wanted = Buffer.from(`Bearer ${secret}`);
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
-}
+const isOperatorBackfillRequest = hasCronSecret;
 
 type GenerationRequestAdmission =
   | { admitted: true; value: AdmittedGenerationRequest }
@@ -172,13 +168,10 @@ export async function admitGenerationRequest(
             cancelToken,
             undo.evaluate,
           ).catch(() => {
-            console.warn(
-              JSON.stringify({
-                event: "generate.cancellation.cleanup_failed",
-                session_id: sessionId,
-                error: "Active cancellation registration cleanup failed.",
-              }),
-            );
+            logEvent("warn", "generate.cancellation.cleanup_failed", {
+              session_id: sessionId,
+              error: "Active cancellation registration cleanup failed.",
+            });
           })
         : null,
     ]);

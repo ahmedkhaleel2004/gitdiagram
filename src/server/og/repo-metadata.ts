@@ -4,6 +4,7 @@ import {
   githubRepoSchema,
   githubUsernameSchema,
 } from "~/server/generate/types";
+import { errorText, logEvent } from "~/server/log";
 import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
 
 export type RepoSocialMetadata = {
@@ -40,12 +41,9 @@ export async function getRepoSocialMetadata(
       diagram: artifact.diagram || null,
     };
   } catch (error) {
-    console.warn(
-      JSON.stringify({
-        event: "og.repo_metadata.fetch_failed",
-        error: error instanceof Error ? error.message : "Unknown error",
-      }),
-    );
+    logEvent("warn", "og.repo_metadata.fetch_failed", {
+      error: errorText(error),
+    });
 
     return null;
   }

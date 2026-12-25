@@ -123,11 +123,9 @@ import { readControls } from "~/server/admin/controls";
 import { errorText, logEvent } from "~/server/log";
 import { emitLiveEvent, requestOrigin } from "~/server/admin/live-events";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
 
-// Reserve enough of Vercel's 300s budget for quota reconciliation and a
+// A run stops here, which leaves time for quota reconciliation and a
 // contention-safe R2 write even when an upstream generation runs unusually long.
 const GENERATION_DEADLINE_MS = 220_000;
 const SSE_HEARTBEAT_INTERVAL_MS = 15_000;

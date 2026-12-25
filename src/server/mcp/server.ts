@@ -119,7 +119,8 @@ const text = (
   ...(view ? { _meta: diagramViewResultMeta(view) } : {}),
 });
 
-function later(task: () => Promise<unknown>): void {
+/** Runs `task` once the answer has gone out. */
+export function later(task: () => Promise<unknown>): void {
   try {
     after(task);
   } catch {
