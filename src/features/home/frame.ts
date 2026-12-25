@@ -65,7 +65,7 @@ function cutShort(tile: CarvedTile, measure: Measure | undefined) {
 const PHONE_WINDOW = 340;
 
 /** Whether a box straddles one of a group's edges (partly in, partly out). */
-function onRim(box: Rect, group: Rect) {
+export function onRim(box: Rect, group: Rect) {
   const overlapsGroup =
     box.x < group.x + group.w &&
     box.x + box.w > group.x &&
@@ -120,7 +120,7 @@ function grooveBoxes(geometry: CarvedGeometry) {
 /** A channel with no words on it that climbs back up against the flow
  *  (a feedback loop drawn as a long rising line), or that runs a very
  *  long way: on a crop it reads as a stray line, since no name says what
- *  it is, so the home page leaves it out. Unnamed steps down the flow stay. */
+ *  it is, so it is left out. Unnamed steps down the flow stay. */
 const STRAY_CLIMB = 160;
 const STRAY_RUN = 600;
 const strays = new WeakMap<CarvedGeometry, Set<string>>();
@@ -428,7 +428,6 @@ function centre(
       [share, 0],
       [0, share],
     ] as const) {
-      if (!sx && !sy) continue;
       const tx = frame.tx + Math.round(dx * sx);
       const ty = frame.ty + Math.round(dy * sy);
       const hidden = hiddenAt(geometry, { tx, ty }, area);
@@ -447,7 +446,6 @@ export function frameFew(
   geometry: CarvedGeometry,
   area: FrameArea,
   options: {
-    focusGroup?: string;
     /** Text widths: a key whose file line is cut short reads poorly. */
     measure?: Measure;
   } = {},
@@ -459,7 +457,6 @@ export function frameFew(
   };
   const routes = grooveBoxes(geometry);
   const stray = strayGrooves(geometry);
-  const focus = geometry.pockets.find((p) => p.id === options.focusGroup);
   const xs = new Set<number>();
   const ys = new Set<number>();
   for (const tile of geometry.tiles) {
@@ -506,8 +503,7 @@ export function frameFew(
               (tile.file ? 12 : 6) -
               (tile.wrap ? 2 : 0) -
               (cutShort(tile, measure) ? 12 : 0) -
-              (tile.round ? 4 : 0) +
-              (focus?.members.includes(tile.id) ? 3 : 0),
+              (tile.round ? 4 : 0),
           )
           .sort((a, b) => b - a);
         const score =

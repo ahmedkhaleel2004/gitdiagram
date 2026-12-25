@@ -16,7 +16,7 @@ import {
   type Point,
 } from "~/features/diagram/carved-layout";
 
-import { widenCutKeys } from "./frame";
+import { onRim, widenCutKeys } from "./frame";
 
 /**
  * The home page's carving of an example: a showcase, so it reads at a
@@ -56,6 +56,13 @@ function segments(d: string): Segment[] {
   }
   return out;
 }
+
+/** How far a channel runs, corner to corner. */
+const runLength = (runs: Segment[]) =>
+  runs.reduce(
+    (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
+    0,
+  );
 
 const near = (a: Rect, b: Rect, margin: number) =>
   a.x < b.x + b.w + margin &&
@@ -122,11 +129,7 @@ function dropClimbs(geometry: CarvedGeometry): CarvedGeometry {
   };
   const grooves = geometry.grooves.filter((groove) => {
     if (middle(groove.to) >= middle(groove.from) - 20) return true;
-    const length = segments(groove.d).reduce(
-      (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
-      0,
-    );
-    return length <= LONG_CLIMB;
+    return runLength(segments(groove.d)) <= LONG_CLIMB;
   });
   return grooves.length === geometry.grooves.length
     ? geometry
@@ -325,17 +328,6 @@ const grow = (box: Rect, by: number): Rect => ({
   h: box.h + by * 2,
 });
 
-/** Partly inside a group and partly out: it reads as a collision. */
-function onRim(box: Rect, group: Rect) {
-  const touches = near(box, group, 0);
-  const within =
-    box.x >= group.x &&
-    box.x + box.w <= group.x + group.w &&
-    box.y >= group.y &&
-    box.y + box.h <= group.y + group.h;
-  return touches && !within;
-}
-
 /** A name may hang this far past a side of the group it sits in: the
  *  group grows to hold it (and keeps this much room around it). */
 const RIM_REACH = 48;
@@ -515,13 +507,7 @@ function findSpot(
 export function untangle(geometry: CarvedGeometry): CarvedGeometry {
   const named = new Set(geometry.labels.map((label) => label.id));
   const runs = new Map(geometry.grooves.map((g) => [g.id, segments(g.d)]));
-  const length = (id: string) =>
-    runs
-      .get(id)!
-      .reduce(
-        (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
-        0,
-      );
+  const length = (id: string) => runLength(runs.get(id)!);
   let grooves = geometry.grooves.filter((groove) => named.has(groove.id));
   for (;;) {
     const crossings = new Map(grooves.map((g) => [g.id, 0]));
