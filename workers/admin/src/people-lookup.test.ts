@@ -80,4 +80,15 @@ describe("People profile lookup", () => {
     expect(people.profiles["1"]?.name).toBe("Alice");
     expect(people.profiles["2"]?.name).toBeNull();
   });
+
+  it("reads gh's token again after GitHub refuses the one it has", async () => {
+    const people = start();
+    await people.lookUp([alice]);
+    token = "second";
+    answer = () => new Response("", { status: 401 });
+    await expect(people.lookUp([alice])).rejects.toThrow("401");
+    answer = good;
+    await people.lookUp([alice]);
+    expect(used).toEqual(["Bearer first", "Bearer first", "Bearer second"]);
+  });
 });

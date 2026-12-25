@@ -572,6 +572,8 @@ export class People {
       body: JSON.stringify({ query }),
       signal: AbortSignal.timeout(30_000),
     });
+    // Replaced or revoked: the next pass asks gh for the token it has now.
+    if (response.status === 401) this.ghToken = null;
     if (!response.ok) throw new Error(`GitHub GraphQL ${response.status}`);
     const body = (await response.json()) as {
       data?: Record<string, Record<string, unknown> | null> | null;
