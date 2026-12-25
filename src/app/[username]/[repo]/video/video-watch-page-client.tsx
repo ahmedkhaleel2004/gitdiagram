@@ -32,11 +32,6 @@ const ExplainerVideo = dynamic(
   },
 );
 
-/**
- * The shareable page for a repository's video: the player, the ways to pass it
- * on, and the way into the full interactive diagram. It never starts a diagram
- * run, so shared links stay fast and cheap.
- */
 /** The way into the diagram (the one primary key) and GitHub beside it. */
 function WaysOnward({
   username,
