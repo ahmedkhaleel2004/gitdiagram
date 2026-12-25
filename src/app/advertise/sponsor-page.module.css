@@ -548,6 +548,13 @@
   color: var(--e6-muted);
 }
 
+/* A long label wraps under its figure instead of pushing into the name. */
+@media (max-width: 640px) {
+  .placementLabel {
+    max-width: 18ch;
+  }
+}
+
 .placements article > p {
   flex: 1;
   margin: 12px 0 0;

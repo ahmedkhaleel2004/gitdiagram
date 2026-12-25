@@ -118,12 +118,16 @@ What the /advertise figures count (audited December 25, 2026):
 
 - Every page of gitdiagram.com, guides, comparisons and examples included.
   Previews, staging and localhost have other hosts, so they are never in it.
-- Not the bots PostHog names (`$virt_traffic_type` `Bot` and `AI Agent`). Its
-  `Automation` type is a guess that also catches people, so those count.
-- "Repo" figures count `/{owner}/{repo}` only. The site's own sections come from
-  `src/lib/site-sections.ts`; a test fails when a new one is missing there.
-  About a fifth of those views never draw a diagram (a private or missing
-  repository, a failed run), so they never show the ad.
+- Bots PostHog names (`$virt_traffic_type` `Bot` and `AI Agent`, about 550 views
+  in 30 days) are still counted. Leaving them out is Ahmed's call.
+- The "repo" figures count `/{owner}/{repo}` and the guide, comparison and
+  example pages, and their labels say so. A test ties the sections to
+  `src/lib/site-sections.ts`, so a new one can't join unnoticed. GitHub's own
+  sections (`/topics/react`) and copied placeholders (`/user/repo`) are left out:
+  nothing is behind them.
+- The diagram ad is only on repository pages, once the diagram is drawn. About a
+  fifth of their views never draw one (a private or missing repository, a failed
+  run).
 - A visitor is a browser. PostHog can't join one person's devices, cleared
   cookies or private windows, can't see visitors who block it, and can't tell a
   bot that acts like an ordinary Chrome. It has no data from November 30, 2025

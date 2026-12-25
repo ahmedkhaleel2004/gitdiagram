@@ -3,7 +3,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { z } from "zod";
 import { PLACEHOLDER_OWNERS, PLACEHOLDER_REPOS } from "~/lib/placeholder-repo";
-import { GITHUB_SECTIONS, OWN_FIRST_SEGMENTS } from "~/lib/site-sections";
+import { GITHUB_SECTIONS, NOT_PAGE_SEGMENTS } from "~/lib/site-sections";
 import { SEARCH_SETTLED_MS, TYPED_SEARCH_PATHS } from "~/lib/typed-search";
 import { getGitHubApiHeaders } from "~/server/github-auth";
 
@@ -43,22 +43,17 @@ export type SponsorStats = {
 const list = (values: Iterable<string>) =>
   [...values].map((value) => `'${value}'`).join(", ");
 
-// Every page of the live site, less the crawlers, AI fetchers and page testers
-// PostHog knows by name (`Bot`, `AI Agent`). It files Claude's desktop app with
-// them, where a person reads. Its `Automation` type is a guess from an odd user
-// agent and holds people too (KakaoTalk's browser), so those stay in.
 const pageviews = `event = '$pageview'
-      AND properties.$host IN ('gitdiagram.com', 'www.gitdiagram.com')
-      AND NOT (properties.$virt_traffic_type IN ('Bot', 'AI Agent')
-        AND properties.$virt_bot_name != 'Claude Desktop')`;
+      AND properties.$host IN ('gitdiagram.com', 'www.gitdiagram.com')`;
 
-// `/{owner}/{repo}`: the pages with the diagram placement
-// (repository-workspace.tsx). Not the site's own two-part pages (guides,
-// comparisons, examples), GitHub's (/topics/react) or a copied /user/repo.
+// Repository pages, and the guide, comparison and example pages, which have
+// two-part addresses as well: the labels on /advertise name them all. Not
+// addresses with nothing behind them: GitHub's own sections (/topics/react)
+// and a copied /user/repo.
 const segment = (index: number) =>
   `lower(splitByChar('/', assumeNotNull(toString(properties.$pathname)))[${index}])`;
-const repositoryPage = `(match(properties.$pathname, '^/[^/]+/[^/]+/?$')
-      AND ${segment(2)} NOT IN (${list([...OWN_FIRST_SEGMENTS, ...GITHUB_SECTIONS])})
+const contentPage = `(match(properties.$pathname, '^/[^/]+/[^/]+/?$')
+      AND ${segment(2)} NOT IN (${list([...NOT_PAGE_SEGMENTS, ...GITHUB_SECTIONS])})
       AND NOT (${segment(2)} IN (${list(PLACEHOLDER_OWNERS)})
         AND ${segment(3)} IN (${list(PLACEHOLDER_REPOS)})))`;
 
@@ -189,8 +184,8 @@ async function refreshRecentStats() {
   const query = `SELECT
     count(),
     uniqExact(distinct_id),
-    uniqExactIf(distinct_id, ${repositoryPage}),
-    countIf(${repositoryPage}),
+    uniqExactIf(distinct_id, ${contentPage}),
+    countIf(${contentPage}),
     countIf(properties.$pathname = '/'),
     countIf(properties.$pathname = '/browse')
     FROM events
@@ -286,12 +281,12 @@ async function refreshLifetimeStats() {
 // Throw inside the cache callbacks on failure so Next keeps the last success.
 const readRecentStats = unstable_cache(
   refreshRecentStats,
-  ["sponsor-stats-recent-v3"],
+  ["sponsor-stats-recent-v4"],
   { revalidate: RECENT_CACHE_SECONDS },
 );
 const readLifetimeStats = unstable_cache(
   refreshLifetimeStats,
-  ["sponsor-stats-lifetime-v3"],
+  ["sponsor-stats-lifetime-v4"],
   { revalidate: LIFETIME_CACHE_SECONDS },
 );
 // Stars have their own cache, so a GitHub error or rate limit never discards
