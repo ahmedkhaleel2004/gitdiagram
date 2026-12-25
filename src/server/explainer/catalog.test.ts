@@ -181,6 +181,11 @@ describe("the video catalog", () => {
     });
     const set = redis();
     expect(await listVideoCards()).toHaveLength(4);
+    // The log says which video is missing, and why.
+    const logged = vi.mocked(console.error).mock.calls.join("\n");
+    expect(logged).toContain("video.card_read_failed");
+    expect(logged).toContain("acme/repo-2");
+    expect(logged).toContain("R2 blip");
     // The four it read are indexed, but the index is not marked ready.
     expect(mocks.upstashEval).toHaveBeenCalled();
     expect(set).not.toContainEqual(["SET", "video:v1:index:ready", "1"]);
