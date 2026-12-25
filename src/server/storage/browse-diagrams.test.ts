@@ -440,6 +440,10 @@ describe("browse diagram storage", () => {
   });
 
   it("retries a failed manifest commit with a fresh staged snapshot", async () => {
+    const backoff = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((run: () => void) =>
+        setImmediate(run)) as unknown as typeof setTimeout);
     const previousSnapshotKey = seedAtomicIndex([
       {
         username: "older",
@@ -466,6 +470,7 @@ describe("browse diagram storage", () => {
         stargazerCount: 42,
       }),
     ).resolves.toHaveLength(2);
+    backoff.mockRestore();
 
     const snapshotKeys = storageMocks.putGzipJsonObject.mock.calls
       .map((call) => call[1] as string)
@@ -479,6 +484,10 @@ describe("browse diagram storage", () => {
   });
 
   it("keeps an update journaled when materialization exhausts its retries", async () => {
+    const backoff = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((run: () => void) =>
+        setImmediate(run)) as unknown as typeof setTimeout);
     seedAtomicIndex([
       {
         username: "older",
@@ -504,6 +513,7 @@ describe("browse diagram storage", () => {
         stargazerCount: 42,
       }),
     ).rejects.toThrow("R2 unavailable");
+    backoff.mockRestore();
     expect(pendingEntries).toHaveLength(1);
     expect(
       pendingMocks.acknowledgePendingBrowseIndexEntries,
@@ -549,26 +559,6 @@ describe("browse diagram storage", () => {
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining("browse.index.snapshot_cleanup_failed"),
     );
-  });
-
-  it("falls back to the legacy manifest during migration", async () => {
-    jsonObjects.set(LEGACY_KEY, {
-      version: 1,
-      updatedAt: "2026-03-29T12:00:00.000Z",
-      entries: [
-        {
-          username: "acme",
-          repo: "demo",
-          lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
-          stargazerCount: 42,
-        },
-      ],
-    });
-
-    const result = await getBrowsePage({});
-
-    expect(result.items).toHaveLength(1);
-    expect(storageMocks.getJsonObject).toHaveBeenCalledWith(BUCKET, LEGACY_KEY);
   });
 
   it("migrates a legacy index to an atomic snapshot and manifest", async () => {

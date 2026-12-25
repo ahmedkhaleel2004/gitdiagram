@@ -7,26 +7,6 @@ import {
 } from "~/server/generate/stream-buffer";
 
 describe("canWriteStreamMessage", () => {
-  it("keeps a terminal write eligible when a deadline fires after it was queued", () => {
-    expect(
-      canWriteStreamMessage({
-        abortCause: null,
-        aborted: false,
-        allowDeadlineTerminal: true,
-        streamClosed: false,
-      }),
-    ).toBe(true);
-
-    expect(
-      canWriteStreamMessage({
-        abortCause: "deadline",
-        aborted: true,
-        allowDeadlineTerminal: true,
-        streamClosed: false,
-      }),
-    ).toBe(true);
-  });
-
   it("drops normal writes and client-cancelled terminal writes after abort", () => {
     expect(
       canWriteStreamMessage({

@@ -245,10 +245,18 @@ describe("the per-repository lock (Redis)", () => {
 });
 
 describe("a lock held as a lease (Redis)", () => {
-  it("is renewed while its holder lives, and free soon after it dies", async () => {
+  it("is renewed while its holder lives, free soon after it dies, and given up at its longest hold", async () => {
     const { tryLeasedLock } = await import("~/server/storage/distributed-lock");
     const key = "video:v1:lock:lease-test";
     const held = () => redis.current!.command<number>(["EXISTS", key]);
+    // Never let go by its holder. Taken before the spy, so it keeps renewing.
+    const maxKey = "video:v1:lock:lease-max";
+    const maxHeld = () => redis.current!.command<number>(["EXISTS", maxKey]);
+    const releaseMax = await tryLeasedLock({
+      key: maxKey,
+      leaseMs: 1_200,
+      maxMs: 2_000,
+    });
     // The holder's renewals, so the test can stop them as a kill would.
     const timers: Array<ReturnType<typeof setInterval>> = [];
     const realSetInterval = globalThis.setInterval;
@@ -269,8 +277,14 @@ describe("a lock held as a lease (Redis)", () => {
       expect(
         await tryLeasedLock({ key, leaseMs: 1_500, maxMs: 60_000 }),
       ).toBeNull();
-      // Well past one lease: still held, because it was renewed.
-      await delay(2_500);
+      // Past its first lease: still held, because it was renewed.
+      await delay(1_500);
+      expect(await held()).toBe(1);
+      expect(await maxHeld()).toBe(1);
+      // Past the longest hold of one; the other is past its lease and renewed.
+      await delay(1_200);
+      expect(await maxHeld()).toBe(0);
+      await releaseMax!();
       expect(await held()).toBe(1);
       // The holder dies: nothing renews, nothing releases.
       for (const timer of timers) clearInterval(timer);
@@ -285,17 +299,6 @@ describe("a lock held as a lease (Redis)", () => {
     } finally {
       spy.mockRestore();
     }
-  }, 15_000);
-
-  it("is given up at its longest hold even by a holder that never lets go", async () => {
-    const { tryLeasedLock } = await import("~/server/storage/distributed-lock");
-    const key = "video:v1:lock:lease-max";
-    const release = await tryLeasedLock({ key, leaseMs: 1_200, maxMs: 2_000 });
-    await delay(1_500);
-    expect(await redis.current!.command<number>(["EXISTS", key])).toBe(1);
-    await delay(1_200);
-    expect(await redis.current!.command<number>(["EXISTS", key])).toBe(0);
-    await release!();
   }, 15_000);
 });
 

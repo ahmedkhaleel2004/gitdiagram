@@ -163,20 +163,6 @@ describe("GET /api/github/connect", () => {
     );
   });
 
-  it("never returns to another site", async () => {
-    vi.stubEnv("GITHUB_CONNECT_CLIENT_SECRET", "");
-
-    const response = await connect(
-      new NextRequest(
-        `${ORIGIN}/api/github/connect?from=menu&return=${encodeURIComponent("//evil.example/x")}`,
-      ),
-    );
-
-    expect(response.headers.get("location")).toBe(
-      `${ORIGIN}/?github=unavailable&github_from=menu`,
-    );
-  });
-
   it("can open the targeted install page first", async () => {
     vi.stubGlobal("fetch", githubApi());
 

@@ -11,7 +11,6 @@ vi.mock("~/server/storage/upstash", () => ({
 }));
 
 import {
-  buildQuotaKey,
   commitQuotaUsageInUpstash,
   reserveQuotaInUpstash,
 } from "~/server/storage/quota-store";
@@ -20,13 +19,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("buildQuotaKey", () => {
-  it("uses the shared complimentary group bucket for the daily key", () => {
-    expect(
-      buildQuotaKey("2026-03-30", "openai-complimentary-small-models"),
-    ).toBe("quota:v2:2026-03-30:openai-complimentary-small-models");
-  });
-
+describe("quota reservations", () => {
   const hold = (over: Partial<Parameters<typeof reserveQuotaInUpstash>[0]>) =>
     reserveQuotaInUpstash({
       quotaDateUtc: "2026-03-30",

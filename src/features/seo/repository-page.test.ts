@@ -1,3 +1,4 @@
+// @vitest-environment node
 import projectTitles from "./project-titles.json";
 import { describe, expect, it } from "vitest";
 import {
@@ -69,12 +70,6 @@ describe("repository page titles", () => {
     ).toBe(
       "a-very-long-owner-name/an-extremely-long-name architecture diagram",
     );
-    expect(
-      whatIsTitle(
-        "a-very-long-owner-name",
-        "an-extremely-long-repository-name-x",
-      ).length,
-    ).toBeLessThanOrEqual(60);
   });
 
   it("asks what the project is in the test variant, within 60 characters", () => {

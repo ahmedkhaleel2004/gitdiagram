@@ -43,7 +43,7 @@ vi.mock("~/components/mermaid-diagram", () => ({
   },
 }));
 // jsdom answers media queries as a desktop with a mouse. These tests start
-// from a touch screen; the ones about a mouse or a phone stub their own.
+// from a touch screen; the one about a mouse stubs its own.
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -146,11 +146,7 @@ describe("repository generation workspace", () => {
     expect(
       document.getElementById(activity.getAttribute("aria-controls")!),
     ).toHaveTextContent("Source files12");
-    // No hidden zoom mode: a touch screen reads the diagram in the page and
-    // explores it full screen.
-    expect(
-      screen.queryByRole("button", { name: /zoom/i }),
-    ).not.toBeInTheDocument();
+    // A touch screen reads the diagram in the page and explores it full screen.
     expect(renders.get("old")?.expanded).toBe(false);
     act(() => renders.get("old")?.onExpand?.());
     expect(renders.get("old")?.expanded).toBe(true);
@@ -167,16 +163,10 @@ describe("repository generation workspace", () => {
     finish("old");
     expect(renders.get("old")?.zoomingEnabled).toBe(true);
   });
-  it("keeps phone actions one tap away and confirms before regenerating", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("max-width"),
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
+  it("opens one toolbar panel at a time and returns focus on Escape", async () => {
     render(
       <RepositoryWorkspace
         {...props}
-        regenerateDisabled
         state={cached}
         video={<p>explainer panel</p>}
       />,
@@ -202,13 +192,6 @@ describe("repository generation workspace", () => {
     expect(exportKey).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const regenerate = screen.getByRole("button", { name: "Regenerate now" });
-    expect(regenerate).toHaveAttribute("aria-disabled", "true");
-    expect(regenerate).toHaveAccessibleDescription(
-      "Featured examples stay as they are.",
-    );
-    fireEvent.click(regenerate);
-    expect(props.onRegenerate).not.toHaveBeenCalled();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(trigger).toHaveFocus();
   });
@@ -272,16 +255,13 @@ describe("repository generation workspace", () => {
       screen.queryByRole("button", { name: "Info" }),
     ).not.toBeInTheDocument();
   });
-  it("presents the repository as a direct link without an edit control", () => {
+  it("links the repository name to GitHub", () => {
     render(<RepositoryWorkspace {...props} state={cached} />);
     finish("old");
     expect(screen.getByRole("link", { name: "acme/demo" })).toHaveAttribute(
       "href",
       "https://github.com/acme/demo",
     );
-    expect(
-      screen.queryByRole("button", { name: "Change repository" }),
-    ).not.toBeInTheDocument();
     visible("old");
   });
   it("keeps the previous result through streaming and waits for the replacement render", () => {

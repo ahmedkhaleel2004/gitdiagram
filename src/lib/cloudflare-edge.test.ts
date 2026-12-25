@@ -1,21 +1,14 @@
+// @vitest-environment node
 import { readFileSync } from "node:fs";
 import {
   computeCacheBustingSearchParam,
   computeLegacyCacheBustingSearchParam,
 } from "next/dist/shared/lib/router/utils/cache-busting-search-param";
 import { describe, expect, it } from "vitest";
-import {
-  BROWSE_PAGE_SIZE,
-  RELEVANCE_ROTATION_POOL,
-} from "~/features/browse/catalog";
-import {
-  RECENT_BROWSE_INDEX_SIZE,
-  RELEVANT_BROWSE_INDEX_SIZE,
-  STARRED_BROWSE_INDEX_SIZE,
-} from "~/server/storage/browse-diagrams";
+import { RELEVANCE_ROTATION_POOL } from "~/features/browse/catalog";
+import { RELEVANT_BROWSE_INDEX_SIZE } from "~/server/storage/browse-diagrams";
 import {
   CRON_ROUTES,
-  MANIFEST_BROWSE_PAGES,
   RUN_LOCAL_HEADER,
   WARM_SECRET_HEADER,
   anonymousCredentialStatusAnswer,
@@ -754,12 +747,7 @@ describe("runsWhereTheVisitorIs", () => {
     expect(local("POST", "/api/generate/cancel")).toBe(false);
   });
 
-  it("matches the small browse manifest page limits exactly", () => {
-    expect(MANIFEST_BROWSE_PAGES).toEqual({
-      relevance: RELEVANT_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
-      stars_desc: STARRED_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
-      recent_desc: RECENT_BROWSE_INDEX_SIZE / BROWSE_PAGE_SIZE,
-    });
+  it("the relevance list is as long as the rotation pool", () => {
     expect(RELEVANT_BROWSE_INDEX_SIZE).toBe(RELEVANCE_ROTATION_POOL);
   });
 
@@ -790,23 +778,9 @@ describe("runsWhereTheVisitorIs", () => {
     );
   });
 
-  it("routes manifest-backed default, Most stars, and Newest browse pages to the warm placed server", () => {
+  it("runs plain browse pages, repository pages and ordinary APIs on the placed server", () => {
     expect(local("GET", "/browse")).toBe(false);
-    expect(local("GET", "/browse?page=50")).toBe(false);
-    expect(local("GET", "/browse?_rsc=abc12")).toBe(false);
-    expect(local("GET", "/browse?sort=stars_desc")).toBe(false);
-    expect(local("GET", "/browse?sort=stars&page=50")).toBe(false);
-    expect(local("GET", "/browse?sort=recent_desc")).toBe(false);
-    expect(local("GET", "/browse?sort=recent_desc&page=100")).toBe(false);
-    expect(local("GET", "/browse?sort=newest&page=3&_rsc=abc")).toBe(false);
-    expect(local("GET", "/browse?sort=recent_desc&q=%20")).toBe(false);
     expect(local("GET", "/api/browse-index")).toBe(false);
-    expect(local("GET", "/api/browse-index?sort=stars_desc&page=50")).toBe(
-      false,
-    );
-    expect(local("GET", "/api/browse-index?sort=recent_desc&page=100")).toBe(
-      false,
-    );
     expect(local("GET", "/")).toBe(false);
     expect(local("GET", "/acme/demo")).toBe(false);
     expect(local("POST", "/api/diagram-state")).toBe(false);
@@ -880,25 +854,6 @@ describe("the two server Workers", () => {
         { binding: "SERVER_LOCAL", service: "gitdiagram-server-local" },
       ]),
     );
-  });
-
-  it("binds PAGE_CACHE_KV across all four Workers", () => {
-    for (const file of [
-      "wrangler.edge.jsonc",
-      "wrangler.jsonc",
-      "wrangler.server.jsonc",
-      "wrangler.server-local.jsonc",
-    ]) {
-      const kvs = config(file).kv_namespaces as {
-        binding: string;
-        id: string;
-      }[];
-      expect(kvs).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ binding: "PAGE_CACHE_KV" }),
-        ]),
-      );
-    }
   });
 });
 

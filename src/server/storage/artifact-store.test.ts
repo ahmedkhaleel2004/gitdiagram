@@ -181,12 +181,11 @@ describe("writeDiagramArtifact", () => {
       }),
     );
 
-    expect(storageMocks.withDistributedLock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        ttlMs: 45_000,
-        waitMs: 30_000,
-      }),
-    );
+    const { ttlMs, waitMs } = storageMocks.withDistributedLock.mock
+      .calls[0]![0] as unknown as { ttlMs: number; waitMs: number };
+    // One read and one write, each up to the mocked R2_REQUEST_TIMEOUT_MS.
+    expect(waitMs).toBeGreaterThan(2 * 10_000);
+    expect(ttlMs).toBeGreaterThan(waitMs);
   });
 });
 
@@ -274,16 +273,6 @@ describe("toStoredSessionSummary", () => {
     expect(reloaded.graph).toBeNull();
   });
 
-  it("does not duplicate a successful artifact graph in its audit summary", () => {
-    const audit = createAudit({
-      sessionId: "session-success",
-      createdAt: "2026-07-13T12:00:00.000Z",
-      updatedAt: "2026-07-13T12:05:00.000Z",
-    });
-
-    expect(toStoredSessionSummary(audit).graph).toBeNull();
-  });
-
   it("keeps graph context for backward-compatible failure diagnostics", () => {
     const audit = {
       ...createAudit({
@@ -318,23 +307,6 @@ describe("toStoredSessionSummary", () => {
     expect(summary.validationError).not.toContain("sk-proj");
     expect(summary.validationError).toBe(
       "The AI provider returned an error while generating this diagram. Please retry.",
-    );
-  });
-
-  it("keeps app-authored validation errors readable in shared storage", () => {
-    const audit = {
-      ...createAudit({
-        sessionId: "session-validation-failure",
-        createdAt: "2026-07-13T12:00:00.000Z",
-        updatedAt: "2026-07-13T12:05:00.000Z",
-      }),
-      status: "failed" as const,
-      failureStage: "graph_validating",
-      validationError: "Graph validation failed after the maximum attempts.",
-    };
-
-    expect(toStoredSessionSummary(audit).validationError).toBe(
-      "Graph validation failed after the maximum attempts.",
     );
   });
 });

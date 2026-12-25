@@ -19,12 +19,6 @@ describe("useStarReminder", () => {
     vi.useRealTimers();
   });
 
-  it("never asks on page load", () => {
-    renderHook(() => useStarReminder());
-    act(() => vi.advanceTimersByTime(10_000));
-    expect(toast).not.toHaveBeenCalled();
-  });
-
   it("asks once, shortly after an export or a copy", () => {
     renderHook(() => useStarReminder());
     act(() => {
@@ -102,7 +96,14 @@ describe("useStarReminder", () => {
   it("stays quiet for someone it already asked", () => {
     localStorage.setItem("hasShownStarReminder", "true");
     renderHook(() => useStarReminder());
-    act(() => vi.advanceTimersByTime(120_000));
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(ANALYTICS_EVENT, {
+          detail: { name: "diagram_shared" },
+        }),
+      );
+      vi.advanceTimersByTime(2_000);
+    });
     expect(toast).not.toHaveBeenCalled();
   });
 });
