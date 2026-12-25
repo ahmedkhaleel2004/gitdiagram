@@ -161,11 +161,12 @@ export function openRun(run: {
       await written;
       await quietly(
         (async () => {
-          // Only the one who removes the entry counts the ending: a run the
-          // reaper already took as lost is not also a failure.
+          // Only the one who removes the entry and its record counts the
+          // ending: a run the reaper already took as lost is not also a
+          // failure, even when a later beat put its entry back.
           const removed = await upstashCommand<number>(["ZREM", RUNS_KEY, id]);
-          await upstashCommand(["DEL", recordKey(id)]);
-          if (removed !== 1) return;
+          const recorded = await upstashCommand<number>(["DEL", recordKey(id)]);
+          if (removed !== 1 || recorded !== 1) return;
           await count(run.kind, outcome);
           if (outcome === "error")
             await remember({
