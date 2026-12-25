@@ -35,7 +35,6 @@ describe("GET /api/internal/warm", () => {
       starred: [{}],
     });
     mocks.warmVideoCatalogFromIndex.mockResolvedValue({
-      warmed: true,
       ready: true,
       total: 42,
     });
@@ -120,7 +119,6 @@ describe("GET /api/internal/warm", () => {
     });
 
     mocks.warmVideoCatalogFromIndex.mockResolvedValueOnce({
-      warmed: false,
       ready: false,
       total: 3,
     });

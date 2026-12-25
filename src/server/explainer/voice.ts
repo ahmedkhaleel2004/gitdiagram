@@ -1,6 +1,7 @@
 import "server-only";
 
-import { runProcess } from "~/server/child-process";
+import { wait } from "~/lib/abort";
+import { ffmpegPath, runProcess } from "~/server/child-process";
 import { logEvent } from "~/server/log";
 import { upstashCommand } from "~/server/storage/upstash";
 import type { Pronunciation } from "./script";
@@ -68,21 +69,6 @@ async function pauseVoice(ms: number, reason: string) {
   );
 }
 
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason as Error);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal!.reason as Error);
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 /** Ask for raw 24 kHz mono 16-bit PCM so no WAV header reaches the encoder. */
 async function requestTake(text: string, style: string, signal?: AbortSignal) {
   const { url, token } = await voiceConnection(signal);
@@ -138,11 +124,8 @@ async function requestTake(text: string, style: string, signal?: AbortSignal) {
 
 /** The PCM take as the 44.1 kHz, 128 kbps MP3 every stored take uses. */
 async function toMp3(pcm: Buffer, signal?: AbortSignal): Promise<Buffer> {
-  const ffmpeg = (await import("ffmpeg-static")).default as unknown as
-    string | null;
-  if (!ffmpeg) throw new Error("No ffmpeg binary for this platform.");
   return runProcess(
-    ffmpeg,
+    await ffmpegPath(),
     [
       "-loglevel",
       "error",

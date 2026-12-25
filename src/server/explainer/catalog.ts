@@ -30,8 +30,6 @@ import {
   videoCard,
 } from "./video-index";
 
-export type { VideoCard };
-
 /**
  * Every stored video's card, read from storage itself: slow, but complete
  * unless an artifact could not be read (`complete` says whether all were).
@@ -181,32 +179,23 @@ export async function getVideoPage(query: BrowseQuery): Promise<VideoPage> {
  * the keep-warm cron stays cheap and reports failures honestly.
  */
 export async function warmVideoCatalogFromIndex(): Promise<{
-  warmed: boolean;
   ready: boolean;
   total: number;
 }> {
-  if (videoStoreBackend() !== "r2") {
+  // Local videos, or a list still fresh: nothing to read from Redis.
+  if (
+    videoStoreBackend() !== "r2" ||
+    (catalog && catalog.expiresAt > Date.now())
+  ) {
     const index = await cachedCatalog();
-    return {
-      warmed: true,
-      ready: true,
-      total: index.preparedEntries.length,
-    };
-  }
-  if (catalog && catalog.expiresAt > Date.now()) {
-    return {
-      warmed: true,
-      ready: true,
-      total: catalog.index.preparedEntries.length,
-    };
+    return { ready: true, total: index.preparedEntries.length };
   }
   const indexed = await readVideoIndex();
-  if (!indexed.ready) {
-    return { warmed: false, ready: false, total: indexed.cards.length };
+  if (indexed.ready) {
+    const index = prepareCatalog(newestFirst(indexed.cards));
+    catalog = { index, expiresAt: Date.now() + CATALOG_TTL_MS };
   }
-  const index = prepareCatalog(newestFirst(indexed.cards));
-  catalog = { index, expiresAt: Date.now() + CATALOG_TTL_MS };
-  return { warmed: true, ready: true, total: indexed.cards.length };
+  return { ready: indexed.ready, total: indexed.cards.length };
 }
 
 /**

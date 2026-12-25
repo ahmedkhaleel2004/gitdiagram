@@ -277,7 +277,7 @@ describe("solveLayout", () => {
 });
 
 describe("normalizeShots with a layout", () => {
-  const facts = { name: "demo", paths: ["src/a.ts"], sourceText: "" };
+  const facts = { paths: ["src/a.ts"], sourceText: "" };
   const script = {
     title: "T",
     outro: "O",
@@ -337,13 +337,10 @@ describe("normalizeShots with a layout", () => {
   ]);
 
   it("places every element, and makes slot-mates take turns", () => {
-    const { plan, warnings } = normalizeShots(script, designed, facts);
+    const { plan } = normalizeShots(script, designed, facts);
     const all = plan.beats.flatMap((beat) => beat.elements);
     expect(all.map((e) => e.id)).toEqual(["req", "note", "res", "again"]);
-    expect(warnings).toEqual([
-      "dropped svg pic from a laid-out scene (beat 0)",
-    ]);
-    // No coordinates came from the designer, and "move" has none to go to.
+    // Designers are offered neither "svg" nor "move".
     expect(plan.beats[0]!.actions).toEqual([]);
     expect(plan.beats[1]!.actions[0]).toEqual({
       do: "exit",
@@ -489,27 +486,21 @@ describe("normalizeShots with a layout", () => {
       for (const b of first) if (a !== b) expect(overlap(a, b)).toBe(false);
   });
 
-  it("keeps the coordinates of a film designed by hand", () => {
-    const { plan } = normalizeShots(
-      script,
-      new Map([
-        [
-          0,
-          {
-            elements: [
-              { id: "c", kind: "chip", text: "x", x: 2, y: 3, w: 3, h: 0.6 },
-            ],
-            actions: [],
-          },
-        ],
-      ]),
-      facts,
-    );
-    expect(plan.beats[0]!.elements[0]).toMatchObject({
-      x: 2,
-      y: 3,
-      w: 3,
-      h: 0.6,
-    });
+  it("places every element itself, whatever coordinates come with it", () => {
+    const place = (coordinates: Record<string, number>) =>
+      normalizeShots(
+        script,
+        new Map([
+          [
+            0,
+            {
+              elements: [{ id: "c", kind: "chip", text: "x", ...coordinates }],
+              actions: [],
+            },
+          ],
+        ]),
+        facts,
+      ).plan;
+    expect(place({ x: 2, y: 3, w: 3, h: 0.6 })).toEqual(place({}));
   });
 });

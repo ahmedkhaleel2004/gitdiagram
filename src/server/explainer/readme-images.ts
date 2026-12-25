@@ -5,7 +5,9 @@ import { lookup } from "node:dns/promises";
 import type { IncomingMessage } from "node:http";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
+import { crc32 } from "node:zlib";
 
+import { untilAborted } from "~/lib/abort";
 import type { FilmImage } from "./director";
 
 // The pictures a README shows (a logo, a screenshot of the product) make a
@@ -89,17 +91,15 @@ export interface ReadmePicture {
 
 /**
  * Picture addresses in README order, resolved against the repository: at most
- * `limit`, found in the first SCAN_CHARS characters. Every quantifier is
+ * MAX_CANDIDATES, found in the first SCAN_CHARS characters. Every quantifier is
  * bounded, so no README can make the scan slow.
  */
 export function readmePictures(params: {
   readme: string;
   owner: string;
   repo: string;
-  branch: string;
-  limit?: number;
 }): ReadmePicture[] {
-  const { owner, repo, branch, limit = MAX_CANDIDATES } = params;
+  const { owner, repo } = params;
   const readme = params.readme.slice(0, SCAN_CHARS);
   const found: ReadmePicture[] = [];
   const seen = new Set<string>();
@@ -113,30 +113,25 @@ export function readmePictures(params: {
       url = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
       alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "";
     }
-    const resolved = url && resolve(url, owner, repo, branch);
+    const resolved = url && resolve(url, owner, repo);
     if (!resolved || isNoise(resolved, alt)) continue;
     const address = resolved.toString();
     if (seen.has(address)) continue;
     seen.add(address);
     found.push({ url: address, alt: alt.slice(0, 120) });
-    if (found.length >= limit) break;
+    if (found.length >= MAX_CANDIDATES) break;
   }
   return found;
 }
 
-function resolve(
-  raw: string,
-  owner: string,
-  repo: string,
-  branch: string,
-): URL | null {
+function resolve(raw: string, owner: string, repo: string): URL | null {
   let url: URL;
   try {
     // GitHub reads "/docs/logo.png" from the repository's root, not the host's.
     const relative = raw.startsWith("/") && !raw.startsWith("//");
     url = new URL(
       relative ? `.${raw}` : raw,
-      `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/`,
+      `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/`,
     );
   } catch {
     return null;
@@ -215,18 +210,6 @@ export function isPublicAddress(address: string): boolean {
   return !PRIVATE.check(address, family === 4 ? "ipv4" : "ipv6");
 }
 
-/** A promise that rejects once the signal aborts. */
-function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason as Error);
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason as Error);
-    signal.addEventListener("abort", abort, { once: true });
-    work.then(resolve, reject).finally(() => {
-      signal.removeEventListener("abort", abort);
-    });
-  });
-}
-
 type LookupCallback = (
   error: NodeJS.ErrnoException | null,
   address: string | LookupAddress[],
@@ -246,7 +229,7 @@ export function publicLookup(
 ): void {
   const refuse = (message: string) =>
     callback(Object.assign(new Error(message), { code: "EPICTURE" }), []);
-  abortable(lookup(hostname, { all: true }), AbortSignal.timeout(LOOKUP_MS))
+  untilAborted(lookup(hostname, { all: true }), AbortSignal.timeout(LOOKUP_MS))
     .then((found) => {
       const family =
         options.family === "IPv4"
@@ -270,7 +253,7 @@ export function publicLookup(
 
 /** One GET, connected only through publicLookup, with TLS checked as usual. */
 function get(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
-  return abortable(
+  return untilAborted(
     new Promise<IncomingMessage>((resolve, reject) => {
       const req = request(
         url,
@@ -335,7 +318,7 @@ async function* abortableStream(
 ): AsyncGenerator<Buffer> {
   const chunks = response[Symbol.asyncIterator]();
   while (true) {
-    const next = await abortable(chunks.next(), signal);
+    const next = await untilAborted(chunks.next(), signal);
     if (next.done) return;
     yield next.value as Buffer;
   }
@@ -425,19 +408,6 @@ const isJpegFrame = (marker: number) =>
   marker !== 0xc8 &&
   marker !== 0xcc;
 
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-/** The CRC-32 PNG stores after each chunk. */
-export function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 /**
  * Whether a probed picture's structure holds together beyond its header, so
  * a truncated or made-up file is never sent to a model or stored: every PNG
@@ -521,7 +491,6 @@ export async function readReadmeImages(params: {
   readme: string;
   owner: string;
   repo: string;
-  branch: string;
   signal?: AbortSignal;
 }): Promise<StoredPicture[]> {
   const deadline = AbortSignal.timeout(PICTURES_MS);

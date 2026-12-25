@@ -47,7 +47,7 @@ interface RunRecord {
   repository: string;
   format?: string;
   startedAt: number;
-  /** Budget counters to give back if the run dies (see REFUND in limits.ts). */
+  /** Budget counters to give back if the run dies (see REFUND_SCRIPT in limits.ts). */
   refund: string[];
   /** The dashboard feed's running-job id, so a lost run leaves that list. */
   jobId?: string;
@@ -68,7 +68,7 @@ return 1`,
   });
 }
 
-/** Remember a run that failed or was lost, for readVideoFailures. */
+/** Remember a run that failed or was lost, for `health` in scripts/video-pipeline-test.mjs. */
 async function remember(failure: {
   kind: RunKind;
   repository: string;
@@ -288,22 +288,19 @@ export async function readVideoHealth(
     render: { started: 0, complete: 0, error: 0, lost: 0, stopped: 0 },
   };
   for (let back = 0; back < days; back++) {
-    // Redis answers a hash as a flat list of names and values (Upstash's
-    // REST API), or as an object (newer protocol versions).
-    const stored = await upstashCommand<
-      string[] | Record<string, string> | null
-    >(["HGETALL", healthKey(utcDay(now - back * 86_400_000))]);
-    const entries = Array.isArray(stored)
-      ? stored.flatMap((name, index) =>
-          index % 2 === 0 ? [[name, stored[index + 1]] as const] : [],
-        )
-      : Object.entries(stored ?? {});
-    for (const [name, value] of entries) {
-      const [where, kind, what] = name.split(":");
+    // A flat list of names and values.
+    const stored =
+      (await upstashCommand<string[] | null>([
+        "HGETALL",
+        healthKey(utcDay(now - back * 86_400_000)),
+      ])) ?? [];
+    for (let index = 0; index < stored.length; index += 2) {
+      const [where, kind, what] = stored[index]!.split(":");
       if (where !== PLATFORM || (kind !== "generate" && kind !== "render"))
         continue;
       if (what && what in health[kind])
-        health[kind][what as keyof VideoHealth[RunKind]] += Number(value) || 0;
+        health[kind][what as keyof VideoHealth[RunKind]] +=
+          Number(stored[index + 1]) || 0;
     }
   }
   return health;

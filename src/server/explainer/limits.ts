@@ -235,19 +235,24 @@ async function reserve(
 }
 
 /**
- * A place in today's video budget; someone in a priority place gets more,
+ * The limits one visitor meets: someone in a priority place gets more,
  * someone let in from a limited country at most one.
  */
+async function limitsFor(options: {
+  priority: boolean;
+  limited?: boolean;
+}): Promise<Limits> {
+  const limits = await videoLimits(true);
+  const person = options.priority ? limits.priorityPerson : limits.person;
+  return { ...limits, person: options.limited ? Math.min(person, 1) : person };
+}
+
+/** A place in today's video budget (see limitsFor). */
 export async function reserveVideoSlot(
   requester: Requester,
   options: { priority: boolean; limited?: boolean },
 ) {
-  const limits = await videoLimits(true);
-  const person = options.priority ? limits.priorityPerson : limits.person;
-  return reserve("generate", requester, {
-    ...limits,
-    person: options.limited ? Math.min(person, 1) : person,
-  });
+  return reserve("generate", requester, await limitsFor(options));
 }
 
 // KEYS: this person's and this connection's premium counts. ARGV: their
@@ -328,19 +333,14 @@ export async function videoLimitReached(
   options: { priority: boolean; limited?: boolean },
 ): Promise<{ reason: LimitReason; limit: number } | null> {
   const day = today();
-  const [[epoch], limits] = await Promise.all([
+  const [[epoch], allowed] = await Promise.all([
     currentEpochs(["generate"]),
-    videoLimits(true),
+    limitsFor(options),
   ]);
   const used = await upstashCommand<Array<string | null>>([
     "MGET",
     ...budgetKeys("generate", requester, period(day, epoch!)),
   ]);
-  const person = options.priority ? limits.priorityPerson : limits.person;
-  const allowed: Limits = {
-    ...limits,
-    person: options.limited ? Math.min(person, 1) : person,
-  };
   for (const [index, reason] of REASONS.entries())
     if ((Number(used[index]) || 0) >= allowed[reason])
       return { reason, limit: allowed[reason] };
@@ -521,12 +521,9 @@ export async function takeRenderAhead(): Promise<boolean> {
   return ok;
 }
 
-/** GitHub lookups for the dashboard feed per connection every ten minutes. */
-const GATE_LOOKUPS = { limit: 5, windowSeconds: 600 };
-
 /**
  * Whether the dashboard feed may look a held-back visitor's repository up on
- * GitHub (to name it only if it is public): a few lookups per connection
+ * GitHub (to name it only if it is public): five lookups per connection
  * every ten minutes. The feed is only telemetry, so over the limit, or when
  * Redis cannot say, the answer is no.
  */
@@ -534,12 +531,7 @@ export async function takeGateLookup(
   clientIp: string | null,
 ): Promise<boolean> {
   try {
-    const { ok } = await countInWindow(
-      "gate-lookups",
-      clientIp,
-      GATE_LOOKUPS.limit,
-      GATE_LOOKUPS.windowSeconds,
-    );
+    const { ok } = await countInWindow("gate-lookups", clientIp, 5, 600);
     return ok;
   } catch {
     return false;

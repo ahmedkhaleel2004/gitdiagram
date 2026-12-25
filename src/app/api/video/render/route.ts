@@ -22,7 +22,6 @@ import {
   tryVideoLock,
   type Reservation,
 } from "~/server/explainer/limits";
-import { untilAborted } from "~/server/explainer/ffmpeg";
 import {
   admitRenderAhead,
   filmName,
@@ -52,6 +51,7 @@ import {
   type Visitor,
 } from "~/server/explainer/visitor";
 import type { VideoRenderEvent } from "~/features/explainer/types";
+import { untilAborted } from "~/lib/abort";
 
 export const dynamic = "force-dynamic";
 

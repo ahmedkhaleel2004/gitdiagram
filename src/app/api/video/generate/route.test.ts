@@ -188,7 +188,6 @@ beforeEach(() => {
   mocks.claimVideoPayment.mockResolvedValue({
     ok: true,
     payment: {
-      sessionId: SESSION,
       done: mocks.paymentDone,
       refund: mocks.paymentRefund,
     },
@@ -210,10 +209,10 @@ type RunParams = {
 /** A run that reads the repository, then (maybe) starts paid work, then fails. */
 function failAfter(error: Error, { paid }: { paid: boolean }) {
   mocks.generateExplainerVideo.mockImplementation(async (params: RunParams) => {
-    params.onEvent({ status: "reading", elapsedMs: 0 });
+    params.onEvent({ status: "reading" });
     await params.choosePlanner({ stars: 1 });
     if (paid) {
-      params.onEvent({ status: "planning", elapsedMs: 1 });
+      params.onEvent({ status: "planning" });
       await params.onPaidWork();
     }
     throw error;
@@ -223,7 +222,7 @@ function failAfter(error: Error, { paid }: { paid: boolean }) {
 /** A run that makes its video. */
 function succeed() {
   mocks.generateExplainerVideo.mockImplementation(async (params: RunParams) => {
-    params.onEvent({ status: "planning", elapsedMs: 1 });
+    params.onEvent({ status: "planning" });
     await params.onPaidWork();
     return { repository: "acme/demo", createdAt: "2026-09-25T00:00:00.000Z" };
   });

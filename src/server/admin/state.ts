@@ -13,6 +13,7 @@ import { voiceExpiry } from "~/server/explainer/vertex-voice";
 import * as voice from "~/server/explainer/voice";
 import { readComplimentaryUsageToday } from "~/server/generate/complimentary-gate";
 import { getMcpUsage } from "~/server/mcp/usage";
+import { within } from "~/server/within";
 
 // The dashboard polls this every 5 s. Claude's balance comes from Anthropic,
 // which can be slow, so it gets a short deadline of its own and shows as
@@ -29,18 +30,12 @@ async function orNull<T>(promise: Promise<T>): Promise<T | null> {
   }
 }
 
-/** Rejects once `ms` pass; the work itself carries on. */
-function within<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Too slow.")), ms);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
 async function claudeCreditState(): Promise<AdminState["claudeCredit"]> {
   try {
-    return (await within(readClaudeCredit(), BALANCE_DEADLINE_MS)) ?? "no-key";
+    return (
+      (await within(readClaudeCredit(), BALANCE_DEADLINE_MS, "Too slow.")) ??
+      "no-key"
+    );
   } catch {
     return "unreadable";
   }

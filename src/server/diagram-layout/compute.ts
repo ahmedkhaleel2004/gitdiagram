@@ -17,6 +17,7 @@ import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-secur
 import { launchChromium } from "~/server/chromium";
 import { logEvent } from "~/server/log";
 import { videoSegmentsRunning } from "~/server/render-load";
+import { TooLate, within } from "~/server/within";
 import { currentLayoutVersion } from "./store";
 
 /*
@@ -101,17 +102,6 @@ function browser(): Promise<Browser> {
     });
   }
   return shared;
-}
-
-class TooLate extends Error {}
-
-/** Waits at most `ms` for `promise`; rejects with TooLate after. */
-function within<T>(promise: Promise<T>, ms: number, message: string) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new TooLate(message)), Math.max(0, ms));
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
 /** Closes a Chromium that stopped answering; the next layout starts another. */

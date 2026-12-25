@@ -1,3 +1,4 @@
+import { untilAborted } from "~/lib/abort";
 import { fetchExplainerVideo, type ExplainerVideoState } from "./api";
 
 /**
@@ -9,18 +10,6 @@ const pending = new Map<string, Promise<ExplainerVideoState>>();
 
 export const videoKey = (username: string, repo: string) =>
   `${username}/${repo}`.toLowerCase();
-
-function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(signal.reason);
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
-    promise.then(resolve, reject).finally(() => {
-      signal.removeEventListener("abort", abort);
-    });
-  });
-}
 
 /**
  * What the server has for a repository now. A lookup already under way is
@@ -39,5 +28,5 @@ export function lookUpStoredVideo(
     );
     pending.set(key, lookup);
   }
-  return abortable(lookup, signal);
+  return untilAborted(lookup, signal);
 }

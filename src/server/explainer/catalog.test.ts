@@ -302,7 +302,6 @@ describe("gallery pages", () => {
     // Redis returns ready=false: reports unready without scanning R2.
     redis({ ready: false, cards: cards.slice(0, 2) });
     await expect(warmVideoCatalogFromIndex()).resolves.toEqual({
-      warmed: false,
       ready: false,
       total: 2,
     });
@@ -312,7 +311,6 @@ describe("gallery pages", () => {
     // Redis returns ready=true: warms in-memory catalog cheaply.
     redis({ ready: true, cards: cards.slice(0, 3) });
     await expect(warmVideoCatalogFromIndex()).resolves.toEqual({
-      warmed: true,
       ready: true,
       total: 3,
     });
