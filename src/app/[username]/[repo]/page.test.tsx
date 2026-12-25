@@ -72,6 +72,7 @@ vi.mock("./repo-page-client", () => ({ default: () => null }));
 import { JsonLd } from "~/components/json-ld";
 import RepoPageClient from "./repo-page-client";
 import Repo, { generateMetadata } from "./page";
+import { CodeAhead } from "./code-ahead";
 import { PlaceholderRepo } from "./placeholder-repo";
 
 type ClientProps = {
@@ -471,8 +472,14 @@ describe("repository page", () => {
       params: Promise.resolve({ username: "user", repo: "repo" }),
     });
 
-    expect(page.type).toBe(PlaceholderRepo);
-    expect(page.props).toEqual({ username: "user", repo: "repo" });
+    const [shown, ahead] = page.props.children;
+    expect(shown.type).toBe(PlaceholderRepo);
+    expect(shown.props).toEqual({ username: "user", repo: "repo" });
+    // Its answer names the repository page's own code (browse fetches it
+    // ahead for that), which is never drawn here.
+    expect(ahead.type).toBe(CodeAhead);
+    expect(ahead.props.children.type).toBe(RepoPageClient);
+    expect(renderToStaticMarkup(ahead)).toBe("");
     expect(getStoredDiagramState).not.toHaveBeenCalled();
     expect(cachedReads).toEqual([]);
   });
