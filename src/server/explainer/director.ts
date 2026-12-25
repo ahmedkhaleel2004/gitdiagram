@@ -9,6 +9,7 @@ import {
   resolvePricingModel,
 } from "~/server/generate/pricing";
 import { errorText, logEvent } from "~/server/log";
+import { VideoCreditError, isOutOfClaudeCredit } from "./claude-credit-pause";
 import { isOpenAIModel } from "./planner";
 import type { RepositoryContextInput } from "./repository";
 import {
@@ -237,7 +238,11 @@ async function callClaudeTool(
   const stream = client.messages.stream(claudeRequest(params), {
     signal: params.signal,
   });
-  const message = await stream.finalMessage();
+  const message = await stream.finalMessage().catch((error: unknown) => {
+    if (isOutOfClaudeCredit(error))
+      throw new VideoCreditError("The Claude credit has run out.");
+    throw error;
+  });
   addClaudeUsage(usage, model, message.usage);
   if (message.stop_reason === "refusal")
     throw new VideoRefusalError("The model declined this repository.");
@@ -668,6 +673,9 @@ export function createFilmWriters(
           error instanceof ScriptTooLongError ||
           !fallback ||
           fallback.model === director.model ||
+          // Every Claude model spends the same credit.
+          (error instanceof VideoCreditError &&
+            !isOpenAIModel(fallback.model)) ||
           directorCalls >= MAX_DIRECTOR_CALLS
         )
           throw error;
@@ -739,6 +747,7 @@ export function createFilmWriters(
             designed.set(beat, { ...(shot as Json), layout: raw.layout });
         }
       };
+      let outOfCredit: VideoCreditError | null = null;
       // Settled, not raced: once aborted, no designer is still running (and
       // billing) when this returns.
       await Promise.allSettled(
@@ -760,6 +769,7 @@ export function createFilmWriters(
             }
           } catch (error) {
             signal?.throwIfAborted();
+            if (error instanceof VideoCreditError) outOfCredit = error;
             logEvent("warn", "video.designer.failed", {
               scene: group.scene,
               error: errorText(error),
@@ -772,8 +782,11 @@ export function createFilmWriters(
       signal?.throwIfAborted();
       const missing = script.beats.filter((_, beat) => !designed.has(beat));
       if (missing.length > script.beats.length * MAX_UNDESIGNED_SHARE)
-        throw new Error(
-          `The scenes could not be designed (${missing.length} of ${script.beats.length} beats have no shot).`,
+        throw (
+          (outOfCredit as VideoCreditError | null) ??
+          new Error(
+            `The scenes could not be designed (${missing.length} of ${script.beats.length} beats have no shot).`,
+          )
         );
       return designed;
     },

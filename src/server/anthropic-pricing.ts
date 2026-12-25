@@ -4,7 +4,7 @@ import "server-only";
 // accounting (explainer/director.ts) and the dashboard credit estimate
 // (admin/claude-credit.ts). Cache writes cost 1.25× input for 5 minutes and 2×
 // for an hour; cache reads have their own rate per model (0.1× input on most,
-// 0.05× on Opus 5.5 and 5.6, 0.025× on Fable 5.1). Haiku 5.5 alone charges by prompt
+// 0.05× on Opus and Sonnet 5.5 and 5.6, 0.025× on Fable 5.1). Haiku 5.5 alone charges by prompt
 // length: every rate is 5× on a prompt over 100,000 tokens. Checked 2026-12-25.
 
 export interface ClaudePrice {
@@ -21,7 +21,8 @@ const PRICES: Record<string, ClaudePrice> = {
   "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
   "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5 },
-  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.2 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
   "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2 },
   "claude-haiku-5-5": {
     input: 0.1,

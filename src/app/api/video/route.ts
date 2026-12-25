@@ -26,7 +26,7 @@ import {
   videoLimitReached,
 } from "~/server/explainer/limits";
 import { reapOrphanedRuns } from "~/server/explainer/run-journal";
-import { isNarrationAvailable } from "~/server/explainer/narration";
+import { isVideoCreditLeft } from "~/server/explainer/narration";
 import { canSellVideos, videoPriceCents } from "~/server/explainer/payments";
 import {
   publicVideoArtifact,
@@ -119,7 +119,7 @@ async function videoAvailability(
           limited: country === "limited",
         },
       ),
-      isNarrationAvailable(),
+      isVideoCreditLeft(),
     ]);
     if (!reached && credits)
       return { canGenerate: true, paused: null, anyDevice };
