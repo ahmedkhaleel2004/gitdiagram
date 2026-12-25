@@ -479,6 +479,7 @@ export class People {
     for (let attempt = 0; ; attempt++) {
       // Signed per request: a token lasts 9 minutes, a long read can be longer.
       const token = appToken();
+      let refused = false;
       try {
         const response = await fetch(`https://api.github.com/${path}`, {
           headers: {
@@ -489,10 +490,11 @@ export class People {
           signal: AbortSignal.timeout(60_000),
         });
         if (response.ok) return await response.json();
-        if (attempt >= 6 || response.status < 500)
-          throw new Error(`GitHub ${response.status}`);
+        // A 4xx (a wrong key, a rate limit) says the same if asked again.
+        refused = response.status < 500;
+        throw new Error(`GitHub ${response.status}`);
       } catch (error) {
-        if (attempt >= 6) throw error;
+        if (refused || attempt >= 6) throw error;
       }
       await new Promise((r) => setTimeout(r, 2_000 * (attempt + 1)));
     }

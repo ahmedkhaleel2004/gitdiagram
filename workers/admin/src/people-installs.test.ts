@@ -245,4 +245,11 @@ describe("People install list", () => {
     await people.readInstalls();
     expect(people.accounts).toEqual(expected());
   });
+
+  it("stops at once when GitHub refuses the app", async () => {
+    answer = () => new Response("", { status: 401 });
+    const people = start();
+    await expect(people.readInstalls()).rejects.toThrow("GitHub 401");
+    expect(calls).toEqual(["/app"]);
+  });
 });
