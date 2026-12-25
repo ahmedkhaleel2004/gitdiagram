@@ -6377,6 +6377,7 @@
           drawTops();
         }
         const bad = !D.ready || Object.keys(D.errors || {}).length;
+        const focused = document.activeElement?.id === "u-pick-btn";
         put(
           "u-name",
           `${bad ? `<i class="off" title="${esc(D.ready ? "Some numbers couldn't be read just now" : "Still loading the history")}"></i>` : ""}` +
@@ -6385,6 +6386,7 @@
             `<select id="u-pick" aria-label="What the graph shows">${UM.map((x) => `<option value="${x.k}"${x.k === m.k ? " selected" : ""}>${esc(x.b)}</option>`).join("")}</select></label>` +
             `${D.here !== null && D.here !== undefined && m.k === "visitors" ? ` <em>${num(D.here)} on the site now</em>` : ""}`,
         );
+        if (focused) $("#u-pick-btn").focus({ preventScroll: true });
         const sub = $("#u-sub");
         if (U.sel) {
           const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];

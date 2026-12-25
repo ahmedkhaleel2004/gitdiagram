@@ -191,6 +191,15 @@ describe("the usage graph", () => {
     expect(dashboard.window.document.querySelector("#u-svg .sel")).toBeNull();
     expect(dashboard.find("#t-pick").hidden).toBe(true);
   });
-  //FOCUS
+
+  it("leaves the keyboard on the metric menu's button after a choice", () => {
+    const dashboard = openHour();
+    // Enter on a button is a click with no pointer behind it.
+    dashboard.find("#u-pick-btn").focus();
+    dashboard.find("#u-pick-btn").click();
+    dashboard.find('#u-menu [data-m="visitors"]').click();
+
+    expect(dashboard.text("#u-pick-btn")).toBe("Visitors");
+    expect(dashboard.window.document.activeElement?.id).toBe("u-pick-btn");
+  });
 });
-//REST
