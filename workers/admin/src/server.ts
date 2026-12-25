@@ -25,7 +25,7 @@ import { Worker } from "node:worker_threads";
 import { directoryPage, type Directory } from "./people-directory";
 import { searchView, type SearchView } from "./search";
 import { Site, SiteError } from "./site";
-import { saveStateFile } from "./state-file";
+import { saveStateFile, tryStateFile } from "./state-file";
 import { Usage } from "./usage";
 import { liveView, stateView } from "./view";
 
@@ -267,7 +267,6 @@ function currentLive() {
     rev: liveRev,
     status: live.status,
     sourceAt: presenceAt,
-    latency: live.latency,
     protocol: live.site.protocol,
     view: liveView(live.site, state?.controls.priorityPlaces ?? "cities", now),
     history: history.filter(([at]) => at > now - LIVE_HISTORY_SENT_MS),
@@ -288,13 +287,7 @@ function sample() {
   const now = Date.now();
   history.push([now, liveView(live.site, "cities", now).people]);
   history = history.filter(([at]) => at > now - HISTORY_MS);
-  try {
-    saveStateFile(HISTORY_FILE, JSON.stringify(history));
-  } catch (error) {
-    console.error(
-      JSON.stringify({ event: "history_write_failed", error: String(error) }),
-    );
-  }
+  tryStateFile(HISTORY_FILE, JSON.stringify(history), "history_write_failed");
 }
 setInterval(sample, SAMPLE_MS).unref();
 // A first point soon after the socket opens, so the line starts at once.
@@ -370,9 +363,7 @@ async function refreshSearch(): Promise<SearchView> {
         searchRev++;
         broadcast("search", { v: searchRev });
       }
-      try {
-        saveStateFile(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
-      } catch {}
+      tryStateFile(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
       return view;
     } finally {
       searching = null;
@@ -381,18 +372,14 @@ async function refreshSearch(): Promise<SearchView> {
   return searching;
 }
 
-void refreshSearch().catch((error) =>
-  console.error(
-    JSON.stringify({ event: "search_failed", error: String(error) }),
-  ),
-);
-setInterval(() => {
+const pollSearch = () =>
   void refreshSearch().catch((error) =>
     console.error(
       JSON.stringify({ event: "search_failed", error: String(error) }),
     ),
   );
-}, SEARCH_REFRESH_MS).unref();
+pollSearch();
+setInterval(pollSearch, SEARCH_REFRESH_MS).unref();
 
 // ---- money, usage, people --------------------------------------------------
 
@@ -479,13 +466,7 @@ peopleWorker.on("error", (error) => {
 
 function usageResponse(request: Request): Response {
   usage.watched();
-  const payload = usage.view();
-  if (request.headers.get("if-none-match") === payload.etag)
-    return new Response(null, {
-      status: 304,
-      headers: { ETag: payload.etag, "Cache-Control": "private, no-store" },
-    });
-  return sendEncoded(request, payload, { ETag: payload.etag });
+  return sendEncoded(request, usage.view());
 }
 
 // ---- HTML with embedded snapshots (cached per combined revision) -----------
@@ -574,11 +555,12 @@ async function pageResponse(request: Request) {
 
 const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 
+const frame = (event: string, data: unknown) =>
+  encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
 function broadcast(event: string, data: unknown) {
   if (!clients.size) return;
-  const chunk = encoder.encode(
-    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
-  );
+  const chunk = frame(event, data);
   for (const client of clients) {
     try {
       client.enqueue(chunk);
@@ -624,48 +606,17 @@ function stream(request: Request, url: URL): Response {
       clients.add(controller);
       usage.watched();
       controller.enqueue(encoder.encode("retry: 2000\n\n"));
-      if (want("s", stateRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: state\ndata: ${JSON.stringify(stateMessage())}\n\n`,
-          ),
-        );
-      if (want("l", liveRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: live\ndata: ${JSON.stringify(liveMessage())}\n\n`,
-          ),
-        );
-      if (want("m", moneyRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: money\ndata: ${JSON.stringify(moneyMessage())}\n\n`,
-          ),
-        );
+      const send = (event: string, data: unknown) =>
+        controller.enqueue(frame(event, data));
+      if (want("s", stateRev)) send("state", stateMessage());
+      if (want("l", liveRev)) send("live", liveMessage());
+      if (want("m", moneyRev)) send("money", moneyMessage());
       if (behind("u", usage.currentVersion()))
-        controller.enqueue(
-          encoder.encode(
-            `event: usage\ndata: ${JSON.stringify({ v: usage.currentVersion() })}\n\n`,
-          ),
-        );
+        send("usage", { v: usage.currentVersion() });
       if (behind("t", topsRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: tops\ndata: ${JSON.stringify({ v: topsRev, lists: usage.allTops() })}\n\n`,
-          ),
-        );
-      if (behind("q", searchRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: search\ndata: ${JSON.stringify({ v: searchRev })}\n\n`,
-          ),
-        );
-      if (behind("p", peopleRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: people\ndata: ${JSON.stringify({ v: peopleRev })}\n\n`,
-          ),
-        );
+        send("tops", { v: topsRev, lists: usage.allTops() });
+      if (behind("q", searchRev)) send("search", { v: searchRev });
+      if (behind("p", peopleRev)) send("people", { v: peopleRev });
       // Always flush a comment so EventSource fires "open" immediately even
       // when every embedded revision already matches.
       controller.enqueue(encoder.encode(": ok\n\n"));
@@ -717,13 +668,9 @@ async function action(request: Request, path: string): Promise<Response> {
     let response: Response;
     switch (path) {
       case "controls":
-        response = await site.forward("/api/admin/controls", body);
-        break;
       case "reset":
-        response = await site.forward("/api/admin/reset", body);
-        break;
       case "claude-credit":
-        response = await site.forward("/api/admin/claude-credit", body);
+        response = await site.forward(`/api/admin/${path}`, body);
         break;
       case "operator": {
         const ticket = await site.json<{ ticket: string }>(
@@ -819,7 +766,6 @@ Bun.serve({
     if (path === `${BASE}/api/search` && request.method === "GET") {
       if (
         !search ||
-        url.searchParams.has("fresh") ||
         (Date.now() - search.at >= SEARCH_TTL_MS &&
           Date.now() - searchTriedAt >= SEARCH_RETRY_MS)
       ) {
@@ -863,13 +809,6 @@ Bun.serve({
         );
       }
     }
-    if (path === `${BASE}/people-search.js` && request.method === "GET")
-      return new Response(Bun.file(join(PUBLIC, "people-search.js")), {
-        headers: {
-          "Cache-Control": "private, no-store",
-          "Content-Type": "text/javascript",
-        },
-      });
     if (path === `${BASE}/api/people/directory` && request.method === "GET") {
       const view =
         url.searchParams.get("view") === "stars" ? "stars" : "people";
@@ -882,32 +821,22 @@ Bun.serve({
         "X-Revision": String(peopleRev),
       });
     if (path === `${BASE}/api/people` && request.method === "GET") {
-      try {
-        const q = url.searchParams;
-        const params = {
-          view: q.get("view") ?? "people",
-          sort: q.get("sort") ?? "followers",
-          q: q.get("q") ?? "",
-          offset: Number(q.get("offset") ?? 0),
-          limit: Number(q.get("limit") ?? 60),
-        };
-        const result = directoryPage(people, params);
-        if (typeof result !== "string") return sendEncoded(request, result);
-        return new Response(result, {
-          headers: {
-            "Content-Type": "application/json",
-            "Cache-Control": "private, no-store",
-          },
-        });
-      } catch (error) {
-        return json(
-          {
-            error:
-              error instanceof Error ? error.message : "Could not read people.",
-          },
-          502,
-        );
-      }
+      const q = url.searchParams;
+      const params = {
+        view: q.get("view") ?? "people",
+        sort: q.get("sort") ?? "followers",
+        q: q.get("q") ?? "",
+        offset: Number(q.get("offset") ?? 0),
+        limit: Number(q.get("limit") ?? 60),
+      };
+      const result = directoryPage(people, params);
+      if (typeof result !== "string") return sendEncoded(request, result);
+      return new Response(result, {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "private, no-store",
+        },
+      });
     }
     if (path.startsWith(`${BASE}/api/`) && request.method === "POST")
       return action(request, path.slice(`${BASE}/api/`.length));

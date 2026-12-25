@@ -60,7 +60,7 @@
         font: 16px/1.45 var(--sans);
         font-feature-settings: "tnum" 1;
         -webkit-font-smoothing: antialiased;
-        padding: 10px 16px max(72px, env(safe-area-inset-bottom));
+        padding: 0 16px max(72px, env(safe-area-inset-bottom));
       }
       main {
         max-width: 1040px;
@@ -148,21 +148,6 @@
       }
       #status.bad i {
         background: var(--red);
-      }
-      #bar {
-        position: sticky;
-        top: 0;
-        z-index: 5;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px 14px;
-        padding: max(10px, env(safe-area-inset-top)) 16px 12px;
-        margin: 0 -16px 14px;
-        background: rgba(15, 15, 16, 0.88);
-        -webkit-backdrop-filter: blur(12px);
-        backdrop-filter: blur(12px);
-        border-bottom: 1px solid var(--line);
       }
       #bar h1 {
         font-size: 17px;
@@ -496,21 +481,11 @@
       .col > * {
         margin: 0;
       }
-      .tiles.side {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        margin: 0;
-      }
       @media (min-width: 861px) {
         .col:last-child {
           position: sticky;
           top: 76px;
         }
-      }
-      .tiles.side .tile {
-        padding: 14px 16px;
-      }
-      .tiles.side .tile b {
-        font-size: 24px;
       }
 
       /* Bar lists */
@@ -518,7 +493,7 @@
         list-style: none;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: 9px;
+        gap: 4px;
       }
       .bars li {
         position: relative;
@@ -527,7 +502,9 @@
         justify-content: space-between;
         gap: 10px;
         font-size: 14px;
-        padding-bottom: 7px;
+        /* Over the padding an empty list's own row sets inline. */
+        padding: 5px 8px !important;
+        border-radius: 7px;
         min-width: 0;
       }
       .bars li::after {
@@ -535,40 +512,18 @@
         position: absolute;
         left: 0;
         right: 0;
+        top: 0;
         bottom: 0;
-        height: 3px;
-        border-radius: 3px;
-        background: var(--accent);
-        opacity: 0.55;
+        border-radius: 7px;
+        background: rgba(111, 155, 255, 0.14);
         transform: scaleX(var(--w));
         transform-origin: left;
       }
-      .bars li::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: 3px;
-        border-radius: 3px;
-        background: var(--bar0);
-      }
-      .bars .other {
-        padding-bottom: 0;
-      }
-      .bars .other::before,
       .bars .other::after {
         display: none;
       }
-      .bars.flat li {
-        padding-bottom: 0;
-      }
-      .bars.flat li::before,
       .bars.flat li::after {
         display: none;
-      }
-      .bars.flat {
-        gap: 7px;
       }
       .bars .k {
         min-width: 0;
@@ -583,9 +538,6 @@
         flex: none;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
-      }
-      .bars .other .k {
-        color: var(--faint);
       }
 
       /* Running */
@@ -748,12 +700,6 @@
       .t-bad b {
         color: var(--red) !important;
       }
-      .t-warn .d {
-        background: var(--amber);
-      }
-      .t-warn b {
-        color: var(--amber) !important;
-      }
       .t-blocked .d {
         background: var(--amber);
       }
@@ -795,17 +741,6 @@
       .big3.pair {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .big3 p.second {
-        font-size: 13px;
-        color: var(--mute);
-      }
-      .big3 p.second b {
-        display: inline;
-        font-size: 18px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-        margin-right: 4px;
-      }
       .pending {
         display: flex;
         align-items: center;
@@ -836,34 +771,6 @@
         font-weight: 600;
         color: var(--faint);
         padding: 8px 0 6px;
-      }
-      .result .row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 6px 0;
-        border-bottom: 1px solid var(--line);
-      }
-      .result .row span {
-        font-size: 14px;
-        color: var(--mute);
-        margin: 0;
-      }
-      .result .row b {
-        font-size: 22px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-      }
-      .result .row b {
-        font-size: 26px !important;
-        white-space: nowrap;
-      }
-      .result .row span {
-        flex: 1;
-      }
-      .result .row:last-of-type {
-        border-bottom: 0;
       }
       .result p {
         margin-top: 4px;
@@ -896,19 +803,6 @@
       #balances .tile > :last-child:is(.btn, form) {
         margin-top: auto;
       }
-      .link {
-        display: inline-block;
-        margin-top: 12px;
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--blue);
-        text-decoration: none;
-      }
-      @media (hover: hover) {
-        .link:hover {
-          text-decoration: underline;
-        }
-      }
 
       /* Controls */
       .sw {
@@ -939,9 +833,6 @@
         color: var(--mute);
         margin-top: 2px;
       }
-      .sw p.ask {
-        color: var(--amber);
-      }
       .sw details.inline {
         display: inline;
       }
@@ -953,9 +844,6 @@
         list-style: none;
       }
       .sw details.inline summary::-webkit-details-marker {
-        display: none;
-      }
-      .sw details.inline[open] summary {
         display: none;
       }
       .rule {
@@ -1000,11 +888,6 @@
         transform: translateX(18px);
         background: #fff;
       }
-      .toggle.confirm {
-        box-shadow:
-          0 0 0 2px var(--bg),
-          0 0 0 4px var(--amber);
-      }
       .toggle:active {
         transform: scale(0.96);
       }
@@ -1044,7 +927,6 @@
         color: #c9d8ff;
         box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.45);
       }
-      .opts button.confirm,
       .btn.confirm {
         background: var(--amber);
         color: #1a1205;
@@ -1061,8 +943,6 @@
         gap: 14px;
       }
       .limit {
-        display: flex;
-        flex-direction: column;
         justify-content: flex-end;
         min-width: 0;
       }
@@ -1093,7 +973,6 @@
         border-color: var(--accent);
       }
       .limit input::placeholder {
-        color: var(--mute);
         font-weight: 500;
       }
       .limit.dirty input {
@@ -1128,7 +1007,6 @@
         color: var(--blue);
         font-size: 12px;
         cursor: pointer;
-        padding: 0;
       }
       .capline {
         font-size: 13px;
@@ -1422,23 +1300,8 @@
         border-bottom: 0;
         padding-bottom: 0;
       }
-      .gaps .fix {
-        overflow-wrap: anywhere;
-      }
-      .gaps .fix a {
-        color: var(--blue);
-        text-decoration: none;
-      }
       .gaps .fix b {
         font-weight: 600;
-      }
-      .gaps details {
-        margin: 0;
-      }
-      .gaps .q {
-        font-size: 13px;
-        color: var(--mute);
-        margin-top: 6px;
       }
       .gaps summary {
         display: flex;
@@ -1642,25 +1505,8 @@
         .tiles {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .cols {
-          display: flex;
-          flex-direction: column;
-          align-items: stretch;
-        }
         .col {
           display: contents;
-        }
-        #running {
-          order: 1;
-        }
-        #feedCard {
-          order: 2;
-        }
-        #whereCard {
-          order: 3;
-        }
-        #today {
-          order: 4;
         }
         #jobs li {
           grid-template-columns: minmax(0, 1fr);
@@ -1675,9 +1521,6 @@
           text-align: left;
           padding-left: 16px;
           font-size: 13px;
-        }
-        .tiles.side {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .vis {
           grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -1695,19 +1538,10 @@
           padding-left: 14px;
           padding-right: 14px;
         }
-        #bar {
-          margin: 0 -14px 14px;
-          padding: max(8px, env(safe-area-inset-top)) 14px 10px;
-          gap: 8px 10px;
-        }
-        #bar h1 {
-          font-size: 15px;
-        }
         #tabs button {
           min-height: 40px;
         }
         .chip {
-          min-height: 36px;
           padding: 8px 13px;
         }
         .gaps summary {
@@ -1722,10 +1556,6 @@
           order: 3;
           width: 100%;
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
-        }
-        #tabs button {
-          padding: 0;
         }
         .card {
           padding: 16px;
@@ -1749,30 +1579,11 @@
         .sw.tog {
           grid-template-columns: minmax(0, 1fr) auto;
         }
-        .opts {
-          display: flex;
-          width: 100%;
-        }
-        .opts button {
-          flex: 1 1 0;
-          min-width: 0;
-          min-height: 44px;
-          padding: 6px 4px;
-          white-space: normal;
-          line-height: 1.2;
-          font-size: 13px;
-        }
-        .seg button {
-          min-height: 34px;
-        }
         .btn.small {
           min-height: 38px;
         }
         .big3.pair {
           grid-template-columns: minmax(0, 1fr);
-        }
-        .vis .lab {
-          min-height: 2.9em;
         }
         #feed li {
           grid-template-columns: 7px minmax(0, 1fr) auto;
@@ -1790,20 +1601,9 @@
           animation: none !important;
         }
       }
-      /* ---- refinements ---- */
-      body {
-        padding-top: 0;
-      }
-      #bar {
-        display: block;
-      }
       #bar .in {
         max-width: 1040px;
         margin: 0 auto;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px 14px;
       }
       a,
       summary {
@@ -1829,35 +1629,11 @@
       .limit label {
         min-height: 1.45em;
       }
-      .sw details.inline[open] summary {
-        display: inline;
-      }
       .sw details.inline summary {
         padding: 6px 0;
       }
       .sw details.inline[open] summary::after {
         content: " (hide)";
-      }
-      .sw .again {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--amber);
-        white-space: nowrap;
-      }
-      .sw.tog.arming {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-      }
-      .tile.go {
-        position: relative;
-      }
-      .tile.go::after {
-        content: "›";
-        position: absolute;
-        top: 12px;
-        right: 14px;
-        font-size: 18px;
-        line-height: 1;
-        color: var(--faint);
       }
       .tile.go {
         cursor: pointer;
@@ -1918,9 +1694,6 @@
         color: var(--blue);
         text-decoration: none;
       }
-      .gaps summary .fix b {
-        color: var(--fg);
-      }
       .gaps summary .fix {
         min-width: 0;
         overflow: hidden;
@@ -1939,9 +1712,6 @@
       .spark i.on {
         background: var(--fg) !important;
       }
-      #weekly b {
-        display: inline-block;
-      }
       .numrow {
         display: flex;
         align-items: center;
@@ -1956,12 +1726,7 @@
         font-size: 12px;
         margin-left: 6px;
       }
-      @media (max-width: 860px) {
-      }
       @media (max-width: 560px) {
-        #bar .in {
-          gap: 8px 10px;
-        }
         .limits {
           grid-template-rows: repeat(6, auto);
         }
@@ -1978,16 +1743,12 @@
         .chip {
           min-height: 40px;
         }
-        .vis .lab {
-          min-height: 0;
-        }
         .big3:not(.pair) > div + div,
         .big3.pair > div + div {
           border-top: 1px solid var(--line);
           padding-top: 16px;
         }
       }
-      /* ---- v9 ---- */
       #feed .rest.lead::before {
         content: "· ";
       }
@@ -2004,54 +1765,9 @@
           height: 64px;
         }
       }
-      #today {
-        margin-bottom: 12px;
-      }
-      .tile.go::after {
-        content: none;
-      }
-      @media (max-width: 560px) {
-        #today {
-          margin: 0;
-        }
-      }
-      .bars li {
-        padding: 5px 8px !important;
-        border-radius: 7px;
-      }
-      .bars li::before {
-        display: none !important;
-      }
-      .bars li::after {
-        top: 0;
-        bottom: 0;
-        height: auto !important;
-        border-radius: 7px;
-        opacity: 1 !important;
-        background: rgba(111, 155, 255, 0.14) !important;
-      }
       .bars li > * {
         position: relative;
         z-index: 1;
-      }
-      .bars.flat li::after {
-        display: none;
-      }
-      .bars {
-        gap: 4px !important;
-      }
-      .result > b {
-        display: block;
-        font-size: 34px;
-        font-weight: 650;
-        letter-spacing: -0.02em;
-        line-height: 1.05;
-      }
-      .result > span {
-        display: block;
-        font-size: 13px;
-        color: var(--mute);
-        margin-top: 4px;
       }
       .result p.sum {
         color: var(--mute);
@@ -2071,18 +1787,6 @@
       }
       #balances .tile.dead > :last-child {
         margin-top: 8px;
-      }
-      @media (max-width: 440px) {
-        .opts {
-          flex-direction: column;
-        }
-        .opts button {
-          flex: none;
-          width: 100%;
-          text-align: left;
-          padding: 11px 14px;
-          white-space: normal;
-        }
       }
       .limit input::placeholder {
         font-style: italic;
@@ -2137,10 +1841,6 @@
       .faint {
         color: var(--faint);
       }
-      .bars li.other {
-        padding-left: 8px !important;
-      }
-      /* ---- v9b ---- */
       .btn {
         display: inline-flex;
         align-items: center;
@@ -2166,7 +1866,6 @@
       .spark {
         border-bottom: 1px solid var(--line);
       }
-      /* ---- v10 ---- */
       @media (max-width: 860px) {
         #tab-live:not([hidden]) {
           display: flex;
@@ -2179,9 +1878,6 @@
         }
         #tab-live .cols {
           display: contents;
-        }
-        #hero {
-          order: 0;
         }
         #running {
           order: 1;
@@ -2232,13 +1928,8 @@
          own line at the top left of a 1040px column, then the title (and its
          status) at one size, then the page. No bar, no line. */
       #bar {
-        position: static;
         margin: 0 0 18px;
         padding: max(22px, env(safe-area-inset-top)) 0 0;
-        background: none;
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-        border: 0;
       }
       #bar .in {
         display: grid;
@@ -2485,9 +2176,6 @@
       #u-sub .flat {
         color: var(--mute);
       }
-      #u-sub .faint {
-        color: var(--faint);
-      }
       #u-sub button {
         border: 0;
         background: var(--tint);
@@ -2534,10 +2222,6 @@
       #u-svg .grid line.base {
         stroke: #3a3a3e;
       }
-      #u-svg .grid line.tk {
-        stroke: var(--line);
-        opacity: 0.7;
-      }
       #u-svg text {
         fill: var(--faint);
         font-size: 11px;
@@ -2557,9 +2241,6 @@
       /* Still counting: striped, never mistaken for a dimmed bar. */
       #u-svg .bars path.p {
         fill: url(#u-live);
-      }
-      #u-svg .ghost path {
-        fill: rgba(143, 176, 255, 0.07);
       }
       /* One colour for the "before" marks, over a bar or over the background. */
       #u-svg .caps path {
@@ -2970,9 +2651,6 @@
         font-weight: 650;
       }
       /* People: who signed in with GitHub or installed the app (src/people.ts). */
-      #people-card {
-        margin-top: 0;
-      }
       #p-sort .sm {
         display: none;
       }
@@ -3163,12 +2841,6 @@
         padding: 1px 7px;
         margin-left: 4px;
       }
-      .u-note {
-        font-size: 12px;
-        color: var(--faint);
-        margin: 14px 2px 0;
-        line-height: 1.5;
-      }
       @media (max-width: 860px) {
         .u-tiles {
           grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3242,18 +2914,6 @@
         }
         .u-tile b {
           font-size: 22px;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #u-svg .grid,
-        #u-svg .bars,
-        #u-tip,
-        .u-tile,
-        .u-tog i,
-        .u-tog i::after,
-        .seg button {
-          animation: none;
-          transition: none;
         }
       }
     </style>
@@ -3629,7 +3289,6 @@
         s.textContent = `@font-face{font-family:"Flags";src:url("%BASE%/flags.woff2") format("woff2");unicode-range:U+1F1E6-1F1FF;font-display:swap}:root{--sans:"Flags",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"Flags",ui-monospace,SFMono-Regular,Menlo,monospace}`;
         document.head.append(s);
       })();
-      ("use strict");
       const BASE = "%BASE%";
       const $ = (s) => document.querySelector(s);
       const esc = (v) =>
@@ -4219,19 +3878,14 @@
         const c = st?.view?.claude;
         return c && "leftUsd" in c ? c.leftUsd : null;
       }
+      const voiceEndOf = (v) =>
+        v.voiceEndsAt ? G.mdy.format(new Date(v.voiceEndsAt)) : null;
       function drawToday() {
         const v = st?.view;
         if (!v) return;
         const m = money?.view;
         const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
-        const voiceEnd = v.voiceEndsAt
-          ? new Date(v.voiceEndsAt).toLocaleDateString("en-US", {
-              timeZone: "UTC",
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })
-          : null;
+        const voiceEnd = voiceEndOf(v);
         put(
           "today",
           [
@@ -4278,8 +3932,6 @@
                 : "",
             ].join(""),
           );
-          const midnight = new Date();
-          midnight.setUTCHours(0, 0, 0, 0);
           put(
             "money-today",
             `<span class="faint">Finished videos only.</span> ${esc(dayStart()[0].toUpperCase() + dayStart().slice(1))} (today on the site): <b>${num(m.today.videos)}</b> made, <b>${usd(m.today.voiceUsd)}</b> of voice${s ? `, <b>${num(s.today)}</b> paid` : ""}.`,
@@ -4288,14 +3940,7 @@
         if (!v) return;
         const c = v.claude;
         const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
-        const voiceEnd = v.voiceEndsAt
-          ? new Date(v.voiceEndsAt).toLocaleDateString("en-US", {
-              timeZone: "UTC",
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })
-          : null;
+        const voiceEnd = voiceEndOf(v);
         const claude =
           "leftUsd" in c
             ? `<b>${usd(c.leftUsd)}</b><span>Claude credit left</span><p>${claudeDays !== null ? `About ${num(claudeDays)} days at the last 30 days' video pace. ` : ""}${c.spentUsd > 0.005 ? `${usd(c.spentUsd)} used since` : "Nothing used yet since"} you entered ${usd(c.setUsd)} ${new Date(c.setAt).toDateString() === new Date().toDateString() ? "at " + esc(time(c.setAt)) : "on " + esc(day(c.setAt))}. The weekly AI check uses it too.</p>`
@@ -4344,11 +3989,6 @@
       }
 
       // ---- controls --------------------------------------------------------------
-      const AUDIENCE = {
-        priority: "Any device, in the priority places only.",
-        desktop: "Any device in the priority places, plus desktops anywhere.",
-        everyone: "Every device, anywhere.",
-      };
       const PLACES = {
         cities:
           "California, Washington, New York, Ontario, BC, London and Paris.",
@@ -4551,18 +4191,9 @@
         const was = armed;
         armed = null;
         was.classList.remove("confirm");
-        if (was.dataset.label !== undefined) {
-          was.textContent = was.dataset.label;
-          was.style.minWidth = "";
-          delete was.dataset.label;
-        }
-        was.closest(".sw")?.classList.remove("arming");
-        was.closest(".sw")?.querySelector(".again")?.remove();
-        const ask = was.closest(".sw")?.querySelector("p.ask");
-        if (ask) {
-          ask.textContent = ask.dataset.orig;
-          ask.classList.remove("ask");
-        }
+        was.textContent = was.dataset.label;
+        was.style.minWidth = "";
+        delete was.dataset.label;
       }
       function arm(btn, text, run) {
         if (armed === btn) {
@@ -4574,23 +4205,21 @@
         disarm();
         armed = btn;
         btn.classList.add("confirm");
-        if (text) {
-          btn.style.minWidth = btn.offsetWidth + "px";
-          btn.dataset.label = btn.textContent;
-          btn.textContent = text;
-        }
+        btn.style.minWidth = btn.offsetWidth + "px";
+        btn.dataset.label = btn.textContent;
+        btn.textContent = text;
         clearTimeout(armTimer);
         armTimer = setTimeout(disarm, 4000);
       }
 
       // A change to the live site waits for Apply, named in plain words, and stays put until then.
       let pending = null;
-      function stage(row, patch, ask) {
+      function stage(control, patch, ask) {
         unstage(true);
+        const row = control.closest(".sw");
         pending = { row, patch };
         row.classList.add("staged");
-        const target = window.__stageTarget;
-        if (target) target.classList.add("staged-target");
+        control.classList.add("staged-target");
         row.insertAdjacentHTML(
           "afterend",
           `<div class="pending" role="alertdialog" aria-label="Confirm the change"><span>${esc(ask)}</span><span class="actions"><button class="btn primary" data-apply="1">Apply</button><button class="btn" data-unstage="1">Cancel</button></span></div>`,
@@ -4688,8 +4317,7 @@
               ? `Change from “${was}” to “${t.textContent.trim()}”?`
               : `Switch to “${t.textContent.trim()}”?`;
           }
-          window.__stageTarget = t;
-          stage(t.closest(".sw"), { [key]: value }, ask);
+          stage(t, { [key]: value }, ask);
         } else if (t.dataset.apply) {
           const patch = pending?.patch;
           unstage();
@@ -4760,9 +4388,8 @@
         const was = [...sel.options].find(
           (o) => o.value === saved,
         )?.textContent;
-        window.__stageTarget = sel;
         stage(
-          sel.closest(".sw"),
+          sel,
           { [sel.dataset.key]: proposed },
           was ? `Change from “${was}” to “${label}”?` : `Switch to “${label}”?`,
         );
@@ -4844,25 +4471,19 @@
           latestRevs.q > revs.q ||
           Date.now() - searchAt >= 5 * 60e3
         )
-          loadSearch(false);
+          loadSearch();
       }
-      async function loadSearch(fresh) {
+      async function loadSearch() {
         if (parked()) return;
         hydrateSearch();
         if (
           searchBusy ||
-          (!fresh &&
-            search &&
-            latestRevs.q <= revs.q &&
-            Date.now() - searchAt < 5 * 60e3)
+          (search && latestRevs.q <= revs.q && Date.now() - searchAt < 5 * 60e3)
         )
           return;
         searchBusy = true;
         try {
-          const r = await fetch(
-            BASE + "/api/search" + (fresh ? "?fresh=1" : ""),
-            { cache: "no-store" },
-          );
+          const r = await fetch(BASE + "/api/search", { cache: "no-store" });
           const data = await r.json();
           if (!r.ok)
             throw new Error(data.error || "Could not read the reports.");
@@ -4882,12 +4503,6 @@
         if (now === null || before === null) return "";
         const d = Math.round((now - before) * 100);
         return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" title="vs the previous 7 days">${d ? `${d > 0 ? "+" : "−"}${Math.abs(d)} pts` : "no change"}</span>`;
-      }
-      function delta(now, before, label) {
-        if (now === null || before === null) return "";
-        const d = Math.round((now - before) * 100);
-        if (d === 0) return ` · <span class="nw">flat ${label}</span>`;
-        return ` · <span class="nw"><span class="${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)} ${Math.abs(d) === 1 ? "pt" : "pts"}</span> ${label}</span>`;
       }
       function sparkEnds(values, latest) {
         const days = small() ? values.slice(-14) : values;
@@ -4999,10 +4614,6 @@
               ? ` · last checked ${esc(clock(searchAt))}`
               : ""),
         );
-        const label = (l) =>
-          l
-            .replace("· search", "· with web search")
-            .replace("· memory", "· no web search");
         const top = d
           ? Math.max(
               0.01,
@@ -5098,9 +4709,6 @@
             shown
               .map((g) => {
                 const n = g.questions.length;
-                const head = pageOnly(g)
-                  ? `<b>${linked("https://gitdiagram.com" + (g.page.startsWith("/") ? g.page : "/" + g.page))}</b>`
-                  : linked(g.fix);
                 const plain = pageOnly(g)
                   ? `<b>${esc(g.page === "/" ? "/ (home page)" : g.page)}</b>`
                   : esc(g.fix);
@@ -5272,7 +4880,7 @@
         src.addEventListener("search", (e) => {
           const { v } = JSON.parse(e.data);
           if (v > latestRevs.q) latestRevs.q = v;
-          if (!parked() && v > revs.q) loadSearch(false);
+          if (!parked() && v > revs.q) loadSearch();
         });
         src.addEventListener("people", (e) => {
           const { v } = JSON.parse(e.data);
@@ -5320,7 +4928,7 @@
           else if (latestRevs.t > revs.t) loadAllTops();
         } else if (tab === "search") {
           if (latestRevs.q > revs.q || Date.now() - searchAt > 5 * 60e3)
-            loadSearch(false);
+            loadSearch();
         } else if (tab === "people") {
           if (latestRevs.p > revs.p || Date.now() - P.at > 60e3)
             loadPeople(false, true);
@@ -5561,7 +5169,6 @@
         hm: tf({ hour: "numeric", minute: "2-digit" }),
         h23: tf({ hour: "numeric", hourCycle: "h23" }),
         wdh: tf({ weekday: "short", hour: "numeric" }),
-        mdh: tf({ month: "short", day: "numeric", hour: "numeric" }),
       };
       const FU = (o) =>
         new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: "UTC" }, o));
@@ -5811,7 +5418,6 @@
         S().since?.[k] > S().days.start ? S().since[k] : S().days.start;
 
       // ---- drawing ----
-      const NS = "http://www.w3.org/2000/svg";
       function niceMax(v, whole) {
         if (!(v > 0)) return 4;
         if (whole && v <= 4) return v <= 2 ? 2 : 4;
@@ -6074,7 +5680,7 @@
             const anchor = x < 24 ? "start" : x > g.W - 24 ? "end" : "middle";
             s += `<text x="${x}" y="${g.H - 4}" text-anchor="${anchor}">${esc(text)}</text>`;
           }
-          s += `</g><g class="none"></g><g class="ghost"></g><g class="nubs"></g><g class="bars"></g><g class="area"></g><g class="caps"></g><g class="lit"></g><g class="ov"></g></g>`;
+          s += `</g><g class="none"></g><g class="nubs"></g><g class="bars"></g><g class="area"></g><g class="caps"></g><g class="lit"></g><g class="ov"></g></g>`;
           s += `<g class="yl"><text x="${U.gl - 8}" y="${y(max) + 4}" text-anchor="end">${lab(max)}</text><text x="${U.gl - 8}" y="${y(mid) + 4}" text-anchor="end">${lab(mid)}</text><text x="${U.gl - 8}" y="${g.top + plotH + 4}" text-anchor="end">${lo ? lab(lo) : "0"}</text></g>`;
           svg.innerHTML = s;
         }
@@ -6083,7 +5689,6 @@
             pp = "",
             np = "",
             nn = "",
-            gp = "",
             cp = "";
           const base = g.top + plotH;
           if (cum) {
@@ -6125,7 +5730,7 @@
                 : "";
             svg.querySelector(".area").innerHTML =
               `<path class="f" d="${fill}"/><path class="l" d="${line}"/>${lone}`;
-            for (const k of [".bars", ".nubs", ".ghost", ".caps"])
+            for (const k of [".bars", ".nubs", ".caps"])
               svg.querySelector(k).innerHTML = "";
             svg.querySelector(".none").innerHTML = nn
               ? `<path d="${nn}"/>`
@@ -6169,19 +5774,16 @@
           svg.querySelector(".bars").innerHTML =
             `<path d="${bp}"/><path class="p" d="${pp}"/>`;
           svg.querySelector(".nubs").innerHTML = `<path d="${np}"/>`;
-          svg.querySelector(".ghost").innerHTML = gp ? `<path d="${gp}"/>` : "";
           svg.querySelector(".caps").innerHTML = cp ? `<path d="${cp}"/>` : "";
           svg.querySelector(".none").innerHTML = nn ? `<path d="${nn}"/>` : "";
         };
         paint(target, gTarget);
         U.geo = {
           bw,
-          gap,
           plotH,
           top: g.top,
           max,
           lo,
-          n,
           ghosts,
           w0,
           xOf,
@@ -6230,7 +5832,6 @@
         if (bar && (!bar.fut || U.geo.ghosts)) {
           const cx = i * bw + bw / 2;
           s += `<line class="hair" x1="${Math.round(cx) + 0.5}" x2="${Math.round(cx) + 0.5}" y1="${top}" y2="${top + plotH}"/>`;
-          // The lit bar is drawn at its final height (a morph lasts only 240 ms).
           const h = U.target?.[i] || 0;
           if (U.geo.cum && !bar.fut && bar.v !== null)
             l = `<circle class="dot" cx="${cx}" cy="${top + plotH - h}" r="4"/>`;
@@ -6327,8 +5928,7 @@
           `<div class="h">${part.length} ${z === "min" ? "minutes" : z + "s"}</div>` +
           `<div class="v">${esc(fmtV(m, v === null ? null : Math.round(v)))} <small>${esc(m.uniq ? "on average" : "in all")}</small></div>`;
         const { bw, top } = U.geo;
-        const tw = tip.offsetWidth,
-          th = tip.offsetHeight;
+        const tw = tip.offsetWidth;
         const cx = U.gl + ((a + b + 1) / 2) * bw;
         const x = Math.max(0, Math.min(U.full - tw, cx - tw / 2));
         tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(-6, top - 4))}px)`;
@@ -6347,14 +5947,7 @@
         const p = (cur - prev) / prev;
         const r = Math.round(p * 100);
         // Money moves in lumps (a sponsor pays a month at once): its change stays grey.
-        const cls =
-          m.money || Math.abs(r) < 3
-            ? "flat"
-            : r > 0
-              ? "up"
-              : r < 0
-                ? "down"
-                : "flat";
+        const cls = m.money || Math.abs(r) < 3 ? "flat" : r > 0 ? "up" : "down";
         const arrow = r > 0 ? "↑" : r < 0 ? "↓" : "";
         return ` · <span class="${cls}">${arrow}${Math.abs(r)}%</span> vs ${esc(range().prev)} <span class="faint">(${esc(fmtV(m, prev))}${m.money ? "; sponsors pay a month at once" : ""})</span>`;
       }
@@ -6366,18 +5959,16 @@
         const made = totals("diagrams", r).cur,
           broke = totals("failed", r).cur;
         if (!made && !broke) return "";
-        const rate =
-          made + (broke || 0) ? (made / (made + (broke || 0))) * 100 : null;
+        const rate = (made / (made + (broke || 0))) * 100;
         const med = U.d.medians?.[r];
         const priv = totals("private", r).cur;
         const parts = [];
         if (made && priv !== null)
           parts.push(Math.round((priv / made) * 100) + "% private");
-        if (rate !== null)
-          parts.push(
-            (rate >= 99.5 && rate < 100 ? rate.toFixed(1) : Math.round(rate)) +
-              "% worked",
-          );
+        parts.push(
+          (rate >= 99.5 && rate < 100 ? rate.toFixed(1) : Math.round(rate)) +
+            "% worked",
+        );
         if (med)
           parts.push(
             (med / 1000).toFixed(med < 10000 ? 1 : 0) +
@@ -6385,6 +5976,12 @@
               (long ? " to make one" : ""),
           );
         return parts.join(" · ");
+      }
+      /** "first to last", or one bar's own label. */
+      function spanLabel(first, last, z) {
+        const from = barLabel(first, z);
+        if (first === last) return from;
+        return `${from.split(" – ")[0]} to ${barLabel(last, z).split(" – ").pop()}`;
       }
       function drawHead() {
         const m = metric(),
@@ -6411,12 +6008,7 @@
           const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];
           const part = U.list.slice(a, b + 1);
           const vals = part.map((x) => (cumulative() ? x.inc : x.v));
-          const from = barLabel(part[0], z),
-            to = barLabel(part[part.length - 1], z);
-          const span =
-            part.length === 1
-              ? from
-              : `${from.split(" – ")[0]} to ${to.split(" – ").pop()}`;
+          const span = spanLabel(part[0], part[part.length - 1], z);
           if (m.uniq) {
             const got = vals.filter((v) => v !== null && v !== undefined);
             const avg = got.length ? sum(got) / got.length : null;
@@ -6570,13 +6162,8 @@
         cmpBtn.setAttribute("aria-pressed", String(!!U.cmp));
         $("#u-cmp-label").textContent =
           "Compare with " + (GHOST[U.r] || "before");
-        const SRC = {
-          videos: "videos",
-          revenue: "stripe",
-          stars: "stars",
-          mcp: "mcp",
-        };
-        const at = U.d.readAt?.[SRC[metric().k] || "posthog"] || U.d.now;
+        const at =
+          U.d.readAt?.[metricSource[metric().k] || "posthog"] || U.d.now;
         const err = Object.keys(U.d.errors || {});
         const touch = matchMedia("(hover: none)").matches;
         const how = touch ? "hold & drag" : "drag across bars";
@@ -6834,7 +6421,6 @@
             : `<span class="k mono">${esc(a)}</span>`,
         );
         const tools = t?.tools || [];
-        const calls = tools.reduce((a, x) => a + x[1], 0);
         const span = t?.agentDays;
         put("t-tools", span || "");
         put(
@@ -7044,6 +6630,12 @@
         drawUsage();
       });
       // ---- the metric menu ----
+      function setMetric(k) {
+        U.m = k;
+        U.sel = null;
+        saveUsage();
+        drawUsage();
+      }
       function openMenu() {
         const menu = $("#u-menu");
         const r = range();
@@ -7080,10 +6672,7 @@
         if (!b) return;
         closeMenu(true);
         if (b.dataset.m === U.m) return;
-        U.m = b.dataset.m;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(b.dataset.m);
       });
       $("#u-menu").addEventListener("keydown", (e) => {
         const items = [...$("#u-menu").children];
@@ -7107,18 +6696,12 @@
       });
       $("#u-name").addEventListener("change", (e) => {
         if (e.target.id !== "u-pick" || e.target.value === U.m) return;
-        U.m = e.target.value;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(e.target.value);
       });
       onPress($("#u-tiles"), (e) => {
         const b = e.target.closest("button[data-m]");
         if (!b || b.dataset.m === U.m) return;
-        U.m = b.dataset.m;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(b.dataset.m);
         const top = $("#use").getBoundingClientRect().top;
         if (top < 0)
           $("#use").scrollIntoView({
@@ -7205,16 +6788,7 @@
           // Exactly the picked time, inside the range (a first week may begin before it).
           const from = Math.max(U.list[a].a, rangeFrom(U.r)),
             to = Math.min(U.list[b].b, nowSec() + 60);
-          const l0 = barLabel(U.list[a], z),
-            l1 = barLabel(U.list[b], z);
-          U.topSpan = {
-            from,
-            to,
-            label:
-              a === b
-                ? l0
-                : l0.split(" – ")[0] + " to " + l1.split(" – ").pop(),
-          };
+          U.topSpan = { from, to, label: spanLabel(U.list[a], U.list[b], z) };
           loadTops(false);
         }
       };
@@ -7626,6 +7200,9 @@
         $("#p-meta").innerHTML = stars
           ? `<b>${num(d.starred)}</b> starred the repo · <b>${num(d.withEmail)}</b> show an email${pending}`
           : `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(d.withEmail)}</b> show an email${pending}${err}${d.signedInError ? " · could not refresh sign-ins" : ""}`;
+        $("#p-more").hidden = P.rows.length >= d.total;
+        $("#p-more").textContent =
+          `Show more (${num(d.total - P.rows.length)} left)`;
         if (byCompany) {
           $("#p-meta").innerHTML =
             `<b>${num(d.total)}</b> companies named by people who starred the repo · press one to see its people`;
@@ -7649,9 +7226,6 @@
             rows.join("") ||
               `<li><span class="z">${P.fetching ? "Searching…" : "No company matches."}</span></li>`,
           );
-          $("#p-more").hidden = P.rows.length >= d.total;
-          $("#p-more").textContent =
-            `Show more (${num(d.total - P.rows.length)} left)`;
           return;
         }
         const rows = P.rows.map((p) => {
@@ -7702,9 +7276,6 @@
           rows.join("") ||
             `<li><span class="z">${P.fetching ? "Searching…" : "Nobody matches."}</span></li>`,
         );
-        $("#p-more").hidden = P.rows.length >= d.total;
-        $("#p-more").textContent =
-          `Show more (${num(d.total - P.rows.length)} left)`;
       }
       onPress($("#p-view"), (e) => {
         const b = e.target.closest("button[data-v]");

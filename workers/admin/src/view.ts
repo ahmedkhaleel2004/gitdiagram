@@ -28,7 +28,6 @@ export interface LiveView {
   looking: number;
   phones: number;
   priority: number;
-  tabs: number;
   peak: { count: number; at: number } | null;
   jobs: Array<{ id: string; kind: string; label: string; started: number }>;
   pages: Array<[string, number]>;
@@ -62,7 +61,6 @@ export function liveView(
         places,
       ),
     ).length,
-    tabs: tabs.length,
     peak: site.peak ? { count: site.peak.count, at: site.peak.at } : null,
     jobs: site.jobs
       .filter(
@@ -93,7 +91,6 @@ export function liveView(
 
 export interface StateView {
   now: number;
-  commit: string | null;
   controls: LiveControls;
   controlsUnreadable: boolean;
   videos: { used: number; limit: number } | null;
@@ -118,7 +115,6 @@ export interface StateView {
     week: number;
     clients: Array<[string, number]>;
   } | null;
-  presence: boolean;
   limitedCountries: string;
 }
 
@@ -126,7 +122,6 @@ export function stateView(state: AdminState): StateView {
   const credit = state.claudeCredit;
   return {
     now: state.now,
-    commit: state.deployment.commit,
     controls: state.controls,
     controlsUnreadable: state.controlsUnreadable,
     videos: state.video
@@ -166,7 +161,6 @@ export function stateView(state: AdminState): StateView {
           clients: state.mcp.clients.slice(0, 5),
         }
       : null,
-    presence: state.presence !== null,
     limitedCountries: LIMITED_COUNTRY_NAMES,
   };
 }

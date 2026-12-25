@@ -24,8 +24,10 @@ import {
 } from "../../../src/server/storage/hash-snapshot";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { packPayload } from "./payload";
-import { saveStateFile } from "./state-file";
+import { packPayload, type EncodedPayload } from "./payload";
+import { redis, type RedisSecrets } from "./redis";
+import { tryStateFile } from "./state-file";
+import { stripeCharges } from "./stripe";
 
 import { S3Client } from "bun";
 
@@ -106,14 +108,12 @@ const MOMENTS = new Set<Metric>([
   "sponsorRevenue",
 ]);
 
-type Secrets = {
+type Secrets = RedisSecrets & {
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
   R2_PUBLIC_BUCKET?: string;
   POSTHOG_PERSONAL_API_KEY?: string;
-  UPSTASH_REDIS_REST_URL: string;
-  UPSTASH_REDIS_REST_TOKEN: string;
   STRIPE_SECRET_KEY?: string;
 };
 
@@ -167,6 +167,13 @@ export const monthOf = (date: string) => date.slice(0, 8) + "01";
 const utcDate = (sec: number) =>
   new Date(sec * 1000).toISOString().slice(0, 10);
 
+/** The Toronto date of the first hour a count was made in, or null for none. */
+function firstKey(hours: Record<string, number> | undefined): string | null {
+  let first = Infinity;
+  for (const h of Object.keys(hours ?? {})) first = Math.min(first, Number(h));
+  return first === Infinity ? null : torontoDate(first);
+}
+
 // ---- what is kept --------------------------------------------------------------
 
 interface Stored {
@@ -185,7 +192,7 @@ interface Stored {
     m: Record<string, number>;
   };
   /** Public diagrams by the Toronto day each was last made, from the browse index. */
-  saved?: { days: Record<string, number>; total: number; at: number };
+  saved?: { days: Record<string, number> };
   /** People who made a diagram / played a video, per range. */
   acted?: Record<string, [number, number]>;
   /** People in a range's first partial week or month: { from: date, n }. */
@@ -234,7 +241,6 @@ const RANGES = ["h1", "today", "h24", "d7", ...LONG_RANGES] as const;
 type Presets = Record<(typeof RANGES)[number], Pair>;
 
 export interface TopView {
-  range: string;
   at: number;
   /** Counted from one person in ten, scaled up. */
   sampled: boolean;
@@ -277,17 +283,8 @@ export class Usage {
   /** When each source was last read without an error (ms). */
   private readAt: Record<string, number> = {};
   private watchedAt = 0;
-  private payload: {
-    json: string;
-    gz: Uint8Array;
-    br: Uint8Array;
-    etag: string;
-  } | null = null;
-  private topsPayload: {
-    json: string;
-    gz: Uint8Array;
-    br: Uint8Array;
-  } | null = null;
+  private payload: EncodedPayload | null = null;
+  private topsPayload: EncodedPayload | null = null;
   private version = Date.now();
   private tops = new Map<string, { at: number; view: TopView }>();
   private topping = new Map<string, Promise<TopView>>();
@@ -309,13 +306,7 @@ export class Usage {
     this.file = join(stateDir, "usage.json");
     try {
       const read = JSON.parse(readFileSync(this.file, "utf8")) as Stored;
-      // Older files lack a count added since: read PostHog's history again.
-      if ([2, 3, 4].includes(read.v as number))
-        Object.assign(read, { v: 5, backfilled: FIRST_SEC });
       this.s = read.v === 5 ? read : empty();
-      this.s.mcpDays ??= {};
-      this.s.mcpApps ??= {};
-      this.s.mcpTools ??= {};
     } catch {
       this.s = empty();
     }
@@ -346,8 +337,7 @@ export class Usage {
   }
 
   /** Pre-serialized and pre-compressed map of all warm preset top lists. */
-  allTopsPayload(): { json: string; gz: Uint8Array; br: Uint8Array } {
-    if (!this.topsPayload) this.rebuildTopsPayload(false);
+  allTopsPayload(): EncodedPayload {
     return this.topsPayload!;
   }
 
@@ -484,13 +474,7 @@ export class Usage {
     this.s.tops = Object.fromEntries(
       [...this.tops.entries()].filter(([k]) => !k.includes("-")),
     );
-    try {
-      saveStateFile(this.file, JSON.stringify(this.s));
-    } catch (error) {
-      console.error(
-        JSON.stringify({ event: "usage_write_failed", error: String(error) }),
-      );
-    }
+    tryStateFile(this.file, JSON.stringify(this.s), "usage_write_failed");
   }
 
   // ---- PostHog -----------------------------------------------------------------
@@ -920,24 +904,9 @@ export class Usage {
 
   private snapshot?: HashSnapshot;
 
-  private async redis<T>(command: unknown[]): Promise<T> {
-    const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.secrets.UPSTASH_REDIS_REST_TOKEN}`,
-      },
-      body: JSON.stringify(command),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const body = (await response.json()) as { result?: T; error?: string };
-    if (!response.ok || body.error)
-      throw new Error(body.error ?? `Redis ${response.status}`);
-    return body.result as T;
-  }
-
   private async readVideos() {
     this.snapshot = await readHashSnapshot(
-      this.redis.bind(this),
+      (command) => redis(this.secrets, command),
       "video:v1:index",
       this.snapshot,
     );
@@ -964,7 +933,7 @@ export class Usage {
     // and on the first successful poll after each UTC midnight.
     const length = this.mcpHistoryDay === utcDate(now) ? 1 : 120;
     const days = Array.from({ length }, (_, i) => utcDate(now - i * DAY));
-    const result = await this.redis<string[][]>([
+    const result = await redis<string[][]>(this.secrets, [
       "EVAL",
       `local out = {}
 for i = 1, #KEYS do out[i] = redis.call("HGETALL", KEYS[i]) end
@@ -1033,48 +1002,13 @@ return out`,
     const since = this.s.chargesFull
       ? Math.floor(Date.now() / 1000) - 40 * DAY
       : 0;
-    let after: string | null = null;
-    for (let page = 0; page < 50; page++) {
-      const query = new URLSearchParams({ limit: "100" });
-      if (since) query.set("created[gte]", String(since));
-      if (after) query.set("starting_after", after);
-      const response = await fetch(
-        `https://api.stripe.com/v1/charges?${query}`,
-        {
-          headers: { Authorization: `Bearer ${key}` },
-          signal: AbortSignal.timeout(20_000),
-        },
-      );
-      const body = (await response.json()) as {
-        data?: Array<{
-          id: string;
-          paid: boolean;
-          status: string;
-          amount: number;
-          amount_refunded: number;
-          created: number;
-          currency: string;
-          description: string | null;
-        }>;
-        has_more?: boolean;
-        error?: { message?: string };
-      };
-      if (!response.ok || !body.data)
-        throw new Error(body.error?.message ?? `Stripe ${response.status}`);
-      for (const c of body.data) {
-        if (!c.paid || c.status !== "succeeded" || c.currency !== "usd") {
-          delete this.s.charges[c.id];
-          continue;
-        }
-        const sponsor = /video/i.test(c.description ?? "") ? 0 : 1;
-        this.s.charges[c.id] = [
-          c.created,
-          c.amount - c.amount_refunded,
-          sponsor,
-        ];
+    for await (const c of stripeCharges(key, since, 50)) {
+      if (!c.paid || c.status !== "succeeded" || c.currency !== "usd") {
+        delete this.s.charges[c.id];
+        continue;
       }
-      if (!body.has_more || !body.data.length) break;
-      after = body.data[body.data.length - 1]!.id;
+      const sponsor = /video/i.test(c.description ?? "") ? 0 : 1;
+      this.s.charges[c.id] = [c.created, c.amount - c.amount_refunded, sponsor];
     }
     this.s.chargesFull = true;
   }
@@ -1097,7 +1031,6 @@ return out`,
     return { body: (await response.json()) as T, ok: response.ok };
   }
 
-  /** Every star with its time: all of them once a day, the newest every 10 minutes. */
   /**
    * Diagrams before PostHog counted them (Sep 29, 2026): every public diagram
    * in the browse index, on the Toronto day it was last made. A repo made
@@ -1153,9 +1086,10 @@ return out`,
       const d = torontoDate(Math.floor(at / 1000));
       days[d] = (days[d] ?? 0) + 1;
     }
-    this.s.saved = { days, total: entries.length, at: Date.now() };
+    this.s.saved = { days };
   }
 
+  /** Every star with its time: all of them once a day, the newest every 10 minutes. */
   private async readStars() {
     const repo = await this.github<{ stargazers_count?: number }>(
       "/repos/ahmedkhaleel2004/gitdiagram",
@@ -1221,20 +1155,11 @@ return out`,
 
   /** The first day PostHog counted diagrams made. */
   private trackedSince(): string {
-    let first = Infinity;
-    for (const k of Object.keys(this.s.hours.diagrams ?? {}))
-      first = Math.min(first, Number(k));
-    return first === Infinity ? FIRST_DAY : torontoDate(first);
+    return firstKey(this.s.hours.diagrams) ?? FIRST_DAY;
   }
 
   /** When each number's record begins (a Toronto date). */
   private since(): Record<Metric, string> {
-    const firstKey = (map: Record<string, number> | undefined) => {
-      let first = Infinity;
-      for (const k of Object.keys(map ?? {}))
-        first = Math.min(first, Number(k));
-      return first === Infinity ? null : torontoDate(first);
-    };
     const mcpFirst = Object.keys(this.s.mcpDays).sort()[0];
     return {
       // PostHog went in on Dec 23, 2024: its first page view starts the record.
@@ -1398,7 +1323,6 @@ return out`,
     const data = {
       v: ++this.version,
       now: Date.now(),
-      tz: TZ,
       here: this.here(),
       ready: !this.backfilling || this.historyTried,
       hours: { start: hourStart, m: hours },
@@ -1412,9 +1336,8 @@ return out`,
       mcpSince: this.s.mcp.since || null,
       gaps: this.gaps,
       readAt: this.readAt,
-      /** Diagrams before this day come from the saved ones (one per repo); the total saved. */
+      /** Diagrams before this day come from the saved ones (one per repo). */
       savedUntil: this.s.saved ? this.trackedSince() : null,
-      savedTotal: this.s.saved?.total ?? null,
       acted: this.s.acted,
       partials: this.s.partials,
       /** Median time to make a diagram (ms), for the short ranges. */
@@ -1423,12 +1346,10 @@ return out`,
       ),
       errors: this.errors,
     };
-    const json = JSON.stringify(data);
-    this.payload = { ...packPayload(json), etag: `"u${this.version}"` };
+    this.payload = packPayload(JSON.stringify(data));
     this.changed(this.version);
   }
 
-  /** Each range's numbers and the same stretch of the period before. */
   private gaps: Array<[string, string]> = [];
 
   /** Whether [a, b) touches a day PostHog recorded nothing. */
@@ -1438,6 +1359,7 @@ return out`,
     return this.gaps.some(([g0, g1]) => g0 <= to && g1 >= from);
   }
 
+  /** Each range's numbers and the same stretch of the period before. */
   private sums(now: number, since: Record<Metric, string>) {
     const out: Record<
       string,
@@ -1562,7 +1484,7 @@ return out`,
 
   /**
    * The lists for a range, or for a span of bars the page picked (`span`,
-   * seconds): what drove a spike.
+   * seconds, checked by cachedTop): what drove a spike.
    */
   async top(
     range: string,
@@ -1571,12 +1493,6 @@ return out`,
     const now = Math.floor(Date.now() / 1000);
     let window: { from: number; to: number; long: boolean };
     if (span) {
-      if (
-        !(span.to > span.from) ||
-        span.from < FIRST_SEC - DAY ||
-        span.to > now + DAY
-      )
-        throw new Error("That span can't be read.");
       window = { ...span, long: span.to - span.from > 31 * DAY };
     } else {
       const w = rangeWindow(range, now);
@@ -1654,7 +1570,6 @@ return out`,
       const clean = (rows: Array<[string | null, number]>) =>
         rows.filter((r): r is [string, number] => !!r[0]);
       const view: TopView = {
-        range,
         at: Date.now(),
         sampled: sample > 1,
         stale: errors,
