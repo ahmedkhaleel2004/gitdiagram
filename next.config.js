@@ -136,9 +136,9 @@ const config = {
   turbopack: {
     resolveAlias: {
       // Mermaid's ELK runs in a Web Worker in the browser, off the page's
-      // own thread (src/features/diagram/elk-in-worker.ts).
+      // own thread (src/features/diagram/elk-guarded.ts).
       "elkjs/lib/elk.bundled.js": {
-        browser: "./src/features/diagram/elk-in-worker.ts",
+        browser: "./src/features/diagram/elk-guarded.ts",
       },
       ...(forWorkers
         ? {

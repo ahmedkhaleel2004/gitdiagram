@@ -76,7 +76,7 @@ describe("ELK in a worker", () => {
     );
     expect(config).toContain('"elkjs/lib/elk.bundled.js": {');
     expect(config).toContain(
-      'browser: "./src/features/diagram/elk-in-worker.ts"',
+      'browser: "./src/features/diagram/elk-guarded.ts"',
     );
   });
 });

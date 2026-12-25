@@ -99,6 +99,7 @@ export default function RepoPageClient({
     handleAccessSaved,
     handleCancel,
     handleDiagramRenderError,
+    handleDrawAgain,
     state,
   } = useDiagram(
     normalizedUsername,
@@ -185,6 +186,7 @@ export default function RepoPageClient({
           onRegenerate={() => void handleRegenerate()}
           onCancel={handleCancel}
           onRenderError={handleDiagramRenderError}
+          onDrawAgain={handleDrawAgain}
           regenerateDisabled={isExampleRepo(normalizedUsername, normalizedRepo)}
           readme={publicDiagram ?? undefined}
           overviewBelow={Boolean(readout)}
