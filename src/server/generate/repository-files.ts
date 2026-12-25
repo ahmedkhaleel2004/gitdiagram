@@ -83,7 +83,12 @@ async function readChosenFiles(params: {
     ...params,
     hashes: wanted.map(({ sha }) => sha),
     hashOf: gitBlobHash,
-    maxFileBytes: MAX_SOURCE_FILE_BYTES,
+    // A notebook may be larger than other files, and one too large for the
+    // limit costs all the others.
+    maxFileBytes: Math.max(
+      MAX_SOURCE_FILE_BYTES,
+      ...wanted.map(({ size }) => size),
+    ),
   });
   if (!found?.size) return null;
   return new Map(
