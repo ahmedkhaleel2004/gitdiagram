@@ -152,18 +152,20 @@ export async function clearSuccessfulDiagramFailureSummary(params: {
   await clearFailureSummary(params);
 }
 
+/** Returns whether the index was written, not only queued (as on a Worker). */
 export async function updatePublicBrowseIndexForSuccessfulDiagram(params: {
   username: string;
   repo: string;
   lastSuccessfulAt: string;
   stargazerCount: number | null;
   language: string | null;
-}) {
-  await upsertBrowseIndexEntry({
+}): Promise<boolean> {
+  const written = await upsertBrowseIndexEntry({
     username: params.username,
     repo: params.repo,
     lastSuccessfulAt: params.lastSuccessfulAt,
     stargazerCount: params.stargazerCount,
     ...(params.language ? { language: params.language } : {}),
   });
+  return written !== null;
 }

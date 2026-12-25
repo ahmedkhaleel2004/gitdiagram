@@ -100,6 +100,25 @@ describe("saveSuccessfulDiagramState", () => {
     });
   });
 
+  it.each([
+    ["queued on a Worker", null, false],
+    ["written", [], true],
+  ])(
+    "says whether the index was written: %s",
+    async (_name, answer, written) => {
+      upsertBrowseIndexEntry.mockResolvedValueOnce(answer);
+      await expect(
+        updatePublicBrowseIndexForSuccessfulDiagram({
+          username: "acme",
+          repo: "demo",
+          lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
+          stargazerCount: 42,
+          language: null,
+        }),
+      ).resolves.toBe(written);
+    },
+  );
+
   it("leaves the language out of the browse index when GitHub has none", async () => {
     await updatePublicBrowseIndexForSuccessfulDiagram({
       username: "Acme",

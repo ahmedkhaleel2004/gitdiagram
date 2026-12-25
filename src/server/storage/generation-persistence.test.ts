@@ -156,6 +156,25 @@ describe("persistGenerationResult", () => {
     );
   });
 
+  it.each([
+    ["keeps the loaded browse index when the entry was only queued", false],
+    ["drops the loaded browse index once a new one is written", true],
+  ])("%s", async (_name, written) => {
+    mocks.updatePublicBrowseIndexForSuccessfulDiagram.mockResolvedValueOnce(
+      written,
+    );
+    const params = { ...baseParams(), visibility: "public" as const };
+    await persistGenerationResult(params);
+    for (const task of params.postResponseTasks) await task();
+
+    expect(
+      mocks.updatePublicBrowseIndexForSuccessfulDiagram,
+    ).toHaveBeenCalledOnce();
+    expect(mocks.revalidateBrowseIndexCache).toHaveBeenCalledTimes(
+      written ? 1 : 0,
+    );
+  });
+
   it("revalidates each route once when the request was already normalized", async () => {
     const params = {
       ...baseParams(),
