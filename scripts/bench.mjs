@@ -224,6 +224,13 @@ async function globalping(body) {
   }
 }
 
+/** The city asked for that a probe stands in ("São Paulo" for "Sao Paulo"). */
+function askedCity(probeCity) {
+  const plain = (city) =>
+    city.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return CITIES.find((city) => plain(city) === plain(probeCity)) ?? probeCity;
+}
+
 async function global() {
   const rounds = Number(flags.rounds ?? 3);
   const host = new URL(HOST).host;
@@ -244,8 +251,9 @@ async function global() {
         measurementOptions: options,
       });
       probes = id; // the same probes again
-      results.forEach(({ probe, result }, index) => {
-        const key = `${CITIES[index] ?? probe.city}`;
+      // A city with no probe online is left out of the results.
+      results.forEach(({ probe, result }) => {
+        const key = askedCity(probe.city);
         const entry = perCity.get(key) ?? {
           city: probe.city,
           country: probe.country,
