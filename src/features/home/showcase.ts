@@ -253,28 +253,32 @@ function placeNames(
   ];
   // A name set beside its line keeps well clear of every other line, so it
   // can't be read as naming that one.
-  const clear = (box: Rect, own: string, beside: boolean) =>
-    !fixed.some((other) => near(box, other, CLEARANCE)) &&
-    !placed.some((other) => near(box, other, CLEARANCE)) &&
-    !geometry.pockets.some(
+  // Asked of tens of thousands of spots: each run's box is worked out once.
+  const runBoxes = [...runsOf].map(([id, runs]) => ({
+    id,
+    boxes: runs.map(({ a, b }) => ({
+      x0: Math.min(a[0], b[0]),
+      x1: Math.max(a[0], b[0]),
+      y0: Math.min(a[1], b[1]),
+      y1: Math.max(a[1], b[1]),
+    })),
+  }));
+  const clear = (box: Rect, own: string, beside: boolean) => {
+    for (const other of fixed) if (near(box, other, CLEARANCE)) return false;
+    for (const other of placed) if (near(box, other, CLEARANCE)) return false;
+    const { x, y, w, h } = grow(box, 2);
+    const x0 = beside ? box.x - BESIDE_CLEAR : x;
+    const x1 = x0 + (beside ? box.w + 2 * BESIDE_CLEAR : w);
+    for (const { id, boxes } of runBoxes) {
+      if (id === own) continue;
+      for (const run of boxes)
+        if (run.x1 > x0 && run.x0 < x1 && run.y1 > y && run.y0 < y + h)
+          return false;
+    }
+    return !geometry.pockets.some(
       (pocket) => onRim(box, pocket) && !widened(geometry, pocket, box),
-    ) &&
-    ![...runsOf].some(
-      ([id, runs]) =>
-        id !== own &&
-        runs.some((run) =>
-          runThrough(
-            run,
-            beside
-              ? {
-                  ...grow(box, 2),
-                  x: box.x - BESIDE_CLEAR,
-                  w: box.w + 2 * BESIDE_CLEAR,
-                }
-              : grow(box, 2),
-          ),
-        ),
     );
+  };
 
   // Names the carving placed first (they sit where the diagram meant),
   // then the rest; each lot shortest last run first (they have the least

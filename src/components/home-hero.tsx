@@ -14,19 +14,18 @@ import {
 import { IntentLink } from "~/components/intent-link";
 
 import { CarvedDiagram, useTextMeasure } from "~/components/e6/carved-diagram";
-import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
 import { useDiagramMedia } from "~/hooks/use-diagram-media";
 import MainCard from "~/components/main-card";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
-  frameDiagram,
-  shownBox,
-  type FrameArea,
-  type ScoredFrame,
-} from "~/features/home/frame";
-import { HOME_LAYOUTS } from "~/features/home/layouts";
-import { carveShowcase, clearShownGroupNames } from "~/features/home/showcase";
+  carvingNow,
+  readyCarving,
+  startCarver,
+  type Carved,
+  type Carver,
+} from "~/features/home/carvings";
+import { shownBox, type FrameArea } from "~/features/home/frame";
 import { cn } from "~/lib/utils";
 
 import styles from "./home-hero.module.css";
@@ -38,19 +37,6 @@ const MemoCarvedDiagram = memo(CarvedDiagram);
 /** Where the copy and the diagram stack instead of sitting side by side. */
 const STACKED = "(max-width: 1080px)";
 const PHONE = "(max-width: 760px)";
-const DESK_SCALES = [0.6, 0.55, 0.5, 0.45];
-/** How far apart the rows may be pulled to make room for channel names. */
-const STRETCHES = [1, 1.2];
-/** Score given up per unit of stretch: a little air is fine, a lot of it
- *  costs keys. */
-const STRETCH_COST = 30;
-/** Score given up when the names settle wherever on their channels
- *  instead of on the drops into their parts (showcase.ts): about one
- *  channel's worth, so the tidier carving wins unless it costs more. */
-const LOOSE_NAMES_COST = 4;
-/** Score given up per unit of scale: shrinking by 0.05 must buy about
- *  three keys. */
-const SHRINK_COST = 600;
 /** On a tablet the example shows in a window under the words, running
  *  the slab's width (as tall as what it shows, up to TABLET_WINDOW): its
  *  keys sit this far inside it. Phones show no diagram. */
@@ -136,140 +122,6 @@ function areaIn(frame: FrameArea, stacked: boolean): FrameArea {
     top: frame.top + FRAME_PAD,
     bottom: frame.bottom - FRAME_PAD,
   };
-}
-
-interface Carving {
-  geometry: CarvedGeometry;
-  frame: ScoredFrame;
-  score: number;
-  /** How far apart its rows were pulled, whether its names went on their
-   *  drops first, and what its scale and spacing cost in the score. */
-  stretch: number;
-  dropsFirst: boolean;
-  cost: number;
-}
-
-/**
- * An example carved at a few scales and row spacings (text keeps its
- * size; only the spacing changes), keeping the one that frames best in
- * this slab.
- */
-function carveBest(
-  example: HomeExamplePath,
-  measured: Measured,
-  measure: Measure,
-): Carving | null {
-  const scales = DESK_SCALES;
-  let best: Carving | null = null;
-  const focusGroup = HOME_EXAMPLES.find(({ path }) => path === example)?.focus;
-  for (const scale of scales) {
-    for (const stretch of STRETCHES) {
-      let framesFocus = false;
-      for (const dropsFirst of [true, false]) {
-        // The looser carving only where the tidy one can't frame the
-        // chosen group whole (it is shorter, so it may).
-        if (!dropsFirst && framesFocus) continue;
-        // Named, uncrossed channels only (see showcase.ts).
-        const geometry = carveShowcase(HOME_LAYOUTS[example], {
-          scale,
-          stretch,
-          measure,
-          dropsFirst,
-        });
-        const framed = frameDiagram(geometry, measured.area, {
-          focusGroup,
-          measure,
-        });
-        framesFocus =
-          focusGroup !== undefined &&
-          geometry.pockets.some(({ id }) => id === focusGroup) &&
-          !framed.hidden.has(focusGroup);
-        const score =
-          framed.score -
-          (scales[0]! - scale) * SHRINK_COST -
-          (stretch - 1) * STRETCH_COST -
-          (dropsFirst ? 0 : LOOSE_NAMES_COST);
-        if (!best || score > best.score)
-          best = {
-            geometry,
-            frame: framed,
-            score,
-            stretch,
-            dropsFirst,
-            cost: framed.score - score,
-          };
-      }
-    }
-  }
-  // Carved again with only the channels between the keys on show, so
-  // channels running off the crop don't crowd the names of those in it.
-  if (best) {
-    const keys = new Set(
-      best.geometry.tiles
-        .filter((tile) => !best!.frame.hidden.has(tile.id))
-        .map((tile) => tile.id),
-    );
-    const geometry = carveShowcase(HOME_LAYOUTS[example], {
-      scale: best.geometry.scale,
-      stretch: best.stretch,
-      measure,
-      keys,
-      dropsFirst: best.dropsFirst,
-    });
-    const frame = frameDiagram(geometry, measured.area, {
-      focusGroup,
-      measure,
-    });
-    const score = frame.score - best.cost;
-    // Only when it still frames all those keys: carved for them, it may
-    // crop well somewhere else without their channels.
-    const kept = geometry.tiles.every(
-      (tile) => !keys.has(tile.id) || !frame.hidden.has(tile.id),
-    );
-    if (kept && score >= best.score) best = { ...best, geometry, frame, score };
-  }
-  // A tablet's relief fits to what shows: set it at the top.
-  if (best && measured.stacked) {
-    const box = shownBox(best.geometry, best.frame.hidden);
-    if (box)
-      best = {
-        ...best,
-        frame: {
-          ...best.frame,
-          ty: Math.round(measured.area.top - box.y),
-        },
-      };
-  }
-  if (best)
-    best = {
-      ...best,
-      geometry: clearShownGroupNames(best.geometry, best.frame.hidden),
-    };
-  return best;
-}
-
-/** Each example carved for a slab once: pointing back at a pill, or at
- *  one carved ahead while the page was idle, shows it at once. */
-const CARVINGS = new Map<string, Carving | null>();
-const carvingKey = (path: HomeExamplePath, at: Measured) =>
-  [
-    path,
-    ...[at.area.left, at.area.right, at.area.top, at.area.bottom].map(
-      Math.round,
-    ),
-  ].join("|");
-function carvingFor(
-  path: HomeExamplePath,
-  measured: Measured,
-  measure: Measure,
-): Carving | null {
-  const key = carvingKey(path, measured);
-  if (!CARVINGS.has(key)) {
-    // A window resized many times keeps only its latest slabs.
-    if (CARVINGS.size > 24) CARVINGS.clear();
-    CARVINGS.set(key, carveBest(path, measured, measure));
-  }
-  return CARVINGS.get(key) ?? null;
 }
 
 /** How quickly the lamp's pool catches up with the mouse: about two
@@ -442,35 +294,59 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     return () => observer.disconnect();
   }, [phone]);
 
-  // Carve the example at a few scales (text keeps its size; only the
-  // spacing shrinks) and keep the one that frames best in this slab.
+  // The example carved for this slab (carvings.ts), made off the page's
+  // thread. Until it is there, what was on show stays: the example before
+  // it, or the same one carved a moment ago while the window is resized.
   const measure = useTextMeasure();
-  const carved = useMemo(
-    () => (measure && measured ? carvingFor(example, measured, measure) : null),
-    [example, measure, measured],
-  );
-  // The other examples, carved while the page is idle.
-  useEffect(() => {
-    if (!measure || !measured || !carved) return;
-    const idle =
-      window.requestIdleCallback ??
-      ((run: () => void) => window.setTimeout(run, 200));
-    const cancel =
-      window.cancelIdleCallback ??
-      ((handle: number) => window.clearTimeout(handle));
-    const handles: number[] = [];
-    for (const { path } of HOME_EXAMPLES) {
-      if (CARVINGS.has(carvingKey(path, measured))) continue;
-      handles.push(
-        idle(() => {
-          carvingFor(path, measured, measure);
-        }),
-      );
-    }
-    return () => handles.forEach((handle) => cancel(handle));
-  }, [carved, measure, measured]);
-  const geometry = carved?.geometry ?? null;
-  const frame = carved?.frame ?? null;
+  const [onShow, setOnShow] = useState<Carved | null>(null);
+  const carved = useMemo(() => {
+    if (!measure || !measured) return null;
+    const ready = readyCarving(example, measured);
+    if (ready) return ready;
+    // Beside the words and under them are drawn differently: nothing from
+    // the one stands in for the other.
+    if (onShow && onShow.stacked !== measured.stacked)
+      return carvingNow(example, measured, measure) ?? onShow;
+    return onShow;
+  }, [example, measure, measured, onShow]);
+  if (carved && carved !== onShow) setOnShow(carved);
+
+  const windowRef = useRef<HTMLDivElement>(null);
+  const exampleRef = useRef(example);
+  useLayoutEffect(() => {
+    exampleRef.current = example;
+  });
+  // Before the browser paints, so the first example is not a frame later.
+  const carverRef = useRef<Carver | null>(null);
+  useLayoutEffect(() => {
+    // Asked of the window too: the first render doesn't know it yet.
+    if (phone || matchMedia(PHONE).matches) return;
+    const carver = startCarver((made) => {
+      if (made.stacked !== matchMedia(STACKED).matches) return;
+      if (made.path !== exampleRef.current) {
+        if (windowRef.current) return;
+        // Nothing is on show, so the one looked at could not be carved:
+        // this one, rather than an empty slab.
+        setExample(made.path);
+      }
+      setOnShow(made);
+    });
+    carverRef.current = carver;
+    return () => {
+      carverRef.current = null;
+      carver.stop();
+    };
+  }, [phone]);
+  // The one looked at first, then the others, ahead of a visitor's asking.
+  useLayoutEffect(() => {
+    if (!measure || !measured) return;
+    const others = HOME_EXAMPLES.map(({ path }) => path).filter(
+      (path) => path !== example,
+    );
+    carverRef.current?.want([example, ...others], measured, measure);
+  }, [example, measure, measured, phone]);
+  const geometry = carved?.carving.geometry ?? null;
+  const frame = carved?.carving.frame ?? null;
   const hidden = frame?.hidden;
 
   // A stacked frame is as tall as what it shows.
@@ -506,13 +382,17 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // server's HTML (it is carved for this window, in its fonts), so it fades
   // in where it stands: nothing on a page that is loading may move.
   const [arrival, setArrival] = useState<"first" | "hover" | "auto">("first");
-  const windowRef = useRef<HTMLDivElement>(null);
+  // It counts once that example shows: changed under the one still on show,
+  // it would play that one's arrival again.
+  const [shownArrival, setShownArrival] = useState(arrival);
+  if (carved?.path === example && shownArrival !== arrival)
+    setShownArrival(arrival);
   const landTimer = useRef(0);
   // An example landed: the window shows again (the new plane fades itself
   // in from the same frame, so the two never blink).
   useLayoutEffect(() => {
     delete windowRef.current?.dataset.leaving;
-  }, [example]);
+  }, [carved?.path]);
 
   const previewTimer = useRef(0);
   const onExamplePreview = useCallback((path: string) => {
@@ -539,10 +419,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // is on the diagram or the examples (or they have focus), and starts its
   // count again when it leaves; nothing while the tab is hidden or the
   // slab is scrolled away, and never with reduced motion.
-  const exampleRef = useRef(example);
-  useLayoutEffect(() => {
-    exampleRef.current = example;
-  });
   const live = measured !== null && !reduceMotion;
   useEffect(() => {
     const slab = slabRef.current;
@@ -649,11 +525,11 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
     };
   }, [live]);
 
-  const plane = geometry && frame && hidden && (
-    <div ref={windowRef} className={styles.window} data-arrival={arrival}>
+  const plane = carved && geometry && frame && hidden && (
+    <div ref={windowRef} className={styles.window} data-arrival={shownArrival}>
       <div className={styles.plane}>
         <div
-          key={example}
+          key={carved.path}
           className={styles.planeHost}
           style={{
             transform: `translate3d(${frame.tx}px, ${frame.ty}px, 0)`,

@@ -6,7 +6,9 @@ const routeBudgets = [
   {
     name: "home",
     route: "/",
-    maxGzipBytes: 210_000,
+    // +1 KB: its example diagrams are worked out in a worker, and still on
+    // the page until (or unless) that is up. Measured 210 KB.
+    maxGzipBytes: 211_000,
   },
   {
     name: "browse",
