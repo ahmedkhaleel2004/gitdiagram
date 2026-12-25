@@ -56,6 +56,7 @@ export function ReelStage({
   captions,
   insets,
   onProgress,
+  onSpeedWaiting,
   onFailed,
 }: {
   video: VideoArtifact;
@@ -76,6 +77,8 @@ export function ReelStage({
   insets: () => ReelInsets;
   /** How far through the reel is (0 to 1), every frame while it plays. */
   onProgress: (fraction: number) => void;
+  /** Whether the speed asked for is still waiting for the narration. */
+  onSpeedWaiting: (waiting: boolean) => void;
   onFailed: () => void;
 }) {
   if (active) preloadVideo(video);
@@ -135,6 +138,7 @@ export function ReelStage({
   const readInsets = useEffectEvent(insets);
   const readCaptions = useEffectEvent(() => captions);
   const reportFailure = useEffectEvent(onFailed);
+  const reportSpeed = useEffectEvent(onSpeedWaiting);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,12 +209,18 @@ export function ReelStage({
 
   useEffect(() => {
     speed.current = rate;
-    if (ready) {
-      mixer.current?.setRate(rate).catch((error: unknown) => {
+    const audio = mixer.current;
+    if (!ready || !audio) return;
+    reportSpeed(audible && audio.speed !== rate);
+    audio
+      .setRate(rate)
+      .then(() => {
+        if (mixer.current === audio && audio.speed === rate) reportSpeed(false);
+      })
+      .catch((error: unknown) => {
         console.error("Reel speed change failed", error);
       });
-    }
-  }, [rate, ready]);
+  }, [rate, ready, audible]);
 
   useEffect(() => {
     if (warmHold && ready) mixer.current?.prewarm(REEL_HOLD_SPEED);
@@ -336,7 +346,7 @@ export function ReelStage({
         tabIndex={-1}
         aria-hidden="true"
       />
-      {waiting && (
+      {waiting && rate === 1 && (
         <span className={styles.holdSign} data-waiting="" aria-hidden="true">
           <ActivityMark />
           Loading…

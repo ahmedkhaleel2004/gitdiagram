@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExplainerAudio, type SfxCue } from "./audio-mixer";
 import * as timeStretch from "./time-stretch";
 import type { VideoArtifact } from "./types";
+import { VoiceDownload } from "./voice-download";
 
 // A Web Audio stand-in: a clock the test moves by hand, and buffers that are
 // plain sample arrays. JSDOM has no Worker, so stretching runs in place.
@@ -25,6 +26,9 @@ class FakeBuffer {
   }
   getChannelData(index: number) {
     return this.data[index]!;
+  }
+  copyFromChannel(target: Float32Array, index: number, from = 0) {
+    target.set(this.data[index]!.subarray(from, from + target.length));
   }
   copyToChannel(source: Float32Array, index: number) {
     this.data[index]!.set(source);
@@ -78,7 +82,12 @@ class FakeContext {
   }
   createGain() {
     return {
-      gain: { value: 1, setTargetAtTime: vi.fn() },
+      gain: {
+        value: 1,
+        setTargetAtTime: vi.fn(),
+        setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+      },
       connect: (node: unknown) => node,
       disconnect: vi.fn(),
     };
@@ -132,6 +141,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  VoiceDownload.wholeOnly = false;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -449,6 +459,27 @@ describe("ExplainerAudio while the narration downloads", () => {
       context.sources.filter((s) => s.buffer!.duration > 1).at(-1)!.stop,
     ).not.toHaveBeenCalled();
     expect(mixer.currentTime()).toBeCloseTo(1.95, 5);
+    mixer.dispose();
+  });
+
+  it("fades in a whole narration that does not match its start", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { narration, mixer, context } = await started();
+    const gains = vi.spyOn(context, "createGain");
+    vi.mocked(context.decodeAudioData).mockImplementation(async () => {
+      const buffer = new FakeBuffer(1, 10 * SAMPLE_RATE, SAMPLE_RATE);
+      buffer.getChannelData(0).fill(0.5);
+      return buffer;
+    });
+    await narration.finish();
+    const [first, second] = context.sources;
+    const at = second!.start.mock.calls[0]![0] as number;
+    expect(at).toBe(first!.stop.mock.calls[0]![0]);
+    const { gain } = gains.mock.results[0]!.value;
+    expect(gain.setValueAtTime).toHaveBeenCalledWith(0, at);
+    expect(gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, at + 0.015);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(mixer.isPlaying).toBe(true);
     mixer.dispose();
   });
 

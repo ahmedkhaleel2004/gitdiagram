@@ -66,6 +66,32 @@ describe("Mp3Frames", () => {
   });
 });
 
+const RATE = 8_000;
+const lengthOf = (data: ArrayBuffer) => {
+  const counter = new Mp3Frames();
+  counter.read(new Uint8Array(data));
+  return counter.seconds;
+};
+/** Speech, roughly: noise, with a pause of 0.1 s in every half second. */
+function sound(seconds: number, delay = 0): AudioBuffer {
+  const data = Float32Array.from(
+    { length: Math.round(seconds * RATE) },
+    (_, n) => {
+      const at = n - delay;
+      if (at < 0 || at % 4000 > 3200) return 0;
+      return ((at * 7919) % 1000) / 1000 - 0.5;
+    },
+  );
+  return {
+    sampleRate: RATE,
+    numberOfChannels: 1,
+    length: data.length,
+    duration: data.length / RATE,
+    copyFromChannel: (target: Float32Array, _: number, from: number) =>
+      target.set(data.subarray(from, from + target.length)),
+  } as unknown as AudioBuffer;
+}
+
 describe("VoiceDownload", () => {
   const file = join(id3(35), frames(800)); // about 21 s
   const abort = () => new AbortController();
@@ -128,11 +154,10 @@ describe("VoiceDownload", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     decoded.length = 0;
+    VoiceDownload.wholeOnly = false;
     decode.mockReset().mockImplementation(async (data) => {
       decoded.push(new Uint8Array(data));
-      return {
-        duration: (data.byteLength / FRAME) * FRAME_SECONDS,
-      } as AudioBuffer;
+      return sound(lengthOf(data));
     });
   });
   afterEach(() => {
@@ -168,19 +193,120 @@ describe("VoiceDownload", () => {
 
   it("plays the start while the whole file is still decoding", async () => {
     serve([[90_000, file.length]]);
-    const finish: Array<(buffer: AudioBuffer) => void> = [];
-    decode.mockImplementation(
-      () => new Promise((resolve) => finish.push(resolve)),
+    let finish = () => {};
+    const steady = decode.getMockImplementation()!;
+    decode.mockImplementation(async (data) => {
+      if (data.byteLength === file.length)
+        await new Promise<void>((resolve) => (finish = resolve));
+      return steady(data);
+    });
+    const voice = download(() => 0);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(voice.seconds).toBeGreaterThan(3);
+    expect(voice.seconds).toBeLessThan(6);
+    finish();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(voice.seconds).toBe(Infinity);
+    expect(voice.jumps).toBe(false);
+  });
+
+  it("ends each copy in a pause of the voice", async () => {
+    serve([[90_000, "hang"]]);
+    const voice = download(() => 0);
+    await vi.advanceTimersByTimeAsync(10);
+    const at = Math.round(voice.seconds * RATE) % 4000;
+    expect(at).toBeGreaterThan(3200);
+  });
+
+  it("decodes no further ahead than the player needs", async () => {
+    serve([[60_000, 120_000, 180_000, 240_000, 300_000, "hang"]]);
+    const voice = download(() => 0);
+    await vi.advanceTimersByTimeAsync(10);
+    // Its two lengths of the first copy, and one or two more: not five.
+    expect(decode.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(voice.seconds).toBeGreaterThan(5);
+  });
+
+  it("checks the first copy even behind a large tag", async () => {
+    const tagged = join(id3(200_000), frames(800));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        const body = new ReadableStream<Uint8Array>({
+          start: (c) => c.enqueue(tagged.slice(0, 290_000)),
+        });
+        return new Response(body);
+      }),
     );
     const voice = download(() => 0);
     await vi.advanceTimersByTimeAsync(10);
-    expect(decode).toHaveBeenCalledTimes(2);
-    finish[0]!({ duration: 5 } as AudioBuffer);
-    await vi.advanceTimersByTimeAsync(10);
-    expect(voice.seconds).toBeCloseTo(4.9, 5);
-    finish[1]!({ duration: 21 } as AudioBuffer);
-    await vi.advanceTimersByTimeAsync(10);
-    expect(voice.seconds).toBe(Infinity);
+    expect(VoiceDownload.wholeOnly).toBe(false);
+    expect(voice.seconds).toBeGreaterThan(3);
+  });
+
+  // Decoders that treat part of a file in some other way than all of it.
+  describe.each<[string, (data: ArrayBuffer, call: number) => AudioBuffer]>([
+    [
+      "delays each call by a different amount",
+      (data, call) => sound(lengthOf(data), call * 37),
+    ],
+    [
+      "rounds lengths to whole seconds",
+      (data) => sound(Math.ceil(lengthOf(data) + 0.3)),
+    ],
+    ["claims the length of the whole file", () => sound(800 * FRAME_SECONDS)],
+    [
+      "refuses a cut file",
+      (data) => {
+        if (data.byteLength < file.length) throw new Error("Unfinished file");
+        return sound(lengthOf(data));
+      },
+    ],
+  ])("with a decoder that %s", (_, odd) => {
+    it("plays nothing early and decodes the whole file once", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      serve([
+        [60_000, 90_000, 200_000, file.length],
+        [90_000, file.length],
+      ]);
+      let calls = 0;
+      decode.mockImplementation(async (data) => {
+        decoded.push(new Uint8Array(data));
+        return odd(data, ++calls);
+      });
+      const more = vi.fn();
+      const voice = download(() => 0, more);
+      await whole(voice);
+      expect(more).toHaveBeenCalledOnce();
+      expect(voice.jumps).toBe(false);
+      const wholes = decoded.filter((d) => d.length === file.length);
+      expect(wholes).toHaveLength(1);
+      expect(warn).toHaveBeenCalledOnce();
+      // The next film does not try again, nor say so again.
+      decoded.length = 0;
+      await whole(download(() => 0));
+      expect(decoded).toHaveLength(1);
+      expect(warn).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("stays with the copy that plays when a later one differs", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    serve([[60_000, 120_000, 200_000, file.length]]);
+    let calls = 0;
+    decode.mockImplementation(async (data) =>
+      sound(lengthOf(data), ++calls > 2 ? 25 : 0),
+    );
+    const playable: number[] = [];
+    const voice: VoiceDownload = download(
+      () => 0,
+      () => playable.push(voice.seconds),
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    // The first copy, then the whole file, marked as not joining on.
+    expect(playable).toEqual([expect.any(Number), Infinity]);
+    expect(voice.jumps).toBe(true);
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it("decodes once, at the end, while nobody is playing", async () => {
@@ -271,7 +397,8 @@ describe("VoiceDownload", () => {
     decode.mockRejectedValueOnce(new Error("no"));
     const voice = download(() => 0);
     await whole(voice);
-    expect(decode).toHaveBeenCalledTimes(2);
+    // Two lengths of the start, then all of it.
+    expect(decode).toHaveBeenCalledTimes(3);
     expect(warn).toHaveBeenCalledOnce();
   });
 

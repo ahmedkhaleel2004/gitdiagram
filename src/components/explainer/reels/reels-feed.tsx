@@ -42,6 +42,7 @@ import { useCanSendFeedback } from "~/features/explainer/feedback";
 import { captureVideoEvent } from "~/features/explainer/watch-analytics";
 import { formatCompact } from "~/lib/format";
 import { BrandMark } from "~/components/e6/brand-mark";
+import { ActivityMark } from "~/components/generation/activity-mark";
 import { RepoName } from "~/components/e6/repo-name";
 import { GitHubIcon } from "~/components/icons/github-icon";
 import { useVideoVolume, VolumeSlider } from "../video-volume";
@@ -628,6 +629,8 @@ function ReelSlide({
   const progress = useRef<HTMLDivElement>(null);
   const fraction = useRef(0);
   const [copied, setCopied] = useState(false);
+  // Held for 2×, but the narration it needs is still loading.
+  const [speedWaiting, setSpeedWaiting] = useState(false);
   const name = `${card.owner}/${card.repo}`;
   const diagram = `/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}`;
 
@@ -693,6 +696,7 @@ function ReelSlide({
             if (progress.current)
               progress.current.style.transform = `scaleX(${played})`;
           }}
+          onSpeedWaiting={setSpeedWaiting}
           onFailed={onFailed}
         />
       )}
@@ -744,7 +748,11 @@ function ReelSlide({
           the film's own picture, that turns the sound on. */}
       {holding && (
         <span className={styles.holdSign} aria-hidden="true">
-          <FastForward size={12} fill="currentColor" strokeWidth={0} />
+          {speedWaiting ? (
+            <ActivityMark />
+          ) : (
+            <FastForward size={12} fill="currentColor" strokeWidth={0} />
+          )}
           {REEL_HOLD_SPEED}×
         </span>
       )}

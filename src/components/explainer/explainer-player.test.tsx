@@ -19,6 +19,7 @@ const mixers = vi.hoisted(
       onLost: (() => void) | null;
       isPlaying: boolean;
       isWaiting: boolean;
+      whole: Promise<void>;
       finish: () => void;
       unlock: ReturnType<typeof vi.fn>;
       play: ReturnType<typeof vi.fn>;
@@ -36,6 +37,8 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
     onLost: (() => void) | null = null;
     isPlaying = false;
     isWaiting = false;
+    speed = 1;
+    whole = Promise.resolve();
     finish = () => {};
     unlock = vi.fn(async () => {});
     constructor() {
@@ -52,7 +55,10 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
       this.isPlaying = false;
       return 0;
     });
-    setRate = vi.fn(async () => {});
+    setRate = vi.fn(async (rate: number) => {
+      await this.whole;
+      this.speed = rate;
+    });
     setVolume = vi.fn();
     prewarm = vi.fn();
     seek = vi.fn();
@@ -190,6 +196,22 @@ describe("ExplainerPlayer", () => {
     act(() => vi.advanceTimersByTime(50));
     await press("Pause");
     expect(screen.queryByText("Loading…")).toBeNull();
+  });
+
+  it("shows a speed as waiting until the film plays at it", async () => {
+    const { mixer } = await readyPlayer();
+    let arrive = () => {};
+    mixer.whole = new Promise((resolve) => (arrive = resolve));
+    await press("Playback speed 1×, change");
+    const waiting = screen.getByRole("button", {
+      name: "Playback speed 1.25× once it has loaded, change",
+    });
+    expect(waiting.hasAttribute("data-waiting")).toBe(true);
+    await act(async () => arrive());
+    const heard = screen.getByRole("button", {
+      name: "Playback speed 1.25×, change",
+    });
+    expect(heard.hasAttribute("data-waiting")).toBe(false);
   });
 
   it("stops with a plain error when the rest of the narration is lost", async () => {

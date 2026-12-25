@@ -164,6 +164,8 @@ export function ExplainerPlayer({
   const { volume, muted, setMuted, changeVolume } = useVideoVolume();
   const readVolume = useEffectEvent(() => volume);
   const [holding, setHolding] = useState(false);
+  // The speed it really plays at: a new one takes the whole narration.
+  const [heardSpeed, setHeardSpeed] = useState(1);
   // The floating keys are hidden; the next touch only brings them back.
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef(0);
@@ -445,6 +447,7 @@ export function ExplainerPlayer({
             window.clearTimeout(timeout);
             if (cancelled) return;
             setError(null);
+            setHeardSpeed(1);
             setReady(true);
           })
           .catch(() => {
@@ -475,11 +478,18 @@ export function ExplainerPlayer({
 
   const rate = holding && playing ? HOLD_SPEED : speed;
   useEffect(() => {
-    if (ready)
-      audio.current?.setRate(rate).catch((error: unknown) => {
+    const mixer = audio.current;
+    if (!ready || !mixer) return;
+    mixer
+      .setRate(rate)
+      .then(() => {
+        if (audio.current === mixer) setHeardSpeed(mixer.speed);
+      })
+      .catch((error: unknown) => {
         console.error("Explainer speed change failed", error);
       });
   }, [rate, ready]);
+  const speedWaiting = ready && rate !== heardSpeed;
 
   // While playing, every frame seeks the stage to the audio clock.
   useEffect(() => {
@@ -845,7 +855,11 @@ export function ExplainerPlayer({
         )}
         {holding && playing && (
           <span className={styles.holdBadge} aria-hidden="true">
-            <FastForward size={13} fill="currentColor" />
+            {speedWaiting ? (
+              <ActivityMark />
+            ) : (
+              <FastForward size={13} fill="currentColor" />
+            )}
             {HOLD_SPEED}×
           </span>
         )}
@@ -892,7 +906,8 @@ export function ExplainerPlayer({
           type="button"
           className={`e6-key-quiet ${styles.controlButton} ${styles.speedButton}`}
           onClick={cycleSpeed}
-          aria-label={`Playback speed ${speed}×, change`}
+          data-waiting={(speedWaiting && !holding) || undefined}
+          aria-label={`Playback speed ${speed}×${speedWaiting && !holding ? " once it has loaded" : ""}, change`}
           title="Playback speed"
         >
           {speed}×

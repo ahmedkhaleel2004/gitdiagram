@@ -1,15 +1,24 @@
 // A narration clip that can be played while it downloads. What has arrived is
 // decoded from the file's first byte each time, never as a piece cut out of
-// the middle: a decoder then gives exactly the samples it gives for the whole
-// file, whatever its delay, header or resampler does, so a longer copy takes
-// over from a shorter one without a seam.
+// the middle: a decoder then gives the samples it gives for the whole file,
+// whatever its delay, header or resampler does, so a longer copy takes over
+// from a shorter one without a seam. Not every decoder can be tried, so that
+// is checked: one that does it any other way gets the whole file, once.
 
 /** Sound this far ahead of the clock is enough to start, or go on, with. */
-export const ENOUGH_SECONDS = 3;
+export const ENOUGH_SECONDS = 2;
+/** With more than this ahead of the clock, nothing more is decoded early. */
+export const AHEAD_SECONDS = 8;
 /** Less than this left ahead of the clock: decode whatever has arrived. */
-export const LOW_SECONDS = 1.5;
+const LOW_SECONDS = 1.5;
+/** What a first copy holds: enough, less what its end gives up below. */
+const FIRST_SECONDS = 3;
 /** Left off the end of an unfinished copy: the decoder's delay and header. */
 const TAIL_SECONDS = 0.1;
+/** A copy ends at the quietest moment of its last stretch, this long. */
+const QUIET_SECONDS = 0.8;
+/** Copies further apart than this (-40 dB) are not the same sound. */
+const SAME_SAMPLE = 0.01;
 
 /** How long a first answer may take. */
 const FIRST_BYTE_MS = 60_000;
@@ -40,6 +49,8 @@ export class Mp3Frames {
   /** Bytes up to the end of the last whole frame. */
   end = 0;
   seconds = 0;
+  /** The same two about every second along: places the file can be cut. */
+  private cuts: Array<{ end: number; seconds: number }> = [];
   private started = false;
 
   read(bytes: Uint8Array) {
@@ -73,8 +84,70 @@ export class Mp3Frames {
       if (this.end + size > bytes.length) return;
       this.end += size;
       this.seconds += samples / sampleRate;
+      if (this.seconds >= (this.cuts.at(-1)?.seconds ?? 0) + 1)
+        this.cuts.push({ end: this.end, seconds: this.seconds });
     }
   }
+
+  /** Where to cut the file to hold `seconds`, or all there is if less. */
+  cut(seconds: number): { end: number; seconds: number } {
+    return this.cuts.find((cut) => cut.seconds >= seconds) ?? this;
+  }
+}
+
+/** Whether a copy lasts as long as the frames it was decoded from. */
+const lasts = (buffer: AudioBuffer, seconds: number) =>
+  Math.abs(buffer.duration - seconds) <= TAIL_SECONDS;
+
+/**
+ * Whether two copies of a clip hold the same sound up to `seconds`: a look
+ * at every half second, and at both sides of the moment where one would take
+ * over from the other.
+ */
+function agree(longer: AudioBuffer, shorter: AudioBuffer, seconds: number) {
+  const { sampleRate, numberOfChannels } = shorter;
+  if (
+    longer.sampleRate !== sampleRate ||
+    longer.numberOfChannels !== numberOfChannels
+  )
+    return false;
+  const [a, b] = [new Float32Array(1024), new Float32Array(1024)];
+  const last = Math.round(seconds * sampleRate) - 512;
+  if (last < 0 || last + 1024 > Math.min(longer.length, shorter.length))
+    return false;
+  for (let from = last; from >= 0; from -= Math.round(sampleRate / 2)) {
+    longer.copyFromChannel(a, 0, from);
+    shorter.copyFromChannel(b, 0, from);
+    // Written so that NaN is a difference too.
+    if (!a.every((value, n) => Math.abs(value - b[n]!) <= SAME_SAMPLE))
+      return false;
+  }
+  return true;
+}
+
+/** The middle of the quietest 20 ms in the stretch before `seconds`. */
+function quietMoment(buffer: AudioBuffer, seconds: number, after: number) {
+  const hop = Math.round(buffer.sampleRate / 100);
+  const from = Math.round(
+    Math.max(after, seconds - QUIET_SECONDS) * buffer.sampleRate,
+  );
+  const hops = Math.floor((seconds * buffer.sampleRate - from) / hop);
+  if (hops < 2) return seconds;
+  const data = new Float32Array(hops * hop);
+  buffer.copyFromChannel(data, 0, from);
+  const peaks = Array.from({ length: hops }, (_, n) =>
+    data
+      .subarray(n * hop, (n + 1) * hop)
+      .reduce((peak, value) => Math.max(peak, Math.abs(value)), 0),
+  );
+  let best = 1;
+  for (let n = 1; n < hops; n++)
+    if (
+      Math.max(peaks[n - 1]!, peaks[n]!) <=
+      Math.max(peaks[best - 1]!, peaks[best]!)
+    )
+      best = n;
+  return (from + best * hop) / buffer.sampleRate;
 }
 
 /** An answer that asking again will not change. */
@@ -85,6 +158,10 @@ class RefusedError extends Error {}
  * decoded early whenever the player needs sound it does not have yet.
  */
 export class VoiceDownload {
+  /** This browser's decoder can't be used on part of a file (see above). */
+  static wholeOnly = false;
+  /** The whole clip could not be matched to the copy played before it. */
+  jumps = false;
   /** The clip so far, or all of it. */
   buffer: AudioBuffer | null = null;
   /** How much of `buffer` can be played; Infinity once it is the whole clip. */
@@ -96,8 +173,7 @@ export class VoiceDownload {
   private frames = new Mp3Frames();
   private movedAt = performance.now();
   private decoding = false;
-  /** Only the whole file will do now: it has arrived, or a part won't decode. */
-  private wholeOnly = false;
+  private arrived = false;
 
   constructor(
     private readonly url: string,
@@ -112,51 +188,84 @@ export class VoiceDownload {
   }
 
   /**
-   * Decode what has arrived, if the player is short of sound or there is
-   * twice as much as before. Each time starts over from the first byte, so
-   * the steps grow with the clip and the work stays a few times one decode.
+   * Decode what has arrived, if the player is short of sound, or soon will
+   * be and there is twice as much as before. Each time starts over from the
+   * first byte, but goes no further than the player soon needs: a copy that
+   * is about to be replaced should not fill a phone's memory.
    */
   decodeSoon() {
     const position = this.position();
-    if (this.decoding || this.wholeOnly || position === null) return;
-    const { end, seconds } = this.frames;
-    const short = this.seconds - position < LOW_SECONDS;
-    const worthIt = short
-      ? Math.max(position + ENOUGH_SECONDS, this.seconds * 1.1)
-      : this.seconds * 2;
-    if (seconds - TAIL_SECONDS < worthIt) return;
+    if (this.decoding || this.arrived || position === null) return;
+    if (VoiceDownload.wholeOnly) return;
+    const ahead = this.seconds - position;
+    if (ahead > AHEAD_SECONDS) return;
+    const plenty = position + 2 * AHEAD_SECONDS;
+    const worthIt =
+      ahead < LOW_SECONDS
+        ? Math.max(position + FIRST_SECONDS, this.seconds * 1.1)
+        : Math.min(this.seconds * 2, plenty);
+    if (this.frames.seconds - TAIL_SECONDS < worthIt) return;
     this.decoding = true;
-    this.decode(this.bytes.slice(0, end).buffer)
-      .then(
-        (buffer) => {
-          // Still worth having while the whole file decodes, not after.
-          if (this.seconds === Infinity) return;
-          this.buffer = buffer;
-          this.seconds = Math.min(seconds, buffer.duration) - TAIL_SECONDS;
-          this.onMore();
-        },
-        (error: unknown) => {
-          if (this.signal.aborted || this.wholeOnly) return;
-          this.wholeOnly = true;
-          console.warn(
-            "[gitdiagram] Could not decode the start of the narration; waiting for all of it:",
-            error,
-          );
-        },
-      )
+    const { end, seconds } = this.frames.cut(plenty + 1);
+    this.decodePart(end, seconds)
+      .catch((error: unknown) => {
+        if (!this.signal.aborted) this.distrust(error);
+      })
       .finally(() => {
         this.decoding = false;
         if (!this.signal.aborted) this.decodeSoon();
       });
   }
 
+  private async decodePart(end: number, seconds: number) {
+    // The first copy is held against one half as long, before any of it plays.
+    const half = this.frames.cut(seconds / 2);
+    const [buffer, shorter] = await Promise.all([
+      this.decode(this.bytes.slice(0, end).buffer),
+      this.buffer ?? this.decode(this.bytes.slice(0, half.end).buffer),
+    ]);
+    // Still worth having while the whole file decodes, not after.
+    if (this.seconds === Infinity || this.signal.aborted) return;
+    if (
+      !lasts(buffer, seconds) ||
+      (!this.buffer && !lasts(shorter, half.seconds)) ||
+      !agree(
+        buffer,
+        shorter,
+        this.buffer ? this.seconds : half.seconds - TAIL_SECONDS,
+      )
+    )
+      throw new Error("Part of the file does not decode like the rest of it.");
+    this.buffer = buffer;
+    this.seconds = quietMoment(
+      buffer,
+      Math.min(seconds, buffer.duration) - TAIL_SECONDS,
+      this.seconds,
+    );
+    this.onMore();
+  }
+
+  /** From here on, this page waits for whole files, as it did before. */
+  private distrust(error: unknown) {
+    if (VoiceDownload.wholeOnly) return;
+    VoiceDownload.wholeOnly = true;
+    console.warn(
+      "[gitdiagram] Narration cannot be decoded early here; waiting for all of it:",
+      error,
+    );
+  }
+
   private async finish(): Promise<AudioBuffer> {
     await this.download();
-    this.wholeOnly = true;
+    this.arrived = true;
     const data = this.bytes.slice(0, this.length).buffer;
     this.bytes = new Uint8Array(0);
     const buffer = await this.decode(data);
     this.signal.throwIfAborted();
+    if (this.buffer && !agree(buffer, this.buffer, this.seconds)) {
+      this.jumps = true;
+      this.distrust(new Error("The whole file does not match its start."));
+    }
     this.buffer = buffer;
     this.seconds = Infinity;
     this.onMore();

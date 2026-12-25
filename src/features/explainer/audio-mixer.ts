@@ -4,7 +4,7 @@ import { voiceClipUrl } from "./file-url";
 import { stretchChannels } from "./time-stretch";
 import type { StretchResponse } from "./time-stretch.worker";
 import type { VideoArtifact } from "./types";
-import { ENOUGH_SECONDS, LOW_SECONDS, VoiceDownload } from "./voice-download";
+import { AHEAD_SECONDS, ENOUGH_SECONDS, VoiceDownload } from "./voice-download";
 
 // The browser is the mixing desk: narration clips on the beat clock and the
 // scene engine's sound effects. No music bed; the voice carries the film.
@@ -20,6 +20,8 @@ export interface SfxCue {
 
 /** Sound is scheduled this far ahead of the call that starts it. */
 const START_DELAY = 0.05;
+/** A clip that can't join on exactly comes in over this long, so no click. */
+const FADE_IN = 0.015;
 
 /** Work cut short because the player closed. */
 const closed = () => new DOMException("The player closed.", "AbortError");
@@ -284,6 +286,11 @@ export class ExplainerAudio {
     );
   }
 
+  /** The speed it plays at, which a new choice may still be on its way to. */
+  get speed() {
+    return this.rate;
+  }
+
   get isPlaying() {
     return this.playing;
   }
@@ -303,7 +310,7 @@ export class ExplainerAudio {
    */
   currentTime(): number {
     const time = this.clock();
-    if (this.playing && this.scheduledTo - time < LOW_SECONDS) {
+    if (this.playing && this.scheduledTo - time < AHEAD_SECONDS) {
       for (const clip of this.clips) clip.decodeSoon();
       if (this.isWaiting && this.lost) {
         this.lost = null;
@@ -486,7 +493,12 @@ export class ExplainerAudio {
       if (begin >= Math.min(end, to)) return;
       const source = context.createBufferSource();
       source.buffer = buffer;
-      source.connect(master);
+      if (from > offset && this.clips[index]?.jumps) {
+        const fade = context.createGain();
+        fade.gain.setValueAtTime(0, when(begin));
+        fade.gain.linearRampToValueAtTime(1, when(begin) + FADE_IN);
+        source.connect(fade).connect(master);
+      } else source.connect(master);
       source.start(
         when(begin),
         (samples(begin / rate) - samples(voice.start / rate)) /

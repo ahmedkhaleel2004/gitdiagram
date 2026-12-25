@@ -382,6 +382,12 @@
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
+/* Chosen, but the narration it needs is still loading: faint until it
+   plays at this speed. */
+.speedButton[data-waiting] {
+  color: color-mix(in srgb, currentColor 40%, transparent);
+  transition: color 120ms ease-out 250ms;
+}
 
 /* The volume control shares the seek bar's groove and key. */
 .scrubber {
