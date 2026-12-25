@@ -391,7 +391,6 @@ describe("repository page", () => {
     readHubIndex.mockResolvedValueOnce({
       version: 1,
       updatedAt: "2026-11-09T00:00:00Z",
-      candidates: 100,
       hubs: [
         {
           slug: "typescript",

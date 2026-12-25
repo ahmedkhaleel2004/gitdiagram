@@ -342,15 +342,12 @@ export interface HubSummary {
 export interface HubIndex {
   version: 1;
   updatedAt: string;
-  /** Repositories read for the hubs (with a language and enough stars). */
-  candidates: number;
   hubs: HubSummary[];
 }
 
 export interface HubPage {
   version: 1;
   updatedAt: string;
-  slug: string;
   page: number;
   items: HubListItem[];
 }
