@@ -26,6 +26,8 @@ const DRAG_THRESHOLD = 4;
 export interface Viewport {
   /** Fits the diagram: whole, or at a readable size on its first node. */
   fit(mode: "whole" | "readable"): void;
+  /** Fits it again the same way, unless the reader has moved it since. */
+  refit(): void;
   /** Zooms around the stage's centre. */
   step(direction: 1 | -1): void;
   /** Whether the last press moved far enough to count as a drag. */
@@ -42,6 +44,8 @@ export function createViewport(
   let view: ViewState | null = null;
   let touchPanning = false;
   let dragged = false;
+  /** How the view was last fitted; null once the reader has moved it. */
+  let fitted: "whole" | "readable" | null = null;
   let panStart: {
     x: number;
     y: number;
@@ -85,6 +89,7 @@ export function createViewport(
   /** Zooms by `factor` keeping the stage point (cx, cy) still. */
   function zoomAt(factor: number, cx: number, cy: number, from = view) {
     if (!from) return;
+    fitted = null;
     const limits = getZoomLimits(from.fitScale);
     const scale = Math.min(
       limits.max,
@@ -95,6 +100,7 @@ export function createViewport(
   }
 
   function fit(mode: "whole" | "readable") {
+    fitted = mode;
     const element = svg();
     if (!(element instanceof SVGSVGElement)) return;
     const { width, height } = getSvgDimensions(element);
@@ -168,6 +174,7 @@ export function createViewport(
     const pair = getTrackedPointerPair(pointers);
     if (pair && pinch) {
       dragged = true;
+      fitted = null;
       const midpoint = getPointerMidpoint(...pair);
       const factor = getPinchScaleFactor(
         pinch.distance,
@@ -194,6 +201,7 @@ export function createViewport(
     if (!dragged && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
     if (!dragged) {
       dragged = true;
+      fitted = null;
       stage.setPointerCapture?.(event.pointerId);
       stage.dataset.dragging = "true";
     }
@@ -249,6 +257,9 @@ export function createViewport(
 
   return {
     fit,
+    refit() {
+      if (fitted) fit(fitted);
+    },
     step,
     consumeDrag() {
       const was = dragged;
