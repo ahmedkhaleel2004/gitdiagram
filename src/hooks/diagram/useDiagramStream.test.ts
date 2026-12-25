@@ -395,6 +395,43 @@ describe("when the connection is lost", () => {
     expect(lostRuns()).toEqual([undefined, run, undefined]);
   });
 
+  it("still looks for the run after a second tap, or a stop during the look", async () => {
+    streamDiagramGenerationMock.mockReset();
+    streamDiagramGenerationMock.mockImplementationOnce(lost);
+    // Looking, until it is stopped.
+    streamDiagramGenerationMock.mockImplementation(
+      ({ signal }: { signal: AbortSignal }) =>
+        new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve()),
+        ),
+    );
+    const { result, start } = setup();
+    await start();
+    act(() => {
+      void result.current.runGeneration();
+      void result.current.runGeneration();
+    });
+    act(() => result.current.cancelGeneration());
+    act(() => void result.current.runGeneration());
+    expect(lostRuns()).toEqual([undefined, run, run, run]);
+  });
+
+  it("forgets the run once the server has begun another", async () => {
+    streamDiagramGenerationMock.mockReset();
+    streamDiagramGenerationMock.mockImplementationOnce(lost);
+    streamDiagramGenerationMock.mockImplementation(
+      async (_params, handlers) => {
+        handlers.onActivity();
+        await handlers.onMessage({ status: "error", error: "Failed" });
+      },
+    );
+    const { start } = setup();
+    await start();
+    await start();
+    await start();
+    expect(lostRuns()).toEqual([undefined, run, undefined]);
+  });
+
   it("forgets the run once a stored diagram is shown instead", async () => {
     streamDiagramGenerationMock.mockReset();
     streamDiagramGenerationMock.mockImplementation(lost);

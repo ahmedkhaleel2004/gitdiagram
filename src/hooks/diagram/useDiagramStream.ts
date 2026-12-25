@@ -79,12 +79,14 @@ export function useDiagramStream({
     message: DiagramStreamMessage;
   } | null>(null);
 
-  // Set while the page says a run's connection was lost, and no longer: a
-  // later Regenerate must make a new diagram.
+  // The last run whose connection was lost, which every new try looks for
+  // first: also a second tap, or one after stopping that look. Forgotten once
+  // the server has begun another run or a diagram is there, since a later
+  // Regenerate must make a new one.
   const lostRunRef = useRef<GenerationRun | null>(null);
   useEffect(() => {
-    if (state.errorCode !== "CONNECTION_LOST") lostRunRef.current = null;
-  }, [state.errorCode]);
+    if (state.status === "complete") lostRunRef.current = null;
+  }, [state.status]);
 
   const flushPendingExplanation = useCallback(() => {
     if (explanationFrameRef.current !== null) {
@@ -290,7 +292,6 @@ export function useDiagramStream({
 
   const runGeneration = useCallback(async (): Promise<GenerationOutcome> => {
     const lostRun = lostRunRef.current ?? undefined;
-    lostRunRef.current = null;
     activeGenerationRef.current?.abort();
     if (explanationFrameRef.current !== null) {
       cancelAnimationFrame(explanationFrameRef.current);
@@ -322,6 +323,7 @@ export function useDiagramStream({
         {
           onActivity: () => {
             if (activeGenerationRef.current !== abortController) return;
+            lostRunRef.current = null;
             const now = Date.now();
             if (now - lastActivityUpdate < 1000) return;
             lastActivityUpdate = now;
