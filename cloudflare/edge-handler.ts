@@ -1,27 +1,19 @@
-import { stateRequest, type StateNamespace } from "../src/lib/runtime-state";
 // Core fetch handler for `gitdiagram-edge` (cloudflare/edge.ts). Separated from
 // the build-time JSON imports (`.open-next/build.json`, `site-headers.json`) so
 // unit tests can exercise the full edge Worker directly without a Cloudflare
 // build.
-import { agentFetchCommands } from "../src/lib/agent-families";
 import {
   analyticsContext,
   anonymousCredentialStatusAnswer,
-  edgeDecision,
   edgeMayGoDirectToServer,
-  isAuthorizedWarmRequest,
   isEdgeCachedBrowsePage,
-  isPlatformResponseHeader,
   isSharedCacheRequest,
-  matchesEtag,
   platformHeaders,
   posthogProxyHeaders,
   posthogProxyUrl,
   runsWhereTheVisitorIs,
-  visitorCacheControl,
   WARM_SECRET_HEADER,
   type CloudflareGeo,
-  type EdgeRateLimit,
 } from "../src/lib/cloudflare-edge";
 import {
   ENTRY_ENCODING,
@@ -30,7 +22,6 @@ import {
   answerFromCopy,
   answerFromEntry,
   edgePageRequest,
-  isManualEncodedResponse,
   warmCopyFromServer,
   type KvNamespace,
   type RouteCacheManifest,
@@ -39,30 +30,30 @@ import {
   recordedMcpAnswer,
   type RecordedMcpAnswers,
 } from "../src/lib/mcp-edge";
-import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
 import { entersProxy, proxyDecision } from "../src/lib/proxy-rules";
 import {
   SPONSOR_ANSWER_HEADERS,
   sponsorAnswer,
 } from "../src/lib/sponsor-campaign";
 import { withEdgeAnswers } from "./edge-answers";
+import {
+  SITE_HOSTNAME,
+  countAgentFetch,
+  firewall,
+  firewallDecision,
+  notFound,
+  notModified,
+  visitorResponse,
+  type Fetcher,
+  type VisitorEnv,
+} from "./visitor";
 
 export interface EdgeBuildInfo {
   buildId: string;
   routeCache?: RouteCacheManifest | null;
 }
 
-interface Fetcher {
-  fetch(request: Request): Promise<Response>;
-}
-
-interface RateLimit {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-
-type RateLimits = { [Name in EdgeRateLimit]?: RateLimit };
-
-export interface EdgeWorkerEnv extends RateLimits {
+export interface EdgeWorkerEnv extends VisitorEnv {
   /** The site's Worker (`gitdiagram`): everything this one does not answer. */
   SITE: Fetcher;
   /** The placed server, which a copy of a page is rechecked against. */
@@ -73,10 +64,6 @@ export interface EdgeWorkerEnv extends RateLimits {
   SERVER_VERSION_OVERRIDE?: string;
   SPONSOR_PREVIEW_CAMPAIGN?: string;
   NEXT_INC_CACHE_R2_PREFIX?: string;
-  RUNTIME_STATE?: StateNamespace;
-  UPSTASH_REDIS_REST_URL?: string;
-  UPSTASH_REDIS_REST_TOKEN?: string;
-  CRON_SECRET?: string;
   SITE_ORIGIN?: string;
   /** "1" sends every `/mcp` request to the server again, without a deploy. */
   MCP_FROM_SERVER?: string;
@@ -86,103 +73,8 @@ export interface EdgeWorkerContext {
   waitUntil(promise: Promise<unknown>): void;
 }
 
-const SITE_HOSTNAME = "gitdiagram.com";
-
 /** An MCP request goes on when none has from this isolate for this long. */
 const MCP_ONWARD_MS = 15_000;
-
-/**
- * A browser that still holds a page asks again with the page's `ETag`
- * (pages are `max-age=0, must-revalidate`). When nothing changed the answer
- * is 304 and no body, as on Vercel; OpenNext sends the whole page again.
- */
-function notModified(request: Request, response: Response): Response {
-  if (
-    response.status !== 200 ||
-    (request.method !== "GET" && request.method !== "HEAD") ||
-    !matchesEtag(
-      request.headers.get("if-none-match"),
-      response.headers.get("etag"),
-    )
-  )
-    return response;
-  void response.body?.cancel();
-  const headers = new Headers(response.headers);
-  headers.delete("content-length");
-  headers.delete("content-encoding");
-  return new Response(null, { status: 304, headers });
-}
-
-/**
- * Counts a page fetch by a known crawler or AI agent (one Redis pipeline,
- * after the response), as the Next.js proxy does on Vercel and the site's
- * Worker does for what it answers. Never throws, never slows the answer.
- */
-function countAgentFetch(
-  env: EdgeWorkerEnv,
-  ctx: EdgeWorkerContext,
-  userAgent: string | null,
-  surface: string,
-): void {
-  const commands = agentFetchCommands(userAgent, surface);
-  const base = env.UPSTASH_REDIS_REST_URL?.replace(/\/$/, "");
-  if (!commands || !base || !env.UPSTASH_REDIS_REST_TOKEN) return;
-  ctx.waitUntil(
-    stateRequest(env.RUNTIME_STATE, `${base}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.UPSTASH_REDIS_REST_TOKEN}`,
-        "Content-Type": "application/json",
-        "User-Agent": "node",
-      },
-      body: JSON.stringify(commands),
-      signal: AbortSignal.timeout(5_000),
-    }).then(
-      (response) => response.body?.cancel(),
-      () => undefined,
-    ),
-  );
-}
-
-/** The firewall rules Vercel ran in front of the app; null lets it through. */
-async function firewall(
-  request: Request,
-  env: EdgeWorkerEnv,
-  pathname: string,
-): Promise<Response | null> {
-  const decision = edgeDecision(
-    pathname,
-    Boolean(
-      (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
-        ?.verifiedBotCategory,
-    ),
-  );
-  if (decision?.action === "missing")
-    return new Response("Not Found", {
-      status: 404,
-      headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
-    });
-  if (decision?.action === "limit") {
-    if (
-      decision.limit === "LIMIT_REPO_PAGE" &&
-      isAuthorizedWarmRequest(request.headers, env.CRON_SECRET)
-    ) {
-      return null;
-    }
-    const key = request.headers.get("cf-connecting-ip") ?? "unknown";
-    // A limiter that cannot answer never blocks a visitor.
-    const allowed = await env[decision.limit]
-      ?.limit({ key })
-      .then((outcome) => outcome.success)
-      .catch(() => true);
-    if (allowed === false)
-      return new Response("Too Many Requests", {
-        status: 429,
-        headers: { "Cache-Control": "no-store", "Retry-After": "60" },
-      });
-  }
-  return null;
-}
 
 /**
  * The firewall's refusal that needs nothing but the request (a scanner's
@@ -191,19 +83,9 @@ async function firewall(
  */
 function refusal(request: Request, url: URL): Response | null {
   if (url.hostname === `www.${SITE_HOSTNAME}`) return null;
-  const decision = edgeDecision(
-    url.pathname,
-    Boolean(
-      (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
-        ?.verifiedBotCategory,
-    ),
-  );
-  if (decision?.action === "missing")
-    return new Response("Not Found", {
-      status: 404,
-      headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
-    });
-  return null;
+  return firewallDecision(request, url.pathname)?.action === "missing"
+    ? notFound()
+    : null;
 }
 
 export function createEdgeHandler(
@@ -270,45 +152,6 @@ export function createEdgeHandler(
       countAgentFetch(env, ctx, request.headers.get("user-agent"), "mcp");
     }
     return answer.response;
-  }
-
-  /**
-   * An answer of this Worker as the site's Worker would have sent it
-   * (`visitorResponse` in cloudflare/worker.ts): without the cache directives
-   * meant for the platform, with next.config.js's site-wide headers, and
-   * `noindex` on any hostname but the site's.
-   */
-  function visitorResponse(
-    response: Response,
-    url: URL,
-    replaceSiteHeaders = url.pathname.startsWith("/phx9a/"),
-  ): Response {
-    if (response.status === 101) return response;
-    const headers = new Headers(response.headers);
-    const cacheControl = headers.get("cache-control");
-    if (cacheControl)
-      headers.set("cache-control", visitorCacheControl(cacheControl));
-    for (const name of [...headers.keys()])
-      if (isPlatformResponseHeader(name)) headers.delete(name);
-    for (const [name, value] of Object.entries(siteHeaders))
-      if (replaceSiteHeaders || !headers.has(name)) headers.set(name, value);
-    // Kept out of search: any hostname but the site's, and repository pages
-    // their owners opted out of (src/lib/noindex-repos.ts).
-    if (
-      (url.hostname !== SITE_HOSTNAME ||
-        isNoindexRepositoryPath(url.pathname)) &&
-      !/\bnoindex\b/i.test(headers.get("x-robots-tag") ?? "")
-    )
-      headers.append("x-robots-tag", "noindex");
-    const init: ResponseInit & { encodeBody?: "manual" } = {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    };
-    if (isManualEncodedResponse(response)) {
-      init.encodeBody = "manual";
-    }
-    return new Response(response.body, init);
   }
 
   /**
@@ -400,15 +243,7 @@ export function createEdgeHandler(
     // and `/browse` HTML + App Router RSC pages are answered directly here
     // (colo Cache API -> global KV -> warm placed `env.SERVER`) without waking
     // the heavier `gitdiagram` Worker or cold `gitdiagram-server-local`.
-    if (
-      edgeDecision(
-        url.pathname,
-        Boolean(
-          (request as Request & { cf?: { verifiedBotCategory?: unknown } }).cf
-            ?.verifiedBotCategory,
-        ),
-      ) === null
-    ) {
+    if (firewallDecision(request, url.pathname) === null) {
       const edgeOptions = {
         buildId: build.buildId,
         sponsorPreviewCampaign: env.SPONSOR_PREVIEW_CAMPAIGN,
@@ -622,7 +457,10 @@ export function createEdgeHandler(
           onward.headers.set(WARM_SECRET_HEADER, env.CRON_SECRET);
         return env.SITE.fetch(onward);
       }
-      const answer = notModified(request, visitorResponse(own, url));
+      const answer = notModified(
+        request,
+        visitorResponse(own, url, siteHeaders),
+      );
       // For anyone measuring from outside, as the site's Worker does for its
       // own answers: the time until the answer's headers were ready (I/O only;
       // a Worker's clock stands still while it computes), whether the request
