@@ -24,7 +24,10 @@ function stripGitSuffix(repo: string): string {
 
 function repoFromMatch(match: RegExpExecArray | null): ParsedGitHubRepo | null {
   if (!match?.[1] || !match[2]) return null;
-  return { username: match[1], repo: stripGitSuffix(match[2]) };
+  const repo = stripGitSuffix(match[2]);
+  // Not repository names: a browser reads them as steps in a path.
+  if (repo === "." || repo === "..") return null;
+  return { username: match[1], repo };
 }
 
 function parseGitHubSshRemote(input: string): ParsedGitHubRepo | null {

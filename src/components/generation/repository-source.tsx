@@ -31,7 +31,7 @@ export function RepositorySource({
             "repository",
           ) as HTMLInputElement;
           const parsed = parseGitHubRepoUrl(input.value);
-          if (!parsed || parsed.repo === "." || parsed.repo === "..") {
+          if (!parsed) {
             input.setCustomValidity(
               "Enter owner/repository or a GitHub repository URL.",
             );

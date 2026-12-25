@@ -69,6 +69,17 @@ describe("parseGitHubRepoUrl", () => {
     });
   });
 
+  it.each([
+    "facebook/..",
+    "facebook/.",
+    "facebook/...git",
+    "https://github.com/facebook/..",
+    "https://github.com/facebook/./tree/main",
+    "git@github.com:facebook/...git",
+  ])("rejects %s, which names a path and no repository", (input) => {
+    expect(parseGitHubRepoUrl(input)).toBeNull();
+  });
+
   it("returns null for invalid urls", () => {
     expect(parseGitHubRepoUrl("https://gitlab.com/vercel/next.js")).toBeNull();
     expect(parseGitHubRepoUrl("not-a-url")).toBeNull();
