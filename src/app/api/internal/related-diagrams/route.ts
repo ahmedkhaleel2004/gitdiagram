@@ -1,5 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { rebuildRelatedDiagrams } from "~/server/storage/related-diagrams";
+import { errorText, logEvent } from "~/server/log";
 import { RELATED_SHARDS_TAG } from "~/server/storage/related-diagrams-read";
 
 // Daily cron (wrangler.jsonc): rebuilds the "More {language} diagrams" shards
@@ -30,12 +31,9 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "related.rebuild_failed",
-        error: error instanceof Error ? error.message : "Unknown error",
-      }),
-    );
+    logEvent("error", "related.rebuild_failed", {
+      error: errorText(error, Infinity),
+    });
     return Response.json(
       { ok: false, error: "Related diagrams rebuild failed." },
       { status: 503, headers: { "Cache-Control": "no-store" } },

@@ -16,6 +16,7 @@ import {
   NO_STORE_RESPONSE_HEADERS,
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
+import { errorText, logEvent } from "~/server/log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,14 +45,11 @@ export async function POST(request: Request): Promise<Response> {
   if (!isOperatorConfigured()) {
     // A VIDEO_ADMIN_TOKEN under 32 characters turns the dashboard off rather
     // than accept a guessable token; say so instead of "not right".
-    console.warn(
-      JSON.stringify({
-        event: "admin.not_configured",
-        reason: process.env.VIDEO_ADMIN_TOKEN?.trim()
-          ? "token_too_short"
-          : "token_missing",
-      }),
-    );
+    logEvent("warn", "admin.not_configured", {
+      reason: process.env.VIDEO_ADMIN_TOKEN?.trim()
+        ? "token_too_short"
+        : "token_missing",
+    });
     return jsonErrorResponse(
       "The dashboard is not set up. VIDEO_ADMIN_TOKEN needs at least 32 characters.",
       503,
@@ -105,13 +103,9 @@ export async function DELETE(request: Request): Promise<Response> {
     try {
       await revokeAdminSessions();
     } catch (error) {
-      console.error(
-        JSON.stringify({
-          event: "admin.sign_out_everywhere_failed",
-          error:
-            error instanceof Error ? error.message.slice(0, 200) : "unknown",
-        }),
-      );
+      logEvent("error", "admin.sign_out_everywhere_failed", {
+        error: errorText(error),
+      });
       return jsonErrorResponse(
         "Could not sign out everywhere. Try again.",
         503,

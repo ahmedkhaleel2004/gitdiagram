@@ -1,3 +1,4 @@
+import { errorText, logEvent } from "~/server/log";
 import { drainPendingBrowseIndex } from "~/server/storage/browse-diagrams";
 
 export const runtime = "nodejs";
@@ -26,12 +27,9 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "browse.index.cron_drain_failed",
-        error: error instanceof Error ? error.message : "Unknown error",
-      }),
-    );
+    logEvent("error", "browse.index.cron_drain_failed", {
+      error: errorText(error, Infinity),
+    });
     return Response.json(
       { ok: false, error: "Browse index drain failed." },
       {

@@ -100,12 +100,9 @@ export async function GET(request: NextRequest) {
       expectedLastSuccessfulAt,
     });
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "diagram_preview.read_failed",
-        error: error instanceof Error ? error.message : "Unknown error",
-      }),
-    );
+    logEvent("error", "diagram_preview.read_failed", {
+      error: errorText(error, Infinity),
+    });
     return NextResponse.json(
       { error: "Preview is temporarily unavailable." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -165,14 +162,11 @@ export async function GET(request: NextRequest) {
           lastSuccessfulAt: servedPreview.lastSuccessfulAt,
         });
       } catch (error) {
-        console.warn(
-          JSON.stringify({
-            event: "diagram_preview.sidecar_backfill_failed",
-            username,
-            repo,
-            error: error instanceof Error ? error.message : "Unknown error",
-          }),
-        );
+        logEvent("warn", "diagram_preview.sidecar_backfill_failed", {
+          username,
+          repo,
+          error: errorText(error, Infinity),
+        });
       }
     });
   }

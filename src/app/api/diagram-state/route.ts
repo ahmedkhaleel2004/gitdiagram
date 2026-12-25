@@ -12,6 +12,7 @@ import {
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
 import { resolveRequestCredentials } from "~/server/http/request-credentials";
+import { logEvent } from "~/server/log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,13 +46,10 @@ export async function POST(request: Request): Promise<Response> {
     );
     return Response.json(state, { headers: NO_STORE_RESPONSE_HEADERS });
   } catch {
-    console.error(
-      JSON.stringify({
-        event: "diagram_state.read_failed",
-        visibility: "unknown",
-        error: "Diagram state is temporarily unavailable.",
-      }),
-    );
+    logEvent("error", "diagram_state.read_failed", {
+      visibility: "unknown",
+      error: "Diagram state is temporarily unavailable.",
+    });
     return jsonErrorResponse("Diagram state is temporarily unavailable.", 503);
   }
 }

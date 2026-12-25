@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   resolveRequestCredentials: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("~/server/storage/diagram-state", () => ({
   getDiagramStateRecord: mocks.getDiagramStateRecord,
 }));
