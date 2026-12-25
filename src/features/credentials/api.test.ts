@@ -251,6 +251,20 @@ describe("credential client API", () => {
     expect(window.localStorage.getItem("github_pat")).toBeNull();
   });
 
+  it("removes keys the site stopped reading, without saving them again", async () => {
+    window.localStorage.setItem("openai_key", "forgotten-openai");
+    window.localStorage.setItem("openrouter_key", "forgotten-openrouter");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(migrateLegacyCredentialStorage()).resolves.toBe(true);
+
+    expect(window.localStorage.getItem("openai_key")).toBeNull();
+    expect(window.localStorage.getItem("openrouter_key")).toBeNull();
+    // A newer key may be saved, or have been cleared on purpose.
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("completes without a request when no legacy credentials exist", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
