@@ -17,7 +17,9 @@ import { repositoryName } from "~/lib/repository-name";
 import { earlyStateScript } from "~/features/diagram/early-state";
 import { storedLayoutPath } from "~/features/diagram/stored-layout";
 import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
+import { keepCarvings } from "~/server/diagram-layout/carvings";
 import {
+  currentCarvingVersion,
   diagramChartHash,
   readStoredLayout,
 } from "~/server/diagram-layout/store";
@@ -131,7 +133,11 @@ function firstDrawingOf(
     return null;
   }
   const startedAt = performance.now();
-  const prepared = prepareFirstDrawing(record!, diagram);
+  const prepared = prepareFirstDrawing(
+    record!,
+    diagram,
+    currentCarvingVersion(),
+  );
   if (!prepared.drawing) {
     logEvent("warn", "diagram_layout.first_drawing_miss", {
       repository,
@@ -142,7 +148,11 @@ function firstDrawingOf(
   logEvent("info", "diagram_layout.first_drawing", {
     repository,
     elapsed_ms: Math.round(performance.now() - startedAt),
+    // Why the carvings were worked out here instead of read, if they were.
+    ...(prepared.carved ? { carved: prepared.carved } : {}),
   });
+  if (prepared.carved)
+    keepCarvings(owner, repo, record!, prepared.drawing.candidates);
   return prepared.drawing;
 }
 

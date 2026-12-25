@@ -158,6 +158,8 @@ describe("GET /api/diagram-preview", () => {
         version: "v1",
         chartHash: diagramChartHash(diagram),
         layout,
+        // The page's server's own: never sent.
+        carvings: { version: "cv1", candidates: [] },
       });
       const response = await ask();
       expect(mocks.readStoredLayout).toHaveBeenCalledWith("acme", "demo", "v1");

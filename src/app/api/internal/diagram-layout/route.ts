@@ -1,10 +1,12 @@
 import { z } from "zod";
 
+import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
 import {
   computeDiagramLayout,
   DiagramLayoutError,
 } from "~/server/diagram-layout/compute";
 import {
+  currentCarvingVersion,
   currentLayoutVersion,
   diagramChartHash,
   readStoredLayout,
@@ -72,11 +74,26 @@ export async function POST(request: Request) {
     const { layout, text } = await trackWork(
       computeDiagramLayout(artifact.diagram, internalOrigin(request)),
     );
+    // Weighed here once, as the page would, so no visitor waits for it.
+    const first = prepareFirstDrawing({ layout, text }, artifact.diagram);
+    if (!first.drawing)
+      logEvent("warn", "diagram_layout.first_drawing_failed", {
+        repository,
+        reason: first.problem,
+      });
     await writeStoredLayout(username, repo, {
       version,
       chartHash,
       layout,
       text,
+      ...(first.drawing
+        ? {
+            carvings: {
+              version: currentCarvingVersion(),
+              candidates: first.drawing.candidates,
+            },
+          }
+        : {}),
       laidOutAt: new Date().toISOString(),
     });
     // The page and share card may have been cached before this layout existed.
