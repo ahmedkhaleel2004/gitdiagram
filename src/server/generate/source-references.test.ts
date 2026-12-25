@@ -3,9 +3,14 @@ import type { RepositoryPathType } from "./github";
 import {
   createReferenceResolver,
   MAX_REFERENCES_PER_FILE,
+  readWorkspacePackages,
 } from "./source-references";
 
-function tree(files: string[], folders: string[] = []) {
+function tree(
+  files: string[],
+  folders: string[] = [],
+  packages?: ReadonlyMap<string, string>,
+) {
   const types = new Map<string, RepositoryPathType>();
   for (const folder of folders) types.set(folder, "tree");
   for (const file of files) {
@@ -14,7 +19,7 @@ function tree(files: string[], folders: string[] = []) {
       types.set(parts.slice(0, index).join("/"), "tree");
     types.set(file, "blob");
   }
-  return createReferenceResolver(types);
+  return createReferenceResolver(types, packages);
 }
 
 describe("source references", () => {
@@ -272,6 +277,24 @@ describe("source references", () => {
     expect(
       next("src/app/page.tsx", "await fetch(`/api/upload?id=${id}`);"),
     ).toEqual(["src/app/api/upload/route.ts"]);
+  });
+
+  it("links a Rust workspace to the crate at the repository's root", () => {
+    const packages = readWorkspacePackages(
+      new Map([["Cargo.toml", '[package]\nname = "regex"\n']]),
+    );
+    const main = "use regex::Regex;\nfn main() { regex::escape(); }";
+    const files = ["src/lib.rs", "cli/src/main.rs"];
+    expect(tree(files, [], packages)("cli/src/main.rs", main)).toEqual(["src"]);
+    // The crate itself is no reference, nor is a src/ that is not there.
+    expect(tree(files, [], packages)("src/lib.rs", main)).toEqual([]);
+    expect(
+      tree(
+        ["lib.rs", "cli/src/main.rs"],
+        [],
+        packages,
+      )("cli/src/main.rs", main),
+    ).toEqual([]);
   });
 
   it("follows a page's links, a document's and a script's", () => {

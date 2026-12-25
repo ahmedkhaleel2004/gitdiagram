@@ -182,7 +182,11 @@ export function readWorkspacePackages(
         text,
       )?.[1];
       for (const crate of [name, library])
-        if (crate) add(`crate ${crate.replace(/-/g, "_")}`, `${folder}/src`);
+        if (crate)
+          add(
+            `crate ${crate.replace(/-/g, "_")}`,
+            folder ? `${folder}/src` : "src",
+          );
     }
   }
   return found;
@@ -270,7 +274,9 @@ export function createReferenceResolver(
       const declared = packages.get(`crate ${name}`);
       // Deno keeps the code of a crate beside its manifest, not in src/.
       if (declared)
-        return trees.has(declared) ? declared : declared.replace(/\/src$/, "");
+        return trees.has(declared)
+          ? declared
+          : declared.replace(/(?:^|\/)src$/, "");
       const parts = name.split("_");
       for (let start = 0; start < parts.length; start++) {
         const rest = parts.slice(start);
