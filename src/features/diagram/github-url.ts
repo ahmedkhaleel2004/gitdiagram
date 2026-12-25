@@ -4,9 +4,10 @@ export interface ParsedGitHubRepo {
 }
 
 // Accepts any page under the repository (tree/blob/issues/pulls/...) plus
-// query strings and fragments, so pasted deep links resolve to the repo.
+// query strings and fragments, so pasted deep links resolve to the repo, with
+// or without the scheme.
 const GITHUB_URL_PATTERN =
-  /^https?:\/\/(?:www\.)?github\.com\/([a-zA-Z0-9-_]+)\/([a-zA-Z0-9-_.]+)(?:[/?#].*)?$/i;
+  /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-zA-Z0-9-_]+)\/([a-zA-Z0-9-_.]+)(?:[/?#].*)?$/i;
 // GitHub's SSH endpoint on port 443 uses a separate hostname.
 const GITHUB_SSH_PATTERN =
   /^(?:(?:ssh:\/\/)?git@github\.com[:/]|ssh:\/\/git@ssh\.github\.com:443\/)([a-zA-Z0-9-_]+)\/([a-zA-Z0-9-_.]+)\/?$/i;

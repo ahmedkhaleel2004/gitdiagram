@@ -80,25 +80,25 @@ export async function consumeMcpRateLimit(
       windowSeconds,
       unavailableEvent: "mcp.rate_limit.unavailable",
     });
-  const [person, network] = await Promise.all([
-    consumeRateLimit({
-      clientIp,
-      buildKey: (ip, windowStart) =>
-        `ratelimit:v2:mcp-caller:${encodeURIComponent(networkOf(ip))}:${caller}:${windowStart}`,
-      max,
-      windowSeconds,
-      unavailableEvent: "mcp.rate_limit.unavailable",
-    }),
-    consumeRateLimit({
-      clientIp,
-      buildKey: (ip, windowStart) =>
-        `ratelimit:v2:mcp-shared:${encodeURIComponent(networkOf(ip))}:${windowStart}`,
-      max: max * SHARED_NETWORK_MULTIPLIER,
-      windowSeconds,
-      unavailableEvent: "mcp.rate_limit.unavailable",
-    }),
-  ]);
-  return person.allowed ? network : person;
+  const person = await consumeRateLimit({
+    clientIp,
+    buildKey: (ip, windowStart) =>
+      `ratelimit:v2:mcp-caller:${encodeURIComponent(networkOf(ip))}:${caller}:${windowStart}`,
+    max,
+    windowSeconds,
+    unavailableEvent: "mcp.rate_limit.unavailable",
+  });
+  // One after the other: a call refused here must not use up the allowance
+  // everyone else on the network shares.
+  if (!person.allowed) return person;
+  return consumeRateLimit({
+    clientIp,
+    buildKey: (ip, windowStart) =>
+      `ratelimit:v2:mcp-shared:${encodeURIComponent(networkOf(ip))}:${windowStart}`,
+    max: max * SHARED_NETWORK_MULTIPLIER,
+    windowSeconds,
+    unavailableEvent: "mcp.rate_limit.unavailable",
+  });
 }
 
 export function mcpUsageKey(date: string): string {

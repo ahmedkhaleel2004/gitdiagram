@@ -1133,6 +1133,43 @@ describe("MermaidChart", () => {
       expect(onExpand).toHaveBeenCalledTimes(1);
     });
 
+    it("draws for the phone's room once the mouse is taken away", async () => {
+      // Too wide to read across the page and taller than a phone's room.
+      extractLayoutMock.mockImplementation(() => {
+        const grid = carvedLayout(
+          Array.from({ length: 30 }, (_, index) => ({
+            id: `n${index}`,
+            title: `Part ${index}`,
+            href: null,
+            x: (index % 5) * 500,
+          })),
+        );
+        for (const [index, node] of grid.nodes.entries())
+          node.y = Math.floor(index / 5) * 260;
+        return grid;
+      });
+      const size = (container: HTMLElement) => {
+        const canvas = container.querySelector<HTMLElement>(
+          "[data-diagram-canvas]",
+        );
+        return canvas && [canvas.dataset.width, canvas.dataset.height];
+      };
+      const touch = render(
+        <MermaidChart chart="flowchart LR" zoomingEnabled={false} />,
+      );
+      await waitFor(() => expect(size(touch.container)).toBeTruthy());
+      const forTouch = size(touch.container);
+      touch.unmount();
+
+      const { container, rerender } = render(
+        <MermaidChart chart="flowchart LR" zoomingEnabled />,
+      );
+      await waitFor(() => expect(size(container)).toBeTruthy());
+      expect(size(container)).not.toEqual(forTouch);
+      rerender(<MermaidChart chart="flowchart LR" zoomingEnabled={false} />);
+      await waitFor(() => expect(size(container)).toEqual(forTouch));
+    });
+
     it("offers full screen from the viewer's keys with a mouse", async () => {
       const onExpand = vi.fn();
       render(

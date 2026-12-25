@@ -132,7 +132,10 @@ export function useStarReminder() {
       if (shown || pending || waiting) return;
       pending = window.setTimeout(show, AFTER_WIN_MS);
     };
+    // Heard last, on the window: a click the diagram cancelled (the end of a
+    // drag, a first tap that only picks a part) opened no file.
     const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
       const link = (event.target as Element | null)?.closest?.("a[href]");
       if (link && FILE_LINK.test((link as HTMLAnchorElement).href)) win();
     };
@@ -142,12 +145,12 @@ export function useStarReminder() {
     };
 
     function cleanup() {
-      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("click", onClick);
       window.removeEventListener(ANALYTICS_EVENT, onEvent);
       stopWaiting();
     }
 
-    document.addEventListener("click", onClick, true);
+    window.addEventListener("click", onClick);
     window.addEventListener(ANALYTICS_EVENT, onEvent);
     return () => {
       cleanup();

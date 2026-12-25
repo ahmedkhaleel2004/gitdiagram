@@ -71,6 +71,7 @@ describe("parseGitHubRepoUrl", () => {
 
   it("returns null for invalid urls", () => {
     expect(parseGitHubRepoUrl("https://gitlab.com/vercel/next.js")).toBeNull();
+    expect(parseGitHubRepoUrl("gitlab.com/vercel/next.js")).toBeNull();
     expect(parseGitHubRepoUrl("not-a-url")).toBeNull();
   });
 });
@@ -86,6 +87,8 @@ describe("parseGitHubRepoUrl deep links", () => {
     "https://github.com/vercel/next.js#readme",
     "https://github.com/vercel/next.js.git/tree/canary",
     "https://www.github.com/vercel/next.js",
+    "github.com/vercel/next.js",
+    "www.github.com/vercel/next.js/tree/canary",
   ])("resolves %s to the repository", (input) => {
     expect(parseGitHubRepoUrl(input)).toEqual({
       username: "vercel",
@@ -122,6 +125,7 @@ describe("parseGitHubRepoUrl deep links", () => {
   it("still rejects urls without a repository segment", () => {
     expect(parseGitHubRepoUrl("https://github.com/vercel")).toBeNull();
     expect(parseGitHubRepoUrl("https://github.com/")).toBeNull();
+    expect(parseGitHubRepoUrl("github.com/vercel")).toBeNull();
     expect(parseGitHubRepoUrl("https://github.com/vercel//next.js")).toBeNull();
   });
 });
