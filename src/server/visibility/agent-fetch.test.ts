@@ -117,4 +117,9 @@ describe("crawler and AI agent counts", () => {
       { date: "2026-09-28", families: {}, surfaces: {} },
     ]);
   });
+
+  it("fails when a day could not be read, instead of counting none", async () => {
+    upstashPipeline.mockResolvedValue([{ error: "ERR down" }, { result: [] }]);
+    await expect(readAgentFetches(2)).rejects.toThrow("ERR down");
+  });
 });

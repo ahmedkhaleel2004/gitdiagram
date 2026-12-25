@@ -14,10 +14,8 @@ import type { AskResult } from "./ai-ask";
 import { readAnswer } from "./ai-answer";
 import {
   askPanelEngine,
-  openRouterBalanceUsd,
   panelEngineConfigured,
   panelModels,
-  usesOpenRouter,
 } from "./ai-panel-ask";
 import { buildPanelReport, isOurs, normalizeUrl } from "./ai-panel-gaps";
 import { AI_PANEL_PROMPTS, type PanelPrompt } from "./ai-panel-prompts";
@@ -98,11 +96,6 @@ function envNumber(name: string, fallback: number) {
  * full week is about $10.40.
  */
 const panelMaxUsd = () => envNumber("AI_PANEL_MAX_USD", 11);
-/**
- * Gemini and Perplexity are paid from the OpenRouter balance that narrates
- * videos; below this balance they are skipped so videos keep their voice.
- */
-const openRouterFloorUsd = () => envNumber("AI_PANEL_OPENROUTER_FLOOR_USD", 15);
 
 /** One engine's answer, read for GitDiagram. */
 function toPanelAnswer(
@@ -185,8 +178,6 @@ export async function askOpenQuestions(params: {
   concurrency?: number;
   ask?: Ask;
   configured?: (engine: PanelEngine) => boolean;
-  openRouterBalance?: () => Promise<number | null>;
-  openRouterFloor?: number;
 }): Promise<{ asked: number; spent: number }> {
   const prompts = params.prompts ?? AI_PANEL_PROMPTS;
   const ask = params.ask ?? askPanelEngine;
@@ -203,14 +194,16 @@ export async function askOpenQuestions(params: {
       open(params.stored.get(field(prompt.id, engine))),
     );
 
-  // Below the floor the OpenRouter engines are skipped for the week.
-  let openRouterBlocked: string | null = null;
-  if (jobs.some(({ engine }) => usesOpenRouter(engine))) {
-    const floor = params.openRouterFloor ?? openRouterFloorUsd();
-    const balance = await (params.openRouterBalance ?? openRouterBalanceUsd)();
-    if (balance === null || balance < floor)
-      openRouterBlocked = `Skipped: OpenRouter balance ${balance === null ? "unreadable" : `$${balance.toFixed(2)}`} is under the $${floor} floor that keeps video narration running.`;
-  }
+  // A save that fails (a Redis timeout) loses this one answer, which the
+  // next firing asks again; it must not end the whole step.
+  const save = (answer: PanelAnswer) =>
+    params.save(answer).catch((error: unknown) =>
+      logEvent("warn", "ai_panel.save_failed", {
+        prompt: answer.promptId,
+        engine: answer.engine,
+        error: errorText(error),
+      }),
+    );
 
   let reserved = 0;
   let next = 0;
@@ -220,16 +213,10 @@ export async function askOpenQuestions(params: {
       const { prompt, engine } = jobs[next++]!;
       const attempts =
         (params.stored.get(field(prompt.id, engine))?.attempts ?? 0) + 1;
-      if (openRouterBlocked && usesOpenRouter(engine)) {
-        await params.save(
-          failed(prompt, engine, openRouterBlocked, MAX_ATTEMPTS),
-        );
-        continue;
-      }
       const remaining = params.deadline - Date.now();
       if (remaining < 45_000) return; // the next firing picks it up
       if (spent + reserved + RESERVE_USD[engine] > params.maxUsd) {
-        await params.save(
+        await save(
           failed(prompt, engine, "Over the week's budget.", MAX_ATTEMPTS),
         );
         continue;
@@ -250,15 +237,7 @@ export async function askOpenQuestions(params: {
       } finally {
         reserved -= RESERVE_USD[engine];
       }
-      // A save that fails (a Redis timeout) loses this one answer, which the
-      // next firing asks again; it must not end the whole step.
-      await params.save(answer).catch((error: unknown) =>
-        logEvent("warn", "ai_panel.save_failed", {
-          prompt: prompt.id,
-          engine,
-          error: errorText(error),
-        }),
-      );
+      await save(answer);
     }
   }
   await Promise.all(

@@ -23,7 +23,7 @@ import { LiveLink } from "./live";
 import { Money, type MoneyView } from "./money";
 import { Worker } from "node:worker_threads";
 import { directoryPage, type Directory } from "./people-directory";
-import { searchView, type SearchView } from "./search";
+import { keepUnread, searchView, type SearchView } from "./search";
 import { Site, SiteError } from "./site";
 import { Usage } from "./usage";
 import { liveView, stateView } from "./view";
@@ -332,13 +332,13 @@ async function refreshSearch(): Promise<SearchView> {
       ]);
       if (!visibility && !panel)
         throw new SiteError("The search reports could not be read.", 503);
-      const view = searchView(visibility, panel);
-      if (!visibility && search) {
-        view.daily = search.view.daily;
-        view.crawlers = search.view.crawlers;
-      }
-      if (!panel && search) view.weekly = search.view.weekly;
-      const now = (!visibility || !panel) && search ? search.at : Date.now();
+      const { view, complete } = keepUnread(
+        searchView(visibility, panel),
+        search?.view,
+        visibility,
+        panel,
+      );
+      const now = !complete && search ? search.at : Date.now();
       const nextJson = JSON.stringify(view);
       const changed = searchPayload?.json !== nextJson;
       search = { at: now, view };

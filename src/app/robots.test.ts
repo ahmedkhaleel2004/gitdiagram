@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Sitemaps from "~/lib/sitemaps";
 
 const store = vi.hoisted(() => ({
@@ -11,30 +11,47 @@ const store = vi.hoisted(() => ({
   videos: [] as Array<{ owner: string; repo: string; createdAt?: string }>,
   videosOn: true,
   wholeIndexReads: 0,
+  /** The reads that fail as they do when storage is down. */
+  down: [] as Array<"total" | "index" | "videos" | "hubs">,
   hubs: null as null | {
     updatedAt: string;
     hubs: Array<{ slug: string; pages: number }>;
   },
 }));
 
+const failWhenDown = (read: (typeof store.down)[number]) => {
+  if (store.down.includes(read)) throw new Error("storage down");
+};
+
+vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({
   unstable_cache: (read: () => Promise<unknown>) => read,
 }));
 vi.mock("~/server/browse-index-cache", () => ({
   getCachedBrowseIndex: async () => {
+    failWhenDown("index");
     store.wholeIndexReads += 1;
     return store.browse;
   },
-  getCachedBrowseIndexTotal: async () => store.browse.length,
+  getCachedBrowseIndexTotal: async () => {
+    failWhenDown("total");
+    return store.browse.length;
+  },
 }));
 vi.mock("~/server/storage/architecture-hubs-read", () => ({
-  readArchitectureHubs: async () => store.hubs,
+  readArchitectureHubs: async () => {
+    failWhenDown("hubs");
+    return store.hubs;
+  },
 }));
 vi.mock("~/server/explainer/config", () => ({
   isVideoExplainerEnabled: () => store.videosOn,
 }));
 vi.mock("~/server/explainer/catalog", () => ({
-  listVideoCards: async () => store.videos,
+  listVideoCards: async () => {
+    failWhenDown("videos");
+    return store.videos;
+  },
 }));
 vi.mock("~/lib/sitemaps", async (importOriginal) => ({
   ...(await importOriginal<typeof Sitemaps>()),
@@ -60,6 +77,7 @@ beforeEach(() => {
   store.videosOn = true;
   store.wholeIndexReads = 0;
   store.hubs = null;
+  store.down = [];
 });
 
 describe("robots.txt", () => {
@@ -264,5 +282,55 @@ describe("sitemap order", () => {
     const urls = pages.map((route) => route.url);
     expect(urls.filter((url) => url.includes("minimsys"))).toEqual([]);
     expect(urls.filter((url) => url.includes("/acme/repo-"))).toHaveLength(41);
+  });
+});
+
+describe("when storage cannot be read", () => {
+  const first = () => sitemap({ id: Promise.resolve("0") });
+
+  beforeEach(() => {
+    store.browse = Array.from({ length: 45 }, (_, index) => entry(index));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  // Next.js keeps the last good copy of a page whose refresh throws.
+  it.each(["index", "videos", "hubs"] as const)(
+    "fails the sitemap instead of leaving pages out (%s), and logs why",
+    async (read) => {
+      store.down = [read];
+      await expect(first()).rejects.toThrow("storage down");
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("sitemap.read_failed"),
+      );
+    },
+  );
+
+  it.each(["total", "videos", "hubs"] as const)(
+    "fails the sitemap index instead of listing fewer shards (%s)",
+    async (read) => {
+      store.down = [read];
+      await expect(sitemapIndex()).rejects.toThrow("storage down");
+    },
+  );
+
+  it("still answers robots.txt, naming the sitemap index", async () => {
+    store.down = ["total"];
+    const { rules, sitemap: listed } = await robots();
+    expect(rules).toHaveLength(3);
+    expect(listed).toEqual(["https://gitdiagram.com/sitemap_index.xml"]);
+  });
+
+  it("lets a build, which may have no storage, go on with the fixed pages", async () => {
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    store.down = ["total", "index", "videos", "hubs"];
+    expect(await generateSitemaps()).toHaveLength(1);
+    expect((await first()).map((route) => route.url)).toContain(
+      "https://gitdiagram.com/browse",
+    );
   });
 });

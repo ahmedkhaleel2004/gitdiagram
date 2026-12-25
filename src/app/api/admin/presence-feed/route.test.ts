@@ -42,8 +42,15 @@ describe("the presence worker's feed drain", () => {
     expect(await response.json()).toEqual({ events: [{ kind: "a", at: 1 }] });
   });
 
-  it("says so when Redis cannot be read", async () => {
+  it("says so, and logs why, when Redis cannot be read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     redis.upstashEval.mockRejectedValue(new Error("down"));
     expect((await call(`Bearer ${SECRET}`)).status).toBe(503);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "admin.presence_feed.unreadable",
+        error: "down",
+      }),
+    );
   });
 });

@@ -52,6 +52,8 @@ export async function readAgentFetches(
   const results = await upstashPipeline(
     dates.map((day) => ["HGETALL", agentFetchKey(day)]),
   );
+  const failed = results.find((result) => result.error);
+  if (failed) throw new Error(`Upstash command failed: ${failed.error}`);
   return dates.map((date, index) => {
     const flat = (results[index]?.result ?? []) as string[];
     const families: Record<string, number> = {};

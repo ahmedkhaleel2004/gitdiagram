@@ -216,8 +216,10 @@ export async function collectAnswers(params: {
 }
 
 /**
- * Today's run: once per UTC day unless forced (a Redis lock, so a cron retry
- * does not pay twice). Returns null when today's run already started.
+ * Today's run: once per UTC day unless forced, so nothing pays twice. A short
+ * Redis lock covers a run still going, its stored summary the rest of the day;
+ * a run that died storing nothing can be repeated. Returns null when today's
+ * run is going or done.
  */
 export async function runAiVisibility(params: {
   deadline: number;
@@ -236,6 +238,8 @@ export async function runAiVisibility(params: {
       LOCK_SECONDS,
     ]);
     if (claimed !== "OK") return null;
+    if ((await upstashCommand<number>(["EXISTS", summaryKey(date)])) === 1)
+      return null;
   }
   const answers = await collectAnswers({
     deadline: params.deadline,
@@ -301,6 +305,8 @@ export async function getAiVisibility(
   const results = await upstashPipeline(
     dates.map((date) => ["GET", summaryKey(date)]),
   );
+  const failed = results.find((result) => result.error);
+  if (failed) throw new Error(`Upstash command failed: ${failed.error}`);
   const summaries = results
     .map((result) => parse<AiVisibilitySummary>(result.result))
     .filter((summary): summary is AiVisibilitySummary => summary !== null);

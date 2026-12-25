@@ -4,9 +4,10 @@ import type {
   AdminState,
   LiveVisitor,
 } from "../../../src/features/admin/types";
+import type { VisibilityReport } from "../../../src/features/admin/visibility";
 import { EMPTY_SITE } from "../../../src/features/admin/live-link";
 import { utcMidnight } from "./money";
-import { quoteOf, searchView } from "./search";
+import { keepUnread, quoteOf, searchView, type SearchView } from "./search";
 import { liveView, stateView } from "./view";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
@@ -153,6 +154,39 @@ describe("the search view", () => {
     expect(
       view.weekly?.groups.map((g) => g.questions.map((q) => q.text)),
     ).toEqual([["b", "c"], ["a"]]);
+  });
+});
+
+describe("a search report the site could only half read", () => {
+  const previous = {
+    daily: { date: "2026-12-01" },
+    weekly: { week: "2026-11-30" },
+    crawlers: { days: 14 },
+  } as SearchView;
+  const agents = [{ date: "2026-12-02", families: {}, surfaces: {} }];
+  const panel = { latest: null, history: [] };
+  const read = (report: VisibilityReport) =>
+    keepUnread(searchView(report, panel), previous, report, panel);
+
+  it("keeps the last AI answers when only those failed", () => {
+    const out = read({ summaries: null, latest: null, agents });
+    expect(out.complete).toBe(false);
+    expect(out.view.daily).toEqual(previous.daily);
+    expect(out.view.crawlers?.days).toBe(1);
+  });
+
+  it("keeps the last crawler counts when only those failed", () => {
+    const out = read({ summaries: [], latest: null, agents: null });
+    expect(out.complete).toBe(false);
+    expect(out.view.daily).toBeNull();
+    expect(out.view.crawlers).toEqual(previous.crawlers);
+  });
+
+  it("shows what was read when everything was", () => {
+    const out = read({ summaries: [], latest: null, agents });
+    expect(out.complete).toBe(true);
+    expect(out.view.daily).toBeNull();
+    expect(out.view.weekly).toBeNull();
   });
 });
 

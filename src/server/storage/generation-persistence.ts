@@ -124,14 +124,16 @@ export async function persistGenerationResult(params: {
         params.postResponseTasks.push(async () => {
           try {
             refreshDiagramPagesHere(params.username, params.repo);
-            await updatePublicBrowseIndexForSuccessfulDiagram({
+            const written = await updatePublicBrowseIndexForSuccessfulDiagram({
               username: params.username,
               repo: params.repo,
               lastSuccessfulAt,
               stargazerCount: successfulDiagramState.stargazerCount,
               language: successfulDiagramState.language,
             });
-            revalidateBrowseIndexCache();
+            // Only queued on a Worker: the index in storage is the one this
+            // isolate already holds, so there is nothing newer to read.
+            if (written) revalidateBrowseIndexCache();
           } catch (error) {
             console.error(
               "Failed to update browse index after completion:",
