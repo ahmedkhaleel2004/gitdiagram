@@ -21,7 +21,6 @@ import {
   isManualEncodedResponse,
   keepEntryFromServer,
   kvPageKey,
-  plainPageKey,
   resolveRouteCacheEntry,
   responseFromGzip,
   setRouteCache,
@@ -631,6 +630,32 @@ const tagCacheFor = () => ({
 
 const realImmediate = globalThis.setImmediate;
 
+/** A page GET as the edge Worker answers it (cloudflare/edge-handler.ts). */
+async function fromCopy(
+  asked: Request,
+  url: URL,
+  env: Parameters<typeof answerFromCopy>[2],
+  ctx: Parameters<typeof answerFromCopy>[3],
+  build: string,
+  restart?: () => Promise<unknown>,
+  options: {
+    routeCache?: RouteCacheManifest;
+    onTier?: (tier: "colo" | "kv", durationMs: number) => void;
+  } = {},
+) {
+  const { routeCache, onTier } = options;
+  const target = edgePageRequest(asked, url, routeCache);
+  return (
+    target &&
+    answerFromCopy(asked, url, env, ctx, build, restart, {
+      routeCache,
+      allowRsc: true,
+      target,
+      onTier,
+    })
+  );
+}
+
 describe("answerFromCopy", () => {
   const env = { CRON_SECRET: "s3cret", SITE_ORIGIN: "https://gitdiagram.com" };
   const waiting: Promise<unknown>[] = [];
@@ -643,7 +668,7 @@ describe("answerFromCopy", () => {
     method = "GET",
   ) => {
     const url = new URL(path, "https://gitdiagram.com");
-    return answerFromCopy(
+    return fromCopy(
       new Request(url, { method, headers }),
       url,
       env,
@@ -700,7 +725,7 @@ describe("answerFromCopy", () => {
   });
 
   it.each([
-    ["an RSC request", "/acme/demo", { rsc: "1" }, "GET"],
+    ["an odd RSC request", "/acme/demo", { rsc: "2" }, "GET"],
     ["a forged Server Action", "/acme/demo", { "next-action": "x" }, "GET"],
     ["a revalidation", "/acme/demo", { "x-prerender-revalidate": "id" }, "GET"],
     ["a preview", "/acme/demo", { cookie: "a=1; __prerender_bypass=x" }, "GET"],
@@ -776,6 +801,52 @@ describe("answerFromCopy", () => {
     expect(await ask("/acme/demo")).not.toBeNull();
   });
 
+  it("answers a navigation and a prefetched segment from the entry the server hands over", async () => {
+    const fromEntry = (options: Parameters<typeof answerFromEntry>[5]) =>
+      answerFromEntry(
+        "/acme/demo",
+        entryResponse({
+          value: appPage({ segmentData: { "/_tree": "0:tree", "/empty": "" } }),
+          lastModified: Date.now() - 100_000,
+        }),
+        env,
+        ctx,
+        "no-build-id",
+        options,
+      );
+    const common = {
+      "cache-control": "s-maxage=200, stale-while-revalidate=2592000",
+      "content-type": "text/x-component",
+      vary: "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url",
+      "x-nextjs-stale-time": "300",
+      "x-opennext-cache": "HIT",
+    };
+    const etag = (body: string) =>
+      `"${createHash("md5").update(body).digest("hex")}"`;
+    const rsc = await fromEntry({ kind: "rsc" });
+    expect(await rsc!.text()).toBe("0:{}");
+    expect(Object.fromEntries(rsc!.headers)).toEqual({
+      ...common,
+      etag: etag("0:{}"),
+    });
+    for (const [segment, body] of [
+      ["/_tree", "0:tree"],
+      ["/empty", ""],
+    ] as const) {
+      const answer = await fromEntry({ kind: "segment", segment });
+      expect(await answer!.text()).toBe(body);
+      expect(Object.fromEntries(answer!.headers)).toEqual({
+        ...common,
+        etag: etag(body),
+        "x-nextjs-postponed": "2",
+        "x-nextjs-prerender": "1",
+      });
+    }
+    // Nothing of an object's own but its segments.
+    for (const segment of ["/missing", "toString", undefined])
+      expect(await fromEntry({ kind: "segment", segment })).toBeNull();
+  });
+
   it.each([
     ["a route answer", { type: "route", body: "x", html: undefined }],
     ["a page past its lifetime", { revalidate: 50 }],
@@ -842,7 +913,7 @@ describe("answerFromCopy", () => {
     };
     const get = () => {
       const url = new URL("/acme/stale", "https://gitdiagram.com");
-      return answerFromCopy(
+      return fromCopy(
         new Request(url),
         url,
         bound,
@@ -906,7 +977,7 @@ describe("answerFromCopy", () => {
     };
     const get = (path: string) => {
       const url = new URL(path, "https://gitdiagram.com");
-      return answerFromCopy(new Request(url), url, bound, ctx, "no-build-id");
+      return fromCopy(new Request(url), url, bound, ctx, "no-build-id");
     };
     await hold("/acme/demo", appPage());
     vi.advanceTimersByTime(20_000);
@@ -929,10 +1000,10 @@ describe("answerFromCopy", () => {
   });
 });
 
-describe("plainPageKey", () => {
+describe("edgePageRequest", () => {
   const key = (path: string, init: RequestInit = {}) => {
     const url = new URL(path, "https://gitdiagram.com");
-    return plainPageKey(new Request(url, init), url);
+    return edgePageRequest(new Request(url, init), url)?.key ?? null;
   };
 
   it("is the page's cache key for a plain GET", () => {
@@ -943,7 +1014,6 @@ describe("plainPageKey", () => {
 
   it("is null for anything the routing layer must see", () => {
     expect(key("/acme/demo", { method: "HEAD" })).toBeNull();
-    expect(key("/acme/demo", { headers: { rsc: "1" } })).toBeNull();
     expect(key("/acme/de%6Do")).toBeNull();
     expect(key("/api/video")).toBeNull();
     expect(key("/sitemap/0.xml")).toBeNull();
@@ -1024,14 +1094,14 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
 
     // HTML request gets Early Hints Link header (only safe /_next/static URLs).
     const homeUrl = new URL("https://gitdiagram.com/");
-    const htmlRes = await answerFromCopy(
+    const htmlRes = await fromCopy(
       new Request(homeUrl),
       homeUrl,
       env,
       ctx,
       "no-build-id",
       undefined,
-      { routeCache: manifest, allowRsc: true },
+      { routeCache: manifest },
     );
     expect(htmlRes?.status).toBe(200);
     expect(htmlRes?.headers.get("content-type")).toBe(
@@ -1042,14 +1112,14 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     );
 
     // RSC navigation served directly from edge cache without Link header.
-    const rscRes = await answerFromCopy(
+    const rscRes = await fromCopy(
       new Request(homeUrl, { headers: { rsc: "1" } }),
       homeUrl,
       env,
       ctx,
       "no-build-id",
       undefined,
-      { routeCache: manifest, allowRsc: true },
+      { routeCache: manifest },
     );
     expect(rscRes?.status).toBe(200);
     expect(rscRes?.headers.get("content-type")).toBe("text/x-component");
@@ -1057,7 +1127,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     expect(await rscRes?.text()).toBe('0:["$","html"]');
 
     // Segment prefetch served directly from edge cache with Next prerender headers.
-    const segRes = await answerFromCopy(
+    const segRes = await fromCopy(
       new Request(homeUrl, {
         headers: { rsc: "1", "next-router-segment-prefetch": "/_tree" },
       }),
@@ -1066,7 +1136,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
       ctx,
       "no-build-id",
       undefined,
-      { routeCache: manifest, allowRsc: true },
+      { routeCache: manifest },
     );
     expect(segRes?.status).toBe(200);
     expect(segRes?.headers.get("content-type")).toBe("text/x-component");
@@ -1075,7 +1145,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     expect(await segRes?.text()).toBe("0:tree");
 
     // Missing segment falls through to routing layer.
-    const missingSeg = await answerFromCopy(
+    const missingSeg = await fromCopy(
       new Request(homeUrl, {
         headers: { rsc: "1", "next-router-segment-prefetch": "/_missing" },
       }),
@@ -1084,7 +1154,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
       ctx,
       "no-build-id",
       undefined,
-      { routeCache: manifest, allowRsc: true },
+      { routeCache: manifest },
     );
     expect(missingSeg).toBeNull();
 
@@ -1129,7 +1199,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     expect(serverEnv.SERVER.fetch).toHaveBeenCalledTimes(1);
 
     const homeUrl = new URL("https://gitdiagram.com/");
-    const res = await answerFromCopy(
+    const res = await fromCopy(
       new Request(homeUrl),
       homeUrl,
       serverEnv,
@@ -1238,14 +1308,14 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     const url = new URL("https://gitdiagram.com/acme/demo");
 
     // 1. Gzip-accepting browser hits KV and gets pre-compressed bytes directly.
-    const gzRes = await answerFromCopy(
+    const gzRes = await fromCopy(
       new Request(url, { headers: { "accept-encoding": "gzip, deflate, br" } }),
       url,
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
       undefined,
-      { allowRsc: true, onTier: (tier, dur) => tiers.push([tier, dur]) },
+      { onTier: (tier, dur) => tiers.push([tier, dur]) },
     );
     expect(gzRes).not.toBeNull();
     expect(gzRes!.headers.get("content-encoding")).toBe("gzip");
@@ -1260,14 +1330,14 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     // Background promotion populated local colo Cache API; next request hits colo, not KV.
     await Promise.all(waiting.splice(0));
     kv.getWithMetadata.mockClear();
-    const coloRes = await answerFromCopy(
+    const coloRes = await fromCopy(
       new Request(url, { headers: { "accept-encoding": "gzip" } }),
       url,
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
       undefined,
-      { allowRsc: true, onTier: (tier, dur) => tiers.push([tier, dur]) },
+      { onTier: (tier, dur) => tiers.push([tier, dur]) },
     );
     expect(kv.getWithMetadata).not.toHaveBeenCalled();
     expect(tiers[1]?.[0]).toBe("colo");
@@ -1277,7 +1347,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
 
     // 2. Cold colo RSC + segment prefetch hits KV cleanly.
     held.clear();
-    const rscRes = await answerFromCopy(
+    const rscRes = await fromCopy(
       new Request(url, {
         headers: { rsc: "1", "accept-encoding": "gzip" },
       }),
@@ -1285,8 +1355,6 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
-      undefined,
-      { allowRsc: true },
     );
     expect(rscRes!.headers.get("content-type")).toBe("text/x-component");
     expect(rscRes!.headers.get("content-encoding")).toBe("gzip");
@@ -1298,7 +1366,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       gunzipSync(Buffer.from(await rscRes!.arrayBuffer())).toString("utf8"),
     ).toBe('0:["kv-rsc"]');
 
-    const segRes = await answerFromCopy(
+    const segRes = await fromCopy(
       new Request(url, {
         headers: { rsc: "1", "next-router-segment-prefetch": "/_tree" },
       }),
@@ -1306,8 +1374,6 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
-      undefined,
-      { allowRsc: true },
     );
     expect(segRes!.headers.get("content-type")).toBe("text/x-component");
     expect(segRes!.headers.get("x-nextjs-prerender")).toBe("1");
@@ -1315,14 +1381,12 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
 
     // 3. Non-gzip client gets transparently decompressed HTML.
     held.clear();
-    const plainRes = await answerFromCopy(
+    const plainRes = await fromCopy(
       new Request(url),
       url,
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
-      undefined,
-      { allowRsc: true },
     );
     expect(plainRes!.headers.get("content-encoding")).toBeNull();
     expect(isManualEncodedResponse(plainRes!)).toBe(false);
@@ -1356,14 +1420,12 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       new Headers({ rsc: "1" }),
       new Headers({ rsc: "1", "next-router-segment-prefetch": "/_tree" }),
     ]) {
-      const res = await answerFromCopy(
+      const res = await fromCopy(
         new Request(url, { headers }),
         url,
         { PAGE_CACHE_KV: kv },
         request.ctx,
         "no-build-id",
-        undefined,
-        { allowRsc: true },
       );
       expect(res).toBeNull();
     }
@@ -1387,7 +1449,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     held.clear();
     const url = new URL("https://gitdiagram.com/acme/demo");
     expect(
-      await answerFromCopy(
+      await fromCopy(
         new Request(url),
         url,
         { PAGE_CACHE_KV: kv },
@@ -1435,7 +1497,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     const ctx = {
       waitUntil: (work: Promise<unknown>) => void waiting.push(work),
     };
-    const afterPurge = await answerFromCopy(
+    const afterPurge = await fromCopy(
       new Request(url, { headers: { "accept-encoding": "gzip" } }),
       url,
       { PAGE_CACHE_KV: kv },
@@ -1457,7 +1519,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       },
     } as never);
     await settle();
-    const afterFresh = await answerFromCopy(
+    const afterFresh = await fromCopy(
       new Request(url),
       url,
       { PAGE_CACHE_KV: kv },
@@ -1465,6 +1527,58 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       "no-build-id",
     );
     expect(await afterFresh?.text()).toBe("<!doctype html><p>v2</p>");
+  });
+
+  it("purges a page's HTML, navigation and segments alike, and drops all of them when it turns personal", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    const cache = withColoCache(fakeStore({}));
+    const value = (headers: Record<string, string> = {}) =>
+      ({
+        type: "app",
+        html: "<p>v1</p>",
+        rsc: "0:{}",
+        segmentData: { "/_tree": "0:tree" },
+        revalidate: 300,
+        meta: {
+          status: 200,
+          headers: { "x-next-cache-tags": "_N_T_/acme/demo", ...headers },
+        },
+      }) as never;
+    await cache.set("/acme/demo", value());
+    await settle();
+    const [address, entry] = [...kv.store.entries()][0]!;
+    const url = new URL("https://gitdiagram.com/acme/demo");
+    const kinds = [
+      {},
+      { rsc: "1" },
+      { rsc: "1", "next-router-segment-prefetch": "/_tree" },
+    ] as Record<string, string>[];
+    const answers = () =>
+      Promise.all(
+        kinds.map((headers) =>
+          fromCopy(
+            new Request(url, { headers }),
+            url,
+            { PAGE_CACHE_KV: kv },
+            { waitUntil: () => undefined },
+            "no-build-id",
+          ),
+        ),
+      );
+    expect((await answers()).every(Boolean)).toBe(true);
+
+    // KV still shows the old page: no form of it is answered here.
+    vi.advanceTimersByTime(5_000);
+    await cache.delete("/acme/demo");
+    kv.store.set(address, entry);
+    expect(await answers()).toEqual([null, null, null]);
+
+    await cache.set("/acme/demo", value());
+    await cache.set("/acme/demo", value({ "set-cookie": "session=abc" }));
+    await settle();
+    expect([...held.keys()].filter((at) => !at.endsWith(".kv"))).toEqual([]);
   });
 
   it("logs and falls through when KV read fails, and never stores 404 pages in KV", async () => {
@@ -1483,7 +1597,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
 
     kv.getWithMetadata.mockRejectedValueOnce(new Error("kv timeout"));
     const url = new URL("https://gitdiagram.com/acme/demo");
-    const res = await answerFromCopy(
+    const res = await fromCopy(
       new Request(url),
       url,
       { PAGE_CACHE_KV: kv },
@@ -1570,7 +1684,7 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     });
     const waiting: Promise<unknown>[] = [];
     const url = new URL("https://gitdiagram.com/acme/demo");
-    const answer = await answerFromCopy(
+    const answer = await fromCopy(
       new Request(url),
       url,
       { PAGE_CACHE_KV: kv },
@@ -1695,7 +1809,7 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     const ask = async () => {
       const waiting: Promise<unknown>[] = [];
       const url = new URL("https://gitdiagram.com/acme/demo");
-      const answer = await answerFromCopy(
+      const answer = await fromCopy(
         new Request(url),
         url,
         env,
@@ -1930,7 +2044,7 @@ describe("how long KV keeps a page", () => {
 
     const url = new URL(`https://gitdiagram.com${KEY}`);
     expect(
-      await answerFromCopy(
+      await fromCopy(
         new Request(url),
         url,
         { PAGE_CACHE_KV: kv },
