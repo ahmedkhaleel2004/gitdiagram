@@ -61,6 +61,13 @@ describe("people here now", () => {
     expect(person?.p).toBe("/now");
   });
 
+  it("shows the page a person looked at last when no tab is in view", () => {
+    const older = tab({ v: 0, h: NOW - 100_000, p: "/older" });
+    const newer = tab({ v: 0, h: NOW - 5_000, p: "/newer" });
+    expect(peopleHere([older, newer], NOW)).toEqual([newer]);
+    expect(peopleHere([newer, older], NOW)).toEqual([newer]);
+  });
+
   it("knows when the count next changes on its own", () => {
     expect(nextExpiry([tab({}), tab({ v: 0, h: 0 })], NOW)).toBeNull();
     expect(
