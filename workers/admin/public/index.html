@@ -2242,9 +2242,6 @@
       #u-svg .bars path.p {
         fill: url(#u-live);
       }
-      #u-svg .ghost path {
-        fill: rgba(143, 176, 255, 0.07);
-      }
       /* One colour for the "before" marks, over a bar or over the background. */
       #u-svg .caps path {
         fill: #b9c9f2;
@@ -3292,7 +3289,6 @@
         s.textContent = `@font-face{font-family:"Flags";src:url("%BASE%/flags.woff2") format("woff2");unicode-range:U+1F1E6-1F1FF;font-display:swap}:root{--sans:"Flags",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"Flags",ui-monospace,SFMono-Regular,Menlo,monospace}`;
         document.head.append(s);
       })();
-      ("use strict");
       const BASE = "%BASE%";
       const $ = (s) => document.querySelector(s);
       const esc = (v) =>
@@ -3941,8 +3937,6 @@
                 : "",
             ].join(""),
           );
-          const midnight = new Date();
-          midnight.setUTCHours(0, 0, 0, 0);
           put(
             "money-today",
             `<span class="faint">Finished videos only.</span> ${esc(dayStart()[0].toUpperCase() + dayStart().slice(1))} (today on the site): <b>${num(m.today.videos)}</b> made, <b>${usd(m.today.voiceUsd)}</b> of voice${s ? `, <b>${num(s.today)}</b> paid` : ""}.`,
@@ -4007,11 +4001,6 @@
       }
 
       // ---- controls --------------------------------------------------------------
-      const AUDIENCE = {
-        priority: "Any device, in the priority places only.",
-        desktop: "Any device in the priority places, plus desktops anywhere.",
-        everyone: "Every device, anywhere.",
-      };
       const PLACES = {
         cities:
           "California, Washington, New York, Ontario, BC, London and Paris.",
@@ -4526,12 +4515,6 @@
         const d = Math.round((now - before) * 100);
         return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" title="vs the previous 7 days">${d ? `${d > 0 ? "+" : "−"}${Math.abs(d)} pts` : "no change"}</span>`;
       }
-      function delta(now, before, label) {
-        if (now === null || before === null) return "";
-        const d = Math.round((now - before) * 100);
-        if (d === 0) return ` · <span class="nw">flat ${label}</span>`;
-        return ` · <span class="nw"><span class="${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)} ${Math.abs(d) === 1 ? "pt" : "pts"}</span> ${label}</span>`;
-      }
       function sparkEnds(values, latest) {
         const days = small() ? values.slice(-14) : values;
         const end = Date.parse(latest + "T12:00:00Z");
@@ -4642,10 +4625,6 @@
               ? ` · last checked ${esc(clock(searchAt))}`
               : ""),
         );
-        const label = (l) =>
-          l
-            .replace("· search", "· with web search")
-            .replace("· memory", "· no web search");
         const top = d
           ? Math.max(
               0.01,
@@ -4741,9 +4720,6 @@
             shown
               .map((g) => {
                 const n = g.questions.length;
-                const head = pageOnly(g)
-                  ? `<b>${linked("https://gitdiagram.com" + (g.page.startsWith("/") ? g.page : "/" + g.page))}</b>`
-                  : linked(g.fix);
                 const plain = pageOnly(g)
                   ? `<b>${esc(g.page === "/" ? "/ (home page)" : g.page)}</b>`
                   : esc(g.fix);
@@ -5204,7 +5180,6 @@
         hm: tf({ hour: "numeric", minute: "2-digit" }),
         h23: tf({ hour: "numeric", hourCycle: "h23" }),
         wdh: tf({ weekday: "short", hour: "numeric" }),
-        mdh: tf({ month: "short", day: "numeric", hour: "numeric" }),
       };
       const FU = (o) =>
         new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: "UTC" }, o));
@@ -5454,7 +5429,6 @@
         S().since?.[k] > S().days.start ? S().since[k] : S().days.start;
 
       // ---- drawing ----
-      const NS = "http://www.w3.org/2000/svg";
       function niceMax(v, whole) {
         if (!(v > 0)) return 4;
         if (whole && v <= 4) return v <= 2 ? 2 : 4;
@@ -5717,7 +5691,7 @@
             const anchor = x < 24 ? "start" : x > g.W - 24 ? "end" : "middle";
             s += `<text x="${x}" y="${g.H - 4}" text-anchor="${anchor}">${esc(text)}</text>`;
           }
-          s += `</g><g class="none"></g><g class="ghost"></g><g class="nubs"></g><g class="bars"></g><g class="area"></g><g class="caps"></g><g class="lit"></g><g class="ov"></g></g>`;
+          s += `</g><g class="none"></g><g class="nubs"></g><g class="bars"></g><g class="area"></g><g class="caps"></g><g class="lit"></g><g class="ov"></g></g>`;
           s += `<g class="yl"><text x="${U.gl - 8}" y="${y(max) + 4}" text-anchor="end">${lab(max)}</text><text x="${U.gl - 8}" y="${y(mid) + 4}" text-anchor="end">${lab(mid)}</text><text x="${U.gl - 8}" y="${g.top + plotH + 4}" text-anchor="end">${lo ? lab(lo) : "0"}</text></g>`;
           svg.innerHTML = s;
         }
@@ -5726,7 +5700,6 @@
             pp = "",
             np = "",
             nn = "",
-            gp = "",
             cp = "";
           const base = g.top + plotH;
           if (cum) {
@@ -5768,7 +5741,7 @@
                 : "";
             svg.querySelector(".area").innerHTML =
               `<path class="f" d="${fill}"/><path class="l" d="${line}"/>${lone}`;
-            for (const k of [".bars", ".nubs", ".ghost", ".caps"])
+            for (const k of [".bars", ".nubs", ".caps"])
               svg.querySelector(k).innerHTML = "";
             svg.querySelector(".none").innerHTML = nn
               ? `<path d="${nn}"/>`
@@ -5812,19 +5785,16 @@
           svg.querySelector(".bars").innerHTML =
             `<path d="${bp}"/><path class="p" d="${pp}"/>`;
           svg.querySelector(".nubs").innerHTML = `<path d="${np}"/>`;
-          svg.querySelector(".ghost").innerHTML = gp ? `<path d="${gp}"/>` : "";
           svg.querySelector(".caps").innerHTML = cp ? `<path d="${cp}"/>` : "";
           svg.querySelector(".none").innerHTML = nn ? `<path d="${nn}"/>` : "";
         };
         paint(target, gTarget);
         U.geo = {
           bw,
-          gap,
           plotH,
           top: g.top,
           max,
           lo,
-          n,
           ghosts,
           w0,
           xOf,
@@ -5873,7 +5843,6 @@
         if (bar && (!bar.fut || U.geo.ghosts)) {
           const cx = i * bw + bw / 2;
           s += `<line class="hair" x1="${Math.round(cx) + 0.5}" x2="${Math.round(cx) + 0.5}" y1="${top}" y2="${top + plotH}"/>`;
-          // The lit bar is drawn at its final height (a morph lasts only 240 ms).
           const h = U.target?.[i] || 0;
           if (U.geo.cum && !bar.fut && bar.v !== null)
             l = `<circle class="dot" cx="${cx}" cy="${top + plotH - h}" r="4"/>`;
@@ -5970,8 +5939,7 @@
           `<div class="h">${part.length} ${z === "min" ? "minutes" : z + "s"}</div>` +
           `<div class="v">${esc(fmtV(m, v === null ? null : Math.round(v)))} <small>${esc(m.uniq ? "on average" : "in all")}</small></div>`;
         const { bw, top } = U.geo;
-        const tw = tip.offsetWidth,
-          th = tip.offsetHeight;
+        const tw = tip.offsetWidth;
         const cx = U.gl + ((a + b + 1) / 2) * bw;
         const x = Math.max(0, Math.min(U.full - tw, cx - tw / 2));
         tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(-6, top - 4))}px)`;
@@ -5990,14 +5958,7 @@
         const p = (cur - prev) / prev;
         const r = Math.round(p * 100);
         // Money moves in lumps (a sponsor pays a month at once): its change stays grey.
-        const cls =
-          m.money || Math.abs(r) < 3
-            ? "flat"
-            : r > 0
-              ? "up"
-              : r < 0
-                ? "down"
-                : "flat";
+        const cls = m.money || Math.abs(r) < 3 ? "flat" : r > 0 ? "up" : "down";
         const arrow = r > 0 ? "↑" : r < 0 ? "↓" : "";
         return ` · <span class="${cls}">${arrow}${Math.abs(r)}%</span> vs ${esc(range().prev)} <span class="faint">(${esc(fmtV(m, prev))}${m.money ? "; sponsors pay a month at once" : ""})</span>`;
       }
@@ -6009,18 +5970,16 @@
         const made = totals("diagrams", r).cur,
           broke = totals("failed", r).cur;
         if (!made && !broke) return "";
-        const rate =
-          made + (broke || 0) ? (made / (made + (broke || 0))) * 100 : null;
+        const rate = (made / (made + (broke || 0))) * 100;
         const med = U.d.medians?.[r];
         const priv = totals("private", r).cur;
         const parts = [];
         if (made && priv !== null)
           parts.push(Math.round((priv / made) * 100) + "% private");
-        if (rate !== null)
-          parts.push(
-            (rate >= 99.5 && rate < 100 ? rate.toFixed(1) : Math.round(rate)) +
-              "% worked",
-          );
+        parts.push(
+          (rate >= 99.5 && rate < 100 ? rate.toFixed(1) : Math.round(rate)) +
+            "% worked",
+        );
         if (med)
           parts.push(
             (med / 1000).toFixed(med < 10000 ? 1 : 0) +
@@ -6477,7 +6436,6 @@
             : `<span class="k mono">${esc(a)}</span>`,
         );
         const tools = t?.tools || [];
-        const calls = tools.reduce((a, x) => a + x[1], 0);
         const span = t?.agentDays;
         put("t-tools", span || "");
         put(
