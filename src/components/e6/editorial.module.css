@@ -708,10 +708,6 @@
   text-align: left;
 }
 
-.table caption {
-  caption-side: top;
-}
-
 .table th,
 .table td {
   padding: 13px 16px;

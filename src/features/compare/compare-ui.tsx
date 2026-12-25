@@ -137,7 +137,6 @@ export function TryRepository() {
 export function MoreComparisons({ current }: { current?: string }) {
   return (
     <RelatedLinks
-      label="More comparisons"
       title="More comparisons"
       links={[
         ...COMPARE_PAGES.filter((page) => page.slug !== current).map(
@@ -168,7 +167,6 @@ export function MoreComparisons({ current }: { current?: string }) {
 export function MoreGuides() {
   return (
     <RelatedLinks
-      label="Guides by situation"
       title="Guides by situation"
       links={SITUATION_PAGES.map((page) => ({
         href: situationPath(page.slug),

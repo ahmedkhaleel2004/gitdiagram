@@ -92,16 +92,14 @@ export function EditorialSection({
 
 /** A list of links to other pages, as raised tiles. */
 export function RelatedLinks({
-  label,
   title,
   links,
 }: {
-  label: string;
   title: string;
   links: { href: string; text: string }[];
 }) {
   return (
-    <nav aria-label={label} className={styles.related}>
+    <nav aria-label={title} className={styles.related}>
       <h2 className={styles.relatedTitle}>{title}</h2>
       <ul className={styles.tiles}>
         {links.map((link) => (
