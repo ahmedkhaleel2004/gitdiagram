@@ -1,5 +1,5 @@
 import type { CompareSource } from "~/features/compare/content";
-import type { GuideQuestion } from "~/features/guide/content";
+import type { GuideQuestion, GuideTable } from "~/features/guide/content";
 import type { SITUATION_SLUGS } from "./slugs";
 
 // Situation guides (/guides/{slug}): pages built around a real moment when
@@ -15,7 +15,7 @@ import type { SITUATION_SLUGS } from "./slugs";
 // as TechArticle + HowTo + FAQPage JSON-LD.
 
 /** When every fact on these pages was last checked. Change only after rechecking. */
-export const SITUATIONS_CHECKED = "2026-11-09";
+export const SITUATIONS_CHECKED = "2026-12-25";
 
 interface SituationStep {
   name: string;
@@ -26,6 +26,8 @@ interface SituationSection {
   id: string;
   heading: string;
   paragraphs: string[];
+  /** Follows the first paragraph. */
+  table?: GuideTable;
 }
 
 interface SituationExample {
@@ -133,7 +135,7 @@ const SOURCES = {
   gitBlame: { label: "git blame", url: "https://git-scm.com/docs/git-blame" },
   reviewingPrs: {
     label: "GitHub Docs: Reviewing proposed changes in a pull request",
-    url: "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/reviewing-proposed-changes-in-a-pull-request",
+    url: "https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/reviewing-proposed-changes-in-a-pull-request",
   },
   ghPrCheckout: {
     label: "GitHub CLI: gh pr checkout",
@@ -146,7 +148,7 @@ const SOURCES = {
   gource: { label: "Gource", url: "https://gource.io" },
   dependencyGraph: {
     label: "GitHub Docs: About the dependency graph",
-    url: "https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-the-dependency-graph",
+    url: "https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph",
   },
   claudeMemory: {
     label: "Claude Code docs: Memory (CLAUDE.md and /init)",
@@ -157,9 +159,53 @@ const SOURCES = {
     url: "https://code.claude.com/docs/en/mcp",
   },
   agentsMd: { label: "AGENTS.md", url: "https://agents.md" },
-  cursorRules: {
-    label: "Cursor docs: Rules",
-    url: "https://cursor.com/docs/context/rules",
+  grokBuildRules: {
+    label: "Grok Build docs (formerly Cursor): Rules",
+    url: "https://docs.grok.com/build/agents-window/rules",
+  },
+  codeSearch: {
+    label: "GitHub Docs: Code search syntax",
+    url: "https://docs.github.com/en/search-github/github-code-search/understanding-github-code-search-syntax",
+  },
+  copilotRepository: {
+    label: "GitHub Docs: Using Copilot to explore projects",
+    url: "https://docs.github.com/en/get-started/exploring-projects-on-github/using-github-copilot-to-explore-projects",
+  },
+  backstage: {
+    label: "Backstage: Software Catalog",
+    url: "https://backstage.io/docs/features/software-catalog/",
+  },
+  deepwiki: {
+    label: "DeepWiki docs (Devin docs)",
+    url: "https://docs.devin.ai/work-with-devin/deepwiki",
+  },
+  codeWiki: {
+    label: "Google: introducing Code Wiki",
+    url: "https://developers.googleblog.com/en/introducing-code-wiki-accelerating-your-code-understanding/",
+  },
+  claudeHow: {
+    label: "Claude Code docs: How Claude Code works",
+    url: "https://code.claude.com/docs/en/how-claude-code-works",
+  },
+  c4Diagrams: {
+    label: "The C4 model: diagrams",
+    url: "https://c4model.com/diagrams",
+  },
+  structurizrOther: {
+    label: "Structurizr: manual creation vs reverse-engineering",
+    url: "https://docs.structurizr.com/getting-started/other",
+  },
+  terraformGraph: {
+    label: "Terraform: terraform graph",
+    url: "https://developer.hashicorp.com/terraform/cli/commands/graph",
+  },
+  serviceGraph: {
+    label: "Grafana: Service Graph",
+    url: "https://grafana.com/docs/grafana/latest/datasources/tempo/service-graph/",
+  },
+  kiali: {
+    label: "Kiali: topology graph",
+    url: "https://kiali.io/docs/features/topology/",
   },
   mcp: {
     label: "Model Context Protocol",
@@ -176,10 +222,10 @@ export const SITUATION_PAGES: SituationPage[] = [
     title: "How to understand a new codebase fast",
     metaTitle: "How to Understand a New Codebase Fast",
     description:
-      "A first-week workflow for an unfamiliar codebase, at a new job or before your first open source contribution: get the map, follow one path, run it, then ask with context.",
+      "A first pass through an unfamiliar repository, step by step, and which tool answers which question. For a new job, a first open source contribution, a pull request review or an interview.",
     answer:
       "To understand a new codebase fast, get a map of its main parts before you open any file, then follow one real request or command through the code, run it, and read only what your first task touches. For a GitHub repository the map takes seconds: replace `hub` with `diagram` in its URL (`github.com/posthog/posthog` becomes [gitdiagram.com/posthog/posthog](/posthog/posthog)) for an architecture diagram with every part linked to its code. Your editor, a coding agent and the people on the team then fill in what the map leaves out.",
-    stepsHeading: "A first-week workflow",
+    stepsHeading: "A first pass, in order",
     steps: [
       {
         name: "Get the map",
@@ -187,19 +233,19 @@ export const SITUATION_PAGES: SituationPage[] = [
       },
       {
         name: "Read the README and the contributing guide",
-        text: "They say what the project is for, how to run and test it, and how the team works. Many repositories keep the contributing guide in `CONTRIBUTING.md`; newer ones also have an `AGENTS.md` or `CLAUDE.md` written for coding agents, which is often the most up-to-date description of the layout.",
+        text: "They say what the project is for, how to run and test it, and how the team works. Many repositories keep the contributing guide in `CONTRIBUTING.md`; newer ones also have an `AGENTS.md` or `CLAUDE.md` written for coding agents, which often describes the layout. When the setup steps are vague, the CI workflow in `.github/workflows` shows what the project really builds and tests.",
       },
       {
         name: "Follow one path end to end",
-        text: "Pick something a user does (an API request, a CLI command, a button) and trace it from its entry point through the parts on the map. Go-to-definition and find-references do most of the work, in your editor or in the browser with GitHub's code navigation.",
+        text: 'Pick something a user does (an API request, a CLI command, a button) and trace it from its entry point through the parts on the map. To find the entry point, search GitHub for words you can see from outside, such as a route, a command flag or an error message: `repo:owner/name "exact phrase"`, narrowed with `path:`. Then go-to-definition and find-references do most of the work, in your editor or in the browser with GitHub\'s code navigation.',
       },
       {
-        name: "Run it and change something small",
-        text: "Run the tests, start the app, add a log line on the path you traced, or break something on purpose and see which test fails. Code you have run is much easier to remember than code you have read.",
+        name: "Read the nearest test, then run it",
+        text: "The test closest to your path states what goes in and what should come out. Run the tests, start the app, add a log line on the path you traced, or break something on purpose and see which test fails. Code you have run is much easier to remember than code you have read.",
       },
       {
         name: "Ask with context",
-        text: 'Ask a coding agent in your checkout narrow questions ("where is a session started?"), and ask the team which parts of the map are wrong, old or about to change. A `CODEOWNERS` file, when there is one, says who owns each folder.',
+        text: 'For code that looks odd, `git log -p -- path/to/file` shows the change that made it so. Ask a coding agent in your checkout narrow questions ("where is a session started?"), and ask the team which parts of the map are wrong, old or about to change. A `CODEOWNERS` file, when there is one, says who owns each folder.',
       },
       {
         name: "Write down what you learned",
@@ -217,11 +263,55 @@ export const SITUATION_PAGES: SituationPage[] = [
     },
     sections: [
       {
-        id: "other-tools",
-        heading: "When another tool fits better",
+        id: "which-tool",
+        heading: "Which tool answers which question",
         paragraphs: [
-          "For written explanations of each part and a chat about the code, [DeepWiki](/compare/deepwiki) writes a wiki of public repositories. For exact answers such as every caller of a function across many repositories, use [Sourcegraph](/compare/sourcegraph) or your editor. For a focused question about code you have checked out, including private or uncommitted code, ask a coding agent such as Copilot, Claude Code or Cursor; GitHub's own tutorial shows how with Copilot.",
+          "Most of the work needs only GitHub and your editor. Add a tool when you have the question it answers.",
           LIMITS,
+        ],
+        table: {
+          columns: ["Your question", "Where to look"],
+          rows: [
+            [
+              "What are the main parts, and how do they connect?",
+              "The team's architecture docs, or GitDiagram for a GitHub repository",
+            ],
+            [
+              "What does this part do, in words?",
+              "[DeepWiki](/compare/deepwiki) for public repositories, or a coding agent in your checkout ([compared](/guides/ai-tools-that-explain-a-github-repository))",
+            ],
+            [
+              "Where is this implemented, and what calls it?",
+              "Your editor or GitHub's code navigation; [Sourcegraph](/compare/sourcegraph) across many repositories",
+            ],
+            [
+              "What exactly imports what?",
+              "`nx graph` in an Nx workspace, or [an import-graph tool for your language](/visualize-codebase#by-language)",
+            ],
+            [
+              "Who owns this?",
+              "`CODEOWNERS`, or a service catalog such as Backstage if your company runs one",
+            ],
+            [
+              "Why is it like this?",
+              "`git log -p`, `git blame` and the linked pull request",
+            ],
+          ],
+        },
+      },
+      {
+        id: "review-a-pull-request",
+        heading: "When you have to review a pull request in it",
+        paragraphs: [
+          "Read the description and the linked issue, then place the changed files on the map: the connections into and out of those parts are what the change can break. Read the tests first, the core change next and its callers last. `gh pr checkout <number>` gets you a copy to run.",
+          `For example, [FastAPI pull request #16594](${FASTAPI_PR}) changes 17 files, but only 3 are source files: \`fastapi/routing.py\` and two in \`fastapi/dependencies/\`. On [FastAPI's diagram](/fastapi/fastapi) those are route dispatch and dependency solving, which sit on every request's path, so validation of query, header, cookie and form parameters is what to check.`,
+        ],
+      },
+      {
+        id: "before-an-interview",
+        heading: "When you are preparing for an interview",
+        paragraphs: [
+          "If the company has a public repository, learn the product's shape, not its code. Aim to say in three sentences what the main parts are and how a request moves through them. Then skim recently merged pull requests (search `is:pr is:merged`) for what the team is changing now, and bring two or three specific questions. Say you studied the public repository; don't claim to know internals you haven't seen.",
         ],
       },
     ],
@@ -238,12 +328,25 @@ export const SITUATION_PAGES: SituationPage[] = [
         answer:
           "Read its contributing guide, look at the architecture diagram to find the part your issue is in, then read recently merged pull requests in that part: they show the review style and where the tests go.",
       },
+      {
+        question:
+          "I have to review a big pull request in a repo I don't know. How do I see how the pieces fit together first?",
+        answer:
+          "Open an architecture diagram of the repository, mark the parts the changed files belong to, and look at what those parts connect to. Then read the description, the tests and the change in that order.",
+      },
     ],
     sources: [
       SOURCES.navigatingCode,
+      SOURCES.codeSearch,
+      SOURCES.gitLog,
       SOURCES.copilotExplore,
       SOURCES.contributing,
       SOURCES.codeOwners,
+      SOURCES.backstage,
+      SOURCES.reviewingPrs,
+      SOURCES.ghPrCheckout,
+      SOURCES.searchPrs,
+      { label: "fastapi/fastapi pull request #16594", url: FASTAPI_PR },
     ],
   },
   {
@@ -379,11 +482,42 @@ export const SITUATION_PAGES: SituationPage[] = [
     sections: [
       {
         id: "other-ways",
-        heading: "Other ways to make a README diagram",
+        heading: "Which way to make it",
         paragraphs: [
-          "Writing the [Mermaid](/compare/mermaid) yourself gives full control and needs no tool at all. draw.io and Excalidraw are better for a hand-designed picture, saved as an image in the repository. [Structurizr](/compare/structurizr) keeps a C4 model as code when a team wants a maintained, formal architecture. GitHub Next's repo-visualizer Action draws an SVG of the folder structure on every push, but it shows files and sizes, not architecture, and the repository is archived.",
+          "Mermaid text is the best default, because a reviewer can see in the pull request when it no longer matches the code. The others fit when you need something it can't do.",
+          'Whichever you choose, check it before you commit: does each arrow exist in the code, does its label say what happens ("publishes a job", not "uses"), and can a newcomer read it without scrolling?',
           LIMITS,
         ],
+        table: {
+          columns: ["Way", "Good for", "Watch out for"],
+          rows: [
+            [
+              "Generate it with GitDiagram, paste the Mermaid",
+              "A first draft of the whole repository",
+              "Trim it, and correct what the AI got wrong",
+            ],
+            [
+              "Ask a coding agent in your checkout",
+              "One flow, such as a login or a job",
+              "Tell it to name the file behind each arrow",
+            ],
+            [
+              "Write the [Mermaid](/compare/mermaid) yourself",
+              "A small system you know well",
+              "Nothing updates it but you",
+            ],
+            [
+              "[dependency-cruiser](/compare/dependency-cruiser) or [Pyreverse](https://pylint.pycqa.org/en/latest/additional_tools/pyreverse/index.html), which can output Mermaid",
+              "Exact JavaScript imports, or Python classes and packages",
+              "Too big for a README unless you limit it to a few folders",
+            ],
+            [
+              "draw.io or Excalidraw, saved as an image",
+              "A hand-designed picture",
+              "Changes don't show in a diff",
+            ],
+          ],
+        },
       },
     ],
     questions: [
@@ -402,8 +536,11 @@ export const SITUATION_PAGES: SituationPage[] = [
     sources: [
       SOURCES.mermaidOnGitHub,
       SOURCES.mermaid,
-      SOURCES.repoVisualizer,
-      SOURCES.c4,
+      SOURCES.dependencyCruiser,
+      {
+        label: "Pyreverse docs",
+        url: "https://pylint.pycqa.org/en/latest/additional_tools/pyreverse/index.html",
+      },
     ],
   },
   {
@@ -547,134 +684,237 @@ export const SITUATION_PAGES: SituationPage[] = [
     ],
   },
   {
-    slug: "review-an-unfamiliar-pull-request",
-    label: "Review a pull request in an unfamiliar codebase",
-    title: "How to review a pull request in a codebase you don't know",
-    metaTitle: "Review a Pull Request in an Unfamiliar Codebase",
+    slug: "system-design-diagram-from-code",
+    label: "Make a system design diagram from code",
+    title: "How to create a system design diagram from code",
+    metaTitle: "How to Create a System Design Diagram From Code",
     description:
-      "Place the changed files on a map of the repository first, then read the description, the tests, the change and its neighbors. A worked example on a real FastAPI pull request.",
+      "Find what runs from the deployment files, trace one request to get the arrows, draw it in Mermaid or as a C4 container diagram, then check it. What can be generated and what can't.",
     answer:
-      "Before reviewing a big pull request in a repository you don't know, find out where it sits: open an architecture map of the repository, mark which parts the changed files belong to, and note what those parts connect to. Then read the description and the tests first, the core change next, and the code around it last. For a GitHub repository the map is at `gitdiagram.com/{owner}/{repo}`; each part links to its files, so matching the pull request's file list to parts takes a minute.",
+      "To make a system design diagram from existing code, list what runs, find what each piece calls, then draw one box per service or data store and one labeled arrow per call. For a GitHub repository you can start from a generated draft: replace `hub` with `diagram` in its URL and GitDiagram draws the main parts and their connections, which you can export as Mermaid and correct. A draft is all a tool can give you from code alone. Which services exist is written in the deployment files, but who calls whom is often decided by configuration at runtime, so check every arrow.",
     stepsHeading: "Step by step",
     steps: [
       {
-        name: "Read the description and the linked issue",
-        text: "Know what behavior should change, and why, before you look at a line of code.",
+        name: "List what runs",
+        text: "Read the deployment files, not the folder tree: `compose.yaml`, Kubernetes manifests, Helm values, Terraform, a `Procfile`, or the deploy job in CI. Each service, worker, scheduled job, database, queue and outside API becomes one box. `terraform graph` prints the order resources depend on each other, which is not the same as what calls what.",
       },
       {
-        name: "Place the changed files on the map",
-        text: "Open the repository's diagram next to the pull request's file list and mark the parts that changed. The connections into and out of those parts are what the change can break.",
+        name: "Get a draft of the parts",
+        text: "Open `gitdiagram.com/{owner}/{repo}` and choose Export, then Copy Mermaid. For code that isn't on GitHub, ask a coding agent in your checkout for a Mermaid flowchart of the services, with the file behind each arrow.",
       },
       {
-        name: "Read the tests first",
-        text: "They state the intended behavior in the project's own terms, and missing tests show where to look hardest.",
+        name: "Trace one real request",
+        text: "Pick one that matters, such as placing an order. Follow it from the route through each HTTP or gRPC client, database call and queue until it ends. Two services in the same Compose file, or a shared library, don't prove that one calls the other.",
       },
       {
-        name: "Read the core change, then its neighbors",
-        text: "Use go-to-definition and find-references, in your editor or with GitHub's code navigation, to check the callers and the parts the map shows next to the change.",
+        name: "Draw it at one level",
+        text: 'Keep services and data stores in one diagram, and leave classes and helpers out. Label each arrow with what crosses it: "publishes order.created", not "uses". In the C4 model this is the container diagram, where a container means an application or a data store, not a Docker container.',
       },
       {
-        name: "Run it",
-        text: "`gh pr checkout <number>` checks the pull request out locally; run the tests and try the behavior yourself.",
+        name: "Check it against the running system",
+        text: "If you collect traces, compare the arrows with your service map. If not, ask the person who runs the system. Mark what you couldn't confirm with a dashed line instead of drawing it as fact.",
       },
       {
-        name: "Ask the owners",
-        text: "A `CODEOWNERS` file says who reviews each folder. Ask them about anything the map or the description leaves unclear.",
+        name: "Keep it with the code",
+        text: "Commit the Mermaid in `docs/architecture.md` or the [README](/guides/readme-architecture-diagram), and change it in the pull request that changes the system.",
+      },
+    ],
+    example: {
+      repo: "ollama/ollama",
+      heading: "Example: from Ollama's code to one request",
+      paragraphs: [
+        "[Ollama's diagram](/ollama/ollama), as drawn here, has 23 parts in 4 groups (Inference runtime, Model lifecycle, Service and API, User interfaces) and 27 connections. That is an overview, too much for a design document about one feature. Following one path through it, a request for generated text, leaves the five boxes below.",
+        "The dashed arrow comes from the diagram: the connection was inferred, not read from the sampled files, so it is the first one to look up in the code.",
+      ],
+      code: {
+        caption: "One path from Ollama's diagram, cut down by hand",
+        text: [
+          "flowchart LR",
+          '  client["REST client"] -->|"sends requests"| api["REST endpoints<br/>server/routes.go"]',
+          '  api -->|"schedules inference"| runner["Runner interface<br/>llm/server.go"]',
+          '  runner -->|"runs GGUF"| llama["llama.cpp runner<br/>llm/llama_server.go"]',
+          '  runner -.->|"dispatches MLX"| mlx["MLX runner client"]',
+        ].join("\n"),
+      },
+    },
+    sections: [
+      {
+        id: "c4",
+        heading: "Can you generate a C4 diagram from code?",
+        paragraphs: [
+          "Partly. C4 has four levels, and code can tell you less about the higher ones. Structurizr, the tool by the author of C4, says most teams write the model by hand, and that generating it from code takes some work.",
+          "GitDiagram's output is not C4. It mixes services and modules in one overview, which makes it a list of candidates for the container and component levels, not a finished C4 model. [Structurizr](/compare/structurizr) is the better tool to keep one in.",
+          LIMITS,
+        ],
+        table: {
+          columns: [
+            "C4 level",
+            "Where it can come from",
+            "What a person must add",
+          ],
+          rows: [
+            [
+              "System context",
+              "A service catalog, or the outside APIs in your configuration",
+              "Who uses the system, and why",
+            ],
+            [
+              "Container",
+              "Deployment files, or traces from the running system",
+              "Which services really call each other",
+            ],
+            [
+              "Component",
+              "Static analysis, such as an import graph or Structurizr's finder for Java",
+              "Which modules belong together",
+            ],
+            [
+              "Code",
+              "Your IDE, Doxygen or Pyreverse",
+              "Usually nothing: draw it only when you need it",
+            ],
+          ],
+        },
+      },
+      {
+        id: "microservices",
+        heading: "Which microservices talk to which",
+        paragraphs: [
+          "If you already collect traces, use them: Grafana draws a service graph from Tempo's data, and Kiali draws the traffic in an Istio mesh. Those show the calls that happened. From code alone, trace the HTTP and gRPC clients to their configured addresses, and join publishers to consumers through the name of the queue or topic. When services live in separate repositories, GitDiagram draws each repository on its own, so joining them is up to you.",
+        ],
+      },
+    ],
+    questions: [
+      {
+        question:
+          "Can I get an up-to-date architecture diagram from the code instead of drawing it?",
+        answer:
+          "You can get a draft. GitDiagram draws one from a GitHub repository, and you can regenerate it after a change. For a design document, cut it to the path you are writing about and check each arrow, because it is made by AI from a sample of the files.",
+      },
+      {
+        question: "Does Mermaid create diagrams from code?",
+        answer:
+          "No. Mermaid draws the text you give it. Something has to read the code and write that text: you, a coding agent, dependency-cruiser for JavaScript imports, or GitDiagram for a GitHub repository.",
+      },
+    ],
+    sources: [
+      SOURCES.c4Diagrams,
+      SOURCES.structurizrOther,
+      SOURCES.terraformGraph,
+      SOURCES.serviceGraph,
+      SOURCES.kiali,
+      SOURCES.mermaidOnGitHub,
+    ],
+  },
+  {
+    slug: "ai-tools-that-explain-a-github-repository",
+    label: "AI tools that explain a GitHub repository",
+    title: "AI tools that explain how a GitHub project works",
+    metaTitle: "AI Tools That Explain How a GitHub Project Works",
+    description:
+      "DeepWiki, Google Code Wiki, GitHub Copilot, Claude Code and GitDiagram compared: what each gives you, what it needs, and which to open first for a repository you don't know.",
+    answer:
+      "For a public repository you only want to understand, start with the tools that need nothing but its URL. GitDiagram shows the whole project as one clickable diagram with a short explanation: replace `hub` with `diagram` in the URL. DeepWiki writes a wiki you can ask questions: replace `github` with `deepwiki`. Google's Code Wiki does a similar job. For a repository you are working in, ask GitHub Copilot on its GitHub page, or a coding agent such as Claude Code in your checkout, which can read every file and follow one feature through the code. We make GitDiagram, so weigh that accordingly.",
+    stepsHeading: "How to use them together",
+    steps: [
+      {
+        name: "See the shape first",
+        text: "Open `gitdiagram.com/{owner}/{repo}`. The diagram and the short overview below it tell you what the main parts are called and where they live. Many repositories also have a narrated video of about a minute: add `/video` to the address.",
+      },
+      {
+        name: "Read about the part you care about",
+        text: "Open the same repository on `deepwiki.com/{owner}/{repo}` and go to the page for that part, or ask its chat. This goes much deeper than a diagram.",
+      },
+      {
+        name: "Ask narrow questions, and ask for proof",
+        text: 'In Copilot, Claude Code or another agent, ask something with a checkable answer: "Where does execution start? Follow one typical request through the code, and name the file and function at each step."',
+      },
+      {
+        name: "Open the files it names",
+        text: "All of these can be wrong while sounding sure. An explanation is worth keeping when the files it points to say the same thing. Check its date too: a stored wiki or diagram describes the repository as it was then.",
       },
     ],
     example: {
       repo: "fastapi/fastapi",
-      heading: "Example: a FastAPI pull request",
+      heading: "Example: FastAPI in two of them",
       paragraphs: [
-        `[FastAPI pull request #16594](${FASTAPI_PR}), "Apply each parameter model's \`extra\` configuration to sibling fields", merged on 2026-10-22, changes 17 files (+823, −495): 3 source files, 8 test files, 5 documentation files and \`pyproject.toml\`.`,
-        'On [FastAPI\'s diagram](/fastapi/fastapi), two of the three source files are parts of their own: `fastapi/dependencies/utils.py` is Dependency solving and `fastapi/routing.py` is Route dispatch (`fastapi/dependencies/models.py` sits in the same folder as Dependency solving). The diagram connects them: Route dispatch "resolves inputs" through Dependency solving, which "interprets declarations" from Parameter declarations (`params.py`) and "validates fields" through Model compatibility. So the change sits on every request\'s path between routing and validation: the places to check are how query, header, cookie and form parameter models are validated, which is exactly what the test file names cover.',
+        "[FastAPI on GitDiagram](/fastapi/fastapi), as drawn here, is one picture with 20 parts in 4 groups. You can see in a minute that a request goes from the app through the middleware to route dispatch, which asks dependency solving to work out the inputs before it calls your endpoint.",
+        "[FastAPI on DeepWiki](https://deepwiki.com/fastapi/fastapi) is a wiki of 56 pages (counted on 2026-12-25), including whole pages on the dependency injection system and the request processing pipeline. The diagram tells you which of those pages to read.",
       ],
     },
     sections: [
       {
-        id: "other-tools",
-        heading: "Other tools that help",
+        id: "compared",
+        heading: "The tools compared",
         paragraphs: [
-          'GitHub\'s own review view lets you filter files, mark them viewed and comment line by line. A coding agent in your checkout can answer narrow questions about the change, such as "what else calls this function?". [Sourcegraph](/compare/sourcegraph) finds every use of a symbol across repositories.',
+          "GitDiagram and DeepWiki open public repositories in a browser with no account. Copilot and coding agents need one, and answer questions about code you have access to.",
           LIMITS,
+        ],
+        table: {
+          columns: ["Tool", "What you get", "Private code", "Weak spot"],
+          rows: [
+            [
+              "GitDiagram",
+              "One clickable diagram, a short overview and, for many repositories, a video",
+              "Yes, with read-only GitHub access",
+              "No chat, and it reads only a sample of the files",
+            ],
+            [
+              "[DeepWiki](/compare/deepwiki)",
+              "A wiki of many pages with diagrams, and a chat",
+              "With a Devin account",
+              "A lot to read when you only want the outline",
+            ],
+            [
+              "Google Code Wiki",
+              "A wiki with diagrams, regenerated as the code changes according to Google, and a Gemini chat",
+              "Announced, with a waitlist",
+              "A public preview",
+            ],
+            [
+              "GitHub Copilot",
+              "Answers on the repository's own GitHub page, based on its files",
+              "Yes, for repositories you can open",
+              "Needs Copilot access, and you have to know what to ask",
+            ],
+            [
+              "Claude Code, Codex and other coding agents",
+              "Answers from the code in your checkout, uncommitted changes included",
+              "Yes; the code it reads goes to its model provider",
+              "You need to clone the repository, and it uses your plan",
+            ],
+          ],
+        },
+      },
+      {
+        id: "for-agents",
+        heading: "When the reader is an AI agent",
+        paragraphs: [
+          "GitDiagram and DeepWiki both have a free MCP server with no sign-in, for public repositories: `https://gitdiagram.com/mcp` returns the parts, connections and Mermaid of a stored diagram, and `https://mcp.deepwiki.com/mcp` returns wiki pages and answers questions. An agent can also read `gitdiagram.com/{owner}/{repo}.md` directly.",
         ],
       },
     ],
     questions: [
       {
         question:
-          "I have to review a big pull request in a repo I don't know. How do I see how the pieces fit together first?",
+          "Is there a site that explains a GitHub repository to me like I'm new to it?",
         answer:
-          "Open an architecture diagram of the repository, mark the parts the changed files belong to, and look at what those parts connect to. Then read the description, the tests and the change in that order.",
+          "Yes. GitDiagram shows a public repository as one diagram with a short plain explanation, and often a one-minute video. DeepWiki explains it in many written pages and answers questions. Both need only the repository's URL.",
+      },
+      {
+        question: "Which ones work without cloning the repository?",
+        answer:
+          "GitDiagram, DeepWiki, Code Wiki and GitHub Copilot on github.com. Coding agents such as Claude Code usually work in a local checkout.",
       },
     ],
     sources: [
-      SOURCES.reviewingPrs,
-      SOURCES.ghPrCheckout,
-      SOURCES.navigatingCode,
-      SOURCES.codeOwners,
-      { label: "fastapi/fastapi pull request #16594", url: FASTAPI_PR },
+      SOURCES.deepwiki,
+      SOURCES.codeWiki,
+      SOURCES.copilotRepository,
+      SOURCES.copilotExplore,
+      SOURCES.claudeHow,
+      SOURCES.gitdiagramSource,
     ],
-  },
-  {
-    slug: "technical-interview-codebase-prep",
-    label: "Study a company's codebase before an interview",
-    title: "How to study a company's codebase before a technical interview",
-    metaTitle: "Study a Company's Codebase Before an Interview",
-    description:
-      "If the company's code is on GitHub, learn the product's shape: the main parts, the main path, what the team is changing now and how they review. Then bring specific questions.",
-    answer:
-      "If the company has public GitHub repositories, learn the shape of the product rather than its code: the main parts, how a request or job flows through them, what the team is working on now, and how they review changes. An architecture diagram gives you the first two in minutes (replace `hub` with `diagram` in the repository's URL); recent pull requests, issues and the contributing guide give you the rest. Then prepare two or three specific questions from what you saw.",
-    stepsHeading: "How to prepare",
-    steps: [
-      {
-        name: "Find the main repository",
-        text: "Start from the company's GitHub organization and its pinned repositories; the product's main repository usually has the most stars and recent activity.",
-      },
-      {
-        name: "Get the map",
-        text: "Open its diagram and overview. Aim to explain, in three sentences, what the main parts are and how a typical request or job moves through them.",
-      },
-      {
-        name: "Read what the team is changing now",
-        text: "Recently merged pull requests (search `is:pr is:merged`) and open issues show current priorities, the review style and how much testing is expected.",
-      },
-      {
-        name: "Run it if you can",
-        text: "Follow the README or contributing guide to start it locally. Whatever was hard to set up is a fair thing to mention.",
-      },
-      {
-        name: "Prepare questions, and be honest about depth",
-        text: "Turn what you saw into questions (\"how do these two parts share work?\"). Say you studied the public repository; don't claim to know internals you haven't seen.",
-      },
-    ],
-    example: {
-      repo: "n8n-io/n8n",
-      heading: "Example: n8n",
-      paragraphs: [
-        "[n8n's diagram](/n8n-io/n8n) (made 2026-11-23) has 23 parts in 4 groups (Workflow design, Workflow and agents, Automation capabilities, Enterprise management) and 22 connections. The main path is short enough to say out loud: a workflow author designs a workflow in the visual editor (`packages/frontend/editor-ui`), deploys it to the workflow runtime, and the runtime runs integrations (`packages/nodes-base`) and AI agents. The agent loop (`packages/@n8n/agents`) calls model providers, tools, memory, guardrails and streaming output.",
-        'The map also points at a good question. Most of its connections are dashed: the overview says they come from the folder tree and README rather than sampled code, so none of them names a file. "Where does the workflow runtime start an agent run?" is a specific, informed question to bring.',
-      ],
-    },
-    sections: [
-      {
-        id: "other-tools",
-        heading: "Other tools that help",
-        paragraphs: [
-          "[DeepWiki](/compare/deepwiki) writes a longer explanation of popular public repositories, with a chat for follow-up questions. GitHub's code navigation lets you read without cloning. If the company's code is private, its engineering blog, conference talks and public API docs are the next best map.",
-          LIMITS,
-        ],
-      },
-    ],
-    questions: [
-      {
-        question:
-          "I have a technical interview at a company with public GitHub repos. How can I understand their architecture quickly?",
-        answer:
-          "Open an architecture diagram of their main repository, learn the main parts and the main path, skim recently merged pull requests and open issues, and prepare a few specific questions from what you saw.",
-      },
-    ],
-    sources: [SOURCES.searchPrs, SOURCES.contributing, SOURCES.navigatingCode],
   },
   {
     slug: "github-repo-visualizer",
@@ -716,7 +956,7 @@ export const SITUATION_PAGES: SituationPage[] = [
         id: "compare",
         heading: "Comparing the tools",
         paragraphs: [
-          "The [codebase visualization tools roundup](/best-codebase-visualization-tools) compares GitDiagram, DeepWiki, Sourcegraph, dependency-cruiser, Madge, pydeps, Mermaid, PlantUML, Structurizr and coding agents, with each one's price and limits.",
+          "The [codebase visualization tools roundup](/best-codebase-visualization-tools) compares fifteen tools, with each one's price and limits.",
           LIMITS,
         ],
       },
@@ -748,9 +988,9 @@ export const SITUATION_PAGES: SituationPage[] = [
     title: "How to give an AI coding agent a map of your repository",
     metaTitle: "Give Your AI Coding Agent a Map of Your Repo",
     description:
-      "Agents get lost because each session starts knowing nothing about your layout. Give them a short written map in CLAUDE.md, AGENTS.md or a Cursor rule, generated from the repository, or an MCP server.",
+      "Agents get lost because each session starts knowing nothing about your layout. Give them a short written map in CLAUDE.md or AGENTS.md, generated from the repository, or an MCP server.",
     answer:
-      "Coding agents get lost in large repositories because each session starts without knowing how the code is organized. Give them a short written map they load every time: a `CLAUDE.md` for Claude Code, an `AGENTS.md` for Codex and other agents, or a Cursor rule, naming the main parts, where they live and how they connect. To write it quickly, start from a generated architecture diagram: GitDiagram's Markdown version (`gitdiagram.com/{owner}/{repo}.md`) lists every part with its path and every connection, and its free MCP server lets an agent fetch the diagram itself.",
+      "Coding agents get lost in large repositories because each session starts without knowing how the code is organized. Give them a short written map they load every time: a `CLAUDE.md` for Claude Code, or an `AGENTS.md` for Codex, Grok Build (formerly Cursor) and other agents, naming the main parts, where they live and how they connect. To write it quickly, start from a generated architecture diagram: GitDiagram's Markdown version (`gitdiagram.com/{owner}/{repo}.md`) lists every part with its path and every connection, and its free MCP server lets an agent fetch the diagram itself.",
     stepsHeading: "Step by step",
     steps: [
       {
@@ -759,11 +999,11 @@ export const SITUATION_PAGES: SituationPage[] = [
       },
       {
         name: "Put the essentials in the agent's instructions",
-        text: "Claude Code reads `CLAUDE.md` (its `/init` command writes a first one by exploring the code); Codex and many other agents read `AGENTS.md`; Cursor reads rules from `.cursor/rules`. Add the main parts with their paths and the main path between them, in a few short lines. A long file costs context in every session.",
+        text: "Claude Code reads `CLAUDE.md` (its `/init` command writes a first one by exploring the code); Codex and many other agents read `AGENTS.md`; Grok Build, the new name of Cursor, reads `AGENTS.md` and the rules in `.cursor/rules`. Add the main parts with their paths and the main path between them, in a few short lines. A long file costs context in every session.",
       },
       {
         name: "Or let the agent fetch the diagram",
-        text: "Connect GitDiagram's MCP server: `claude mcp add --transport http gitdiagram https://gitdiagram.com/mcp` in Claude Code, `codex mcp add gitdiagram --url https://gitdiagram.com/mcp` in Codex, or a `gitdiagram` entry with that URL in Cursor's `mcp.json`. Its tools are `get_repository_diagram`, `find_repository_diagrams` and `get_explainer_video`; no sign-in, public repositories only.",
+        text: "Connect GitDiagram's MCP server: `claude mcp add --transport http gitdiagram https://gitdiagram.com/mcp` in Claude Code, `codex mcp add gitdiagram --url https://gitdiagram.com/mcp` in Codex, or an entry with that URL in another client's MCP settings. Its tools are `get_repository_diagram`, `find_repository_diagrams` and `get_explainer_video`; no sign-in, public repositories only.",
       },
       {
         name: "Ask the agent for focused views",
@@ -820,7 +1060,7 @@ export const SITUATION_PAGES: SituationPage[] = [
         question:
           "My AI coding agent keeps getting lost in our codebase. How can I give it a map of the architecture?",
         answer:
-          "Put a short map in the file your agent loads every session (`CLAUDE.md`, `AGENTS.md` or a Cursor rule): the main parts, their paths and how they connect. Generate a first draft from the repository, for example from `gitdiagram.com/{owner}/{repo}.md`, and trim it.",
+          "Put a short map in the file your agent loads every session (`CLAUDE.md` or `AGENTS.md`): the main parts, their paths and how they connect. Generate a first draft from the repository, for example from `gitdiagram.com/{owner}/{repo}.md`, and trim it.",
       },
       {
         question:
@@ -833,7 +1073,7 @@ export const SITUATION_PAGES: SituationPage[] = [
       SOURCES.claudeMemory,
       SOURCES.claudeMcp,
       SOURCES.agentsMd,
-      SOURCES.cursorRules,
+      SOURCES.grokBuildRules,
       SOURCES.mcp,
     ],
   },
