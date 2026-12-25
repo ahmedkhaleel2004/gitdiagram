@@ -149,7 +149,12 @@ async function similarDiagrams(
         (entry) => `${entry.username}/${entry.repo}`.toLowerCase() !== self,
       )
       .slice(0, SIMILAR_LIMIT);
-  } catch {
+  } catch (error) {
+    // The answer goes out without suggestions.
+    logEvent("warn", "mcp.similar_lookup_failed", {
+      repository: `${ref.username}/${ref.repo}`,
+      error: errorText(error),
+    });
     return [];
   }
 }
@@ -162,7 +167,14 @@ async function getRepositoryDiagram(input: string): Promise<ToolOutcome> {
   const [artifact, video] = await Promise.all([
     getPublicDiagramArtifact(ref.username, ref.repo),
     VIDEOS_ENABLED
-      ? readVideoArtifact(ref.username, ref.repo).catch(() => null)
+      ? readVideoArtifact(ref.username, ref.repo).catch((error: unknown) => {
+          // The answer goes out without the video's link.
+          logEvent("warn", "mcp.video_lookup_failed", {
+            repository: subject,
+            error: errorText(error),
+          });
+          return null;
+        })
       : null,
   ]);
   if (!artifact?.diagram)
