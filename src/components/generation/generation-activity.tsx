@@ -97,7 +97,7 @@ export function GenerationActivity({
       {/* On the page's own run the overview is there from the moment the
           model is asked, waiting in place for its first words. */}
       {overview && (explanation || (live && step === 1)) && (
-        <div className={styles.excerpt}>
+        <div className={styles.excerpt} data-glide={live || undefined}>
           <ArchitectureNotes
             text={explanation}
             streaming={streaming}

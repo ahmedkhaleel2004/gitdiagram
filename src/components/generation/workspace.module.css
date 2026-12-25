@@ -35,6 +35,7 @@
   padding: 26px 32px 30px;
 }
 .slab[data-run-slab="false"] {
+  position: relative;
   padding: 14px 0 0;
 }
 /* How far across the diagram's slab the lamp stands (.chart; CarvedDiagram
@@ -78,8 +79,44 @@
   padding-bottom: 2px;
   margin-bottom: -2px;
 }
-.toolbarFold[data-open="true"] > .foldClip {
-  overflow: visible;
+
+/* ───── the keys and the run's panel, which take each other's place ─────
+   Whichever leaves is lifted off the page where it was and fades over what
+   comes; the page takes its next layout in one step (what is left to move
+   glides there: glide.tsx). Opened and closed like the folds above, they
+   moved the whole diagram on every frame. */
+.toolbarPanel,
+.workPanel {
+  transition:
+    opacity 180ms ease,
+    display 180ms allow-discrete;
+}
+.toolbarPanel[data-open="false"],
+.workPanel[data-open="false"] {
+  display: none;
+  position: absolute;
+  inset: 14px 0 auto;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Only once a run has started: a stored diagram's page opens with its keys
+   in place. */
+@starting-style {
+  .workspace[data-live-run="true"] .toolbarPanel[data-open="true"],
+  .workspace[data-live-run="true"] .workPanel[data-open="true"] {
+    opacity: 0;
+  }
+}
+.workPanel[data-open="false"][data-on-slab="true"] {
+  inset: 26px 32px auto;
+  isolation: isolate;
+}
+/* The slab it was on goes with it: as far around it as .slab's padding, and
+   under it the empty diagram's margin. */
+.leavingSlab:global(.e6-slab) {
+  position: absolute;
+  z-index: -1;
+  inset: -26px -32px -52px;
 }
 
 /* ───── the repository and its keys ───── */
@@ -810,11 +847,17 @@
 .work {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   min-height: min(56vh, 520px);
   padding: 36px 0 28px;
+  /* A phone's full-width keys end their shadows at the column's edge. */
+  overflow-x: clip;
 }
-.slab[data-run-slab="false"] .work {
+/* Centred only once it has failed: a run's overview fills the panel, and
+   centring it moved the repository and the status up line by line. */
+.work[data-failed="true"] {
+  justify-content: center;
+}
+.workPanel[data-on-slab="false"] .work {
   min-height: 0;
   padding: 26px 0 6px;
 }
@@ -1321,6 +1364,13 @@
   }
   .slab {
     padding: 20px 14px 22px;
+    border-radius: 24px;
+  }
+  .workPanel[data-open="false"][data-on-slab="true"] {
+    inset: 20px 14px auto;
+  }
+  .leavingSlab:global(.e6-slab) {
+    inset: -20px -14px -40px;
     border-radius: 24px;
   }
   /* Info sits beside the title. Keep two equally wide keys per row,

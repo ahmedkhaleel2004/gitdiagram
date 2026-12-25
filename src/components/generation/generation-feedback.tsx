@@ -41,6 +41,7 @@ export function GenerationFeedback({
   return (
     <div
       className={styles.feedback}
+      data-glide
       data-pour={pourPhase(state, active, failed, quiet)}
     >
       <div className={styles.statusLine}>
