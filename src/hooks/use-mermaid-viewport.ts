@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useRef,
   useState,
   type DragEvent,
@@ -56,8 +55,6 @@ interface UseMermaidViewportOptions {
   onPlainWheel?: () => void;
   /** Room the viewer's keys take at its top or bottom: a fit avoids it. */
   toolbarInset?: Inset;
-  /** Full-height phone sheet: top/bottom have blur bands, only sides fade. */
-  fullHeight?: boolean;
   /** Hears the first move the reader makes (a drag, a zoom, a key). */
   onFirstMove?: () => void;
 }
@@ -124,14 +121,20 @@ interface ViewportBounds {
 function applyViewState(
   diagramElement: HTMLDivElement | null,
   viewState: ViewState | null,
-  options?: {
-    edgesElement?: HTMLElement | null;
-    edgeLeftElement?: HTMLElement | null;
-    edgeRightElement?: HTMLElement | null;
-    bounds?: { width: number; height: number } | null;
-    fullHeight?: boolean;
-    scaleChanged?: boolean;
-    moving?: boolean;
+  {
+    edgesElement,
+    edgeLeftElement,
+    edgeRightElement,
+    bounds,
+    scaleChanged,
+    moving,
+  }: {
+    edgesElement: HTMLElement | null;
+    edgeLeftElement: HTMLElement | null;
+    edgeRightElement: HTMLElement | null;
+    bounds: { width: number; height: number } | null;
+    scaleChanged: boolean;
+    moving: boolean;
   },
 ) {
   if (!diagramElement) return;
@@ -143,10 +146,10 @@ function applyViewState(
     diagramElement.style.removeProperty("transform");
     diagramElement.style.removeProperty("transform-origin");
     diagramElement.style.removeProperty("will-change");
-    const target = options?.edgesElement ?? diagramElement.parentElement;
+    const target = edgesElement ?? diagramElement.parentElement;
     if (target) delete target.dataset.more;
-    if (options?.edgeLeftElement) delete options.edgeLeftElement.dataset.more;
-    if (options?.edgeRightElement) delete options.edgeRightElement.dataset.more;
+    if (edgeLeftElement) delete edgeLeftElement.dataset.more;
+    if (edgeRightElement) delete edgeRightElement.dataset.more;
     return;
   }
 
@@ -160,26 +163,19 @@ function applyViewState(
   // slides and stretches it. At rest it is a flat transform, drawn into the
   // page at the zoom it shows: iPhone Safari keeps a layer's pixels at the
   // size they were first drawn, so a layer zoomed to 400% reads blurred.
-  diagramElement.style.transform = options?.moving
+  diagramElement.style.transform = moving
     ? `translate3d(${viewState.x}px, ${viewState.y}px, 0) scale(${viewState.scale})`
     : `translate(${viewState.x}px, ${viewState.y}px) scale(${viewState.scale})`;
-  const sizeSource = options?.bounds ?? diagramElement.parentElement;
-  if (options?.edgeLeftElement || options?.edgeRightElement) {
-    markSideOverflow(
-      options.edgeLeftElement ?? null,
-      options.edgeRightElement ?? null,
-      viewState,
-      sizeSource,
-    );
+  if (edgeLeftElement || edgeRightElement) {
+    markSideOverflow(edgeLeftElement, edgeRightElement, viewState, bounds);
   } else {
     markOverflow(
-      options?.edgesElement ?? diagramElement.parentElement,
+      edgesElement ?? diagramElement.parentElement,
       viewState,
-      sizeSource,
-      Boolean(options?.fullHeight),
+      bounds,
     );
   }
-  if (options?.scaleChanged !== false && diagramElement.childElementCount > 1) {
+  if (scaleChanged && diagramElement.childElementCount > 1) {
     scaleMarks(diagramElement, viewState.scale);
   }
 }
@@ -202,25 +198,18 @@ function scaleMarks(diagramElement: HTMLElement, scale: number) {
 function markOverflow(
   target: HTMLElement | null,
   view: ViewState,
-  sizeSource: { width: number; height: number } | HTMLElement | null,
-  fullHeight = false,
+  bounds: { width: number; height: number } | null,
 ) {
-  if (!target || !sizeSource) return;
-  const width =
-    "clientWidth" in sizeSource ? sizeSource.clientWidth : sizeSource.width;
-  const height =
-    "clientHeight" in sizeSource ? sizeSource.clientHeight : sizeSource.height;
+  if (!target || !bounds) return;
   const right = view.x + view.width * view.scale;
   // The canvas's own margin (CANVAS_PAD) is empty: past it, keys are cut.
   const pad = CANVAS_PAD * view.scale;
   let more = "";
   if (view.x + pad < -1) more = "l";
-  if (right - pad > width + 1) more = more ? `${more} r` : "r";
-  if (!fullHeight) {
-    const bottom = view.y + view.height * view.scale;
-    if (view.y + pad < -1) more = more ? `${more} t` : "t";
-    if (bottom - pad > height + 1) more = more ? `${more} b` : "b";
-  }
+  if (right - pad > bounds.width + 1) more = more ? `${more} r` : "r";
+  const bottom = view.y + view.height * view.scale;
+  if (view.y + pad < -1) more = more ? `${more} t` : "t";
+  if (bottom - pad > bounds.height + 1) more = more ? `${more} b` : "b";
   if (target.dataset.more !== more) target.dataset.more = more;
 }
 
@@ -232,15 +221,13 @@ function markSideOverflow(
   leftEl: HTMLElement | null,
   rightEl: HTMLElement | null,
   view: ViewState,
-  sizeSource: { width: number; height: number } | HTMLElement | null,
+  bounds: { width: number; height: number } | null,
 ) {
-  if (!sizeSource) return;
-  const width =
-    "clientWidth" in sizeSource ? sizeSource.clientWidth : sizeSource.width;
+  if (!bounds) return;
   const right = view.x + view.width * view.scale;
   const pad = CANVAS_PAD * view.scale;
   const moreL = view.x + pad < -1 ? "true" : "false";
-  const moreR = right - pad > width + 1 ? "true" : "false";
+  const moreR = right - pad > bounds.width + 1 ? "true" : "false";
   if (leftEl && leftEl.dataset.more !== moreL) leftEl.dataset.more = moreL;
   if (rightEl && rightEl.dataset.more !== moreR) rightEl.dataset.more = moreR;
 }
@@ -358,7 +345,6 @@ export function useMermaidViewport({
   inPage = false,
   onPlainWheel,
   toolbarInset = NO_INSET,
-  fullHeight = false,
   onFirstMove,
 }: UseMermaidViewportOptions) {
   const insetTop = zoomingEnabled ? toolbarInset.top : 0;
@@ -402,13 +388,6 @@ export function useMermaidViewport({
   useEffect(() => {
     firstMoveRef.current = onFirstMove;
   });
-  // Read when a view is applied, not a reason to make `apply` anew: a new
-  // one starts the whole drawing over (prepareForRender hangs off it), and
-  // opening the viewer flips this.
-  const fullHeightRef = useRef(fullHeight);
-  useLayoutEffect(() => {
-    fullHeightRef.current = fullHeight;
-  }, [fullHeight]);
 
   const readBounds = useCallback(
     (element: HTMLDivElement, fresh = false): ViewportBounds => {
@@ -435,7 +414,6 @@ export function useMermaidViewport({
         edgeLeftElement: edgeLeftRef.current,
         edgeRightElement: edgeRightRef.current,
         bounds,
-        fullHeight: fullHeightRef.current,
         scaleChanged,
         moving,
       });

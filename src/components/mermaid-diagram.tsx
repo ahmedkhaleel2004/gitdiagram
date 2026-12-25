@@ -407,7 +407,6 @@ const MermaidChart = ({
       : touchSheet
         ? BOTTOM_KEYS
         : TOP_KEYS,
-    fullHeight: fade,
     onFirstMove: () => {
       setMoved(true);
       setTouchHint(false);
