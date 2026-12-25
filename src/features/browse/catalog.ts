@@ -1027,13 +1027,3 @@ export function buildBrowseSearchParams(
 
   return params;
 }
-
-export function buildBrowseHref(
-  query: Pick<BrowsePageResult, "q" | "sort" | "minStars"> & {
-    page?: number;
-  },
-  pathname = "/browse",
-) {
-  const queryString = buildBrowseSearchParams(query).toString();
-  return queryString ? `${pathname}?${queryString}` : pathname;
-}

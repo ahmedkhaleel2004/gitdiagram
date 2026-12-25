@@ -49,6 +49,8 @@ function results(result: BrowsePageResult) {
       hoverPreview={null}
       hoverPreviewDiagram={null}
       hoverPreviewStatus="idle"
+      hrefForPage={(page) => `/browse?page=${page}`}
+      onPrefetchPage={() => {}}
       result={result}
     />
   );
