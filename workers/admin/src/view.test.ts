@@ -7,7 +7,7 @@ import type {
 import type { VisibilityReport } from "../../../src/features/admin/visibility";
 import { EMPTY_SITE } from "../../../src/features/admin/live-link";
 import { utcMidnight } from "./money";
-import { keepUnread, quoteOf, searchView, type SearchView } from "./search";
+import { quoteOf, searchView, type SearchView } from "./search";
 import { liveView, stateView } from "./view";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
@@ -158,35 +158,50 @@ describe("the search view", () => {
 });
 
 describe("a search report the site could only half read", () => {
-  const previous = {
+  const before = {
     daily: { date: "2026-12-01" },
     weekly: { week: "2026-11-30" },
     crawlers: { days: 14 },
   } as SearchView;
   const agents = [{ date: "2026-12-02", families: {}, surfaces: {} }];
   const panel = { latest: null, history: [] };
-  const read = (report: VisibilityReport) =>
-    keepUnread(searchView(report, panel), previous, report, panel);
+  const read = (report: VisibilityReport) => searchView(report, panel, before);
 
   it("keeps the last AI answers when only those failed", () => {
-    const out = read({ summaries: null, latest: null, agents });
-    expect(out.complete).toBe(false);
-    expect(out.view.daily).toEqual(previous.daily);
-    expect(out.view.crawlers?.days).toBe(1);
+    const view = read({ summaries: null, latest: null, agents });
+    expect(view.daily).toEqual(before.daily);
+    expect(view.crawlers?.days).toBe(1);
   });
 
   it("keeps the last crawler counts when only those failed", () => {
-    const out = read({ summaries: [], latest: null, agents: null });
-    expect(out.complete).toBe(false);
-    expect(out.view.daily).toBeNull();
-    expect(out.view.crawlers).toEqual(previous.crawlers);
+    const view = read({ summaries: [], latest: null, agents: null });
+    expect(view.daily).toBeNull();
+    expect(view.crawlers).toEqual(before.crawlers);
   });
 
   it("shows what was read when everything was", () => {
-    const out = read({ summaries: [], latest: null, agents });
-    expect(out.complete).toBe(true);
-    expect(out.view.daily).toBeNull();
-    expect(out.view.weekly).toBeNull();
+    const view = read({ summaries: [], latest: null, agents });
+    expect(view.daily).toBeNull();
+    expect(view.weekly).toBeNull();
+  });
+});
+
+describe("a search report that fails", () => {
+  const noRuns = { summaries: [], latest: null, agents: null };
+  const daily = { date: "2026-12-01" } as NonNullable<SearchView["daily"]>;
+
+  it("is not the same as one with no runs yet", () => {
+    const panel = { history: [], latest: null };
+    expect(searchView(noRuns, panel).unread).toEqual([]);
+    expect(searchView(null, panel).unread).toEqual(["daily"]);
+    expect(searchView(noRuns, null).unread).toEqual(["weekly"]);
+  });
+
+  it("keeps its last answer when there is one", () => {
+    const before = { ...searchView(noRuns, null), daily };
+    const view = searchView(null, null, before);
+    expect(view.daily).toBe(daily);
+    expect(view.unread).toEqual(["weekly"]);
   });
 });
 

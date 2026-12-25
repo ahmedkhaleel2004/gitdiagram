@@ -73,6 +73,8 @@ export interface SearchView {
     ai: Array<[string, number]>;
     search: Array<[string, number]>;
   } | null;
+  /** Reports that failed, with no earlier answer to show: not "no runs yet". */
+  unread: Array<"daily" | "weekly">;
 }
 
 export interface Question {
@@ -101,9 +103,14 @@ const average = (values: Array<number | null>) => {
     : null;
 };
 
+/**
+ * A null report, or a null part of one, could not be read: what `before` had
+ * of it stays, so a failed read never looks like nothing ever ran.
+ */
 export function searchView(
   visibility: VisibilityReport | null,
   panel: PanelView | null,
+  before: SearchView | null = null,
 ): SearchView {
   const summaries = visibility?.summaries ?? [];
   const latest = summaries[0];
@@ -193,30 +200,17 @@ export function searchView(
         .slice(0, 6),
     };
   }
-  return { daily, weekly, crawlers };
-}
-
-/**
- * `view` with the previous view's panels in place of those the site could not
- * read just now: a failed read must not look like nothing ever ran.
- */
-export function keepUnread(
-  view: SearchView,
-  previous: SearchView | undefined,
-  visibility: VisibilityReport | null,
-  panel: PanelView | null,
-): { view: SearchView; complete: boolean } {
-  const daily = Boolean(visibility?.summaries);
-  const crawlers = Boolean(visibility?.agents);
-  const weekly = panel !== null;
-  return {
-    view: {
-      daily: daily || !previous ? view.daily : previous.daily,
-      crawlers: crawlers || !previous ? view.crawlers : previous.crawlers,
-      weekly: weekly || !previous ? view.weekly : previous.weekly,
-    },
-    complete: daily && crawlers && weekly,
-  };
+  const view: SearchView = { daily, weekly, crawlers, unread: [] };
+  if (!visibility?.summaries) {
+    view.daily = before?.daily ?? null;
+    if (!view.daily) view.unread.push("daily");
+  }
+  if (!visibility?.agents) view.crawlers = before?.crawlers ?? null;
+  if (!panel) {
+    view.weekly = before?.weekly ?? null;
+    if (!view.weekly) view.unread.push("weekly");
+  }
+  return view;
 }
 
 function countGaps(diagnoses: GapDiagnosis[]): Array<[GapDiagnosis, number]> {

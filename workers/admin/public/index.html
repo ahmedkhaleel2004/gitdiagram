@@ -4260,7 +4260,12 @@
         if (m) {
           const s = m.sales;
           const kept = s ? s.grossUsd - s.refundedUsd : null;
-          put("money-meta", `updated ${esc(time(m.at))}`);
+          put(
+            "money-meta",
+            (money.error
+              ? `<span class="warn">Couldn't read the costs just now</span> · `
+              : "") + `updated ${esc(time(m.at))}`,
+          );
           // Rounded once, from cents, so the rows add up on screen.
           const cents = (x) => Math.round(x * 100) / 100;
           const afterVoice = s
@@ -4926,6 +4931,9 @@
         ["Claude", "with web"],
         ["Claude", "no web"],
       ];
+      /** Why a report is empty: it failed, or it has not run. */
+      const noRuns = (report) =>
+        `<p class="empty">${search.unread?.includes(report) ? "Could not be read." : report === "daily" ? "No daily runs yet." : "No weekly run yet."}</p>`;
       function drawQuestions(d) {
         const qs = d?.questions ?? [];
         const runs = qs[0]?.variants[0]?.days.length ?? 0;
@@ -4934,7 +4942,7 @@
           qs.length ? `last ${runs} ${runs === 1 ? "day" : "days"}` : "",
         );
         if (!qs.length) {
-          put("qs", `<p class="empty">No daily runs yet.</p>`);
+          put("qs", noRuns("daily"));
           return;
         }
         const dots = (days) =>
@@ -5004,7 +5012,7 @@
           "daily",
           d
             ? `<p class="why" style="margin:0 0 10px">7-day mention rate · change from the previous 7 days · 12 questions a day, ChatGPT with web search on Mondays and Thursdays only.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
-            : `<p class="empty">No daily runs yet.</p>`,
+            : noRuns("daily"),
         );
         drawQuestions(d);
         const w = s.weekly;
@@ -5024,7 +5032,7 @@
                     `<div><div class="lab">${esc(e.label)}</div><div class="numrow"><b>${pct(e.named)}</b>${chip(e.named, e.lastWeek)}</div><div class="sub">named it on ${num(Math.round((e.named ?? 0) * e.answered))} of ${num(e.answered)} · ${e.week === w.week ? "change vs the run before" : `week of ${esc(isoDay(e.week))}, asked monthly`}</div></div>`,
                 )
                 .join("")
-            : `<p class="empty">No weekly run yet.</p>`,
+            : noRuns("weekly"),
         );
         $("#weekly").style.gridTemplateColumns = w
           ? `repeat(${Math.max(1, w.engines.filter((e) => e.answered).length)}, minmax(0, 1fr))`

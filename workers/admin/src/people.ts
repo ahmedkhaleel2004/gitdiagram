@@ -9,17 +9,11 @@ import {
   type HashSnapshot,
 } from "../../../src/server/storage/hash-snapshot";
 import { createPrivateKey, createSign } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildDirectory, type Directory } from "./people-directory";
+import { saveStateFile } from "./state-file";
 
 const APP_ID = 5127019;
 const HOUR = 60 * 60_000;
@@ -235,8 +229,7 @@ export class People {
         if (nextJson !== prevJson) {
           changed = true;
           try {
-            mkdirSync(join(this.signedInFile, ".."), { recursive: true });
-            writeFileSync(this.signedInFile, nextJson);
+            saveStateFile(this.signedInFile, nextJson);
           } catch {
             // Only a head start for the next restart.
           }
@@ -449,16 +442,10 @@ export class People {
     this.installsRead = read;
     this.listError = null;
     try {
-      mkdirSync(join(this.accountsFile, ".."), { recursive: true });
-      // Each file is swapped in whole, and the list goes first: stopping in
-      // between only means asking for a few installs twice.
-      for (const [file, value] of [
-        [this.accountsFile, this.accounts],
-        [this.installsReadFile, read],
-      ] as const) {
-        writeFileSync(`${file}.tmp`, JSON.stringify(value));
-        renameSync(`${file}.tmp`, file);
-      }
+      // The list goes first: stopping in between only means asking for a few
+      // installs twice.
+      saveStateFile(this.accountsFile, JSON.stringify(this.accounts));
+      saveStateFile(this.installsReadFile, JSON.stringify(read));
     } catch (error) {
       console.error(
         JSON.stringify({ event: "people_cache_failed", error: String(error) }),
@@ -479,6 +466,7 @@ export class People {
     for (let attempt = 0; ; attempt++) {
       // Signed per request: a token lasts 9 minutes, a long read can be longer.
       const token = appToken();
+      let refused = false;
       try {
         const response = await fetch(`https://api.github.com/${path}`, {
           headers: {
@@ -489,10 +477,11 @@ export class People {
           signal: AbortSignal.timeout(60_000),
         });
         if (response.ok) return await response.json();
-        if (attempt >= 6 || response.status < 500)
-          throw new Error(`GitHub ${response.status}`);
+        // A 4xx (a wrong key, a rate limit) says the same if asked again.
+        refused = response.status < 500;
+        throw new Error(`GitHub ${response.status}`);
       } catch (error) {
-        if (attempt >= 6) throw error;
+        if (refused || attempt >= 6) throw error;
       }
       await new Promise((r) => setTimeout(r, 2_000 * (attempt + 1)));
     }
@@ -572,14 +561,24 @@ export class People {
       body: JSON.stringify({ query }),
       signal: AbortSignal.timeout(30_000),
     });
+    // Replaced or revoked: the next pass asks gh for the token it has now.
+    if (response.status === 401) this.ghToken = null;
     if (!response.ok) throw new Error(`GitHub GraphQL ${response.status}`);
     const body = (await response.json()) as {
-      data?: Record<string, Record<string, unknown> | null>;
+      data?: Record<string, Record<string, unknown> | null> | null;
+      errors?: Array<{ message?: string }>;
     };
+    // A rate limit comes as a 200 with only errors. (An account that is gone
+    // gives an error too, beside the others' data.)
+    if (!body.data)
+      throw new Error(
+        `GitHub GraphQL: ${body.errors?.[0]?.message ?? "no data"}`,
+      );
+    const { data } = body;
     const text = (v: unknown) =>
       typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null;
     batch.forEach((a, i) => {
-      const u = body.data?.[`a${i}`];
+      const u = data[`a${i}`];
       const count = (v: unknown) =>
         v &&
         typeof v === "object" &&
@@ -608,8 +607,7 @@ export class People {
 
   private saveProfiles() {
     try {
-      mkdirSync(join(this.cacheFile, ".."), { recursive: true });
-      writeFileSync(this.cacheFile, JSON.stringify(this.profiles));
+      saveStateFile(this.cacheFile, JSON.stringify(this.profiles));
     } catch (error) {
       console.error(
         JSON.stringify({ event: "people_cache_failed", error: String(error) }),

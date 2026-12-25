@@ -22,9 +22,10 @@ import {
   readHashSnapshot,
   type HashSnapshot,
 } from "../../../src/server/storage/hash-snapshot";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { packPayload } from "./payload";
+import { saveStateFile } from "./state-file";
 
 import { S3Client } from "bun";
 
@@ -38,6 +39,8 @@ export const FIRST_DAY = "2024-12-01";
 const FIRST_SEC = Date.UTC(2024, 11, 1, 5) / 1000;
 /** Hours of detail the page is sent: 90 days, the hour now and a spare day for a clock change. */
 const HOURS_SENT = 91 * 24;
+/** How long after a failed read of the history it is tried again. */
+const HISTORY_RETRY_MS = 10 * 60_000;
 const NOT_ME = `ifNull(properties.$geoip_city_name, '') != 'Ancaster'`;
 
 /** PostHog event -> the number it adds to. */
@@ -170,6 +173,8 @@ interface Stored {
   v: 5;
   /** Hours PostHog has been read up to (exclusive), in seconds. */
   backfilled: number;
+  /** Visitor days, weeks and months still to be read again, from this date. */
+  calendarFrom?: string;
   /** metric -> hour -> count, for the PostHog counts. */
   hours: Partial<Record<Metric, Record<string, number>>>;
   /** Visitors once per hour, day, week and month. */
@@ -205,6 +210,8 @@ interface Stored {
   starsFull: number;
   /** charge id -> [created, net cents, sponsor 1 / video 0]. */
   charges: Record<string, [number, number, 0 | 1]>;
+  /** Stripe's whole history has been read, to its first charge. */
+  chargesFull?: boolean;
 }
 
 const empty = (): Stored => ({
@@ -319,7 +326,6 @@ export class Usage {
     for (const [k, v] of Object.entries(this.s.tops ?? {}))
       this.tops.set(k, { at: v.at || 0, view: v.view });
     this.rebuildTopsPayload(false);
-    mkdirSync(stateDir, { recursive: true });
   }
 
   /** Current usage snapshot version. */
@@ -352,16 +358,32 @@ export class Usage {
 
   /** Starts the reading: the long history once, then a steady beat. */
   start() {
+    this.readHistory();
+    this.tick();
+    setInterval(() => this.tick(), 5_000).unref();
+  }
+
+  /**
+   * Reads the history, trying again until it is whole. The live numbers go on
+   * meanwhile, so its error has a name of its own: a good live read clears
+   * "posthog".
+   */
+  private readHistory() {
+    const source = "posthog history";
     this.backfilling = this.backfill()
-      .catch((error: unknown) => this.fail("posthog", error))
+      .then(() => {
+        delete this.errors[source];
+      })
+      .catch((error: unknown) => {
+        this.fail(source, error);
+        setTimeout(() => this.readHistory(), HISTORY_RETRY_MS).unref();
+      })
       .finally(() => {
         this.backfilling = null;
         // What waited for the history runs now.
         this.timers = {};
         this.rebuild();
       });
-    void this.tick();
-    setInterval(() => void this.tick(), 5_000).unref();
   }
 
   /** The page is looking: read PostHog every 30 s for the next minute and a half. */
@@ -373,52 +395,57 @@ export class Usage {
 
   // ---- the beat ----------------------------------------------------------------
 
-  private running = false;
-  private async tick() {
-    if (this.running) return;
-    this.running = true;
-    try {
-      const now = Date.now();
-      const watched = now - this.watchedAt < 90_000;
-      const due = (name: string, ms: number) => {
-        if (now - (this.timers[name] ?? 0) < ms) return false;
-        this.timers[name] = now;
-        return true;
-      };
-      const jobs: Array<Promise<unknown>> = [];
-      if (due("fast", watched ? 30_000 : 5 * 60_000))
-        jobs.push(this.guard("posthog", () => this.readRecent()));
-      if (due("mcp", 30_000))
-        jobs.push(this.guard("mcp", () => this.readMcp()));
-      // Keep every preset warm. All of the underlying queries share the
-      // existing two-slot PostHog queue, including custom chart selections.
-      if (!this.backfilling)
-        for (const r of RANGES) {
-          const long = r === "d90" || r === "y1" || r === "all";
-          if (
-            due("top_" + r, long ? 10 * 60_000 : watched ? 60_000 : 3 * 60_000)
-          )
-            void this.top(r).catch(() => undefined);
-        }
-      if (due("slow", 5 * 60_000)) {
-        jobs.push(this.guard("posthog", () => this.readLate()));
-        jobs.push(this.guard("videos", () => this.readVideos()));
-        jobs.push(this.guard("stripe", () => this.readStripe()));
-      }
-      if (due("long", 10 * 60_000)) {
-        jobs.push(this.guard("posthog", () => this.readLongPresets()));
-        jobs.push(this.guard("stars", () => this.readStars()));
-      }
-      if (due("saved", 6 * 60 * 60_000)) {
-        jobs.push(this.guard("saved diagrams", () => this.readSaved()));
-      }
-      if (!jobs.length) return;
-      await Promise.all(jobs);
+  /** Reads still going: a slow one is not started twice, and holds up no other. */
+  private running = new Set<string>();
+  /** Something was read since the page's numbers were last put together. */
+  private unshown = false;
+  private tick() {
+    // Once a beat for all that ended since the last one.
+    if (this.unshown) {
+      this.unshown = false;
       this.rebuild();
       this.save();
-    } finally {
-      this.running = false;
     }
+    const now = Date.now();
+    const watched = now - this.watchedAt < 90_000;
+    const due = (name: string, ms: number) => {
+      if (this.running.has(name) || now - (this.timers[name] ?? 0) < ms)
+        return false;
+      this.timers[name] = now;
+      return true;
+    };
+    const read = (name: string, jobs: Array<Promise<void>>) => {
+      this.running.add(name);
+      void Promise.all(jobs).then(() => {
+        this.running.delete(name);
+        this.unshown = true;
+      });
+    };
+    if (due("fast", watched ? 30_000 : 5 * 60_000))
+      read("fast", [this.guard("posthog", () => this.readRecent())]);
+    if (due("mcp", 30_000))
+      read("mcp", [this.guard("mcp", () => this.readMcp())]);
+    // Keep every preset warm. All of the underlying queries share the
+    // existing two-slot PostHog queue, including custom chart selections.
+    if (!this.backfilling)
+      for (const r of RANGES) {
+        const long = r === "d90" || r === "y1" || r === "all";
+        if (due("top_" + r, long ? 10 * 60_000 : watched ? 60_000 : 3 * 60_000))
+          void this.top(r).catch(() => undefined);
+      }
+    if (due("slow", 5 * 60_000))
+      read("slow", [
+        this.guard("posthog", () => this.readLate()),
+        this.guard("videos", () => this.readVideos()),
+        this.guard("stripe", () => this.readStripe()),
+      ]);
+    if (due("long", 10 * 60_000))
+      read("long", [
+        this.guard("posthog", () => this.readLongPresets()),
+        this.guard("stars", () => this.readStars()),
+      ]);
+    if (due("saved", 6 * 60 * 60_000))
+      read("saved", [this.guard("saved diagrams", () => this.readSaved())]);
   }
 
   private async guard(source: string, job: () => Promise<void>) {
@@ -447,8 +474,7 @@ export class Usage {
       [...this.tops.entries()].filter(([k]) => !k.includes("-")),
     );
     try {
-      writeFileSync(this.file + ".tmp", JSON.stringify(this.s));
-      renameSync(this.file + ".tmp", this.file);
+      saveStateFile(this.file, JSON.stringify(this.s));
     } catch (error) {
       console.error(
         JSON.stringify({ event: "usage_write_failed", error: String(error) }),
@@ -595,8 +621,10 @@ export class Usage {
     const now = Math.floor(Date.now() / 1000);
     const top = now - (now % HOUR) - 3 * HOUR;
     let from = this.s.backfilled;
-    if (from >= top) return;
-    const firstRun = from <= FIRST_SEC;
+    if (from < top)
+      this.s.calendarFrom ??=
+        from <= FIRST_SEC ? FIRST_DAY : addDays(torontoDate(from), -40);
+    if (!this.s.calendarFrom) return;
     console.info(
       JSON.stringify({
         event: "usage_backfill",
@@ -615,9 +643,8 @@ export class Usage {
       this.s.backfilled = from;
       this.save(true);
     }
-    await this.readUniqCalendar(
-      firstRun ? FIRST_DAY : addDays(torontoDate(this.s.backfilled), -40),
-    );
+    await this.readUniqCalendar(this.s.calendarFrom);
+    delete this.s.calendarFrom;
     this.save(true);
     console.info(JSON.stringify({ event: "usage_backfilled" }));
   }
@@ -994,9 +1021,10 @@ return out`,
   private async readStripe() {
     const key = this.secrets.STRIPE_SECRET_KEY;
     if (!key) throw new Error("No Stripe key.");
-    const known = Object.values(this.s.charges);
     // Everything once; then the last 40 days again (new charges and refunds).
-    const since = known.length ? Math.floor(Date.now() / 1000) - 40 * DAY : 0;
+    const since = this.s.chargesFull
+      ? Math.floor(Date.now() / 1000) - 40 * DAY
+      : 0;
     let after: string | null = null;
     for (let page = 0; page < 50; page++) {
       const query = new URLSearchParams({ limit: "100" });
@@ -1040,6 +1068,7 @@ return out`,
       if (!body.has_more || !body.data.length) break;
       after = body.data[body.data.length - 1]!.id;
     }
+    this.s.chargesFull = true;
   }
 
   private ghToken: string | null = null;
