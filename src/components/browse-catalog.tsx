@@ -464,15 +464,13 @@ export function BrowseCatalog({
               <p className={styles.noticeText}>
                 Open its page to make one. It takes about a minute.
               </p>
-              <div className={styles.noticeKeys}>
-                <IntentLink
-                  href={`/${encodeURIComponent(wantedRepo.username)}/${encodeURIComponent(wantedRepo.repo)}`}
-                  className={`e6-key ${styles.noticeKey}`}
-                >
-                  Make a diagram for {wantedRepo.username}/{wantedRepo.repo}
-                  <ArrowRight aria-hidden="true" />
-                </IntentLink>
-              </div>
+              <IntentLink
+                href={`/${encodeURIComponent(wantedRepo.username)}/${encodeURIComponent(wantedRepo.repo)}`}
+                className={`e6-key ${styles.noticeKey} ${styles.noticeRepoKey}`}
+              >
+                Make a diagram for {wantedRepo.username}/{wantedRepo.repo}
+                <ArrowRight aria-hidden="true" />
+              </IntentLink>
             </div>
           ) : (
             <div className={`e6-pocket ${styles.notice}`}>
