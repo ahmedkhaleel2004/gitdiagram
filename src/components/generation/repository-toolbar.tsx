@@ -101,55 +101,48 @@ export function RepositoryToolbar({
       Video
     </button>
   );
-  const keys = (
-    <>
-      {infoKey}
-      <DiagramExport
-        repository={repository}
-        diagram={diagram}
-        getDiagram={getDiagram}
-        disabled={pending}
-        readme={readme}
-      />
-      <EditInMermaid
-        isPublic={Boolean(readme)}
-        repository={repository}
-        diagram={diagram}
-        disabled={pending}
-      />
-      {videoKey}
-      <RegenerateMenu
-        triggerRef={regenerateRef}
-        disabled={pending}
-        onRegenerate={onRegenerate}
-        regenerateDisabled={regenerateDisabled}
-      />
-    </>
-  );
   return (
     <div className={styles.resultToolbar} data-video={Boolean(video)}>
-      <div className={styles.identity}>
-        <h1 className={styles.repositoryTitle}>
-          <a
-            href={`https://github.com/${repository}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span className={styles.owner}>{owner}</span>
-            <span className={styles.slash}>/</span>
-            <wbr />
-            <span className={styles.name}>{name}</span>
-            <ArrowUpRight
-              className={styles.titleArrow}
-              size={18}
-              strokeWidth={2.2}
-              aria-hidden="true"
-            />
-          </a>
-        </h1>
-      </div>
+      <h1 className={styles.repositoryTitle}>
+        <a
+          href={`https://github.com/${repository}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span className={styles.owner}>{owner}</span>
+          <span className={styles.slash}>/</span>
+          <wbr />
+          <span className={styles.name}>{name}</span>
+          <ArrowUpRight
+            className={styles.titleArrow}
+            size={18}
+            strokeWidth={2.2}
+            aria-hidden="true"
+          />
+        </a>
+      </h1>
       <div className={styles.actions}>
-        {keys}
+        {infoKey}
+        <DiagramExport
+          repository={repository}
+          diagram={diagram}
+          getDiagram={getDiagram}
+          disabled={pending}
+          readme={readme}
+        />
+        <EditInMermaid
+          isPublic={Boolean(readme)}
+          repository={repository}
+          diagram={diagram}
+          disabled={pending}
+        />
+        {videoKey}
+        <RegenerateMenu
+          triggerRef={regenerateRef}
+          disabled={pending}
+          onRegenerate={onRegenerate}
+          regenerateDisabled={regenerateDisabled}
+        />
         <InfoPanel
           id={historyId}
           open={historyVisible}

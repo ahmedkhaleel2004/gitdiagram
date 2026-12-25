@@ -99,15 +99,10 @@ export function useDiagramPresentation(
     setFailedKey(candidateKey);
     onRenderError(message);
   };
-  const result = presented ?? {
-    diagram: state.diagram ?? "",
-    state,
-    lastGenerated,
-  };
   // Comparing never changes the candidate or starts another render.
   return {
     presented,
-    result,
+    diagram: presented?.diagram ?? state.diagram ?? "",
     ...presentation,
     layers: [...presentation.layers, ...entries.slice(1)],
     complete: present,

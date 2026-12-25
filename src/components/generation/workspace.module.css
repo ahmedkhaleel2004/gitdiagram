@@ -91,11 +91,9 @@
   gap: 18px 32px;
   width: 100%;
 }
-.identity {
+.repositoryTitle {
   min-width: 0;
   max-width: 100%;
-}
-.repositoryTitle {
   margin: 0;
   font-size: 30px;
   font-weight: 640;
@@ -1323,11 +1321,9 @@
     position: relative;
     gap: 10px;
   }
-  .identity {
+  .repositoryTitle {
     max-width: calc(100% - 82px);
     padding: 7px 0 7px 4px;
-  }
-  .repositoryTitle {
     font-size: 24px;
   }
   .titleArrow {
@@ -1505,10 +1501,8 @@
     align-items: center;
     gap: 14px;
   }
-  .identity {
-    flex: 1;
-  }
   .repositoryTitle {
+    flex: 1;
     overflow: hidden;
     font-size: 23px;
     white-space: nowrap;
