@@ -36,7 +36,7 @@ export async function GET(request: Request): Promise<Response> {
   if (!ai && !agents)
     return jsonErrorResponse("Redis could not be read. Try again.", 503);
   const report: VisibilityReport = {
-    summaries: ai?.summaries ?? [],
+    summaries: ai?.summaries ?? null,
     latest: ai?.latest ?? null,
     agents,
   };

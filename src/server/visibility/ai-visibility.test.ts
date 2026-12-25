@@ -140,6 +140,14 @@ describe("the daily AI visibility run", () => {
     });
   });
 
+  it("fails when a day could not be read, instead of saying none ran", async () => {
+    upstashPipeline.mockResolvedValue([
+      { error: "ERR down" },
+      { result: null },
+    ]);
+    await expect(getAiVisibility(2)).rejects.toThrow("ERR down");
+  });
+
   it("runs once a day unless forced", async () => {
     upstashCommand.mockResolvedValue(null);
     await expect(

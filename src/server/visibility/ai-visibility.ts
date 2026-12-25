@@ -305,6 +305,8 @@ export async function getAiVisibility(
   const results = await upstashPipeline(
     dates.map((date) => ["GET", summaryKey(date)]),
   );
+  const failed = results.find((result) => result.error);
+  if (failed) throw new Error(`Upstash command failed: ${failed.error}`);
   const summaries = results
     .map((result) => parse<AiVisibilitySummary>(result.result))
     .filter((summary): summary is AiVisibilitySummary => summary !== null);

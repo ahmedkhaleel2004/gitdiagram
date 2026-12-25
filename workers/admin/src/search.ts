@@ -196,6 +196,29 @@ export function searchView(
   return { daily, weekly, crawlers };
 }
 
+/**
+ * `view` with the previous view's panels in place of those the site could not
+ * read just now: a failed read must not look like nothing ever ran.
+ */
+export function keepUnread(
+  view: SearchView,
+  previous: SearchView | undefined,
+  visibility: VisibilityReport | null,
+  panel: PanelView | null,
+): { view: SearchView; complete: boolean } {
+  const daily = Boolean(visibility?.summaries);
+  const crawlers = Boolean(visibility?.agents);
+  const weekly = panel !== null;
+  return {
+    view: {
+      daily: daily || !previous ? view.daily : previous.daily,
+      crawlers: crawlers || !previous ? view.crawlers : previous.crawlers,
+      weekly: weekly || !previous ? view.weekly : previous.weekly,
+    },
+    complete: daily && crawlers && weekly,
+  };
+}
+
 function countGaps(diagnoses: GapDiagnosis[]): Array<[GapDiagnosis, number]> {
   const counts = new Map<GapDiagnosis, number>();
   for (const diagnosis of diagnoses)
@@ -260,7 +283,7 @@ export function quoteOf(text: string): string | null {
 
 function questionsView(
   /** Newest first. */
-  runs: VisibilityReport["summaries"],
+  runs: NonNullable<VisibilityReport["summaries"]>,
   detail: VisibilityReport["latest"] | undefined,
 ): Question[] {
   const newest = runs[0];
