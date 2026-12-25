@@ -100,14 +100,14 @@ export function guideSections({ videos }: { videos: boolean }): GuideSection[] {
       heading: "Get a diagram in one step",
       paragraphs: [
         "Replace `hub` with `diagram` in the repository's GitHub URL: `https://github.com/fastapi/fastapi` becomes [gitdiagram.com/fastapi/fastapi](/fastapi/fastapi). You can also paste a GitHub URL, or just `owner/repo`, on the [home page](/). File, branch, issue and pull request URLs work too; they open the repository's diagram.",
-        "If the repository has been diagrammed before, the stored diagram opens at once. Otherwise GitDiagram makes one, usually in about a minute, and keeps it so the next person gets it instantly. Some to try: [FastAPI](/fastapi/fastapi), [Flask](/pallets/flask), [React](/facebook/react) and [Next.js](/vercel/next.js). [Browse](/browse) lists every stored diagram.",
+        "If the repository has been diagrammed before, the stored diagram opens at once. Otherwise GitDiagram makes one, usually in about 10 seconds, and keeps it so the next person gets it instantly. Some to try: [FastAPI](/fastapi/fastapi), [Flask](/pallets/flask), [React](/facebook/react) and [Next.js](/vercel/next.js). [Browse](/browse) lists every stored diagram.",
       ],
     },
     {
       id: "what-it-shows",
       heading: "What the diagram shows",
       paragraphs: [
-        "An AI model reads the repository's file tree, its README and up to 12 of its source files. It writes a short explanation of the architecture, then a graph of the main components (at most 34), grouped into areas, with labeled connections between them. Every file path in the graph is checked against the real repository before the graph is compiled into a [Mermaid](https://mermaid.js.org) flowchart.",
+        "GitDiagram reads the repository's source files and works out which use which. From that map and the README, an AI model writes a short explanation of the architecture, then a graph of the main components (at most 34), grouped into areas, with labeled connections between them. Every file path in the graph is checked against the real repository before the graph is compiled into a [Mermaid](https://mermaid.js.org) flowchart.",
         "Click a component to open its file or folder on GitHub. Drag to move around the diagram and zoom with the + and − keys, and Export downloads a PNG or copies the Mermaid code for your own docs. Below the diagram, each repository page explains how the repository works and lists its components and connections as text.",
         "It is a map of the important parts, not a complete dependency graph. It can simplify or leave things out, and it shows the repository as it was when the diagram was made; Regenerate makes a fresh one.",
         "For what 1,000 of these diagrams say about how the most-starred open-source repositories are built, see [the 2026 architecture report](/open-source-architecture-2026).",
@@ -242,7 +242,7 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
   {
     question: "How accurate is the diagram?",
     answer:
-      "It is made by AI from the file tree, the README and a sample of source files, and every linked path is checked against the real repository. Treat it as a reliable map of the main parts, and confirm details in the code.",
+      "It is made by AI from a map of the source files and which use which, and its arrows and linked paths are checked against the real repository. Treat it as a reliable map of the main parts, and confirm details in the code.",
   },
   {
     question: "Does it work with GitLab, Bitbucket or code on my computer?",

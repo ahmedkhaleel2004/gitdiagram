@@ -179,7 +179,7 @@ export function formatMissingDiagram(
   const lines = [
     `GitDiagram has no diagram of ${ref.username}/${ref.repo} yet.`,
     "",
-    `To make one, open ${diagramUrl(ref)} in a browser: if the repository is public, GitDiagram makes its architecture diagram there, usually in about a minute. Then call get_repository_diagram again to read it.`,
+    `To make one, open ${diagramUrl(ref)} in a browser: if the repository is public, GitDiagram makes its architecture diagram there, usually in about 10 seconds. Then call get_repository_diagram again to read it.`,
     "",
     "This tool never starts a generation itself. Check the owner/repo spelling if the repository should already have one.",
   ];

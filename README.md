@@ -39,13 +39,13 @@ It's free. New diagrams share a daily limit, and after that you can use your own
 
 ## How it works
 
-An AI model reads the repository's file tree, its README and up to 12 source files, then writes the explanation and a graph of the main parts. GitDiagram checks every linked path against the real repository and turns the graph into a Mermaid flowchart. A new diagram takes about a minute. After that it's stored, so the next person gets it right away.
+GitDiagram reads the repository's source files (up to 8 MB of them, the ones most worth reading first) and works out which files use which. From that map and the README, an AI model writes the explanation and draws the main parts. GitDiagram then checks the arrows against the code, checks every linked path against the real repository, and turns the result into a Mermaid flowchart. A new diagram usually takes about 10 seconds. After that it's stored, so the next person gets it right away.
 
 ## What it's good and bad at
 
 Use it for a first look at a codebase you don't know: a new job, an open source project you want to contribute to, a library you might adopt. It also gives you a first draft of a README diagram, and gives a coding agent a map.
 
-- **It isn't a complete dependency graph.** It reads a sample of the code, so it can leave things out or get a connection wrong. Check the code before you rely on an arrow.
+- **It isn't a complete dependency graph.** It shows the main parts, so it leaves things out, and it can get a connection wrong. Check the code before you rely on an arrow.
 - **It draws whole repositories.** In a big monorepo you get the top level, not one package.
 - **It's a snapshot.** Press **Regenerate** after the code changes.
 - **It only reads GitHub**, not GitLab, Bitbucket or code on your computer.

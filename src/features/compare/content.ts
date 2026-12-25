@@ -63,7 +63,7 @@ const GD = {
   setup:
     "None. Replace `hub` with `diagram` in a GitHub URL, or paste the URL on the [home page](/).",
   readsCode:
-    "Yes. An AI model reads the file tree, the README and up to 12 source files; every linked path is checked against the real repository.",
+    "Yes. It reads the source files, works out which use which, and an AI model draws the main parts from that map; arrows and linked paths are checked against the repository.",
   private:
     "Yes. Continue with GitHub for read-only access to only the repositories you pick, or use a fine-grained GitHub token instead. Neither is saved on GitDiagram's servers.",
   price:
@@ -126,7 +126,7 @@ export const COMPARE_PAGES: ComparePage[] = [
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "Replace `hub` with `diagram` in a GitHub URL. A stored diagram opens at once; otherwise one is made in about a minute and kept for the next visitor. You can pan and zoom, read the overview, export a PNG or copy the Mermaid code.",
+          "Replace `hub` with `diagram` in a GitHub URL. A stored diagram opens at once; otherwise one is made, usually in about 10 seconds, and kept for the next visitor. You can pan and zoom, read the overview, export a PNG or copy the Mermaid code.",
           GD_LIMITS,
         ],
       },
@@ -386,7 +386,7 @@ end`,
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "An AI model reads the repository's file tree, README and up to 12 source files and returns a graph of the main components; GitDiagram checks every linked path against the repository and compiles the graph to Mermaid. On the page, each component opens its file or folder on GitHub.",
+          "GitDiagram reads the repository's source files and works out which use which; from that map and the README, an AI model returns a graph of the main components. GitDiagram checks its arrows and every linked path against the repository and compiles the graph to Mermaid. On the page, each component opens its file or folder on GitHub.",
           GD_LIMITS,
         ],
       },
@@ -528,7 +528,7 @@ end
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "Replace `hub` with `diagram` in a GitHub URL. An AI model reads the file tree, README and up to 12 source files and draws the main components; you can export the result as Mermaid.",
+          "Replace `hub` with `diagram` in a GitHub URL. It reads the source files and works out which use which, and an AI model draws the main components; you can export the result as Mermaid.",
           GD_LIMITS,
         ],
       },
@@ -664,7 +664,7 @@ end
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "Replace `hub` with `diagram` in a GitHub URL. An AI model reads the file tree, README and up to 12 source files and draws the main components, each linked to its code.",
+          "Replace `hub` with `diagram` in a GitHub URL. It reads the source files and works out which use which, and an AI model draws the main components, each linked to its code.",
           GD_LIMITS,
         ],
       },
@@ -786,7 +786,7 @@ end
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "Replace `hub` with `diagram` in a GitHub URL. An AI model reads the file tree, README and up to 12 source files and draws the main components in groups, each linked to its code; you can export the result as Mermaid.",
+          "Replace `hub` with `diagram` in a GitHub URL. It reads the source files and works out which use which, and an AI model draws the main components in groups, each linked to its code; you can export the result as Mermaid.",
           GD_LIMITS,
         ],
       },
@@ -887,8 +887,8 @@ export const ROUNDUP_TOOLS: RoundupTool[] = [
   {
     name: "GitDiagram",
     bestFor: "One interactive architecture diagram of any GitHub repository",
-    text: "Replace `hub` with `diagram` in a GitHub URL and get the repository's main components (up to 34) in groups, with labeled connections, each linked to its code, plus a written overview. Exports Mermaid and PNG; private repositories work with read-only GitHub access. It is an AI-made map of the main parts, not a complete dependency graph: it reads up to 12 source files, so check a connection in the code before you rely on it. GitHub repositories only.",
-    readsCode: "Yes (AI, from the file tree, README and up to 12 files)",
+    text: "Replace `hub` with `diagram` in a GitHub URL and get the repository's main components (up to 34) in groups, with labeled connections, each linked to its code, plus a written overview. Exports Mermaid and PNG; private repositories work with read-only GitHub access. It is an AI-made map of the main parts, not a complete dependency graph, so check a connection in the code before you rely on it. GitHub repositories only.",
+    readsCode: "Yes (a map of which files use which, drawn by AI)",
     price: "Free, open source (MIT)",
     href: "/visualize-codebase",
   },

@@ -69,7 +69,7 @@ export function situationPath(slug: string): string {
 }
 
 const LIMITS =
-  "GitDiagram's diagram is made by an AI model from the file tree, the README and up to 12 source files. It is a map of the important parts, at most 34 of them, not a complete dependency graph: it can simplify or leave things out, every linked path is checked against the real repository, and it shows the repository as it was when the diagram was made (Regenerate makes a fresh one).";
+  "GitDiagram reads the source files, works out which use which, and an AI model draws the diagram from that and the README. It is a map of the important parts, at most 34 of them, not a complete dependency graph: it can simplify or leave things out, every linked path is checked against the real repository, and it shows the repository as it was when the diagram was made (Regenerate makes a fresh one).";
 
 const SOURCES = {
   navigatingCode: {
@@ -564,7 +564,7 @@ export const SITUATION_PAGES: SituationPage[] = [
       },
       {
         name: "Make the diagram",
-        text: "Open `gitdiagram.com/{owner}/{repo}` as you would for a public repository. To make the diagram, the file tree, the README and up to 12 source files are sent to the AI provider that writes it.",
+        text: "Open `gitdiagram.com/{owner}/{repo}` as you would for a public repository. To make the diagram, a map of the repository's files and which use which, parts of the README and, in some cases, excerpts of the code are sent to the AI provider that writes it.",
       },
       {
         name: "Know where it is kept",
@@ -857,7 +857,7 @@ export const SITUATION_PAGES: SituationPage[] = [
               "GitDiagram",
               "One clickable diagram, a short overview and, for many repositories, a video",
               "Yes, with read-only GitHub access",
-              "No chat, and it reads only a sample of the files",
+              "No chat, and it shows only the main parts",
             ],
             [
               "[DeepWiki](/compare/deepwiki)",
