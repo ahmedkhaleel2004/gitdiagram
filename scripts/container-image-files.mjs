@@ -76,6 +76,7 @@ export async function containerImageFiles(root) {
     ...DIAGRAM_LAYOUT_FILES,
     "scripts/diagram-layout-version.mjs",
     "scripts/build-diagram-layout-engine.mjs",
+    "scripts/mermaid-patch.mjs",
     // What the image is built from and with.
     ...[
       "Dockerfile",
