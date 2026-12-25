@@ -207,7 +207,7 @@ describe("an answer that is never stored", () => {
     storedNowhere(response);
     expect(response.headers.get("vary")).toBe("Accept");
     expect(response.headers.get("link")).toBe(link);
-    expect(response.headers.get("x-robots-tag")).toBeNull();
+    expect(response.headers.get("x-robots-tag")).toBe("googlebot: noindex");
   });
 
   it("is a missing diagram", async () => {

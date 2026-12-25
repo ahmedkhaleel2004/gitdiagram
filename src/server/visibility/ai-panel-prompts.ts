@@ -58,12 +58,12 @@ const situation: Ungrouped[] = [
   {
     id: "s-code-review-prep",
     text: "I have to review a big pull request in a repo I don't know. How can I quickly see how the pieces fit together first?",
-    page: "/guides/review-an-unfamiliar-pull-request",
+    page: "/guides/understand-a-new-codebase",
   },
   {
     id: "s-interview-prep",
     text: "I have a technical interview at a company with public GitHub repos. How can I quickly understand their codebase architecture to prepare?",
-    page: "/guides/technical-interview-codebase-prep",
+    page: "/guides/understand-a-new-codebase",
   },
   {
     id: "s-explain-to-pm",

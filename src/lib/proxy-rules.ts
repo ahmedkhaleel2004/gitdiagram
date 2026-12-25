@@ -10,7 +10,7 @@ interface HeaderReader {
 }
 
 // First path segments that are the site's own, never a GitHub owner. The
-// longer list in cloudflare-edge.ts adds sections that must not be here: a
+// longer list in site-sections.ts adds sections that must not be here: a
 // page under one of these has no Markdown twin.
 export const RESERVED_FIRST_SEGMENTS = new Set([
   "api",

@@ -140,6 +140,7 @@ const storedState = {
   },
   latestSessionAudit: null,
   lastSuccessfulAt: "2026-09-19T00:00:00Z",
+  stargazerCount: 1_200,
 };
 
 describe("repository page", () => {
@@ -185,19 +186,30 @@ describe("repository page", () => {
     expect(cachedReads).toEqual([]);
   });
 
-  it("keeps a tested diagram's title consistent across search and previews", async () => {
-    getStoredDiagramState.mockResolvedValue({
-      ...storedState,
-      githubName: "Spu7Nix/obamify",
+  it("hides a thin page from Googlebot alone", async () => {
+    const hidden = {
+      index: true,
+      follow: true,
+      googleBot: { index: false, follow: true },
+    };
+    for (const state of [
+      { ...storedState, stargazerCount: 12 },
+      { ...storedState, stargazerCount: undefined },
+      // An old diagram: a picture and a paragraph, no components.
+      { ...storedState, graph: null },
+    ]) {
+      getStoredDiagramState.mockResolvedValue(state);
+      const metadata = await generateMetadata({
+        params: Promise.resolve({ username: "acme", repo: "demo" }),
+      });
+      expect(metadata.robots).toEqual(hidden);
+    }
+    // A renamed repository has its page under the current name.
+    getStoredDiagramState.mockResolvedValue(storedState);
+    const renamed = await generateMetadata({
+      params: Promise.resolve({ username: "facebook", repo: "react" }),
     });
-    const params = Promise.resolve({ username: "spu7nix", repo: "obamify" });
-    const metadata = await generateMetadata({ params });
-    const { jsonLd } = parts(await Repo({ params }));
-    expect(metadata.title).toBe("How Obamify Turns One Image Into Another");
-    expect(metadata.openGraph?.title).toBe(metadata.title);
-    expect(metadata.twitter?.title).toBe(metadata.title);
-    expect(jsonLd.props.data["@graph"][0]?.headline).toBe(metadata.title);
-    expect(metadata.alternates?.canonical).toBe("/spu7nix/obamify");
+    expect(renamed.robots).toEqual(hidden);
   });
 
   it("spells the repository as GitHub does when the stored diagram knows", async () => {

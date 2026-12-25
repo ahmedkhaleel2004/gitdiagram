@@ -4,7 +4,7 @@ import { safeDecode } from "./safe-decode";
 // instead of a real repository. A Reddit post in September 2026 sent about
 // 2,000 visitors to /user/repo alone. None of these pairs is a real GitHub
 // repository, so the page explains the URL instead of running a generation.
-const PLACEHOLDER_OWNERS = new Set([
+export const PLACEHOLDER_OWNERS = new Set([
   "user",
   "username",
   "user-name",
@@ -21,7 +21,7 @@ const PLACEHOLDER_OWNERS = new Set([
   "your-github-username",
 ]);
 
-const PLACEHOLDER_REPOS = new Set([
+export const PLACEHOLDER_REPOS = new Set([
   "repo",
   "repository",
   "project",
