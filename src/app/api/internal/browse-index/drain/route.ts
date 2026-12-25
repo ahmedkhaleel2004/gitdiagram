@@ -1,21 +1,11 @@
+import { cronRefusal } from "~/server/http/shared-secret";
 import { drainPendingBrowseIndex } from "~/server/storage/browse-diagrams";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  if (
-    !cronSecret ||
-    request.headers.get("authorization") !== `Bearer ${cronSecret}`
-  ) {
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      {
-        status: 401,
-        headers: { "Cache-Control": "no-store" },
-      },
-    );
-  }
+  const refused = cronRefusal(request);
+  if (refused) return refused;
 
   try {
     const entryCount = await drainPendingBrowseIndex();

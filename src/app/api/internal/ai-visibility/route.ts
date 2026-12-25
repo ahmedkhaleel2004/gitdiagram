@@ -1,3 +1,4 @@
+import { cronRefusal } from "~/server/http/shared-secret";
 import { errorText, logEvent } from "~/server/log";
 import { runAiVisibility } from "~/server/visibility/ai-visibility";
 
@@ -14,15 +15,8 @@ const RUN_MS = 240_000;
  * once a day with CRON_SECRET; `?force=1` runs again on a day that already ran.
  */
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  if (
-    !cronSecret ||
-    request.headers.get("authorization") !== `Bearer ${cronSecret}`
-  )
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      { status: 401, headers: NO_STORE },
-    );
+  const refused = cronRefusal(request);
+  if (refused) return refused;
   try {
     const summary = await runAiVisibility({
       deadline: Date.now() + RUN_MS,

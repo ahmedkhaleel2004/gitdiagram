@@ -18,6 +18,7 @@ import {
   githubRepoSchema,
   githubUsernameSchema,
 } from "~/server/generate/types";
+import { cronRefusal } from "~/server/http/shared-secret";
 import { errorText, logEvent } from "~/server/log";
 import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
 import { refreshLayoutPages } from "~/server/storage/repo-page-refresh";
@@ -44,9 +45,8 @@ const answer = (status: number, body: Record<string, unknown>) =>
  * does not check out, or takes too long); 409: another layout version.
  */
 export async function POST(request: Request) {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`)
-    return answer(401, { ok: false, error: "Unauthorized." });
+  const refused = cronRefusal(request);
+  if (refused) return refused;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return answer(400, { ok: false, error: "Invalid username or repo." });

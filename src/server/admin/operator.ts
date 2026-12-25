@@ -1,13 +1,9 @@
 import "server-only";
 
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 
 import { readCookie } from "~/server/http/cookies";
+import { sameText } from "~/server/http/shared-secret";
 import { errorText, logEvent } from "~/server/log";
 import { sharedRead } from "~/server/shared-read";
 import { upstashCommand } from "~/server/storage/upstash";
@@ -40,13 +36,6 @@ function operatorToken(): string | null {
 /** Whether VIDEO_ADMIN_TOKEN is set, and long enough to be used. */
 export function isOperatorConfigured(): boolean {
   return operatorToken() !== null;
-}
-
-const digest = (text: string) => createHash("sha256").update(text).digest();
-
-/** Compares digests, so neither the content nor the length leaks in timing. */
-function sameText(a: string, b: string): boolean {
-  return timingSafeEqual(digest(a), digest(b));
 }
 
 export function isOperatorToken(presented: string): boolean {

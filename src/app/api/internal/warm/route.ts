@@ -5,6 +5,7 @@ import {
 } from "~/server/browse-index-cache";
 import { warmVideoCatalogFromIndex } from "~/server/explainer/catalog";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
+import { cronRefusal } from "~/server/http/shared-secret";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -21,19 +22,8 @@ function errorSummary(reason: unknown): string {
  * scanning R2 for videos.
  */
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  if (
-    !cronSecret ||
-    request.headers.get("authorization") !== `Bearer ${cronSecret}`
-  ) {
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      {
-        status: 401,
-        headers: { "Cache-Control": "no-store" },
-      },
-    );
-  }
+  const refused = cronRefusal(request);
+  if (refused) return refused;
 
   const latest = new URL(request.url).searchParams.get("latest") === "1";
   const videoEnabled = isVideoExplainerEnabled();

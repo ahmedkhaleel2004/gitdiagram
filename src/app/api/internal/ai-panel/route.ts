@@ -1,3 +1,4 @@
+import { cronRefusal } from "~/server/http/shared-secret";
 import { errorText, logEvent } from "~/server/log";
 import { runPanelStep } from "~/server/visibility/ai-panel";
 
@@ -15,15 +16,8 @@ const RUN_MS = 240_000;
  * over.
  */
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  if (
-    !cronSecret ||
-    request.headers.get("authorization") !== `Bearer ${cronSecret}`
-  )
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      { status: 401, headers: NO_STORE },
-    );
+  const refused = cronRefusal(request);
+  if (refused) return refused;
   try {
     const result = await runPanelStep({
       deadline: Date.now() + RUN_MS,

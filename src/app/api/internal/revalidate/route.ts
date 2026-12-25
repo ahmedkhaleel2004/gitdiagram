@@ -1,7 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
 import { dropEdgeAnswers } from "~/server/edge-answers";
 import { refreshVideoPagesHere } from "~/server/explainer/cache";
 import { revalidateBrowseIndexCache } from "~/server/browse-index-cache";
+import { cronRefusal } from "~/server/http/shared-secret";
 import {
   refreshDiagramPagesHere,
   refreshLayoutPagesHere,
@@ -10,14 +10,6 @@ import {
 export const dynamic = "force-dynamic";
 
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
-
-function authorized(request: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return false;
-  const given = Buffer.from(request.headers.get("authorization") ?? "");
-  const wanted = Buffer.from(`Bearer ${secret}`);
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
-}
 
 const isName = (value: unknown): value is string =>
   typeof value === "string" && NAME.test(value);
@@ -34,11 +26,8 @@ const isName = (value: unknown): value is string =>
  */
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
-  if (!authorized(request))
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      { status: 401, headers },
-    );
+  const refused = cronRefusal(request);
+  if (refused) return refused;
   const body = (await request.json().catch(() => null)) as {
     video?: { username?: unknown; repo?: unknown };
     diagram?: { username?: unknown; repo?: unknown };
