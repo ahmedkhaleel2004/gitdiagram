@@ -36,6 +36,7 @@ import {
   warmSchedule,
   analyticsContext,
   containerRefusal,
+  interruptedLayout,
   isContainerPath,
   isInternalContainerPath,
   runsWhereTheVisitorIs,
@@ -571,11 +572,22 @@ async function container(
   // A GET (the browse index drain) has no body, and a Request can't carry one.
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const body = hasBody ? await forwarded.arrayBuffer() : null;
+  const maxAttempts = 4;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await forwardToRender(
+      const response = await forwardToRender(
         body ? new Request(forwarded, { body }) : new Request(forwarded),
         env,
+      );
+      if (
+        attempt === maxAttempts ||
+        request.signal.aborted ||
+        !(await interruptedLayout(url.pathname, response))
+      )
+        return response;
+      void response.body?.cancel().catch(() => {});
+      console.warn(
+        JSON.stringify({ event: "diagram_layout.interrupted", attempt }),
       );
     } catch (error) {
       console.error(
@@ -586,7 +598,7 @@ async function container(
           error: error instanceof Error ? error.message.slice(0, 200) : "?",
         }),
       );
-      if (request.signal.aborted || attempt === 4)
+      if (request.signal.aborted || attempt === maxAttempts)
         return Response.json(
           {
             ok: false,
@@ -597,8 +609,9 @@ async function container(
             headers: { "Cache-Control": "no-store", "Retry-After": "5" },
           },
         );
-      await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
     }
+    await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+    request.signal.throwIfAborted();
   }
 }
 
