@@ -14,6 +14,10 @@ import {
   type BrowseSort,
 } from "./catalog";
 
+/** The manifest that names the current generation of the browse index. */
+export const BROWSE_MANIFEST_KEY =
+  "public/v3/_meta/browse-index-manifest.json.gz";
+
 /**
  * The whole browse index in columns, for the server that answers searches
  * and the orders past the manifest's first pages. As parsed JSON the index
@@ -34,9 +38,10 @@ export interface CompactBrowseIndex {
    * Every `toRepoKey` in the stored (newest first) order, each ended by
    * "\n", in runs of whole names (`NAME_RUN_CHARS` or so each): read in, a
    * run is made into a string on its own, so the names are never in memory
-   * twice.
+   * twice. An ASCII run may stay the bytes it was stored as
+   * (`readCompactBrowseIndex`): a byte is a UTF-16 unit then.
    */
-  names: string[];
+  names: Array<string | Buffer>;
   /** The position each run starts at, then `count`. */
   runStarts: Uint32Array;
   /**
@@ -55,8 +60,13 @@ export interface CompactBrowseIndex {
   /** Positions in each order but the stored one (`recent_desc`). */
   orders: Record<StoredOrder, Uint32Array>;
   /** Entries kept as stored because columns would not give them back exactly. */
-  exceptions: Map<number, BrowseIndexEntry>;
+  exceptions: BrowseExceptions;
 }
+
+type BrowseExceptions = Pick<
+  ReadonlyMap<number, BrowseIndexEntry>,
+  "get" | "size" | typeof Symbol.iterator
+>;
 
 const STORED_ORDERS = [
   "recent_asc",
@@ -396,10 +406,35 @@ function runOf(index: CompactBrowseIndex, position: number): number {
 function compactKeyAt(index: CompactBrowseIndex, position: number) {
   const run = runOf(index, position);
   const base = index.offsets[index.runStarts[run]!]!;
-  return index.names[run]!.slice(
-    index.offsets[position]! - base,
-    index.offsets[position + 1]! - 1 - base,
-  );
+  const from = index.offsets[position]! - base;
+  const to = index.offsets[position + 1]! - 1 - base;
+  const text = index.names[run]!;
+  return typeof text === "string"
+    ? text.slice(from, to)
+    : asciiDecoder.decode(text.subarray(from, to));
+}
+
+const asciiDecoder = new TextDecoder();
+
+/** `indexOf` in one run of names, for one query: in a string or in bytes. */
+function nameFinder(query: string) {
+  const length = query.length;
+  const first = query.charCodeAt(0);
+  const last = query.charCodeAt(length - 1);
+  const ascii = /^[\0-\x7f]*$/.test(query);
+  return (text: string | Buffer, from: number): number => {
+    if (typeof text === "string") return text.indexOf(query, from);
+    if (!ascii) return -1;
+    // The platform's own search, fast from the first call: a loop here is
+    // only compiled when searches come thick. A letter or two are in too many
+    // names to make a call for each.
+    if (length > 2) return text.indexOf(query, from, "latin1");
+    for (let end = from + length - 1; end < text.length; end++) {
+      if (text[end] === last && text[end - length + 1] === first)
+        return end - length + 1;
+    }
+    return -1;
+  };
 }
 
 /** The entry at a stored position, exactly as it was stored. */
@@ -481,13 +516,14 @@ function markNameMatches(
   marks: Uint8Array,
 ) {
   const { names, offsets, runStarts } = index;
+  const find = nameFinder(query);
   let position = 0;
   for (let run = 0; run < names.length; run++) {
     const text = names[run]!;
     const base = offsets[runStarts[run]!]!;
     let from = 0;
     for (;;) {
-      const hit = text.indexOf(query, from);
+      const hit = find(text, from);
       if (hit < 0) break;
       const at = base + hit;
       while (offsets[position + 1]! <= at) position++;
@@ -500,6 +536,21 @@ function markNameMatches(
       }
     }
   }
+}
+
+// Room for one search's matches, kept between searches: a search runs to its
+// end without a pause, so no two ever share it, and making it anew left 1.8 MB
+// behind each time (tens of MB beside a loading index in a 128 MB isolate).
+let searchRoom = { marks: new Uint8Array(0), matches: new Uint32Array(0) };
+
+function roomFor(count: number) {
+  if (searchRoom.marks.length !== count) {
+    searchRoom = {
+      marks: new Uint8Array(count),
+      matches: new Uint32Array(count),
+    };
+  }
+  return searchRoom;
 }
 
 /** The same page `getBrowsePageFromPreparedIndex` lists for these entries. */
@@ -523,9 +574,10 @@ export function getBrowsePageFromCompactIndex(
   const filtered = normalizedQuery !== "" || minStars > 0;
   if (filtered) {
     const { stars } = index;
-    const marks = normalizedQuery ? new Uint8Array(index.count) : null;
+    const room = roomFor(index.count);
+    const marks = normalizedQuery ? room.marks.fill(0) : null;
     if (marks) markNameMatches(index, normalizedQuery, marks);
-    const matches = new Uint32Array(index.count);
+    const { matches } = room;
     let count = 0;
     for (let k = 0; k < index.count; k++) {
       const position = order ? order[k]! : k;
@@ -600,6 +652,103 @@ function assertLittleEndian() {
 
 const align8 = (value: number) => Math.ceil(value / 8) * 8;
 
+const EXCEPTIONS_FIELD = ',"exceptions":[';
+
+/**
+ * The header's exceptions (its last field, sorted by position) left as the
+ * bytes they are stored as; one is made into an entry when it is listed.
+ * Parsed, 12,000 of them left 8 MB of garbage behind every index read, which
+ * piled up over twenty reads before it was collected.
+ */
+class StoredExceptions implements BrowseExceptions {
+  readonly size: number;
+  private readonly positions: Uint32Array;
+  private readonly starts: Uint32Array;
+  private readonly ends: Uint32Array;
+
+  /** `from`: after the "[" of the list, which is `[position,{…}],…]}`. */
+  constructor(
+    private readonly json: Uint8Array<ArrayBuffer>,
+    from: number,
+  ) {
+    const found: number[] = [];
+    const expect = (at: number, character: string) => {
+      if (json[at] !== character.charCodeAt(0))
+        throw new Error("Unreadable exceptions in the compact browse index.");
+      return at + 1;
+    };
+    let at = from;
+    while (json[at] !== 0x5d /* ] */) {
+      at = expect(found.length ? expect(at, ",") : at, "[");
+      let position = 0;
+      for (; json[at]! >= 0x30 && json[at]! <= 0x39; at++)
+        position = position * 10 + json[at]! - 0x30;
+      const start = expect(at, ",");
+      at = expect(start, "{");
+      // An entry holds no other object; a "}" inside a string does not end it.
+      for (let inText = false; inText || json[at] !== 0x7d /* } */; at++) {
+        if (at >= json.length) expect(at, "}");
+        if (json[at] === 0x22 /* " */) inText = !inText;
+        else if (inText && json[at] === 0x5c /* \\ */) at++;
+      }
+      found.push(position, start, ++at);
+      at = expect(at, "]");
+    }
+    this.size = found.length / 3;
+    const column = (offset: number) =>
+      Uint32Array.from({ length: this.size }, (_, i) => found[i * 3 + offset]!);
+    this.positions = column(0);
+    this.starts = column(1);
+    this.ends = column(2);
+  }
+
+  private entryAt(i: number) {
+    const json = this.json.subarray(this.starts[i], this.ends[i]);
+    return JSON.parse(new TextDecoder().decode(json)) as BrowseIndexEntry;
+  }
+
+  get(position: number) {
+    let low = 0;
+    let high = this.size;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.positions[middle]! < position) low = middle + 1;
+      else high = middle;
+    }
+    return this.positions[low] === position ? this.entryAt(low) : undefined;
+  }
+
+  *[Symbol.iterator](): MapIterator<[number, BrowseIndexEntry]> {
+    for (let i = 0; i < this.size; i++)
+      yield [this.positions[i]!, this.entryAt(i)];
+  }
+
+  free() {
+    freeBuffer(this.json.buffer);
+  }
+}
+
+/** The header, its exceptions left as bytes. */
+function readHeaderInPlace(json: Uint8Array<ArrayBuffer>) {
+  // A quote inside a JSON text is escaped, so this is the field itself.
+  const field = new TextEncoder().encode(EXCEPTIONS_FIELD);
+  let at = json.indexOf(field[0]!);
+  while (at >= 0 && !field.every((byte, i) => json[at + i] === byte))
+    at = json.indexOf(field[0]!, at + 1);
+  if (at < 0) throw new Error("No exceptions in the compact browse index.");
+  const head = new TextDecoder().decode(json.subarray(0, at));
+  return {
+    header: JSON.parse(`${head}}`) as Omit<CompactHeader, "exceptions">,
+    exceptions: new StoredExceptions(json, at + field.length),
+  };
+}
+
+function freeBuffer(buffer: ArrayBufferLike) {
+  (buffer as ArrayBuffer & { transfer(bytes: number): ArrayBuffer }).transfer(
+    0,
+  );
+}
+
 /** Where each column sits in the block after the header. */
 function columnLayout(count: number) {
   const columns: Array<[string, number]> = [
@@ -649,7 +798,9 @@ export function* encodeCompactBrowseIndex(
       generation: index.generation,
       count: index.count,
       runStarts: Array.from(index.runStarts),
-      runBytes: index.names.map(utf8Length),
+      runBytes: index.names.map((run) =>
+        typeof run === "string" ? utf8Length(run) : run.byteLength,
+      ),
       languages: index.languages,
       exceptions: Array.from(index.exceptions),
     } satisfies CompactHeader),
@@ -679,7 +830,9 @@ export function* encodeCompactBrowseIndex(
   }
 
   const encoder = new TextEncoder();
-  for (const run of index.names) yield encoder.encode(run);
+  for (const run of index.names) {
+    yield typeof run === "string" ? encoder.encode(run) : run.slice();
+  }
 }
 
 /** Gzips the stored form into one buffer. */
@@ -712,8 +865,32 @@ export async function gzipCompactBrowseIndex(
   return out;
 }
 
+/**
+ * A stream's pieces, each good until the next is asked for. On Workers they
+ * all arrive in one buffer; left to itself the stream makes a new one for
+ * every piece, 25 MB of them for a whole index. Node's gzip stream cannot.
+ */
+function pieceReader(stream: ReadableStream<Uint8Array>) {
+  let byob: ReadableStreamBYOBReader;
+  try {
+    byob = stream.getReader({ mode: "byob" });
+  } catch {
+    return stream.getReader();
+  }
+  let buffer = new ArrayBuffer(CHUNK_BYTES / 4);
+  return {
+    async read() {
+      const piece = await byob.read(new Uint8Array(buffer));
+      // Reading moves the buffer into the answer; take it back.
+      if (piece.value) buffer = piece.value.buffer;
+      return piece;
+    },
+    releaseLock: () => byob.releaseLock(),
+  };
+}
+
 /** Reads exactly as many bytes as a target holds from a stream of pieces. */
-function streamFiller(reader: ReadableStreamDefaultReader<Uint8Array>) {
+function streamFiller(reader: ReturnType<typeof pieceReader>) {
   let chunk: Uint8Array = new Uint8Array(0);
   let used = 0;
   return {
@@ -722,7 +899,8 @@ function streamFiller(reader: ReadableStreamDefaultReader<Uint8Array>) {
       while (filled < target.byteLength) {
         if (used >= chunk.byteLength) {
           const { done, value } = await reader.read();
-          if (done) throw new Error("The compact browse index is truncated.");
+          if (done || !value)
+            throw new Error("The compact browse index is truncated.");
           chunk = value;
           used = 0;
           continue;
@@ -740,7 +918,7 @@ function streamFiller(reader: ReadableStreamDefaultReader<Uint8Array>) {
       if (used < chunk.byteLength) return false;
       for (;;) {
         const { done, value } = await reader.read();
-        if (done) return true;
+        if (done || !value) return true;
         if (value.byteLength > 0) return false;
       }
     },
@@ -749,15 +927,18 @@ function streamFiller(reader: ReadableStreamDefaultReader<Uint8Array>) {
 
 /**
  * Reads the stored form from its gzipped bytes as they arrive: the columns
- * go straight into their arrays, so the whole file is never in memory.
+ * go straight into their arrays, so the whole file is never in memory. With
+ * `asBytes` the names and exceptions stay bytes beside them, so that
+ * `freeCompactBrowseIndex` gives everything back at once.
  */
 export async function readCompactBrowseIndex(
   gzipped: ReadableStream<Uint8Array<ArrayBuffer>>,
+  { asBytes = false }: { asBytes?: boolean } = {},
 ): Promise<CompactBrowseIndex> {
   assertLittleEndian();
-  const reader = gzipped
-    .pipeThrough(new DecompressionStream("gzip"))
-    .getReader();
+  const reader = pieceReader(
+    gzipped.pipeThrough(new DecompressionStream("gzip")),
+  );
   try {
     const input = streamFiller(reader);
     const head = new Uint8Array(12);
@@ -773,23 +954,38 @@ export async function readCompactBrowseIndex(
       align8(12 + words.getUint32(8, true)) - 12,
     );
     await input.fill(headerBytes);
-    const header = JSON.parse(
-      new TextDecoder().decode(
-        headerBytes.subarray(0, words.getUint32(8, true)),
-      ),
-    ) as CompactHeader;
+    const json = headerBytes.subarray(0, words.getUint32(8, true));
+    let header: Omit<CompactHeader, "exceptions">;
+    let exceptions: BrowseExceptions;
+    if (asBytes) ({ header, exceptions } = readHeaderInPlace(json));
+    else {
+      const parsed = JSON.parse(
+        new TextDecoder().decode(json),
+      ) as CompactHeader;
+      header = parsed;
+      exceptions = new Map(parsed.exceptions);
+    }
     const { count } = header;
 
     const { layout, bytes } = columnLayout(count);
-    const block = new ArrayBuffer(bytes);
-    await input.fill(new Uint8Array(block));
+    const nameBytes = header.runBytes.reduce((sum, run) => sum + run, 0);
+    const block = new ArrayBuffer(bytes + (asBytes ? nameBytes : 0));
+    await input.fill(new Uint8Array(block, 0, bytes));
     const column = (name: string) => layout.get(name)!.at;
+    const offsets = new Uint32Array(block, column("offsets"), count + 1);
     const decoder = new TextDecoder();
-    const names = [];
-    for (const bytes of header.runBytes) {
-      const run = new Uint8Array(bytes);
+    const names: CompactBrowseIndex["names"] = [];
+    const longestRun = asBytes
+      ? null
+      : new ArrayBuffer(Math.max(0, ...header.runBytes));
+    let at = bytes;
+    for (const [i, length] of header.runBytes.entries()) {
+      const run = Buffer.from(longestRun ?? block, longestRun ? 0 : at, length);
       await input.fill(run);
-      names.push(decoder.decode(run));
+      at += length;
+      const units =
+        offsets[header.runStarts[i + 1]!]! - offsets[header.runStarts[i]!]!;
+      names.push(asBytes && units === length ? run : decoder.decode(run));
     }
     if (!(await input.atEnd())) {
       throw new Error("The compact browse index has trailing bytes.");
@@ -804,17 +1000,27 @@ export async function readCompactBrowseIndex(
       count,
       names,
       runStarts: Uint32Array.from(header.runStarts),
-      offsets: new Uint32Array(block, column("offsets"), count + 1),
+      offsets,
       timestamps: new Float64Array(block, column("timestamps"), count),
       stars: new Float64Array(block, column("stars"), count),
       flags: new Uint16Array(block, column("flags"), count),
       languages: header.languages,
       orders,
-      exceptions: new Map(header.exceptions),
+      exceptions,
     };
   } finally {
     reader.releaseLock();
   }
+}
+
+/**
+ * Gives back the memory (25 MB) of an index read with `asBytes` that nobody
+ * will ask again. Left to the garbage collector, replaced ones stayed until
+ * an isolate held more than its 128 MB.
+ */
+export function freeCompactBrowseIndex(index: CompactBrowseIndex) {
+  freeBuffer(index.timestamps.buffer);
+  if (index.exceptions instanceof StoredExceptions) index.exceptions.free();
 }
 
 /**

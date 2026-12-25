@@ -16,6 +16,7 @@ import {
   compactEntries,
   compactTopEntries,
   encodeCompactBrowseIndex,
+  freeCompactBrowseIndex,
   getBrowsePageFromCompactIndex,
   gzipCompactBrowseIndex,
   readCompactBrowseIndex,
@@ -210,6 +211,60 @@ describe("compact browse index", () => {
             query.rotation !== now - 2,
         ),
       );
+    },
+  );
+
+  it(
+    "lists the same pages with everything kept as bytes",
+    { timeout: 20_000 },
+    async () => {
+      const entries = makeEntries(30_000, 5);
+      // One run has names that are not ASCII: it is made into a string.
+      entries[29_000] = { ...entries[29_000]!, repo: "caf\u00e9-aab-\u6f22" };
+      // Kept whole, with what could be taken for the end of an entry.
+      entries[77] = {
+        ...entries[77]!,
+        language: '"exceptions":[ }],[ \\',
+        lastSuccessfulAt: '}"\\',
+      };
+      const built = buildCompactBrowseIndex(entries, "g");
+      const gzipped = await gzipCompactBrowseIndex(built);
+      const read = await readCompactBrowseIndex(new Blob([gzipped]).stream(), {
+        asBytes: true,
+      });
+      const kinds = read.names.map((run) => typeof run);
+      expect(new Set(kinds)).toEqual(new Set(["object", "string"]));
+
+      const needles = [
+        "aab",
+        "ab-",
+        "aa",
+        "o-",
+        "caf\u00e9",
+        "\u6f22",
+        "\ud800",
+      ];
+      for (let i = 0; i < 300; i++) {
+        const { username, repo } = entries[(i * 97) % entries.length]!;
+        const name = `${username}/${repo}`;
+        needles.push(name.slice(i % 7, (i % 7) + 1 + (i % 11)));
+      }
+      for (const q of needles)
+        for (const query of [{ q }, { q, sort: "name", page: 3 }])
+          expect(
+            JSON.stringify(getBrowsePageFromCompactIndex(read, query)),
+            q,
+          ).toBe(JSON.stringify(getBrowsePageFromCompactIndex(built, query)));
+      expect(JSON.stringify(compactEntries(read))).toBe(
+        JSON.stringify(entries),
+      );
+      expect(await gzipCompactBrowseIndex(read)).toEqual(gzipped);
+
+      freeCompactBrowseIndex(read);
+      expect(read.stars).toHaveLength(0);
+      expect(
+        read.names.filter((run) => run.length && typeof run !== "string"),
+      ).toEqual([]);
     },
   );
 

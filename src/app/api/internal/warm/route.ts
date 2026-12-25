@@ -41,7 +41,7 @@ export async function GET(request: Request) {
   const [browseResult, videoResult, searchResult] = await Promise.allSettled([
     getCachedRecentBrowseIndex({ refresh: latest }),
     videoEnabled ? warmVideoCatalogFromIndex() : Promise.resolve(null),
-    // Searches answer from this instance's copy of the index at once.
+    // Searches answer from the shared copy of the index at once.
     warmBrowseSearchIndex(),
   ]);
 

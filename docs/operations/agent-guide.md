@@ -29,6 +29,7 @@ on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/c
 - a new durable object class the server binds must ship in `gitdiagram` one deploy earlier.
 - every deploy empties the page cache and cuts open streams. many deploys in a day cost R2 writes and slow first views.
 - `workers/state` owns live counters, locks, payments, controls and sign-in and video indexes. the four site workers call its one SQLite durable object directly. the dashboard, containers and scripts use its authenticated HTTP endpoint under the old `UPSTASH_REDIS_REST_*` names. ship it by hand before a site change that needs it. see `workers/state/README.md`.
+- `workers/browse-search` keeps the browse index loaded and answers searches for both servers, which bind its class. its first deploy is by hand, before the site's: `bunx wrangler deploy -c workers/browse-search/wrangler.jsonc`. without it `cf:deploy` stops before it builds anything and names it. after that every site deploy ships it too. searches work without it, only slower, so it can be rolled back alone; to stop using it, roll back the two servers. never delete it while a server binds it.
 - `workers/presence` and `workers/errors` deploy by hand (`bunx wrangler deploy` in the folder), before a site deploy that needs them. bump `PRESENCE_PROTOCOL` with any protocol change, worker first.
 - roll back all four, servers first: `bunx wrangler rollback -c wrangler.server.jsonc`, `-c wrangler.server-local.jsonc`, plain, then `-c wrangler.edge.jsonc`.
 - vercel is not a rollback any more.
@@ -57,7 +58,7 @@ $10,000 of cloudflare startup credits, to 2027-10-07 (balance: `GET /accounts/<i
 
 ### staging
 
-`node scripts/cf-staging.mjs deploy` puts the whole site on `gitdiagram-staging` with its own bucket, redis and a test stripe key. `destroy` removes it. a branch preview with live data: `bun run cf:preview deploy` puts this checkout on its own four `gitdiagram-preview*` workers at gd.ahmedkhaleel.com (behind my login), reading live diagrams and never changing them (no crons but the warm-up, no containers, test stripe key). `scripts/video-model-replay.mjs` replays a recorded generation, so load tests cost nothing.
+`node scripts/cf-staging.mjs deploy` puts the whole site on `gitdiagram-staging` with its own bucket, redis and a test stripe key. `destroy` removes it. a branch preview with live data: `bun run cf:preview deploy` puts this checkout on its own five `gitdiagram-preview*` workers at gd.ahmedkhaleel.com (behind my login), reading live diagrams and never changing them (no crons but the warm-up, no containers, test stripe key). `scripts/video-model-replay.mjs` replays a recorded generation, so load tests cost nothing.
 
 ## diagram pipeline (`src/server/generate/`, details in `docs/architecture.md`)
 

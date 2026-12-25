@@ -130,6 +130,13 @@
         "class_name": "UsRelay",
         "script_name": "gitdiagram",
       },
+      // The loaded copy of the browse index that answers searches
+      // (workers/browse-search). Its Worker must exist before this deploys.
+      {
+        "name": "BROWSE_SEARCH",
+        "class_name": "BrowseSearch",
+        "script_name": "gitdiagram-browse-search",
+      },
     ],
   },
 }
