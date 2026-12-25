@@ -60,6 +60,27 @@ describe("the chat view's pan and zoom", () => {
     expect(at()).not.toBe(before);
   });
 
+  it("zooms a pinch about the point between the fingers, which they carry along", () => {
+    const read = () => {
+      const [, x, y, scale] =
+        /translate3d\((.*?)px, (.*?)px.*scale\((.*?)\)/.exec(at())!;
+      return { x: Number(x), y: Number(y), scale: Number(scale) };
+    };
+    const before = read();
+    pointer("down", 1, 200, 200);
+    pointer("down", 2, 300, 200);
+    pointer("move", 2, 340, 220);
+    const after = read();
+    expect(after.scale / before.scale).toBeCloseTo(Math.hypot(140, 20) / 100);
+    // What was between the fingers (250, 200) is still there (270, 210).
+    expect((270 - after.x) / after.scale).toBeCloseTo(
+      (250 - before.x) / before.scale,
+    );
+    expect((210 - after.y) / after.scale).toBeCloseTo(
+      (200 - before.y) / before.scale,
+    );
+  });
+
   it("goes on moving the diagram with the finger left after a pinch", () => {
     pointer("down", 1, 200, 200);
     pointer("down", 2, 300, 200);
