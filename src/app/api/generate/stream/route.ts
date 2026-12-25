@@ -138,12 +138,6 @@ function createAbortError() {
   return new DOMException("Generation aborted.", "AbortError");
 }
 
-function throwIfAborted(signal: AbortSignal) {
-  if (signal.aborted) {
-    throw signal.reason instanceof Error ? signal.reason : createAbortError();
-  }
-}
-
 export async function POST(request: Request) {
   const admission = await admitGenerationRequest(request);
   if (!admission.admitted) {
@@ -316,7 +310,7 @@ export async function POST(request: Request) {
         };
 
         try {
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
           send({
             status: "started",
             session_id: audit.sessionId,
@@ -348,16 +342,6 @@ export async function POST(request: Request) {
             used_own_ai_key: Boolean(apiKey),
             used_private_github_token: Boolean(githubPat),
           });
-          const announceStarted = () => {
-            liveStarted = true;
-            void emitLiveEvent({
-              kind: "diagram.started",
-              repo: liveLabel,
-              ownKey: Boolean(apiKey),
-              job: { id: audit.sessionId, state: "start", label: liveLabel },
-              ...requestOrigin(request),
-            });
-          };
 
           // Ends a run that free-only mode does not allow, before OpenAI is
           // asked for anything.
@@ -384,8 +368,6 @@ export async function POST(request: Request) {
               failure_stage: "started",
               validation_error: error,
               ...(quotaResetAt ? { quota_reset_at: quotaResetAt } : {}),
-              cost_summary: audit.finalCost ?? audit.estimatedCost,
-              latest_session_audit: audit,
             });
             throw new GenerationStoppedError(errorCode);
           };
@@ -412,7 +394,14 @@ export async function POST(request: Request) {
           storageVisibility = githubData.isPrivate ? "private" : "public";
           if (!githubPat?.trim() && !githubData.isPrivate)
             liveLabel = `${username}/${repo}`;
-          announceStarted();
+          liveStarted = true;
+          void emitLiveEvent({
+            kind: "diagram.started",
+            repo: liveLabel,
+            ownKey: Boolean(apiKey),
+            job: { id: audit.sessionId, state: "start", label: liveLabel },
+            ...requestOrigin(request),
+          });
           let analysisModel = selectAnalysisModel({
             provider,
             model,
@@ -592,7 +581,7 @@ export async function POST(request: Request) {
             cost_summary: estimate.costSummary,
           });
 
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
           if (tokenCount >= MAX_GENERATION_INPUT_TOKENS) {
             const error = REPOSITORY_TOO_LARGE_ERROR;
             audit = withFailure(audit, {
@@ -606,8 +595,6 @@ export async function POST(request: Request) {
               error_code: "TOKEN_LIMIT_EXCEEDED",
               validation_error: error,
               failure_stage: "started",
-              cost_summary: audit.finalCost ?? audit.estimatedCost,
-              latest_session_audit: audit,
             });
             return;
           }
@@ -624,7 +611,7 @@ export async function POST(request: Request) {
             session_id: audit.sessionId,
             message: `Sending explanation request to ${analysisModel}...`,
           });
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
 
           audit = withTimelineEvent(
             audit,
@@ -905,7 +892,7 @@ export async function POST(request: Request) {
               for await (const chunk of coalesceTextChunks(
                 explanationStream.stream,
               )) {
-                throwIfAborted(signal);
+                signal.throwIfAborted();
                 // Count graph JSON too, even after the visible overview ends.
                 reportProgress?.();
                 explanationResponse += chunk;
@@ -1001,8 +988,6 @@ export async function POST(request: Request) {
               error_code: "GRAPH_VALIDATION_FAILED",
               validation_error: graphResult.validationError,
               failure_stage: "graph_validating",
-              cost_summary: audit.finalCost ?? audit.estimatedCost,
-              latest_session_audit: audit,
             });
             return;
           }
@@ -1021,7 +1006,7 @@ export async function POST(request: Request) {
             graph_attempts: audit.graphAttempts,
           });
 
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
           const diagramCompileStartedAt = performance.now();
           const diagram = compileDiagramGraph({
             graph: validGraph,
@@ -1049,7 +1034,7 @@ export async function POST(request: Request) {
             hasCompleteMeasuredUsage: accounting.hasCompleteMeasuredUsage,
             graphAttemptCount: audit.graphAttempts.length,
           });
-          throwIfAborted(generationAbortController.signal);
+          generationAbortController.signal.throwIfAborted();
           audit = withFinalCost(audit, finalCost);
           audit = withSuccess(
             withTimelineEvent(
@@ -1070,7 +1055,6 @@ export async function POST(request: Request) {
           queueTerminal({
             status: "complete",
             session_id: audit.sessionId,
-            cost_summary: audit.finalCost ?? audit.estimatedCost,
             diagram,
             explanation,
             graph: validGraph,
@@ -1122,8 +1106,6 @@ export async function POST(request: Request) {
             error_code: normalized.errorCode,
             failure_stage: audit.failureStage,
             validation_error: audit.validationError,
-            cost_summary: audit.finalCost ?? audit.estimatedCost,
-            latest_session_audit: audit,
           });
         } finally {
           const sendTerminal = async (
