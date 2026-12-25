@@ -1,3 +1,4 @@
+import { diagramCarvingVersion as diagramCarvingVersionOf } from "./scripts/diagram-carving-version.mjs";
 import { diagramLayoutVersion as diagramLayoutVersionOf } from "./scripts/diagram-layout-version.mjs";
 import { diagramPictureVersion as diagramPictureVersionOf } from "./scripts/diagram-picture-version.mjs";
 
@@ -80,6 +81,13 @@ const diagramLayoutVersion = diagramLayoutVersionOf(
   new URL("./", import.meta.url),
 );
 
+// The version of the code that weighs a diagram's carvings for its page
+// (scripts/diagram-carving-version.mjs): storage keeps them, with the layout,
+// for exactly one version.
+const diagramCarvingVersion = diagramCarvingVersionOf(
+  new URL("./", import.meta.url),
+);
+
 // The version of the code that draws README pictures
 // (scripts/diagram-picture-version.mjs): storage keeps a picture for exactly
 // one version.
@@ -92,6 +100,7 @@ const config = {
   reactStrictMode: false,
   env: {
     NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION: diagramLayoutVersion,
+    DIAGRAM_CARVING_VERSION: diagramCarvingVersion,
     DIAGRAM_PICTURE_VERSION: diagramPictureVersion,
   },
   serverExternalPackages: ["puppeteer-core", "ffmpeg-static"],
