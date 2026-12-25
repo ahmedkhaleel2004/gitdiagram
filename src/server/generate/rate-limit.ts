@@ -1,5 +1,5 @@
 import { networkOf } from "~/lib/network";
-import { upstashEval } from "~/server/storage/upstash";
+import { upstashEval, type UpstashEval } from "~/server/storage/upstash";
 
 const DEFAULT_MAX_GENERATIONS = 8;
 const DEFAULT_WINDOW_SECONDS = 60 * 60;
@@ -151,6 +151,8 @@ export async function consumeRateLimit(params: {
   max: number;
   windowSeconds: number;
   unavailableEvent: string;
+  /** Asks in a batch with other commands. On its own trip when left out. */
+  evaluate?: UpstashEval;
 }): Promise<GenerationRateLimitResult> {
   const { windowStartSeconds, remainingSeconds } = getCurrentRateLimitWindow(
     params.windowSeconds,
@@ -166,7 +168,7 @@ export async function consumeRateLimit(params: {
   }
 
   try {
-    const result = await upstashEval<[number, number]>({
+    const result = await (params.evaluate ?? upstashEval)<[number, number]>({
       script: GENERATION_RATE_LIMIT_SCRIPT,
       keys: [params.buildKey(params.clientIp, windowStartSeconds)],
       args: [params.max, remainingSeconds],
@@ -201,6 +203,7 @@ export async function consumeRateLimit(params: {
  */
 export function consumeGenerationRateLimit(params: {
   clientIp: string | null;
+  evaluate?: UpstashEval;
 }): Promise<GenerationRateLimitResult> {
   return consumeRateLimit({
     ...params,
@@ -217,6 +220,7 @@ export function consumeGenerationRateLimit(params: {
  */
 export function consumeGenerationInfrastructureRateLimit(params: {
   clientIp: string | null;
+  evaluate?: UpstashEval;
 }): Promise<GenerationRateLimitResult> {
   return consumeRateLimit({
     ...params,
@@ -232,13 +236,14 @@ async function refundRateLimit(params: {
   windowStartSeconds: number;
   buildKey: (clientIp: string, windowStartSeconds: number) => string;
   failureEvent: string;
+  evaluate?: UpstashEval;
 }): Promise<void> {
   if (!params.clientIp) {
     return;
   }
 
   try {
-    await upstashEval<number>({
+    await (params.evaluate ?? upstashEval)<number>({
       script: GENERATION_RATE_LIMIT_REFUND_SCRIPT,
       keys: [params.buildKey(params.clientIp, params.windowStartSeconds)],
       args: [],
@@ -255,13 +260,14 @@ async function refundRateLimit(params: {
 
 /**
  * Returns a consumed slot when the request is rejected before any billable work
- * starts. The limiter runs first on purpose — it also shields the cancellation
- * registration behind it — so a caller who is turned away by a session conflict
- * or an unavailable Redis must not lose quota they never spent.
+ * starts. The limits are taken in the same trip as the cancellation
+ * registration, so a caller who is turned away by the other limit, a session
+ * conflict or an unavailable Redis must not lose quota they never spent.
  */
 export async function refundGenerationRateLimit(params: {
   clientIp: string | null;
   windowStartSeconds: number;
+  evaluate?: UpstashEval;
 }): Promise<void> {
   return refundRateLimit({
     ...params,
@@ -273,6 +279,7 @@ export async function refundGenerationRateLimit(params: {
 export async function refundGenerationInfrastructureRateLimit(params: {
   clientIp: string | null;
   windowStartSeconds: number;
+  evaluate?: UpstashEval;
 }): Promise<void> {
   return refundRateLimit({
     ...params,
