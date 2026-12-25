@@ -61,10 +61,10 @@ const log = openLog(
 );
 // Sarvam bills in rupees (src/server/generate/pricing.ts).
 const INR_PER_USD = 92.6;
-// Measured on 21 repositories (experiments/repo-walkthrough/README.md).
-const USUAL_USD = 0.028;
+// Measured on 15 repositories (experiments/repo-walkthrough/README.md).
+const USUAL_USD = 0.05;
 const USUAL_SECONDS = 97;
-const MOST_USD = 0.1;
+const MOST_USD = 0.15;
 const TIMEOUT_MS = 10 * 60_000;
 
 const entries = await readBrowseIndexEntries();

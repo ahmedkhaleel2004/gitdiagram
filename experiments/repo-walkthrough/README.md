@@ -1,5 +1,48 @@
 # A longer explanation for well-known repositories (2026-12-25)
 
+## Second round: truth first
+
+**Verdict: 2.1 to 2.5% of claims have a wrong detail, down from 12%.** Judged blind by
+GPT-6.2 Sol on repositories drawn at random from the 1,000 most worth it, none used before.
+
+|                                | First version, 20 | Second version, 20 fresh | With the last check, 12 fresh |
+| ------------------------------ | ----------------- | ------------------------ | ----------------------------- |
+| Claims                         | 547               | 404                      | 234                           |
+| With a wrong detail            | 65 (12%)          | 10 (2.5%)                | 5 (2.1%)                      |
+| Of these: wrong place / order  | not asked         | 3 / 0                    | 0 / 0                         |
+| Neither shown nor contradicted | 44 (8%)           | 5 (1%)                   | 4 (2%)                        |
+| Preferred to the overview      | 20 of 20          | 16, 3 lost, 1 even       | 9, 3 lost                     |
+| Median length, characters      | 6,153             | about 2,000              | 1,637                         |
+
+The price is depth: 8.4 of 10 before, 6.5 now (the overview: 5.1).
+
+What was wrong with the 65: half were true of the ordinary case and passed over a second
+branch; a quarter were a second fact tied to a true first one; a sixth credited a
+neighbouring function; the rest told an order or a consequence the code does not show.
+
+What did it:
+
+- **One fact in one short sentence.** Of the 547, claims under 200 characters were wrong 7%
+  of the time, longer ones 14%; after a strict check 1.2% against 10%.
+- **Nothing is reworded.** A claim is right as written or goes.
+- **The checkers read whole definitions** and the lines that call them, not windows.
+  GLM-5.3 Flash found 39 of 59 known mistakes that way, Gemma 4 found 18 (some others).
+  GLM-5.3 costs fifteen times as much and found no more.
+- **No "Design choices".** Three of the three mistakes in a pilot of 158 claims were there.
+- **A last check of the link alone**, with the list of what else the file defines: it struck
+  2 of 3 wrong places and 15 of 339 right claims. A rule in code drops a step that jumps
+  from `measure` to its twin `a_measure`.
+
+By hand: 51 surviving claims of 17 repositories beside their code. 50 hold; one is too
+strong (TimeCopilot turns intervals into quantiles only when quantiles are asked for), and
+the reviewer had passed it. Four links open a one-line wrapper or a type's declaration. The
+reviewer was too hard on idroid's `main` ("installs a SIGSYS handler": it calls the
+installer) and on rclone's exit code, and right about deepeval's twin.
+
+It costs more: see below. `places.ts`, `checkers.ts` and `by-hand.ts` are this round's tools.
+
+## First round
+
 **Verdict: clearly better than the overview it replaces, but not free of mistakes.** On
 20 repositories never used for tuning, a model that neither wrote nor checked the texts
 (GPT-6.2 Sol, blind, order drawn by name) preferred the new text 20 to 0. It also found
@@ -53,11 +96,9 @@ would not guess, and where to start reading, on one page, each claim with a link
 
 ## Cost and time
 
-21 of 21 written: ₹2.61 ($0.028) of the Sarvam credit and 97 seconds each. For 1,000:
-$28 and 9 hours, 3 at a time. DeepSeek's launch price ends with 2026.
-
-Drawing an old diagram again (15 real ones, nothing stored, `redraw-cost.ts`): $0.0006
-and 3.2 s. For 1,000: $0.60, and 3.9 hours with the 10 s rest between them.
+Second version: ₹4.61 ($0.050) and 96 s for each one written, failures included; for 1,000 that is
+$50 of the Sarvam credit and 9 hours, 3 at a time. About one in five of the top 1,000 has too little code and costs nothing. Drawing an old diagram again (15 real ones, nothing stored,
+`redraw-cost.ts`): $0.0006 and 3.2 s.
 
 ## Limits
 
