@@ -19,6 +19,16 @@ describe("/most-starred-repositories", () => {
     });
   });
 
+  it("has a share picture", () => {
+    expect(metadata.openGraph).toMatchObject({
+      images: [expect.objectContaining({ url: "/opengraph-image.png" })],
+    });
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/opengraph-image.png"],
+    });
+  });
+
   it("links every listed repository to its lowercase diagram page", () => {
     const { container } = render(<MostStarredRepositoriesPage />);
     expect(container.querySelector("h1")?.textContent).toMatch(/most-starred/i);
@@ -41,6 +51,9 @@ describe("/most-starred-repositories", () => {
   it("serves the same list as Markdown", async () => {
     const response = markdown();
     expect(response.headers.get("content-type")).toContain("text/markdown");
+    expect(response.headers.get("link")).toBe(
+      '<https://gitdiagram.com/most-starred-repositories>; rel="canonical"',
+    );
     const body = await response.text();
     expect(body).toBe(popularMarkdown());
     const first = POPULAR.entries[0];

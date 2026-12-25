@@ -26,6 +26,10 @@ const LEGACY_STORAGE_KEYS: Record<CredentialKind, string> = {
   openai_api_key: "openai_api_key",
   github_pat: "github_pat",
 };
+// Names older versions saved keys under (until 2026-03-28) and nothing reads
+// any more. They are removed, not moved: the visitor may have saved a newer
+// key since, or cleared it.
+const ABANDONED_STORAGE_KEYS = ["openai_key", "openrouter_key"] as const;
 const CREDENTIAL_MUTATION_LOCK = "gitdiagram-credential-mutation";
 
 let legacyMigrationPromise: Promise<boolean> | undefined;
@@ -77,6 +81,7 @@ async function runLegacyCredentialMigration(): Promise<boolean> {
     }> = [];
     try {
       storage = window.localStorage;
+      for (const key of ABANDONED_STORAGE_KEYS) storage.removeItem(key);
       for (const credential of CREDENTIAL_KINDS) {
         const storageKey = LEGACY_STORAGE_KEYS[credential];
         const value = storage.getItem(storageKey);

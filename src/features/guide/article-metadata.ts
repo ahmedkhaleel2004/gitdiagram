@@ -3,9 +3,10 @@ import { SITE_URL } from "~/lib/site";
 
 // Metadata for the guide and comparison articles. Setting `openGraph` on a
 // page replaces the root's, which drops the site's share picture, so it is
-// named again here (with the Twitter card's title and text).
+// named again here (with the Twitter card's title and text). Other pages
+// that set their own take SHARE_IMAGE.
 
-const SHARE_IMAGE = {
+export const SHARE_IMAGE = {
   url: "/opengraph-image.png",
   width: 1200,
   height: 630,

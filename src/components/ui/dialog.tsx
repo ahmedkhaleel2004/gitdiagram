@@ -326,10 +326,9 @@ const DialogContent = React.forwardRef<
     const scrimKey = useScrimKey();
     // Whether there is more below (a fade over the keys pinned at the
     // foot says so): checked as the body scrolls and as its contents
-    // change (a section opened, a field revealed).
-    const bodyRef = React.useRef<HTMLDivElement | null>(null);
-    React.useEffect(() => {
-      const body = bodyRef.current;
+    // change (a section opened, a field revealed). A ref, not an effect:
+    // the portal draws the body a render after this component's effects ran.
+    const watchBody = React.useCallback((body: HTMLDivElement | null) => {
       if (!body || typeof ResizeObserver === "undefined") return;
       const update = () => markScroll(contentRef.current, body);
       const observer = new ResizeObserver(update);
@@ -340,7 +339,6 @@ const DialogContent = React.forwardRef<
         update();
       });
       mutations.observe(body, { childList: true, subtree: true });
-      update();
       return () => {
         observer.disconnect();
         mutations.disconnect();
@@ -416,7 +414,7 @@ const DialogContent = React.forwardRef<
             <span className={styles.gripBar} />
           </span>
           <div
-            ref={bodyRef}
+            ref={watchBody}
             className={styles.body}
             onScroll={(event) =>
               markScroll(contentRef.current, event.currentTarget)

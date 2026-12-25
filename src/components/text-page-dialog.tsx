@@ -35,8 +35,10 @@ export function TextPageDialogLink({
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
-  const load =
-    dialog === "openai-key" ? loadApiKeyDialog : loadPrivateReposDialog;
+  const [load, { preload }] =
+    dialog === "openai-key"
+      ? [loadApiKeyDialog, ApiKeyDialog]
+      : [loadPrivateReposDialog, PrivateReposDialog];
   const close = () => {
     setOpen(false);
     // After the dialog has put focus back where it found it.
@@ -49,9 +51,11 @@ export function TextPageDialogLink({
         type="button"
         className={`e6-link ${editorial.inlineButton}`}
         aria-haspopup="dialog"
-        onFocus={() => void load()}
-        onPointerEnter={() => void load()}
-        onClick={() => setOpen(true)}
+        onFocus={() => void preload()}
+        onPointerEnter={() => void preload()}
+        // Not caught, unlike the preload: after a deploy took the old chunk
+        // away, a press reloads the page once (chunk-reload.ts).
+        onClick={() => void load().then(() => setOpen(true))}
       >
         {children}
       </button>

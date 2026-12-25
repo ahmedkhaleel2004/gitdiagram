@@ -20,6 +20,11 @@ export function isHere(
   return visitor.v === 1 || (visitor.h > 0 && now - visitor.h < RECENT_MS);
 }
 
+/** When a tab was last in view: one that is now comes after any other. */
+function lastInView(visitor: Pick<LiveVisitor, "v" | "h">): number {
+  return visitor.v === 1 ? Infinity : visitor.h;
+}
+
 /** One entry per person here now: their most recently viewed tab. */
 export function peopleHere<T extends Pick<LiveVisitor, "b" | "v" | "h">>(
   visitors: Iterable<T>,
@@ -29,7 +34,7 @@ export function peopleHere<T extends Pick<LiveVisitor, "b" | "v" | "h">>(
   for (const visitor of visitors) {
     if (!isHere(visitor, now)) continue;
     const seen = people.get(visitor.b);
-    if (!seen || (visitor.v === 1 && seen.v !== 1))
+    if (!seen || lastInView(visitor) > lastInView(seen))
       people.set(visitor.b, visitor);
   }
   return [...people.values()];

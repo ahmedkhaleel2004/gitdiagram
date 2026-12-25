@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Editorial, EditorialHead, editorial } from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
+import { SHARE_IMAGE } from "~/features/guide/article-metadata";
 import {
   POPULAR,
   POPULAR_DESCRIPTION,
@@ -31,11 +32,13 @@ export const metadata: Metadata = {
     url: POPULAR_URL,
     siteName: "GitDiagram",
     type: "website",
+    images: [SHARE_IMAGE],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: POPULAR_TITLE,
     description: POPULAR_DESCRIPTION,
+    images: [SHARE_IMAGE.url],
   },
 };
 
