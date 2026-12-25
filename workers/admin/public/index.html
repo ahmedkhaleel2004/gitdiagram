@@ -846,9 +846,6 @@
       .sw details.inline summary::-webkit-details-marker {
         display: none;
       }
-      .sw details.inline[open] summary {
-        display: none;
-      }
       .rule {
         font-size: 14px;
         color: var(--fg);
@@ -946,8 +943,6 @@
         gap: 14px;
       }
       .limit {
-        display: flex;
-        flex-direction: column;
         justify-content: flex-end;
         min-width: 0;
       }
@@ -978,7 +973,6 @@
         border-color: var(--accent);
       }
       .limit input::placeholder {
-        color: var(--mute);
         font-weight: 500;
       }
       .limit.dirty input {
@@ -1013,7 +1007,6 @@
         color: var(--blue);
         font-size: 12px;
         cursor: pointer;
-        padding: 0;
       }
       .capline {
         font-size: 13px;
@@ -1310,9 +1303,6 @@
       .gaps .fix b {
         font-weight: 600;
       }
-      .gaps details {
-        margin: 0;
-      }
       .gaps summary {
         display: flex;
         align-items: baseline;
@@ -1515,25 +1505,8 @@
         .tiles {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .cols {
-          display: flex;
-          flex-direction: column;
-          align-items: stretch;
-        }
         .col {
           display: contents;
-        }
-        #running {
-          order: 1;
-        }
-        #feedCard {
-          order: 2;
-        }
-        #whereCard {
-          order: 3;
-        }
-        #today {
-          order: 4;
         }
         #jobs li {
           grid-template-columns: minmax(0, 1fr);
@@ -1569,7 +1542,6 @@
           min-height: 40px;
         }
         .chip {
-          min-height: 36px;
           padding: 8px 13px;
         }
         .gaps summary {
@@ -1607,17 +1579,11 @@
         .sw.tog {
           grid-template-columns: minmax(0, 1fr) auto;
         }
-        .seg button {
-          min-height: 34px;
-        }
         .btn.small {
           min-height: 38px;
         }
         .big3.pair {
           grid-template-columns: minmax(0, 1fr);
-        }
-        .vis .lab {
-          min-height: 2.9em;
         }
         #feed li {
           grid-template-columns: 7px minmax(0, 1fr) auto;
@@ -1635,7 +1601,6 @@
           animation: none !important;
         }
       }
-      /* ---- refinements ---- */
       #bar .in {
         max-width: 1040px;
         margin: 0 auto;
@@ -1664,26 +1629,11 @@
       .limit label {
         min-height: 1.45em;
       }
-      .sw details.inline[open] summary {
-        display: inline;
-      }
       .sw details.inline summary {
         padding: 6px 0;
       }
       .sw details.inline[open] summary::after {
         content: " (hide)";
-      }
-      .tile.go {
-        position: relative;
-      }
-      .tile.go::after {
-        content: "›";
-        position: absolute;
-        top: 12px;
-        right: 14px;
-        font-size: 18px;
-        line-height: 1;
-        color: var(--faint);
       }
       .tile.go {
         cursor: pointer;
@@ -1744,9 +1694,6 @@
         color: var(--blue);
         text-decoration: none;
       }
-      .gaps summary .fix b {
-        color: var(--fg);
-      }
       .gaps summary .fix {
         min-width: 0;
         overflow: hidden;
@@ -1765,9 +1712,6 @@
       .spark i.on {
         background: var(--fg) !important;
       }
-      #weekly b {
-        display: inline-block;
-      }
       .numrow {
         display: flex;
         align-items: center;
@@ -1781,8 +1725,6 @@
         color: var(--faint);
         font-size: 12px;
         margin-left: 6px;
-      }
-      @media (max-width: 860px) {
       }
       @media (max-width: 560px) {
         .limits {
@@ -1801,16 +1743,12 @@
         .chip {
           min-height: 40px;
         }
-        .vis .lab {
-          min-height: 0;
-        }
         .big3:not(.pair) > div + div,
         .big3.pair > div + div {
           border-top: 1px solid var(--line);
           padding-top: 16px;
         }
       }
-      /* ---- v9 ---- */
       #feed .rest.lead::before {
         content: "· ";
       }
@@ -1827,33 +1765,9 @@
           height: 64px;
         }
       }
-      #today {
-        margin-bottom: 12px;
-      }
-      .tile.go::after {
-        content: none;
-      }
-      @media (max-width: 560px) {
-        #today {
-          margin: 0;
-        }
-      }
       .bars li > * {
         position: relative;
         z-index: 1;
-      }
-      .result > b {
-        display: block;
-        font-size: 34px;
-        font-weight: 650;
-        letter-spacing: -0.02em;
-        line-height: 1.05;
-      }
-      .result > span {
-        display: block;
-        font-size: 13px;
-        color: var(--mute);
-        margin-top: 4px;
       }
       .result p.sum {
         color: var(--mute);
@@ -1927,7 +1841,6 @@
       .faint {
         color: var(--faint);
       }
-      /* ---- v9b ---- */
       .btn {
         display: inline-flex;
         align-items: center;
@@ -1953,7 +1866,6 @@
       .spark {
         border-bottom: 1px solid var(--line);
       }
-      /* ---- v10 ---- */
       @media (max-width: 860px) {
         #tab-live:not([hidden]) {
           display: flex;
@@ -1966,9 +1878,6 @@
         }
         #tab-live .cols {
           display: contents;
-        }
-        #hero {
-          order: 0;
         }
         #running {
           order: 1;
@@ -2266,9 +2175,6 @@
       }
       #u-sub .flat {
         color: var(--mute);
-      }
-      #u-sub .faint {
-        color: var(--faint);
       }
       #u-sub button {
         border: 0;
@@ -2748,9 +2654,6 @@
         font-weight: 650;
       }
       /* People: who signed in with GitHub or installed the app (src/people.ts). */
-      #people-card {
-        margin-top: 0;
-      }
       #p-sort .sm {
         display: none;
       }
@@ -3014,18 +2917,6 @@
         }
         .u-tile b {
           font-size: 22px;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #u-svg .grid,
-        #u-svg .bars,
-        #u-tip,
-        .u-tile,
-        .u-tog i,
-        .u-tog i::after,
-        .seg button {
-          animation: none;
-          transition: none;
         }
       }
     </style>
