@@ -6,7 +6,7 @@ import { aiVisibilityModels, askAssistant, type AskResult } from "./ai-ask";
 // One panel question to one engine, always with web search: ChatGPT and
 // Claude through their own APIs (the daily run's code), Gemini (Google Search
 // grounding) and Perplexity (Sonar, which always searches) through
-// OpenRouter, the key the site already has for narration.
+// OpenRouter.
 
 const OPENROUTER = "https://openrouter.ai/api/v1";
 const MAX_OUTPUT_TOKENS = 1_800;
@@ -33,11 +33,6 @@ export function panelEngineConfigured(engine: PanelEngine): boolean {
         ? process.env.ANTHROPIC_API_KEY
         : process.env.OPENROUTER_API_KEY;
   return Boolean(key?.trim());
-}
-
-/** Whether an engine is paid from the OpenRouter balance narration uses. */
-export function usesOpenRouter(engine: PanelEngine): boolean {
-  return engine === "gemini" || engine === "perplexity";
 }
 
 interface OpenRouterAnnotation {
@@ -174,26 +169,4 @@ export function askPanelEngine(
   if (engine === "claude")
     return askAssistant("anthropic", prompt, "search", signal);
   return askOpenRouter(engine, panelModels()[engine], prompt, signal);
-}
-
-/** The OpenRouter balance left in USD; null when unreadable. */
-export async function openRouterBalanceUsd(): Promise<number | null> {
-  try {
-    const response = await fetch(`${OPENROUTER}/credits`, {
-      headers: {
-        authorization: `Bearer ${process.env.OPENROUTER_API_KEY?.trim() ?? ""}`,
-      },
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!response.ok) return null;
-    const body = (await response.json()) as {
-      data?: { total_credits?: number; total_usage?: number };
-    };
-    const { total_credits: credits, total_usage: usage } = body.data ?? {};
-    return typeof credits === "number" && typeof usage === "number"
-      ? credits - usage
-      : null;
-  } catch {
-    return null;
-  }
 }

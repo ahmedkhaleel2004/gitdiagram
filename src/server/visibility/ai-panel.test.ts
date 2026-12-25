@@ -11,16 +11,10 @@ vi.mock("~/server/storage/upstash", () => ({
   upstashPipeline,
 }));
 
-const { askPanelEngine, openRouterBalanceUsd } = vi.hoisted(() => ({
-  askPanelEngine: vi.fn(),
-  openRouterBalanceUsd: vi.fn(),
-}));
+const { askPanelEngine } = vi.hoisted(() => ({ askPanelEngine: vi.fn() }));
 vi.mock("./ai-panel-ask", () => ({
   askPanelEngine,
-  openRouterBalanceUsd,
   panelEngineConfigured: () => true,
-  usesOpenRouter: (engine: string) =>
-    engine === "gemini" || engine === "perplexity",
   panelModels: () => ({
     chatgpt: "gpt",
     claude: "claude",
@@ -55,7 +49,6 @@ const result = (text: string, citations: string[] = []): AskResult => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  openRouterBalanceUsd.mockResolvedValue(100);
 });
 
 describe("panelWeek", () => {
@@ -164,22 +157,6 @@ describe("askOpenQuestions", () => {
     expect(
       saved.filter((a) => a.error === "Over the week's budget.").length,
     ).toBe(6);
-  });
-
-  it("skips Gemini and Perplexity when the OpenRouter balance is under the floor", async () => {
-    const { saved, asked } = await run({
-      openRouterBalance: async () => 4,
-      openRouterFloor: 15,
-    });
-    expect(asked).toBe(4);
-    const skipped = saved.filter((a) => a.error?.startsWith("Skipped"));
-    expect(skipped.map((a) => a.engine).sort()).toEqual([
-      "gemini",
-      "gemini",
-      "perplexity",
-      "perplexity",
-    ]);
-    expect(skipped[0]!.attempts).toBe(2);
   });
 
   it("records a failed question and leaves the rest for the next firing near the deadline", async () => {
