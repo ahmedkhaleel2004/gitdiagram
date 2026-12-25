@@ -58,6 +58,15 @@ vi.mock("~/components/mermaid-diagram", () => ({
     </div>
   ),
 }));
+const engine = vi.hoisted(() => ({
+  loadDiagramRenderer: vi.fn(),
+  stop: vi.fn(),
+  warmDiagramEngine: vi.fn(),
+}));
+vi.mock("~/components/generation/load-diagram-renderer", () => ({
+  loadDiagramRenderer: engine.loadDiagramRenderer,
+  warmDiagramEngine: engine.warmDiagramEngine,
+}));
 vi.mock("~/components/api-key-dialog", () => ({ ApiKeyDialog: () => null }));
 function setup(state: DiagramStreamState) {
   useDiagram.mockReturnValue({
@@ -80,6 +89,41 @@ describe("RepoPageClient", () => {
   afterEach(() => {
     flags.connect = false;
     cleanup();
+  });
+  it("warms the layout engine only while a new diagram is written", () => {
+    engine.warmDiagramEngine.mockReturnValue(engine.stop);
+    const show = (state: DiagramStreamState, loading: boolean) => {
+      setup(state);
+      useDiagram.mockReturnValue({
+        ...(useDiagram.getMockImplementation()?.() as object),
+        loading,
+      });
+      return <RepoPageClient username="Acme" repo="Demo" />;
+    };
+    // Looking for a stored diagram, then showing it: no run.
+    const page = render(show({ status: "idle" }, true));
+    const chart = "flowchart TD\nA-->B";
+    page.rerender(show({ status: "complete", diagram: chart }, false));
+    expect(engine.warmDiagramEngine).not.toHaveBeenCalled();
+
+    // A run, its words arriving, then its diagram.
+    const startedAt = 1;
+    page.rerender(show({ status: "started", startedAt }, true));
+    page.rerender(
+      show({ status: "explanation_chunk", startedAt, explanation: "A" }, true),
+    );
+    expect(engine.warmDiagramEngine).toHaveBeenCalledOnce();
+    expect(engine.stop).not.toHaveBeenCalled();
+    page.rerender(
+      show({ status: "diagram_compiling", startedAt, diagram: chart }, true),
+    );
+    expect(engine.stop).toHaveBeenCalledOnce();
+
+    // A run the visitor stops.
+    page.rerender(show({ status: "started", startedAt }, true));
+    expect(engine.warmDiagramEngine).toHaveBeenCalledTimes(2);
+    page.rerender(show({ status: "error", startedAt }, false));
+    expect(engine.stop).toHaveBeenCalledTimes(2);
   });
   it("offers direct GitHub sign-in and accepts a corrected repository without retrying the typo", () => {
     flags.connect = true;

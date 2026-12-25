@@ -119,7 +119,7 @@ function carvePreview(diagram: PreviewDiagram): Promise<CarvedGeometry> {
     const ready = previewGeometryNow(diagram);
     if (ready) return ready;
     // Only a real miss needs the layout engine. Start its dependencies together.
-    loadDiagramEngine();
+    void loadDiagramEngine();
     const computed = await computeCarvedLayout(chart);
     if (!computed) throw new Error("The layout was cancelled.");
     // A layout measured in this device's fonts (the site's did not load)

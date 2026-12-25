@@ -48,7 +48,8 @@ import styles from "./carved-diagram.module.css";
 const sharedMeasures = new Map<number, Measure>();
 const sharedMeasurePromises = new Map<number, Promise<Measure>>();
 
-function createSharedMeasure(size = 1): Promise<Measure> {
+/** The shared measurer at text size `size`, once its fonts are in. */
+export function createSharedMeasure(size = 1): Promise<Measure> {
   const ready = sharedMeasures.get(size);
   if (ready) return Promise.resolve(ready);
   const pending = sharedMeasurePromises.get(size);

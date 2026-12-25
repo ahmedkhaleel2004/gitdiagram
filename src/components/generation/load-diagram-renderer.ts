@@ -22,10 +22,10 @@ export const loadDiagramRenderer = (
     // With Data Saver on, a hit must not cost the engine's download.
     if (savesData())
       void stored.then(({ body }) => {
-        if (!body) loadDiagramEngine();
+        if (!body) void loadDiagramEngine();
       });
-    else loadDiagramEngine();
-  } else loadDiagramEngine();
+    else void loadDiagramEngine();
+  } else void loadDiagramEngine();
   return import("~/components/mermaid-diagram");
 };
 
@@ -36,23 +36,63 @@ function savesData(): boolean {
   return connection?.saveData === true;
 }
 
-/** Mermaid, its flowchart, ELK (in its worker) and the layout font. */
-export function loadDiagramEngine() {
+/**
+ * Mermaid, its flowchart, ELK (in its worker) and the layout font. Resolves
+ * once all have been tried: false if one did not come.
+ */
+export async function loadDiagramEngine(): Promise<boolean> {
+  let worker = true;
   try {
     startElkWorker();
   } catch {
     // A browser that refuses the worker: ELK asks for it again when it lays
     // the diagram out, and the viewer reports the failure.
+    worker = false;
   }
-  void import("~/features/diagram/compute-layout")
+  const layout = import("~/features/diagram/compute-layout")
     .then((module) =>
       Promise.all([module.loadMermaid(), module.loadLayoutFont()]),
     )
-    .catch(() => {
+    .then(
+      ([, font]) => font,
       // The viewer asks again when it lays the diagram out, and reports a
       // failure itself.
+      () => false,
+    );
+  const parts = await Promise.all([layout, loadMermaidFlowchartEngine()]);
+  return worker && parts.every(Boolean);
+}
+
+/**
+ * While the model writes a new diagram: fetches the engine and, once it is
+ * here, runs it on small made-up diagrams (warm-diagram-layout.ts), so the
+ * visitor's own is laid out by code that has run before. Returns what stops
+ * it. Not with Data Saver on or in very little memory.
+ */
+export function warmDiagramEngine(): () => void {
+  const { deviceMemory } = navigator as { deviceMemory?: number };
+  if (savesData() || (deviceMemory ?? 8) < 2) return () => {};
+  let stopped = false;
+  let stop = () => {};
+  void Promise.all([
+    loadDiagramEngine(),
+    import("~/components/warm-diagram-layout"),
+  ])
+    .then(([loaded, layout]) => {
+      if (stopped) return;
+      if (loaded) stop = layout.warmDiagramLayout();
+      else
+        console.warn(
+          "[gitdiagram] The diagram engine did not load ahead, so it is not warmed up.",
+        );
+    })
+    .catch((error: unknown) => {
+      console.warn("[gitdiagram] Could not warm the diagram engine:", error);
     });
-  void loadMermaidFlowchartEngine();
+  return () => {
+    stopped = true;
+    stop();
+  };
 }
 
 /**
@@ -66,7 +106,9 @@ function loadMermaidFlowchartEngine() {
   return Promise.all([
     import("mermaid/dist/chunks/mermaid.core/flowDiagram-JAYNFW54.mjs"),
     import("mermaid/dist/chunks/mermaid.core/elk-O5DQBFGD.mjs"),
-  ]).catch(() => {
+  ]).then(
+    () => true,
     // Mermaid asks again when it draws, and reports a failure itself.
-  });
+    () => false,
+  );
 }

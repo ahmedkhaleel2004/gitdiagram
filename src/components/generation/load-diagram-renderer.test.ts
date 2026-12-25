@@ -2,7 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadDiagramRenderer } from "./load-diagram-renderer";
+import {
+  loadDiagramRenderer,
+  warmDiagramEngine,
+} from "./load-diagram-renderer";
 
 const engine = vi.hoisted(() => ({
   startElkWorker: vi.fn(),
@@ -16,7 +19,10 @@ vi.mock("~/features/diagram/compute-layout", () => ({
   loadMermaid: engine.loadMermaid,
   loadLayoutFont: engine.loadLayoutFont,
 }));
+const stopWarmUp = vi.hoisted(() => vi.fn());
+const warmDiagramLayout = vi.hoisted(() => vi.fn(() => stopWarmUp));
 vi.mock("~/components/mermaid-diagram", () => ({ default: "viewer" }));
+vi.mock("~/components/warm-diagram-layout", () => ({ warmDiagramLayout }));
 vi.mock(
   "mermaid/dist/chunks/mermaid.core/flowDiagram-JAYNFW54.mjs",
   () => ({}),
@@ -151,5 +157,66 @@ describe("when the layout engine is fetched", () => {
     } finally {
       process.off("unhandledRejection", unhandled);
     }
+  });
+});
+
+describe("warmDiagramEngine", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const device = (name: "connection" | "deviceMemory", value: unknown) =>
+    Object.defineProperty(navigator, name, { configurable: true, value });
+  const warn = vi.spyOn(console, "warn");
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    warn.mockImplementation(() => {});
+    engine.startElkWorker.mockReset();
+    engine.loadMermaid.mockReset().mockResolvedValue({});
+    engine.loadLayoutFont.mockReset().mockResolvedValue(true);
+  });
+  afterEach(() => {
+    device("connection", undefined);
+    device("deviceMemory", undefined);
+  });
+
+  it("warms up once the engine is here, until told to stop", async () => {
+    let arrive = (_: unknown) => {};
+    engine.loadMermaid.mockReturnValue(
+      new Promise((resolve) => (arrive = resolve)),
+    );
+    const stop = warmDiagramEngine();
+    await settle();
+    expect(warmDiagramLayout).not.toHaveBeenCalled();
+    arrive({});
+    await vi.waitFor(() => expect(warmDiagramLayout).toHaveBeenCalledOnce());
+    expect(stopWarmUp).not.toHaveBeenCalled();
+    stop();
+    expect(stopWarmUp).toHaveBeenCalledOnce();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("does nothing if the run is over before the engine came", async () => {
+    warmDiagramEngine()();
+    await settle();
+    expect(warmDiagramLayout).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Data Saver is on", "connection", { saveData: true }],
+    ["the device has very little memory", "deviceMemory", 1],
+  ] as const)("fetches and runs nothing when %s", async (_, name, value) => {
+    device(name, value);
+    warmDiagramEngine();
+    await settle();
+    expect(engine.startElkWorker).not.toHaveBeenCalled();
+    expect(engine.loadMermaid).not.toHaveBeenCalled();
+    expect(warmDiagramLayout).not.toHaveBeenCalled();
+  });
+
+  it("says so and runs nothing when a part of the engine did not come", async () => {
+    engine.loadMermaid.mockRejectedValue(new Error("chunk failed"));
+    warmDiagramEngine();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+    expect(warn.mock.calls[0]![0]).toContain("did not load ahead");
+    expect(warmDiagramLayout).not.toHaveBeenCalled();
   });
 });
