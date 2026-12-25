@@ -99,8 +99,8 @@ describe("sponsor stats", () => {
       githubStars: 16200,
     });
     expect([...caches].map(([key, { options }]) => [key, options])).toEqual([
-      ["sponsor-stats-recent-v4", { revalidate: 3600 }],
-      ["sponsor-stats-lifetime-v4", { revalidate: 86400 }],
+      ["sponsor-stats-recent-v5", { revalidate: 3600 }],
+      ["sponsor-stats-lifetime-v5", { revalidate: 86400 }],
       ["sponsor-stats-stars-v1", { revalidate: 3600 }],
     ]);
     const recent = queryBody("sponsor-stats-30-days");
@@ -139,6 +139,24 @@ describe("sponsor stats", () => {
     // In both the visitors' and the page views' condition.
     for (const section of [...NOT_PAGE_SEGMENTS, ...GITHUB_SECTIONS])
       expect(query.split(`'${section}'`)).toHaveLength(3);
+  });
+
+  it("leaves the bots PostHog names out of every figure, and nobody else", async () => {
+    await getSponsorStats();
+    for (const name of [
+      "sponsor-stats-30-days",
+      "sponsor-stats-30-days-repeats",
+      "sponsor-stats-lifetime",
+      "sponsor-stats-lifetime-repeats",
+    ]) {
+      const { query } = queryBody(name).query;
+      expect(query).toContain(
+        "AND NOT (properties.$virt_traffic_type IN ('Bot', 'AI Agent')",
+      );
+      expect(query).toContain("properties.$virt_bot_name != 'Claude Desktop'");
+      // A guess from an odd user agent, which catches people.
+      expect(query).not.toContain("Automation");
+    }
   });
 
   it("returns no figures, and asks PostHog nothing, without credentials", async () => {

@@ -118,8 +118,9 @@ What the /advertise figures count (audited December 25, 2026):
 
 - Every page of gitdiagram.com, guides, comparisons and examples included.
   Previews, staging and localhost have other hosts, so they are never in it.
-- Bots PostHog names (`$virt_traffic_type` `Bot` and `AI Agent`, about 550 views
-  in 30 days) are still counted. Leaving them out is Ahmed's call.
+- Not the bots PostHog names (`$virt_traffic_type` `Bot` and `AI Agent`, about
+  550 views in 30 days), except Claude's desktop app, where a person reads. Its
+  `Automation` type is a guess that also catches people, so those count.
 - The "repo" figures count `/{owner}/{repo}` and the guide, comparison and
   example pages, and their labels say so. A test ties the sections to
   `src/lib/site-sections.ts`, so a new one can't join unnoticed. GitHub's own

@@ -43,8 +43,14 @@ export type SponsorStats = {
 const list = (values: Iterable<string>) =>
   [...values].map((value) => `'${value}'`).join(", ");
 
+// Every page of the live site, less the crawlers, AI fetchers and page testers
+// PostHog names (`Bot`, `AI Agent`). It files Claude's desktop app with them,
+// where a person reads. Its `Automation` type is a guess from an odd user agent
+// and holds people too (KakaoTalk's browser), so those stay in.
 const pageviews = `event = '$pageview'
-      AND properties.$host IN ('gitdiagram.com', 'www.gitdiagram.com')`;
+      AND properties.$host IN ('gitdiagram.com', 'www.gitdiagram.com')
+      AND NOT (properties.$virt_traffic_type IN ('Bot', 'AI Agent')
+        AND properties.$virt_bot_name != 'Claude Desktop')`;
 
 // Repository pages, and the guide, comparison and example pages, which have
 // two-part addresses as well: the labels on /advertise name them all. Not
@@ -281,12 +287,12 @@ async function refreshLifetimeStats() {
 // Throw inside the cache callbacks on failure so Next keeps the last success.
 const readRecentStats = unstable_cache(
   refreshRecentStats,
-  ["sponsor-stats-recent-v4"],
+  ["sponsor-stats-recent-v5"],
   { revalidate: RECENT_CACHE_SECONDS },
 );
 const readLifetimeStats = unstable_cache(
   refreshLifetimeStats,
-  ["sponsor-stats-lifetime-v4"],
+  ["sponsor-stats-lifetime-v5"],
   { revalidate: LIFETIME_CACHE_SECONDS },
 );
 // Stars have their own cache, so a GitHub error or rate limit never discards
