@@ -16,7 +16,7 @@
   // The runtime state object is in eastern North America. Calls to it and
   // GitHub often repeat, so the Worker runs next to them instead of
   // next to the visitor: one long hop from the visitor's location, then short
-  // ones. It also keeps the isolates of this 32 MB script in one place, where
+  // ones. It also keeps the isolates of this 19 MB script in one place, where
   // the whole site's traffic keeps them warm (a new one takes 1 to 2.6 s).
   "placement": { "region": "aws:us-east-1" },
   // As for the site's Worker: every request logged while the credits last.

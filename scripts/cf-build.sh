@@ -31,8 +31,11 @@ printf 'export const production = {};\nexport const development = {};\nexport co
   > .open-next/cloudflare/next-env.mjs
 find .open-next -name '.env*' -type f -delete
 
-# Half the memory for the server's own script (28 MB in every isolate).
+# Half the memory for the server's own script (17 MB in every isolate).
 node scripts/cf-plain-script.mjs
+
+# What keeps a new isolate quick to start is still in place.
+node scripts/cf-check-server.mjs
 
 # Pictures (next/og) read their fonts from the filesystem on Node; a Worker
 # has none, so they ship as static assets: public/og-fonts, which OpenNext

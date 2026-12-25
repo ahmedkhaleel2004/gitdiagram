@@ -66,6 +66,7 @@
   ],
   "patchedDependencies": {
     "minimatch@3.1.5": "patches/minimatch@3.1.5.patch",
+    "@opennextjs/cloudflare@1.21.2": "patches/@opennextjs%2Fcloudflare@1.21.2.patch",
   },
   "overrides": {
     "@babel/core": "7.29.7",

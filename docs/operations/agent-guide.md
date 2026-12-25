@@ -45,6 +45,7 @@ the full set is `~/.config/gitdiagram/cloudflare/production.env.json` on `ahmed-
 - node-only http clients can hang: stripe and R2 use fetch clients.
 - model apis see the visitor's country from a worker and openai refuses some. model clients take `...modelFetchOption()` (`src/server/model-fetch.ts`), which resends through the `US_RELAY` durable object.
 - an uncached `fetch` while a page renders for the cache fails the page with a 500. keep such calls out of anything a layout or cached page reads.
+- every new isolate parses the server's whole script before it answers (about 1 request in 20 meets one). libraries only a browser or a render container runs go in `browserOnly` / `NOT_ON_WORKERS` (`next.config.js`), which stubs them in the workers build. `patches/@opennextjs%2Fcloudflare@*.patch` stops the script being parsed twice: make it again when OpenNext is upgraded. `scripts/cf-check-server.mjs` fails the build if either comes undone.
 - the next.js proxy is not in the cloudflare build. change the rules in `src/lib/proxy-rules.ts`, not `proxy.ts`.
 - keep workers-only behaviour behind `cloudflareContext()`: the same code runs in the render containers and locally.
 - give a new public `GET` route a shared cache lifetime only if its answer is the same for everyone.
