@@ -60,6 +60,12 @@ const PAUSED: Record<VideoPausedReason, string> = {
     "Making new videos needs a computer here for now. Every video already made is free to watch.",
   limit:
     "Today's free videos have all been made. Check back tomorrow; every video already made is free to watch.",
+  paused:
+    "New videos are paused for now. Try again later; every video already made is free to watch.",
+  voice:
+    "New videos are paused for a few minutes. Try again soon; every video already made is free to watch.",
+  unavailable:
+    "New videos are unavailable right now. Try again soon; every video already made is free to watch.",
 };
 
 /** The same, when this visitor can buy the video instead. */
@@ -67,6 +73,9 @@ const PAYABLE: Record<VideoPausedReason, string> = {
   audience: "Free videos are in early access in a few places for now.",
   device: "Free videos need a computer here for now.",
   limit: "Today's free videos are used up.",
+  paused: "Free videos are paused for now.",
+  voice: "Free videos are paused for a few minutes.",
+  unavailable: "Free videos are unavailable right now.",
 };
 
 // The checkout session Stripe sends a payer back with (see payments.ts).

@@ -40,6 +40,7 @@ import {
   withVisitorCookie,
   type Visitor,
 } from "~/server/explainer/visitor";
+import { errorText, logEvent } from "~/server/log";
 import type { VideoPausedReason } from "~/features/explainer/api";
 import { recordAgentFetch } from "~/server/visibility/agent-fetch";
 
@@ -55,8 +56,10 @@ const querySchema = z.object({
 /**
  * Whether this visitor could start a new video right now, and if not, why:
  * "audience" (early access is limited to a few places), "device" (open to
- * desktops only here) or "limit" (paused, or a budget this visitor would
- * meet is spent: everyone's, their own or their connection's).
+ * desktops only here), "limit" (a budget this visitor would meet is spent:
+ * everyone's, their own or their connection's), "paused" (by the operator),
+ * "voice" (the narrator's balance ran out) or "unavailable" (videos cannot be
+ * made here, or the rules could not be read).
  */
 async function videoAvailability(
   request: Request,
@@ -68,7 +71,8 @@ async function videoAvailability(
   paused: VideoPausedReason | null;
   anyDevice?: boolean;
 }> {
-  if (!canGenerateVideos()) return { canGenerate: false, paused: "limit" };
+  if (!canGenerateVideos())
+    return { canGenerate: false, paused: "unavailable" };
   if (process.env.NODE_ENV !== "production") {
     // Local preview of the paused states: VIDEO_PREVIEW_PAUSED=audience|device|limit.
     const preview = process.env.VIDEO_PREVIEW_PAUSED;
@@ -94,7 +98,7 @@ async function videoAvailability(
     );
     if (controls.videosPaused) {
       heldBack("paused");
-      return { canGenerate: false, paused: "limit" };
+      return { canGenerate: false, paused: "paused" };
     }
     const blocked = audienceBlock(
       request,
@@ -126,10 +130,13 @@ async function videoAvailability(
     if (!reached && credits)
       return { canGenerate: true, paused: null, anyDevice };
     heldBack(reached?.reason ?? "voice");
-    return { canGenerate: false, paused: "limit" };
-  } catch {
+    return { canGenerate: false, paused: reached ? "limit" : "voice" };
+  } catch (error) {
     // Without Redis nothing new can start (see the generate route).
-    return { canGenerate: false, paused: "limit" };
+    logEvent("error", "video.availability_failed", {
+      error: errorText(error),
+    });
+    return { canGenerate: false, paused: "unavailable" };
   }
 }
 
