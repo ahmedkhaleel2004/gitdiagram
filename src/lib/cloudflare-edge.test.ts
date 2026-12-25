@@ -28,6 +28,7 @@ import {
   isAuthorizedWarmRequest,
   isEdgeCachedBrowsePage,
   runsWhereTheVisitorIs,
+  sameText,
   isPagePath,
   isSharedCacheRequest,
   matchesEtag,
@@ -371,10 +372,31 @@ describe("sharedLifetime", () => {
         "cdn-cache-control": "public, max-age=60, stale-while-revalidate=600",
       }),
     ).toEqual({ fresh: 60, stale: 600 });
+    // Its s-maxage before its max-age, and neither from Cache-Control.
+    expect(
+      lifetime({
+        "cache-control": "public, s-maxage=5, stale-while-revalidate=5",
+        "cdn-cache-control": "public, max-age=60, s-maxage=90",
+      }),
+    ).toEqual({ fresh: 90, stale: 0 });
   });
 
   it.each([
     [{ "cache-control": "public, max-age=3600" }],
+    [{ "cache-control": "s-maxage=60", "cdn-cache-control": "private" }],
+    [
+      {
+        "cache-control": "s-maxage=60",
+        "cdn-cache-control": "no-store, max-age=60",
+      },
+    ],
+    [{ "cache-control": "s-maxage=60", "cdn-cache-control": "" }],
+    [
+      {
+        "cache-control": "s-maxage=60",
+        "cdn-cache-control": "s-maxage=0, max-age=60",
+      },
+    ],
     [{ "cache-control": "no-store" }],
     [{ "cache-control": "private, s-maxage=60" }],
     [{ "cache-control": "public, s-maxage=0" }],
@@ -947,6 +969,12 @@ describe("posthogProxyUrl, posthogProxyHeaders, and warm bypass", () => {
           target.origin === "https://us-assets.i.posthog.com",
       ).toBe(true);
     }
+  });
+
+  it("takes a secret for another only when every character is the same", () => {
+    expect(sameText("Bearer s3cret", "Bearer s3cret")).toBe(true);
+    for (const given of ["", "Bearer s3creT", "bearer s3cret", "Bearer s3cre"])
+      expect(sameText(given, "Bearer s3cret")).toBe(false);
   });
 
   it("verifies warm-up bypass secret in constant time and strips it from platformHeaders", () => {
