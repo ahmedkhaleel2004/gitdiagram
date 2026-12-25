@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
       _options: { timeoutMs: number },
     ) => true,
   ),
+  askForRenderAhead: vi.fn(async () => undefined),
   claimVideoPayment: vi.fn(),
   paymentDone: vi.fn(async () => undefined),
   paymentRefund: vi.fn(async (_reason: string) => true),
@@ -92,6 +93,9 @@ vi.mock("~/server/explainer/planner", () => ({
 }));
 vi.mock("~/server/explainer/segments", () => ({
   remakePosterRemotely: mocks.remakePosterRemotely,
+}));
+vi.mock("~/server/explainer/render-ahead", () => ({
+  askForRenderAhead: mocks.askForRenderAhead,
 }));
 vi.mock("~/server/explainer/store", () => ({
   readVideoArtifact: mocks.readVideoArtifact,
@@ -710,5 +714,44 @@ describe("refreshing the pages after a run", () => {
     expect(ended).toBe(false);
     told();
     await finished;
+  });
+});
+
+describe("the MP4 of a new video", () => {
+  const order = (mock: { mock: { invocationCallOrder: number[] } }) =>
+    mock.mock.invocationCallOrder[0]!;
+
+  it("is asked for once the visitor has their answer and the poster is made", async () => {
+    succeed();
+    const { events } = await run();
+    expect(events.at(-1)).toMatchObject({ status: "complete" });
+    expect(mocks.askForRenderAhead).toHaveBeenCalledTimes(1);
+    expect(mocks.askForRenderAhead).toHaveBeenCalledWith(
+      expect.objectContaining({ repository: "acme/demo" }),
+      "https://gitdiagram.com",
+    );
+    expect(order(mocks.remakePosterRemotely)).toBeLessThan(
+      order(mocks.askForRenderAhead),
+    );
+    expect(order(mocks.releaseLock)).toBeLessThan(
+      order(mocks.askForRenderAhead),
+    );
+  });
+
+  it("is asked for when the video was bought", async () => {
+    succeed();
+    await run(paidRequest());
+    expect(mocks.askForRenderAhead).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left for a press when the operator made the video, the run failed or no poster could be drawn", async () => {
+    succeed();
+    mocks.verifyAdminRequest.mockResolvedValueOnce(true);
+    await run();
+    mocks.remakePosterRemotely.mockResolvedValueOnce(false);
+    await run();
+    failAfter(new Error("model down"), { paid: true });
+    await run();
+    expect(mocks.askForRenderAhead).not.toHaveBeenCalled();
   });
 });

@@ -4385,6 +4385,11 @@
                 : [
                     `<div class="sw tog"><div><h3>Draw on Sarvam</h3><p>${c.sarvamDiagrams ? "On. GPT-6 Luna draws public repos while OpenAI's free tokens last each day. DeepSeek V4.1 Flash draws the rest, and every private repo, on the Sarvam credit. If one can't, the other does." : "Off. GPT-6 Luna draws every new diagram."}</p></div><button class="toggle" role="switch" data-key="sarvamDiagrams" aria-checked="${String(c.sarvamDiagrams)}" aria-label="Draw on Sarvam"></button></div>`,
                   ]),
+              ...(c.mp4sAhead === undefined
+                ? []
+                : [
+                    `<div class="sw tog"><div><h3>Make MP4s ahead</h3><p>${c.mp4sAhead ? "On. A new video's landscape MP4 is made right away when the machines are free, so Download is instant. About $0.01 each." : "Off. An MP4 is made when someone presses Download."}</p></div><button class="toggle" role="switch" data-key="mp4sAhead" aria-checked="${String(c.mp4sAhead)}" aria-label="Make MP4s ahead"></button></div>`,
+                  ]),
               `<div class="sw${dim}"><div><h3>Who gets them free</h3></div>${opts(
                 "videoAudience",
                 c.videoAudience,
@@ -4665,6 +4670,10 @@
                     ? on
                       ? "Draw new diagrams on Sarvam once the day's free tokens are used?"
                       : "Stop using Sarvam? GPT-6 Luna draws every new diagram."
+                  : key === "mp4sAhead"
+                    ? on
+                      ? "Make each new video's MP4 before anyone asks for it?"
+                      : "Stop making MP4s ahead? The first download of a new video takes about 40 seconds."
                     : on
                       ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`
                       : "Pause free videos for everyone? Watching and downloading keep working.";
