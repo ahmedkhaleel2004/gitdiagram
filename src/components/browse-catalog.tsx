@@ -43,7 +43,6 @@ import styles from "./browse-catalog.module.css";
 
 interface BrowseCatalogProps {
   initialResult?: BrowsePageResult;
-  initialPreviewDiagrams?: Record<string, string>;
   initialQuery: BrowseQuery;
 }
 
@@ -59,7 +58,6 @@ interface BrowseLoadState {
 
 export function BrowseCatalog({
   initialResult,
-  initialPreviewDiagrams,
   initialQuery,
 }: BrowseCatalogProps) {
   const normalizedInitialQuery = browseStateFromQuery(initialQuery);
@@ -101,9 +99,7 @@ export function BrowseCatalog({
     hoverPreview,
     hoverPreviewDiagram,
     hoverPreviewStatus,
-  } = useBrowseHoverPreview({
-    initialPreviewDiagrams,
-  });
+  } = useBrowseHoverPreview();
   /** The count line above the listings, where paging lands. */
   const resultsStartRef = useRef<HTMLParagraphElement | null>(null);
   const pageTurnPendingRef = useRef(false);

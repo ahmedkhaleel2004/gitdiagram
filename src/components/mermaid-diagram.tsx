@@ -19,17 +19,15 @@ import {
 import { useTextMeasure } from "~/components/e6/carved-diagram";
 import { measureTogether } from "~/components/e6/measure-together";
 import { ArrowUpRight, Expand, X } from "lucide-react";
+import { CarvedCanvas } from "~/components/mermaid-diagram-carved";
 import {
   CANVAS_PAD,
-  CarvedCanvas,
   canvasSize,
+  carveCandidate,
+  chooseCompact,
   pickCarveScale,
   pickCompactCarving,
   VIEWER_TEXT,
-} from "~/components/mermaid-diagram-carved";
-import {
-  carveCandidate,
-  chooseCompact,
 } from "~/components/mermaid-diagram-carving";
 import type { FirstDrawing } from "~/features/diagram/first-drawing";
 import {

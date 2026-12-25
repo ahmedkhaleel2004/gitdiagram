@@ -20,11 +20,8 @@ import {
 } from "~/components/mermaid-diagram-helpers";
 
 import type { CarvedGeometry } from "~/components/e6/carved-geometry";
-import {
-  CANVAS_PAD,
-  carvedGeometryOf,
-} from "~/components/mermaid-diagram-carved";
-import { carvedCrop } from "~/components/mermaid-diagram-carving";
+import { carvedGeometryOf } from "~/components/mermaid-diagram-carved";
+import { CANVAS_PAD, carvedCrop } from "~/components/mermaid-diagram-carving";
 import { openingWindow } from "~/components/mermaid-diagram-layout";
 import { useDiagramPointerGestures } from "~/hooks/use-diagram-pointer-gestures";
 import { useDiagramWheelGestures } from "~/hooks/use-diagram-wheel-gestures";

@@ -17,7 +17,6 @@ vi.mock("~/features/diagram/compute-layout", () => ({
   loadMermaid: engine.loadMermaid,
   loadLayoutFont: engine.loadLayoutFont,
 }));
-vi.mock("~/components/mermaid-diagram", () => ({ default: "viewer" }));
 vi.mock(
   "mermaid/dist/chunks/mermaid.core/flowDiagram-JAYNFW54.mjs",
   () => ({}),
@@ -92,7 +91,7 @@ describe("when the layout engine is fetched", () => {
   });
 
   it("asks for nothing when the page came with its drawing", async () => {
-    await loadDiagramRenderer(path, true);
+    loadDiagramRenderer(path, true);
     await settle();
     expect(request).not.toHaveBeenCalled();
     expect(engine.startElkWorker).not.toHaveBeenCalled();
@@ -103,7 +102,7 @@ describe("when the layout engine is fetched", () => {
     "starts with the stored layout's request, not after it (saveData: %s)",
     async (setting) => {
       saveData(setting);
-      await loadDiagramRenderer(path);
+      loadDiagramRenderer(path);
       // The request is still unanswered.
       await vi.waitFor(() => expect(engine.loadMermaid).toHaveBeenCalled());
       expect(engine.startElkWorker).toHaveBeenCalledOnce();
@@ -116,7 +115,7 @@ describe("when the layout engine is fetched", () => {
 
   it("waits for the miss with Data Saver on", async () => {
     saveData(true);
-    await loadDiagramRenderer(path);
+    loadDiagramRenderer(path);
     await settle();
     expect(request).toHaveBeenCalledOnce();
     expect(engine.startElkWorker).not.toHaveBeenCalled();
@@ -128,7 +127,7 @@ describe("when the layout engine is fetched", () => {
 
   it("never fetches the engine for a hit with Data Saver on", async () => {
     saveData(true);
-    await loadDiagramRenderer(path);
+    loadDiagramRenderer(path);
     answer(Response.json({ version: "1", chartHash: "abc", layout: {} }));
     await settle();
     expect(engine.startElkWorker).not.toHaveBeenCalled();
@@ -143,9 +142,7 @@ describe("when the layout engine is fetched", () => {
         throw new Error("no workers here");
       });
       engine.loadMermaid.mockRejectedValue(new Error("chunk failed"));
-      await expect(loadDiagramRenderer(path)).resolves.toMatchObject({
-        default: "viewer",
-      });
+      expect(() => loadDiagramRenderer(path)).not.toThrow();
       await vi.waitFor(() => expect(engine.loadMermaid).toHaveBeenCalled());
       await settle();
       expect(unhandled).not.toHaveBeenCalled();

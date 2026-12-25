@@ -11,7 +11,7 @@ import {
   CANVAS_PAD,
   canvasSize,
   pickCarveScale,
-} from "~/components/mermaid-diagram-carved";
+} from "~/components/mermaid-diagram-carving";
 import { carveForViewer } from "~/components/mermaid-diagram-layout";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import {

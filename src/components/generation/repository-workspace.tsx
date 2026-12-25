@@ -105,7 +105,7 @@ export function RepositoryWorkspace({
     versions,
     viewingPrevious,
     selectVersion,
-    result,
+    diagram,
     layers,
     ready,
     active,
@@ -202,22 +202,20 @@ export function RepositoryWorkspace({
     list.querySelector("summary")?.focus({ preventScroll: true });
   }, []);
   const infoPanel = presented ? (
-    <>
-      <GenerationActivity
-        state={presented.state}
-        repository={repository}
-        overview={!storedOverviewBelow}
-        onSeeConnections={storedOverviewBelow ? seeConnections : undefined}
-        generated={presented.lastGenerated}
-        facts={
-          <InfoFacts
-            cost={presented.state.costSummary}
-            audit={presented.state.latestSessionAudit}
-            sourceFiles={presented.state.sourceFileCount}
-          />
-        }
-      />
-    </>
+    <GenerationActivity
+      state={presented.state}
+      repository={repository}
+      overview={!storedOverviewBelow}
+      onSeeConnections={storedOverviewBelow ? seeConnections : undefined}
+      generated={presented.lastGenerated}
+      facts={
+        <InfoFacts
+          cost={presented.state.costSummary}
+          audit={presented.state.latestSessionAudit}
+          sourceFiles={presented.state.sourceFileCount}
+        />
+      }
+    />
   ) : null;
   const expand = useCallback(() => setExpanded(true), []);
   const collapse = useCallback(() => setExpanded(false), []);
@@ -245,8 +243,8 @@ export function RepositoryWorkspace({
     }
   }, [active, toolbarVisible]);
   const regenerateDiagram = () => {
-    // Regenerate is a row under More: the run's Stop key takes focus from
-    // it, and More gets it back when the run is done.
+    // The run's Stop key takes focus from Regenerate, which gets it back
+    // when the run is done.
     focusRun.current =
       document.activeElement === regenerate.current ||
       Boolean(document.activeElement?.closest("[data-regenerate]"));
@@ -265,8 +263,6 @@ export function RepositoryWorkspace({
       className={styles.workspace}
       aria-label="Repository diagram"
       data-repository-workspace
-      data-ready={ready}
-      data-has-diagram={Boolean(presented)}
       // The server-rendered readout under the workspace follows these
       // (readout.module.css): it waits for the stored diagram to be drawn and
       // steps aside once a new run starts on the page.
@@ -283,7 +279,6 @@ export function RepositoryWorkspace({
       <div
         ref={slab}
         className={cn(runSlab && "e6-slab", styles.slab)}
-        data-has-diagram={Boolean(presented)}
         data-run-slab={runSlab}
       >
         <div
@@ -294,7 +289,7 @@ export function RepositoryWorkspace({
         >
           <RepositoryToolbar
             repository={repository}
-            diagram={result.diagram}
+            diagram={diagram}
             historyId={historyId}
             historyVisible={historyVisible}
             toggleHistory={() => {
@@ -403,6 +398,7 @@ export function RepositoryWorkspace({
           {layers.map((layer) => {
             const visible = presented?.key === layer.key;
             const candidate = candidateKey === layer.key;
+            const isPublic = layer.diagram === publicDiagram;
             return (
               <div
                 key={layer.key}
@@ -419,19 +415,9 @@ export function RepositoryWorkspace({
               >
                 <MermaidChart
                   chart={layer.diagram}
-                  keepLayout={
-                    publicDiagram !== null && layer.diagram === publicDiagram
-                  }
-                  storedLayout={
-                    publicDiagram !== null && layer.diagram === publicDiagram
-                      ? publicLayout
-                      : null
-                  }
-                  firstDrawing={
-                    publicDiagram !== null && layer.diagram === publicDiagram
-                      ? firstDrawing
-                      : null
-                  }
+                  keepLayout={isPublic}
+                  storedLayout={isPublic ? publicLayout : null}
+                  firstDrawing={isPublic ? firstDrawing : null}
                   drawnAlready={drawnByServer}
                   zoomingEnabled={finePointer}
                   expanded={expanded && visible}
@@ -461,7 +447,6 @@ export function RepositoryWorkspace({
           <SponsorSlot surface="diagram" className={styles.sponsor} />
         )}
       </div>
-      {/* Ways to open a wide diagram, on trial (preview hosts, ?view=). */}
     </section>
   );
 }

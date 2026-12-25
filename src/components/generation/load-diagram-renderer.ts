@@ -2,19 +2,18 @@ import { startElkWorker } from "~/features/diagram/elk-start";
 import { fetchStoredLayout } from "~/features/diagram/stored-layout";
 
 /**
- * Fetches the diagram viewer's code and what it needs to draw. `drawn`: the
- * page came with its layout (first-drawing.ts), so nothing more is fetched.
- * Else the code that lays diagrams out (Mermaid, ELK: most of the weight)
- * comes down too. A page names a `storedLayout` (stored-layout.ts) only when
- * its server had none to draw from, so that request nearly always misses:
- * both start at once, and the viewer still draws the layout if there is one.
+ * Fetches what the diagram viewer needs to draw. `drawn`: the page came with
+ * its layout (first-drawing.ts), so nothing is fetched. Else the code that
+ * lays diagrams out (Mermaid, ELK: most of the weight) comes down. A page
+ * names a `storedLayout` (stored-layout.ts) only when its server had none to
+ * draw from, so that request nearly always misses: both start at once, and
+ * the viewer still draws the layout if there is one.
  */
 export const loadDiagramRenderer = (
   storedLayout?: string | null,
   drawn = false,
 ) => {
-  // Drawn from what the page came with: nothing more to fetch.
-  if (drawn) return import("~/components/mermaid-diagram");
+  if (drawn) return;
   if (storedLayout) {
     // Asked for on every visit, even when this browser kept the layout and
     // the viewer won't ask: the miss is what gets the layout made.
@@ -26,7 +25,6 @@ export const loadDiagramRenderer = (
       });
     else loadDiagramEngine();
   } else loadDiagramEngine();
-  return import("~/components/mermaid-diagram");
 };
 
 function savesData(): boolean {

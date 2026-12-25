@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import type { CarvedGeometry } from "~/components/e6/carved-geometry";
-import { CANVAS_PAD, CarvedCanvas } from "~/components/mermaid-diagram-carved";
+import { CarvedCanvas } from "~/components/mermaid-diagram-carved";
+import { CANVAS_PAD } from "~/components/mermaid-diagram-carving";
 import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
 
 // The viewer's own canvas, without the parts drawn on it.

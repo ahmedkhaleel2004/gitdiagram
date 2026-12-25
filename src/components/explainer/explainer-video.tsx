@@ -154,7 +154,6 @@ function lookedUp({
 function Elapsed({ startedAt }: { startedAt: number }) {
   const { seconds } = useGenerationClock({
     running: true,
-    paused: false,
     startedAt,
   });
   return (

@@ -81,7 +81,6 @@ export function RepositoryReadout({
     <section
       className={`${theme.controlsTheme} ${styles.readout}`}
       aria-labelledby="repository-readout-title"
-      data-repository-readout
     >
       <h2 id="repository-readout-title" className={styles.title}>
         How {shown.owner}/<wbr />

@@ -927,14 +927,7 @@ describe("BrowseCatalog", () => {
       .mockImplementation(() => createMatchMediaResult(true));
     mockFetch(() => createBrowseResult([createEntry("next.js")]));
 
-    render(
-      <BrowseCatalog
-        initialPreviewDiagrams={{
-          "vercel/next.js": "flowchart TD\nA-->B",
-        }}
-        initialQuery={{}}
-      />,
-    );
+    render(<BrowseCatalog initialQuery={{}} />);
 
     const repoRow = (
       await screen.findByText(repoName("vercel/next.js"))

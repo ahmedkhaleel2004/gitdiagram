@@ -2,12 +2,12 @@ import type { CSSProperties, ReactNode } from "react";
 
 import {
   cutPathAroundBoxes,
+  labelCutouts,
   shaftPath,
   tipSize,
   type CarvedGeometry,
   type CarvedPocket,
   type CarvedTile,
-  type CutoutBox,
   type Rect,
 } from "~/components/e6/carved-geometry";
 import { VIEWER_TEXT } from "~/components/mermaid-diagram-carving";
@@ -527,22 +527,7 @@ export function CardDiagramDrawing({
     return (from && meets(from, reach)) || (to && meets(to, reach));
   });
   // Lines stop short of the labels and group names over them.
-  const cutouts: CutoutBox[] = [
-    ...geometry.labels.map((box) => ({
-      x: box.x - 2,
-      y: box.y - 1,
-      w: box.w + 4,
-      h: box.h + 2,
-      rx: 7,
-    })),
-    ...geometry.pockets.map(({ labelBox: box }) => ({
-      x: box.x,
-      y: box.y + 1,
-      w: box.w,
-      h: box.h - 2,
-      rx: 5,
-    })),
-  ];
+  const cutouts = labelCutouts(geometry);
   const tip = tipSize(true);
   const head = `M0,0 L${-tip.length},${-tip.half} L${-tip.length},${tip.half} Z`;
   const paths: ReactNode[] = [];

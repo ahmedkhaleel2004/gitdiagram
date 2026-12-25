@@ -167,7 +167,6 @@ ol.list > li::marker {
 }
 .rowPath[data-external="true"] {
   font-family: inherit;
-  font-size: 12.5px;
   font-weight: 550;
   color: var(--e6-muted);
   background: transparent;
