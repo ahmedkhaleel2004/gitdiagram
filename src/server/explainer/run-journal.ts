@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { utcDay } from "~/lib/agent-families";
 import { emitLiveEvent } from "~/server/admin/live-events";
 import { refundBudget } from "~/server/explainer/limits";
 import { errorText, logEvent } from "~/server/log";
@@ -54,8 +55,6 @@ interface RunRecord {
 // Counters and failure records carry the platform's name, from when runs on
 // two hosts were counted apart; stored names keep it.
 const PLATFORM = "cloudflare";
-
-const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 async function count(kind: RunKind, what: string, now = Date.now()) {
   const key = healthKey(utcDay(now));

@@ -73,14 +73,22 @@ describe("MCP usage in Redis", () => {
     await recordMcpConnect("claude-code");
 
     const [day] = await getMcpUsage(7);
-    expect(day).toEqual({
+    expect(day).toMatchObject({
       date: today(),
       calls: 3,
-      byTool: { get_repository_diagram: 2, find_repository_diagrams: 1 },
-      missing: 1,
-      limited: 1,
-      errors: 0,
       clients: { "claude-code": 2 },
+    });
+    // The hash itself, which the dashboard and the operator read.
+    const hash = await redis.current!.command<Record<string, string>>([
+      "HGETALL",
+      mcpUsageKey(today()),
+    ]);
+    expect({ ...hash }).toEqual({
+      "tool:get_repository_diagram": "2",
+      "tool:find_repository_diagrams": "1",
+      "missing:get_repository_diagram": "1",
+      "limited:find_repository_diagrams": "1",
+      "client:claude-code": "2",
     });
     const ttl = await redis.current!.command<number>([
       "TTL",
