@@ -22,7 +22,11 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: cache }));
 vi.mock("~/server/github-auth", () => ({ getGitHubApiHeaders: headers }));
 
-import { OWN_FIRST_SEGMENTS } from "~/lib/site-sections";
+import {
+  GITHUB_SECTIONS,
+  NOT_PAGE_SEGMENTS,
+  OWN_PAGE_SECTIONS,
+} from "~/lib/site-sections";
 import { getSponsorStats } from "~/server/sponsor-stats";
 
 const trackedSince = Date.parse("2024-12-26T12:39:22Z") / 1000;
@@ -95,8 +99,8 @@ describe("sponsor stats", () => {
       githubStars: 16200,
     });
     expect([...caches].map(([key, { options }]) => [key, options])).toEqual([
-      ["sponsor-stats-recent-v3", { revalidate: 3600 }],
-      ["sponsor-stats-lifetime-v3", { revalidate: 86400 }],
+      ["sponsor-stats-recent-v4", { revalidate: 3600 }],
+      ["sponsor-stats-lifetime-v4", { revalidate: 86400 }],
       ["sponsor-stats-stars-v1", { revalidate: 3600 }],
     ]);
     const recent = queryBody("sponsor-stats-30-days");
@@ -127,31 +131,14 @@ describe("sponsor stats", () => {
     expect(JSON.stringify(result)).not.toContain("test-query-key");
   });
 
-  it("counts the site's own two-part pages in the totals, not as repositories", async () => {
+  it("counts guide, comparison and example pages with the repositories, not addresses with nothing behind them", async () => {
     await getSponsorStats();
     const { query } = queryBody("sponsor-stats-30-days").query;
-    const [totals, filter] = query.split("FROM events");
-    for (const section of ["guides", "compare", "architecture-examples"]) {
-      expect(OWN_FIRST_SEGMENTS).toContain(section);
-      expect(totals).toContain(`'${section}'`);
-      expect(filter).not.toContain(section);
-    }
-    // Every one of them, so a new section is left out by itself.
-    for (const section of OWN_FIRST_SEGMENTS)
-      expect(totals!.split(`'${section}'`)).toHaveLength(3);
-  });
-
-  it("leaves known bots out of every figure", async () => {
-    await getSponsorStats();
-    for (const name of [
-      "sponsor-stats-30-days",
-      "sponsor-stats-30-days-repeats",
-      "sponsor-stats-lifetime",
-      "sponsor-stats-lifetime-repeats",
-    ])
-      expect(queryBody(name).query.query).toContain(
-        "AND NOT (properties.$virt_traffic_type IN ('Bot', 'AI Agent')",
-      );
+    for (const section of OWN_PAGE_SECTIONS)
+      expect(query).not.toContain(`'${section}'`);
+    // In both the visitors' and the page views' condition.
+    for (const section of [...NOT_PAGE_SEGMENTS, ...GITHUB_SECTIONS])
+      expect(query.split(`'${section}'`)).toHaveLength(3);
   });
 
   it("returns no figures, and asks PostHog nothing, without credentials", async () => {

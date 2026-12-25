@@ -1,12 +1,24 @@
 import { RESERVED_FIRST_SEGMENTS } from "./proxy-rules";
 
 /**
- * First path segments that are the site's own, never a GitHub owner. A new
- * section with pages under it goes here (a test compares this with src/app):
- * otherwise `/{section}/{page}` is taken for a repository's page, by the edge
- * and by the figures on /advertise.
+ * The site's own sections with pages under them (/guides/{slug}). GitHub
+ * reserves "compare" and "guides", and no account is called
+ * "architecture-examples", so none of them hides an owner. A test compares
+ * the list with src/app. The repository figures on /advertise count these
+ * pages too: a new section changes what their labels must say
+ * (sponsor-content.ts).
  */
-export const OWN_FIRST_SEGMENTS: ReadonlySet<string> = new Set([
+export const OWN_PAGE_SECTIONS: readonly string[] = [
+  "architecture-examples",
+  "compare",
+  "guides",
+];
+
+/**
+ * First path segments that hold no pages: files, APIs and the like. Never a
+ * GitHub owner.
+ */
+export const NOT_PAGE_SEGMENTS: readonly string[] = [
   ...RESERVED_FIRST_SEGMENTS,
   "video-engine",
   "sponsors",
@@ -15,14 +27,12 @@ export const OWN_FIRST_SEGMENTS: ReadonlySet<string> = new Set([
   // The diagram layout engine and its font (public/diagram-layout); no
   // GitHub account has the name.
   "diagram-layout",
-  // The comparison pages (/compare/{tool}). GitHub reserves the name, so no
-  // owner is called "compare".
-  "compare",
-  // The situation guides (/guides/{slug}). GitHub reserves this name too.
-  "guides",
-  // The architecture hubs (/architecture-examples/{hub}); no GitHub account
-  // has the name.
-  "architecture-examples",
+];
+
+/** First path segments that are the site's own, never a GitHub owner. */
+export const OWN_FIRST_SEGMENTS: ReadonlySet<string> = new Set([
+  ...NOT_PAGE_SEGMENTS,
+  ...OWN_PAGE_SECTIONS,
 ]);
 
 /**

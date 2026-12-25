@@ -1,6 +1,10 @@
 import { globSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { GITHUB_SECTIONS, OWN_FIRST_SEGMENTS } from "./site-sections";
+import {
+  GITHUB_SECTIONS,
+  OWN_FIRST_SEGMENTS,
+  OWN_PAGE_SECTIONS,
+} from "./site-sections";
 
 describe("the site's own sections", () => {
   it("name every section of the app with pages under it", () => {
@@ -11,12 +15,9 @@ describe("the site's own sections", () => {
         .filter((parts) => parts.length > 2 && !parts[0]!.startsWith("["))
         .map((parts) => parts[0]!),
     );
-    expect([...sections]).toEqual(
-      expect.arrayContaining(["architecture-examples", "compare", "guides"]),
-    );
-    expect(
-      [...sections].filter((section) => !OWN_FIRST_SEGMENTS.has(section)),
-    ).toEqual([]);
+    // A new one also changes what the figures on /advertise count: their
+    // labels name these sections (sponsor-content.ts).
+    expect([...sections].sort()).toEqual([...OWN_PAGE_SECTIONS].sort());
   });
 
   it("are lowercase words, safe to put in a query", () => {
