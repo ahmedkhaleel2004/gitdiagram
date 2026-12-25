@@ -89,6 +89,11 @@ describe("the diagram view", () => {
       PAYLOAD.mermaid,
       expect.any(HTMLElement),
     );
+    // Drawn out of sight first, then only the sanitized copy is shown.
+    const { style } = mocks.render.mock.calls[0]![2] as HTMLElement;
+    expect(style.position).toBe("absolute");
+    expect(style.visibility).toBe("hidden");
+    expect(style.pointerEvents).toBe("none");
     expect(view().textContent).toContain("fastapi/fastapi");
     expect(view().textContent).toContain("★ 102,536");
     const canvas = view().querySelector(".gd-canvas")!;

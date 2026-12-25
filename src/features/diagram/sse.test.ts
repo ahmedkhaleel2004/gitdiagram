@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { parseSSEChunk, readSSEStream } from "~/features/diagram/sse";
+import { readSSEStream } from "~/features/diagram/sse";
 
 /** A stream that sends each chunk as its own read; `open` leaves it unclosed. */
 function body(chunks: Uint8Array[], open = false) {
@@ -67,18 +67,18 @@ describe("readSSEStream", () => {
     ).rejects.toThrow("bad event");
     expect(cancelled()).toBe(true);
   });
-});
 
-describe("parseSSEChunk", () => {
-  it("ignores malformed lines", () => {
-    const chunk =
-      "event: custom\n" +
-      "data: {not-json}\n" +
-      'data: {"status":"complete"}\n';
-
-    const messages = parseSSEChunk(chunk);
-
-    expect(messages).toHaveLength(1);
-    expect(messages[0]?.status).toBe("complete");
+  it("ignores malformed lines, other fields and empty data", async () => {
+    const { stream } = body([
+      new TextEncoder().encode(
+        "event: custom\n" +
+          "data: {not-json}\n" +
+          "data:\n" +
+          'data: {"status":"complete"}\n\n',
+      ),
+    ]);
+    const seen: unknown[] = [];
+    await readSSEStream(stream, (message) => void seen.push(message));
+    expect(seen).toEqual([{ status: "complete" }]);
   });
 });

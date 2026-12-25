@@ -75,7 +75,7 @@ describe("useDiagramStream", () => {
   });
 
   it("updates state through stream lifecycle", async () => {
-    const onComplete = vi.fn(async () => undefined);
+    const onComplete = vi.fn();
 
     const { result } = renderHook(() =>
       useDiagramStream({
@@ -124,7 +124,7 @@ describe("useDiagramStream", () => {
       useDiagramStream({
         username: "acme",
         repo: "demo",
-        onComplete: vi.fn(async () => undefined),
+        onComplete: vi.fn(),
       }),
     );
     await act(async () => {
@@ -163,7 +163,7 @@ describe("useDiagramStream", () => {
       useDiagramStream({
         username: "acme",
         repo: "demo",
-        onComplete: vi.fn(async () => undefined),
+        onComplete: vi.fn(),
       }),
     );
 
@@ -207,7 +207,7 @@ describe("useDiagramStream", () => {
       useDiagramStream({
         username: "acme",
         repo: "demo",
-        onComplete: vi.fn(async () => undefined),
+        onComplete: vi.fn(),
       }),
     );
 
@@ -247,7 +247,7 @@ it("cancels the active request and ignores late stream messages", async () => {
       finish = resolve;
     });
   });
-  const onComplete = vi.fn(async () => undefined);
+  const onComplete = vi.fn();
   const { result } = renderHook(() =>
     useDiagramStream({ username: "acme", repo: "demo", onComplete }),
   );
@@ -294,7 +294,7 @@ it("retains useful analysis when the server reports a failure", async () => {
     useDiagramStream({
       username: "acme",
       repo: "demo",
-      onComplete: async () => undefined,
+      onComplete: () => undefined,
     }),
   );
   let outcome: unknown;
@@ -310,6 +310,24 @@ it("retains useful analysis when the server reports a failure", async () => {
   });
   expect(result.current.state.status).toBe("error");
   expect(result.current.state.explanation).toBe("Useful architecture analysis");
+});
+
+it("ends the run on a failure that says nothing", async () => {
+  streamDiagramGenerationMock.mockImplementation(async (_params, handlers) => {
+    expect(
+      await handlers.onMessage({ status: "error", error_code: "UNKNOWN" }),
+    ).toBe(false);
+  });
+  const { result } = renderHook(() =>
+    useDiagramStream({ username: "acme", repo: "demo", onComplete: vi.fn() }),
+  );
+  await act(async () => {
+    await result.current.runGeneration();
+  });
+  expect(result.current.state).toMatchObject({
+    status: "error",
+    errorCode: "UNKNOWN",
+  });
 });
 
 it("replaces a cancelled attempt's buffered overview instead of joining two generations", async () => {
@@ -342,7 +360,7 @@ describe("when the connection is lost", () => {
   const run = { sessionId: "run-1", cancelToken: "token-1" };
   const lost = () => Promise.reject(new DiagramConnectionLostError(run));
   const setup = () => {
-    const onComplete = vi.fn(async () => undefined);
+    const onComplete = vi.fn();
     const { result } = renderHook(() =>
       useDiagramStream({ username: "acme", repo: "demo", onComplete }),
     );

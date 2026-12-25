@@ -25,19 +25,14 @@ export interface DiagramStreamState {
   startedAt?: number;
   lastActivityAt?: number;
   sourceFileCount?: number;
-  sessionId?: string;
-  message?: string;
   /** Shown to the visitor for the rest of the run: a backup model took over. */
   notice?: string;
   costSummary?: GenerationCostSummary;
-  quotaResetAt?: string;
   explanation?: string;
   diagram?: string;
   graph?: DiagramGraph;
-  graphAttempts?: GraphAttemptAudit[];
   error?: string;
   errorCode?: string;
-  validationError?: string;
   failureStage?: string;
   latestSessionAudit?: GenerationSessionAudit;
   persistenceWarning?: string;

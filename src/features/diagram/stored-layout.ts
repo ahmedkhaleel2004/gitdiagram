@@ -32,7 +32,7 @@ interface StoredLayoutBody {
   layout: unknown;
 }
 
-export type StoredLayoutFetch =
+type StoredLayoutFetch =
   | { body: StoredLayoutBody; reason?: undefined }
   | { body?: undefined; reason: string };
 

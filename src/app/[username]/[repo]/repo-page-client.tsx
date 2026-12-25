@@ -77,10 +77,7 @@ export default function RepoPageClient({
     error,
     loading,
     lastGenerated,
-    showApiKeyDialog,
     handleApiKeySaved,
-    handleCloseApiKeyDialog,
-    handleOpenApiKeyDialog,
     handleRegenerate,
     handleAccessSaved,
     handleCancel,
@@ -88,6 +85,7 @@ export default function RepoPageClient({
     handleDrawAgain,
     state,
   } = useDiagram(normalizedUsername, normalizedRepo, initialState);
+  const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
   // Once opened it stays mounted, so it can animate closed.
   const [apiKeyDialogWanted, setApiKeyDialogWanted] = useState(false);
   if (showApiKeyDialog && !apiKeyDialogWanted) setApiKeyDialogWanted(true);
@@ -232,7 +230,7 @@ export default function RepoPageClient({
             {showApiKeyCta && (
               <button
                 type="button"
-                onClick={handleOpenApiKeyDialog}
+                onClick={() => setShowApiKeyDialog(true)}
                 onFocus={() => void ApiKeyDialog.preload()}
                 onPointerEnter={() => void ApiKeyDialog.preload()}
                 className={`${controls.actionButton} ${controls.primary}`}
@@ -259,7 +257,7 @@ export default function RepoPageClient({
       {apiKeyDialogWanted && (
         <ApiKeyDialog
           isOpen={showApiKeyDialog}
-          onClose={handleCloseApiKeyDialog}
+          onClose={() => setShowApiKeyDialog(false)}
           onSaved={handleApiKeySaved}
         />
       )}

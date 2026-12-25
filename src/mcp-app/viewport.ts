@@ -86,8 +86,15 @@ export function createViewport(
     apply({ ...view, scale: nextScale, ...position });
   }
 
-  /** Zooms by `factor` keeping the stage point (cx, cy) still. */
-  function zoomAt(factor: number, cx: number, cy: number, from = view) {
+  /** Zooms `from` by `factor` about the stage point (cx, cy), which ends up
+   *  at `to`: where it was, unless fingers carry it along. */
+  function zoomAt(
+    factor: number,
+    cx: number,
+    cy: number,
+    from = view,
+    to: PointerCoordinates = { x: cx, y: cy },
+  ) {
     if (!from) return;
     fitted = null;
     const limits = getZoomLimits(from.fitScale);
@@ -96,7 +103,7 @@ export function createViewport(
       Math.max(limits.min, from.scale * factor),
     );
     const ratio = scale / from.scale;
-    place(scale, cx - (cx - from.x) * ratio, cy - (cy - from.y) * ratio);
+    place(scale, to.x - (cx - from.x) * ratio, to.y - (cy - from.y) * ratio);
   }
 
   /** The scale at which all of it shows in the stage as it is now. */
@@ -187,23 +194,17 @@ export function createViewport(
     const pair = getTrackedPointerPair(pointers);
     if (pair && pinch) {
       dragged = true;
-      fitted = null;
-      const midpoint = getPointerMidpoint(...pair);
       const factor = getPinchScaleFactor(
         pinch.distance,
         getDistanceBetweenPointers(...pair),
       );
-      const start = pinch.view;
-      const limits = getZoomLimits(start.fitScale);
-      const scale = Math.min(
-        limits.max,
-        Math.max(limits.min, start.scale * factor),
-      );
-      const ratio = scale / start.scale;
-      place(
-        scale,
-        midpoint.x - (pinch.midpoint.x - start.x) * ratio,
-        midpoint.y - (pinch.midpoint.y - start.y) * ratio,
+      const { midpoint, view: start } = pinch;
+      zoomAt(
+        factor,
+        midpoint.x,
+        midpoint.y,
+        start,
+        getPointerMidpoint(...pair),
       );
       return;
     }

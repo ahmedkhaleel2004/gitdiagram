@@ -35,11 +35,15 @@ type StreamCompletePayload = {
 
 type StreamOptions = {
   initialState?: DiagramStreamState;
-  onComplete: (result: StreamCompletePayload) => Promise<void>;
+  onComplete: (generatedAt?: string) => void;
 };
 
 let streamOptions:
-  (StreamOptions & { emitError: (message: string) => void }) | undefined;
+  | {
+      onComplete: (result: StreamCompletePayload) => void;
+      emitError: (message: string) => void;
+    }
+  | undefined;
 
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -84,7 +88,7 @@ vi.mock("~/hooks/diagram/useDiagramStream", () => ({
           errorCode: "API_KEY_REQUIRED",
         });
       },
-      onComplete: async (result: StreamCompletePayload) => {
+      onComplete: (result: StreamCompletePayload) => {
         trackedSetState({
           status: "complete",
           diagram: result.diagram,
@@ -92,7 +96,7 @@ vi.mock("~/hooks/diagram/useDiagramStream", () => ({
           graph: result.graph ?? undefined,
           latestSessionAudit: result.latestSessionAudit ?? undefined,
         });
-        await options.onComplete(result);
+        options.onComplete(result.generatedAt);
       },
     };
 
@@ -127,7 +131,7 @@ describe("useDiagram", () => {
     });
     setStreamState.mockReset();
     runGeneration.mockImplementation(async () => {
-      await streamOptions?.onComplete({
+      streamOptions?.onComplete({
         diagram: "flowchart TD\nA-->B",
         explanation: "done",
         graph: {
@@ -282,7 +286,7 @@ describe("useDiagram", () => {
     });
     runGeneration.mockImplementationOnce(async () => {
       await generation.promise;
-      await streamOptions?.onComplete({
+      streamOptions?.onComplete({
         diagram: "flowchart TD\nA-->GENERATED",
         explanation: "fresh generation",
         graph: undefined,
@@ -548,7 +552,7 @@ describe("useDiagram analytics", () => {
 
   function completeWith(outcome: Record<string, unknown>) {
     runGeneration.mockImplementationOnce(async () => {
-      await streamOptions?.onComplete({
+      streamOptions?.onComplete({
         diagram: "flowchart TD\nA-->B",
         explanation: "done",
         graph: undefined,

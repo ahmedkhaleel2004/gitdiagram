@@ -2,11 +2,11 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-/** A media query, kept live; `fallback` while there is no browser to ask. */
-export function useDiagramMedia(query: string, fallback = false): boolean {
+/** A media query, kept live; false while there is no browser to ask. */
+export function useDiagramMedia(query: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => {
-      if (typeof window === "undefined" || !window.matchMedia) return () => {};
+      if (!window.matchMedia) return () => {};
       const list = window.matchMedia(query);
       list.addEventListener?.("change", onChange);
       return () => list.removeEventListener?.("change", onChange);
@@ -15,11 +15,8 @@ export function useDiagramMedia(query: string, fallback = false): boolean {
   );
   return useSyncExternalStore<boolean>(
     subscribe,
-    () =>
-      typeof window !== "undefined" && window.matchMedia
-        ? window.matchMedia(query).matches
-        : fallback,
-    () => fallback,
+    () => window.matchMedia?.(query).matches ?? false,
+    () => false,
   );
 }
 

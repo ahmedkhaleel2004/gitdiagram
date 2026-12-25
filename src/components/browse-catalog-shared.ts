@@ -72,7 +72,7 @@ export function buildBrowseStateHref(
   return queryString ? `${pathname}?${queryString}` : pathname;
 }
 
-export type HoverPreviewStatus = "idle" | "loading" | "ready" | "error";
+export type HoverPreviewStatus = "loading" | "ready" | "error";
 
 /** A listing's diagram, as its hover preview draws it. */
 export interface PreviewDiagram {
@@ -234,7 +234,7 @@ export function hoverPreviewBodyHeight(width: number) {
   return Math.round((width - 16) * HOVER_PREVIEW_BODY_RATIO);
 }
 
-function hoverPreviewHeight(width: number) {
+export function hoverPreviewHeight(width: number) {
   return hoverPreviewBodyHeight(width) + HOVER_PREVIEW_CHROME_PX;
 }
 
