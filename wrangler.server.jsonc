@@ -19,7 +19,6 @@
   // ones. It also keeps the isolates of this 19 MB script in one place, where
   // the whole site's traffic keeps them warm (a new one takes 1 to 2.6 s).
   "placement": { "region": "aws:us-east-1" },
-  // As for the site's Worker: every request logged while the credits last.
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.05,

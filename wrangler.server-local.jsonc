@@ -25,7 +25,6 @@
   "workers_dev": false,
   "preview_urls": false,
   "limits": { "cpu_ms": 30000 },
-  // As for the site's Worker: every request logged while the credits last.
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.05,
