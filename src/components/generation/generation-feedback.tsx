@@ -28,7 +28,6 @@ export function GenerationFeedback({
 }) {
   const { seconds, now } = useGenerationClock({
     running: active,
-    paused: false,
     startedAt: state.startedAt,
   });
   const feedback = feedbackState(state, active, renderFailed, seconds, now);

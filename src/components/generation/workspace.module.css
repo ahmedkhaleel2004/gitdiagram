@@ -407,11 +407,8 @@
   color: var(--e6-ink);
 }
 .infoCounts .generatedTime {
-  min-width: 0;
-  color: var(--e6-muted);
-}
-.generatedTime[data-date-only] {
   min-width: 11ch;
+  color: var(--e6-muted);
 }
 /* What made it and what it cost: a plain spec sheet, one fact a row, its
    name on the left and its value on the right, ruled by hairlines. */
@@ -519,9 +516,6 @@
 .resultMetadata > span:not(:first-child),
 .infoPanel .resultMetadata {
   color: var(--e6-faint);
-}
-.generatedTime {
-  min-width: 29ch;
 }
 .generatedTime[data-hydrated="false"] {
   visibility: hidden;

@@ -6,11 +6,6 @@ import type { GenerationCostSummary } from "~/features/diagram/cost";
 import type { GenerationSessionAudit } from "~/features/diagram/graph";
 import styles from "./generation-audit-panel.module.css";
 
-interface GenerationAuditPanelProps {
-  audit: GenerationSessionAudit | null | undefined;
-  error?: string;
-}
-
 /** A long record, collapsed to its name until it is opened. */
 function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -46,54 +41,49 @@ function renderCostSummary(
  */
 export function GenerationAuditPanel({
   audit,
-  error,
-}: GenerationAuditPanelProps) {
-  if (!audit && !error) {
-    return null;
-  }
+}: {
+  audit: GenerationSessionAudit;
+}) {
   const diagnosticMessage =
-    audit?.validationError ?? audit?.compilerError ?? audit?.renderError;
+    audit.validationError ?? audit.compilerError ?? audit.renderError;
 
   return (
     <div className={styles.panel}>
-      <p className={styles.title} role={error ? "alert" : undefined}>
-        {audit?.status === "failed"
+      <p className={styles.title}>
+        {audit.status === "failed"
           ? "We couldn't generate this diagram"
           : "Generation details"}
-        {audit?.failureStage && (
+        {audit.failureStage && (
           <span className={styles.stage}>
             Failure stage: {audit.failureStage}
           </span>
         )}
       </p>
-      {error && <p className={styles.error}>{error}</p>}
       {diagnosticMessage && (
         <pre className={styles.diagnostic}>{diagnosticMessage}</pre>
       )}
-      {audit && (
-        <div className={styles.blocks}>
-          {renderCostSummary("Estimated cost", audit.estimatedCost)}
-          {renderCostSummary("Final cost", audit.finalCost)}
-          {audit.stageUsages?.length ? (
-            <Block label="Stage usage">
-              {JSON.stringify(audit.stageUsages, null, 2)}
-            </Block>
-          ) : null}
-          {audit.graphAttempts?.length ? (
-            <Block label="Graph attempts">
-              {JSON.stringify(audit.graphAttempts, null, 2)}
-            </Block>
-          ) : null}
-          {audit.graph ? (
-            <Block label="Graph JSON">
-              {JSON.stringify(audit.graph, null, 2)}
-            </Block>
-          ) : null}
-          {audit.compiledDiagram ? (
-            <Block label="Compiled Mermaid">{audit.compiledDiagram}</Block>
-          ) : null}
-        </div>
-      )}
+      <div className={styles.blocks}>
+        {renderCostSummary("Estimated cost", audit.estimatedCost)}
+        {renderCostSummary("Final cost", audit.finalCost)}
+        {audit.stageUsages?.length ? (
+          <Block label="Stage usage">
+            {JSON.stringify(audit.stageUsages, null, 2)}
+          </Block>
+        ) : null}
+        {audit.graphAttempts?.length ? (
+          <Block label="Graph attempts">
+            {JSON.stringify(audit.graphAttempts, null, 2)}
+          </Block>
+        ) : null}
+        {audit.graph ? (
+          <Block label="Graph JSON">
+            {JSON.stringify(audit.graph, null, 2)}
+          </Block>
+        ) : null}
+        {audit.compiledDiagram ? (
+          <Block label="Compiled Mermaid">{audit.compiledDiagram}</Block>
+        ) : null}
+      </div>
     </div>
   );
 }

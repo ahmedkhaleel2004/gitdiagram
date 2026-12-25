@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   ArrowDown,
   Check,
@@ -41,11 +41,7 @@ export function GenerationActivity({
   facts?: ReactNode;
 }) {
   const step = generationStep(state.status);
-  const streaming = [
-    "explanation_sent",
-    "explanation",
-    "explanation_chunk",
-  ].includes(state.status);
+  const streaming = step === 1;
   const explanation = state.explanation
     ? storedExplanationText(state.explanation)
     : "";
@@ -68,7 +64,7 @@ export function GenerationActivity({
               </span>
             </>
           )}
-          {generated && <GeneratedTime date={generated} dateOnly />}
+          {generated && <GeneratedTime date={generated} />}
         </p>
       )}
       {!live && facts}
@@ -128,15 +124,10 @@ export function GenerationActivity({
 }
 
 export function ExpandedActivity({ state }: { state: DiagramStreamState }) {
-  const [expanded, setExpanded] = useState(true);
   if (!state.explanation && state.sourceFileCount === undefined && !state.graph)
     return null;
   return (
-    <details
-      className={styles.details}
-      open={expanded}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
-    >
+    <details className={styles.details} open>
       <summary>
         Info <ChevronDown size={12} aria-hidden="true" />
       </summary>
