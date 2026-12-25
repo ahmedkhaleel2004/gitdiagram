@@ -269,6 +269,13 @@ describe("a picture's structure", () => {
     expect(
       isWholePicture(JPEG.subarray(0, JPEG.length - 2), "image/jpeg"),
     ).toBe(false);
+    // A JPEG that ends in a second frame marker with no size behind it.
+    const cutFrame = new Uint8Array([
+      ...JPEG.subarray(0, 27),
+      ...[0xff, 0xfe, 0, 4, 0, 0, 0xff, 0xc0, 0, 2],
+    ]);
+    expect(probePicture(cutFrame)).toMatchObject({ width: 800, height: 600 });
+    expect(isWholePicture(cutFrame, "image/jpeg")).toBe(false);
     // A WebP whose RIFF size is not the file's.
     const cut = webp("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 0x20, 3, 0x58, 2]);
     expect(isWholePicture(cut.subarray(0, 36), "image/webp")).toBe(false);
