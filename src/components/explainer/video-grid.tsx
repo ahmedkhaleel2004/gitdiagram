@@ -147,8 +147,8 @@ function Poster({ card, eager }: { card: VideoCard; eager: boolean }) {
           onError={() => setState("title")}
         />
       )}
-      {/* Under the pointer: a small play key in the corner, off the
-          frame's own words. */}
+      {/* A small play key in the corner: under the pointer or on focus with
+          a mouse, always there on a touch screen. */}
       <span className={styles.hoverPlay} aria-hidden="true">
         <Play fill="currentColor" />
       </span>
@@ -204,7 +204,6 @@ export function VideoGrid({
                   repo={card.repo}
                   title={false}
                   className={styles.repo}
-                  ownerClassName={styles.owner}
                   repoClassName={styles.repoName}
                 />
                 {formerly && (

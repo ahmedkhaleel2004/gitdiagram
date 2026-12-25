@@ -696,7 +696,6 @@ function ReelSlide({
           rate={holding ? REEL_HOLD_SPEED : 1}
           warmHold={warmHold}
           audible={!silent}
-          captions
           insets={insets}
           onProgress={(played) => {
             fraction.current = played;
