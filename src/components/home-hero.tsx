@@ -17,6 +17,7 @@ import { CarvedDiagram, useTextMeasure } from "~/components/e6/carved-diagram";
 import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
 import { useDiagramMedia } from "~/hooks/use-diagram-media";
 import MainCard from "~/components/main-card";
+import { frameDial } from "~/lib/frame-style";
 import { SponsorSlot } from "~/components/sponsor-slot";
 import { HOME_EXAMPLES, type HomeExamplePath } from "~/features/home/examples";
 import {
@@ -275,6 +276,8 @@ function carvingFor(
 /** How quickly the lamp's pool catches up with the mouse: about two
  *  thirds of the way in this long, like a lamp with some weight to it. */
 const POOL_EASE_MS = 120;
+/** Farther than any window lets it go from its resting place, in pixels. */
+const POOL_REACH = 20_000;
 
 /**
  * The lamp's pool of light over the slab. It rests up to the right and
@@ -314,10 +317,10 @@ function useLampPool(poolRef: RefObject<HTMLDivElement | null>) {
       const moving =
         Math.abs(target.x - offset.x) + Math.abs(target.y - offset.y) > 0.5;
       if (!moving) Object.assign(offset, target);
-      pool?.style.setProperty(
-        "transform",
-        `translate(calc(-50% + ${offset.x.toFixed(1)}px), calc(-50% + ${offset.y.toFixed(1)}px))`,
-      );
+      if (pool) {
+        frameDial(pool, "--pool-x", -POOL_REACH, POOL_REACH)(offset.x);
+        frameDial(pool, "--pool-y", -POOL_REACH, POOL_REACH)(offset.y);
+      }
       raf = moving ? requestAnimationFrame(tick) : 0;
     };
     const wake = () => {

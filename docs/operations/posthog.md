@@ -119,6 +119,18 @@ the last success (or the dated snapshot in `src/server/sponsor-stats.ts`).
   playback; older recordings cannot recover those omitted contents. All other
   inputs remain masked; hidden/file inputs are blocked.
 - Console recording, request headers/bodies, and network capture are disabled.
+- Style that changes on every frame goes through `src/lib/frame-style.ts`: the
+  lamp's light over a diagram, the home page's pool of light, a film's scrubber
+  between seconds. It changes no attribute, so replay neither works on it nor
+  sends it, and a recording shows the light at rest. Use it for any new per-frame
+  style a recording can do without.
+- Dead clicks count only when nothing on the page changed after the click. Until
+  the lamp moved there, its light counted as a change and hid dead clicks made
+  while it still followed the mouse: the count rises from then on.
+- Each recorded event is packed by itself (`compress_events`, on by default).
+  Leave it on: without it one upload of a busy browse page is about 1 MB as the
+  single message PostHog's intake makes of it, the open-source default limit, and
+  PostHog publishes no limit for its cloud.
 - The network redaction callback preserves PostHog's URL-only page metadata,
   stripping query strings and fragments. Returning `null` for every callback also
   drops rrweb's viewport metadata, causing white-screen playback until a recorded
