@@ -21,6 +21,14 @@ describe("the Workers build's check of the server's script", () => {
     expect(faults[0]).toContain("microtask");
   });
 
+  it("refuses one that carries a library only a browser runs", () => {
+    const faults = serverScriptFaults(
+      'var a="org.eclipse.elk.layered";' + START,
+    );
+    expect(faults).toHaveLength(1);
+    expect(faults[0]).toContain("ELK");
+  });
+
   it("refuses one that has grown past the limit", () => {
     const faults = serverScriptFaults(
       " ".repeat(LARGEST_SERVER_MB * 1e6) + START,
