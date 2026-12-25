@@ -8,7 +8,11 @@ import { repositoryName, type RepositoryName } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import { videoSummaryTag } from "~/server/explainer/cache";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
-import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
+import { errorText, logEvent } from "~/server/log";
+import {
+  keepOnlyBriefly,
+  readPublicDiagramState,
+} from "~/server/storage/public-diagram-state";
 import {
   hasRender,
   publicVideoArtifact,
@@ -21,9 +25,11 @@ type VideoWatchPageProps = {
   params: Promise<{ username: string; repo: string }>;
 };
 
-// A stored video changes only when the operator regenerates it, and that
-// refreshes this page at once (see refreshVideoPages).
-export const revalidate = 300;
+// Whatever changes what this page shows refreshes it at once: a new or
+// regenerated video, its poster and its landscape MP4 (refreshVideoPages), and
+// a new diagram, which spells the name (refreshDiagramPagesHere). This interval
+// is only the fallback refresh.
+export const revalidate = 21600;
 export const dynamicParams = true;
 
 export function generateStaticParams() {
@@ -73,15 +79,34 @@ function getVideoSummary(username: string, repo: string) {
 
 type VideoSummary = NonNullable<Awaited<ReturnType<typeof getVideoSummary>>>;
 
-// Metadata and the page share one lookup, including on a cold cache.
-const readSummary = cache((username: string, repo: string) => {
-  return isVideoExplainerEnabled()
-    ? getVideoSummary(username, repo).catch((error: unknown) => {
-        console.error("[gitdiagram] Could not read video summary:", error);
-        return null;
-      })
-    : Promise.resolve(null);
-});
+interface VideoSummaryRead {
+  /** The stored video, or null when there is none (or the read failed). */
+  summary: VideoSummary | null;
+  /** The read failed: nothing is known about the repository's video. */
+  failed: boolean;
+}
+
+/**
+ * Metadata and the page share one lookup, including on a cold cache. A failed
+ * read is not "no video": a waiting visitor gets the page without one (the
+ * player then looks the video up itself), kept for a minute only; remaking the
+ * page in the background it throws, which keeps the good page there is.
+ */
+const readSummary = cache(
+  async (username: string, repo: string): Promise<VideoSummaryRead> => {
+    if (!isVideoExplainerEnabled()) return { summary: null, failed: false };
+    try {
+      return { summary: await getVideoSummary(username, repo), failed: false };
+    } catch (error) {
+      logEvent("error", "video_page.summary_failed", {
+        repository: `${username}/${repo}`,
+        error: errorText(error),
+      });
+      await keepOnlyBriefly(error);
+      return { summary: null, failed: true };
+    }
+  },
+);
 
 /**
  * The repository as GitHub spells it, from its stored diagram (the same
@@ -117,7 +142,7 @@ export async function generateMetadata({
 }: VideoWatchPageProps): Promise<Metadata> {
   const { username, repo } = await params;
   const path = watchPath(username, repo);
-  const [summary, name] = await Promise.all([
+  const [{ summary, failed }, name] = await Promise.all([
     readSummary(username, repo),
     readName(username, repo),
   ]);
@@ -129,7 +154,8 @@ export async function generateMetadata({
     alt: "GitDiagram repository preview",
   };
 
-  // No video yet: nothing to preview or index until one is made.
+  // No video yet: nothing to preview or index until one is made. (A failed
+  // read says nothing, so it never takes a page out of the index.)
   if (!summary) {
     const title = `Video tour of ${shown} | GitDiagram`;
     const description = `Watch or make a one-minute video tour of ${shown} on GitDiagram.`;
@@ -137,7 +163,9 @@ export async function generateMetadata({
       title,
       description,
       alternates: { canonical: path },
-      robots: { index: false, follow: true },
+      ...(!failed || isNoindexRepository(username, repo)
+        ? { robots: { index: false, follow: true } }
+        : {}),
       openGraph: {
         title,
         description,
@@ -249,7 +277,7 @@ export default async function VideoWatchPage({ params }: VideoWatchPageProps) {
   const { username, repo } = await params;
   if (username !== username.toLowerCase() || repo !== repo.toLowerCase())
     permanentRedirect(watchPath(username, repo));
-  const [summary, name] = await Promise.all([
+  const [{ summary }, name] = await Promise.all([
     readSummary(username, repo),
     readName(username, repo),
   ]);

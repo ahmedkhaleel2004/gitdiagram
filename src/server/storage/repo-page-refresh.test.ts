@@ -12,7 +12,10 @@ import {
   scheduledSponsorCampaigns,
   type SponsorCampaign,
 } from "~/lib/sponsor-campaign";
-import { refreshVideoPagesHere } from "~/server/explainer/cache";
+import {
+  refreshVideoPages,
+  refreshVideoPagesHere,
+} from "~/server/explainer/cache";
 import {
   refreshDiagramPagesHere,
   refreshLayoutPages,
@@ -144,5 +147,40 @@ describe("refreshVideoPagesHere", () => {
     );
     // A route pattern would refresh nothing, or every repository.
     expect(paths.filter((path) => /[[\]]/.test(path))).toEqual([]);
+  });
+});
+
+describe("refreshVideoPages from a render container", () => {
+  beforeEach(() => vi.stubEnv("REVALIDATE_ORIGIN", "https://gitdiagram.com"));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("is done only once the site has answered", async () => {
+    let answer = (_response: Response) => {};
+    const fetchMock = vi.fn(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    let done = false;
+    const refreshed = Promise.resolve(refreshVideoPages("acme", "demo")).then(
+      () => (done = true),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(done).toBe(false);
+    answer(new Response("{}"));
+    await refreshed;
+  });
+
+  it("logs a site that cannot be reached and carries on", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("no route")));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(refreshVideoPages("acme", "demo")).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("video.cache_refresh_forward_failed"),
+    );
   });
 });

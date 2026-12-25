@@ -54,6 +54,7 @@ vi.mock("~/server/explainer/store", () => ({
   writeRender: mocks.writeRender,
 }));
 
+import { workInFlight } from "~/server/drain";
 import { POST } from "./route";
 
 const createdAt = "2026-09-24T08:06:45.297Z";
@@ -210,5 +211,51 @@ describe("POST /api/video/render", () => {
     const response = await POST(request({ format: "poster" }));
     expect(await response.text()).toContain('"status":"complete"');
     expect(mocks.refreshVideoPages).toHaveBeenCalledWith("acme", "widget");
+  });
+});
+
+describe("refreshing the watch page after a render", () => {
+  /** The work after() was given, run as Next does once the answer is out. */
+  const afterwards = () => Promise.all(mocks.after.map((task) => task()));
+
+  it("tells the site about a new landscape MP4, and the job waits for it", async () => {
+    let told = () => {};
+    mocks.refreshVideoPages.mockReturnValueOnce(
+      new Promise<void>((resolve) => (told = resolve)),
+    );
+    const before = workInFlight();
+    const response = await POST(request({ format: "landscape", v: createdAt }));
+    // The viewer has the whole answer while the site has not been told yet.
+    expect(await response.text()).toContain('"status":"complete"');
+    expect(mocks.release).toHaveBeenCalled();
+
+    const done = afterwards();
+    await vi.waitFor(() =>
+      expect(mocks.refreshVideoPages).toHaveBeenCalledWith("acme", "widget"),
+    );
+    // A container told to stop now stays up (drain.ts).
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(workInFlight()).toBe(before + 1);
+    told();
+    await done;
+    expect(workInFlight()).toBe(before);
+  });
+
+  it("leaves the page alone for a vertical MP4, which it does not show", async () => {
+    const response = await POST(request({ format: "vertical", v: createdAt }));
+    expect(await response.text()).toContain('"status":"complete"');
+    await afterwards();
+    expect(mocks.writeRender).toHaveBeenCalled();
+    expect(mocks.refreshVideoPages).not.toHaveBeenCalled();
+  });
+
+  it("leaves the page alone when the MP4 was not stored", async () => {
+    const before = workInFlight();
+    mocks.writeRender.mockRejectedValueOnce(new Error("R2 down"));
+    const response = await POST(request({ format: "landscape", v: createdAt }));
+    expect(await response.text()).toContain("could not be made");
+    await afterwards();
+    expect(mocks.refreshVideoPages).not.toHaveBeenCalled();
+    expect(workInFlight()).toBe(before);
   });
 });

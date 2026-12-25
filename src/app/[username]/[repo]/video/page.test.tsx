@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const store = vi.hoisted(() => ({
   readVideoArtifact: vi.fn(),
@@ -16,8 +16,21 @@ const store = vi.hoisted(() => ({
   hasRender: vi.fn(),
 }));
 
+const cachedReads = vi.hoisted(
+  () => [] as Array<{ key: string; revalidate: number }>,
+);
+vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({
-  unstable_cache: (read: () => Promise<unknown>) => read,
+  unstable_cache:
+    (
+      read: () => Promise<unknown>,
+      keys: string[],
+      options: { revalidate: number },
+    ) =>
+    () => {
+      cachedReads.push({ key: keys[0]!, revalidate: options.revalidate });
+      return read();
+    },
 }));
 vi.mock("next/navigation", () => ({
   notFound: vi.fn(() => {
@@ -38,10 +51,13 @@ vi.mock("./video-watch-page-client", () => ({ default: () => null }));
 const diagramState = vi.hoisted(() => ({
   readPublicDiagramState: vi.fn(),
 }));
-vi.mock("~/server/storage/public-diagram-state", () => diagramState);
+vi.mock("~/server/storage/public-diagram-state", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  ...diagramState,
+}));
 
 import { ENGINE_VERSION } from "~/features/explainer/engine";
-import VideoWatchPage, { generateMetadata } from "./page";
+import VideoWatchPage, { generateMetadata, revalidate } from "./page";
 
 const params = Promise.resolve({ username: "acme", repo: "demo" });
 
@@ -163,5 +179,69 @@ describe("video watch page with a video", () => {
     }>;
     const html = page.props.children[0]!.props.dangerouslySetInnerHTML.__html;
     expect(html).not.toContain("<");
+  });
+});
+
+describe("the stored video's lookup", () => {
+  const inBackground = (isISRRevalidation: boolean) =>
+    vi.stubGlobal("__openNextAls", { getStore: () => ({ isISRRevalidation }) });
+  const lifetimes = () => cachedReads.map((read) => read.revalidate);
+
+  beforeEach(() => {
+    cachedReads.length = 0;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("is kept six hours, like the page", async () => {
+    store.readVideoArtifact.mockResolvedValue(artifact);
+    await generateMetadata({ params });
+    expect(revalidate).toBe(21600);
+    expect(lifetimes()).toEqual([21600]);
+  });
+
+  it("keeps a repository with no video out of search for as long", async () => {
+    const metadata = await generateMetadata({ params });
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(lifetimes()).toEqual([21600]);
+  });
+
+  it.each([
+    ["the video", () => store.readVideoArtifact],
+    ["its MP4", () => store.hasRender],
+  ])(
+    "never says noindex when reading %s fails, and keeps that for a minute",
+    async (_what, read) => {
+      inBackground(false);
+      store.readVideoArtifact.mockResolvedValue(artifact);
+      read().mockRejectedValue(new Error("R2 down"));
+
+      const metadata = await generateMetadata({ params });
+      expect(metadata.robots).toBeUndefined();
+      expect(Math.min(...lifetimes())).toBe(60);
+
+      cachedReads.length = 0;
+      await expect(VideoWatchPage({ params })).resolves.toBeTruthy();
+      expect(Math.min(...lifetimes())).toBe(60);
+    },
+  );
+
+  it("keeps an opted-out repository out of search when the read fails", async () => {
+    inBackground(false);
+    store.readVideoArtifact.mockRejectedValue(new Error("R2 down"));
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ username: "romhackman", repo: "minimsys" }),
+    });
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+  });
+
+  it("keeps the good page when it fails remaking one in the background", async () => {
+    inBackground(true);
+    store.readVideoArtifact.mockRejectedValue(new Error("R2 down"));
+    await expect(VideoWatchPage({ params })).rejects.toThrow("R2 down");
+    await expect(generateMetadata({ params })).rejects.toThrow("R2 down");
   });
 });

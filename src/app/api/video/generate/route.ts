@@ -519,15 +519,17 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     await job;
     const artifact = stored;
     if (!artifact) return;
-    refreshVideoPages(username, repo);
+    // The poster does not wait for the site's answer, but this work does.
+    const refreshed = refreshVideoPages(username, repo);
     const left = FUNCTION_BUDGET_MS + extraMs - (Date.now() - requestStartedAt);
     if (left < MIN_POSTER_MS) {
       logEvent("warn", "video.poster.skipped", { repository, leftMs: left });
-      return;
+      return refreshed;
     }
     if (await remakePosterRemotely(artifact, posterOrigin, { timeoutMs: left }))
-      refreshVideoPages(username, repo);
+      await refreshVideoPages(username, repo);
     else logEvent("error", "video.poster.remote_failed", { repository });
+    await refreshed;
   }
 
   return new Response(stream, {
