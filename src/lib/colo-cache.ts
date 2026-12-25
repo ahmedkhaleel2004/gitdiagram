@@ -342,13 +342,21 @@ async function isCurrent(tags: string[], lastModified: number) {
 export interface RouteCacheManifest {
   staticRoutes: Record<string, { key: string; revalidate: number | false }>;
   nonPrerenderedStatic: string[];
-  dynamicRoutes: Array<{ regex: string; prefix: string | null }>;
+  /**
+   * `prefix`: a page's keys. `handler`: those of a cached route handler
+   * (opengraph-image, diagram.png), which only a purge asks for.
+   */
+  dynamicRoutes: Array<{
+    regex: string;
+    prefix: string | null;
+    handler?: string;
+  }>;
 }
 
 interface CompiledRouteCache {
   manifest: RouteCacheManifest;
   nonPrerendered: Set<string>;
-  dynamic: Array<{ regex: RegExp; prefix: string | null }>;
+  dynamic: Array<{ regex: RegExp; prefix: string | null; handler?: string }>;
   revalidateByKey: Map<string, number | false>;
 }
 
@@ -367,6 +375,7 @@ function compileRouteCache(manifest: RouteCacheManifest): CompiledRouteCache {
     dynamic: manifest.dynamicRoutes.map((route) => ({
       regex: new RegExp(route.regex),
       prefix: route.prefix,
+      handler: route.handler,
     })),
     revalidateByKey,
   };
@@ -430,6 +439,18 @@ export function resolveRouteCacheEntry(
     }
   }
   return null;
+}
+
+/** The key of the cached route handler's answer at a path, if it has one. */
+function routeAnswerKey(
+  pathname: string,
+  compiled: CompiledRouteCache,
+): string | undefined {
+  const normalized = normalizeRoutePathname(pathname);
+  const route = compiled.dynamic.find(({ regex }) => regex.test(normalized));
+  return route?.handler
+    ? `${route.handler}${normalizeOpenNextPagePath(normalized)}`
+    : undefined;
 }
 
 function fallbackRevalidateForKey(
@@ -1287,8 +1308,10 @@ const routesOnly = () =>
 // Sitemaps are cached pages, but megabytes each and asked for by crawlers
 // only: copying one into every location would cost the server's isolate tens
 // of megabytes at a time (see MAX_COPY_CHARS). The server answers them.
+// The path is matched after the route OpenNext names an entry by
+// (`/route-cache/APP_ROUTE/<sha256>/$/sitemap/0.xml`).
 const NEVER_PAGES =
-  /^\/(?:api|phx9a|out|mcp|sitemap|__gitdiagram)(?:\/|$)|^\/sitemap-\d+\.xml$/;
+  /^(?:\/route-cache\/[A-Z_]+\/[^/]+\/\$)?\/(?:(?:api|phx9a|out|mcp|sitemap|__gitdiagram)(?:\/|$)|sitemap-\d+\.xml$)/;
 
 /** The entry in a server Worker's answer (see `entryResponse`). */
 async function readEntry(response: Response): Promise<CurrentEntry | null> {
@@ -1684,7 +1707,8 @@ export function withColoPurge(inner: NextModeTagCache): NextModeTagCache {
           .flatMap((path) => {
             const legacy = path === "/" ? "/index" : path;
             const resolved = compiled
-              ? resolveRouteCacheEntry(path, compiled.manifest)?.key
+              ? (resolveRouteCacheEntry(path, compiled.manifest)?.key ??
+                routeAnswerKey(path, compiled))
               : undefined;
             return resolved && resolved !== legacy
               ? [resolved, legacy]
@@ -1695,7 +1719,7 @@ export function withColoPurge(inner: NextModeTagCache): NextModeTagCache {
     if (keys.length) {
       const kv = currentKv();
       // With a manifest KV holds pages under their scoped keys only: a plain
-      // path is not a key there, and a route handler's path has no page.
+      // path is not a key there (deleteKvPages leaves out route handlers').
       // Without one the plain path is the page's key.
       const kvKeys = compiled
         ? keys.filter((key) => key.startsWith("/route-cache/"))

@@ -134,9 +134,20 @@ worker_name() { sed -nE 's/^ *"name": *"([^"]+)".*/\1/p' "$1" | head -1; }
 #    Once both are live they upload at the same time (on a first deploy the
 #    local copy needs the placed server up first, as it binds it). Each run
 #    prints "staged|first <version>" as its last line.
+
+# The version serving now, or nothing for a Worker that was never deployed.
+# Only Cloudflare's own word for that counts: any other failure stops the
+# deploy, or a live server would be taken for a new one and get all traffic
+# ahead of the front.
 current_version() {
-  bunx wrangler deployments status -c "$1" --json 2>/dev/null |
-    node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s).versions.sort((a,b)=>b.percentage-a.percentage)[0];process.stdout.write(v.version_id)})' 2>/dev/null
+  local errors answer
+  errors="$(mktemp)"
+  if ! answer="$(bunx wrangler deployments status -c "$1" --json 2>"$errors")"; then
+    grep -qE 'code: 10007|has no deployments' "$errors" && return 0
+    cat "$errors" >&2
+    return 1
+  fi
+  node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s).versions.sort((a,b)=>b.percentage-a.percentage)[0];process.stdout.write(v.version_id)})' <<<"$answer"
 }
 stage_server() {
   local server_config="$1" current="$2" upload server_version first
@@ -165,7 +176,12 @@ for i in "${!server_configs[@]}"; do
   current_version "${server_configs[$i]}" >"$server_logs/$i.current" &
   probes+=($!)
 done
-wait "${probes[@]}" || true
+for i in "${!server_configs[@]}"; do
+  wait "${probes[$i]}" || {
+    echo "Could not read which version of ${server_configs[$i]} is live; nothing was deployed." >&2
+    exit 1
+  }
+done
 all_live=1
 for i in "${!server_configs[@]}"; do
   [[ -s "$server_logs/$i.current" ]] || all_live=0

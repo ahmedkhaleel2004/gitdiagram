@@ -32,6 +32,7 @@ async function routeSources(root) {
       file.endsWith("/route.ts"),
     ),
     "src/app/api/internal/diagram-layout/route.ts",
+    "src/app/api/internal/browse-index/drain/route.ts",
     // The page Chromium lays diagrams out in (built into the image).
     "src/features/diagram/layout-engine.ts",
     "src/proxy.ts",

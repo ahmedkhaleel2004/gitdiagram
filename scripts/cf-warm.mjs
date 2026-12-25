@@ -263,7 +263,12 @@ async function runBatch(items, { deadlineMs = Infinity, logEvery = 0 } = {}) {
  * manifest (interleaving Relevance, Most stars, and Newest pages 1..50 so
  * every list's leaders warm first without ever loading the full 280k index).
  */
-async function discoverTopRepos(maxRepos, already, initialPayloads) {
+async function discoverTopRepos(
+  maxRepos,
+  already,
+  initialPayloads,
+  deadlineMs,
+) {
   const discovered = [];
   const seen = new Set(already);
   const collect = (payload) => {
@@ -296,13 +301,15 @@ async function discoverTopRepos(maxRepos, already, initialPayloads) {
   }
   for (
     let i = 0;
-    i < indexSpecs.length && discovered.length < maxRepos;
+    i < indexSpecs.length &&
+    discovered.length < maxRepos &&
+    Date.now() < deadlineMs;
     i += 6
   ) {
     const slice = indexSpecs
       .slice(i, i + 6)
       .map((path) => ({ path, wantJson: true }));
-    const responses = await runBatch(slice);
+    const responses = await runBatch(slice, { deadlineMs });
     for (const response of responses) {
       collect(response.json);
       if (discovered.length >= maxRepos) break;
@@ -385,7 +392,7 @@ const secondPass =
 // SSR and stores pre-compressed HTML + RSC + segments in KV).
 const topRepos =
   MAX_REPOS > 0 && Date.now() < deadlineMs
-    ? await discoverTopRepos(MAX_REPOS, already, browsePayloads)
+    ? await discoverTopRepos(MAX_REPOS, already, browsePayloads, deadlineMs)
     : [];
 const repoPass =
   topRepos.length > 0

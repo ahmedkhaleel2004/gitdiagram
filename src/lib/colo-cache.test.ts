@@ -489,10 +489,16 @@ describe("withColoCache", () => {
       expect(await cache.get("/api/video")).toBeNull();
       expect(await cache.get("/phx9a/e")).toBeNull();
       expect(await cache.get("/sitemap/0.xml")).toBeNull();
+      expect(
+        await cache.get("/route-cache/APP_ROUTE/abc123/$/sitemap/0.xml"),
+      ).toBeNull();
       expect(await cache.get("abc", "fetch")).toBeNull();
       expect(takeWantedEntry(request.ctx)).toBeUndefined();
       await cache.get("/apiary/demo");
       expect(takeWantedEntry(request.ctx)).toBe("/apiary/demo");
+      const page = "/route-cache/APP_PAGE/abc123/$/sitemaps/demo";
+      await cache.get(page);
+      expect(takeWantedEntry(request.ctx)).toBe(page);
       expect(asked).toHaveLength(0);
       expect(store.get).not.toHaveBeenCalled();
     });
@@ -1946,8 +1952,16 @@ describe("Workers KV deletes: only for keys that can hold a page", () => {
     staticRoutes: {},
     nonPrerenderedStatic: [],
     dynamicRoutes: [
-      { regex: "^/([^/]+?)/([^/]+?)/diagram\\.png(?:/)?$", prefix: null },
-      { regex: "^/([^/]+?)/([^/]+?)/opengraph\\-image(?:/)?$", prefix: null },
+      {
+        regex: "^/([^/]+?)/([^/]+?)/diagram\\.png(?:/)?$",
+        prefix: null,
+        handler: "/route-cache/APP_ROUTE/hash/$",
+      },
+      {
+        regex: "^/([^/]+?)/([^/]+?)/opengraph\\-image(?:/)?$",
+        prefix: null,
+        handler: "/route-cache/APP_ROUTE/hash/$",
+      },
       {
         regex: "^/([^/]+?)/([^/]+?)(?:/)?$",
         prefix: "/route-cache/APP_PAGE/repohash/$",
@@ -2090,11 +2104,12 @@ describe("Workers KV deletes: only for keys that can hold a page", () => {
     "a purge of %s leaves KV alone and still drops the copies",
     async (path) => {
       setRouteCache(manifest);
-      held.set(address(path), new Uint8Array());
+      const key = `/route-cache/APP_ROUTE/hash/$${path}`;
+      held.set(address(key), new Uint8Array());
       await purge(path);
       expect(kv.delete).not.toHaveBeenCalled();
-      expect(held.has(address(path))).toBe(false);
-      expect(dropped).toEqual([[path]]);
+      expect(held.has(address(key))).toBe(false);
+      expect(dropped).toEqual([[key, path]]);
     },
   );
 

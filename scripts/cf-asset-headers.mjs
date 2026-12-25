@@ -198,7 +198,8 @@ function selectAppPageEntry(route, appPaths) {
 
 function routeCachePrefix(sourceRoute) {
   const digest = createHash("sha256").update(sourceRoute).digest("hex");
-  return `/route-cache/APP_PAGE/${digest}/$`;
+  const kind = sourceRoute.endsWith("/route") ? "APP_ROUTE" : "APP_PAGE";
+  return `/route-cache/${kind}/${digest}/$`;
 }
 
 function buildRouteCacheManifest() {
@@ -243,19 +244,21 @@ function buildRouteCacheManifest() {
 
   // Keep Next.js's exact dynamic route precedence. Non-ISR or non-APP_PAGE
   // dynamic routes carry `prefix: null` so they stop later catch-alls like
-  // `/[username]/[repo]` from matching them.
+  // `/[username]/[repo]` from matching them. A cached route handler's keys go
+  // in `handler`, for `revalidatePath` to drop its copies (withColoPurge).
   const dynamicRoutes = [];
   for (const route of routesManifest.dynamicRoutes ?? []) {
     const dynPrerender = prerender.dynamicRoutes?.[route.page];
     const appEntry = selectAppPageEntry(route.page, appPaths);
-    const isPrerenderedAppPage =
-      Boolean(dynPrerender) &&
-      dynPrerender.fallback === null &&
-      Boolean(appEntry) &&
-      !appEntry.endsWith("/route");
+    const keys =
+      dynPrerender?.fallback === null && appEntry
+        ? routeCachePrefix(appEntry)
+        : null;
     dynamicRoutes.push({
       regex: route.regex,
-      prefix: isPrerenderedAppPage ? routeCachePrefix(appEntry) : null,
+      ...(keys && appEntry.endsWith("/route")
+        ? { prefix: null, handler: keys }
+        : { prefix: keys }),
     });
   }
 

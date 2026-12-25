@@ -526,9 +526,14 @@ export function createEdgeHandler(
       ctx,
       build.buildId,
       async () => {
+        // This Worker's own request, not a second visit: the site's Worker
+        // counts neither a crawler's fetch nor the per-address limit again.
+        const headers = new Headers(request.headers);
+        headers.set("user-agent", "gitdiagram-refresh");
+        if (env.CRON_SECRET) headers.set(WARM_SECRET_HEADER, env.CRON_SECRET);
         const answer = await env.SITE.fetch(
           new Request(request.url, {
-            headers: request.headers,
+            headers,
             redirect: "manual",
             cf,
           } as RequestInit),

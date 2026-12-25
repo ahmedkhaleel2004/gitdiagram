@@ -4,7 +4,7 @@
 //
 //   node scripts/cf-usage.mjs               period to date + projection from the last 24 h
 //   node scripts/cf-usage.mjs --hours 6     project from the last 6 hours instead
-//   node scripts/cf-usage.mjs --site        without test and staging Workers
+//   node scripts/cf-usage.mjs --site        without test, staging and preview Workers
 //   node scripts/cf-usage.mjs --json        the same numbers as JSON
 //   node scripts/cf-usage.mjs --hours 6 --fail-above 150
 //                                           fail above $150 when run manually
@@ -121,11 +121,14 @@ async function dataset(name, selection, from, to, extraFilter = "") {
     body: JSON.stringify({ query }),
   });
   const body = await response.json().catch(() => null);
-  if (body?.errors?.length) {
-    problems.push(`${name}: ${body.errors[0].message}`);
+  const rows = body?.data?.viewer?.accounts?.[0]?.[name];
+  if (body?.errors?.length || !rows) {
+    problems.push(
+      `${name}: ${body?.errors?.[0]?.message ?? `no data (${response.status})`}`,
+    );
     return [];
   }
-  return body?.data?.viewer?.accounts?.[0]?.[name] ?? [];
+  return rows;
 }
 
 const problems = [];
@@ -185,10 +188,10 @@ async function names() {
 }
 
 const named = await names();
-// --site: leave out test and staging Workers (and their containers, Durable
+// --site: leave out test, staging and preview Workers (and their containers, Durable
 // Objects, buckets and logs), which are billed but are not the site's cost.
 const SITE_ONLY = flag("--site");
-const NOT_THE_SITE = /staging|perf|test|egress|xreq/;
+const NOT_THE_SITE = /staging|preview|perf|test|egress|xreq/;
 // A deleted container application or Durable Object class keeps its id and
 // loses its name; tonight every deleted one was a test.
 const DELETED =
@@ -536,8 +539,13 @@ const siteCpuMs = sum(
 
 const ceiling = Number(option("--fail-above", "0"));
 if (ceiling > 0) {
-  // The watch must not pass because it could not see.
-  if (problems.some((problem) => /^(workers|kv)/.test(problem))) {
+  // The watch must not pass because it could not see. What is billed so far
+  // is not in the projection, the period falls back to the calendar month,
+  // and names only sort the site's use from the rest (--site).
+  const unneeded = SITE_ONLY
+    ? /^(billing|subscriptions):/
+    : /^(billing|subscriptions|names):/;
+  if (problems.some((problem) => !unneeded.test(problem))) {
     console.log(`Cost watch could not read usage: ${problems.join("; ")}`);
     process.exit(2);
   }
@@ -573,7 +581,7 @@ if (ceiling > 0) {
   );
 } else {
   if (SITE_ONLY)
-    console.log("Site only: test and staging Workers are left out.");
+    console.log("Site only: test, staging and preview Workers are left out.");
   console.log(
     `Cloudflare usage for account ${ACCOUNT.slice(0, 8)}…, ${iso(now)}`,
   );
