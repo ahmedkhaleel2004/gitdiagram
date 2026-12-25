@@ -64,6 +64,7 @@ const props = {
   onRegenerate: vi.fn(),
   onCancel: vi.fn(),
   onRenderError: vi.fn(),
+  onDrawAgain: vi.fn(),
 };
 const cached: DiagramStreamState = {
   status: "complete",
@@ -557,6 +558,66 @@ describe("repository generation workspace", () => {
       "Couldn’t display the diagram",
     );
     expect(props.onRenderError).toHaveBeenCalledWith("Invalid graph");
+  });
+  it.each([
+    ["a press of Try again", true, "Try again won’t start a new run"],
+    ["the phone coming back online", false, "You’re offline"],
+  ])(
+    "draws a finished diagram again on %s, without a new run",
+    (_, onLine, words) => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(onLine);
+      const state = {
+        status: "diagram_compiling",
+        startedAt: 20,
+        diagram: "new",
+      } as const;
+      const { rerender } = render(
+        <RepositoryWorkspace {...props} loading state={state} />,
+      );
+      act(() =>
+        renders
+          .get("new")
+          ?.onRenderError?.(
+            "Mermaid render failed: The layout engine did not load: offline",
+          ),
+      );
+      // The run ends as usual meanwhile: the message stays.
+      rerender(
+        <RepositoryWorkspace
+          {...props}
+          state={{ ...state, status: "complete" }}
+        />,
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Couldn’t display the diagram",
+      );
+      expect(screen.getByText(words, { exact: false })).toBeVisible();
+      expect(screen.queryByTestId("chart-new")).not.toBeInTheDocument();
+      if (onLine)
+        fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+      else act(() => void window.dispatchEvent(new Event("online")));
+      expect(props.onDrawAgain).toHaveBeenCalledOnce();
+      expect(props.onRegenerate).not.toHaveBeenCalled();
+      finish("new");
+      visible("new");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      // Drawn: another drop in the connection draws nothing again.
+      act(() => void window.dispatchEvent(new Event("online")));
+      expect(props.onDrawAgain).toHaveBeenCalledOnce();
+      vi.restoreAllMocks();
+    },
+  );
+  it("still starts a new run for a diagram that cannot be drawn", () => {
+    render(
+      <RepositoryWorkspace
+        {...props}
+        state={{ status: "complete", startedAt: 20, diagram: "broken" }}
+      />,
+    );
+    act(() => renders.get("broken")?.onRenderError?.("Invalid graph"));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(props.onRegenerate).toHaveBeenCalledOnce();
+    expect(props.onDrawAgain).not.toHaveBeenCalled();
   });
   it("distinguishes a healthy long wait from a connection without updates", () => {
     vi.useFakeTimers();
