@@ -231,6 +231,10 @@ describe("repository generation workspace", () => {
     );
     expect(screen.queryByText("$0.0076")).not.toBeInTheDocument();
     finish("old");
+    expect(document.querySelector("time")).toHaveAttribute(
+      "dateTime",
+      savedAt.toISOString(),
+    );
     expect(
       screen.queryByRole("region", { name: "Info" }),
     ).not.toBeInTheDocument();

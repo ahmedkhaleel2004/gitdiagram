@@ -261,6 +261,7 @@ export function RepositoryWorkspace({
         >
           <div className={styles.foldClip}>
             <RepositoryToolbar
+              generated={presented.lastGenerated}
               repository={repository}
               diagram={result.diagram}
               historyId={historyId}

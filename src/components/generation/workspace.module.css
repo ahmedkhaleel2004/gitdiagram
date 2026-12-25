@@ -88,6 +88,10 @@
   min-width: 0;
   max-width: 100%;
 }
+.identity .generatedTime {
+  font-size: 12px;
+  color: var(--e6-muted);
+}
 .repositoryTitle {
   margin: 0;
   font-size: 30px;
