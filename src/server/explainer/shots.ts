@@ -627,6 +627,7 @@ export function normalizeShots(
         beats.filter((_, index) => sceneOf[index] === scene),
         layout,
         facts,
+        warnings,
       );
   });
   return {
@@ -643,6 +644,7 @@ function layOut(
   beats: ShotBeat[],
   layout: unknown,
   facts: PlanRepositoryFacts,
+  warnings: Warnings,
 ) {
   const parsed = parseLayout(layout);
   const solve = (all: ShotElement[]) =>
@@ -676,12 +678,10 @@ function layOut(
           .flatMap((action) => action.target),
       );
       const leaving = groups[i - 1]!.ids.filter((id) => !exited.has(id));
-      if (leaving.length)
-        beat.actions.unshift({
-          do: "exit",
-          at: beat.elements[next.at.order]!.at,
-          target: leaving,
-        });
+      if (!leaving.length) continue;
+      const at = beat.elements[next.at.order]!.at;
+      dropActionsOnDeparted(beats, next.at.beat, at, leaving, warnings);
+      beat.actions.unshift({ do: "exit", at, target: leaving });
     }
   }
   // A beat that clears the screen starts afresh: what comes after it is laid
@@ -703,6 +703,43 @@ function layOut(
       if (action.do === "restore") for (const id of action.target) live.add(id);
   }
   if (phases.length > 1) for (const phase of phases) solve(phase);
+}
+
+/**
+ * Drops what later words do to parts that have left their slot (and to the
+ * arrows that left with them): the stage would draw them again, over the part
+ * now standing there.
+ */
+function dropActionsOnDeparted(
+  beats: ShotBeat[],
+  exitBeat: number,
+  exitAt: string,
+  leaving: string[],
+  warnings: Warnings,
+) {
+  const departed = new Set(leaving);
+  for (const beat of beats.slice(0, exitBeat + 1))
+    for (const element of beat.elements)
+      if (
+        element.kind === "arrow" &&
+        [element.from, element.to].some((end) => leaving.includes(String(end)))
+      )
+        departed.add(element.id);
+  beats.slice(exitBeat).forEach((beat, later) => {
+    const spoken = words(beat.narration);
+    // Uncued, a part enters as its beat starts and an action comes halfway.
+    const wordOf = (at: string, uncued: number) =>
+      at ? spoken.indexOf(at) : uncued;
+    const left = later ? -1 : wordOf(exitAt, 0);
+    beat.actions = beat.actions.flatMap((action) => {
+      if (action.do === "exit" || wordOf(action.at, spoken.length / 2) < left)
+        return [action];
+      const target = action.target.filter((id) => !departed.has(id));
+      if (target.length === action.target.length) return [action];
+      warnings.push(`dropped ${action.do} on a part that left its slot`);
+      return target.length ? [{ ...action, target }] : [];
+    });
+  });
 }
 
 function warnOverlaps(
