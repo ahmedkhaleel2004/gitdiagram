@@ -16,6 +16,7 @@ import {
   HIDDEN_FROM_GOOGLE,
   isGoogleRepository,
 } from "~/features/seo/google-index";
+import { isRenamedRepository } from "~/features/seo/renamed-repos";
 import { SITE_URL } from "~/lib/site";
 import { repositoryName } from "~/lib/repository-name";
 import { earlyStateScript } from "~/features/diagram/early-state";
@@ -89,7 +90,8 @@ export async function generateMetadata({
         state &&
           !(
             readout?.componentCount &&
-            isGoogleRepository(repo, state.stargazerCount)
+            isGoogleRepository(repo, state.stargazerCount) &&
+            !isRenamedRepository(username, repo)
           )
         ? { robots: HIDDEN_FROM_GOOGLE }
         : {}),

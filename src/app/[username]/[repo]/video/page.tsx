@@ -8,6 +8,7 @@ import {
   HIDDEN_FROM_GOOGLE,
   isGoogleRepository,
 } from "~/features/seo/google-index";
+import { isRenamedRepository } from "~/features/seo/renamed-repos";
 import { isNoindexRepository } from "~/lib/noindex-repos";
 import { repositoryName, type RepositoryName } from "~/lib/repository-name";
 import { PUBLISHER, SITE_URL } from "~/lib/site";
@@ -130,7 +131,11 @@ async function isHiddenFromGoogle(
   repo: string,
 ): Promise<boolean> {
   const { state, failed } = await readPublicDiagramState(username, repo);
-  return !failed && !isGoogleRepository(repo, state?.stargazerCount);
+  return (
+    !failed &&
+    (!isGoogleRepository(repo, state?.stargazerCount) ||
+      isRenamedRepository(username, repo))
+  );
 }
 
 /** Absolute URLs of a video's stored poster and MP4 (null when not made yet). */
