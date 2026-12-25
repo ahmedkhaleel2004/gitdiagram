@@ -1,40 +1,18 @@
-import type { DiagramStreamMessage } from "~/features/diagram/types";
-
-export function parseSSEChunk<T = DiagramStreamMessage>(chunk: string): T[] {
+/** The messages of the complete events in `buffer`, and what is left of it. */
+function parseEvents<T>(buffer: string): { messages: T[]; remainder: string } {
+  const events = buffer.replace(/\r\n/g, "\n").split("\n\n");
+  const remainder = events.pop() ?? "";
   const messages: T[] = [];
-  const lines = chunk.split(/\r?\n/);
-
-  for (const line of lines) {
+  for (const line of events.flatMap((event) => event.split("\n"))) {
     if (!line.startsWith("data:")) continue;
     const payload = line.slice(5).trim();
     if (!payload) continue;
     try {
-      const parsed = JSON.parse(payload) as T;
-      messages.push(parsed);
+      messages.push(JSON.parse(payload) as T);
     } catch {
       // Ignore malformed chunks.
     }
   }
-
-  return messages;
-}
-
-function parseSSEStreamBuffer<T = DiagramStreamMessage>(
-  buffer: string,
-): {
-  messages: T[];
-  remainder: string;
-} {
-  const messages: T[] = [];
-  const normalized = buffer.replace(/\r\n/g, "\n");
-  const rawEvents = normalized.split("\n\n");
-  const remainder = rawEvents.pop() ?? "";
-
-  for (const rawEvent of rawEvents) {
-    if (!rawEvent.trim()) continue;
-    messages.push(...parseSSEChunk<T>(rawEvent));
-  }
-
   return { messages, remainder };
 }
 
@@ -68,7 +46,7 @@ export async function readSSEStream<T>(
       if (done) break;
       if (value.byteLength > 0) onActivity?.();
       buffer += decoder.decode(value, { stream: true });
-      const { messages, remainder } = parseSSEStreamBuffer<T>(buffer);
+      const { messages, remainder } = parseEvents<T>(buffer);
       buffer = remainder;
       if (!(await deliver(messages))) {
         await reader.cancel().catch(() => undefined);
@@ -76,7 +54,7 @@ export async function readSSEStream<T>(
       }
     }
     buffer += decoder.decode();
-    const { messages } = parseSSEStreamBuffer<T>(`${buffer}\n\n`);
+    const { messages } = parseEvents<T>(`${buffer}\n\n`);
     return (await deliver(messages)) ? "ended" : "stopped";
   } catch (error) {
     await reader.cancel().catch(() => undefined);

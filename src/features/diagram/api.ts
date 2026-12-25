@@ -270,9 +270,7 @@ export async function streamDiagramGeneration(
             throw error;
           }
           // Stopping before the end: tell the server before the read is cut.
-          if (shouldContinue === false && !receivedTerminalEvent) {
-            notifyCancellation();
-          }
+          if (shouldContinue === false) notifyCancellation();
           return shouldContinue;
         },
         () => {
@@ -302,9 +300,7 @@ export async function streamDiagramGeneration(
     receivedTerminalEvent = true;
     await handlers.onMessage(finished);
   } finally {
-    if (!receivedTerminalEvent) {
-      notifyCancellation();
-    }
+    notifyCancellation();
     params.signal?.removeEventListener("abort", handleAbort);
   }
 }

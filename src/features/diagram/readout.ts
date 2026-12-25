@@ -246,7 +246,6 @@ export function entryPointNames(paths: readonly string[]): string[] {
   });
 }
 
-/** Plain text of one line of the notes' Markdown subset. */
 /** A line that names something instead of saying something. */
 function isLabelLine(line: string): boolean {
   const trimmed = line.trim().replace(/^[-*]\s+/, "");
@@ -259,6 +258,7 @@ function isLabelLine(line: string): boolean {
   );
 }
 
+/** Plain text of one line of the notes' Markdown subset. */
 function plainLine(line: string): string {
   return line
     .replace(/^#{1,6}\s+/, "")
