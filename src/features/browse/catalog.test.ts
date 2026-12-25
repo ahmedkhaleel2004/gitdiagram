@@ -570,9 +570,8 @@ describe("search order", () => {
 });
 
 describe("the hour's draw of the default order", () => {
-  // A large index (past the size that switches to top-K selection) of
-  // projects with stars from none to 100k (spread like the real index's),
-  // diagrammed over the last month.
+  // A large index of projects with stars from none to 100k (spread like the
+  // real index's), diagrammed over the last month.
   // Addresses may only ask for recent hours, so this is the real clock.
   const now = Date.now();
   const hour = relevanceRotation(now);

@@ -424,21 +424,11 @@ function rotatePrepared<T extends BrowseIndexEntry>(
   return rotatedOnce(ordered, rotation, relevanceOf, (item) => item.repoKey);
 }
 
-/**
- * Indexes with more than this many entries use lazy top-K selection for early
- * unfiltered pages and filter-before-sort when a sort is not cached yet.
- */
-const LARGE_INDEX_THRESHOLD = 4_000;
-/** How many leading entries top-K caches for unfiltered relevance / stars_desc. */
-const TOP_UNFILTERED_CACHE_SIZE = 1_000;
-
 export interface PreparedBrowseIndex<
   T extends BrowseIndexEntry = BrowseIndexEntry,
 > {
   preparedEntries: PreparedBrowseEntry<T>[];
   sortedEntries: Map<BrowseSort, PreparedBrowseEntry<T>[]>;
-  /** Leading entries for unfiltered early pages when a full sort is not cached. */
-  topEntries?: Map<BrowseSort, PreparedBrowseEntry<T>[]>;
 }
 
 const UPPER_OR_EDGE_SPACE = /[A-Z]|^\s|\s$/;
@@ -527,10 +517,6 @@ export function rankByName<T>(
     .map(({ entry }) => entry);
 }
 
-function parseBrowseSort(sort: string | null | undefined): BrowseSort {
-  return pickedBrowseSort(sort) ?? DEFAULT_BROWSE_SORT;
-}
-
 function parseMinStars(minStars: string | number | null | undefined): number {
   const numericValue =
     typeof minStars === "number"
@@ -581,7 +567,7 @@ export function normalizeBrowseQuery(
   query: BrowseQuery,
   now = Date.now(),
 ): NormalizedBrowseQuery {
-  const sort = parseBrowseSort(query.sort);
+  const sort = pickedBrowseSort(query.sort) ?? DEFAULT_BROWSE_SORT;
   const q = (query.q ?? "").trim();
   return {
     sort,
@@ -621,33 +607,11 @@ function filterPreparedList<T extends BrowseIndexEntry>(
   normalizedQuery: string,
   minStars: number,
 ): PreparedBrowseEntry<T>[] {
-  const matches: PreparedBrowseEntry<T>[] = [];
-  if (normalizedQuery && minStars > 0) {
-    for (let i = 0; i < source.length; i++) {
-      const item = source[i]!;
-      if (
-        (item.entry.stargazerCount ?? -1) >= minStars &&
-        item.repoKey.includes(normalizedQuery)
-      ) {
-        matches.push(item);
-      }
-    }
-  } else if (normalizedQuery) {
-    for (let i = 0; i < source.length; i++) {
-      const item = source[i]!;
-      if (item.repoKey.includes(normalizedQuery)) {
-        matches.push(item);
-      }
-    }
-  } else {
-    for (let i = 0; i < source.length; i++) {
-      const item = source[i]!;
-      if ((item.entry.stargazerCount ?? -1) >= minStars) {
-        matches.push(item);
-      }
-    }
-  }
-  return matches;
+  return source.filter(
+    ({ entry, repoKey }) =>
+      (minStars === 0 || (entry.stargazerCount ?? -1) >= minStars) &&
+      repoKey.includes(normalizedQuery),
+  );
 }
 
 function sortPreparedList<T extends BrowseIndexEntry>(
@@ -713,68 +677,6 @@ function getSortedPreparedEntries<T extends BrowseIndexEntry>(
   return sortedEntries;
 }
 
-/**
- * The lowest score that can still be among the best `limit`. A typed array
- * sorts numbers ascending without a comparator, so the `limit`-th best is
- * one index away. Relevance scores come in before the collection penalty
- * (testing every name for a list cost more than the rest of the work): a
- * listing that ranks in once lists pay it scores at least the `limit`-th
- * best less the penalty, so that is the cut-off, and the candidates are then
- * sorted by their full relevance.
- */
-function topCutOff(
-  scores: Float64Array,
-  sort: "relevance" | "stars_desc",
-  limit: number,
-): number {
-  const ascending = scores.slice().sort();
-  const best = ascending[Math.max(0, ascending.length - limit)]!;
-  return sort === "relevance" ? best - RELEVANCE_COLLECTION_PENALTY : best;
-}
-
-function getTopPreparedEntries<T extends BrowseIndexEntry>(
-  index: PreparedBrowseIndex<T>,
-  sort: "relevance" | "stars_desc",
-  limit: number,
-): PreparedBrowseEntry<T>[] {
-  const cached = index.topEntries?.get(sort);
-  if (cached && cached.length >= limit) {
-    return cached;
-  }
-
-  const prepared = index.preparedEntries;
-  const count = prepared.length;
-  // Temporary Float64Array (not retained on the index) keeps isolate memory low.
-  const scores = new Float64Array(count);
-  if (sort === "relevance") {
-    // Before the collection penalty: `topCutOff` leaves room for it.
-    for (let i = 0; i < count; i++) {
-      const item = prepared[i]!;
-      scores[i] = browseRelevance(
-        item.entry.stargazerCount,
-        item.lastSuccessfulAtTimestamp,
-      );
-    }
-  } else {
-    for (let i = 0; i < count; i++) {
-      scores[i] = prepared[i]!.entry.stargazerCount ?? -1;
-    }
-  }
-
-  const cutOff = topCutOff(scores, sort, limit);
-  const candidates: PreparedBrowseEntry<T>[] = [];
-  for (let i = 0; i < count; i++) {
-    if (scores[i]! >= cutOff) {
-      candidates.push(prepared[i]!);
-    }
-  }
-  const top = sortPreparedList(candidates, sort).slice(0, limit);
-
-  index.topEntries ??= new Map();
-  index.topEntries.set(sort, top);
-  return top;
-}
-
 export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
   index: PreparedBrowseIndex<T>,
   query: BrowseQuery,
@@ -788,90 +690,23 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
     rotation,
   } = normalizeBrowseQuery(query);
   const normalizedQuery = browseSearchKey(q);
-  const totalUnfiltered = index.preparedEntries.length;
-
-  // Unfiltered queries skip filtering entirely; on large indexes, early pages
-  // of relevance / stars_desc also avoid sorting all 280k entries via top-K.
-  if (!normalizedQuery && minStars === 0) {
-    const totalPages = Math.max(1, Math.ceil(totalUnfiltered / pageSize));
-    const page = Math.min(requestedPage, totalPages);
-    const startIndex = (page - 1) * pageSize;
-    const endIndex = Math.min(startIndex + pageSize, totalUnfiltered);
-
-    const cachedFull = index.sortedEntries.get(sort);
-    let sliceSource: PreparedBrowseEntry<T>[];
-    if (cachedFull) {
-      sliceSource = cachedFull;
-    } else if (
-      totalUnfiltered > LARGE_INDEX_THRESHOLD &&
-      (sort === "relevance" || sort === "stars_desc") &&
-      endIndex <= TOP_UNFILTERED_CACHE_SIZE
-    ) {
-      sliceSource = getTopPreparedEntries(
-        index,
-        sort,
-        Math.min(TOP_UNFILTERED_CACHE_SIZE, totalUnfiltered),
-      );
-    } else {
-      sliceSource = getSortedPreparedEntries(index, sort);
-    }
-    if (rotation !== null && startIndex < RELEVANCE_ROTATION_POOL) {
-      sliceSource = rotatePrepared(sliceSource, rotation);
-    }
-
-    return {
-      items: sliceSource
-        .slice(startIndex, startIndex + pageSize)
-        .map(({ entry }) => entry),
-      total: totalUnfiltered,
-      page,
-      pageSize,
-      totalPages,
-      sort,
-      q,
-      minStars,
-      ...(rotation !== null && { rotation }),
-    };
+  // Each order is sorted once and kept. The order supplied or kept is never
+  // sorted again, so newest-first ties stay as they were given.
+  let listed = getSortedPreparedEntries(index, sort);
+  if (normalizedQuery || minStars > 0) {
+    listed = filterPreparedList(listed, normalizedQuery, minStars);
   }
 
-  let filteredEntries: PreparedBrowseEntry<T>[];
-  const cachedFull = index.sortedEntries.get(sort);
-  if (cachedFull) {
-    // Preserve the exact supplied/cached order (including newest-first ties)
-    // without ever re-sorting or allocating extra search structures.
-    filteredEntries = filterPreparedList(cachedFull, normalizedQuery, minStars);
-  } else if (totalUnfiltered > LARGE_INDEX_THRESHOLD) {
-    // Sort not yet materialized: filter first so only matching entries are
-    // sorted (and no extra 280k sorted array is retained in the isolate).
-    const matches = filterPreparedList(
-      index.preparedEntries,
-      normalizedQuery,
-      minStars,
-    );
-    filteredEntries = sortPreparedList(matches, sort);
-  } else {
-    filteredEntries = filterPreparedList(
-      getSortedPreparedEntries(index, sort),
-      normalizedQuery,
-      minStars,
-    );
-  }
-
-  const total = filteredEntries.length;
+  const total = listed.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
   const startIndex = (page - 1) * pageSize;
   if (rotation !== null && startIndex < RELEVANCE_ROTATION_POOL) {
-    filteredEntries = rotateRelevance(
-      filteredEntries,
-      rotation,
-      relevanceOf,
-      (item) => item.repoKey,
-    );
+    listed = rotatePrepared(listed, rotation);
   }
 
   return {
-    items: filteredEntries
+    items: listed
       .slice(startIndex, startIndex + pageSize)
       .map(({ entry }) => entry),
     total,
