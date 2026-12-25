@@ -79,7 +79,6 @@ export default async function SituationPageView({ params }: Props) {
   const path = situationPath(page.slug);
   const { example } = page;
   const layout = articleLayout(example.repo);
-  if (!layout) throw new Error(`No stored layout for ${example.repo}.`);
   const diagram = (
     <ArticleDiagram
       layout={layout}

@@ -39,6 +39,8 @@ export const ARTICLE_LAYOUTS: Record<string, CarvedLayout> = {
   "ollama/ollama": ollama as CarvedLayout,
 };
 
-export function articleLayout(repo: string): CarvedLayout | null {
-  return ARTICLE_LAYOUTS[repo] ?? null;
+export function articleLayout(repo: string): CarvedLayout {
+  const layout = ARTICLE_LAYOUTS[repo];
+  if (!layout) throw new Error(`No stored layout for ${repo}.`);
+  return layout;
 }
