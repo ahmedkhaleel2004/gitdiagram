@@ -113,9 +113,7 @@ export default function RepoPageClient({
     owner: normalizedUsername,
     repo: normalizedRepo,
     ready: hasDiagram && state.status === "complete",
-    knownPublicAt: initialStateIsAuthoritative
-      ? initialState?.lastSuccessfulAt
-      : null,
+    knownPublicAt: state.publicCopyAt,
   });
   const showApiKeyCta =
     state.errorCode === "RATE_LIMITED" ||

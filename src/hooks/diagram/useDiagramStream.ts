@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { streamDiagramGeneration } from "~/features/diagram/api";
+import { publicCopyAt } from "~/features/diagram/public-copy";
 import type {
   DiagramStreamMessage,
   DiagramStreamState,
@@ -194,6 +195,12 @@ export function useDiagramStream({
             graphAttempts: data.graph_attempts,
             latestSessionAudit: data.latest_session_audit,
             persistenceWarning: data.persistence_warning,
+            // The server sends this message after storing the diagram.
+            publicCopyAt: publicCopyAt({
+              visibility: data.repository_visibility,
+              storedAt: data.generated_at,
+              persistenceWarning: data.persistence_warning,
+            }),
           }));
           await onComplete({
             explanation,
