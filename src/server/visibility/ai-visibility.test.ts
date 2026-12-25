@@ -148,6 +148,26 @@ describe("the daily AI visibility run", () => {
     expect(askAssistant).not.toHaveBeenCalled();
   });
 
+  it("does not pay again once the lock has run out on a day already stored", async () => {
+    askAssistant.mockImplementation(fakeAsk);
+    upstashCommand.mockImplementation(async ([name, key]: string[]) =>
+      name === "SET"
+        ? "OK"
+        : name === "EXISTS" && key === "ai-visibility:v1:summary:2026-09-28"
+          ? 1
+          : 0,
+    );
+    const now = Date.parse("2026-09-28T13:20:00Z");
+    const deadline = Date.now() + 60_000;
+    await expect(runAiVisibility({ deadline, now })).resolves.toBeNull();
+    expect(askAssistant).not.toHaveBeenCalled();
+    expect(upstashPipeline).not.toHaveBeenCalled();
+
+    await expect(
+      runAiVisibility({ deadline, now, force: true }),
+    ).resolves.toMatchObject({ date: "2026-09-28" });
+  });
+
   it("stops starting questions once the spend could pass the cap", async () => {
     askAssistant.mockImplementation(fakeAsk);
     const answers = await collectAnswers({
