@@ -29,6 +29,7 @@ bun run check          # lint + typecheck
 bun run typecheck      # about 1 s. never `bunx tsc`: that is the old compiler, over 10 times slower
 bun run build
 bun run gate           # everything ci checks, side by side, about 30 s
+bun run shots <origin> <out-dir> --paths /,/browse --themes light,dark   # screenshots, about 1 s each
 ```
 
 the gate is `bun run gate`: lint, format, knip, audit, tests, build, both workers, then typecheck, video tracing and perf budgets. it prints one line per check and the full log of any that failed. run it in the foreground; `bun run gate test lint` runs only those.
