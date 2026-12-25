@@ -25,17 +25,25 @@ export const videoResponseTag = (username: string, repo: string) =>
   `video/${repoKey(username, repo)}`;
 
 /**
- * Refresh the pages that name the video: its watch page (link preview and
- * poster) and the /videos gallery. Call from a request, or its after().
+ * Refresh the pages that name the video: its watch page (link preview, poster
+ * and MP4) and the /videos gallery. The repository's Markdown links it too, but
+ * is never cached. Call from a request, or its after().
  *
  * On Cloudflare the video routes run in the render Container, whose Next
  * cache is its own: with REVALIDATE_ORIGIN set, the site (the Worker, which
- * holds the pages visitors get) is told to do the same.
+ * holds the pages visitors get) is told to do the same. Await it (it never
+ * rejects) before the work ends: a container with none left may stop, and a
+ * lost request leaves the old pages up for hours.
  */
-export function refreshVideoPages(username: string, repo: string): void {
+export function refreshVideoPages(
+  username: string,
+  repo: string,
+): Promise<void> {
   refreshVideoPagesHere(username, repo);
   const origin = process.env.REVALIDATE_ORIGIN?.trim();
-  if (origin) void refreshVideoPagesAt(origin, username, repo);
+  return origin
+    ? refreshVideoPagesAt(origin, username, repo)
+    : Promise.resolve();
 }
 
 /** This instance's own cache (also what /api/internal/revalidate runs). */

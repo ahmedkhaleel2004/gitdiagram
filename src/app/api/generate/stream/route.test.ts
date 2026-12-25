@@ -509,6 +509,7 @@ describe("POST /api/generate/stream", () => {
     expect(mocks.registerActiveGeneration).toHaveBeenCalledWith(
       sessionId,
       cancelToken,
+      expect.any(Function),
     );
     expect(mocks.startCancellationPolling).toHaveBeenCalledWith({
       sessionId,

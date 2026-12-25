@@ -169,7 +169,8 @@ describe("persistGenerationResult", () => {
       await task();
     }
 
-    expect(mocks.revalidatePath).toHaveBeenCalledTimes(3);
+    const paths = mocks.revalidatePath.mock.calls.map(([path]) => path);
+    expect(paths).toEqual([...new Set(paths)]);
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/acme/demo");
     expect(mocks.revalidatePath).toHaveBeenCalledWith(
       "/acme/demo/opengraph-image",

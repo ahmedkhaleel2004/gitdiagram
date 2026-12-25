@@ -67,6 +67,13 @@
     "RENDER_POOL_OVERFLOW": "5",
     "RENDER_SEGMENT_CONCURRENCY": "2",
     "RENDER_SLEEP_AFTER": "30s",
+    // Background page re-renders go through two queue objects (DOQueueHandler)
+    // of 25 slots each. OpenNext's default is ten of five: the same 50 slots,
+    // but ten objects that a message every few seconds keeps from sleeping.
+    // Both servers must name the same number of objects, or a page would be
+    // queued in two of them and rendered twice (a test compares them).
+    "MAX_REVALIDATE_CONCURRENCY": "2",
+    "NEXT_CACHE_DO_QUEUE_MAX_REVALIDATION": "25",
   },
   // MP4s, posters and video generation need headless Chromium and ffmpeg,
   // which a Worker cannot run: those three routes are handed to containers

@@ -173,7 +173,29 @@ const FRESH_WITHIN_MS = 10_000;
  * rewritten at every recheck; the Cache API evicts cold ones sooner anyway.
  */
 const KEEP_SECONDS = 24 * 60 * 60;
+/**
+ * How long Workers KV keeps a page. Its key carries the build, so after a
+ * deploy nobody reads the old build's pages again, and they are stored until
+ * they expire. A page rendered again at least once a day while it is in use
+ * needs no more than two days; one that lives longer keeps a week. A page
+ * that expires while its build is live is answered by the server, as on any
+ * other KV miss, and written again.
+ */
 const KV_EXPIRATION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const KV_SHORT_EXPIRATION_TTL_SECONDS = 2 * 24 * 60 * 60;
+const KV_SHORT_MAX_REVALIDATE_SECONDS = 24 * 60 * 60;
+/**
+ * How far apart the two times of one render can be: `set` stamps its copy
+ * after the store took the entry, R2 reports when it was uploaded.
+ */
+const KV_SAME_RENDER_MS = 10_000;
+/**
+ * How long after a delete a KV write is not remembered. The same page is
+ * deleted from several locations at once, and the slowest of those deletes
+ * can land after the new render was written: the next recheck writes it
+ * again, and that one is remembered.
+ */
+const KV_DELETE_SETTLES_MS = 10_000;
 const KV_CACHE_TTL_SECONDS = 60;
 const KV_MAX_KEY_BYTES = 512;
 const KV_MAX_META_BYTES = 1024;
@@ -778,17 +800,88 @@ function fitKvMetadata(key: string, meta: KvPageMeta): KvPageMeta | null {
   return null;
 }
 
-// Tracks the lastModified already written to KV by this isolate so repeated
-// reads of the same page version never repeat KV writes.
-const kvWritten = new Map<string, number>();
-const KV_WRITTEN_MAX = 4_000;
-
-function kvDedupeId(key: string, where: Where = {}): string {
-  const prefix =
-    where.prefix ?? setting("NEXT_INC_CACHE_R2_PREFIX") ?? "incremental-cache";
-  const build = where.build ?? setting("OPEN_NEXT_BUILD_ID") ?? "no-build-id";
-  return `${prefix}|${build}|${key}`;
+/** How long KV keeps a page: the write and its renewal both go by this. */
+function kvTtlSeconds(page: NonNullable<Prepared["page"]>): number {
+  // "false" (never rendered again) is not a number, so it keeps the week.
+  return Number(page.revalidate) <= KV_SHORT_MAX_REVALIDATE_SECONDS
+    ? KV_SHORT_EXPIRATION_TTL_SECONDS
+    : KV_EXPIRATION_TTL_SECONDS;
 }
+
+/**
+ * What this location last did to a page in KV, for all its isolates: wrote
+ * this version, or deleted the page. An entry of its own in the Cache API
+ * rather than a field on the copy: `set` writes the copy before its KV write
+ * is done, so a field would mean writing the whole copy a second time (over
+ * whatever a recheck put there meanwhile). This is a few bytes, once per KV
+ * write.
+ */
+type KvMark =
+  | { hash: string; lastModified: number; writtenAt: number }
+  | { deletedAt: number };
+
+const kvMarkUrl = (key: string, where: Where = {}) =>
+  `${copyUrl(key, "cache", where.prefix, where.build)}.kv`;
+
+async function readKvMark(
+  key: string,
+  where: Where,
+): Promise<KvMark | undefined> {
+  try {
+    const held = await (await copies()).match(kvMarkUrl(key, where));
+    return held ? ((await held.json()) as KvMark) : undefined;
+  } catch {
+    // Unknown: the page is written again.
+    return undefined;
+  }
+}
+
+async function writeKvMark(
+  key: string,
+  where: Where,
+  mark: KvMark,
+  keepSeconds: number,
+): Promise<void> {
+  try {
+    await (
+      await copies()
+    ).put(
+      kvMarkUrl(key, where),
+      new Response(JSON.stringify(mark), {
+        headers: {
+          "content-type": "application/json",
+          "cache-control": `max-age=${keepSeconds}`,
+        },
+      }),
+    );
+  } catch {
+    // Not remembered: the page is written again.
+  }
+}
+
+/** After a delete, the page's next version (or this one again) is written. */
+const forgetKvWrite = (key: string, where: Where = {}) =>
+  writeKvMark(
+    key,
+    where,
+    { deletedAt: Date.now() },
+    KV_DELETE_SETTLES_MS / 1000,
+  );
+
+/** Everything of a page that goes into KV, but for its times. */
+const kvPageHash = (
+  page: NonNullable<Prepared["page"]>,
+  compressed: CompressedPage,
+) =>
+  md5(
+    JSON.stringify([
+      compressed.htmlEtag,
+      compressed.rscEtag,
+      page.segments,
+      page.headers,
+      page.revalidate,
+    ]),
+  );
 
 interface CompressedPage {
   htmlGz: Uint8Array;
@@ -859,8 +952,22 @@ async function writeKvPage(
   where: Where = {},
   force = false,
 ): Promise<void> {
-  const dedupe = kvDedupeId(key, where);
-  if (!force && kvWritten.get(dedupe) === page.lastModified) return;
+  const ttl = kvTtlSeconds(page);
+  const hash = await kvPageHash(page, compressed);
+  if (!force) {
+    const mark = await readKvMark(key, where);
+    // The hash tells a new render from this one, the time a new render that
+    // came out the same (KV's would run out early). Past half its life in KV
+    // the page is written again, or it would expire while still in use.
+    if (
+      mark &&
+      "hash" in mark &&
+      mark.hash === hash &&
+      Math.abs(mark.lastModified - page.lastModified) <= KV_SAME_RENDER_MS &&
+      Date.now() - mark.writtenAt < (ttl * 1000) / 2
+    )
+      return;
+  }
   const { htmlGz, rscGz, segmentsGz, htmlEtag, rscEtag } = compressed;
   const h = htmlGz.byteLength;
   const r = rscGz?.byteLength ?? 0;
@@ -887,11 +994,9 @@ async function writeKvPage(
   }
   try {
     await kv.put(await kvPageKey(key, where), value, {
-      expirationTtl: KV_EXPIRATION_TTL_SECONDS,
+      expirationTtl: ttl,
       metadata,
     });
-    if (kvWritten.size >= KV_WRITTEN_MAX) kvWritten.clear();
-    kvWritten.set(dedupe, page.lastModified);
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -900,18 +1005,42 @@ async function writeKvPage(
         error: error instanceof Error ? error.message : "unknown",
       }),
     );
+    // Not remembered: the next recheck tries again.
+    return;
   }
+  const mark = await readKvMark(key, where);
+  if (
+    mark &&
+    "deletedAt" in mark &&
+    Date.now() - mark.deletedAt < KV_DELETE_SETTLES_MS
+  )
+    return;
+  await writeKvMark(
+    key,
+    where,
+    { hash, lastModified: page.lastModified, writtenAt: Date.now() },
+    ttl / 2,
+  );
 }
+
+// Next.js scopes every route handler's answer (llms.txt, opengraph-image,
+// diagram.png) under this prefix. KV only holds App Router pages, so there is
+// never anything of theirs to delete. The key decides, not the lack of a page
+// to share: a page that turns into a not-found, a redirect, an error or one
+// visitor's own answer has none either, and its old KV copy must go.
+const ROUTE_ANSWER_KEY = "/route-cache/APP_ROUTE/";
 
 async function deleteKvPages(
   kv: KvNamespace | undefined,
-  keys: string[],
+  allKeys: string[],
   where: Where = {},
 ): Promise<void> {
+  const keys = allKeys.filter((key) => !key.startsWith(ROUTE_ANSWER_KEY));
   if (!kv || !keys.length) return;
   await Promise.all(
     keys.map(async (key) => {
-      kvWritten.delete(kvDedupeId(key, where));
+      // Alongside the delete, which `revalidatePath` waits for.
+      const forgotten = forgetKvWrite(key, where);
       try {
         await kv.delete(await kvPageKey(key, where));
       } catch (error) {
@@ -923,6 +1052,7 @@ async function deleteKvPages(
           }),
         );
       }
+      await forgotten;
     }),
   );
 }
@@ -932,7 +1062,7 @@ async function writeCopy(
   cacheType: CacheEntryType | undefined,
   prepared: Prepared,
   where: Where = {},
-  options: { kv?: KvNamespace; forceKv?: boolean; writeKv?: boolean } = {},
+  options: { kv?: KvNamespace; writeKv?: boolean } = {},
 ): Promise<CompressedPage | null> {
   const cache = await copies();
   if (!prepared.shareable) {
@@ -1040,16 +1170,9 @@ async function writeCopy(
     prepared.page &&
     compressed
   ) {
-    writes.push(
-      writeKvPage(
-        options.kv,
-        key,
-        prepared.page,
-        compressed,
-        where,
-        Boolean(options.forceKv),
-      ),
-    );
+    // After the response: a cold location's visitor may be waiting for this
+    // recheck, and neither the mark nor KV is theirs to wait for.
+    later(writeKvPage(options.kv, key, prepared.page, compressed, where));
   }
   await Promise.all(writes);
   return compressed;
@@ -1455,22 +1578,8 @@ class ColoCache implements IncrementalCache {
       Date.now() - copy.checkedAt <= trustedFor &&
       !isPersonalEntry(copy.value)
     ) {
-      const kv = currentKv();
-      if (kv && kvWritten.get(kvDedupeId(key)) !== copy.lastModified) {
-        const prepared = prepare(
-          copy.value,
-          copy.lastModified,
-          fallbackRevalidateForKey(key),
-        );
-        if (prepared.page) {
-          const readyPage = prepared.page;
-          later(
-            compressPage(readyPage).then((compressed) =>
-              writeKvPage(kv, key, readyPage, compressed),
-            ),
-          );
-        }
-      }
+      // Nothing for KV here: whatever wrote this copy wrote the page there
+      // too, and a write that failed is the next recheck's to repeat.
       return { value: copy.value, lastModified: copy.lastModified };
     }
     return this.recheck(key, "cache", copy ? pageTags(copy.value) : []);
@@ -1517,9 +1626,16 @@ class ColoCache implements IncrementalCache {
     ]);
   }
 
-  /** Removes this location's copies of pages revalidated somewhere else. */
-  dropCopies(keys: string[]): Promise<void> {
-    return dropCopies(keys, Boolean(currentKv()));
+  /**
+   * Removes this location's copies of pages revalidated somewhere else, which
+   * also deleted them from KV.
+   */
+  async dropCopies(keys: string[]): Promise<void> {
+    const kv = Boolean(currentKv());
+    await Promise.all([
+      dropCopies(keys, kv),
+      ...(kv ? keys.map((key) => forgetKvWrite(key)) : []),
+    ]);
   }
 }
 
@@ -1578,10 +1694,16 @@ export function withColoPurge(inner: NextModeTagCache): NextModeTagCache {
     ];
     if (keys.length) {
       const kv = currentKv();
+      // With a manifest KV holds pages under their scoped keys only: a plain
+      // path is not a key there, and a route handler's path has no page.
+      // Without one the plain path is the page's key.
+      const kvKeys = compiled
+        ? keys.filter((key) => key.startsWith("/route-cache/"))
+        : keys;
       await Promise.all([
         dropCopies(keys, Boolean(kv)),
         dropCopiesAtTheServer(keys),
-        deleteKvPages(kv, keys),
+        deleteKvPages(kv, kvKeys),
       ]);
     }
   };

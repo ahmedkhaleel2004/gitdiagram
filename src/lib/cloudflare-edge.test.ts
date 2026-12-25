@@ -1313,3 +1313,71 @@ describe("production warming", () => {
     expect(warmRepositoryPath("api", "internal")).toBeNull();
   });
 });
+
+describe("the page re-render queue", () => {
+  const config = (file: string) =>
+    JSON.parse(
+      readFileSync(file, "utf8")
+        .replace(/^\s*\/\/.*$/gm, "")
+        .replace(/,(\s*[}\]])/g, "$1"),
+    ) as {
+      vars: Record<string, string>;
+      durable_objects: { bindings: { name: string; script_name?: string }[] };
+    };
+  const queue = (file: string) =>
+    config(file).durable_objects.bindings.find(
+      ({ name }) => name === "NEXT_CACHE_DO_QUEUE",
+    );
+
+  // The object is picked by hashing the page over this number: Workers that
+  // disagree would queue one page in two objects and render it twice.
+  it("is the same two objects for every Worker that queues a page", () => {
+    for (const file of [
+      "wrangler.jsonc",
+      "wrangler.server.jsonc",
+      "wrangler.server-local.jsonc",
+    ]) {
+      expect(queue(file), file).toBeDefined();
+      expect(config(file).vars.MAX_REVALIDATE_CONCURRENCY, file).toBe("2");
+    }
+    // The edge Worker hands a page past its lifetime to the site's Worker.
+    expect(queue("wrangler.edge.jsonc")).toBeUndefined();
+  });
+
+  it("keeps 50 slots, set in the Worker the objects live in", () => {
+    const { vars } = config("wrangler.jsonc");
+    expect(queue("wrangler.jsonc")?.script_name).toBeUndefined();
+    expect(
+      Number(vars.MAX_REVALIDATE_CONCURRENCY) *
+        Number(vars.NEXT_CACHE_DO_QUEUE_MAX_REVALIDATION),
+    ).toBe(50);
+  });
+});
+
+describe("the limit on a repository's Markdown", () => {
+  const paths = ["/a/b.md", "/a/b/llms.txt", "/a/b/llms.txt/acme-2027-01"];
+
+  it.each(paths)("holds an unverified caller of %s", (path) => {
+    expect(edgeDecision(path, "GPTBot/1.2")).toEqual({
+      action: "limit",
+      limit: "LIMIT_REPO_PAGE",
+    });
+  });
+
+  it.each(paths)("never holds a verified crawler back from %s", (path) => {
+    expect(edgeDecision(path, "GPTBot/1.2", true)).toBeNull();
+  });
+
+  it("leaves the site's own Markdown and other paths alone", () => {
+    for (const path of [
+      "/llms.txt",
+      "/llms-full.txt",
+      "/compare/mermaid/llms.txt",
+      "/guides/legacy-codebase/llms.txt",
+      "/a/b/llms.txt/c/d",
+      "/a/b/diagram.png",
+      "/a/b/video",
+    ])
+      expect(edgeDecision(path, "GPTBot/1.2")).toBeNull();
+  });
+});

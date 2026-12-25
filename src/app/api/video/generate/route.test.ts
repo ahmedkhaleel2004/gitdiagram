@@ -692,3 +692,23 @@ describe("POST /api/video/generate", () => {
     });
   });
 });
+
+describe("refreshing the pages after a run", () => {
+  it("starts the poster at once, and ends only when the site has been told", async () => {
+    mocks.generateExplainerVideo.mockResolvedValue({ repository: "acme/demo" });
+    let told = () => {};
+    mocks.refreshVideoPages.mockReturnValueOnce(
+      new Promise<void>((resolve) => (told = resolve)),
+    );
+    let ended = false;
+    const finished = run().then(() => (ended = true));
+    // Once for the video, still unanswered, and once for its poster.
+    await vi.waitFor(() =>
+      expect(mocks.refreshVideoPages).toHaveBeenCalledTimes(2),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ended).toBe(false);
+    told();
+    await finished;
+  });
+});

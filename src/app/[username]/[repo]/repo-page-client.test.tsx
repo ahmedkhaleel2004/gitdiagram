@@ -1,13 +1,29 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as GitHubConnectModule from "~/features/credentials/github-connect";
-import type { DiagramStreamState } from "~/features/diagram/types";
+import type {
+  DiagramStateResponse,
+  DiagramStreamMessage,
+  DiagramStreamState,
+} from "~/features/diagram/types";
+import { readRecentDiagrams } from "~/features/recent/recent-diagrams";
+import type * as UseDiagramModule from "~/hooks/useDiagram";
 import RepoPageClient from "./repo-page-client";
 import controls from "~/components/generation/workspace.module.css";
 const { warningToast } = vi.hoisted(() => ({ warningToast: vi.fn() }));
 const useDiagram = vi.fn();
 const status = vi.hoisted(() => vi.fn());
-vi.mock("~/features/credentials/api", () => ({ getCredentialStatus: status }));
+vi.mock("~/features/credentials/api", () => ({
+  getCredentialStatus: status,
+  migrateLegacyCredentialStorage: vi.fn(),
+}));
 const retry = vi.fn();
 const push = vi.fn();
 const flags = vi.hoisted(() => ({ connect: false }));
@@ -227,4 +243,189 @@ describe("RepoPageClient", () => {
       ).toHaveClass(controls.actionButton!);
     },
   );
+});
+
+// The real hooks and stream reader, with only the network replaced.
+describe("RepoPageClient README embeds", () => {
+  const OLD = "2026-09-01T00:00:00.000Z";
+  const NEW = "2026-09-02T00:00:00.000Z";
+  const stored = (
+    over: Partial<DiagramStateResponse> = {},
+  ): DiagramStateResponse => ({
+    diagram: "flowchart TD\nOld-->Stored",
+    explanation: "Stored",
+    graph: null,
+    latestSessionAudit: null,
+    lastSuccessfulAt: OLD,
+    visibility: "public",
+    ...over,
+  });
+  const nothingStored = stored({
+    diagram: null,
+    explanation: null,
+    lastSuccessfulAt: null,
+    visibility: undefined,
+  });
+  const publicRun: DiagramStreamMessage = {
+    status: "complete",
+    diagram: "flowchart TD\nNew-->Run",
+    explanation: "New",
+    generated_at: NEW,
+    repository_visibility: "public",
+  };
+  const requests: string[] = [];
+  let run: DiagramStreamMessage;
+  let state: DiagramStateResponse;
+
+  beforeEach(async () => {
+    const actual =
+      await vi.importActual<typeof UseDiagramModule>("~/hooks/useDiagram");
+    useDiagram.mockImplementation((...args: unknown[]) =>
+      actual.useDiagram(...(args as Parameters<typeof actual.useDiagram>)),
+    );
+    status.mockResolvedValue({ githubAppConnected: false });
+    requests.length = 0;
+    run = publicRun;
+    state = nothingStored;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        requests.push(url);
+        if (url === "/api/diagram-state") return Response.json(state);
+        if (url === "/api/generate/stream")
+          return new Response(`data: ${JSON.stringify(run)}\n\n`);
+        // An older public copy, which a private run must never be taken for.
+        if (url.startsWith("/api/diagram-preview"))
+          return Response.json({ diagram: "x", lastSuccessfulAt: OLD });
+        return new Response("{}", { status: 404 });
+      }),
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    useDiagram.mockReset();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  const embed = () =>
+    screen.queryByRole("button", { name: /README picture/, hidden: true });
+  const previews = () =>
+    requests.filter((url) => url.includes("diagram-preview"));
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+  const shown = (text: string) =>
+    waitFor(() =>
+      expect(
+        screen
+          .getAllByTestId("diagram")
+          .some((diagram) => diagram.textContent?.includes(text)),
+      ).toBe(true),
+    );
+  const openStoredPage = async () => {
+    render(
+      <RepoPageClient
+        username="acme"
+        repo="demo"
+        initialState={stored()}
+        initialStateIsAuthoritative
+      />,
+    );
+    await shown("Old-->Stored");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Finish rendering", hidden: true }),
+    );
+    await waitFor(() => expect(embed()).not.toBeNull());
+  };
+  const regenerate = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate now" }));
+    await shown("New-->Run");
+    await settle();
+  };
+
+  it("offers a new public diagram from the end of its run alone", async () => {
+    render(<RepoPageClient username="acme" repo="demo" />);
+    await shown("New-->Run");
+    await waitFor(() => expect(embed()).not.toBeNull());
+    expect(readRecentDiagrams()).toMatchObject([
+      { owner: "acme", repo: "demo", lastSuccessfulAt: NEW },
+    ]);
+    expect(previews()).toEqual([]);
+  });
+
+  const notPublic: Array<[string, Partial<DiagramStreamMessage>]> = [
+    ["private", { repository_visibility: "private" }],
+    ["of unknown visibility", { repository_visibility: undefined }],
+    ["not saved", { persistence_warning: "It could not be cached." }],
+    ["without a time", { generated_at: undefined }],
+  ];
+  it.each(notPublic)(
+    "keeps a new diagram that is %s to the page",
+    async (_, over) => {
+      run = { ...publicRun, ...over };
+      render(<RepoPageClient username="acme" repo="demo" />);
+      await shown("New-->Run");
+      await settle();
+      expect(embed()).toBeNull();
+      expect(readRecentDiagrams()).toEqual([]);
+      expect(previews()).toEqual([]);
+    },
+  );
+
+  it.each(notPublic)(
+    "takes the offer back when a public page's new run is %s",
+    async (_, over) => {
+      run = { ...publicRun, ...over };
+      await openStoredPage();
+      await regenerate();
+      expect(embed()).toBeNull();
+      expect(previews()).toEqual([]);
+    },
+  );
+
+  it("offers a public page's new public run", async () => {
+    await openStoredPage();
+    await regenerate();
+    expect(embed()).not.toBeNull();
+    expect(readRecentDiagrams()[0]?.lastSuccessfulAt).toBe(NEW);
+  });
+
+  it("offers a stored public diagram the page had to load itself", async () => {
+    state = stored();
+    render(<RepoPageClient username="acme" repo="demo" />);
+    await shown("Old-->Stored");
+    await waitFor(() => expect(embed()).not.toBeNull());
+    expect(previews()).toEqual([]);
+  });
+
+  it("never offers a stored private diagram to its owner", async () => {
+    state = stored({ visibility: "private" });
+    render(<RepoPageClient username="acme" repo="demo" />);
+    await shown("Old-->Stored");
+    await settle();
+    expect(embed()).toBeNull();
+    expect(readRecentDiagrams()).toEqual([]);
+    expect(previews()).toEqual([]);
+  });
+
+  it("takes the offer back when the owner's private copy replaces the public one", async () => {
+    state = stored({
+      diagram: "flowchart TD\nMine-->Private",
+      visibility: "private",
+    });
+    status.mockResolvedValue({ githubAppConnected: true });
+    render(
+      <RepoPageClient
+        username="acme"
+        repo="demo"
+        initialState={stored()}
+        initialStateIsAuthoritative
+      />,
+    );
+    await shown("Mine-->Private");
+    await settle();
+    expect(embed()).toBeNull();
+    expect(previews()).toEqual([]);
+  });
 });

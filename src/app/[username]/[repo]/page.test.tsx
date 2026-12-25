@@ -1,7 +1,28 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// React's cache() keeps nothing outside a server render: inside
+// `inOneRequest` it does here what it does there, one call per arguments.
+const { inOneRequest, requestCache } = vi.hoisted(() => {
+  let held: Map<unknown, Map<string, unknown>> | null = null;
+  return {
+    inOneRequest: async (work: () => Promise<void>) => {
+      held = new Map();
+      await work().finally(() => (held = null));
+    },
+    requestCache:
+      <Args extends unknown[], Result>(read: (...args: Args) => Result) =>
+      (...args: Args): Result => {
+        if (!held) return read(...args);
+        const calls = held.get(read) ?? new Map<string, unknown>();
+        held.set(read, calls);
+        const key = JSON.stringify(args);
+        if (!calls.has(key)) calls.set(key, read(...args));
+        return calls.get(key) as Result;
+      },
+  };
+});
 const {
   cachedReads,
   getStoredDiagramState,
@@ -23,6 +44,10 @@ const {
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("react", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  cache: requestCache,
+}));
 vi.mock("next/cache", () => ({
   unstable_cache:
     (
@@ -154,10 +179,8 @@ describe("repository page", () => {
       "text/markdown": "/acme/demo.md",
     });
     expect(metadata.robots).toBeUndefined();
-    // The page's own cached read: no second storage read.
-    expect(cachedReads).toEqual([
-      { key: "public-diagram-state", revalidate: 21600 },
-    ]);
+    // Read straight from storage: nothing copied into the data cache.
+    expect(cachedReads).toEqual([]);
   });
 
   it("keeps a tested diagram's title consistent across search and previews", async () => {
@@ -244,7 +267,6 @@ describe("repository page", () => {
     expect(cachedReads).toEqual([
       { key: "related-shard-v1", revalidate: 21600 },
       { key: "architecture-hubs-index-v1", revalidate: 21600 },
-      { key: "public-diagram-state", revalidate: 21600 },
     ]);
   });
 
@@ -435,7 +457,6 @@ describe("repository page", () => {
     expect(cachedReads).toEqual([
       { key: "related-shard-v1", revalidate: 21600 },
       { key: "architecture-hubs-index-v1", revalidate: 21600 },
-      { key: "public-diagram-state", revalidate: 21600 },
       { key: "repo-page-storage-failure", revalidate: 60 },
     ]);
     expect(JSON.parse(vi.mocked(console.error).mock.calls[0]![0])).toEqual({
@@ -463,5 +484,52 @@ describe("repository page", () => {
 
     expect(metadata.robots).toEqual({ index: false, follow: true });
     expect(metadata.openGraph).toBeUndefined();
+  });
+});
+
+describe("the page's read of its stored diagram", () => {
+  const params = Promise.resolve({ username: "acme", repo: "demo" });
+  const background = globalThis as { __openNextAls?: unknown };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    cachedReads.length = 0;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    delete background.__openNextAls;
+  });
+
+  it("is one storage read for the page and its metadata, with no token", async () => {
+    getStoredDiagramState.mockResolvedValue(storedState);
+    await inOneRequest(async () => {
+      await generateMetadata({ params });
+      await Repo({ params });
+    });
+    expect(getStoredDiagramState.mock.calls).toEqual([
+      [{ username: "acme", repo: "demo" }],
+    ]);
+  });
+
+  it("keeps the good page when it fails while the page is remade in the background", async () => {
+    getStoredDiagramState.mockRejectedValue(new Error("R2 timed out"));
+    background.__openNextAls = {
+      getStore: () => ({ isISRRevalidation: true }),
+    };
+    await expect(Repo({ params })).rejects.toThrow("R2 timed out");
+    await expect(generateMetadata({ params })).rejects.toThrow("R2 timed out");
+  });
+
+  it("answers a waiting visitor without it when it fails, for a minute", async () => {
+    getStoredDiagramState.mockRejectedValue(new Error("R2 timed out"));
+    background.__openNextAls = {
+      getStore: () => ({ isISRRevalidation: false }),
+    };
+    const { client } = parts(await Repo({ params }));
+    expect(client.props.initialState).toBeNull();
+    expect(cachedReads).toContainEqual({
+      key: "repo-page-storage-failure",
+      revalidate: 60,
+    });
   });
 });

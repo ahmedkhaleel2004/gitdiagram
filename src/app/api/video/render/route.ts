@@ -104,7 +104,7 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
     // Rendered on a render instance, so this route never ships Chromium.
     const stored = await remakePosterRemotely(artifact, segmentOrigin(request));
     // The new poster has a new URL; point the pages that show it there.
-    if (stored) refreshVideoPages(username, repo);
+    if (stored) await refreshVideoPages(username, repo);
     return events([
       stored
         ? { status: "complete" }
@@ -168,6 +168,7 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
   };
   const encoder = new TextEncoder();
   let closed = false;
+  let landscapeStored = false;
   let job: Promise<void> = Promise.resolve();
   const started = Date.now();
   const jobId = `render:${artifact.repository}:${format}:${started}`;
@@ -241,6 +242,7 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
             return;
           }
           await untilAborted(writeRender(artifact, name, mp4), deadline);
+          landscapeStored = format === "landscape";
           logEvent("info", "video.render.stored", {
             repository: artifact.repository,
             format,
@@ -289,8 +291,17 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
   });
   // A render finishes and is stored even if the viewer leaves, and before a
   // container that is told to stop exits (drain.ts).
+  // The watch page's link preview and search data name the landscape MP4, so a
+  // new one refreshes it: here, once the viewer has their answer, and still
+  // counted as work, so the container does not stop before the site is told.
   const endWork = beginWork();
-  after(() => job.finally(endWork));
+  after(() =>
+    job
+      .finally(() =>
+        landscapeStored ? refreshVideoPages(username, repo) : undefined,
+      )
+      .finally(endWork),
+  );
 
   return new Response(stream, {
     headers: {

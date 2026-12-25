@@ -36,9 +36,8 @@ type RepoPageProps = {
   params: Promise<{ username: string; repo: string }>;
 };
 
-// Successful generations invalidate the page and data tag on demand. Keep
-// unchanged diagrams warm; this interval is only the fallback refresh.
-// Matches PUBLIC_DIAGRAM_STATE_REVALIDATE_SECONDS (public-diagram-state.ts).
+// Successful generations invalidate the page on demand. Keep unchanged
+// diagrams warm; this interval is only the fallback refresh.
 export const revalidate = 21600;
 export const dynamicParams = true;
 
@@ -52,7 +51,7 @@ export async function generateMetadata({
   const { username, repo } = await params;
   if (isPlaceholderRepo(username, repo)) return placeholderRepoMetadata;
   const repositoryPath = getRepoPagePath(username, repo);
-  // The same cached read the page makes (deduplicated per request).
+  // The same read the page makes (deduplicated per request).
   const { state, failed } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
   // Spelled as GitHub does when the stored diagram knows ("microsoft/

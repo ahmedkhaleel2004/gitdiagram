@@ -256,15 +256,18 @@ const OWN_FIRST_SEGMENTS = new Set([
   "architecture-examples",
 ]);
 
-/** `/owner/repo`, or with `images` its social pictures too. */
-function isRepositoryRoute(pathname: string, images: boolean): boolean {
+/**
+ * `/owner/repo`, or with `extras` its social pictures and the addresses its
+ * Markdown is rendered at (`/llms.txt`, `/llms.txt/{campaign}`) too.
+ */
+function isRepositoryRoute(pathname: string, extras: boolean): boolean {
   const match =
-    /^\/([^/]+)\/[^/]+(\/(?:opengraph-image|twitter-image))?\/?$/.exec(
+    /^\/([^/]+)\/[^/]+(\/(?:opengraph-image|twitter-image|llms\.txt(?:\/[^/]+)?))?\/?$/.exec(
       pathname,
     );
   if (!match?.[1] || OWN_FIRST_SEGMENTS.has(match[1].toLowerCase()))
     return false;
-  return images || !match[2];
+  return extras || !match[2];
 }
 
 /**
@@ -319,9 +322,10 @@ export function edgeDecision(
   // R2 writes from the credits, and being read is how AI assistants learn
   // GitDiagram, so they get the per-address limit below like everyone else.
   // Not a Vercel rule. A repository page that is not cached yet costs a
-  // render (about 150 ms of CPU) and two R2 writes, and there is no end of
-  // names to ask for. 120 a minute is far above a person, and room for a
-  // classroom behind one address; search engines Cloudflare has verified are never held back.
+  // render (about 150 ms of CPU) and two R2 writes, its Markdown is rendered
+  // on every request, and there is no end of names to ask for. 120 a minute is
+  // far above a person, and room for a classroom behind one address; search
+  // engines Cloudflare has verified are never held back.
   if (!verifiedCrawler && isRepositoryRoute(pathname, true))
     return { action: "limit", limit: "LIMIT_REPO_PAGE" };
   return null;

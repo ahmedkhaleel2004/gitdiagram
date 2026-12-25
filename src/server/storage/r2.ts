@@ -92,6 +92,37 @@ function nativeBucket(bucket: string): WorkersR2Bucket | null {
   return null;
 }
 
+/** The waits between the attempts of a native read (three at most). */
+const NATIVE_READ_WAITS_MS = [100, 300];
+
+/**
+ * A read through the binding, tried again after a passing failure, as the S3
+ * SDK does by itself for the client's reads. The binding's errors do not say
+ * reliably which ones pass, and a read changes nothing, so any is tried
+ * again. No attempt starts without the time for it in the call's budget.
+ */
+async function retriedNativeRead<T>(read: () => Promise<T>): Promise<T> {
+  const lastStart = Date.now() + R2_REQUEST_TIMEOUT_MS - R2_ATTEMPT_TIMEOUT_MS;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await read();
+    } catch (error) {
+      const wait = NATIVE_READ_WAITS_MS[attempt];
+      if (wait === undefined || Date.now() + wait > lastStart) throw error;
+      // Never the key: it can name a private repository.
+      console.warn(
+        JSON.stringify({
+          event: "r2.read_retried",
+          attempt: attempt + 1,
+          error:
+            error instanceof Error ? error.message.slice(0, 200) : "unknown",
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
 function preconditionFailedError(key: string): Error {
   return Object.assign(new Error(`R2 precondition failed for ${key}.`), {
     name: "PreconditionFailed",
@@ -198,9 +229,10 @@ export async function getJsonObject<T>(
 ): Promise<T | null> {
   const r2 = nativeBucket(bucket);
   if (r2) {
-    const object = await r2.get(key);
-    if (!object) return null;
-    const body = await object.text();
+    const body = await retriedNativeRead(async () => {
+      const object = await r2.get(key);
+      return object ? await object.text() : null;
+    });
     return body ? (JSON.parse(body) as T) : null;
   }
   try {
