@@ -24,7 +24,6 @@ const gunzipAsync = promisify(gunzip);
 interface WorkersR2Object {
   key: string;
   uploaded?: Date;
-  httpEtag?: string;
   etag?: string;
 }
 
@@ -551,14 +550,14 @@ export async function getGzipJsonObjectWithEtag<T>(
     if (!object) return null;
     const body = new Uint8Array(await object.arrayBuffer());
     if (!body.byteLength) return null;
-    const etag = object.httpEtag ?? (object.etag ? `"${object.etag}"` : "");
-    if (!etag) {
+    // The bare one: a conditional put refuses `httpEtag`, which has quotes.
+    if (!object.etag) {
       throw new Error(`R2 object ${key} did not include an ETag.`);
     }
     const decompressed = await gunzipStored(body);
     return {
       value: JSON.parse(decompressed.toString("utf8")) as T,
-      etag,
+      etag: object.etag,
     };
   }
   try {
