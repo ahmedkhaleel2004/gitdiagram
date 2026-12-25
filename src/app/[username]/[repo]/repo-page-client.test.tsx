@@ -324,12 +324,7 @@ describe("RepoPageClient README embeds", () => {
     );
   const openStoredPage = async () => {
     render(
-      <RepoPageClient
-        username="acme"
-        repo="demo"
-        initialState={stored()}
-        initialStateIsAuthoritative
-      />,
+      <RepoPageClient username="acme" repo="demo" initialState={stored()} />,
     );
     await shown("Old-->Stored");
     fireEvent.click(
@@ -416,12 +411,7 @@ describe("RepoPageClient README embeds", () => {
     });
     status.mockResolvedValue({ githubAppConnected: true });
     render(
-      <RepoPageClient
-        username="acme"
-        repo="demo"
-        initialState={stored()}
-        initialStateIsAuthoritative
-      />,
+      <RepoPageClient username="acme" repo="demo" initialState={stored()} />,
     );
     await shown("Mine-->Private");
     await settle();

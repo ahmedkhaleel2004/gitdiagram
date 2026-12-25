@@ -61,7 +61,6 @@ function toFailureOutcome(error: unknown): GenerationOutcome {
 
 function toInitialStreamState(
   stateRecord: DiagramStateResponse | null | undefined,
-  isAuthoritative: boolean,
 ): DiagramStreamState {
   if (!stateRecord?.diagram) {
     return { status: "idle" };
@@ -78,7 +77,7 @@ function toInitialStreamState(
       stateRecord.latestSessionAudit?.estimatedCost,
     publicCopyAt: publicCopyAt({
       // The page reads its own state from the public store only.
-      visibility: isAuthoritative ? "public" : stateRecord.visibility,
+      visibility: "public",
       storedAt: stateRecord.lastSuccessfulAt,
     }),
   };
@@ -109,8 +108,12 @@ function toGenerationFailure(
 export function useDiagram(
   username: string,
   repo: string,
+  /**
+   * The repository's stored public state, from the public store only: it is
+   * reported, offered as embeds and kept as recent by name, so never pass a
+   * private one.
+   */
   initialState?: DiagramStateResponse | null,
-  initialStateIsAuthoritative = false,
 ) {
   const [loading, setLoading] = useState<boolean>(
     !Boolean(initialState?.diagram),
@@ -193,10 +196,7 @@ export function useDiagram(
       username,
       repo,
       onComplete: onStreamComplete,
-      initialState: toInitialStreamState(
-        initialState,
-        initialStateIsAuthoritative,
-      ),
+      initialState: toInitialStreamState(initialState),
     },
   );
 
@@ -529,16 +529,10 @@ export function useDiagram(
 
   useEffect(() => {
     if (initialState?.diagram) {
-      reportStoredView(
-        initialStateIsAuthoritative ? "public" : initialState.visibility,
-      );
-      if (!initialStateIsAuthoritative) {
-        void refreshStoredDiagram();
-        return;
-      }
+      reportStoredView("public");
 
       // The secret itself is HttpOnly. Ask only whether a private credential
-      // exists so an authoritative public artifact is not downloaded twice.
+      // exists so the page's own public artifact is not downloaded twice.
       let cancelled = false;
       void getCredentialStatus()
         .then((credentials) => {
@@ -563,8 +557,6 @@ export function useDiagram(
   }, [
     getDiagram,
     initialState?.diagram,
-    initialState?.visibility,
-    initialStateIsAuthoritative,
     refreshStoredDiagram,
     reportStoredView,
   ]);

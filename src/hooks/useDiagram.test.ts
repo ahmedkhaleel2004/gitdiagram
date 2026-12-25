@@ -217,48 +217,15 @@ describe("useDiagram", () => {
     expect(result.current.error).toBe("");
   });
 
-  it("syncs a cached initial diagram with the latest stored artifact", async () => {
-    getDiagramState.mockResolvedValueOnce({
-      diagram: "flowchart TD\nA-->C",
-      explanation: "new diagram",
-      graph: null,
-      latestSessionAudit: null,
-      lastSuccessfulAt: "2026-03-29T12:00:00.000Z",
-    });
-
+  it("does not download public initial state twice", async () => {
     const { result } = renderHook(() =>
       useDiagram("acme", "demo", {
         diagram: "flowchart TD\nA-->B",
-        explanation: "old diagram",
+        explanation: "server diagram",
         graph: null,
         latestSessionAudit: null,
         lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
       }),
-    );
-
-    await waitFor(() => expect(result.current.diagram).toContain("A-->C"));
-
-    expect(getDiagramState).toHaveBeenCalledWith("acme", "demo");
-    expect(runGeneration).not.toHaveBeenCalled();
-    expect(result.current.lastGenerated?.toISOString()).toBe(
-      "2026-03-29T12:00:00.000Z",
-    );
-  });
-
-  it("does not download authoritative public initial state twice", async () => {
-    const { result } = renderHook(() =>
-      useDiagram(
-        "acme",
-        "demo",
-        {
-          diagram: "flowchart TD\nA-->B",
-          explanation: "server diagram",
-          graph: null,
-          latestSessionAudit: null,
-          lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
-        },
-        true,
-      ),
     );
 
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -282,23 +249,22 @@ describe("useDiagram", () => {
     });
 
     const { result } = renderHook(() =>
-      useDiagram(
-        "acme",
-        "demo",
-        {
-          diagram: "flowchart TD\nA-->PUBLIC",
-          explanation: "public diagram",
-          graph: null,
-          latestSessionAudit: null,
-          lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
-        },
-        true,
-      ),
+      useDiagram("acme", "demo", {
+        diagram: "flowchart TD\nA-->PUBLIC",
+        explanation: "public diagram",
+        graph: null,
+        latestSessionAudit: null,
+        lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
+      }),
     );
 
     await waitFor(() => expect(result.current.diagram).toContain("PRIVATE"));
 
     expect(getDiagramState).toHaveBeenCalledWith("acme", "demo");
+    expect(runGeneration).not.toHaveBeenCalled();
+    expect(result.current.lastGenerated?.toISOString()).toBe(
+      "2026-03-29T12:00:00.000Z",
+    );
   });
 
   it("keeps a foreground regeneration authoritative when credential status resolves later", async () => {
@@ -308,7 +274,7 @@ describe("useDiagram", () => {
     }>();
     const generation = createDeferred<void>();
     getCredentialStatus.mockReturnValueOnce(credentialStatus.promise);
-    getDiagramState.mockResolvedValueOnce({
+    getDiagramState.mockResolvedValue({
       diagram: "flowchart TD\nA-->STORED",
       explanation: "stored diagram",
       graph: null,
@@ -327,18 +293,13 @@ describe("useDiagram", () => {
     });
 
     const { result } = renderHook(() =>
-      useDiagram(
-        "acme",
-        "demo",
-        {
-          diagram: "flowchart TD\nA-->INITIAL",
-          explanation: "initial diagram",
-          graph: null,
-          latestSessionAudit: null,
-          lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
-        },
-        true,
-      ),
+      useDiagram("acme", "demo", {
+        diagram: "flowchart TD\nA-->INITIAL",
+        explanation: "initial diagram",
+        graph: null,
+        latestSessionAudit: null,
+        lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
+      }),
     );
 
     let regeneration!: Promise<void>;
@@ -407,18 +368,13 @@ describe("useDiagram", () => {
       .mockImplementationOnce(() => secondRun);
 
     const { result } = renderHook(() =>
-      useDiagram(
-        "acme",
-        "demo",
-        {
-          diagram: "flowchart TD\nA-->B",
-          explanation: "server diagram",
-          graph: null,
-          latestSessionAudit: null,
-          lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
-        },
-        true,
-      ),
+      useDiagram("acme", "demo", {
+        diagram: "flowchart TD\nA-->B",
+        explanation: "server diagram",
+        graph: null,
+        latestSessionAudit: null,
+        lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
+      }),
     );
 
     let firstOperation!: Promise<void>;
@@ -454,18 +410,13 @@ describe("useDiagram", () => {
     });
 
     const { result } = renderHook(() =>
-      useDiagram(
-        "acme",
-        "demo",
-        {
-          diagram: "flowchart TD\nA-->B",
-          explanation: "old diagram",
-          graph: null,
-          latestSessionAudit: null,
-          lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
-        },
-        true,
-      ),
+      useDiagram("acme", "demo", {
+        diagram: "flowchart TD\nA-->B",
+        explanation: "old diagram",
+        graph: null,
+        latestSessionAudit: null,
+        lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
+      }),
     );
 
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -502,18 +453,13 @@ describe("useDiagram", () => {
     });
 
     const { result } = renderHook(() =>
-      useDiagram(
-        "acme",
-        "demo",
-        {
-          diagram: "flowchart TD\nA-->B",
-          explanation: "old diagram",
-          graph: null,
-          latestSessionAudit: null,
-          lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
-        },
-        true,
-      ),
+      useDiagram("acme", "demo", {
+        diagram: "flowchart TD\nA-->B",
+        explanation: "old diagram",
+        graph: null,
+        latestSessionAudit: null,
+        lastSuccessfulAt: "2026-03-28T12:00:00.000Z",
+      }),
     );
 
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -626,7 +572,7 @@ describe("useDiagram analytics", () => {
 
   it("reports a server-rendered diagram as viewed once", async () => {
     const { result, rerender } = renderHook(() =>
-      useDiagram("acme", "demo", storedDiagram, true),
+      useDiagram("acme", "demo", storedDiagram),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
     rerender();
@@ -730,7 +676,7 @@ describe("useDiagram analytics", () => {
       new DiagramStreamHttpError("Slow down", 429, "RATE_LIMITED"),
     );
     const { result } = renderHook(() =>
-      useDiagram("acme", "demo", storedDiagram, true),
+      useDiagram("acme", "demo", storedDiagram),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(async () => {
@@ -784,7 +730,7 @@ describe("useDiagram analytics", () => {
 
   it("draws the same diagram again without another run", async () => {
     const { result } = renderHook(() =>
-      useDiagram("acme", "demo", storedDiagram, true),
+      useDiagram("acme", "demo", storedDiagram),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
     const { diagram } = result.current;
@@ -798,7 +744,7 @@ describe("useDiagram analytics", () => {
 
   it("reports a render failure once per diagram, with the message for public repos", async () => {
     const { result } = renderHook(() =>
-      useDiagram("acme", "demo", storedDiagram, true),
+      useDiagram("acme", "demo", storedDiagram),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
     const onStoredError = vi.fn();
