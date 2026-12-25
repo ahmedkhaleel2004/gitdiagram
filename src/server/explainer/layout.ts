@@ -382,16 +382,13 @@ export function solveLayout(params: {
     if (!table) {
       table = new Map();
       sizes.set(k, table);
-      const placed = elements.filter(
-        (e) => used.has(e.id) || missing.includes(e),
-      );
-      for (const e of placed)
+      for (const e of elements)
         table.set(
           e.id,
           naturalSize(widest(e), k, typed.get(e.id) ?? [], pictures),
         );
       for (const kind of UNIFORM) {
-        const group = placed.filter((e) => e.kind === kind);
+        const group = elements.filter((e) => e.kind === kind);
         if (group.length < 2) continue;
         const w = Math.max(...group.map((e) => table!.get(e.id)!.w));
         const h = Math.max(...group.map((e) => table!.get(e.id)!.h));
@@ -580,10 +577,7 @@ export function solveLayout(params: {
     }
     const key = Object.keys(m.node)[0];
     if (key === "slot") {
-      const ids = m.children
-        .map((child) => idsOf(child.node))
-        .filter((list) => list.length);
-      if (ids.length > 1) slots.push(ids);
+      slots.push(m.children.map((child) => idsOf(child.node)));
       for (const child of m.children)
         place(child, x + (m.w - child.w) / 2, y + (m.h - child.h) / 2);
       return;

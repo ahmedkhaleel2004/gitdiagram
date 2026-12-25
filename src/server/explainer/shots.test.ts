@@ -19,7 +19,6 @@ import { normalizeShots } from "./shots";
 import { clip, normalizeShotId, normalizeWord } from "./text";
 
 const facts = {
-  name: "demo",
   paths: ["src/app.ts", "src/router.ts", "README.md"],
   sourceText:
     'FILE "src/app.ts"\nexport function createApp() {\n  return new Router();\n}\nEND FILE',
@@ -705,7 +704,6 @@ describe("README pictures in a plan", () => {
       actions: [],
     };
     const { plan, warnings } = normalizeShots(script, new Map([[0, shot]]), {
-      name: "demo",
       paths: [],
       sourceText: "",
       images: ["img1"],

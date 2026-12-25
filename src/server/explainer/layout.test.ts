@@ -277,7 +277,7 @@ describe("solveLayout", () => {
 });
 
 describe("normalizeShots with a layout", () => {
-  const facts = { name: "demo", paths: ["src/a.ts"], sourceText: "" };
+  const facts = { paths: ["src/a.ts"], sourceText: "" };
   const script = {
     title: "T",
     outro: "O",
