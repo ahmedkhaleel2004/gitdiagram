@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 
-import { CarvedDiagram, useCarvedGeometry } from "./carved-diagram";
+import { CarvedDiagram, useTextMeasure } from "./carved-diagram";
 import { carveLayout } from "./carved-geometry";
 
 const layout: CarvedLayout = {
@@ -241,15 +241,17 @@ describe("the lamp", () => {
   });
 });
 
-describe("useCarvedGeometry", () => {
-  it("carves the layout once the fonts are in", async () => {
+describe("useTextMeasure", () => {
+  it("lets a layout be carved once the fonts are in", async () => {
     Object.defineProperty(document, "fonts", {
       configurable: true,
       value: { load: async () => [], ready: Promise.resolve() },
     });
     function Diagram() {
-      const carved = useCarvedGeometry(layout, 0.5);
-      return carved ? <CarvedDiagram geometry={carved} rise={false} /> : null;
+      const measure = useTextMeasure();
+      if (!measure) return null;
+      const carved = carveLayout(layout, { scale: 0.5, measure });
+      return <CarvedDiagram geometry={carved} rise={false} />;
     }
     render(<Diagram />);
     expect(
