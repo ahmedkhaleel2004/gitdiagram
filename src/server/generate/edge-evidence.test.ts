@@ -158,6 +158,35 @@ describe("edge evidence", () => {
     ]);
   });
 
+  it.each(["server/index.ts", "server/mod.ts"])(
+    "keeps an arrow through the module file %s",
+    (module) => {
+      const input: DiagramGraph = {
+        groups: [],
+        nodes: [
+          node("main", "server/main.ts"),
+          node("auth", "server/auth.ts"),
+          node("db", "server/db.ts"),
+        ],
+        edges: [edge("main", "auth"), edge("main", "db"), edge("auth", "db")],
+      };
+      const files = ["server/main.ts", "server/auth.ts", "server/db.ts"];
+      const result = applyEdgeEvidence(
+        input,
+        {
+          readPaths: files,
+          references: {
+            "server/main.ts": [module],
+            "server/auth.ts": ["server/db.ts"],
+          },
+        },
+        new Set([...files, module]),
+      );
+      expect(result.contradictedEdgeCount).toBe(0);
+      expect(result.graph.edges).toHaveLength(3);
+    },
+  );
+
   it("leaves alone parts that talk without importing each other", () => {
     const files = [
       "web/api.ts",
