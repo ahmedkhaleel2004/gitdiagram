@@ -366,7 +366,6 @@ const MermaidChart = ({
     centerOn,
     containerRef,
     diagramRef,
-    disconnectResizeObserver,
     edgesRef,
     edgeLeftRef,
     edgeRightRef,
@@ -1065,16 +1064,8 @@ const MermaidChart = ({
 
     return () => {
       cancelled = true;
-      disconnectResizeObserver();
     };
-  }, [
-    chart,
-    disconnectResizeObserver,
-    firstDrawing,
-    keepsLayout,
-    prepareForRender,
-    storedLayout,
-  ]);
+  }, [chart, firstDrawing, keepsLayout, prepareForRender, storedLayout]);
 
   // The viewer's keys. On a touch screen they come after the drawing:
   // nothing new goes in ahead of its hundreds of parts as the viewer opens

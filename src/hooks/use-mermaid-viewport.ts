@@ -1267,7 +1267,6 @@ export function useMermaidViewport({
     if (!(containerElement instanceof HTMLDivElement)) return;
     if (!diagramElement || !content) return;
 
-    disconnectResizeObserver();
     resetInteractionState();
     userInteractedRef.current = false;
     commitViewState(null);
@@ -1286,9 +1285,8 @@ export function useMermaidViewport({
 
     // Both fit and reading just measured the layer, before writing styles.
     let previousBounds = readBounds(containerElement);
-    let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(() => {
+      const resizeObserver = new ResizeObserver(() => {
         const bounds = readBounds(containerElement, true);
         if (bounds.width <= 0 || bounds.height <= 0) return;
         if (
@@ -1336,12 +1334,7 @@ export function useMermaidViewport({
       reportRenderComplete();
     }
 
-    return () => {
-      resizeObserver?.disconnect();
-      if (resizeObserverRef.current === resizeObserver) {
-        resizeObserverRef.current = null;
-      }
-    };
+    return disconnectResizeObserver;
   }, [
     commitViewState,
     disconnectResizeObserver,
@@ -1361,21 +1354,14 @@ export function useMermaidViewport({
       cancelViewAnimation();
       cancelViewStateFrame();
       cancelPendingZoomLabel();
-      disconnectResizeObserver();
     },
-    [
-      cancelPendingZoomLabel,
-      cancelViewAnimation,
-      cancelViewStateFrame,
-      disconnectResizeObserver,
-    ],
+    [cancelPendingZoomLabel, cancelViewAnimation, cancelViewStateFrame],
   );
 
   return {
     adoptPointers,
     containerRef,
     diagramRef,
-    disconnectResizeObserver,
     edgesRef,
     edgeLeftRef,
     edgeRightRef,
