@@ -16,12 +16,12 @@ import { cn } from "~/lib/utils";
 import {
   channelTrims,
   cutPathAroundBoxes,
+  labelCutouts,
   shaftPath,
   tipSize,
   type CarvedGeometry,
   type CarvedGroove,
   type CarvedTile,
-  type CutoutBox,
   type Measure,
   type Rect,
 } from "./carved-geometry";
@@ -145,9 +145,6 @@ const ARROW_ICON = (
 const matches = (query: string) =>
   typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
-/** How far past a name's plate the channel under it is cut away. */
-const LABEL_HALO = 2;
-
 const RISE_STEP_MS = 55;
 const RISE_START_MS = 40;
 
@@ -181,22 +178,7 @@ export function CarvedDiagram({
   // around stamped labels and group names (no full-canvas SVG <mask>).
   const shafts = useMemo(() => {
     const trims = channelTrims(reading);
-    const cutouts: CutoutBox[] = [
-      ...labels.map((box) => ({
-        x: box.x - LABEL_HALO,
-        y: box.y - LABEL_HALO + 1,
-        w: box.w + LABEL_HALO * 2,
-        h: box.h + LABEL_HALO * 2 - 2,
-        rx: 7,
-      })),
-      ...pockets.map(({ labelBox: box }) => ({
-        x: box.x,
-        y: box.y + 1,
-        w: box.w,
-        h: box.h - 2,
-        rx: 5,
-      })),
-    ];
+    const cutouts = labelCutouts({ labels, pockets });
     const lipPad = reading ? 1 : 0.8;
     const floorPad = reading ? 2.5 : 2;
     const linePad = reading ? 0.875 : 0.65;

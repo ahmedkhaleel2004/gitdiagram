@@ -30,7 +30,7 @@ export interface Rect {
   h: number;
 }
 
-export interface CutoutBox extends Rect {
+interface CutoutBox extends Rect {
   rx: number;
 }
 
@@ -341,6 +341,32 @@ function segmentInRoundedBox(
   return t1 > t0 ? [t0, t1] : null;
 }
 
+/** How far past a name's plate the channel under it is cut away. */
+const LABEL_HALO = 2;
+
+/** The boxes channels stop around: every label and group name. */
+export function labelCutouts({
+  labels,
+  pockets,
+}: Pick<CarvedGeometry, "labels" | "pockets">): CutoutBox[] {
+  return [
+    ...labels.map((box) => ({
+      x: box.x - LABEL_HALO,
+      y: box.y - LABEL_HALO + 1,
+      w: box.w + LABEL_HALO * 2,
+      h: box.h + LABEL_HALO * 2 - 2,
+      rx: 7,
+    })),
+    ...pockets.map(({ labelBox: box }) => ({
+      x: box.x,
+      y: box.y + 1,
+      w: box.w,
+      h: box.h - 2,
+      rx: 5,
+    })),
+  ];
+}
+
 /**
  * Cuts rounded-rect holes (connection labels, group names) directly out of
  * a channel path (`M`/`L`/`Q` commands), so the SVG needs no full-canvas
@@ -433,16 +459,6 @@ export function cutPathAroundBoxes(
       const hit = segmentInRoundedBox(x0, y0, dx, dy, box);
       if (hit) cuts.push(hit);
     }
-    if (!cuts.length) {
-      if (!open || Math.hypot(x0 - lastX, y0 - lastY) > 0.05) {
-        out += `M${f(x0)},${f(y0)}`;
-      }
-      out += `L${f(x1)},${f(y1)}`;
-      open = true;
-      lastX = x1;
-      lastY = y1;
-      return;
-    }
     cuts.sort((a, b) => a[0] - b[0]);
     let cursor = 0;
     for (const [c0, c1] of cuts) {
@@ -467,7 +483,10 @@ export function cutPathAroundBoxes(
     if (cursor < 1 - 1e-4) {
       const sx = x0 + dx * cursor;
       const sy = y0 + dy * cursor;
-      out += `M${f(sx)},${f(sy)}L${f(x1)},${f(y1)}`;
+      if (!open || Math.hypot(sx - lastX, sy - lastY) > 0.05) {
+        out += `M${f(sx)},${f(sy)}`;
+      }
+      out += `L${f(x1)},${f(y1)}`;
       open = true;
       lastX = x1;
       lastY = y1;
