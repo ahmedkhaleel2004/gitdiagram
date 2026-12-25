@@ -131,6 +131,15 @@ describe("askOpenQuestions", () => {
     expect(calls).toBe(8);
   });
 
+  it("keeps going when saving a question over the budget fails", async () => {
+    const save = vi.fn(async () => {
+      throw new DOMException("timed out", "TimeoutError");
+    });
+    const { asked } = await run({ maxUsd: 0, save });
+    expect(asked).toBe(0);
+    expect(save).toHaveBeenCalledTimes(8);
+  });
+
   it("skips what is already answered and retries a failure once", async () => {
     const ok = { costUsd: 0.5, attempts: 1 } as PanelAnswer;
     const stored = new Map<string, PanelAnswer>([

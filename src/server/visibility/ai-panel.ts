@@ -194,6 +194,17 @@ export async function askOpenQuestions(params: {
       open(params.stored.get(field(prompt.id, engine))),
     );
 
+  // A save that fails (a Redis timeout) loses this one answer, which the
+  // next firing asks again; it must not end the whole step.
+  const save = (answer: PanelAnswer) =>
+    params.save(answer).catch((error: unknown) =>
+      logEvent("warn", "ai_panel.save_failed", {
+        prompt: answer.promptId,
+        engine: answer.engine,
+        error: errorText(error),
+      }),
+    );
+
   let reserved = 0;
   let next = 0;
   let asked = 0;
@@ -205,7 +216,7 @@ export async function askOpenQuestions(params: {
       const remaining = params.deadline - Date.now();
       if (remaining < 45_000) return; // the next firing picks it up
       if (spent + reserved + RESERVE_USD[engine] > params.maxUsd) {
-        await params.save(
+        await save(
           failed(prompt, engine, "Over the week's budget.", MAX_ATTEMPTS),
         );
         continue;
@@ -226,15 +237,7 @@ export async function askOpenQuestions(params: {
       } finally {
         reserved -= RESERVE_USD[engine];
       }
-      // A save that fails (a Redis timeout) loses this one answer, which the
-      // next firing asks again; it must not end the whole step.
-      await params.save(answer).catch((error: unknown) =>
-        logEvent("warn", "ai_panel.save_failed", {
-          prompt: prompt.id,
-          engine,
-          error: errorText(error),
-        }),
-      );
+      await save(answer);
     }
   }
   await Promise.all(
