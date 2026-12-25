@@ -133,27 +133,37 @@ export function createViewport(
   const handles = (event: PointerEvent) =>
     event.pointerType !== "touch" || touchPanning;
 
-  function onPointerDown(event: PointerEvent) {
-    if (!view || !handles(event)) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    pointers.set(event.pointerId, local(event));
-    dragged = false;
+  /** Starts a pan or a pinch from the pointers down now. */
+  function rebase() {
+    panStart = null;
+    pinch = null;
+    if (!view) return;
     const pair = getTrackedPointerPair(pointers);
-    if (pair) {
-      panStart = null;
+    const [point] = pointers.values();
+    if (pair)
       pinch = {
         distance: getDistanceBetweenPointers(...pair),
         view,
         midpoint: getPointerMidpoint(...pair),
       };
-    } else {
-      const point = local(event);
-      panStart = { ...point, view };
-    }
+    else if (point) panStart = { ...point, view };
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    if (!view || !handles(event)) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointers.set(event.pointerId, local(event));
+    dragged = false;
+    rebase();
   }
 
   function onPointerMove(event: PointerEvent) {
     if (!pointers.has(event.pointerId)) return;
+    // The button was let go outside the stage, which never heard of it.
+    if (event.pointerType !== "touch" && event.buttons === 0) {
+      onPointerEnd(event);
+      return;
+    }
     pointers.set(event.pointerId, local(event));
     const pair = getTrackedPointerPair(pointers);
     if (pair && pinch) {
@@ -191,12 +201,10 @@ export function createViewport(
   }
 
   function onPointerEnd(event: PointerEvent) {
-    pointers.delete(event.pointerId);
-    if (pointers.size < 2) pinch = null;
-    if (pointers.size === 0) {
-      panStart = null;
-      delete stage.dataset.dragging;
-    }
+    if (!pointers.delete(event.pointerId)) return;
+    // A finger still down after a pinch goes on moving the diagram.
+    rebase();
+    if (pointers.size === 0) delete stage.dataset.dragging;
   }
 
   function onWheel(event: WheelEvent) {
