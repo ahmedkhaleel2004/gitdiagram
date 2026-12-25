@@ -66,6 +66,17 @@ function folderOf(path: string): string {
   return path.slice(0, path.lastIndexOf("/") + 1);
 }
 
+/** The folders around a path that are high enough to be a program's. */
+function outerFolders(path: string): string[] {
+  const folders: string[] = [];
+  let cut = path.indexOf("/");
+  while (cut >= 0 && folders.length < MAX_PROGRAM_DEPTH) {
+    folders.push(path.slice(0, cut));
+    cut = path.indexOf("/", cut + 1);
+  }
+  return folders;
+}
+
 /**
  * How much of the explanation a file deserves. Measured on 46 repositories whose
  * core modules were listed by hand: size says most, then how much uses it; a
@@ -353,19 +364,26 @@ export function buildRepositoryMap(params: {
     ),
   ];
 
+  // Counted once by folder, not once per project: DefinitelyTyped has 9,000
+  // projects among 39,000 files.
+  const filesIn = new Map<string, number>();
+  for (const path of paths)
+    for (const folder of outerFolders(path))
+      filesIn.set(folder, (filesIn.get(folder) ?? 0) + 1);
+  const imported = new Set<string>();
+  for (const [file, list] of links)
+    for (const { target } of list)
+      // A target can be a project's folder itself.
+      for (const folder of outerFolders(`${target}/`))
+        if (!file.startsWith(`${folder}/`)) imported.add(folder);
   // Those that nothing else imports, and that are not tests or tooling.
   const programs = projects.filter(
     (root) =>
       root &&
       root.split("/").length <= MAX_PROGRAM_DEPTH &&
       !COMPANION.test(`${root}/`) &&
-      paths.filter((path) => path.startsWith(`${root}/`)).length >=
-        MIN_PROGRAM_FILES &&
-      ![...links].some(
-        ([file, list]) =>
-          !file.startsWith(`${root}/`) &&
-          list.some(({ target }) => `${target}/`.startsWith(`${root}/`)),
-      ),
+      (filesIn.get(root) ?? 0) >= MIN_PROGRAM_FILES &&
+      !imported.has(root),
   );
 
   const leadsOf = new Map<string, Lead[]>();
