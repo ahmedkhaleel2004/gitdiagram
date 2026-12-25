@@ -574,12 +574,20 @@ export class People {
     });
     if (!response.ok) throw new Error(`GitHub GraphQL ${response.status}`);
     const body = (await response.json()) as {
-      data?: Record<string, Record<string, unknown> | null>;
+      data?: Record<string, Record<string, unknown> | null> | null;
+      errors?: Array<{ message?: string }>;
     };
+    // A rate limit comes as a 200 with only errors. (An account that is gone
+    // gives an error too, beside the others' data.)
+    if (!body.data)
+      throw new Error(
+        `GitHub GraphQL: ${body.errors?.[0]?.message ?? "no data"}`,
+      );
+    const { data } = body;
     const text = (v: unknown) =>
       typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null;
     batch.forEach((a, i) => {
-      const u = body.data?.[`a${i}`];
+      const u = data[`a${i}`];
       const count = (v: unknown) =>
         v &&
         typeof v === "object" &&
