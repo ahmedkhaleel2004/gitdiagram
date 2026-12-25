@@ -46,3 +46,7 @@ cp .open-next/assets/og-fonts/* .open-next/server-assets/og-fonts/
 
 # next.config.js headers() for the files Workers Assets serves by itself.
 node scripts/cf-asset-headers.mjs
+
+# What this build's MCP server answers to handshakes and lists, for the edge
+# Worker to give without asking it (src/lib/mcp-edge.ts).
+node scripts/mcp-edge-answers.mjs
