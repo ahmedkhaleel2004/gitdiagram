@@ -489,10 +489,16 @@ describe("withColoCache", () => {
       expect(await cache.get("/api/video")).toBeNull();
       expect(await cache.get("/phx9a/e")).toBeNull();
       expect(await cache.get("/sitemap/0.xml")).toBeNull();
+      expect(
+        await cache.get("/route-cache/APP_ROUTE/abc123/$/sitemap/0.xml"),
+      ).toBeNull();
       expect(await cache.get("abc", "fetch")).toBeNull();
       expect(takeWantedEntry(request.ctx)).toBeUndefined();
       await cache.get("/apiary/demo");
       expect(takeWantedEntry(request.ctx)).toBe("/apiary/demo");
+      const page = "/route-cache/APP_PAGE/abc123/$/sitemaps/demo";
+      await cache.get(page);
+      expect(takeWantedEntry(request.ctx)).toBe(page);
       expect(asked).toHaveLength(0);
       expect(store.get).not.toHaveBeenCalled();
     });
