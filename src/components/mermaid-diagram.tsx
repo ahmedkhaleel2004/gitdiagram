@@ -460,7 +460,9 @@ const MermaidChart = ({
   // The width the carving is chosen for. Held while the viewer is open, so
   // zooming and panning never re-carve under the reader. The viewer in the
   // page also has a height to fit: the window's, less room for the keys.
-  const [roomHeight, setRoomHeight] = useState<number | null>(null);
+  // It is that viewer's own: a mouse taken away leaves the phone's room.
+  const [deskRoom, setDeskRoom] = useState<number | null>(null);
+  const roomHeight = zoomingEnabled ? deskRoom : null;
   // On a phone (the drawing read in the page, Explore to zoom) the room is
   // most of a screen: set once, so opening Explore never carves again.
   const phoneReading = carved && !zoomingEnabled && !fitToContainer;
@@ -488,7 +490,7 @@ const MermaidChart = ({
     if (viewing) {
       setWidth((current) => current || Math.round(layer.clientWidth));
       if (inPage)
-        setRoomHeight(
+        setDeskRoom(
           (current) =>
             current ??
             Math.min(
