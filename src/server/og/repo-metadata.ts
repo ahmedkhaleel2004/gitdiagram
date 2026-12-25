@@ -4,12 +4,9 @@ import {
   githubRepoSchema,
   githubUsernameSchema,
 } from "~/server/generate/types";
-import { getStoredDiagramArtifact } from "~/server/storage/artifact-store";
+import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
 
 export type RepoSocialMetadata = {
-  defaultBranch: string | null;
-  isPrivate: boolean | null;
-  language: string | null;
   stargazerCount: number | null;
   /** "owner/Repo" as GitHub spells it, when the stored diagram knows. */
   githubName: string | null;
@@ -28,22 +25,19 @@ export async function getRepoSocialMetadata(
   }
 
   try {
-    const stored = await getStoredDiagramArtifact({
-      username: parsedUsername.data,
-      repo: parsedRepo.data,
-    });
-    if (!stored || stored.artifact.visibility !== "public") {
+    const artifact = await getPublicDiagramArtifact(
+      parsedUsername.data,
+      parsedRepo.data,
+    );
+    if (artifact?.visibility !== "public") {
       return null;
     }
 
     return {
-      defaultBranch: null,
-      isPrivate: false,
-      language: null,
       // Diagrams stored before the count was kept have no field at all.
-      stargazerCount: knownCount(stored.artifact.stargazerCount),
-      githubName: stored.artifact.githubName ?? null,
-      diagram: stored.artifact.diagram || null,
+      stargazerCount: artifact.stargazerCount ?? null,
+      githubName: artifact.githubName ?? null,
+      diagram: artifact.diagram || null,
     };
   } catch (error) {
     console.warn(
@@ -55,8 +49,4 @@ export async function getRepoSocialMetadata(
 
     return null;
   }
-}
-
-function knownCount(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
