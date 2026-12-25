@@ -104,6 +104,21 @@ describe("parseGitHubRepoUrl deep links", () => {
     });
   });
 
+  it("parses GitHub SSH over port 443", () => {
+    expect(
+      parseGitHubRepoUrl("ssh://git@ssh.github.com:443/vercel/next.js.git"),
+    ).toEqual({ username: "vercel", repo: "next.js" });
+  });
+
+  it.each([
+    "ssh://git@github.com:443/vercel/next.js.git",
+    "ssh://git@ssh.github.com:22/vercel/next.js.git",
+    "ssh://git@ssh.github.com:443/vercel",
+    "ssh://git@ssh.github.com:443/vercel/next.js/tree/main",
+  ])("rejects unsupported SSH remotes like %s", (input) => {
+    expect(parseGitHubRepoUrl(input)).toBeNull();
+  });
+
   it("still rejects urls without a repository segment", () => {
     expect(parseGitHubRepoUrl("https://github.com/vercel")).toBeNull();
     expect(parseGitHubRepoUrl("https://github.com/")).toBeNull();

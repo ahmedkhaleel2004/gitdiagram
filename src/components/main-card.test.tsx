@@ -27,15 +27,16 @@ describe("MainCard", () => {
     capture.mockReset();
   });
 
-  it("accepts owner/repo shorthand input", () => {
+  it.each([
+    "facebook/react",
+    "ssh://git@ssh.github.com:443/facebook/react.git",
+  ])("opens the repository for %s", (value) => {
     render(<MainCard />);
 
     const input = screen.getByRole("textbox", {
       name: "GitHub repository",
     });
-    fireEvent.change(input, {
-      target: { value: "facebook/react" },
-    });
+    fireEvent.change(input, { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Diagram" }));
 
     expect(push).toHaveBeenCalledWith("/facebook/react");
