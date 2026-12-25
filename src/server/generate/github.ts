@@ -104,14 +104,9 @@ const MAX_PUBLIC_TREE_CACHE_CHARACTERS = 4_000_000;
 const MAX_MISSING_TOP_LEVEL_FETCHES = 8;
 const GIT_SHA = /^[a-f0-9]{40,64}$/;
 
-interface PublicTreeCacheEntry {
+interface PublicTreeCacheEntry extends TreeIndex {
   etag: string;
-  fileTree: string;
-  pathTypes: ReadonlyMap<string, RepositoryPathType>;
-  sourceBlobs?: ReadonlyMap<string, SourceBlob>;
   treeTruncated: boolean;
-  readmeBlob?: ReadmeBlob;
-  leftOut?: LeftOut;
   characters: number;
 }
 
@@ -122,7 +117,7 @@ interface ReadmeBlob extends SourceBlob {
 type JsonFetchResult<T> =
   { notModified: true } | { notModified: false; value: T; etag: string | null };
 
-// Fluid instances can reuse unchanged public trees without retaining private
+// Worker isolates can reuse unchanged public trees without retaining private
 // repository data. Every reuse is revalidated with GitHub, so repository
 // changes remain visible immediately while 304 responses avoid the largest
 // response body and JSON parse in the ingestion path.
@@ -436,6 +431,18 @@ interface TreeIndex {
   leftOut?: LeftOut;
 }
 
+/** A plain file as the listing describes it; null for anything else or odd. */
+function blobOf(item: GitHubTreeItem): SourceBlob | null {
+  return item.type === "blob" &&
+    (item.mode === "100644" || item.mode === "100755") &&
+    typeof item.sha === "string" &&
+    GIT_SHA.test(item.sha) &&
+    typeof item.size === "number" &&
+    item.size >= 0
+    ? { sha: item.sha, size: item.size }
+    : null;
+}
+
 /**
  * Null when there is nothing to draw: an empty listing, or one whose source is
  * all over the limits.
@@ -456,16 +463,8 @@ function indexTree(
       paths.push(item.path);
       if (item.type === "blob" || item.type === "tree") {
         pathTypes.set(item.path, item.type);
-        if (
-          item.type === "blob" &&
-          (item.mode === "100644" || item.mode === "100755") &&
-          typeof item.sha === "string" &&
-          GIT_SHA.test(item.sha) &&
-          typeof item.size === "number" &&
-          item.size >= 0
-        ) {
-          sourceBlobs.set(item.path, { sha: item.sha, size: item.size });
-        }
+        const blob = blobOf(item);
+        if (blob) sourceBlobs.set(item.path, blob);
       }
     }
   }
@@ -489,14 +488,7 @@ async function getFileTree(
   headers: HeadersInit,
   usePublicConditionalCache: boolean,
   signal?: AbortSignal,
-): Promise<{
-  fileTree: string;
-  pathTypes: ReadonlyMap<string, RepositoryPathType>;
-  sourceBlobs?: ReadonlyMap<string, SourceBlob>;
-  treeTruncated: boolean;
-  readmeBlob?: ReadmeBlob;
-  leftOut?: LeftOut;
-}> {
+): Promise<TreeIndex & { treeTruncated: boolean }> {
   // Branch names may contain URL-significant characters ("#", "?", …).
   // encodeURIComponent also encodes "/" as %2F, which the trees API accepts
   // in the {tree_sha} position; plain branch names are unchanged.
@@ -533,16 +525,7 @@ async function getFileTree(
       throw new Error(EMPTY_REPOSITORY_ERROR);
     throw error;
   });
-  if (result.notModified && cached) {
-    return {
-      fileTree: cached.fileTree,
-      pathTypes: cached.pathTypes,
-      sourceBlobs: cached.sourceBlobs,
-      treeTruncated: cached.treeTruncated,
-      readmeBlob: cached.readmeBlob,
-      leftOut: cached.leftOut,
-    };
-  }
+  if (result.notModified && cached) return cached;
   if (result.notModified) {
     throw new Error("GitHub returned an unexpected not-modified response.");
   }
@@ -667,19 +650,12 @@ function findReadmeBlob(
       if (!match) continue;
       // Anything else named README here (a symlink, a folder, a file the
       // listing describes oddly) leaves the choice to GitHub.
-      if (
-        item.type !== "blob" ||
-        (item.mode !== "100644" && item.mode !== "100755") ||
-        typeof item.sha !== "string" ||
-        !GIT_SHA.test(item.sha) ||
-        typeof item.size !== "number" ||
-        item.size < 0
-      )
-        return undefined;
+      const blob = blobOf(item);
+      if (!blob) return undefined;
       const extension = match[1]?.toLowerCase() ?? "";
       const known = README_EXTENSION_ORDER.indexOf(extension);
       candidates.push({
-        blob: { path: item.path, sha: item.sha, size: item.size },
+        blob: { path: item.path, ...blob },
         rank: known === -1 ? README_EXTENSION_ORDER.length : known,
       });
     }
@@ -749,10 +725,8 @@ async function readPublicReadme(
     const bytes = await readAtMost(response, blob.size);
     if (!bytes || !matchesGitBlob(bytes, blob.sha)) return null;
     return Buffer.from(bytes).toString("utf-8");
-  } catch (error) {
+  } catch {
     signal?.throwIfAborted();
-    if (error instanceof Error && error.message === REPOSITORY_TOO_LARGE_ERROR)
-      throw error;
     return null;
   }
 }
