@@ -1028,7 +1028,6 @@ export async function POST(request: Request) {
           const finalCost = createFinalGenerationCostSummary({
             model,
             estimate,
-            actualUsages: accounting.actualUsages,
             stageUsages: audit.stageUsages,
             hasCompleteMeasuredUsage: accounting.hasCompleteMeasuredUsage,
             graphAttemptCount: audit.graphAttempts.length,

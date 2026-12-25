@@ -7,6 +7,7 @@ import {
   GRAPH_ESTIMATED_OUTPUT_TOKENS,
   GRAPH_RETRY_INPUT_BUFFER_TOKENS,
 } from "./generation-policy";
+import { createCostSummary } from "./pricing";
 
 function createEstimate(): GenerationEstimateResult {
   return {
@@ -37,12 +38,44 @@ function createEstimate(): GenerationEstimateResult {
 
 describe("createFinalGenerationCostSummary", () => {
   it("reports complete provider usage as actual", () => {
+    const model = "gpt-5.6-terra";
+    const estimate = createEstimate();
+    const createdAt = "2026-09-18T00:00:00Z";
+    const measured = (
+      inputTokens: number,
+      outputTokens: number,
+      totalTokens: number,
+    ) =>
+      createCostSummary({
+        kind: "actual",
+        model,
+        usage: { inputTokens, outputTokens, totalTokens },
+        approximate: false,
+      });
     const result = createFinalGenerationCostSummary({
-      model: "gpt-5.6-terra",
-      estimate: createEstimate(),
-      actualUsages: [
-        { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
-        { inputTokens: 200, outputTokens: 75, totalTokens: 275 },
+      model,
+      estimate,
+      stageUsages: [
+        {
+          stage: "estimate",
+          model,
+          costSummary: estimate.costSummary,
+          createdAt,
+        },
+        {
+          stage: "explanation",
+          attempt: 1,
+          model,
+          costSummary: measured(100, 50, 150),
+          createdAt,
+        },
+        {
+          stage: "graph_attempt",
+          attempt: 1,
+          model,
+          costSummary: measured(200, 75, 275),
+          createdAt,
+        },
       ],
       hasCompleteMeasuredUsage: true,
       graphAttemptCount: 1,
@@ -63,7 +96,7 @@ describe("createFinalGenerationCostSummary", () => {
     const result = createFinalGenerationCostSummary({
       model: "gpt-5.6-terra",
       estimate: createEstimate(),
-      actualUsages: [],
+      stageUsages: [],
       hasCompleteMeasuredUsage: false,
       graphAttemptCount: 3,
     });
@@ -91,7 +124,7 @@ describe("createFinalGenerationCostSummary", () => {
     const result = createFinalGenerationCostSummary({
       model: "gpt-5.6-terra",
       estimate,
-      actualUsages: [],
+      stageUsages: [],
       hasCompleteMeasuredUsage: false,
       graphAttemptCount: 2,
     });
@@ -114,7 +147,6 @@ describe("createFinalGenerationCostSummary", () => {
     const result = createFinalGenerationCostSummary({
       model: "gpt-5.6-luna",
       estimate,
-      actualUsages: [],
       hasCompleteMeasuredUsage: false,
       graphAttemptCount: 1,
       stageUsages: [
