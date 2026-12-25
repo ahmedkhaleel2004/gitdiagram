@@ -19,7 +19,11 @@ import {
   TRAIT_KEYS,
   TRAITS,
   WORKSPACE_DIRS,
+  fileName,
   graphNames,
+  median,
+  pct,
+  topCounts,
   topFolders,
   type Trait,
 } from "../../src/features/architecture-report/traits";
@@ -107,11 +111,9 @@ if (sample.length < sampleSize) {
 
 // ---- What each repository's diagram shows -------------------------------
 
-const names = graphNames;
-
 const rows = sample.map((item, position) => {
   const { graph } = item;
-  const text = names(graph);
+  const text = graphNames(graph);
   const traits = Object.fromEntries(
     TRAIT_KEYS.map((key) => [key, TRAITS[key].rule.test(text)]),
   ) as Record<Trait, boolean>;
@@ -152,15 +154,6 @@ type Row = (typeof rows)[number];
 
 // ---- Aggregates ----------------------------------------------------------
 
-const pct = (part: number, whole: number) =>
-  whole ? Math.round((part / whole) * 1000) / 10 : 0;
-function median(values: number[]) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length >> 1;
-  return sorted.length % 2
-    ? sorted[middle]!
-    : (sorted[middle - 1]! + sorted[middle]!) / 2;
-}
 function quartiles(values: number[]) {
   const sorted = [...values].sort((a, b) => a - b);
   const at = (q: number) => sorted[Math.floor(q * (sorted.length - 1))]!;
@@ -233,19 +226,6 @@ const byEra = ERAS.map((era) => {
   };
 });
 
-function topCounts(values: string[][], count: number) {
-  const tally = new Map<string, number>();
-  for (const list of values) {
-    for (const value of new Set(list))
-      tally.set(value, (tally.get(value) ?? 0) + 1);
-  }
-  return [...tally.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, count)
-    .map(([name, repositories]) => ({ name, repositories }));
-}
-
-const fileName = (p: string) => p.split("/").pop() ?? p;
 const entryFilesByLanguage = majorLanguages.slice(0, 6).map(([name, list]) => ({
   language: name,
   files: topCounts(

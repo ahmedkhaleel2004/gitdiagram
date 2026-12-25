@@ -72,3 +72,33 @@ export function topFolders(graph: NamedGraph): Set<string> {
   }
   return folders;
 }
+
+// ---- Counting, the same way on both pages ---------------------------------
+
+export const fileName = (path: string) => path.split("/").pop() ?? path;
+
+export const pct = (part: number, whole: number) =>
+  whole ? Math.round((part / whole) * 1000) / 10 : 0;
+
+export function median(values: number[]): number {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2
+    ? sorted[middle]!
+    : (sorted[middle - 1]! + sorted[middle]!) / 2;
+}
+
+/** The names most lists hold, each list counted once. */
+export function topCounts(lists: string[][], count: number, min = 1) {
+  const tally = new Map<string, number>();
+  for (const list of lists) {
+    for (const value of new Set(list))
+      tally.set(value, (tally.get(value) ?? 0) + 1);
+  }
+  return [...tally.entries()]
+    .filter(([, repositories]) => repositories >= min)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, count)
+    .map(([name, repositories]) => ({ name, repositories }));
+}

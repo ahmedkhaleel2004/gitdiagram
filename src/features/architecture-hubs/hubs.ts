@@ -3,7 +3,11 @@ import {
   TRAITS,
   TRAIT_KEYS,
   WORKSPACE_DIRS,
+  fileName,
   graphNames,
+  median,
+  pct,
+  topCounts,
   topFolders,
 } from "~/features/architecture-report/traits";
 
@@ -142,7 +146,6 @@ function storeKinds(label: string): string[] {
   );
 }
 
-const fileName = (path: string) => path.split("/").pop() ?? path;
 const unique = (values: string[]) => [...new Set(values)];
 
 export function repositoryFacts(graph: FactsGraph): RepositoryFacts {
@@ -419,31 +422,6 @@ export function candidatesToRead(
         candidate.at,
     )
     .sort(byStars);
-}
-
-const pct = (part: number, whole: number) =>
-  whole ? Math.round((part / whole) * 1000) / 10 : 0;
-
-function median(values: number[]): number {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length >> 1;
-  return sorted.length % 2
-    ? sorted[middle]!
-    : (sorted[middle - 1]! + sorted[middle]!) / 2;
-}
-
-function topCounts(lists: string[][], count: number, min: number) {
-  const tally = new Map<string, number>();
-  for (const list of lists) {
-    for (const value of new Set(list))
-      tally.set(value, (tally.get(value) ?? 0) + 1);
-  }
-  return [...tally.entries()]
-    .filter(([, repositories]) => repositories >= min)
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, count)
-    .map(([name, repositories]) => ({ name, repositories }));
 }
 
 const SHARE_LABELS: ReadonlyArray<readonly [FactTrait, string]> = [
