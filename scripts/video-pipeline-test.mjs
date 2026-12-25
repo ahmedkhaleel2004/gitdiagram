@@ -680,7 +680,7 @@ switch (command) {
     console.log(
       readFileSync(new URL(import.meta.url), "utf8")
         .split("\n")
-        .slice(1, 32)
+        .slice(1, 30)
         .join("\n"),
     );
     await sleep(0);
