@@ -51,6 +51,9 @@ describe("/most-starred-repositories", () => {
   it("serves the same list as Markdown", async () => {
     const response = markdown();
     expect(response.headers.get("content-type")).toContain("text/markdown");
+    expect(response.headers.get("link")).toBe(
+      '<https://gitdiagram.com/most-starred-repositories>; rel="canonical"',
+    );
     const body = await response.text();
     expect(body).toBe(popularMarkdown());
     const first = POPULAR.entries[0];

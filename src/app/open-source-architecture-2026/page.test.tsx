@@ -1,6 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { REPORT, REPORT_DATASET } from "~/features/architecture-report/content";
+import { GET as markdown } from "../open-source-architecture-2026.md/route";
 import ArchitectureReportPage, { metadata } from "./page";
 
 afterEach(cleanup);
@@ -13,6 +14,14 @@ describe("/open-source-architecture-2026", () => {
     expect(String(metadata.title).length).toBeLessThanOrEqual(60);
     expect(JSON.stringify(metadata.openGraph)).toContain(
       "/open-source-architecture-2026/opengraph-image",
+    );
+  });
+
+  it("names the page as the one to index in its Markdown twin", () => {
+    const { headers } = markdown();
+    expect(headers.get("content-type")).toContain("text/markdown");
+    expect(headers.get("link")).toBe(
+      '<https://gitdiagram.com/open-source-architecture-2026>; rel="canonical"',
     );
   });
 
