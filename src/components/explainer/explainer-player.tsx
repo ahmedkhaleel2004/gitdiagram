@@ -415,7 +415,7 @@ export function ExplainerPlayer({
         mixer.onLost = () => {
           if (cancelled) return;
           mixer.pause();
-          tracker.current?.watch.pause();
+          tracker.current?.pause();
           setPlaying(false);
           fail("The narration could not be loaded.");
         };
