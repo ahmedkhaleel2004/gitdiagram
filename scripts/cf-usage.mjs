@@ -121,11 +121,14 @@ async function dataset(name, selection, from, to, extraFilter = "") {
     body: JSON.stringify({ query }),
   });
   const body = await response.json().catch(() => null);
-  if (body?.errors?.length) {
-    problems.push(`${name}: ${body.errors[0].message}`);
+  const rows = body?.data?.viewer?.accounts?.[0]?.[name];
+  if (body?.errors?.length || !rows) {
+    problems.push(
+      `${name}: ${body?.errors?.[0]?.message ?? `no data (${response.status})`}`,
+    );
     return [];
   }
-  return body?.data?.viewer?.accounts?.[0]?.[name] ?? [];
+  return rows;
 }
 
 const problems = [];
@@ -536,8 +539,13 @@ const siteCpuMs = sum(
 
 const ceiling = Number(option("--fail-above", "0"));
 if (ceiling > 0) {
-  // The watch must not pass because it could not see.
-  if (problems.some((problem) => /^(workers|kv)/.test(problem))) {
+  // The watch must not pass because it could not see. What is billed so far
+  // is not in the projection, the period falls back to the calendar month,
+  // and names only sort the site's use from the rest (--site).
+  const unneeded = SITE_ONLY
+    ? /^(billing|subscriptions):/
+    : /^(billing|subscriptions|names):/;
+  if (problems.some((problem) => !unneeded.test(problem))) {
     console.log(`Cost watch could not read usage: ${problems.join("; ")}`);
     process.exit(2);
   }
