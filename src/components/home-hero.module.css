@@ -207,8 +207,19 @@
 
 /* The lamp's pool of light: a soft disc lighting the slab under the keys
    and the words, never washing out their names. It rests up to the
-   right; useLampPool moves it after a mouse by its transform alone, so
-   it is a layer of its own (a small one, never the full frame). */
+   right; useLampPool moves it after a mouse by its transform alone (from
+   there by --pool-x and --pool-y pixels), so it is a layer of its own (a
+   small one, never the full frame). */
+@property --pool-x {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --pool-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
 .pool {
   position: absolute;
   z-index: 0;
@@ -226,7 +237,10 @@
     rgba(255, 255, 255, 0.03) 84%,
     transparent
   );
-  transform: translate(-50%, -50%);
+  transform: translate(
+    calc(-50% + var(--pool-x, 0) * 1px),
+    calc(-50% + var(--pool-y, 0) * 1px)
+  );
   will-change: transform;
 }
 
