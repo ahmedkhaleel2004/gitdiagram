@@ -118,9 +118,20 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
     }
   }
 
+  return serveMcp(request, client.name);
+}
+
+/**
+ * The protocol's answer to one request, without counting it as a session
+ * (record-edge-answers.ts asks here at build time).
+ */
+export async function serveMcp(
+  request: Request,
+  clientName: string | null,
+): Promise<Response> {
   const handler = createMcpHandler(
     ({ requestInfo }) =>
-      createGitDiagramMcpServer(requestInfo ?? request, client.name),
+      createGitDiagramMcpServer(requestInfo ?? request, clientName),
     {
       legacy: "stateless",
       // One JSON answer per request: nothing here streams progress, and a

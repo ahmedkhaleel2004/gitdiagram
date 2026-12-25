@@ -35,6 +35,10 @@ import {
   type KvNamespace,
   type RouteCacheManifest,
 } from "../src/lib/colo-cache";
+import {
+  recordedMcpAnswer,
+  type RecordedMcpAnswers,
+} from "../src/lib/mcp-edge";
 import { isNoindexRepositoryPath } from "../src/lib/noindex-repos";
 import { entersProxy, proxyDecision } from "../src/lib/proxy-rules";
 import {
@@ -74,6 +78,8 @@ export interface EdgeWorkerEnv extends RateLimits {
   UPSTASH_REDIS_REST_TOKEN?: string;
   CRON_SECRET?: string;
   SITE_ORIGIN?: string;
+  /** "1" sends every `/mcp` request to the server again, without a deploy. */
+  MCP_FROM_SERVER?: string;
 }
 
 export interface EdgeWorkerContext {
@@ -81,6 +87,9 @@ export interface EdgeWorkerContext {
 }
 
 const SITE_HOSTNAME = "gitdiagram.com";
+
+/** An MCP request goes on when none has from this isolate for this long. */
+const MCP_ONWARD_MS = 15_000;
 
 /**
  * A browser that still holds a page asks again with the page's `ETag`
@@ -212,12 +221,68 @@ function refusal(request: Request, url: URL): Response | null {
 export function createEdgeHandler(
   build: EdgeBuildInfo,
   siteHeaders: Record<string, string>,
+  mcpAnswers: RecordedMcpAnswers | null = null,
 ) {
   // How long the trip to the server (or KV / PostHog) took, for Server-Timing.
   const serverTrips = new WeakMap<Request, string>();
   // Requests this Worker already counted against the per-address limit.
   const limitCounted = new WeakSet<Request>();
   let isolateHasServed = false;
+  let mcpWentOnAt = -Infinity;
+
+  /** The request as it came (`cf`, the visitor's place and network, by name). */
+  const asItCame = (request: Request) =>
+    new Request(request, {
+      redirect: "manual",
+      cf: (request as Request & { cf?: object }).cf,
+    } as RequestInit);
+
+  /**
+   * An MCP request whose answer this build knows (src/lib/mcp-edge.ts); null
+   * for every other, tool calls first of all.
+   *
+   * A handshake goes on to the server as well, after the answer: the server
+   * counts it as a session (src/server/mcp/usage.ts). So that a diagram run
+   * finds the server near these callers (`gitdiagram-server-local`) as warm as
+   * when it answered all of this itself, any other request goes on too when
+   * none has for 15 seconds.
+   */
+  async function mcpAnswer(
+    request: Request,
+    env: EdgeWorkerEnv,
+    ctx: EdgeWorkerContext,
+    url: URL,
+  ): Promise<Response | null> {
+    if (!mcpAnswers || env.MCP_FROM_SERVER === "1") return null;
+    const answer = await recordedMcpAnswer(request, url, mcpAnswers);
+    if (!answer) return null;
+    const now = Date.now();
+    if (answer.handshake || now - mcpWentOnAt >= MCP_ONWARD_MS) {
+      mcpWentOnAt = now;
+      ctx.waitUntil(
+        env.SITE.fetch(asItCame(request))
+          .then(async (response) => {
+            await response.arrayBuffer();
+            if (response.status >= 500)
+              throw new Error(`answered ${response.status}`);
+          })
+          .catch((error: unknown) =>
+            console.error(
+              JSON.stringify({
+                event: "edge.mcp_onward_failed",
+                handshake: answer.handshake,
+                error: error instanceof Error ? error.message : "unknown",
+              }),
+            ),
+          ),
+      );
+    } else if (entersProxy(url.pathname, request.headers)) {
+      // The site's Worker counts a known crawler's or agent's fetch when it
+      // gets the request; this one it does not get.
+      countAgentFetch(env, ctx, request.headers.get("user-agent"), "mcp");
+    }
+    return answer.response;
+  }
 
   /**
    * An answer of this Worker as the site's Worker would have sent it
@@ -307,7 +372,10 @@ export function createEdgeHandler(
       }
     }
     if (request.method === "POST") {
-      return anonymousCredentialStatusAnswer(request, url);
+      return (
+        (await mcpAnswer(request, env, ctx, url)) ??
+        anonymousCredentialStatusAnswer(request, url)
+      );
     }
     if (request.method !== "GET") return null;
     const path = url.pathname.replace(/\/+$/, "");
@@ -571,13 +639,9 @@ export function createEdgeHandler(
       isolateHasServed = true;
       const own =
         refusal(request, url) ?? (await ownAnswer(request, env, ctx, url));
-      // Not this Worker's: the request goes on as it came (`cf`, the visitor's
-      // place and network, by name).
+      // Not this Worker's: the request goes on.
       if (!own) {
-        const onward = new Request(request, {
-          redirect: "manual",
-          cf: (request as Request & { cf?: object }).cf,
-        } as RequestInit);
+        const onward = asItCame(request);
         // Counted here already: the site's Worker does not count it again
         // (it honours the warm-up secret on the repository-page limit only).
         if (limitCounted.has(request) && env.CRON_SECRET)
