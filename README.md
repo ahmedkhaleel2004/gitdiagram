@@ -50,16 +50,7 @@ Use it for a first look at a codebase you don't know: a new job, an open source 
 - **It's a snapshot.** Press **Regenerate** after the code changes.
 - **It only reads GitHub**, not GitLab, Bitbucket or code on your computer.
 
-| If you want                                                        | Use                                                                                                             |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Every import in a JavaScript or TypeScript project, or rules in CI | [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) or [Madge](https://github.com/pahen/madge) |
-| Every import in a Python package                                   | [pydeps](https://github.com/thebjorn/pydeps)                                                                    |
-| A written wiki you can ask questions                               | [DeepWiki](https://deepwiki.com)                                                                                |
-| Exact search across many repositories                              | [Sourcegraph](https://sourcegraph.com)                                                                          |
-| An architecture model you write and maintain                       | [Structurizr](https://structurizr.com) or [Mermaid](https://mermaid.js.org)                                     |
-| One flow in code on your computer                                  | A coding agent, such as Claude Code or Codex                                                                    |
-
-There's a [longer comparison](https://gitdiagram.com/best-codebase-visualization-tools), and a [guide to visualizing a codebase](https://gitdiagram.com/visualize-codebase).
+See the [guide to visualizing a codebase](https://gitdiagram.com/visualize-codebase).
 
 ## Add a diagram to your README
 
