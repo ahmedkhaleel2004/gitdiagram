@@ -153,7 +153,7 @@ export default function RepoPageClient({
   const publicDrawing = initialStateIsAuthoritative ? firstDrawing : null;
   useEffect(() => {
     if (hasDiagram || loading)
-      void loadDiagramRenderer(publicLayout, Boolean(publicDrawing));
+      loadDiagramRenderer(publicLayout, Boolean(publicDrawing));
   }, [hasDiagram, loading, publicDrawing, publicLayout]);
   // Back from "Continue with GitHub": the page load already retries the
   // diagram with the new sign-in; a sign-in that did not finish reopens the
