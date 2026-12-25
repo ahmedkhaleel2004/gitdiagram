@@ -4,7 +4,6 @@ import {
   browseSearchKey,
   compareNullableStars,
   normalizeBrowseQuery,
-  parseTimestampMs,
   RELEVANCE_ROTATION_POOL,
   rotateRelevance,
   toRepoKey,
@@ -49,7 +48,7 @@ export interface CompactBrowseIndex {
    * they were one string; `count + 1` long.
    */
   offsets: Uint32Array;
-  /** `parseTimestampMs(lastSuccessfulAt)`. */
+  /** `Date.parse(lastSuccessfulAt)`. */
   timestamps: Float64Array;
   /** The star count, NaN when unknown (null). */
   stars: Float64Array;
@@ -312,7 +311,7 @@ export function buildCompactBrowseIndex(
     runIndex[i] = runStarts.length - 1;
     offsets[i] = length;
     length += key.length + 1;
-    const timestamp = parseTimestampMs(entry.lastSuccessfulAt);
+    const timestamp = Date.parse(entry.lastSuccessfulAt);
     timestamps[i] = timestamp;
     stars[i] =
       typeof entry.stargazerCount === "number" ? entry.stargazerCount : NaN;
@@ -767,23 +766,6 @@ function columnLayout(count: number) {
   return { layout, bytes: at };
 }
 
-function utf8Length(text: string): number {
-  let bytes = 0;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code < 0x80) bytes += 1;
-    else if (code < 0x800) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        i++;
-      } else bytes += 3;
-    } else bytes += 3;
-  }
-  return bytes;
-}
-
 function bytesOf(view: ArrayBufferView): Uint8Array {
   return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
 }
@@ -799,7 +781,7 @@ export function* encodeCompactBrowseIndex(
       count: index.count,
       runStarts: Array.from(index.runStarts),
       runBytes: index.names.map((run) =>
-        typeof run === "string" ? utf8Length(run) : run.byteLength,
+        typeof run === "string" ? Buffer.byteLength(run) : run.byteLength,
       ),
       languages: index.languages,
       exceptions: Array.from(index.exceptions),
@@ -847,22 +829,7 @@ export async function gzipCompactBrowseIndex(
       else controller.enqueue(next.value);
     },
   }).pipeThrough(new CompressionStream("gzip"));
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  const reader = compressed.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    bytes += value.byteLength;
-  }
-  const out = new Uint8Array(bytes);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out;
+  return new Uint8Array(await new Response(compressed).arrayBuffer());
 }
 
 /**
@@ -1070,8 +1037,7 @@ export function browseIndexListing(
     count: entries.length,
     entryAt: (position) => entries[position]!,
     nameAt: (position) => entries[position]!,
-    timestampAt: (position) =>
-      parseTimestampMs(entries[position]!.lastSuccessfulAt),
+    timestampAt: (position) => Date.parse(entries[position]!.lastSuccessfulAt),
     entriesWithStars: (minimum) =>
       entries.filter((entry) => (entry.stargazerCount ?? -1) >= minimum),
   };

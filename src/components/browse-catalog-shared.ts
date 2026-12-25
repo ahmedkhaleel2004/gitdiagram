@@ -58,14 +58,13 @@ export function followAddress(current: BrowseCatalogState): BrowseCatalogState {
  * apart).
  */
 export function buildBrowseStateHref(
-  state: Omit<BrowseCatalogState, "sortChosen"> & { sortChosen?: boolean },
+  state: BrowseCatalogState,
   pathname = "/browse",
 ) {
   const q = state.q.trim();
   const params = new URLSearchParams();
   if (q) params.set("q", q);
-  const chosen = state.sortChosen ?? state.sort !== DEFAULT_BROWSE_SORT;
-  if (chosen && (q || state.sort !== DEFAULT_BROWSE_SORT))
+  if (state.sortChosen && (q || state.sort !== DEFAULT_BROWSE_SORT))
     params.set("sort", state.sort);
   if (state.minStars > 0) params.set("minStars", String(state.minStars));
   if (state.page > 1) params.set("page", String(state.page));
@@ -107,16 +106,12 @@ export interface PreviewRowBounds {
   sponsor?: boolean;
 }
 
-export interface HoverPreviewState {
+export interface HoverPreviewState extends HoverPreviewAnchor {
   /** The next row's preview, opened right after another: no entrance. */
   instant: boolean;
   /** One per row and generation, so a preview never shows another's diagram. */
   key: string;
   repoLabel: string;
-  top: number;
-  left: number;
-  width: number;
-  placement: HoverPreviewAnchor["placement"];
 }
 
 const starCountFormatter = new Intl.NumberFormat("en");
@@ -127,20 +122,11 @@ const generatedAtFormatter = new Intl.DateTimeFormat(undefined, {
 const generatedDateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
 });
-const utcMonthNames = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+const generatedAtUtcFormatter = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
 
 export const HOVER_PREVIEW_MEDIA_QUERY =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
@@ -227,15 +213,9 @@ export function formatGeneratedAgo(value: string, now = Date.now()) {
 
 export function formatGeneratedAtUtc(value: string) {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) {
-    return "Unknown";
-  }
-
-  const hour = date.getUTCHours();
-  const hour12 = hour % 12 || 12;
-  const minute = date.getUTCMinutes().toString().padStart(2, "0");
-
-  return `${utcMonthNames[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}, ${hour12}:${minute} ${hour < 12 ? "AM" : "PM"} UTC`;
+  return Number.isFinite(date.getTime())
+    ? `${generatedAtUtcFormatter.format(date)} UTC`
+    : "Unknown";
 }
 
 export function syncBrowseUrl(

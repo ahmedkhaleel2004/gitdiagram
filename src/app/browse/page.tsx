@@ -141,9 +141,8 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
 
           <p className={styles.guides}>
             Guides:{" "}
-            {GUIDES.map(([href, label], index) => (
+            {GUIDES.map(([href, label]) => (
               <span key={href}>
-                {index > 0 && <span className={styles.guideDot}>·</span>}
                 <Link href={href} className="e6-link">
                   {label}
                 </Link>

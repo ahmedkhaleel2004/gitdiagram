@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   getBrowsePageFromPreparedIndex,
-  mostRelevantBrowseEntries,
-  mostStarredBrowseEntries,
   prepareBrowseIndex,
   relevanceRotation,
   type BrowseIndexEntry,
@@ -170,12 +168,12 @@ describe("compact browse index", () => {
   it("keeps the manifest's first pages of Most stars and Relevance", () => {
     const entries = makeEntries(4_500);
     const index = buildCompactBrowseIndex(entries, "g");
-    expect(compactTopEntries(index, "stars_desc", 1_000)).toEqual(
-      mostStarredBrowseEntries(entries, 1_000),
-    );
-    expect(compactTopEntries(index, "relevance", 1_000)).toEqual(
-      mostRelevantBrowseEntries(entries, 1_000),
-    );
+    const prepared = prepareBrowseIndex(entries, "recent_desc");
+    for (const sort of ["stars_desc", "relevance"] as const) {
+      expect(compactTopEntries(index, sort, 1_000)).toEqual(
+        getBrowsePageFromPreparedIndex(prepared, { sort }, 1_000).items,
+      );
+    }
   });
 
   // 20k names: seconds when the whole suite runs at once.
