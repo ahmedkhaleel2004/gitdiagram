@@ -218,6 +218,7 @@ export function ReelsFeed({
       setWarmHold(false);
       setActive(index);
       setPaused(prefersReducedMotion());
+      setTapped(null);
     };
     const onScroll = () => {
       window.clearTimeout(timer);

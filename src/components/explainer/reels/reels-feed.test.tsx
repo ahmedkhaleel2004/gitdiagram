@@ -9,6 +9,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ReelsFeed } from "~/components/explainer/reels/reels-feed";
+import styles from "~/components/explainer/reels/reels.module.css";
 import type * as Reels from "~/features/explainer/reels";
 import { loadReelVideo } from "~/features/explainer/reels";
 import type { VideoArtifact } from "~/features/explainer/types";
@@ -221,6 +222,26 @@ describe("ReelsFeed", () => {
     expect(
       screen.getAllByTestId("stage").map((stage) => stage.textContent),
     ).toEqual(["acme/rocket", "acme/moon"]);
+  });
+
+  it("shows the sign of a tap on the reel that was tapped, not the next one", async () => {
+    const { container } = render(
+      <ReelsFeed
+        initial={page([card("acme", "rocket"), card("acme", "moon")])}
+      />,
+    );
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    press("Turn on the sound for acme/rocket");
+    press("Pause acme/rocket");
+    press("Play acme/rocket");
+    const sign = `.${styles.tapSign}`;
+    expect(container.querySelectorAll(sign)).toHaveLength(1);
+    await swipeTo(container, 1);
+    expect(
+      screen.getByRole("button", { name: "Pause acme/moon" }),
+    ).toBeTruthy();
+    expect(container.querySelectorAll(sign)).toHaveLength(0);
   });
 
   it("says so when there are no videos yet", () => {
