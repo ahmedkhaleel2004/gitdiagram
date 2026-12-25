@@ -99,6 +99,17 @@ describe("source references", () => {
     ]);
   });
 
+  it("resolves Python relative imports in a package that is the whole repository", () => {
+    const resolve = tree(["__init__.py", "nodes.py", "web/server.py"]);
+    expect(resolve("__init__.py", "from . import nodes")).toEqual(["nodes.py"]);
+    expect(resolve("web/server.py", "from .. import nodes")).toEqual([
+      "nodes.py",
+    ]);
+    expect(resolve("nodes.py", "from . import VERSION")).toEqual([
+      "__init__.py",
+    ]);
+  });
+
   it("resolves Rust crate, super, self, brace groups and mod declarations", () => {
     const resolve = tree([
       "src/main.rs",

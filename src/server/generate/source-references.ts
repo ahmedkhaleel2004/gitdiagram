@@ -234,7 +234,7 @@ export function createReferenceResolver(
       files.set(path.slice(0, -3), path);
       const folder = dirname(path);
       const isModule = stem === (isPython ? "__init__" : "mod");
-      if (folder && isModule && !blobs.has(`${folder}${path.slice(-3)}`))
+      if (isModule && !blobs.has(`${folder}${path.slice(-3)}`))
         files.set(folder, path);
     }
     const dot = path.lastIndexOf(".");
@@ -534,7 +534,7 @@ export function createReferenceResolver(
         const file = pythonFiles.get(folder);
         let submodule = false;
         for (const name of imported) {
-          const child = pythonFiles.get(`${folder}/${name}`);
+          const child = pythonFiles.get(folder ? `${folder}/${name}` : name);
           if (child) {
             out.add(child);
             submodule = true;
