@@ -161,11 +161,6 @@ function median(values: number[]) {
     ? sorted[middle]!
     : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
-function quartiles(values: number[]) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const at = (q: number) => sorted[Math.floor(q * (sorted.length - 1))]!;
-  return { p25: at(0.25), median: median(values), p75: at(0.75) };
-}
 function examples(list: Row[], count = 4) {
   return list.slice(0, count).map((row) => ({
     repository: row.repository,
@@ -192,17 +187,14 @@ const traitTotals = TRAIT_KEYS.map((key) => {
   return {
     key,
     label: TRAITS[key].label,
-    count: matching.length,
     share: pct(matching.length, rows.length),
     rule: TRAITS[key].rule.source,
-    examples: examples(matching),
   };
 });
 
 const byLanguage = majorLanguages.map(([name, list]) => ({
   language: name,
   repositories: list.length,
-  medianComponents: median(list.map((row) => row.components)),
   ...Object.fromEntries(
     TRAIT_KEYS.map((key) => [
       key,
@@ -260,19 +252,12 @@ const entryFilesByLanguage = majorLanguages.slice(0, 6).map(([name, list]) => ({
 
 const workspaceRows = rows.filter((row) => row.workspace.length > 0);
 const workspace = {
-  count: workspaceRows.length,
   share: pct(workspaceRows.length, rows.length),
   folders: WORKSPACE_DIRS.map((dir) => ({
     name: `${dir}/`,
     repositories: rows.filter((row) => row.workspace.includes(dir)).length,
   })).sort((a, b) => b.repositories - a.repositories),
   examples: examples(workspaceRows),
-  medianComponents: median(workspaceRows.map((row) => row.components)),
-  medianComponentsOthers: median(
-    rows
-      .filter((row) => row.workspace.length === 0)
-      .map((row) => row.components),
-  ),
 };
 
 const goRows = languages.get("Go") ?? [];
@@ -285,37 +270,11 @@ const conventions = {
     ).length,
     goRows.length,
   ),
-  goRepositories: goRows.length,
   rustCrates: pct(
     (languages.get("Rust") ?? []).filter((row) =>
       row.workspace.includes("crates"),
     ).length,
     (languages.get("Rust") ?? []).length,
-  ),
-  rustRepositories: (languages.get("Rust") ?? []).length,
-  tsPackages: pct(
-    (languages.get("TypeScript") ?? []).filter(
-      (row) =>
-        row.workspace.includes("packages") || row.workspace.includes("apps"),
-    ).length,
-    (languages.get("TypeScript") ?? []).length,
-  ),
-  tsRepositories: (languages.get("TypeScript") ?? []).length,
-  readmeLinked: pct(
-    rows.filter((row) =>
-      row.linkedFiles.some((f) => /(^|\/)readme\.md$/i.test(f)),
-    ).length,
-    rows.length,
-  ),
-};
-
-const evidenceRows = rows.filter((row) => row.citedConnections !== null);
-const evidence = {
-  diagrams: evidenceRows.length,
-  connections: evidenceRows.reduce((sum, row) => sum + row.connections, 0),
-  cited: evidenceRows.reduce(
-    (sum, row) => sum + (row.citedConnections ?? 0),
-    0,
   ),
 };
 
@@ -327,23 +286,10 @@ const actorNames = topCounts(
   ),
   10,
 );
-const storageNames = topCounts(
-  sample.map((item) =>
-    item.graph.nodes
-      .filter((node) => node.shape === "database")
-      .map((node) => node.label.trim().toLowerCase()),
-  ),
-  10,
-);
-const groupNames = topCounts(
-  rows.map((row) => row.groupNames.map((name) => name.trim().toLowerCase())),
-  12,
-);
 
 const dates = rows.map((row) => row.diagramDate).sort();
+const computedAt = new Date().toISOString().slice(0, 10);
 const data = {
-  slug: SLUG,
-  computedAt: new Date().toISOString().slice(0, 10),
   indexReadAt: indexSummary.readAt.slice(0, 10),
   storedPublicDiagrams: indexSummary.indexEntries,
   candidatesRead: indexSummary.candidates.length,
@@ -352,16 +298,13 @@ const data = {
     size: rows.length,
     minStars: rows.at(-1)!.stars,
     maxStars: rows[0]!.stars,
-    archived: rows.filter((row) => row.archived).length,
     diagramDates: { first: dates[0], last: dates.at(-1) },
-    languages: [...languages.entries()]
-      .map(([name, list]) => ({ name, repositories: list.length }))
-      .sort((a, b) => b.repositories - a.repositories),
+    noPrimaryLanguage: languages.get("No primary language")?.length ?? 0,
   },
   size: {
-    components: quartiles(rows.map((row) => row.components)),
-    connections: quartiles(rows.map((row) => row.connections)),
-    groups: quartiles(rows.map((row) => row.groups)),
+    components: { median: median(rows.map((row) => row.components)) },
+    connections: { median: median(rows.map((row) => row.connections)) },
+    groups: { median: median(rows.map((row) => row.groups)) },
     linkedShare: pct(
       rows.reduce((sum, row) => sum + row.linkedComponents, 0),
       rows.reduce((sum, row) => sum + row.components, 0),
@@ -369,13 +312,9 @@ const data = {
   },
   traits: traitTotals,
   storage: {
-    count: rows.filter((row) => row.storage).length,
     share: pct(rows.filter((row) => row.storage).length, rows.length),
-    names: storageNames,
-    examples: examples(rows.filter((row) => row.storage)),
   },
   queue: {
-    count: rows.filter((row) => row.queue).length,
     share: pct(rows.filter((row) => row.queue).length, rows.length),
     // Algorithm collections draw the queue data structure as a queue; the
     // examples show queues of work or events.
@@ -397,8 +336,6 @@ const data = {
   },
   actors: {
     share: pct(rows.filter((row) => row.outsideActor).length, rows.length),
-    agentCount: rows.filter((row) => row.agentActor).length,
-    agentShare: pct(rows.filter((row) => row.agentActor).length, rows.length),
     agentExamples: examples(rows.filter((row) => row.agentActor)),
     names: actorNames,
     rule: AGENT_ACTOR.source,
@@ -408,8 +345,6 @@ const data = {
   workspace,
   conventions,
   entryFilesByLanguage,
-  groupNames,
-  evidence: { ...evidence, share: pct(evidence.cited, evidence.connections) },
   topTen: rows.slice(0, 10).map((row) => ({
     repository: row.repository,
     url: row.url,
@@ -476,7 +411,7 @@ await writeFile(
     title: "How the most-starred open-source repositories are built (2026)",
     source: `https://gitdiagram.com/${SLUG}`,
     license: "CC BY 4.0",
-    computedAt: data.computedAt,
+    computedAt,
     method: `The ${rows.length} most-starred non-fork public GitHub repositories with a stored GitDiagram architecture diagram. Stars and language from the GitHub API on ${data.indexReadAt}. Traits are regular-expression matches over each diagram's component and group names; see the rules.`,
     rules: Object.fromEntries(
       TRAIT_KEYS.map((key) => [key, TRAITS[key].rule.source]),
