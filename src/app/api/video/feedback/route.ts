@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { getClientIp } from "~/server/http/client-ip";
 import {
   jsonErrorResponse,
@@ -28,8 +25,7 @@ export const maxDuration = 15;
 const MAX_MESSAGE = 4000;
 
 const feedbackSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   message: z.string().trim().min(1).max(MAX_MESSAGE),
   email: z
     .union([z.literal(""), z.email().max(254)])

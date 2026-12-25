@@ -20,6 +20,11 @@ export const githubRepoSchema = z
   // "." and ".." are legal under the character rule but resolve away when
   // interpolated into a GitHub API path, retargeting the request.
   .refine((value) => value !== "." && value !== "..");
+/** The two fields that name a repository in a request. */
+export const repositoryFields = {
+  username: githubUsernameSchema,
+  repo: githubRepoSchema,
+};
 export const credentialSchema = z.string().trim().min(1).max(2_048);
 
 export const generationSessionIdSchema = z.uuid();
@@ -27,8 +32,7 @@ export const generationCancelTokenSchema = z.uuid();
 
 const generateRequestSchema = z
   .strictObject({
-    username: githubUsernameSchema,
-    repo: githubRepoSchema,
+    ...repositoryFields,
     api_key: credentialSchema.optional(),
     github_pat: credentialSchema.optional(),
     session_id: generationSessionIdSchema.optional(),
@@ -124,6 +128,14 @@ export async function parseGenerateRequest(
 
   return { success: true, data: parsed.data };
 }
+
+/** What every event stream is sent with. */
+export const SSE_HEADERS = {
+  "Content-Type": "text/event-stream; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+  "X-Accel-Buffering": "no",
+  "X-Content-Type-Options": "nosniff",
+};
 
 export function sseMessage(payload: DiagramStreamMessage): string {
   return `data: ${JSON.stringify(payload)}\n\n`;

@@ -14,18 +14,14 @@ import {
   getPublicDiagramPreview,
   writePublicDiagramPreview,
 } from "~/server/storage/artifact-store";
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 
 // The value is only ever compared against a stored ISO timestamp, so anything
 // longer than one cannot match and has no reason to reach storage.
 const MAX_LAST_SUCCESSFUL_AT_LENGTH = 64;
 
 const previewQuerySchema = z.object({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   lastSuccessfulAt: z
     .string()
     .trim()

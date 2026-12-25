@@ -1,11 +1,7 @@
 import { z } from "zod";
 
 import { getDiagramStateRecord } from "~/server/storage/diagram-state";
-import {
-  credentialSchema,
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { credentialSchema, repositoryFields } from "~/server/generate/types";
 import {
   jsonErrorResponse,
   NO_STORE_RESPONSE_HEADERS,
@@ -19,8 +15,7 @@ export const maxDuration = 15;
 
 const MAX_DIAGRAM_STATE_REQUEST_BYTES = 4 * 1024;
 const diagramStateRequestSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   github_pat: credentialSchema.optional(),
 });
 

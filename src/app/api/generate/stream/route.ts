@@ -107,6 +107,7 @@ import {
   createGenerationSseWriter,
   type GenerationStreamState,
 } from "~/server/generate/sse-writer";
+import { SSE_HEADERS } from "~/server/generate/types";
 import {
   assertModelPricingAvailable,
   createCostSummary,
@@ -1265,10 +1266,7 @@ export async function POST(request: Request) {
 
   return new Response(stream, {
     headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      "X-Accel-Buffering": "no",
-      "X-Content-Type-Options": "nosniff",
+      ...SSE_HEADERS,
       "X-Generation-Session-Id": sessionId,
     },
   });

@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { getClientIp } from "~/server/http/client-ip";
 import {
   jsonErrorResponse,
@@ -35,8 +32,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 const requestSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
 });
 
 const UNAVAILABLE_MESSAGE =

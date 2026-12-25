@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { getClientIp } from "~/server/http/client-ip";
 import {
   jsonErrorResponse,
@@ -49,8 +46,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 
 const querySchema = z.object({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
 });
 
 /**

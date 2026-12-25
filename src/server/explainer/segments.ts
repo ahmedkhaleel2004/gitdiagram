@@ -5,10 +5,7 @@ import { z } from "zod";
 import type { SfxCue } from "~/features/explainer/audio-mixer";
 import type { VideoArtifact } from "~/features/explainer/types";
 import { readIntEnv } from "~/server/env";
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { errorText, logEvent } from "~/server/log";
 import { readRequiredEnv } from "~/server/storage/config";
 import type { TimeEdit } from "./feed-edit";
@@ -37,8 +34,7 @@ import {
 // film or store it under the wrong engine version.
 
 export const segmentJobSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   v: z.iso.datetime(),
   format: z.enum(["landscape", "vertical", "poster"]),
   from: z.number().int().min(0),

@@ -2,10 +2,7 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields, SSE_HEADERS } from "~/server/generate/types";
 import { getClientIp } from "~/server/http/client-ip";
 import {
   jsonErrorResponse,
@@ -90,8 +87,7 @@ const ALL_OPUS_EXTRA_MS = 240_000;
 const MIN_POSTER_MS = 20_000;
 
 const requestSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   /** A paid checkout's session id: the run skips the free rules. */
   paid: z.string().regex(PAID_SESSION).optional(),
   /** Operator only: Claude Opus at high effort writes and designs the film. */
@@ -531,12 +527,5 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     await refreshed;
   }
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      "X-Accel-Buffering": "no",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  return new Response(stream, { headers: SSE_HEADERS });
 }

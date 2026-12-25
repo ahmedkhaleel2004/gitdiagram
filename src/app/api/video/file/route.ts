@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { PICTURE_ID } from "~/features/explainer/types";
 import { jsonErrorResponse } from "~/server/http/same-origin-json";
 import { videoResponseTag } from "~/server/explainer/cache";
@@ -26,8 +23,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 const querySchema = z.object({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   format: z.enum(["landscape", "vertical", "poster", "still", "picture"]),
   // A README picture the film shows (format "picture").
   id: z.string().regex(PICTURE_ID).optional(),

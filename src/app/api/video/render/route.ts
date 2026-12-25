@@ -1,10 +1,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields, SSE_HEADERS } from "~/server/generate/types";
 import { getClientIp } from "~/server/http/client-ip";
 import { errorText, logEvent } from "~/server/log";
 import {
@@ -52,8 +49,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 800;
 
 const requestSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   // "poster" (re)makes the link-preview still; operator only.
   format: z.enum(["landscape", "vertical", "poster"]),
   // The version (createdAt) of the video the viewer has open. Optional so a
@@ -308,12 +304,5 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
       .finally(endWork),
   );
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      "X-Accel-Buffering": "no",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  return new Response(stream, { headers: SSE_HEADERS });
 }
