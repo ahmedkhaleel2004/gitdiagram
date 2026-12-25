@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { readingWorth } from "~/server/generate/repository-context";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ComplimentaryGate from "~/server/generate/complimentary-gate";
+import type * as ModelConfig from "~/server/generate/model-config";
 import type * as StreamFinalization from "~/server/generate/stream-finalization";
+import { evaluate } from "../../../../../workers/state/src/scripts";
 
 const mocks = vi.hoisted(() => ({
   after: vi.fn(),
@@ -16,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   getModel: vi.fn(),
   readComplimentaryMode: vi.fn(),
   mayUseFreeTokensFirst: vi.fn(() => false),
+  readSettledFreeTokens: vi.fn(async (): Promise<unknown> => undefined),
   readControls: vi.fn(async () => ({ sarvamDiagrams: true })),
   shouldApplyComplimentaryGate: vi.fn(),
   persistAudit: vi.fn(),
@@ -77,6 +81,7 @@ vi.mock("~/server/generate/complimentary-gate", () => ({
   getComplimentaryModelMismatchMessage: vi.fn(() => "Model mismatch."),
   getComplimentaryProviderMismatchMessage: vi.fn(() => "Provider mismatch."),
   readComplimentaryMode: mocks.readComplimentaryMode,
+  readSettledFreeTokens: mocks.readSettledFreeTokens,
   modelMatchesComplimentaryFamily: vi.fn(() => true),
   shouldApplyComplimentaryGate: mocks.shouldApplyComplimentaryGate,
 }));
@@ -122,6 +127,7 @@ vi.mock("~/server/generate/rate-limit", async (importOriginal) => ({
   refundGenerationRateLimit: mocks.refundRateLimit,
 }));
 import { UpstreamProviderError } from "~/server/generate/errors";
+import * as gateMock from "~/server/generate/complimentary-gate";
 import { getGenerationProvider } from "~/server/generate/model-config";
 import { POST } from "~/app/api/generate/stream/route";
 import { emitLiveEvent } from "~/server/admin/live-events";
@@ -1259,9 +1265,7 @@ describe("POST /api/generate/stream", () => {
       freeFirst?: boolean;
       quotaLeft?: boolean | Error;
     }) {
-      mocks.mayUseFreeTokensFirst.mockReturnValueOnce(
-        options.freeFirst ?? false,
-      );
+      mocks.mayUseFreeTokensFirst.mockReturnValue(options.freeFirst ?? false);
       vi.mocked(getGenerationProvider).mockReturnValueOnce("sarvam");
       mocks.getModel.mockImplementation((provider?: string) =>
         provider === "openai" ? "gpt-6-luna" : "deepseekv4.1-flash-1214",
@@ -1608,5 +1612,369 @@ describe("POST /api/generate/stream", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the day's free tokens, counted by the real quota scripts", () => {
+  const LIMIT = 9_500_000;
+  // 1,000 tokens in and the 8,000 assumed out: what a run asks to hold.
+  const REQUEST = 9_000;
+  const LUNA_USES = 2_000;
+  const NOW = Date.parse("2026-12-24T12:00:00Z");
+  const day = (date: string) =>
+    `quota:v2:${date}:openai-complimentary-small-models`;
+  const TODAY = day("2026-12-24");
+  const TOMORROW = day("2026-12-25");
+
+  /** What the store holds, run by the state worker's own script handlers. */
+  let hashes: Map<string, Map<string, string>>;
+  let leases: Map<string, Map<string, number>>;
+  /** Every trip to the store about the quota, in order. */
+  let trips: Array<"early read" | "hold" | "settle">;
+  /** Answers the early read instead of the store. */
+  let answerEarlyRead: (() => Promise<Response>) | null;
+  let whileGithubIsRead: () => void;
+  let isPrivate: boolean;
+
+  function call(name: string, ...args: (string | number)[]): unknown {
+    const [key, ...rest] = args.map(String) as [string, ...string[]];
+    const hash = hashes.get(key) ?? new Map<string, string>();
+    const lease = leases.get(key) ?? new Map<string, number>();
+    const expired = () =>
+      [...lease].filter(([, at]) => at <= Number(rest[1])).map(([id]) => id);
+    switch (name) {
+      case "HGET":
+        return hash.get(rest[0]!) ?? null;
+      case "HEXISTS":
+        return hash.has(rest[0]!) ? 1 : 0;
+      case "HSET":
+        for (let i = 0; i < rest.length; i += 2)
+          hash.set(rest[i]!, rest[i + 1]!);
+        hashes.set(key, hash);
+        return 1;
+      case "HDEL":
+        return rest.filter((field) => hash.delete(field)).length;
+      case "ZADD":
+        leases.set(key, lease.set(rest[1]!, Number(rest[0])));
+        return 1;
+      case "ZREM":
+        return lease.delete(rest[0]!) ? 1 : 0;
+      case "ZRANGEBYSCORE":
+        return expired();
+      case "ZREMRANGEBYSCORE":
+        return expired().filter((id) => lease.delete(id)).length;
+      case "EXPIRE":
+        return 1;
+    }
+    throw new Error(`Unexpected ${name}`);
+  }
+
+  const settled = (key = TODAY) =>
+    Number(hashes.get(key)?.get("used_tokens") ?? 0);
+  const held = (key = TODAY) =>
+    Number(hashes.get(key)?.get("reserved_tokens") ?? 0);
+  const settle = (tokens: number, key = TODAY) =>
+    call("HSET", key, "used_tokens", tokens);
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    for (const level of ["info", "warn", "error"] as const)
+      vi.spyOn(console, level).mockImplementation(() => undefined);
+    for (const [name, value] of Object.entries({
+      ALLOW_LIVE_STORAGE_IN_TESTS: "1",
+      UPSTASH_REDIS_REST_URL: "https://state.test",
+      UPSTASH_REDIS_REST_TOKEN: "test",
+      OPENAI_API_KEY: "test",
+      SARVAM_API_KEY: "test",
+      AI_PROVIDER: "",
+      OPENAI_COMPLIMENTARY_GATE_ENABLED: "",
+      OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS: "",
+      OPENAI_COMPLIMENTARY_MODEL_FAMILY: "",
+    }))
+      vi.stubEnv(name, value);
+    hashes = new Map();
+    leases = new Map();
+    trips = [];
+    answerEarlyRead = null;
+    whileGithubIsRead = () => undefined;
+    isPrivate = false;
+
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      if (!String(url).startsWith("https://state.test"))
+        return new Response(null, { status: 404 });
+      const body = JSON.parse(init.body) as unknown[];
+      const pipeline = url.endsWith("/pipeline");
+      if (body[0] === "HGET") {
+        trips.push("early read");
+        if (answerEarlyRead) return answerEarlyRead();
+        return Response.json({
+          result: call("HGET", ...(body.slice(1) as string[])),
+        });
+      }
+      trips.push(pipeline ? "hold" : "settle");
+      const commands = (pipeline ? body : [body]) as string[][];
+      const replies = commands.map(([, script, count, ...rest]) => {
+        const values = rest.map(String);
+        const keys = values.slice(0, Number(count));
+        const args = values.slice(Number(count));
+        return { result: evaluate(call, script!, keys, args) };
+      });
+      return Response.json(pipeline ? replies : replies[0]);
+    });
+
+    const gate = await vi.importActual<typeof ComplimentaryGate>(
+      "~/server/generate/complimentary-gate",
+    );
+    const models = await vi.importActual<typeof ModelConfig>(
+      "~/server/generate/model-config",
+    );
+    mocks.admitQuota.mockImplementation(gate.admitComplimentaryQuota);
+    mocks.finalizeQuota.mockImplementation(gate.finalizeComplimentaryQuota);
+    mocks.readSettledFreeTokens.mockImplementation(gate.readSettledFreeTokens);
+    mocks.mayUseFreeTokensFirst.mockImplementation(
+      gate.mayUseFreeTokensFirst as () => boolean,
+    );
+    mocks.shouldApplyComplimentaryGate.mockImplementation(
+      gate.shouldApplyComplimentaryGate,
+    );
+    mocks.buildStageTokenEstimate.mockImplementation(
+      gate.buildComplimentaryStageTokenEstimate,
+    );
+    vi.mocked(gateMock.buildComplimentaryAdmissionTokens).mockImplementation(
+      gate.buildComplimentaryAdmissionTokens,
+    );
+    vi.mocked(gateMock.getFreeFirstLimitTokens).mockImplementation(
+      gate.getFreeFirstLimitTokens,
+    );
+    mocks.readComplimentaryMode.mockResolvedValue(false);
+    mocks.getModel.mockImplementation(models.getModel);
+    vi.mocked(getGenerationProvider).mockImplementation(
+      models.getGenerationProvider,
+    );
+
+    mockEstimate(1_000);
+    mocks.getGithubData.mockImplementation(async () => {
+      // Longer than the store takes to answer here.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      whileGithubIsRead();
+      return {
+        defaultBranch: "main",
+        fileTree: "src/index.ts",
+        pathTypes: new Map([["src/index.ts", "blob"]]),
+        readme: "# OpenAI Node",
+        isPrivate,
+        stargazerCount: 10,
+      };
+    });
+    const allowed = { allowed: true, retryAfterSeconds: 0, consumed: true };
+    mocks.consumeInfrastructureRateLimit.mockResolvedValue(allowed);
+    mocks.consumeRateLimit.mockResolvedValue(allowed);
+    mocks.resolveRequestCredentials.mockImplementation(
+      async (_request: Request, explicit: object) => explicit,
+    );
+    mocks.startCancellationPolling.mockReturnValue(
+      mocks.stopCancellationPolling,
+    );
+    mocks.persistAudit.mockResolvedValue(undefined);
+    mocks.clearFailureSummary.mockResolvedValue(undefined);
+    mocks.saveDiagram.mockResolvedValue(true);
+    mocks.writePublicPreview.mockResolvedValue(true);
+    mocks.streamCompletion.mockReset().mockImplementation(async () => ({
+      stream: (async function* () {
+        yield JSON.stringify({
+          explanation: "Overview",
+          groups: [{ name: "", nodes: ["1 | Entry"] }],
+          edges: [],
+        });
+      })(),
+      usagePromise: Promise.resolve({
+        inputTokens: 1_500,
+        outputTokens: 500,
+        totalTokens: LUNA_USES,
+      }),
+    }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  async function draw() {
+    const events = readSseEvents(await (await POST(request())).text());
+    return events.at(-1);
+  }
+  const finished = () =>
+    vi
+      .mocked(console.info)
+      .mock.calls.map(([line]) => JSON.parse(String(line)))
+      .filter(({ event }) => event === "generate.stream.finished") as Array<
+      Record<string, unknown>
+    >;
+  const asked = () =>
+    mocks.streamCompletion.mock.calls.map(
+      ([params]) => (params as { provider: string }).provider,
+    );
+
+  it("holds and settles a run below the limit as before", async () => {
+    settle(LIMIT - REQUEST);
+
+    expect(await draw()).toMatchObject({ status: "complete" });
+    expect(asked()).toEqual(["openai"]);
+    expect(trips).toEqual(["early read", "hold", "settle"]);
+    expect([settled(), held()]).toEqual([LIMIT - REQUEST + LUNA_USES, 0]);
+    expect(finished()).toMatchObject([
+      { free_tokens_first: "used", free_tokens_hold_skipped: false },
+    ]);
+  });
+
+  it("asks for no hold once this run cannot fit, and counts nothing", async () => {
+    settle(LIMIT - REQUEST + 1);
+
+    expect(await draw()).toMatchObject({ status: "complete" });
+    expect(asked()).toEqual(["sarvam"]);
+    expect(trips).toEqual(["early read"]);
+    expect([settled(), held()]).toEqual([LIMIT - REQUEST + 1, 0]);
+    expect(finished()).toMatchObject([
+      { free_tokens_first: "used_up", free_tokens_hold_skipped: true },
+    ]);
+  });
+
+  it("leaves it to the hold when only held tokens fill the day", async () => {
+    settle(1_000);
+    call("HSET", TODAY, "reserved_tokens", LIMIT);
+
+    await draw();
+    expect(asked()).toEqual(["sarvam"]);
+    expect(trips).toEqual(["early read", "hold"]);
+    expect([settled(), held()]).toEqual([1_000, LIMIT]);
+    expect(finished()).toMatchObject([
+      { free_tokens_first: "used_up", free_tokens_hold_skipped: false },
+    ]);
+  });
+
+  it("still counts Luna when it takes over after a skip", async () => {
+    settle(LIMIT);
+    mocks.streamCompletion.mockRejectedValueOnce(
+      new UpstreamProviderError("402", { cause: { status: 402 } }),
+    );
+
+    expect(await draw()).toMatchObject({ status: "complete" });
+    expect(asked()).toEqual(["sarvam", "openai"]);
+    expect(trips).toEqual(["early read", "hold", "settle"]);
+    expect([settled(), held()]).toEqual([LIMIT + LUNA_USES, 0]);
+    expect(finished()).toMatchObject([
+      {
+        fallback_from: "sarvam",
+        free_tokens_first: "used_up",
+        free_tokens_hold_skipped: true,
+        quota_committed_tokens: LUNA_USES,
+      },
+    ]);
+  });
+
+  it("gives the last tokens to one of two racing runs", async () => {
+    settle(LIMIT - REQUEST);
+    let most = 0;
+    mocks.streamCompletion.mockImplementation(
+      ((answer) => async (params: unknown) => {
+        most = Math.max(most, settled() + held());
+        // Nothing is settled until both have asked.
+        while (trips.filter((trip) => trip === "hold").length < 2)
+          await new Promise((resolve) => setTimeout(resolve, 1));
+        return answer?.(params);
+      })(mocks.streamCompletion.getMockImplementation()),
+    );
+
+    await Promise.all([draw(), draw()]);
+    expect(asked().sort()).toEqual(["openai", "sarvam"]);
+    expect(trips.filter((trip) => trip === "hold")).toHaveLength(2);
+    expect(most).toBe(LIMIT);
+    expect([settled(), held()]).toEqual([LIMIT - REQUEST + LUNA_USES, 0]);
+  });
+
+  it.each<[string, () => Promise<Response>]>([
+    ["unreachable", () => Promise.reject(new Error("Network down"))],
+    ["refused", async () => new Response("no", { status: 503 })],
+    ["not JSON", async () => new Response("<html>")],
+    ["an error", async () => Response.json({ error: "State unavailable" })],
+    ["empty", async () => Response.json(null)],
+    ["not a count", async () => Response.json({ result: "9500000x" })],
+    ["infinite", async () => Response.json({ result: "Infinity" })],
+    ["a list", async () => Response.json({ result: ["9500000"] })],
+  ])("asks for the hold when the early read is %s", async (_name, answer) => {
+    settle(5_000);
+    answerEarlyRead = answer;
+
+    await draw();
+    expect(asked()).toEqual(["openai"]);
+    expect(trips).toEqual(["early read", "hold", "settle"]);
+    expect([settled(), held()]).toEqual([5_000 + LUNA_USES, 0]);
+  });
+
+  it("does not wait for a slow early read, or trip over its late failure", async () => {
+    settle(LIMIT);
+    let fail!: (error: Error) => void;
+    answerEarlyRead = () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      });
+
+    expect(await draw()).toMatchObject({ status: "complete" });
+    expect(trips).toEqual(["early read", "hold"]);
+    expect(settled()).toBe(LIMIT);
+    expect(finished()).toMatchObject([
+      { free_tokens_first: "used_up", free_tokens_hold_skipped: false },
+    ]);
+
+    // The same when the run is over before the read is.
+    mocks.getGithubData.mockRejectedValueOnce(new Error("Not found."));
+    expect(await draw()).toMatchObject({ status: "error" });
+    // An unhandled rejection here fails the test run.
+    fail(new Error("Timed out"));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+
+  it("holds on the new day when midnight UTC passes after the early read", async () => {
+    vi.setSystemTime(Date.parse("2026-12-24T23:59:59Z"));
+    settle(LIMIT);
+    whileGithubIsRead = () =>
+      vi.setSystemTime(Date.parse("2026-12-25T00:00:01Z"));
+
+    await draw();
+    expect(asked()).toEqual(["openai"]);
+    expect(trips).toEqual(["early read", "hold", "settle"]);
+    expect([settled(TODAY), settled(TOMORROW)]).toEqual([LIMIT, LUNA_USES]);
+  });
+
+  it("never reads early with a visitor's key or in free-only mode", async () => {
+    settle(LIMIT);
+    mocks.resolveRequestCredentials.mockResolvedValue({ apiKey: "sk-user" });
+    await draw();
+    expect(asked()).toEqual(["openai"]);
+    expect(trips).toEqual([]);
+
+    mocks.resolveRequestCredentials.mockResolvedValue({});
+    mocks.readComplimentaryMode.mockResolvedValue(true);
+    await draw();
+    expect(asked()).toEqual(["openai", "sarvam"]);
+    expect(trips).toEqual(["hold"]);
+    expect([settled(), held()]).toEqual([LIMIT, 0]);
+  });
+
+  it("drops the early read for a private repository", async () => {
+    settle(LIMIT);
+    isPrivate = true;
+    mocks.resolveRequestCredentials.mockResolvedValue({ githubPat: "ghp_x" });
+
+    await draw();
+    expect(asked()).toEqual(["sarvam"]);
+    expect(trips).toEqual(["early read"]);
+    expect(settled()).toBe(LIMIT);
+    expect(finished()).toMatchObject([
+      { free_tokens_first: null, free_tokens_hold_skipped: false },
+    ]);
   });
 });
