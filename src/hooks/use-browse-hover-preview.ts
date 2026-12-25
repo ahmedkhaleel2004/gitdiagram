@@ -94,10 +94,7 @@ const pendingDiagrams = new Map<string, Promise<PreviewDiagram>>();
 const missingDiagrams = new Set<string>();
 
 function cachedPreview(item: PreviewItem): PreviewDiagram | undefined {
-  return (
-    getCachedDiagramPreview(previewKey(item)) ??
-    getCachedDiagramPreview(repoLabelOf(item))
-  );
+  return getCachedDiagramPreview(previewKey(item));
 }
 
 /**
@@ -180,10 +177,6 @@ function whenIdle(task: () => void): () => void {
   }
   const handle = window.setTimeout(task, 200);
   return () => window.clearTimeout(handle);
-}
-
-interface UseBrowseHoverPreviewParams {
-  initialPreviewDiagrams?: Record<string, string>;
 }
 
 /** The boxes of what a row shows: each run of text, each picture. */
@@ -286,9 +279,7 @@ function anchorBesideRow(row: HTMLElement) {
   });
 }
 
-export function useBrowseHoverPreview({
-  initialPreviewDiagrams,
-}: UseBrowseHoverPreviewParams) {
+export function useBrowseHoverPreview() {
   const desktopHoverEnabled = useDiagramMedia(HOVER_PREVIEW_MEDIA_QUERY);
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewState | null>(
     null,
@@ -387,16 +378,6 @@ export function useBrowseHoverPreview({
     loggedFailuresRef.current.add(id);
     console.warn(`[gitdiagram] No preview of ${label}: ${reason}.`);
   }, []);
-
-  useEffect(() => {
-    if (!initialPreviewDiagrams) {
-      return;
-    }
-
-    for (const [key, chart] of Object.entries(initialPreviewDiagrams)) {
-      cacheDiagramPreview(key, { chart });
-    }
-  }, [initialPreviewDiagrams]);
 
   useEffect(() => {
     if (desktopHoverEnabled) {
