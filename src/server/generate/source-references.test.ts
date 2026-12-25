@@ -99,6 +99,16 @@ describe("source references", () => {
     ]);
   });
 
+  it("reads a Python import list past its comments", () => {
+    const resolve = tree(["p/a.py", "p/foo.py", "p/bar.py", "p/baz.py"]);
+    expect(
+      resolve(
+        "p/a.py",
+        "from . import (  # noqa\n  foo,  # noqa (unused)\n  bar,\n  # baz,\n)",
+      ),
+    ).toEqual(["p/foo.py", "p/bar.py"]);
+  });
+
   it("resolves Python relative imports in a package that is the whole repository", () => {
     const resolve = tree(["__init__.py", "nodes.py", "web/server.py"]);
     expect(resolve("__init__.py", "from . import nodes")).toEqual(["nodes.py"]);

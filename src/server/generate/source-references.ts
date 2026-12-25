@@ -857,7 +857,11 @@ export function createReferenceResolver(
         out,
       );
     else if (extension === ".py" || extension === ".ipynb")
-      resolvePython(path, text.replace(PYTHON_TYPE_CHECKING, ""), out);
+      resolvePython(
+        path,
+        text.replace(PYTHON_TYPE_CHECKING, "").replace(/#[^\n]*/g, ""),
+        out,
+      );
     else if (extension === ".rs")
       resolveRust(path, withoutComments(withoutRustTests(text)), out);
     else if (extension === ".go") resolveGo(text, out);
