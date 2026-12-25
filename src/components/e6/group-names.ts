@@ -8,7 +8,8 @@ import { segmentsOf, type Segment } from "~/features/diagram/carved-layout";
  * small: the home page's code imports it.
  */
 
-const crosses = (segment: Segment, box: Rect) => {
+/** Whether a straight run passes through a box. */
+export const crosses = (segment: Segment, box: Rect) => {
   const x0 = Math.min(segment.a[0], segment.b[0]);
   const x1 = Math.max(segment.a[0], segment.b[0]);
   const y0 = Math.min(segment.a[1], segment.b[1]);

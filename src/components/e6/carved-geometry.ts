@@ -93,16 +93,16 @@ export interface CarvedGeometry {
 // At the standard text size (Measure.size 1); every one grows with the
 // text. Keep in step with carved-diagram.module.css.
 const TILE_PAD = 26; // title: 12px each side + the rim
-const FILE_PAD = 38; // file line: padding + the ↗ that appears on hover
-const FOLDED_FILE_PAD = 26; // a folded key shows no ↗
+export const FILE_PAD = 38; // file line: padding + the ↗ that appears on hover
+export const FOLDED_FILE_PAD = 26; // a folded key shows no ↗
 const MAX_FILE_W = 250; // longer file names are cut with an ellipsis
 const TILE_H = 40;
 const TILE_H_FILE = 52;
 const TILE_FOLD_PAD = 20;
 const TITLE_LINE = 14.4; // 12.5px at a 1.15 line height
-const FILE_LINE = 13;
+export const FILE_LINE = 13;
 const MIN_ROUND = 76;
-const POCKET_PAD = 14;
+export const POCKET_PAD = 14;
 const POCKET_HEAD = 34; // room above the first key for the group's name
 const GROUP_NAME_H = 20;
 /** Past this width a name with no file folds (and folds to no less than
@@ -117,7 +117,7 @@ const NEIGHBOUR_GAP = 12;
 const TIP_GAP = 3;
 const BEND = 9;
 
-const overlaps = (a: Rect, b: Rect, margin = 2) =>
+export const overlaps = (a: Rect, b: Rect, margin = 2) =>
   !(
     a.x + a.w < b.x - margin ||
     a.x > b.x + b.w + margin ||

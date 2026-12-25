@@ -1,4 +1,9 @@
-import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
+import {
+  FILE_PAD,
+  FOLDED_FILE_PAD,
+  type CarvedGeometry,
+  type Measure,
+} from "~/components/e6/carved-geometry";
 import {
   carveForViewer,
   carvingFlaws,
@@ -29,10 +34,6 @@ export const VIEWER_TEXT = 1.12;
  * smaller scale packs the same keys closer; below the last one keys crowd.
  */
 const CARVE_SCALES = [0.9, 0.8, 0.72, 0.66, 0.6];
-// A key's file line: its padding, and the ↗ beside a linked one (not on a
-// folded key). Keep in step with carved-diagram.module.css.
-const FILE_PAD = 38;
-const FOLDED_FILE_PAD = 26;
 
 export function canvasSize(geometry: CarvedGeometry) {
   const { bounds } = geometry;
@@ -143,12 +144,7 @@ export function pickCompactCarving(
   maxHeight: number,
 ): { scale: number; stretch: number; geometry: CarvedGeometry } {
   const candidates = compactCandidates(layout, measure);
-  const chosen = candidates[chooseCompact(candidates, width, maxHeight)]!;
-  return {
-    scale: chosen.scale,
-    stretch: chosen.stretch,
-    geometry: chosen.geometry,
-  };
+  return candidates[chooseCompact(candidates, width, maxHeight)]!;
 }
 
 /** One compact carving, as pickCompactCarving weighs it. */
@@ -222,18 +218,14 @@ export function chooseCompact(
   // Nothing may run into anything: of the carvings with the fewest flaws
   // (none, as a rule), the rest of the rules choose.
   const flaws = Math.min(...carvings.map((carving) => carving.flaws));
-  const labels = Math.max(
-    ...carvings.filter((c) => c.flaws === flaws).map((c) => c.labels),
-  );
-  const cuts = Math.min(
-    ...carvings.filter((c) => c.flaws === flaws).map((c) => c.cuts),
-  );
+  const clean = carvings.filter((carving) => carving.flaws === flaws);
+  const labels = Math.max(...clean.map((carving) => carving.labels));
+  const cuts = Math.min(...clean.map((carving) => carving.cuts));
   // Bigger counts up to a readable zoom (COMPACT_TARGET).
   const reach = (carving: (typeof carvings)[number]) =>
     Math.min(carving.zoom, COMPACT_TARGET);
-  const fit = carvings.filter(
+  const fit = clean.filter(
     (carving) =>
-      carving.flaws <= flaws &&
       !carving.tall &&
       carving.labels >= labels - LABEL_SLACK(labels) &&
       carving.cuts <= cuts + CUT_SLACK,

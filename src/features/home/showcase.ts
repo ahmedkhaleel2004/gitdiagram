@@ -9,11 +9,18 @@ import {
   type Measure,
   type Rect,
 } from "~/components/e6/carved-geometry";
-import { clearGroupNames } from "~/components/e6/group-names";
 import {
+  clearGroupNames,
+  crosses as runThrough,
+} from "~/components/e6/group-names";
+import {
+  horizontal,
   pathCorners,
+  segmentsOf,
+  vertical,
   type CarvedLayout,
   type Point,
+  type Segment,
 } from "~/features/diagram/carved-layout";
 
 import { widenCutKeys } from "./frame";
@@ -25,8 +32,6 @@ import { widenCutKeys } from "./frame";
  * channels cross. Rows can be pulled apart a little to make room for the
  * names. Pure, so it is tested without a browser.
  */
-
-type Segment = { a: Point; b: Point };
 
 /** A named channel's name keeps this much of its channel showing at each
  *  end of the run it sits on (more where the run ends in an arrowhead). */
@@ -43,34 +48,14 @@ const BESIDE_GAP = 5;
 /** …and at least this far from any other line on either side. */
 const BESIDE_CLEAR = 18;
 
-const vertical = ({ a, b }: Segment) => Math.abs(a[0] - b[0]) < 0.5;
-const horizontal = ({ a, b }: Segment) => Math.abs(a[1] - b[1]) < 0.5;
-
-function segments(d: string): Segment[] {
-  const points = pathCorners(d);
-  const out: Segment[] = [];
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.5) out.push({ a, b });
-  }
-  return out;
-}
+/** A channel's straight runs, down to half a pixel. */
+const segments = (d: string) => segmentsOf(d, 0.5);
 
 const near = (a: Rect, b: Rect, margin: number) =>
   a.x < b.x + b.w + margin &&
   b.x < a.x + a.w + margin &&
   a.y < b.y + b.h + margin &&
   b.y < a.y + a.h + margin;
-
-/** Whether a straight run passes through a box. */
-const runThrough = ({ a, b }: Segment, box: Rect) => {
-  const x0 = Math.min(a[0], b[0]);
-  const x1 = Math.max(a[0], b[0]);
-  const y0 = Math.min(a[1], b[1]);
-  const y1 = Math.max(a[1], b[1]);
-  return x1 > box.x && x0 < box.x + box.w && y1 > box.y && y0 < box.y + box.h;
-};
 
 /** Two runs that cross (one across the other, not end to end, not along
  *  each other: channels that merge into one trunk don't cross). */
