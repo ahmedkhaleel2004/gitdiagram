@@ -173,7 +173,17 @@ const FRESH_WITHIN_MS = 10_000;
  * rewritten at every recheck; the Cache API evicts cold ones sooner anyway.
  */
 const KEEP_SECONDS = 24 * 60 * 60;
+/**
+ * How long Workers KV keeps a page. Its key carries the build, so after a
+ * deploy nobody reads the old build's pages again, and they are stored until
+ * they expire. A page rendered again at least once a day while it is in use
+ * needs no more than two days; one that lives longer keeps a week. A page
+ * that expires while its build is live is answered by the server, as on any
+ * other KV miss, and written again.
+ */
 const KV_EXPIRATION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const KV_SHORT_EXPIRATION_TTL_SECONDS = 2 * 24 * 60 * 60;
+const KV_SHORT_MAX_REVALIDATE_SECONDS = 24 * 60 * 60;
 /**
  * How far apart the two times of one render can be: `set` stamps its copy
  * after the store took the entry, R2 reports when it was uploaded.
@@ -791,8 +801,11 @@ function fitKvMetadata(key: string, meta: KvPageMeta): KvPageMeta | null {
 }
 
 /** How long KV keeps a page: the write and its renewal both go by this. */
-function kvTtlSeconds(_page: NonNullable<Prepared["page"]>): number {
-  return KV_EXPIRATION_TTL_SECONDS;
+function kvTtlSeconds(page: NonNullable<Prepared["page"]>): number {
+  // "false" (never rendered again) is not a number, so it keeps the week.
+  return Number(page.revalidate) <= KV_SHORT_MAX_REVALIDATE_SECONDS
+    ? KV_SHORT_EXPIRATION_TTL_SECONDS
+    : KV_EXPIRATION_TTL_SECONDS;
 }
 
 /**
