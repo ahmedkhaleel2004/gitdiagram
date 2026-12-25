@@ -80,6 +80,32 @@ describe("scripts/cf-warm.mjs", () => {
       expect(headers["x-gitdiagram-warm"]).toBe("preview-secret");
   });
 
+  it("stops looking for repositories to warm when its time is up", async () => {
+    seen.length = 0;
+    // Every page of the browse index takes 20 s.
+    const slowIndex = `
+      const { fetch, Date: { now } } = globalThis;
+      let late = 0;
+      Date.now = () => now() + late;
+      globalThis.fetch = (url, init) => {
+        if (/browse-index\\?(.*&)?page=/.test(url)) late += 20_000;
+        return fetch(url, init);
+      };`;
+    await run(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(slowIndex)}`,
+        script,
+        ...["--origin", origin, "--repos", "100", "--max-seconds", "30"],
+      ],
+      { env: { NODE_ENV: "test", PATH: process.env.PATH ?? "", HOME: home } },
+    );
+    const pages = seen.filter(({ url }) => /browse-index\?.*page=/.test(url));
+    expect(pages.length).toBeGreaterThan(0);
+    expect(pages.length).toBeLessThanOrEqual(6);
+  });
+
   it("asks for RSC with Next's `_rsc`, and counts a redirect as not warmed", async () => {
     seen.length = 0;
     const { stdout } = await warm({});
