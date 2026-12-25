@@ -205,6 +205,8 @@ interface Stored {
   starsFull: number;
   /** charge id -> [created, net cents, sponsor 1 / video 0]. */
   charges: Record<string, [number, number, 0 | 1]>;
+  /** Stripe's whole history has been read, to its first charge. */
+  chargesFull?: boolean;
 }
 
 const empty = (): Stored => ({
@@ -994,9 +996,10 @@ return out`,
   private async readStripe() {
     const key = this.secrets.STRIPE_SECRET_KEY;
     if (!key) throw new Error("No Stripe key.");
-    const known = Object.values(this.s.charges);
     // Everything once; then the last 40 days again (new charges and refunds).
-    const since = known.length ? Math.floor(Date.now() / 1000) - 40 * DAY : 0;
+    const since = this.s.chargesFull
+      ? Math.floor(Date.now() / 1000) - 40 * DAY
+      : 0;
     let after: string | null = null;
     for (let page = 0; page < 50; page++) {
       const query = new URLSearchParams({ limit: "100" });
@@ -1040,6 +1043,7 @@ return out`,
       if (!body.has_more || !body.data.length) break;
       after = body.data[body.data.length - 1]!.id;
     }
+    this.s.chargesFull = true;
   }
 
   private ghToken: string | null = null;
