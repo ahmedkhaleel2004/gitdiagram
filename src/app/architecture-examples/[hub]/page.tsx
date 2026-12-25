@@ -10,7 +10,6 @@ import { loadArchitectureHub } from "~/server/storage/architecture-hubs-read";
 // or repository pages links here.
 
 export const revalidate = 21600;
-export const dynamicParams = true;
 
 export function generateStaticParams() {
   return [];

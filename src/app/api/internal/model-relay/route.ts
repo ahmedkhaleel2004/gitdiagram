@@ -1,7 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { relayModelRequest } from "~/server/model-fetch";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 

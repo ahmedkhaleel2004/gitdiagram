@@ -5,7 +5,6 @@ import { getDiagramPictureData } from "~/server/og/diagram-picture-data";
 import { diagramPictureResponse } from "~/server/og/stored-picture";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 
-export const runtime = "nodejs";
 export const dynamic = "force-static";
 export const revalidate = 86400;
 

@@ -1,7 +1,6 @@
 import { errorText, logEvent } from "~/server/log";
 import { runAiVisibility } from "~/server/visibility/ai-visibility";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 

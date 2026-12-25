@@ -4,7 +4,6 @@ import { RELATED_SHARDS_TAG } from "~/server/storage/related-diagrams-read";
 
 // Daily cron (wrangler.jsonc): rebuilds the "More {language} diagrams" shards
 // from the browse index. Runs where the visitor is, like every internal route.
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 

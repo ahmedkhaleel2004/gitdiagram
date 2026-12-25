@@ -11,7 +11,6 @@ import {
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;
 

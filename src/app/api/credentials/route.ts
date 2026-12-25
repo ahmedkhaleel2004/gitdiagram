@@ -17,7 +17,6 @@ import {
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_CREDENTIAL_REQUEST_BYTES = 4 * 1_024;

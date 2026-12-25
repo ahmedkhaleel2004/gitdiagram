@@ -6,7 +6,6 @@ import { ARCHITECTURE_HUBS_TAG } from "~/server/storage/architecture-hubs-read";
 // the browse index, reading the stored diagrams that are new or were made
 // again (within a time budget; the rest waits a day). Runs where the visitor
 // is, like every internal route.
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 

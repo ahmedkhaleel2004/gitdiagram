@@ -69,7 +69,6 @@ import type {
   VideoGenerationEvent,
 } from "~/features/explainer/types";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 

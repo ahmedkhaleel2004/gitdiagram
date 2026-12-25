@@ -21,7 +21,6 @@ import {
 import { logEvent } from "~/server/log";
 import { recordAgentFetch } from "~/server/visibility/agent-fetch";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 

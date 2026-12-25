@@ -30,7 +30,6 @@ import {
 } from "~/server/explainer/visitor";
 import { errorText, logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 

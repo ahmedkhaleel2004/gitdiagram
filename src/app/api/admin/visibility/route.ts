@@ -8,7 +8,6 @@ import { errorText, logEvent } from "~/server/log";
 import { readAgentFetches } from "~/server/visibility/agent-fetch";
 import { getAiVisibility } from "~/server/visibility/ai-visibility";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 

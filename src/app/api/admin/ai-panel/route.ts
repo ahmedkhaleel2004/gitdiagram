@@ -6,7 +6,6 @@ import {
 import { errorText, logEvent } from "~/server/log";
 import { getPanelView } from "~/server/visibility/ai-panel";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 

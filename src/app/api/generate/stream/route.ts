@@ -122,7 +122,6 @@ import { readControls } from "~/server/admin/controls";
 import { errorText } from "~/server/log";
 import { emitLiveEvent, requestOrigin } from "~/server/admin/live-events";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 

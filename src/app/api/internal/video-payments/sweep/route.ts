@@ -6,7 +6,6 @@ import { reapOrphanedRuns } from "~/server/explainer/run-journal";
 import { readVideoArtifact } from "~/server/explainer/store";
 import { errorText, logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 

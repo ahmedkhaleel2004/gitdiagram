@@ -22,7 +22,6 @@ import { errorText, logEvent } from "~/server/log";
 import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
 import { refreshLayoutPages } from "~/server/storage/repo-page-refresh";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 

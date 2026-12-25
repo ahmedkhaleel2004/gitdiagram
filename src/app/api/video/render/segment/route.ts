@@ -16,7 +16,6 @@ import {
 } from "~/server/explainer/segments";
 import { readVideoArtifact } from "~/server/explainer/store";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // Above one attempt's timeout (SEGMENT_ATTEMPT_MS), which the caller enforces.
 export const maxDuration = 300;

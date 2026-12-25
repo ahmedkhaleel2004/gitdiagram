@@ -20,7 +20,6 @@ import {
   GITHUB_CONNECT_CALLBACK_PATH,
 } from "~/server/github-connect/oauth";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**

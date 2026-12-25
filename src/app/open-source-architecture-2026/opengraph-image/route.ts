@@ -1,7 +1,6 @@
 import { REPORT } from "~/features/architecture-report/content";
 import { createReportSocialImage } from "~/server/og/cards";
 
-export const runtime = "nodejs";
 export const dynamic = "force-static";
 
 export function GET() {

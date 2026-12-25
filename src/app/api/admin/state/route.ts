@@ -5,7 +5,6 @@ import {
   NO_STORE_RESPONSE_HEADERS,
 } from "~/server/http/same-origin-json";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 

@@ -32,7 +32,6 @@ import {
 import { recordSignIn } from "~/server/github-connect/people";
 import { clearStoredCredential } from "~/server/http/request-credentials";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function statesMatch(received: string | null, expected: string): boolean {

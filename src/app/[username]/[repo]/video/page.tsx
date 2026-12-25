@@ -30,7 +30,6 @@ type VideoWatchPageProps = {
 // a new diagram, which spells the name (refreshDiagramPagesHere). This interval
 // is only the fallback refresh.
 export const revalidate = 21600;
-export const dynamicParams = true;
 
 export function generateStaticParams() {
   return [];

@@ -7,7 +7,6 @@ import {
   refreshLayoutPagesHere,
 } from "~/server/storage/repo-page-refresh";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 

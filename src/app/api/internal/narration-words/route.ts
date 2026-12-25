@@ -2,7 +2,6 @@ import { timingSafeEqual } from "node:crypto";
 import { hearOnWorkersAi } from "~/server/explainer/workers-ai-words";
 import { errorText, logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 80;
 
