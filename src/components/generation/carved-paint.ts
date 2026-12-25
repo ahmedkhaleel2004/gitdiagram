@@ -175,12 +175,8 @@ function wrap(context: PaintContext, text: string, width: number, max: number) {
 }
 
 function setSpacing(context: PaintContext, letter: string, word = "0px") {
-  const spaced = context as PaintContext & {
-    letterSpacing?: string;
-    wordSpacing?: string;
-  };
-  if ("letterSpacing" in spaced) spaced.letterSpacing = letter;
-  if ("wordSpacing" in spaced) spaced.wordSpacing = word;
+  if ("letterSpacing" in context) context.letterSpacing = letter;
+  if ("wordSpacing" in context) context.wordSpacing = word;
 }
 
 /**

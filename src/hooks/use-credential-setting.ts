@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   clearCredential,
@@ -82,68 +82,49 @@ export function useCredentialSetting({
     };
   }, [credential, isOpen]);
 
-  const mutateCredential = useCallback(
-    async (action: CredentialMutation) => {
-      const requestRevision = requestRevisionRef.current + 1;
-      requestRevisionRef.current = requestRevision;
+  const mutateCredential = async (action: CredentialMutation) => {
+    const requestRevision = requestRevisionRef.current + 1;
+    requestRevisionRef.current = requestRevision;
+    setState((current) => ({
+      ...current,
+      error: null,
+      pendingAction: action,
+    }));
+
+    try {
+      const status =
+        action === "save"
+          ? await saveCredential(credential, state.value)
+          : await clearCredential(
+              action === "disconnect" ? "github_app" : credential,
+            );
+      if (requestRevisionRef.current !== requestRevision) return false;
       setState((current) => ({
         ...current,
-        error: null,
-        pendingAction: action,
+        isConfigured: status[CREDENTIAL_STATUS_KEYS[credential]],
+        pendingAction: null,
+        status,
+        value: action === "disconnect" ? current.value : "",
       }));
-
-      try {
-        const status =
-          action === "save"
-            ? await saveCredential(credential, state.value)
-            : await clearCredential(
-                action === "disconnect" ? "github_app" : credential,
-              );
-        if (requestRevisionRef.current === requestRevision) {
-          setState((current) => ({
-            ...current,
-            isConfigured: status[CREDENTIAL_STATUS_KEYS[credential]],
-            status,
-            value: action === "disconnect" ? current.value : "",
-          }));
-        }
-        return requestRevisionRef.current === requestRevision;
-      } catch {
-        if (requestRevisionRef.current === requestRevision) {
-          setState((current) => ({
-            ...current,
-            error: action,
-          }));
-        }
-        return false;
-      } finally {
-        if (requestRevisionRef.current === requestRevision) {
-          setState((current) => ({
-            ...current,
-            pendingAction: null,
-          }));
-        }
+      return true;
+    } catch {
+      if (requestRevisionRef.current === requestRevision) {
+        setState((current) => ({
+          ...current,
+          error: action,
+          pendingAction: null,
+        }));
       }
-    },
-    [credential, state.value],
-  );
-
-  const save = useCallback(() => mutateCredential("save"), [mutateCredential]);
-  const clear = useCallback(
-    () => mutateCredential("clear"),
-    [mutateCredential],
-  );
-  const disconnectGitHub = useCallback(
-    () => mutateCredential("disconnect"),
-    [mutateCredential],
-  );
+      return false;
+    }
+  };
 
   return {
     ...state,
     isPending: state.pendingAction !== null,
-    clear,
-    disconnectGitHub,
-    save,
+    clear: () => mutateCredential("clear"),
+    disconnectGitHub: () => mutateCredential("disconnect"),
+    save: () => mutateCredential("save"),
     setValue: (value: string) => {
       setState((current) => ({ ...current, value }));
     },

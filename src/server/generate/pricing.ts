@@ -7,12 +7,6 @@ import {
   GRAPH_ESTIMATED_OUTPUT_TOKENS,
 } from "~/server/generate/generation-policy";
 
-export {
-  EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
-  GRAPH_ESTIMATED_OUTPUT_TOKENS,
-  GRAPH_RETRY_INPUT_BUFFER_TOKENS,
-} from "~/server/generate/generation-policy";
-
 export interface ModelPricing {
   inputPerMillionUsd: number;
   outputPerMillionUsd: number;
@@ -119,35 +113,25 @@ function stripProviderPrefix(model: string): string {
   return model.includes("/") ? (model.split("/").at(-1) ?? model) : model;
 }
 
+/** A model's id without its provider or snapshot date. */
+export function modelFamily(model: string): string {
+  return stripDateSnapshotSuffix(stripProviderPrefix(normalizeModelId(model)));
+}
+
 export function resolvePricingModel(model: string): string | null {
   const normalized = normalizeModelId(model);
   if (MODEL_PRICING[normalized]) return normalized;
 
-  const withoutDate = stripDateSnapshotSuffix(stripProviderPrefix(normalized));
+  const withoutDate = modelFamily(normalized);
   if (MODEL_PRICING[withoutDate]) return withoutDate;
 
-  if (withoutDate.startsWith("gpt-6.2-astra")) return "gpt-6.2-astra";
-  if (withoutDate.startsWith("gpt-6.2-sol")) return "gpt-6.2-sol";
-  if (withoutDate.startsWith("gpt-6.1-sol")) return "gpt-6.1-sol";
-  if (withoutDate.startsWith("gpt-6-sol")) return "gpt-6-sol";
-  if (withoutDate.startsWith("gpt-6-luna")) return "gpt-6-luna";
   if (withoutDate === "gpt-5.6") return "gpt-5.6-sol";
-  if (withoutDate.startsWith("gpt-5.6-sol")) return "gpt-5.6-sol";
-  if (withoutDate.startsWith("gpt-5.6-terra")) return "gpt-5.6-terra";
-  if (withoutDate.startsWith("gpt-5.6-luna")) return "gpt-5.6-luna";
-  if (withoutDate.startsWith("gpt-5.4-pro")) return "gpt-5.4-pro";
-  if (withoutDate.startsWith("gpt-5.4-nano")) return "gpt-5.4-nano";
-  if (withoutDate.startsWith("gpt-5.4")) return "gpt-5.4";
-  if (withoutDate.startsWith("gpt-5.2-pro")) return "gpt-5.2-pro";
-  if (withoutDate.startsWith("gpt-5.2-codex")) return "gpt-5.2-codex";
   if (withoutDate.startsWith("gpt-5.2-chat")) return "gpt-5.2-chat-latest";
-  if (withoutDate.startsWith("gpt-5.2")) return "gpt-5.2";
-  if (withoutDate.startsWith("gpt-5.1")) return "gpt-5.1";
-  if (withoutDate.startsWith("gpt-5-mini")) return "gpt-5-mini";
-  if (withoutDate.startsWith("gpt-5-nano")) return "gpt-5-nano";
-  if (withoutDate.startsWith("gpt-5")) return "gpt-5";
-  if (withoutDate.startsWith("o4-mini")) return "o4-mini";
-  if (withoutDate.startsWith("muse-ember-1.1")) return "muse-ember-1.1";
+  // The longest name it starts with: "gpt-5.4-pro-x" is not a "gpt-5.4".
+  const [known] = Object.keys(MODEL_PRICING)
+    .filter((name) => withoutDate.startsWith(name))
+    .sort((a, b) => b.length - a.length);
+  if (known) return known;
   if (withoutDate.startsWith("muse-ember")) return "muse-ember-1.0";
 
   return null;
@@ -273,6 +257,7 @@ export function createCostSummary(params: {
     params.model,
     params.usage.inputTokens,
     params.usage.outputTokens,
+    params.usage.serviceTier,
   );
 
   const supportsCachePricing = CACHE_PRICED_MODEL.test(pricingModel);
@@ -293,12 +278,10 @@ export function createCostSummary(params: {
       ? (-(1 - readOnlyRate) * reads * pricing.inputPerMillionUsd) / 1_000_000
       : 0;
   const tier = params.usage.serviceTier;
-  const tierMultiplier =
-    supportsCachePricing && (tier === "fast" || tier === "priority") ? 2 : 1;
   const unknownTier = Boolean(
     tier && !["default", "fast", "priority"].includes(tier),
   );
-  const costUsd = (baseCostUsd + cacheAdjustment) * tierMultiplier;
+  const costUsd = baseCostUsd + cacheAdjustment;
   return {
     kind: params.kind,
     approximate: params.approximate || unknownTier,
@@ -315,9 +298,7 @@ export function createEstimateCostSummary(params: {
   analysisModel?: string;
   explanationInputTokens: number;
   graphStaticInputTokens: number;
-  approximate: boolean;
-  note?: string;
-  graphAttemptCount?: number;
+  note: string;
   analysisServiceTier?: string;
   graphServiceTier?: string;
   singlePass?: boolean;
@@ -331,7 +312,7 @@ export function createEstimateCostSummary(params: {
     createCostSummary({
       kind: "estimate",
       model,
-      approximate: params.approximate,
+      approximate: true,
       usage: {
         inputTokens,
         outputTokens,
@@ -354,13 +335,12 @@ export function createEstimateCostSummary(params: {
               params.model,
               params.graphStaticInputTokens +
                 EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
-              GRAPH_ESTIMATED_OUTPUT_TOKENS * (params.graphAttemptCount ?? 1),
+              GRAPH_ESTIMATED_OUTPUT_TOKENS,
               params.graphServiceTier,
             ),
           ]),
     ],
-    params.note ??
-      "Estimate assumes one graph-planning attempt, uncached input and the estimated output usage; actual usage may be higher.",
+    params.note,
   );
 }
 

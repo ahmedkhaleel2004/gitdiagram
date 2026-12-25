@@ -11,29 +11,6 @@ export const SEGMENT_PATH = "/api/video/render/segment";
 /** Video generation: ffmpeg encodes the narration. */
 export const GENERATE_PATH = "/api/video/generate";
 
-/**
- * Routes that spawn ffmpeg or Chromium and so must run in a container:
- * the MP4 render (ffmpeg mix and join), its segments (Chromium + ffmpeg) and
- * video generation.
- */
-export const CONTAINER_PATHS: readonly string[] = [
-  "/api/video/render",
-  SEGMENT_PATH,
-  GENERATE_PATH,
-];
-
-/** The container route a path names (with or without a trailing slash), if any. */
-export function containerPath(pathname: string): string | null {
-  const path =
-    pathname.length > 1 && pathname.endsWith("/")
-      ? pathname.slice(0, -1)
-      : pathname;
-  return CONTAINER_PATHS.includes(path) ? path : null;
-}
-
-export const isContainerPath = (pathname: string) =>
-  containerPath(pathname) !== null;
-
 /** The segment route's header on a 503 that means "this instance is busy, try another". */
 export const SEGMENT_BUSY_HEADER = "X-Video-Segment-Busy";
 
@@ -42,6 +19,13 @@ export const SEGMENT_BUSY_HEADER = "X-Video-Segment-Busy";
  * it counts). A retry skips the router's initial wait before overflow.
  */
 export const SEGMENT_WAITED_HEADER = "X-Video-Segment-Waited";
+
+/**
+ * Marks a segment of an MP4 nobody is waiting for (SEGMENT_AHEAD_HEADER in
+ * src/server/explainer/segments.ts): it takes a free place in the pool or
+ * none, and never wakes overflow.
+ */
+export const SEGMENT_AHEAD_HEADER = "X-Video-Segment-Ahead";
 
 /** Frames per segment (RENDER_FPS × 5 in src/server/explainer/ffmpeg.ts). */
 const SEGMENT_FRAMES = 150;

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExplainerAudio, type SfxCue } from "./audio-mixer";
 import * as timeStretch from "./time-stretch";
@@ -212,15 +213,6 @@ describe("ExplainerAudio", () => {
     expect(mixer.currentTime()).toBeCloseTo(5, 5);
   });
 
-  it("holds the picture back by the output latency", async () => {
-    const { mixer, context } = await loaded();
-    context.outputLatency = 0.2;
-    await mixer.play(0);
-    context.currentTime = 1.05;
-    expect(mixer.currentTime()).toBeCloseTo(0.8, 5);
-    expect(mixer.pause()).toBeCloseTo(0.8, 5);
-  });
-
   it("pauses when the system suspends the sound", async () => {
     const { mixer, context } = await loaded();
     const interrupted = vi.fn();
@@ -274,6 +266,7 @@ describe("ExplainerAudio", () => {
     await mixer.play(0);
     context.currentTime = 1.05;
     expect(mixer.currentTime()).toBeCloseTo(0.79, 5);
+    expect(mixer.pause()).toBeCloseTo(0.79, 5);
   });
 
   it("never steps the clock back when the output latency grows", async () => {

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { Mono } from "~/components/address-card";
 import { useHydrated } from "~/hooks/use-hydrated";
+import { safeDecode } from "~/lib/safe-decode";
 
 /** First path segments that are GitDiagram's own pages, never an owner. */
 const SITE_SECTIONS = new Set([
@@ -97,7 +98,7 @@ export function likelyRepository(pathname: string): string | null {
 export function NotFoundPath() {
   const hydrated = useHydrated();
   const pathname = usePathname() ?? "";
-  const path = hydrated ? decodeSafely(pathname) || "/" : null;
+  const path = hydrated ? safeDecode(pathname) || "/" : null;
   const meant = path === null ? null : likelyRepository(pathname);
   return (
     <>
@@ -122,12 +123,4 @@ export function NotFoundPath() {
       )}
     </>
   );
-}
-
-function decodeSafely(path: string) {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
 }

@@ -3,6 +3,7 @@ import type { DiagramGraph } from "~/features/diagram/graph";
 import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
 import { storedExplanationText } from "~/features/diagram/legacy-explanation";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { formatClock } from "~/lib/format";
 import { SITE_URL } from "~/lib/site";
 import {
   githubRepoSchema,
@@ -216,11 +217,6 @@ export function formatSearchResults(
   ].join("\n");
 }
 
-const duration = (seconds: number) => {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-};
-
 /** get_explainer_video's answer when a video exists. */
 export function formatVideo(video: VideoArtifact): string {
   const ref = { username: video.meta.owner, repo: video.meta.repo };
@@ -232,7 +228,7 @@ export function formatVideo(video: VideoArtifact): string {
     "",
     `Title: ${inline(video.plan.title)}`,
     `Watch: ${videoUrl(ref)}`,
-    `Length: ${duration(video.timing.DURATION)} · made ${day(video.createdAt) ?? "recently"}`,
+    `Length: ${formatClock(Math.round(video.timing.DURATION))} · made ${day(video.createdAt) ?? "recently"}`,
     `Interactive diagram: ${diagramUrl(ref)}`,
     "",
     "## Narration transcript",

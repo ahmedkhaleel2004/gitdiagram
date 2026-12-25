@@ -33,7 +33,6 @@ vi.mock("~/features/credentials/github-connect", async (importOriginal) => ({
     return flags.connect;
   },
 }));
-const openKey = vi.fn();
 vi.mock("sonner", () => ({
   Toaster: () => null,
   toast: { warning: warningToast },
@@ -58,17 +57,24 @@ vi.mock("~/components/mermaid-diagram", () => ({
     </div>
   ),
 }));
-vi.mock("~/components/api-key-dialog", () => ({ ApiKeyDialog: () => null }));
+vi.mock("~/components/api-key-dialog", () => ({
+  ApiKeyDialog: ({
+    isOpen,
+    onClose,
+  }: {
+    isOpen: boolean;
+    onClose: () => void;
+  }) =>
+    isOpen ? <button onClick={onClose}>Close the key dialog</button> : null,
+}));
 function setup(state: DiagramStreamState) {
   useDiagram.mockReturnValue({
     diagram: state.diagram ?? "",
     error: state.error ?? "",
     loading: false,
-    showApiKeyDialog: false,
     handleRegenerate: retry,
     handleCancel: vi.fn(),
     handleDiagramRenderError: vi.fn(),
-    handleOpenApiKeyDialog: openKey,
     state,
   });
 }
@@ -154,7 +160,7 @@ describe("RepoPageClient", () => {
       expect.objectContaining({ description: persistenceWarning }),
     );
   });
-  it("offers the API key escape hatch on rate limits", () => {
+  it("offers the API key escape hatch on rate limits", async () => {
     setup({
       status: "error",
       error: "Too many free generations. Try again later.",
@@ -162,7 +168,7 @@ describe("RepoPageClient", () => {
     });
     render(<RepoPageClient username="Acme" repo="Demo" />);
     fireEvent.click(screen.getByRole("button", { name: /use your ai key/i }));
-    expect(openKey).toHaveBeenCalledOnce();
+    expect(await screen.findByText("Close the key dialog")).toBeVisible();
   });
   it("does not suggest API keys for unrelated failures", () => {
     setup({ status: "error", error: "Something went wrong." });
@@ -324,12 +330,7 @@ describe("RepoPageClient README embeds", () => {
     );
   const openStoredPage = async () => {
     render(
-      <RepoPageClient
-        username="acme"
-        repo="demo"
-        initialState={stored()}
-        initialStateIsAuthoritative
-      />,
+      <RepoPageClient username="acme" repo="demo" initialState={stored()} />,
     );
     await shown("Old-->Stored");
     fireEvent.click(
@@ -384,6 +385,24 @@ describe("RepoPageClient README embeds", () => {
     },
   );
 
+  it("opens and closes the key dialog from a failed run", async () => {
+    run = {
+      status: "error",
+      error: "Too many free generations. Try again later.",
+      error_code: "RATE_LIMITED",
+    };
+    render(<RepoPageClient username="acme" repo="demo" />);
+    const offer = await screen.findByRole("button", {
+      name: /use your ai key/i,
+    });
+    expect(screen.queryByText("Close the key dialog")).toBeNull();
+    fireEvent.click(offer);
+    fireEvent.click(await screen.findByText("Close the key dialog"));
+    expect(screen.queryByText("Close the key dialog")).toBeNull();
+    fireEvent.click(offer);
+    expect(await screen.findByText("Close the key dialog")).toBeVisible();
+  });
+
   it("offers a public page's new public run", async () => {
     await openStoredPage();
     await regenerate();
@@ -416,12 +435,7 @@ describe("RepoPageClient README embeds", () => {
     });
     status.mockResolvedValue({ githubAppConnected: true });
     render(
-      <RepoPageClient
-        username="acme"
-        repo="demo"
-        initialState={stored()}
-        initialStateIsAuthoritative
-      />,
+      <RepoPageClient username="acme" repo="demo" initialState={stored()} />,
     );
     await shown("Mine-->Private");
     await settle();

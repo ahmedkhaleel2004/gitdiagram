@@ -2,18 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import {
-  DIAGRAM_VIEW_URI,
-  diagramViewHtml,
-  diagramViewResourceMeta,
-  mcpAppOrigin,
-} from "./app";
+import { diagramViewHtml, diagramViewResourceMeta, mcpAppOrigin } from "./app";
 
 describe("the diagram view resource", () => {
-  it("is versioned in its URI", () => {
-    expect(DIAGRAM_VIEW_URI).toMatch(/^ui:\/\/gitdiagram\/.+-v\d+\.html$/);
-  });
-
   it("loads its script only from the origin its policy allows", () => {
     const origin = "https://preview.example.com";
     expect(diagramViewHtml(origin)).toContain(

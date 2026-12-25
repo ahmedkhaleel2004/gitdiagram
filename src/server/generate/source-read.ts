@@ -1,5 +1,10 @@
 import { getGitHubApiHeaders } from "../github-auth";
-import { matchesGitBlob, type GithubData, type SourceBlob } from "./github";
+import {
+  matchesGitBlob,
+  readBoundedBytes,
+  type GithubData,
+  type SourceBlob,
+} from "./github";
 import { maxSourceBytes } from "./repository-context";
 import { readNotebook } from "./source-excerpt";
 
@@ -7,7 +12,6 @@ import { readNotebook } from "./source-excerpt";
 // the archive (repository-archive.ts) did not bring them.
 
 interface SourceFile {
-  path: string;
   text: string;
 }
 
@@ -27,34 +31,6 @@ const STRAGGLER_MS = 300;
 // (`redirect: "error"` meant the same on Node, but Cloudflare Workers rejects
 // that option with a TypeError: every diagram made there read no source files
 // at all until this was changed.)
-async function readBoundedBytes(
-  response: Response,
-  limit: number,
-): Promise<Buffer | null> {
-  if (!response.ok || !response.body) {
-    await response.body?.cancel();
-    return null;
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(chunk.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks);
-}
-
 async function readBlob(params: {
   username: string;
   repo: string;
@@ -72,10 +48,6 @@ async function readBlob(params: {
       redirect: "manual",
     },
   );
-  if (!response.ok || !response.body) {
-    await response.body?.cancel();
-    return null;
-  }
   const bytes = await readBoundedBytes(
     response,
     maxSourceBytes(params.path) * 2,
@@ -100,7 +72,7 @@ async function readBlob(params: {
     return null;
   if (!matchesGitBlob(sourceBytes, params.blob.sha)) return null;
   const text = new TextDecoder("utf-8", { fatal: true }).decode(sourceBytes);
-  return { path: params.path, text };
+  return { text };
 }
 
 // Public content delivery avoids spending REST quota on each source file.
@@ -124,7 +96,6 @@ async function readPublicSource(params: {
   if (!bytes || bytes.includes(0)) return null;
   if (!matchesGitBlob(bytes, params.blob.sha)) return "changed";
   return {
-    path: params.path,
     text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
   };
 }

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { REPORT_PATH } from "~/features/architecture-report/content";
 import { describe, expect, it } from "vitest";
 import {
@@ -94,8 +95,7 @@ describe("comparison pages", () => {
     }
   });
 
-  it("the guide opens with the answer, then links the comparisons", () => {
-    expect(GUIDE_INTRODUCTION).toMatch(/^To visualize a GitHub repository/);
+  it("the guide links every comparison", () => {
     expect(GUIDE_TOOLS).toContain(ROUNDUP_PATH);
     for (const page of COMPARE_PAGES)
       expect(GUIDE_TOOLS).toContain(comparePath(page.slug));

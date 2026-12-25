@@ -179,7 +179,7 @@ describe("outbox", () => {
     expect(outbox.drain()).toEqual([
       { type: "update", id: "a", p: "/two", v: 0, h: NOW },
     ]);
-    expect(outbox.size).toBe(0);
+    expect(outbox.drain()).toEqual([]);
   });
 
   it("folds updates into a queued join, and drops a visit too short to show", () => {

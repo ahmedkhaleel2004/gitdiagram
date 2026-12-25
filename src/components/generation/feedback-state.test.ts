@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { feedbackState, pourPhase } from "./feedback-state";
 
@@ -20,4 +21,11 @@ it("says a backup model took over until the drawing starts", () => {
       .description;
   expect(shown("explanation_chunk")).toBe(notice);
   expect(shown("diagram_compiling")).toBe("");
+});
+
+it("calls a lost connection that, not a failed diagram", () => {
+  const state = { status: "error", errorCode: "CONNECTION_LOST" } as const;
+  expect(feedbackState(state, false, false, 40, 0).title).toBe(
+    "Connection lost",
+  );
 });

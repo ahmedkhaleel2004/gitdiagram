@@ -32,7 +32,7 @@ function store(value: unknown) {
 function serverPage() {
   // The server has no window, so nothing drawn before.
   delete (window as unknown as Record<string, unknown>)[FIRST_PAINT_GLOBAL];
-  const html = renderToString(<MainCard sponsor={false} />);
+  const html = renderToString(<MainCard />);
   const container = document.createElement("div");
   container.innerHTML = html;
   document.body.appendChild(container);
@@ -92,7 +92,7 @@ describe("the form's first paint", () => {
       .spyOn(console, "error")
       .mockImplementation((...args) => errors.push(args));
     act(() => {
-      root = hydrateRoot(container, <MainCard sponsor={false} />, {
+      root = hydrateRoot(container, <MainCard />, {
         onRecoverableError: (error) => errors.push(error),
       });
     });
@@ -122,7 +122,7 @@ describe("the form's first paint", () => {
     expect(row.outerHTML).toBe(drawn);
 
     // The same row the form draws when it mounts in the app.
-    const app = render(<MainCard sponsor={false} />);
+    const app = render(<MainCard />);
     const appRow = app.container.querySelector('[title="vercel/next.js"]')!
       .parentElement!.parentElement!;
     expect(appRow.outerHTML).toBe(drawn);

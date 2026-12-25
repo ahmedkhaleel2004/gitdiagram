@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
     theme: "light",
     availableDisplayModes: ["inline", "fullscreen"],
   } as Record<string, unknown>,
-  app: null as null | { ontoolresult?: (result: unknown) => void },
+  app: null as null | {
+    ontoolresult?: (result: unknown) => void;
+    onhostcontextchanged?: () => void;
+  },
 }));
 
 vi.mock("mermaid", () => ({
@@ -86,6 +89,11 @@ describe("the diagram view", () => {
       PAYLOAD.mermaid,
       expect.any(HTMLElement),
     );
+    // Drawn out of sight first, then only the sanitized copy is shown.
+    const { style } = mocks.render.mock.calls[0]![2] as HTMLElement;
+    expect(style.position).toBe("absolute");
+    expect(style.visibility).toBe("hidden");
+    expect(style.pointerEvents).toBe("none");
     expect(view().textContent).toContain("fastapi/fastapi");
     expect(view().textContent).toContain("★ 102,536");
     const canvas = view().querySelector(".gd-canvas")!;
@@ -142,6 +150,37 @@ describe("the diagram view", () => {
     expect(mocks.requestDisplayMode).toHaveBeenCalledWith({
       mode: "fullscreen",
     });
+  });
+
+  it("keeps the reader's zoom when the host reports anything but a new display mode", async () => {
+    let width = 640;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
+      () => width,
+    );
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+    const context = { ...mocks.hostContext };
+    const notice = (change: Record<string, unknown>) => {
+      Object.assign(mocks.hostContext, change);
+      mocks.app?.onhostcontextchanged?.();
+      return view().querySelector<HTMLElement>(".gd-canvas")!.style.transform;
+    };
+    try {
+      await showResult({ content: [], _meta: { [DIAGRAM_META_KEY]: PAYLOAD } });
+      const whole = notice({});
+      // Not moved yet: a new size is fitted again.
+      width = 240;
+      const narrow = notice({ containerDimensions: { width } });
+      expect(narrow).not.toBe(whole);
+      view()
+        .querySelector<HTMLButtonElement>('button[title="Zoom in"]')!
+        .click();
+      const zoomed = notice({ containerDimensions: { width, height: 500 } });
+      expect(zoomed).not.toBe(narrow);
+      expect(notice({ displayMode: "fullscreen" })).not.toBe(zoomed);
+    } finally {
+      mocks.hostContext = context;
+      vi.restoreAllMocks();
+    }
   });
 
   it("offers to make a diagram that does not exist yet", async () => {

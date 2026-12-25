@@ -1,6 +1,7 @@
 import "server-only";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { forwardRefresh } from "~/server/storage/repo-page-refresh";
 
 // A new video for a repository replaces the stored one. The version it
 // replaced keeps its files until the next regeneration, so open tabs still
@@ -40,10 +41,12 @@ export function refreshVideoPages(
   repo: string,
 ): Promise<void> {
   refreshVideoPagesHere(username, repo);
-  const origin = process.env.REVALIDATE_ORIGIN?.trim();
-  return origin
-    ? refreshVideoPagesAt(origin, username, repo)
-    : Promise.resolve();
+  return forwardRefresh(
+    "video",
+    "video.cache_refresh_forward_failed",
+    username,
+    repo,
+  );
 }
 
 /** This instance's own cache (also what /api/internal/revalidate runs). */
@@ -51,32 +54,4 @@ export function refreshVideoPagesHere(username: string, repo: string): void {
   revalidateTag(videoSummaryTag(username, repo), { expire: 0 });
   revalidateTag(VIDEO_CATALOG_TAG, "max");
   revalidatePath(`/${repoKey(username, repo)}/video`);
-}
-
-async function refreshVideoPagesAt(
-  origin: string,
-  username: string,
-  repo: string,
-): Promise<void> {
-  try {
-    const response = await fetch(new URL("/api/internal/revalidate", origin), {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.CRON_SECRET?.trim() ?? ""}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ video: { username, repo } }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    await response.body?.cancel().catch(() => undefined);
-    if (!response.ok) throw new Error(`status ${response.status}`);
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "video.cache_refresh_forward_failed",
-        repository: repoKey(username, repo),
-        error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
-      }),
-    );
-  }
 }

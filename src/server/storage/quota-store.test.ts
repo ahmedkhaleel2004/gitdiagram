@@ -11,7 +11,6 @@ vi.mock("~/server/storage/upstash", () => ({
 }));
 
 import {
-  buildQuotaKey,
   commitQuotaUsageInUpstash,
   reserveQuotaInUpstash,
 } from "~/server/storage/quota-store";
@@ -20,13 +19,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("buildQuotaKey", () => {
-  it("uses the shared complimentary group bucket for the daily key", () => {
-    expect(
-      buildQuotaKey("2026-03-30", "openai-complimentary-small-models"),
-    ).toBe("quota:v2:2026-03-30:openai-complimentary-small-models");
-  });
-
+describe("quota reservations", () => {
   const hold = (over: Partial<Parameters<typeof reserveQuotaInUpstash>[0]>) =>
     reserveQuotaInUpstash({
       quotaDateUtc: "2026-03-30",
@@ -42,7 +35,6 @@ describe("buildQuotaKey", () => {
 
     await expect(hold({ nowMs: 1_774_000_000_000 })).resolves.toEqual({
       admitted: true,
-      usage: { usedTokens: 1_000 },
     });
 
     const key = "quota:v2:2026-03-30:openai-complimentary-small-models";
@@ -88,10 +80,7 @@ describe("buildQuotaKey", () => {
       { result: [0, 9_999_000] },
       { result: 0 },
     ]);
-    await expect(hold({})).resolves.toEqual({
-      admitted: false,
-      usage: { usedTokens: 9_999_000 },
-    });
+    await expect(hold({})).resolves.toEqual({ admitted: false });
   });
 
   it("rejects a hold that could not be marked started, or not be made", async () => {
@@ -107,14 +96,12 @@ describe("buildQuotaKey", () => {
   it("finalizes a reservation by identity so duplicate calls are idempotent", async () => {
     upstashEval.mockResolvedValue(1_345);
 
-    await expect(
-      commitQuotaUsageInUpstash({
-        quotaDateUtc: "2026-03-30",
-        quotaBucket: "openai-complimentary-small-models",
-        committedTokens: 345,
-        reservationId: "reservation-a",
-      }),
-    ).resolves.toEqual({ usedTokens: 1_345 });
+    await commitQuotaUsageInUpstash({
+      quotaDateUtc: "2026-03-30",
+      quotaBucket: "openai-complimentary-small-models",
+      committedTokens: 345,
+      reservationId: "reservation-a",
+    });
 
     expect(upstashEval).toHaveBeenCalledWith(
       expect.objectContaining({

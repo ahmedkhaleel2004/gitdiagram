@@ -1,5 +1,6 @@
 import {
   mermaidNodeLabels,
+  toneFromClasses,
   type CarvedLayout,
   type CarvedShape,
   type CarvedTone,
@@ -56,15 +57,6 @@ function mermaidClickLinks(source: string): Map<string, string> {
   return links;
 }
 
-const TONES = new Set<CarvedTone>([
-  "toneBlue",
-  "toneAmber",
-  "toneMint",
-  "toneRose",
-  "toneIndigo",
-  "toneTeal",
-  "toneNeutral",
-]);
 const SHAPES = new Set<CarvedShape>(["rect", "circle", "database", "hexagon"]);
 
 // Far past anything the generator writes (it caps a diagram's parts and
@@ -100,7 +92,7 @@ const isList = (value: unknown): value is unknown[] =>
 /**
  * Why `value` is not a layout the viewer can draw, or null when it is.
  * Every field is checked, extra fields are not allowed through (the result
- * of parseLayout is rebuilt from the checked fields only).
+ * of checkLayout is rebuilt from the checked fields only).
  */
 function layoutProblem(value: unknown): string | null {
   if (!isRecord(value)) return "not an object";
@@ -126,7 +118,8 @@ function layoutProblem(value: unknown): string | null {
       !isTextOrNull(node.detail) ||
       !isTextOrNull(node.file) ||
       !isTextOrNull(node.href) ||
-      !TONES.has(node.tone as CarvedTone) ||
+      // An unknown tone comes back as the neutral one.
+      toneFromClasses([node.tone as string]) !== node.tone ||
       !SHAPES.has(node.shape as CarvedShape)
     )
       return "bad part";
@@ -223,17 +216,10 @@ export function checkLayout(value: unknown, chart: string): LayoutCheck {
   // Each part links only where the diagram's own click line sends it; any
   // other link is dropped, as a non-GitHub one is.
   const links = mermaidClickLinks(chart);
-  const linked = (node: CarvedLayout["nodes"][number]) => {
-    if (node.href === null) return node;
-    let href: string | null = null;
-    try {
-      href = new URL(node.href).href;
-    } catch {
-      href = null;
-    }
-    return href !== null && links.get(node.id) === href
+  // (withGitHubLinksOnly left only links that parse.)
+  const linked = (node: CarvedLayout["nodes"][number]) =>
+    node.href !== null && links.get(node.id) === new URL(node.href).href
       ? node
       : { ...node, href: null };
-  };
   return { layout: { ...layout, nodes: layout.nodes.map(linked) } };
 }

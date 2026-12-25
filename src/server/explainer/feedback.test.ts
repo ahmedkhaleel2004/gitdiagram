@@ -18,7 +18,7 @@ const feedback = {
   owner: "acme",
   repo: "widgets",
   message: "Loved it.\nThe diagram scene was the best part.",
-  duration: 64.2,
+  duration: 63.6,
   createdAt: "2026-09-25T12:00:00.000Z",
   model: "Claude Opus 5.5",
 };
@@ -26,7 +26,7 @@ const feedback = {
 describe("feedbackEmail", () => {
   it("leads with the message, then says which video, moment and place", () => {
     const { subject, text } = feedbackEmail(
-      { ...feedback, at: 42.4, email: "dev@example.com" },
+      { ...feedback, at: 41.6, email: "dev@example.com" },
       request,
     );
     expect(subject).toBe(

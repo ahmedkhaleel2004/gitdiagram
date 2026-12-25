@@ -45,7 +45,9 @@ const config = defineCloudflareConfig({
 
 // The Cloudflare build has no Next.js proxy: the Worker entry applies its
 // rules itself (scripts/cf-drop-proxy.mjs says why).
-config.buildCommand = "bun run build && node scripts/cf-drop-proxy.mjs";
+// WORKERS_BUILD leaves out what a Worker never runs (next.config.js).
+config.buildCommand =
+  "WORKERS_BUILD=1 bun run build && node scripts/cf-drop-proxy.mjs";
 
 // As on Vercel: a header a route sets itself wins over next.config.js
 // headers() (for example /out's `Referrer-Policy: no-referrer`), and the

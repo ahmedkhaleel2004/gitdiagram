@@ -1,20 +1,14 @@
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { jsonErrorResponse } from "~/server/http/same-origin-json";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { readVoiceClip } from "~/server/explainer/store";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
 
 const querySchema = z.object({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   // The index of the narration clip in the artifact's `voices`. The name is
   // from when every beat had its own clip; videos now have one take (always
   // 0), but older videos still ask for one clip per scene, so it stays.

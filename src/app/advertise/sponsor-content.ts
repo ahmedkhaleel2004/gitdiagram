@@ -24,13 +24,11 @@ export const advertisers = [
     scheduledSponsorCampaigns.flatMap(({ id, sponsor, destination }) => {
       const { logo, advertiserRow } = sponsorCreatives[id];
       if (advertiserRow === false) return [];
-      // One ink for the whole wall: a logo whose light version is in
-      // colour shows its own white monochrome mark, drawn dark on a light
-      // page (inverted) and as it is on a dark one.
-      const mono = !advertiserRow && Boolean(logo.colorDarkSrc && logo.darkSrc);
+      // One ink for the whole wall: a logo in colour needs an ink copy in
+      // its creative's advertiserRow.
       const row = advertiserRow ?? {
-        src: mono ? logo.darkSrc! : logo.src,
-        darkSrc: mono ? undefined : logo.darkSrc,
+        src: logo.src,
+        darkSrc: logo.darkSrc,
         scale: 1,
       };
       // Same area for every logo, so wide wordmarks don't dominate.
@@ -45,7 +43,6 @@ export const advertisers = [
             href: destination,
             src: row.src,
             darkSrc: row.darkSrc,
-            mono,
             width,
             height: Math.round((width * logo.height) / logo.width),
           },
@@ -97,17 +94,9 @@ const shortDayFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   timeZone: "America/Toronto",
 });
-const shortDateFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "America/Toronto",
-});
 const bookingDateFormatter = new Intl.DateTimeFormat("en-US", {
+  ...dateOptions,
   month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "America/Toronto",
 });
 const format = (value: number) => numberFormatter.format(value);
 const date = (value: string, includeTime = false) =>
@@ -168,7 +157,7 @@ export function createSponsorBooking(
     bookedBy: {
       // The paid run's first and last days ("Jan 18 – Feb 16, 2027"): a run
       // ends at the start of its `endsAt` day in Toronto.
-      label: `${shortDayFormatter.format(new Date(bookedFrom))} – ${shortDateFormatter.format(
+      label: `${shortDayFormatter.format(new Date(bookedFrom))} – ${dateFormatter.format(
         new Date(Date.parse(campaign.endsAt) - 1),
       )} booked by`,
       name: creative.name,

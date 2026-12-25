@@ -51,6 +51,7 @@ function repository(
                 encode(text),
               ]),
             ),
+            leftOut: { longPaths: 0, deepPaths: 0 },
             commit: () => null,
             stop: vi.fn(),
           },
@@ -68,6 +69,30 @@ const many = Object.fromEntries(
 );
 
 describe("what a diagram is drawn from", () => {
+  it("logs what the limits left out as counts, in one line, and nothing otherwise", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    await read(repository(many, { done: Promise.resolve(true) }));
+    expect(info).not.toHaveBeenCalled();
+    const files = Object.fromEntries(
+      Array.from({ length: 10 }, (_, file) => [
+        `src/part${file}.py`,
+        Array.from({ length: 10_001 }, (_, i) => `def n${file}_${i}(\n`).join(
+          "",
+        ),
+      ]),
+    );
+    await read({
+      ...repository(files, { done: Promise.resolve(true) }),
+      leftOut: { longPaths: 2, deepPaths: 1 },
+    });
+    expect(info.mock.calls).toEqual([
+      [
+        '{"event":"generate.reading_limits","long_paths":2,"deep_paths":1,"names":10}',
+      ],
+    ]);
+    info.mockRestore();
+  });
+
   it("is every file of the archive, with nothing read one by one", async () => {
     const evidence = await read(
       repository(many, { done: Promise.resolve(true) }),

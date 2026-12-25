@@ -2,7 +2,6 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   instanceName,
-  isContainerPath,
   isSignedSegmentJob,
   parseSegmentJob,
   renderInstance,
@@ -44,26 +43,6 @@ const job: SegmentJob = {
     [1.25, 0.9000000000000001, 2.5],
   ],
 };
-
-describe("container paths", () => {
-  it("are the three routes that spawn ffmpeg or Chromium", () => {
-    for (const path of [
-      "/api/video/render",
-      "/api/video/render/",
-      "/api/video/render/segment",
-      "/api/video/generate",
-    ])
-      expect(isContainerPath(path)).toBe(true);
-    for (const path of [
-      "/",
-      "/api/video",
-      "/api/video/file",
-      "/api/video/render/segment/x",
-      "/api/video/generated",
-    ])
-      expect(isContainerPath(path)).toBe(false);
-  });
-});
 
 describe("segment jobs", () => {
   it("carry the signature the site computes", async () => {

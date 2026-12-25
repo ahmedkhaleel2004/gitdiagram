@@ -105,6 +105,7 @@ async function press(name: string) {
 
 beforeEach(() => {
   window.localStorage.removeItem("gitdiagram.video.volume");
+  window.localStorage.removeItem("gitdiagram.video.captions");
   mixers.length = 0;
   vi.useFakeTimers();
 });
@@ -146,6 +147,23 @@ describe("ExplainerPlayer", () => {
       expect(mixers[0]!.play).not.toHaveBeenCalled();
     },
   );
+  it("remembers captions turned off and the volume", async () => {
+    renderPlayer();
+    await press("Hide captions");
+    fireEvent.change(screen.getByRole("slider", { name: "Volume" }), {
+      target: { value: "40" },
+    });
+    expect(window.localStorage.getItem("gitdiagram.video.captions")).toBe("0");
+    expect(window.localStorage.getItem("gitdiagram.video.volume")).toBe("40");
+    cleanup();
+    renderPlayer();
+    expect(screen.getByRole("button", { name: "Show captions" })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Volume" })).toHaveProperty(
+      "value",
+      "40",
+    );
+  });
+
   it("works with storage blocked and keeps the stage's captions in step", () => {
     const blocked = () => {
       throw new DOMException("Blocked", "SecurityError");

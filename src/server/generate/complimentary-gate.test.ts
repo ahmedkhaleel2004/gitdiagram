@@ -20,8 +20,8 @@ import {
   buildComplimentaryStageTokenEstimate,
   finalizeComplimentaryQuota,
   getComplimentaryDailyLimitTokens,
-  modelMatchesComplimentaryFamily,
   getFreeFirstLimitTokens,
+  modelMatchesComplimentaryFamily,
   mayUseFreeTokensFirst,
   readComplimentaryMode,
   shouldApplyComplimentaryGate,
@@ -141,12 +141,8 @@ describe("complimentary gate", () => {
   });
 
   it("counts a run without limiting it", async () => {
-    reserveQuotaInUpstash.mockResolvedValue({
-      admitted: true,
-      usage: { usedTokens: 0 },
-    });
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: true });
     await admitComplimentaryQuota({
-      model: "gpt-6-luna",
       requestedTokens: 1,
       tokenLimit: Infinity,
     });
@@ -157,21 +153,15 @@ describe("complimentary gate", () => {
   });
 
   it("returns a denial payload with the next UTC reset time", async () => {
-    reserveQuotaInUpstash.mockResolvedValue({
-      admitted: false,
-      usage: { usedTokens: 9_000_000 },
-    });
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: false });
 
     const result = await admitComplimentaryQuota({
-      model: "gpt-5.6-luna",
       requestedTokens: 82_700,
       now: new Date("2026-03-28T12:34:56.000Z"),
     });
 
     expect(result).toEqual({
       admitted: false,
-      message:
-        "GitDiagram's free daily OpenAI capacity is used up for now. I'm a solo student engineer running this free and open source, so please try again after 00:00 UTC or use your own OpenAI API key.",
       quotaResetAt: "2026-03-29T00:00:00.000Z",
     });
     expect(reserveQuotaInUpstash).toHaveBeenCalledWith({
@@ -183,41 +173,11 @@ describe("complimentary gate", () => {
     });
   });
 
-  it("finalizes exact committed usage against Upstash", async () => {
-    commitQuotaUsageInUpstash.mockResolvedValue({
-      usedTokens: 345,
-    });
-
-    await finalizeComplimentaryQuota({
-      reservation: {
-        reservationId: "reservation-a",
-        quotaBucket: "openai-complimentary-small-models",
-        quotaDateUtc: "2026-03-28",
-        quotaResetAt: "2026-03-29T00:00:00.000Z",
-        reservedTokens: 1_000,
-      },
-      committedTokens: 345,
-    });
-
-    expect(commitQuotaUsageInUpstash).toHaveBeenCalledWith({
-      quotaDateUtc: "2026-03-28",
-      quotaBucket: "openai-complimentary-small-models",
-      committedTokens: 345,
-      reservationId: "reservation-a",
-    });
-  });
-
   it("routes quota operations through Upstash", async () => {
-    reserveQuotaInUpstash.mockResolvedValue({
-      admitted: true,
-      usage: { usedTokens: 1_000 },
-    });
-    commitQuotaUsageInUpstash.mockResolvedValue({
-      usedTokens: 1_345,
-    });
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: true });
+    commitQuotaUsageInUpstash.mockResolvedValue(undefined);
 
     const reservation = await admitComplimentaryQuota({
-      model: "gpt-5.6-luna",
       requestedTokens: 1_000,
       now: new Date("2026-03-28T12:34:56.000Z"),
     });
@@ -254,7 +214,7 @@ describe("complimentary gate", () => {
   it("safely retries an ambiguous finalization once", async () => {
     commitQuotaUsageInUpstash
       .mockRejectedValueOnce(new Error("request timed out"))
-      .mockResolvedValueOnce({ usedTokens: 345 });
+      .mockResolvedValueOnce(undefined);
 
     await finalizeComplimentaryQuota({
       reservation: {

@@ -71,12 +71,10 @@ describe("GET /[username]/[repo]/diagram.png", () => {
       stargazerCount: 3,
     });
     await call("acme", "old");
-    expect(mocks.createRepoSocialImage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        username: "acme",
-        repo: "old",
-        isPrivate: false,
-      }),
-    );
+    expect(mocks.createRepoSocialImage).toHaveBeenCalledWith({
+      username: "acme",
+      repo: "old",
+      stargazerCount: 3,
+    });
   });
 });

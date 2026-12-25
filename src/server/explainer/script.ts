@@ -3,6 +3,7 @@ import {
   plainText,
   record,
   records,
+  wholeWordAccents,
   withoutStrangeAddresses,
   writtenLine,
 } from "./text";
@@ -98,7 +99,7 @@ export function normalizeScript(
     .filter((beat) => beat.narration);
   const script = {
     title: clip(clean(input.title) || name, 40),
-    outro: clip(clean(input.outro), 60),
+    outro: wholeWordAccents(clip(clean(input.outro), 60)),
     say: pronunciations(
       input.say,
       beats.map((beat) => beat.narration).join(" "),

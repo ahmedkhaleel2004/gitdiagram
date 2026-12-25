@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { utcDay } from "~/lib/agent-families";
 import { emitLiveEvent } from "~/server/admin/live-events";
 import { refundBudget } from "~/server/explainer/limits";
 import { errorText, logEvent } from "~/server/log";
@@ -38,14 +39,15 @@ const RECORD_TTL_SECONDS = 3_600;
 const HEALTH_TTL_SECONDS = 35 * 86_400;
 
 type RunKind = "generate" | "render";
-type RunOutcome = "complete" | "error";
+/** "stopped": an MP4 nobody asked for gave way (render-ahead.ts). */
+type RunOutcome = "complete" | "error" | "stopped";
 
 interface RunRecord {
   kind: RunKind;
   repository: string;
   format?: string;
   startedAt: number;
-  /** Budget counters to give back if the run dies (see REFUND in limits.ts). */
+  /** Budget counters to give back if the run dies (see REFUND_SCRIPT in limits.ts). */
   refund: string[];
   /** The dashboard feed's running-job id, so a lost run leaves that list. */
   jobId?: string;
@@ -54,8 +56,6 @@ interface RunRecord {
 // Counters and failure records carry the platform's name, from when runs on
 // two hosts were counted apart; stored names keep it.
 const PLATFORM = "cloudflare";
-
-const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 async function count(kind: RunKind, what: string, now = Date.now()) {
   const key = healthKey(utcDay(now));
@@ -68,7 +68,7 @@ return 1`,
   });
 }
 
-/** Remember a run that failed or was lost, for readVideoFailures. */
+/** Remember a run that failed or was lost, for `health` in scripts/video-pipeline-test.mjs. */
 async function remember(failure: {
   kind: RunKind;
   repository: string;
@@ -161,11 +161,12 @@ export function openRun(run: {
       await written;
       await quietly(
         (async () => {
-          // Only the one who removes the entry counts the ending: a run the
-          // reaper already took as lost is not also a failure.
+          // Only the one who removes the entry and its record counts the
+          // ending: a run the reaper already took as lost is not also a
+          // failure, even when a later beat put its entry back.
           const removed = await upstashCommand<number>(["ZREM", RUNS_KEY, id]);
-          await upstashCommand(["DEL", recordKey(id)]);
-          if (removed !== 1) return;
+          const recorded = await upstashCommand<number>(["DEL", recordKey(id)]);
+          if (removed !== 1 || recorded !== 1) return;
           await count(run.kind, outcome);
           if (outcome === "error")
             await remember({
@@ -243,41 +244,63 @@ export async function reapOrphanedRuns(now = Date.now()): Promise<number> {
   return reaped;
 }
 
+/** MP4s being made right now, across every instance. Throws without Redis. */
+export async function rendersRunning(now = Date.now()): Promise<number> {
+  const ids = await upstashCommand<string[]>([
+    "ZRANGEBYSCORE",
+    RUNS_KEY,
+    now - ORPHAN_MS,
+    "+inf",
+  ]);
+  if (!ids?.length) return 0;
+  const records = await upstashCommand<Array<string | null>>([
+    "MGET",
+    ...ids.map(recordKey),
+  ]);
+  return records.filter(
+    (stored) => stored && (JSON.parse(stored) as RunRecord).kind === "render",
+  ).length;
+}
+
 export type VideoHealth = Record<
   RunKind,
-  { started: number; complete: number; error: number; lost: number }
+  {
+    started: number;
+    complete: number;
+    error: number;
+    lost: number;
+    /** MP4s made ahead that gave way to a visitor's. */
+    stopped: number;
+  }
 >;
 
 /**
  * How the pipeline did over the last `days` UTC days (today
- * included): runs started, completed, failed and lost. Started minus the
- * other three are still running, or were lost and not noticed yet.
+ * included): runs started, completed, failed, lost and stopped. Started minus
+ * the others are still running, or were lost and not noticed yet.
  */
 export async function readVideoHealth(
   days = 2,
   now = Date.now(),
 ): Promise<VideoHealth> {
   const health: VideoHealth = {
-    generate: { started: 0, complete: 0, error: 0, lost: 0 },
-    render: { started: 0, complete: 0, error: 0, lost: 0 },
+    generate: { started: 0, complete: 0, error: 0, lost: 0, stopped: 0 },
+    render: { started: 0, complete: 0, error: 0, lost: 0, stopped: 0 },
   };
   for (let back = 0; back < days; back++) {
-    // Redis answers a hash as a flat list of names and values (Upstash's
-    // REST API), or as an object (newer protocol versions).
-    const stored = await upstashCommand<
-      string[] | Record<string, string> | null
-    >(["HGETALL", healthKey(utcDay(now - back * 86_400_000))]);
-    const entries = Array.isArray(stored)
-      ? stored.flatMap((name, index) =>
-          index % 2 === 0 ? [[name, stored[index + 1]] as const] : [],
-        )
-      : Object.entries(stored ?? {});
-    for (const [name, value] of entries) {
-      const [where, kind, what] = name.split(":");
+    // A flat list of names and values.
+    const stored =
+      (await upstashCommand<string[] | null>([
+        "HGETALL",
+        healthKey(utcDay(now - back * 86_400_000)),
+      ])) ?? [];
+    for (let index = 0; index < stored.length; index += 2) {
+      const [where, kind, what] = stored[index]!.split(":");
       if (where !== PLATFORM || (kind !== "generate" && kind !== "render"))
         continue;
       if (what && what in health[kind])
-        health[kind][what as keyof VideoHealth[RunKind]] += Number(value) || 0;
+        health[kind][what as keyof VideoHealth[RunKind]] +=
+          Number(stored[index + 1]) || 0;
     }
   }
   return health;

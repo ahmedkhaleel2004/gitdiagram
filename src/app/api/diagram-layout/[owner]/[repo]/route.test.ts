@@ -69,6 +69,8 @@ describe("GET /api/diagram-layout/{owner}/{repo}", () => {
       version: "v1",
       chartHash: hash,
       layout,
+      // The page's server's own: never sent.
+      carvings: { version: "cv1", candidates: [] },
     });
     const response = await get(`v=v1&h=${hash}`);
     expect(response.status).toBe(200);

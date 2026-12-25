@@ -4,7 +4,7 @@ import type { MouseEvent, PointerEvent } from "react";
 import { useDiagramPointerGestures } from "./use-diagram-pointer-gestures";
 
 afterEach(cleanup);
-function setup() {
+function setup({ touch = true } = {}) {
   const layer = document.createElement("div");
   layer.setPointerCapture = vi.fn();
   layer.hasPointerCapture = vi.fn(() => false);
@@ -25,6 +25,7 @@ function setup() {
     ({ enabled }) =>
       useDiagramPointerGestures({
         enabled,
+        touch,
         layerRef: { current: layer },
         viewRef: { current: view },
         onStart: vi.fn(),
@@ -97,6 +98,18 @@ describe("diagram pointer gestures", () => {
     pointer("Down", 1, 10, 10, node);
     pointer("Up", 1, 10, 10, node);
     expect(click().preventDefault).not.toHaveBeenCalled();
+  });
+  it("lets a finger open a link in the page after a mouse drag", () => {
+    const { pointer, panBy, click } = setup({ touch: false });
+    pointer("Down", 1, 10, 10);
+    pointer("Move", 1, 50, 25);
+    pointer("Up", 1, 50, 25);
+    expect(click().preventDefault).toHaveBeenCalled();
+    panBy.mockClear();
+    pointer("Down", 2, 80, 80, undefined, "touch");
+    pointer("Up", 2, 80, 80, undefined, "touch");
+    expect(click().preventDefault).not.toHaveBeenCalled();
+    expect(panBy).not.toHaveBeenCalled();
   });
   it("does not start a drag from the toolbar or its zoom label", () => {
     const { pointer, panBy } = setup();

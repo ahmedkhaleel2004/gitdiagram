@@ -7,7 +7,7 @@
 //   bun src/server.ts        PORT (8797), BASE (/gitdiagram), SITE_ORIGIN,
 //                            ADMIN_TOKEN_FILE, STATE_DIR
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -25,6 +25,7 @@ import { Worker } from "node:worker_threads";
 import { directoryPage, type Directory } from "./people-directory";
 import { searchView, type SearchView } from "./search";
 import { Site, SiteError } from "./site";
+import { saveStateFile, tryStateFile } from "./state-file";
 import { Usage } from "./usage";
 import { liveView, stateView } from "./view";
 
@@ -50,6 +51,8 @@ const HISTORY_MS = 24 * 60 * 60_000;
 const LIVE_HISTORY_SENT_MS = (3 * 60 + 5) * 60_000;
 const SAMPLE_MS = 60_000;
 const SEARCH_TTL_MS = 5 * 60_000;
+// How soon an open page may have unreadable reports asked for again.
+const SEARCH_RETRY_MS = 60_000;
 const SEARCH_REFRESH_MS = 4 * 60_000;
 const MONEY_MS = 10 * 60_000;
 
@@ -264,7 +267,6 @@ function currentLive() {
     rev: liveRev,
     status: live.status,
     sourceAt: presenceAt,
-    latency: live.latency,
     protocol: live.site.protocol,
     view: liveView(live.site, state?.controls.priorityPlaces ?? "cities", now),
     history: history.filter(([at]) => at > now - LIVE_HISTORY_SENT_MS),
@@ -285,14 +287,7 @@ function sample() {
   const now = Date.now();
   history.push([now, liveView(live.site, "cities", now).people]);
   history = history.filter(([at]) => at > now - HISTORY_MS);
-  try {
-    mkdirSync(STATE_DIR, { recursive: true });
-    writeFileSync(HISTORY_FILE, JSON.stringify(history));
-  } catch (error) {
-    console.error(
-      JSON.stringify({ event: "history_write_failed", error: String(error) }),
-    );
-  }
+  tryStateFile(HISTORY_FILE, JSON.stringify(history), "history_write_failed");
 }
 setInterval(sample, SAMPLE_MS).unref();
 // A first point soon after the socket opens, so the line starts at once.
@@ -323,34 +318,52 @@ try {
   // No prior cache on disk yet.
 }
 
+/** One of the site's search reports, or null (and why, in the log). */
+async function searchReport<T>(path: string): Promise<T | null> {
+  try {
+    return await site.json<T>(path);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "search_report_failed",
+        path,
+        error: String(error),
+      }),
+    );
+    return null;
+  }
+}
+
+/** When the reports were last asked for, whatever came back. */
+let searchTriedAt = 0;
+
 async function refreshSearch(): Promise<SearchView> {
   searching ??= (async () => {
+    searchTriedAt = Date.now();
     try {
       const [visibility, panel] = await Promise.all([
-        site.json<VisibilityReport>("/api/admin/visibility").catch(() => null),
-        site.json<PanelView>("/api/admin/ai-panel").catch(() => null),
+        searchReport<VisibilityReport>("/api/admin/visibility"),
+        searchReport<PanelView>("/api/admin/ai-panel"),
       ]);
       if (!visibility && !panel)
         throw new SiteError("The search reports could not be read.", 503);
-      const view = searchView(visibility, panel);
-      if (!visibility && search) {
-        view.daily = search.view.daily;
-        view.crawlers = search.view.crawlers;
-      }
-      if (!panel && search) view.weekly = search.view.weekly;
-      const now = (!visibility || !panel) && search ? search.at : Date.now();
+      const view = searchView(visibility, panel, search?.view);
+      const complete = visibility?.summaries && visibility.agents && panel;
+      const now = !complete && search ? search.at : Date.now();
       const nextJson = JSON.stringify(view);
       const changed = searchPayload?.json !== nextJson;
+      const news = changed || search?.at !== now;
       search = { at: now, view };
       if (changed || !searchPayload) {
         searchPayload = packPayload(nextJson);
       }
-      searchRev++;
-      broadcast("search", { v: searchRev });
-      try {
-        mkdirSync(STATE_DIR, { recursive: true });
-        writeFileSync(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
-      } catch {}
+      // A page reads the reports again when told of them, and a read of old
+      // ones asks the site again: say nothing when there is nothing new.
+      if (news) {
+        searchRev++;
+        broadcast("search", { v: searchRev });
+      }
+      tryStateFile(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
       return view;
     } finally {
       searching = null;
@@ -359,18 +372,14 @@ async function refreshSearch(): Promise<SearchView> {
   return searching;
 }
 
-void refreshSearch().catch((error) =>
-  console.error(
-    JSON.stringify({ event: "search_failed", error: String(error) }),
-  ),
-);
-setInterval(() => {
+const pollSearch = () =>
   void refreshSearch().catch((error) =>
     console.error(
       JSON.stringify({ event: "search_failed", error: String(error) }),
     ),
   );
-}, SEARCH_REFRESH_MS).unref();
+pollSearch();
+setInterval(pollSearch, SEARCH_REFRESH_MS).unref();
 
 // ---- money, usage, people --------------------------------------------------
 
@@ -457,13 +466,7 @@ peopleWorker.on("error", (error) => {
 
 function usageResponse(request: Request): Response {
   usage.watched();
-  const payload = usage.view();
-  if (request.headers.get("if-none-match") === payload.etag)
-    return new Response(null, {
-      status: 304,
-      headers: { ETag: payload.etag, "Cache-Control": "private, no-store" },
-    });
-  return sendEncoded(request, payload, { ETag: payload.etag });
+  return sendEncoded(request, usage.view());
 }
 
 // ---- HTML with embedded snapshots (cached per combined revision) -----------
@@ -552,11 +555,12 @@ async function pageResponse(request: Request) {
 
 const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 
+const frame = (event: string, data: unknown) =>
+  encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
 function broadcast(event: string, data: unknown) {
   if (!clients.size) return;
-  const chunk = encoder.encode(
-    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
-  );
+  const chunk = frame(event, data);
   for (const client of clients) {
     try {
       client.enqueue(chunk);
@@ -602,48 +606,17 @@ function stream(request: Request, url: URL): Response {
       clients.add(controller);
       usage.watched();
       controller.enqueue(encoder.encode("retry: 2000\n\n"));
-      if (want("s", stateRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: state\ndata: ${JSON.stringify(stateMessage())}\n\n`,
-          ),
-        );
-      if (want("l", liveRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: live\ndata: ${JSON.stringify(liveMessage())}\n\n`,
-          ),
-        );
-      if (want("m", moneyRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: money\ndata: ${JSON.stringify(moneyMessage())}\n\n`,
-          ),
-        );
+      const send = (event: string, data: unknown) =>
+        controller.enqueue(frame(event, data));
+      if (want("s", stateRev)) send("state", stateMessage());
+      if (want("l", liveRev)) send("live", liveMessage());
+      if (want("m", moneyRev)) send("money", moneyMessage());
       if (behind("u", usage.currentVersion()))
-        controller.enqueue(
-          encoder.encode(
-            `event: usage\ndata: ${JSON.stringify({ v: usage.currentVersion() })}\n\n`,
-          ),
-        );
+        send("usage", { v: usage.currentVersion() });
       if (behind("t", topsRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: tops\ndata: ${JSON.stringify({ v: topsRev, lists: usage.allTops() })}\n\n`,
-          ),
-        );
-      if (behind("q", searchRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: search\ndata: ${JSON.stringify({ v: searchRev })}\n\n`,
-          ),
-        );
-      if (behind("p", peopleRev))
-        controller.enqueue(
-          encoder.encode(
-            `event: people\ndata: ${JSON.stringify({ v: peopleRev })}\n\n`,
-          ),
-        );
+        send("tops", { v: topsRev, lists: usage.allTops() });
+      if (behind("q", searchRev)) send("search", { v: searchRev });
+      if (behind("p", peopleRev)) send("people", { v: peopleRev });
       // Always flush a comment so EventSource fires "open" immediately even
       // when every embedded revision already matches.
       controller.enqueue(encoder.encode(": ok\n\n"));
@@ -695,13 +668,9 @@ async function action(request: Request, path: string): Promise<Response> {
     let response: Response;
     switch (path) {
       case "controls":
-        response = await site.forward("/api/admin/controls", body);
-        break;
       case "reset":
-        response = await site.forward("/api/admin/reset", body);
-        break;
       case "claude-credit":
-        response = await site.forward("/api/admin/claude-credit", body);
+        response = await site.forward(`/api/admin/${path}`, body);
         break;
       case "operator": {
         const ticket = await site.json<{ ticket: string }>(
@@ -746,16 +715,14 @@ function saveCore() {
   if (!state || !moneyView || !receivedPresence || live.status !== "live")
     return;
   try {
-    writeFileSync(
-      coreFile + ".tmp",
+    saveStateFile(
+      coreFile,
       JSON.stringify({
         state: { view: stateView(state), at: stateAt },
         money: moneyView,
         live: currentLive(),
       }),
-      { mode: 0o600 },
     );
-    renameSync(coreFile + ".tmp", coreFile);
   } catch (error) {
     console.error("Could not save dashboard snapshot", error);
   }
@@ -799,8 +766,8 @@ Bun.serve({
     if (path === `${BASE}/api/search` && request.method === "GET") {
       if (
         !search ||
-        url.searchParams.has("fresh") ||
-        Date.now() - search.at >= SEARCH_TTL_MS
+        (Date.now() - search.at >= SEARCH_TTL_MS &&
+          Date.now() - searchTriedAt >= SEARCH_RETRY_MS)
       ) {
         void refreshSearch().catch(() => undefined);
       }
@@ -842,13 +809,6 @@ Bun.serve({
         );
       }
     }
-    if (path === `${BASE}/people-search.js` && request.method === "GET")
-      return new Response(Bun.file(join(PUBLIC, "people-search.js")), {
-        headers: {
-          "Cache-Control": "private, no-store",
-          "Content-Type": "text/javascript",
-        },
-      });
     if (path === `${BASE}/api/people/directory` && request.method === "GET") {
       const view =
         url.searchParams.get("view") === "stars" ? "stars" : "people";
@@ -861,32 +821,22 @@ Bun.serve({
         "X-Revision": String(peopleRev),
       });
     if (path === `${BASE}/api/people` && request.method === "GET") {
-      try {
-        const q = url.searchParams;
-        const params = {
-          view: q.get("view") ?? "people",
-          sort: q.get("sort") ?? "followers",
-          q: q.get("q") ?? "",
-          offset: Number(q.get("offset") ?? 0),
-          limit: Number(q.get("limit") ?? 60),
-        };
-        const result = directoryPage(people, params);
-        if (typeof result !== "string") return sendEncoded(request, result);
-        return new Response(result, {
-          headers: {
-            "Content-Type": "application/json",
-            "Cache-Control": "private, no-store",
-          },
-        });
-      } catch (error) {
-        return json(
-          {
-            error:
-              error instanceof Error ? error.message : "Could not read people.",
-          },
-          502,
-        );
-      }
+      const q = url.searchParams;
+      const params = {
+        view: q.get("view") ?? "people",
+        sort: q.get("sort") ?? "followers",
+        q: q.get("q") ?? "",
+        offset: Number(q.get("offset") ?? 0),
+        limit: Number(q.get("limit") ?? 60),
+      };
+      const result = directoryPage(people, params);
+      if (typeof result !== "string") return sendEncoded(request, result);
+      return new Response(result, {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "private, no-store",
+        },
+      });
     }
     if (path.startsWith(`${BASE}/api/`) && request.method === "POST")
       return action(request, path.slice(`${BASE}/api/`.length));

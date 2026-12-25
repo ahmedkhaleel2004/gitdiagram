@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
   cleanLegacyExplanation,
@@ -66,6 +67,22 @@ describe("cleanLegacyExplanation", () => {
     ].join("\n");
     expect(cleanLegacyExplanation(current)).toBe(current);
     expect(storedExplanationText(current)).toBe(current);
+  });
+
+  it("keeps tags written as code, and still turns old HTML into Markdown", () => {
+    const current = [
+      "Mounts into a `<div>`, wraps every `<a>` in `Arc<P>` or `Handler<A, B>`.",
+      "",
+      "```html",
+      "<p><b>Hello</b></p>",
+      "```",
+    ].join("\n");
+    expect(storedExplanationText(current)).toBe(current);
+    expect(
+      storedExplanationText(
+        "<h2>The <code>api</code></h2><p>Serves <b>every</b> <a href='/x'>page</a> &amp; feed.</p>",
+      ),
+    ).toBe("## The `api`\n\nServes **every** page & feed.");
   });
 
   it("shows nothing rather than a guide with no facts left", () => {

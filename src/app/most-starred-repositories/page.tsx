@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Editorial, EditorialHead, editorial } from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
+import { SHARE_IMAGE } from "~/features/guide/article-metadata";
 import {
   POPULAR,
   POPULAR_DESCRIPTION,
@@ -13,6 +14,7 @@ import {
   popularIntro,
   repositoryPath,
 } from "~/features/popular-repos/content";
+import { breadcrumbJsonLd } from "~/lib/breadcrumb-json-ld";
 import { SITE_URL } from "~/lib/site";
 
 // A crawlable index of the diagrams of the most-starred GitHub repositories.
@@ -31,11 +33,13 @@ export const metadata: Metadata = {
     url: POPULAR_URL,
     siteName: "GitDiagram",
     type: "website",
+    images: [SHARE_IMAGE],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: POPULAR_TITLE,
     description: POPULAR_DESCRIPTION,
+    images: [SHARE_IMAGE.url],
   },
 };
 
@@ -69,23 +73,10 @@ function popularJsonLd() {
           url: `${SITE_URL}${repositoryPath(entry.repository)}`,
         })),
       },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          {
-            "@type": "ListItem",
-            position: 1,
-            name: "GitDiagram",
-            item: SITE_URL,
-          },
-          {
-            "@type": "ListItem",
-            position: 2,
-            name: "Most-starred repositories",
-            item: POPULAR_URL,
-          },
-        ],
-      },
+      breadcrumbJsonLd([
+        { name: "GitDiagram", url: SITE_URL },
+        { name: "Most-starred repositories", url: POPULAR_URL },
+      ]),
     ],
   };
 }

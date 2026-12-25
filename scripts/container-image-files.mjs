@@ -4,6 +4,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
+import { DIAGRAM_CARVING_FILES } from "./diagram-carving-version.mjs";
 import { DIAGRAM_LAYOUT_FILES } from "./diagram-layout-version.mjs";
 
 /**
@@ -31,6 +32,7 @@ async function routeSources(root) {
       file.endsWith("/route.ts"),
     ),
     "src/app/api/internal/diagram-layout/route.ts",
+    "src/app/api/internal/browse-index/drain/route.ts",
     // The page Chromium lays diagrams out in (built into the image).
     "src/features/diagram/layout-engine.ts",
     "src/proxy.ts",
@@ -74,8 +76,13 @@ export async function containerImageFiles(root) {
     // them): a new layout version is always a new image, or the containers
     // would answer every ask for it with 409.
     ...DIAGRAM_LAYOUT_FILES,
+    // The same for the carving version: a container on an older one would
+    // store carvings no page reads.
+    ...DIAGRAM_CARVING_FILES,
+    "scripts/diagram-carving-version.mjs",
     "scripts/diagram-layout-version.mjs",
     "scripts/build-diagram-layout-engine.mjs",
+    "scripts/mermaid-patch.mjs",
     // What the image is built from and with.
     ...[
       "Dockerfile",

@@ -53,7 +53,6 @@ export function ReelStage({
   rate,
   warmHold,
   audible,
-  captions,
   insets,
   onProgress,
   onSpeedWaiting,
@@ -72,8 +71,6 @@ export function ReelStage({
   warmHold: boolean;
   /** The feed's sound is on (unlocked by a tap): the narration sets the clock. */
   audible: boolean;
-  /** The spoken words on the film. */
-  captions: boolean;
   insets: () => ReelInsets;
   /** How far through the reel is (0 to 1), every frame while it plays. */
   onProgress: (fraction: number) => void;
@@ -136,7 +133,6 @@ export function ReelStage({
 
   // Read when the stage asks, so the handshake below runs once per video.
   const readInsets = useEffectEvent(insets);
-  const readCaptions = useEffectEvent(() => captions);
   const reportFailure = useEffectEvent(onFailed);
   const reportSpeed = useEffectEvent(onSpeedWaiting);
 
@@ -159,7 +155,7 @@ export function ReelStage({
             spec: video.plan,
             meta: video.meta,
             timing: video.timing,
-            captions: readCaptions(),
+            captions: true,
             layout: "reel",
             insets: readInsets(),
           },
@@ -305,15 +301,6 @@ export function ReelStage({
       tracker?.pause();
     };
   }, [ready, playing, audible, duration, show]);
-
-  // Captions come on with the sound (a stage still building takes them in
-  // its load message).
-  useEffect(() => {
-    frame.current?.contentWindow?.postMessage(
-      { type: "captions", on: captions },
-      window.location.origin,
-    );
-  }, [captions]);
 
   // Off screen, a reel waits at its start for the next time it comes round
   // (its still shows meanwhile). On screen but paused at its very start, it

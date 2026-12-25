@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forwardToRender, type RenderEnv } from "./container";
 import {
+  GENERATE_PATH,
   SEGMENT_BUSY_HEADER,
   SEGMENT_PATH,
   SEGMENT_WAITED_HEADER,
@@ -53,6 +54,38 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("container routes", () => {
+  it("runs generation on its own instance and the rest on the render pool", async () => {
+    dispatch.mockImplementation(() => new Response("accepted"));
+    const ask = (path: string) =>
+      forwardToRender(
+        new Request(`https://gitdiagram.com${path}`, {
+          method: "POST",
+          body: "{}",
+        }),
+        { ...env, GENERATE: {} } as RenderEnv,
+      );
+    for (const path of [
+      GENERATE_PATH,
+      `${GENERATE_PATH}/`,
+      "/api/video/render",
+      "/api/internal/diagram-layout",
+    ])
+      await ask(path);
+    expect(dispatch.mock.calls.flat()).toEqual([
+      "generate",
+      "generate",
+      "render-0",
+      "render-0",
+    ]);
+    // A segment nobody signed starts nothing.
+    dispatch.mockClear();
+    for (const path of [SEGMENT_PATH, `${SEGMENT_PATH}/`])
+      expect((await ask(path)).ok).toBe(false);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
 describe("segment routing", () => {
   it("waits once on a full pool and takes a freed slot before waking overflow", async () => {
     vi.useFakeTimers();
@@ -72,10 +105,14 @@ describe("segment routing", () => {
   });
 
   it("uses overflow on the same request when regular slots stay busy", async () => {
+    vi.useFakeTimers();
     dispatch.mockImplementation((name) =>
       name === "render-2" ? new Response("accepted") : busy(),
     );
-    const answer = await forwardToRender(await segment(), env);
+    const pending = forwardToRender(await segment(), env);
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
+    await vi.advanceTimersByTimeAsync(1000);
+    const answer = await pending;
     expect(answer.headers.get("X-Render-Instance")).toBe("2");
     expect(dispatch.mock.calls.flat()).toEqual([
       "render-0",

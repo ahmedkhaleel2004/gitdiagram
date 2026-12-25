@@ -31,11 +31,6 @@
   color: var(--e6-muted);
 }
 
-.error {
-  margin-top: 8px;
-  color: var(--e6-danger);
-}
-
 .diagnostic,
 .block pre {
   overflow-x: auto;

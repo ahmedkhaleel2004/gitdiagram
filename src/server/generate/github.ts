@@ -12,6 +12,8 @@ import {
   type ArchiveWorth,
   type RepositoryArchive,
 } from "./repository-archive";
+import { isManifestPath, readingRules } from "./repository-context";
+import { isWithinLimits, logLeftOut, type LeftOut } from "./repository-shape";
 
 interface GitHubRepoResponse {
   full_name?: string;
@@ -65,6 +67,8 @@ export interface GithubData {
   sourceBlobs?: ReadonlyMap<string, SourceBlob>;
   /** GitHub listed only part of the tree (over 100,000 entries or 7 MB). */
   treeTruncated?: boolean;
+  /** What the limits on paths left out, when they did. */
+  leftOut?: LeftOut;
   /** The whole repository in one download, perhaps still arriving. */
   archive?: RepositoryArchive;
 }
@@ -100,13 +104,9 @@ const MAX_PUBLIC_TREE_CACHE_CHARACTERS = 4_000_000;
 const MAX_MISSING_TOP_LEVEL_FETCHES = 8;
 const GIT_SHA = /^[a-f0-9]{40,64}$/;
 
-interface PublicTreeCacheEntry {
+interface PublicTreeCacheEntry extends TreeIndex {
   etag: string;
-  fileTree: string;
-  pathTypes: ReadonlyMap<string, RepositoryPathType>;
-  sourceBlobs?: ReadonlyMap<string, SourceBlob>;
   treeTruncated: boolean;
-  readmeBlob?: ReadmeBlob;
   characters: number;
 }
 
@@ -117,7 +117,7 @@ interface ReadmeBlob extends SourceBlob {
 type JsonFetchResult<T> =
   { notModified: true } | { notModified: false; value: T; etag: string | null };
 
-// Fluid instances can reuse unchanged public trees without retaining private
+// Worker isolates can reuse unchanged public trees without retaining private
 // repository data. Every reuse is revalidated with GitHub, so repository
 // changes remain visible immediately while 304 responses avoid the largest
 // response body and JSON parse in the ingestion path.
@@ -416,45 +416,68 @@ async function getMissingTopLevelEntries(
   }
 }
 
+function hasSource(pathTypes: GithubData["pathTypes"]): boolean {
+  const { isSource } = readingRules(pathTypes);
+  for (const [path, type] of pathTypes)
+    if (type === "blob" && isSource(path) && !isManifestPath(path)) return true;
+  return false;
+}
+
 interface TreeIndex {
   fileTree: string;
   pathTypes: ReadonlyMap<string, RepositoryPathType>;
   sourceBlobs: ReadonlyMap<string, SourceBlob>;
   readmeBlob?: ReadmeBlob;
+  leftOut?: LeftOut;
 }
 
-function indexTree(items: readonly GitHubTreeItem[]): TreeIndex {
+/** A plain file as the listing describes it; null for anything else or odd. */
+function blobOf(item: GitHubTreeItem): SourceBlob | null {
+  return item.type === "blob" &&
+    (item.mode === "100644" || item.mode === "100755") &&
+    typeof item.sha === "string" &&
+    GIT_SHA.test(item.sha) &&
+    typeof item.size === "number" &&
+    item.size >= 0
+    ? { sha: item.sha, size: item.size }
+    : null;
+}
+
+/**
+ * Null when there is nothing to draw: an empty listing, or one whose source is
+ * all over the limits.
+ */
+function indexTree(
+  items: readonly GitHubTreeItem[],
+  leftOut: LeftOut = { longPaths: 0, deepPaths: 0 },
+): TreeIndex | null {
   const paths: string[] = [];
   const pathTypes = new Map<string, RepositoryPathType>();
   const sourceBlobs = new Map<string, SourceBlob>();
   for (const item of items) {
-    if (typeof item.path === "string" && shouldIncludeFile(item.path)) {
+    if (
+      typeof item.path === "string" &&
+      isWithinLimits(item.path, leftOut) &&
+      shouldIncludeFile(item.path)
+    ) {
       paths.push(item.path);
       if (item.type === "blob" || item.type === "tree") {
         pathTypes.set(item.path, item.type);
-        if (
-          item.type === "blob" &&
-          (item.mode === "100644" || item.mode === "100755") &&
-          typeof item.sha === "string" &&
-          GIT_SHA.test(item.sha) &&
-          typeof item.size === "number" &&
-          item.size >= 0
-        ) {
-          sourceBlobs.set(item.path, { sha: item.sha, size: item.size });
-        }
+        const blob = blobOf(item);
+        if (blob) sourceBlobs.set(item.path, blob);
       }
     }
   }
 
-  if (!paths.length) {
-    throw new Error(EMPTY_REPOSITORY_ERROR);
-  }
+  const isCut = leftOut.longPaths + leftOut.deepPaths > 0;
+  if (!paths.length || (isCut && !hasSource(pathTypes))) return null;
 
   return {
     fileTree: paths.join("\n"),
     pathTypes,
     sourceBlobs,
     readmeBlob: findReadmeBlob(items),
+    ...(isCut ? { leftOut } : {}),
   };
 }
 
@@ -465,13 +488,7 @@ async function getFileTree(
   headers: HeadersInit,
   usePublicConditionalCache: boolean,
   signal?: AbortSignal,
-): Promise<{
-  fileTree: string;
-  pathTypes: ReadonlyMap<string, RepositoryPathType>;
-  sourceBlobs?: ReadonlyMap<string, SourceBlob>;
-  treeTruncated: boolean;
-  readmeBlob?: ReadmeBlob;
-}> {
+): Promise<TreeIndex & { treeTruncated: boolean }> {
   // Branch names may contain URL-significant characters ("#", "?", …).
   // encodeURIComponent also encodes "/" as %2F, which the trees API accepts
   // in the {tree_sha} position; plain branch names are unchanged.
@@ -508,15 +525,7 @@ async function getFileTree(
       throw new Error(EMPTY_REPOSITORY_ERROR);
     throw error;
   });
-  if (result.notModified && cached) {
-    return {
-      fileTree: cached.fileTree,
-      pathTypes: cached.pathTypes,
-      sourceBlobs: cached.sourceBlobs,
-      treeTruncated: cached.treeTruncated,
-      readmeBlob: cached.readmeBlob,
-    };
-  }
+  if (result.notModified && cached) return cached;
   if (result.notModified) {
     throw new Error("GitHub returned an unexpected not-modified response.");
   }
@@ -551,7 +560,13 @@ async function getFileTree(
       }),
     );
   }
-  const { fileTree, pathTypes, sourceBlobs, readmeBlob } = indexTree(items);
+  const cut: LeftOut = { longPaths: 0, deepPaths: 0 };
+  const index = indexTree(items, cut);
+  if (!index) {
+    logLeftOut(cut);
+    throw new Error(EMPTY_REPOSITORY_ERROR);
+  }
+  const { fileTree, pathTypes, sourceBlobs, readmeBlob, leftOut } = index;
 
   if (usePublicConditionalCache) {
     deletePublicTreeCacheEntry(url);
@@ -574,13 +589,21 @@ async function getFileTree(
         sourceBlobs,
         treeTruncated,
         readmeBlob,
+        leftOut,
         characters: fileTree.length,
       });
       publicTreeCacheCharacters += fileTree.length;
     }
   }
 
-  return { fileTree, pathTypes, sourceBlobs, treeTruncated, readmeBlob };
+  return {
+    fileTree,
+    pathTypes,
+    sourceBlobs,
+    treeTruncated,
+    readmeBlob,
+    leftOut,
+  };
 }
 
 class MissingReadmeError extends Error {}
@@ -627,19 +650,12 @@ function findReadmeBlob(
       if (!match) continue;
       // Anything else named README here (a symlink, a folder, a file the
       // listing describes oddly) leaves the choice to GitHub.
-      if (
-        item.type !== "blob" ||
-        (item.mode !== "100644" && item.mode !== "100755") ||
-        typeof item.sha !== "string" ||
-        !GIT_SHA.test(item.sha) ||
-        typeof item.size !== "number" ||
-        item.size < 0
-      )
-        return undefined;
+      const blob = blobOf(item);
+      if (!blob) return undefined;
       const extension = match[1]?.toLowerCase() ?? "";
       const known = README_EXTENSION_ORDER.indexOf(extension);
       candidates.push({
-        blob: { path: item.path, sha: item.sha, size: item.size },
+        blob: { path: item.path, ...blob },
         rank: known === -1 ? README_EXTENSION_ORDER.length : known,
       });
     }
@@ -657,12 +673,15 @@ function findReadmeBlob(
   return undefined;
 }
 
-/** The body, or null when it is longer than `limit` bytes. */
-async function readAtMost(
+/** The body, or null when it is no "ok" answer or longer than `limit` bytes. */
+export async function readBoundedBytes(
   response: Response,
   limit: number,
-): Promise<Uint8Array | null> {
-  if (!response.body) return null;
+): Promise<Buffer | null> {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    return null;
+  }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -702,17 +721,11 @@ async function readPublicReadme(
       redirect: "manual",
       signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
     });
-    if (!response.ok) {
-      await response.body?.cancel();
-      return null;
-    }
-    const bytes = await readAtMost(response, blob.size);
+    const bytes = await readBoundedBytes(response, blob.size);
     if (!bytes || !matchesGitBlob(bytes, blob.sha)) return null;
-    return Buffer.from(bytes).toString("utf-8");
-  } catch (error) {
+    return bytes.toString("utf-8");
+  } catch {
     signal?.throwIfAborted();
-    if (error instanceof Error && error.message === REPOSITORY_TOO_LARGE_ERROR)
-      throw error;
     return null;
   }
 }
@@ -788,8 +801,10 @@ async function readArchive(
     mode: "100644",
     sha: ARCHIVED_SHA,
   }));
+  // Nothing in it to draw: the API says why.
+  const index = indexTree(items, archive.leftOut);
+  if (!index) return null;
   try {
-    const index = indexTree(items);
     const readme = index.readmeBlob && archive.files.get(index.readmeBlob.path);
     // Indexed: up to 100,000 of them, for the rest of the run, were waste.
     archive.entries.length = 0;
@@ -932,6 +947,7 @@ async function fetchGithubData(
             ),
           ]);
           if (found && !signal?.aborted) return found;
+          archive?.stop();
           throw error;
         },
       ),
@@ -954,6 +970,7 @@ async function fetchGithubData(
         pathTypes: tree.pathTypes,
         sourceBlobs: tree.sourceBlobs,
         treeTruncated: tree.treeTruncated,
+        ...(tree.leftOut ? { leftOut: tree.leftOut } : {}),
         archive,
       };
     }
@@ -979,6 +996,7 @@ async function fetchGithubData(
     pathTypes: archived.pathTypes,
     sourceBlobs: archived.sourceBlobs,
     treeTruncated: false,
+    ...(archived.leftOut ? { leftOut: archived.leftOut } : {}),
     archive,
   };
 }

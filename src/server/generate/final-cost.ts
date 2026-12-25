@@ -9,35 +9,23 @@ import {
   GRAPH_ESTIMATED_OUTPUT_TOKENS,
   GRAPH_RETRY_INPUT_BUFFER_TOKENS,
 } from "./generation-policy";
-import {
-  combineCostSummaries,
-  createCostSummary,
-  sumGenerationUsage,
-} from "./pricing";
+import { combineCostSummaries, createCostSummary } from "./pricing";
 
 export function createFinalGenerationCostSummary(params: {
   model: string;
   estimate: GenerationEstimateResult;
-  actualUsages: GenerationTokenUsage[];
-  stageUsages?: GenerationStageUsage[];
+  stageUsages: GenerationStageUsage[];
   hasCompleteMeasuredUsage: boolean;
   graphAttemptCount: number;
 }): GenerationCostSummary {
   if (params.hasCompleteMeasuredUsage) {
     const measured = params.stageUsages
-      ?.filter((stage) => stage.stage !== "estimate")
+      .filter((stage) => stage.stage !== "estimate")
       .map((stage) => stage.costSummary);
-    if (measured?.length)
-      return combineCostSummaries(
-        measured,
-        measured.find((cost) => cost.approximate)?.note,
-      );
-    return createCostSummary({
-      kind: "actual",
-      model: params.model,
-      usage: sumGenerationUsage(...params.actualUsages),
-      approximate: false,
-    });
+    return combineCostSummaries(
+      measured,
+      measured.find((cost) => cost.approximate)?.note,
+    );
   }
 
   const graphAttemptCount = Math.max(params.graphAttemptCount, 1);
@@ -62,12 +50,12 @@ export function createFinalGenerationCostSummary(params: {
   return combineCostSummaries(
     [
       params.estimate.costSummary,
-      ...(params.stageUsages
-        ?.filter(
+      ...params.stageUsages
+        .filter(
           (stage) =>
             stage.stage !== "estimate" && stage.costSummary.kind === "estimate",
         )
-        .map((stage) => stage.costSummary) ?? []),
+        .map((stage) => stage.costSummary),
       createCostSummary({
         kind: "estimate",
         model: params.model,

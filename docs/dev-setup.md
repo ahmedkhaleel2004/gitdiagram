@@ -51,22 +51,7 @@ Choose one AI provider:
 - OpenRouter: `AI_PROVIDER=openrouter` and `OPENROUTER_API_KEY`
 - Meta: `AI_PROVIDER=meta` and `META_API_KEY` (Muse Ember unless `META_MODEL` names another)
 
-Optional generation controls include:
-
-- `OPENAI_MODEL`
-- `SARVAM_API_KEY` (DeepSeek V4.1 Flash on Sarvam draws diagrams once OpenAI's free daily tokens are used, GPT-6 Luna when it fails or is slow; needs `AI_PROVIDER=openai`)
-- `BEDROCK_API_KEY` (Amazon Bedrock draws the diagram when the credit on `OPENAI_API_KEY` is used up, only with `BEDROCK_BACKUP_ENABLED=true`)
-- `OPENAI_COMPLIMENTARY_GATE_ENABLED`
-- `OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS`
-- `OPENAI_COMPLIMENTARY_MODEL_FAMILY`
-- `OPENROUTER_MODEL`
-- `OPENROUTER_SITE_URL`
-- `OPENROUTER_APP_NAME`
-- `GENERATION_RATE_LIMIT_MAX` / `GENERATION_RATE_LIMIT_WINDOW_SECONDS` (per-IP limit on server-funded runs, default 8 an hour)
-- `GENERATION_INFRASTRUCTURE_RATE_LIMIT_MAX` / `GENERATION_INFRASTRUCTURE_RATE_LIMIT_WINDOW_SECONDS` (per-IP limit on every caller, default 60 an hour)
-- `MCP_RATE_LIMIT_MAX` / `MCP_RATE_LIMIT_WINDOW_SECONDS` (per-network limit on tool calls to the MCP server at `/mcp`, default 120 an hour; per person, with 20 times that per network, when a chat app such as ChatGPT names the person)
-- `MCP_APP_ORIGIN` (where the MCP App diagram view's script loads from, default `https://gitdiagram.com`; point it at a tunnel to try the view in ChatGPT's developer mode)
-- `OPENAI_APPS_CHALLENGE` (the domain-verification token from OpenAI's plugin portal, served at `/.well-known/openai-apps-challenge`; or `SET` it in Redis at `openai:v1:apps-challenge`, which needs no redeploy)
+The models, the Sarvam and Bedrock keys, the complimentary token gate, the rate limits and the MCP settings are optional; `.env.example` explains each next to its default.
 
 Optional GitHub authentication:
 
@@ -84,28 +69,11 @@ Optional browser analytics:
 
 Optional explainer videos, operator dashboard and live presence:
 
-- `VIDEO_EXPLAINER_ENABLED=1` and `NEXT_PUBLIC_VIDEO_EXPLAINER=1` turn videos on. They need `OPENAI_API_KEY` (GPT-6.2 Sol, and whisper-1, which times the words outside a video container) and `VIDEO_VERTEX_CREDENTIALS` (a single-line service account JSON for Vertex AI with `aiplatform.endpoints.predict`), plus `ANTHROPIC_API_KEY` while a configured video model is a Claude model (the default).
+- `VIDEO_EXPLAINER_ENABLED=1` and `NEXT_PUBLIC_VIDEO_EXPLAINER=1` turn videos on. They need `OPENAI_API_KEY` (whisper-1, which times the words outside a video container) and `VIDEO_VERTEX_CREDENTIALS` (a single-line service account JSON for Vertex AI with `aiplatform.endpoints.predict`), plus `ANTHROPIC_API_KEY` while a configured video model is a Claude model (the default).
 - `VIDEO_ADMIN_TOKEN` (32+ characters) signs the dashboard (`workers/admin`) in to the admin API and skips the video limits. `ANTHROPIC_ADMIN_KEY` lets the dashboard show the Claude credit left. To run the dashboard against a local site: `cd workers/admin && SITE_ORIGIN=http://localhost:3000 PORT=8798 DEV=1 bun src/server.ts`.
 - `NEXT_PUBLIC_PRESENCE_URL` and `PRESENCE_SECRET` connect the site to the presence worker (see [workers/presence/README.md](../workers/presence/README.md)).
 - Local MP4 renders need `VIDEO_RENDER_CHROME_PATH` and must run `next dev` under Node, not Bun.
 - The `VIDEO_*` limits, `SPONSOR_*` settings and `CRON_SECRET` are documented in `.env.example`.
-
-The default OpenAI configuration is:
-
-```dotenv
-AI_PROVIDER=openai
-OPENAI_MODEL=gpt-6-luna
-```
-
-An OpenRouter example:
-
-```dotenv
-AI_PROVIDER=openrouter
-OPENROUTER_API_KEY=...
-OPENROUTER_MODEL=openai/gpt-5.6-terra
-OPENROUTER_SITE_URL=http://localhost:3000
-OPENROUTER_APP_NAME=GitDiagram
-```
 
 ## Run
 
@@ -128,7 +96,7 @@ bun run start
 bun run gate
 ```
 
-The gate runs every check CI runs, side by side, in about 30 s: lint (fails on any warning), formatting, knip (unused files, exports and dependencies), the dependency audit (`scripts/audit.sh` lists the ignored advisories and why), the tests, the build, and typecheck, typecheck and test for `workers/presence` and `workers/render`. After the build it runs the TypeScript 7 type check (with the route types the build writes), `check:video-tracing` (video routes trace ffmpeg, never the Chromium launcher where it is not needed, within size ceilings) and `perf:budget` (route, chunk and video engine size budgets). `bun run gate test lint` runs only the checks named. Each is also its own script (`bun run lint`, `bun run test` and so on).
+The gate runs every check CI runs, side by side, in about 30 s: lint (fails on any warning), formatting, knip (unused files, exports and dependencies), the dependency audit (`scripts/audit.sh`), the tests, the build, and typecheck and tests for `workers/presence`, `render`, `admin`, `state` and `browse-search` (typecheck only). After the build it runs the TypeScript 7 type check (with the route types the build writes), `check:video-tracing` (video routes trace ffmpeg, never the Chromium launcher where it is not needed, within size ceilings) and `perf:budget` (route, chunk and video engine size budgets). `bun run gate test lint` runs only the checks named. Each is also its own script (`bun run lint`, `bun run test` and so on).
 
 CI runs the same checks as parallel jobs (`.github/workflows/ci.yml`), plus a build of the `Dockerfile`.
 
@@ -141,6 +109,6 @@ The test suite includes real Mermaid parser contract tests for the deterministic
 
 ## Deploy
 
-Production is Cloudflare Workers, built with OpenNext. A push to `main` deploys it (`.github/workflows/cloudflare.yml`). "Hosting on Cloudflare" in [CLAUDE.md](../CLAUDE.md) covers deploying by hand, rolling back, secrets and staging.
+Production is Cloudflare Workers, built with OpenNext. A push to `main` deploys it (`.github/workflows/cloudflare.yml`). "hosting on cloudflare" in [the agent guide](operations/agent-guide.md) covers deploying by hand, rolling back, secrets and staging.
 
 The same source can be redeployed to Railway later through `Dockerfile` and `railway.json`. Those files are an offline recovery recipe, not a live standby. The container uses Next.js standalone output, listens on Railway's injected `PORT`, runs as a non-root user, and checks `/api/healthz` before promotion. `NEXT_PUBLIC_*` values are compiled in at build time, so they must be passed as build arguments (the `Dockerfile` declares them); MP4 renders there call the server on `http://127.0.0.1:$PORT` unless `VIDEO_INTERNAL_ORIGIN` is set. See [deployment-failover.md](deployment-failover.md) for the recovery procedure, including why the video gate and per-network limits must not be trusted on a host that does not write the request headers the Worker does.

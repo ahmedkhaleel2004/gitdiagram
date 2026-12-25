@@ -33,6 +33,7 @@ function archived(
         new TextEncoder().encode(body),
       ]),
     ),
+    leftOut: { longPaths: 0, deepPaths: 0 },
     commit: () => commit,
     stop: vi.fn(),
   };
@@ -113,6 +114,25 @@ describe("a repository in one download", () => {
     );
     expect((await read()).readme).toBe("Hi");
     vi.mocked(console.error).mockRestore();
+  });
+
+  it("stops a slow download when the API refuses the listing", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const archive = archived({ "a.ts": "x" }, never);
+    github();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (...request) =>
+      String(request[0]).includes("/git/trees/")
+        ? new Response("limited", { status: 403 })
+        : answer(...request),
+    );
+    const result = expect(read()).rejects.toMatchObject({ status: 403 });
+    await vi.advanceTimersByTimeAsync(3_000);
+    await result;
+    expect(archive.stop).toHaveBeenCalled();
+    vi.mocked(console.error).mockRestore();
+    vi.useRealTimers();
   });
 
   it("gives an anonymous caller nothing of a private repository", async () => {

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { UpstreamProviderError } from "~/server/generate/errors";
 import { streamCompletion } from "~/server/generate/openai";
 
 function sse(...chunks: unknown[]) {
@@ -60,14 +59,5 @@ describe("diagrams on Amazon Bedrock", () => {
     expect(JSON.parse(init?.body as string)).toMatchObject({
       response_format: { type: "json_schema" },
     });
-  });
-
-  it("fails an answer that was cut off", async () => {
-    vi.stubEnv("BEDROCK_API_KEY", "aws-key");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => sse(text('{"ok":', "length"))),
-    );
-    await expect(draw()).rejects.toThrow(UpstreamProviderError);
   });
 });

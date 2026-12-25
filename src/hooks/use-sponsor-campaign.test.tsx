@@ -111,31 +111,6 @@ it("keeps the server-rendered campaign unconfirmed until the server answers, wha
   });
 });
 
-it("starts from the rendered campaign and only confirms it after the schedule check", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-09-24T12:00:00Z"));
-  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-    Response.json({
-      campaignIds: [coderabbitCampaign.id],
-      serverTime: Date.now(),
-      nextTransition: null,
-    }),
-  );
-  vi.stubGlobal("fetch", fetcher);
-  const hook = renderHook(() => useSponsorCampaign(), {
-    wrapper: rendered(sentCampaign.id),
-  });
-  expect(hook.result.current).toMatchObject({
-    campaign: { id: sentCampaign.id },
-    confirmed: false,
-  });
-  await flush();
-  expect(hook.result.current).toMatchObject({
-    campaign: { id: coderabbitCampaign.id },
-    confirmed: true,
-  });
-});
-
 it("checks once per tab and gives slots mounted later the confirmed campaign", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-20T12:00:00Z"));

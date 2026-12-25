@@ -25,7 +25,6 @@
   "workers_dev": false,
   "preview_urls": false,
   "limits": { "cpu_ms": 30000 },
-  // As for the site's Worker: every request logged while the credits last.
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.05,
@@ -35,8 +34,6 @@
   "vars": {
     "INDEXNOW_ENABLED": "1",
     "SITE_ORIGIN": "https://gitdiagram.com",
-    // Leave the full 220s generation deadline before Meta's 23:59 Pacific cutoff.
-    "FREE_EMBER_UNTIL": "2026-12-16T07:55:00Z",
     // Queue objects for page re-renders: the same number as in wrangler.jsonc,
     // which says why.
     "MAX_REVALIDATE_CONCURRENCY": "2",
@@ -131,6 +128,13 @@
         "name": "US_RELAY",
         "class_name": "UsRelay",
         "script_name": "gitdiagram",
+      },
+      // The loaded copy of the browse index that answers searches
+      // (workers/browse-search). Its Worker must exist before this deploys.
+      {
+        "name": "BROWSE_SEARCH",
+        "class_name": "BrowseSearch",
+        "script_name": "gitdiagram-browse-search",
       },
     ],
   },

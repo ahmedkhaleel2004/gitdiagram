@@ -119,11 +119,19 @@ describe("reading the Claude credit", () => {
   });
 
   it("keeps a failed read for the minute, so a 429 is not asked again each poll", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { readClaudeCredit } = await load();
     await expect(readClaudeCredit()).rejects.toThrow("429");
     await expect(readClaudeCredit()).rejects.toThrow("429");
     await expect(readClaudeCredit()).rejects.toThrow("429");
     expect(fetch).toHaveBeenCalledTimes(1);
+    // The dashboard only shows "unreadable": the reason is in the logs, once.
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        event: "admin.claude_credit.report_failed",
+        error: "Anthropic usage_report/messages failed (429)",
+      }),
+    );
   });
 
   it("works it out again when a balance was entered through another instance", async () => {

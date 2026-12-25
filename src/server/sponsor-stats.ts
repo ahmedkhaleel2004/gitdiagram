@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { z } from "zod";
+import { SEARCH_SETTLED_MS, TYPED_SEARCH_PATHS } from "~/lib/typed-search";
 import { getGitHubApiHeaders } from "~/server/github-auth";
 
 // PostHog stops API queries after 10 seconds of execution. The 30-day query
@@ -39,6 +40,31 @@ export type SponsorStats = {
 
 const pageviews = `event = '$pageview'
       AND properties.$host IN ('gitdiagram.com', 'www.gitdiagram.com')`;
+
+// Until December 2026 every letter typed in the searches on browse and videos
+// sent a page view (src/app/providers.tsx). Those recorded are left out by the
+// rule used since: a search counts only when the visit's next one on that page
+// comes after it has rested. Browse's, then both pages'.
+const letterByLetterViews = (window: string) => `SELECT
+    countIf(next < ${SEARCH_SETTLED_MS} AND path = '/browse'),
+    countIf(next < ${SEARCH_SETTLED_MS})
+    FROM (
+      SELECT properties.$pathname AS path,
+        dateDiff('millisecond', timestamp,
+          leadInFrame(toNullable(timestamp)) OVER (
+            PARTITION BY properties.$session_id, properties.$pathname
+            ORDER BY timestamp
+            ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING
+          )) AS next
+      FROM events
+      WHERE ${pageviews}
+        AND properties.$pathname IN (${TYPED_SEARCH_PATHS.map((path) => `'${path}'`).join(", ")})
+        AND match(properties.$current_url, '[?&]q=')
+        AND ${window}
+    )`;
+const lettersResponse = z.object({
+  results: z.array(z.tuple([count, count])).length(1),
+});
 
 function posthogCredentials() {
   const apiKey = process.env.POSTHOG_PERSONAL_API_KEY?.trim();
@@ -122,9 +148,10 @@ async function queryPostHog(name: string, query: string) {
 const cutoffAt = (step: number) => Math.floor(Date.now() / 1000 / step) * step;
 
 async function refreshRecentStats() {
-  posthogCredentials(); // Fail before any request when misconfigured.
   const cutoff = cutoffAt(60 * 60);
   const end = `toDateTime(${cutoff}, 'UTC')`;
+  const window = `timestamp >= ${end} - INTERVAL 30 DAY
+      AND timestamp < ${end}`;
   const repo =
     "match(properties.$pathname, '^/[^/]+/[^/]+/?$') AND NOT match(properties.$pathname, '^/(api|dev|auth|browse)/')";
   const query = `SELECT
@@ -136,20 +163,26 @@ async function refreshRecentStats() {
     countIf(properties.$pathname = '/browse')
     FROM events
     WHERE ${pageviews}
-      AND timestamp >= ${end} - INTERVAL 30 DAY
-      AND timestamp < ${end}`;
+      AND ${window}`;
 
+  const [recent, letters] = await Promise.all([
+    queryPostHog("sponsor-stats-30-days", query),
+    queryPostHog("sponsor-stats-30-days-letters", letterByLetterViews(window)),
+  ]);
   const [
-    monthlyPageviews,
+    allPageviews,
     monthlyVisitors,
     repoVisitors,
     repoPageviews,
     homePageviews,
-    browsePageviews,
-  ] = recentResponse.parse(await queryPostHog("sponsor-stats-30-days", query))
-    .results[0]!;
+    allBrowsePageviews,
+  ] = recentResponse.parse(recent).results[0]!;
+  const [typedInBrowse, typed] = lettersResponse.parse(letters).results[0]!;
+  const monthlyPageviews = allPageviews - typed;
+  const browsePageviews = allBrowsePageviews - typedInBrowse;
 
   if (
+    browsePageviews < 0 ||
     monthlyVisitors > monthlyPageviews ||
     repoVisitors > monthlyVisitors ||
     repoPageviews + homePageviews + browsePageviews > monthlyPageviews
@@ -184,18 +217,23 @@ async function refreshGitHubStars() {
 }
 
 async function refreshLifetimeStats() {
-  posthogCredentials();
   const cutoff = cutoffAt(24 * 60 * 60);
+  const window = `timestamp < toDateTime(${cutoff}, 'UTC')`;
   const query = `SELECT
     count(),
     uniqExact(distinct_id),
     toUnixTimestamp(min(timestamp))
     FROM events
     WHERE ${pageviews}
-      AND timestamp < toDateTime(${cutoff}, 'UTC')`;
-  const [lifetimePageviews, lifetimeVisitors, firstEvent] =
-    lifetimeResponse.parse(await queryPostHog("sponsor-stats-lifetime", query))
-      .results[0]!;
+      AND ${window}`;
+  const [lifetime, letters] = await Promise.all([
+    queryPostHog("sponsor-stats-lifetime", query),
+    queryPostHog("sponsor-stats-lifetime-letters", letterByLetterViews(window)),
+  ]);
+  const [allPageviews, lifetimeVisitors, firstEvent] =
+    lifetimeResponse.parse(lifetime).results[0]!;
+  const [, typed] = lettersResponse.parse(letters).results[0]!;
+  const lifetimePageviews = allPageviews - typed;
 
   if (
     lifetimeVisitors > lifetimePageviews ||

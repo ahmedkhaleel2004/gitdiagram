@@ -5,7 +5,6 @@ import { getDiagramPictureData } from "~/server/og/diagram-picture-data";
 import { diagramPictureResponse } from "~/server/og/stored-picture";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 
-export const runtime = "nodejs";
 export const dynamic = "force-static";
 export const revalidate = 86400;
 
@@ -31,10 +30,7 @@ export async function GET(
     return createRepoSocialImage({
       username,
       repo,
-      defaultBranch: null,
-      language: null,
       stargazerCount: data.stargazerCount,
-      isPrivate: false,
     });
   }
   // A picture that can't be drawn throws: a plain 500 that is logged

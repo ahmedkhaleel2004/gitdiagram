@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildRepositoryMap } from "./repository-map";
 import { createReferenceResolver } from "./source-references";
 
@@ -208,6 +208,42 @@ describe("the repository map", () => {
       files[`server/src/area${i}/main.ts`] = "x".repeat(30_000);
     for (let i = 0; i < 6; i++) files[`learning/ml/model${i}.py`] = "x = 1";
     expect(mapOf(files).text).toMatch(/\d+\* (?:ml\/|model\d\.py)/);
+  });
+
+  it("marks no program that one with a longer name of the same start imports", () => {
+    const files: Record<string, string> = {
+      "server/package.json": "{}",
+      "ml/package.json": "{}",
+      "mlops/package.json": "{}",
+    };
+    for (let i = 0; i < 60; i++) files[`server/src/area${i}/main.ts`] = "x = 1";
+    for (let i = 0; i < 6; i++)
+      files[`ml/src/model${i}.ts`] = `export function runModel${i}() {}`;
+    const size = (path: string) => (path.startsWith("server/") ? 100_000 : 50);
+    const markedIn = () =>
+      /\d+\* (?:src\/|model\d\.ts)/.test(mapOf(files, 3_000, [], size).text);
+    expect(markedIn()).toBe(true);
+    files["mlops/run.ts"] =
+      'import { runModel0 } from "../ml/src/model0";\nrunModel0();';
+    expect(markedIn()).toBe(false);
+  });
+
+  it("does twice the work for twice the packages, not four times", () => {
+    const work = (packages: number) => {
+      const files: Record<string, string> = {};
+      for (let i = 0; i < packages; i++) {
+        files[`types/p${i}/package.json`] = "{}";
+        for (let j = 0; j < 5; j++) files[`types/p${i}/part${j}.ts`] = "x = 1";
+      }
+      const compared = vi.spyOn(String.prototype, "startsWith");
+      try {
+        mapOf(files);
+        return compared.mock.calls.length;
+      } finally {
+        compared.mockRestore();
+      }
+    };
+    expect(work(200)).toBeLessThan(3 * work(100));
   });
 
   it("is empty for nothing", () => {

@@ -59,10 +59,6 @@ const plain = (line: string) =>
 /** The smallest amount of prose worth showing, in characters. */
 const MIN_USEFUL_CHARS = 160;
 
-function isLegacyExplanation(text: string): boolean {
-  return /<\/?explanation\s*>/i.test(text);
-}
-
 function headingTitle(line: string): string | null {
   const trimmed = line.trim();
   if (!NUMBERED_OR_HASH.test(trimmed)) return null;
@@ -90,8 +86,9 @@ function tidyTitle(title: string): string {
  * worth showing: nothing is better than drawing instructions.
  */
 export function cleanLegacyExplanation(text: string): string {
-  if (!isLegacyExplanation(text)) return text;
-  const lines = text.replace(TAG, "\n").split("\n");
+  const untagged = text.replace(TAG, "\n");
+  if (untagged === text) return text;
+  const lines = untagged.split("\n");
   const kept: string[] = [];
   let skippingSection = false;
   // "mermaid" (a drawing, dropped) or "text" (a tree of names, kept).
