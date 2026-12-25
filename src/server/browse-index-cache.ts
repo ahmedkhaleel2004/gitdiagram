@@ -180,7 +180,7 @@ async function browsePageFromLocalServer(
 
 interface SearchCopyNamespace {
   idFromName(name: string): unknown;
-  get(id: unknown, options: { locationHint: string }): Fetcher;
+  get(id: unknown, options?: { locationHint: string }): Fetcher;
 }
 
 /**
@@ -212,10 +212,12 @@ async function askSearchCopy(
   const startedAt = Date.now();
   let reason: string;
   try {
-    // Next to the placed server and the bucket. Only its first use decides.
-    const copy = copies.get(copies.idFromName("index"), {
-      locationHint: "enam",
-    });
+    // Whoever asks first decides where it lives, for good: right by the placed
+    // server, or as near as a hint from anywhere else can put it.
+    const copy = copies.get(
+      copies.idFromName("browse-index"),
+      manifestOnly() ? undefined : { locationHint: "enam" },
+    );
     const response = await copy.fetch(
       new Request("https://browse-search.internal/", {
         method: ask ? "POST" : "GET",

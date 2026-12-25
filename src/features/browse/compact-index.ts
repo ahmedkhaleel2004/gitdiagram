@@ -40,7 +40,7 @@ export interface CompactBrowseIndex {
    * twice. An ASCII run may stay the bytes it was stored as
    * (`readCompactBrowseIndex`): a byte is a UTF-16 unit then.
    */
-  names: Array<string | Uint8Array>;
+  names: Array<string | Buffer>;
   /** The position each run starts at, then `count`. */
   runStarts: Uint32Array;
   /**
@@ -418,27 +418,19 @@ const asciiDecoder = new TextDecoder();
 /** `indexOf` in one run of names, for one query: in a string or in bytes. */
 function nameFinder(query: string) {
   const length = query.length;
-  // Horspool's skips: how far the byte under the query's end lets it move.
-  const skips = new Uint32Array(128).fill(length);
-  let ascii = true;
-  for (let i = 0; i < length; i++) {
-    const code = query.charCodeAt(i);
-    if (code > 127) ascii = false;
-    else if (i < length - 1) skips[code] = length - 1 - i;
-  }
+  const first = query.charCodeAt(0);
   const last = query.charCodeAt(length - 1);
-  return (text: string | Uint8Array, from: number): number => {
+  const ascii = /^[\0-\x7f]*$/.test(query);
+  return (text: string | Buffer, from: number): number => {
     if (typeof text === "string") return text.indexOf(query, from);
     if (!ascii) return -1;
-    for (let end = from + length - 1; end < text.length;) {
-      const code = text[end]!;
-      if (code === last) {
-        let i = length - 2;
-        while (i >= 0 && text[end - length + 1 + i] === query.charCodeAt(i))
-          i--;
-        if (i < 0) return end - length + 1;
-      }
-      end += skips[code]!;
+    // The platform's own search, fast from the first call: a loop here is
+    // only compiled when searches come thick. A letter or two are in too many
+    // names to make a call for each.
+    if (length > 2) return text.indexOf(query, from, "latin1");
+    for (let end = from + length - 1; end < text.length; end++) {
+      if (text[end] === last && text[end - length + 1] === first)
+        return end - length + 1;
     }
     return -1;
   };
@@ -987,9 +979,7 @@ export async function readCompactBrowseIndex(
       : new ArrayBuffer(Math.max(0, ...header.runBytes));
     let at = bytes;
     for (const [i, length] of header.runBytes.entries()) {
-      const run = longestRun
-        ? new Uint8Array(longestRun, 0, length)
-        : new Uint8Array(block, at, length);
+      const run = Buffer.from(longestRun ?? block, longestRun ? 0 : at, length);
       await input.fill(run);
       at += length;
       const units =
