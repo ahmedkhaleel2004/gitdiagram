@@ -34,6 +34,7 @@ import { VideoFeedbackForm } from "./video-feedback";
 type Copied = "link" | "badge" | "picture" | null;
 
 const RENDER_FAILED = "The MP4 could not be made. Try again.";
+const COPY_BLOCKED = "Copying was blocked by the browser.";
 
 function jobLabel(format: RenderFormat, step: VideoRenderStep) {
   if (step === "starting") return "Starting the renderer";
@@ -136,11 +137,12 @@ export function ExplainerShare({
     try {
       await navigator.clipboard.writeText(text);
       setCopied(what);
+      setError((shown) => (shown === COPY_BLOCKED ? null : shown));
       captureVideoEvent("video_shared", video, { method: what });
       window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopied(null), 1800);
     } catch {
-      setError("Copying was blocked by the browser.");
+      setError(COPY_BLOCKED);
     }
   };
 
