@@ -7,8 +7,12 @@ import type {
   VideoRenderEvent,
 } from "./types";
 
-/** Why a visitor cannot start a video: early access, device, or today's budget. */
-export type VideoPausedReason = "audience" | "device" | "limit";
+/**
+ * Why a visitor cannot start a video: early access, device, today's budget,
+ * the operator's pause, the narrator's balance, or a server that cannot tell.
+ */
+export type VideoPausedReason =
+  "audience" | "device" | "limit" | "paused" | "voice" | "unavailable";
 
 export interface ExplainerVideoState {
   video: VideoArtifact | null;

@@ -55,8 +55,12 @@ async function cardsFromStorage(): Promise<{
             () => null,
           );
           return videoCard(video, posterAt ?? undefined);
-        } catch {
+        } catch (error) {
           complete = false;
+          logEvent("error", "video.card_read_failed", {
+            repository: `${owner}/${repo}`,
+            error: errorText(error),
+          });
           return null;
         }
       }),

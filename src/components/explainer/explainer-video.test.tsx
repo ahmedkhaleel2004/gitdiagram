@@ -369,6 +369,11 @@ describe("ExplainerVideo purchase", () => {
     expect(
       screen.getByRole("button", { name: "Opening checkout…" }),
     ).toHaveProperty("disabled", true);
+    // Back from the checkout, the browser shows the page as it was left.
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(
+      screen.getByRole("button", { name: "Make it for $3" }),
+    ).toHaveProperty("disabled", false);
   });
 
   it("says why the checkout did not open", async () => {

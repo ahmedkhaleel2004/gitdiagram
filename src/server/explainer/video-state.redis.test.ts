@@ -362,6 +362,12 @@ describe("the run journal (Redis)", () => {
     expect(await reapOrphanedRuns()).toBe(0);
     expect(await counter(slot.keys[0]!)).toBe("1");
 
+    const [id] = await redis.current!.command<string[]>([
+      "ZRANGE",
+      "video:v1:runs",
+      0,
+      -1,
+    ]);
     const later = Date.now() + 41_000;
     const [first, second] = await Promise.all([
       reapOrphanedRuns(later),
@@ -376,9 +382,12 @@ describe("the run journal (Redis)", () => {
       error: 0,
       lost: 1,
     });
-    // Were the run alive after all, its ending is not counted a second time.
+    // Were the run alive after all, its next beat puts its entry back; its
+    // ending is still not counted a second time.
+    await redis.current!.command(["ZADD", "video:v1:runs", Date.now(), id!]);
     await run.close("complete");
     expect((await readVideoHealth(1)).generate.complete).toBe(0);
+    expect(await redis.current!.command(["ZCARD", "video:v1:runs"])).toBe(0);
   });
 });
 

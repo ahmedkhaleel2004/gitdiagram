@@ -146,7 +146,12 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
         return jsonErrorResponse(renderLimitMessage(reservation.reason), 429);
       }
     }
-  } catch {
+  } catch (error) {
+    logEvent("error", "video.render.admission_failed", {
+      repository: artifact.repository,
+      format,
+      error: errorText(error),
+    });
     if (reservation?.ok) await reservation.refund();
     await releaseLock?.();
     return jsonErrorResponse(

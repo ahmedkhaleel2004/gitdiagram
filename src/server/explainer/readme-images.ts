@@ -477,7 +477,11 @@ export function isWholePicture(bytes: Uint8Array, type: PictureType): boolean {
       }
       const length = view.getUint16(at + 2);
       if (length < 2 || at + 2 + length > bytes.length) return false;
-      if (isJpegFrame(marker)) frame = view.getUint16(at + 7) > 0;
+      if (isJpegFrame(marker)) {
+        // Too short to hold a size, and reading one could pass the file's end.
+        if (length < 8) return false;
+        frame = view.getUint16(at + 7) > 0;
+      }
       if (marker === 0xda) {
         // Entropy-coded data follows the scan header; the file ends at EOI.
         if (!frame) return false;

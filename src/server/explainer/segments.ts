@@ -9,7 +9,7 @@ import {
   githubRepoSchema,
   githubUsernameSchema,
 } from "~/server/generate/types";
-import { logEvent } from "~/server/log";
+import { errorText, logEvent } from "~/server/log";
 import { readRequiredEnv } from "~/server/storage/config";
 import type { TimeEdit } from "./feed-edit";
 import {
@@ -478,8 +478,8 @@ export async function renderMp4InSegments(params: {
 
 /**
  * Remake a video's poster and gallery still on a render instance, through the
- * segment route; resolves whether they were stored. `timeoutMs` (default two
- * minutes) bounds the wait, retries included.
+ * segment route; resolves whether they were stored, and logs why when they were
+ * not. `timeoutMs` (default two minutes) bounds the wait, retries included.
  */
 export async function remakePosterRemotely(
   artifact: VideoArtifact,
@@ -497,7 +497,7 @@ export async function remakePosterRemotely(
     exp: deadline + 60_000,
   };
   try {
-    return await withSegmentRetries(
+    const stored = await withSegmentRetries(
       async (signal, waited) => {
         const response = await postJob(origin, job, signal, waited);
         if (!response.ok) throw failureFor(response, "Poster");
@@ -507,7 +507,13 @@ export async function remakePosterRemotely(
       // A poster render retries itself once already.
       { deadline, signal: new AbortController().signal, attempts: 1 },
     );
-  } catch {
+    if (!stored) throw new Error("The render instance could not store it.");
+    return true;
+  } catch (error) {
+    logEvent("error", "video.poster.remote_failed", {
+      repository: artifact.repository,
+      error: errorText(error),
+    });
     return false;
   }
 }

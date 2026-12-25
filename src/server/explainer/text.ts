@@ -35,6 +35,15 @@ export function clip(value: unknown, limit: number): string {
 }
 
 /**
+ * Display text whose *accents* the stage can close: it colours whole words and
+ * looks for the closing asterisk at a word's end, so "*React*, the library"
+ * would run purple to the last word. Both asterisks move out to the word's
+ * edges ("*React,* the library").
+ */
+export const wholeWordAccents = (value: string): string =>
+  value.replace(/([^\s*]*)\*([^\s*]+)\*([^\s*]*)/g, "*$1$2$3*");
+
+/**
  * The same normalization the narration clock applies to spoken words. Ellipses
  * are trimmed too, so "Lambda..." still answers a cue for "Lambda"; a single
  * leading dot stays, as in ".env".
@@ -44,6 +53,20 @@ export function normalizeWord(word: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9.#/]/g, "")
     .replace(/^\.{2,}|\.+$/g, "");
+}
+
+/**
+ * The one id rule for element ids, layouts, arrow ends and action
+ * targets: lowercase snake_case, at most 32 characters. Names every object
+ * inherits (such as "constructor") get a trailing underscore, so no id can
+ * reach a prototype.
+ */
+export function normalizeShotId(value: unknown): string {
+  const id = plainText(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "_")
+    .slice(0, 32);
+  return id in Object.prototype ? `${id}_` : id;
 }
 
 export interface PlanRepositoryFacts {

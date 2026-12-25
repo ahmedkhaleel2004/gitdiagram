@@ -123,6 +123,24 @@ describe("ExplainerShare MP4 downloads", () => {
 });
 
 describe("ExplainerShare links", () => {
+  it("stops saying copying was blocked once a copy works", async () => {
+    const writeText = vi
+      .fn(async () => undefined)
+      .mockRejectedValueOnce(new Error("denied"));
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    try {
+      render(<ExplainerShare video={video} />);
+      const badge = screen.getByRole("button", { name: "README badge" });
+      await act(async () => fireEvent.click(badge));
+      expect(screen.getByRole("alert")).toHaveTextContent("blocked");
+      await act(async () => fireEvent.click(badge));
+      expect(badge).toHaveTextContent("Badge copied");
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("copies links to the live site, wherever the page is open", async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });

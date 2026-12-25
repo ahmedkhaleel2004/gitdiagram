@@ -73,7 +73,11 @@ export async function POST(request: Request): Promise<Response> {
         "That's a lot of feedback for one hour. Thank you! Try again later.",
         429,
       );
-  } catch {
+  } catch (error) {
+    logEvent("error", "video.feedback.failed", {
+      repo: `${username}/${repo}`,
+      error: errorText(error),
+    });
     return jsonErrorResponse("Could not send feedback. Try again.", 503);
   }
 

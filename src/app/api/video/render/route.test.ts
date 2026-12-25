@@ -205,6 +205,16 @@ describe("POST /api/video/render", () => {
     expect(params.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("logs why a download could not be started", async () => {
+    mocks.reserveRenderSlot.mockRejectedValue(new Error("redis timed out"));
+    const response = await POST(request({ format: "landscape", v: createdAt }));
+    expect(response.status).toBe(503);
+    expect(mocks.release).toHaveBeenCalled();
+    const logged = vi.mocked(console.error).mock.calls.join("\n");
+    expect(logged).toContain("video.render.admission_failed");
+    expect(logged).toContain("redis timed out");
+  });
+
   it("remakes a poster on a render instance and refreshes its pages", async () => {
     mocks.isTrustedVideoCaller.mockReturnValue(true);
     mocks.remakePosterRemotely.mockResolvedValue(true);
