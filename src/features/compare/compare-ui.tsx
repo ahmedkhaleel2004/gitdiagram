@@ -127,7 +127,7 @@ export function TryRepository() {
   return (
     <ArticleSection id="try-it" heading="Try it on a repository">
       <div className={editorial.tryField}>
-        <MainCard sponsor={false} />
+        <MainCard />
       </div>
     </ArticleSection>
   );

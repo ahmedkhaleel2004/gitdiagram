@@ -116,11 +116,7 @@ describe("MainCard", () => {
   it("lights the example on show and previews one pointed at", () => {
     const preview = vi.fn();
     render(
-      <MainCard
-        sponsor={false}
-        activeExample="/pallets/flask"
-        onExamplePreview={preview}
-      />,
+      <MainCard activeExample="/pallets/flask" onExamplePreview={preview} />,
     );
     const flask = screen.getByRole("link", { name: "Flask" });
     expect(flask).toHaveAttribute("data-on-show", "true");

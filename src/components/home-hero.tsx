@@ -552,7 +552,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
             : "Turn any GitHub repository into an interactive diagram."}
         </p>
         <MemoMainCard
-          sponsor={false}
           label={false}
           activeExample={phone ? null : (picked ?? example)}
           onExamplePreview={phone ? undefined : onExamplePreview}
