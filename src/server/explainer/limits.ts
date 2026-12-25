@@ -77,9 +77,9 @@ const defaultVideoLimits = () => ({
   network: readIntEnv("VIDEO_NETWORK_DAILY_LIMIT", 10),
 });
 
-/** Premium-model videos per priority person per UTC day. */
+/** Premium-model videos per priority person per UTC day (none, to save credit). */
 const premiumPerPerson = () =>
-  readIntEnv("VIDEO_PREMIUM_PERSON_DAILY_LIMIT", 1);
+  readIntEnv("VIDEO_PREMIUM_PERSON_DAILY_LIMIT", 0);
 /** Premium-model videos per connection per UTC day (twice a person's by default). */
 const premiumPerNetwork = () =>
   readIntEnv("VIDEO_PREMIUM_NETWORK_DAILY_LIMIT", premiumPerPerson() * 2);
@@ -235,19 +235,24 @@ async function reserve(
 }
 
 /**
- * A place in today's video budget; someone in a priority place gets more,
+ * The limits one visitor meets: someone in a priority place gets more,
  * someone let in from a limited country at most one.
  */
+async function limitsFor(options: {
+  priority: boolean;
+  limited?: boolean;
+}): Promise<Limits> {
+  const limits = await videoLimits(true);
+  const person = options.priority ? limits.priorityPerson : limits.person;
+  return { ...limits, person: options.limited ? Math.min(person, 1) : person };
+}
+
+/** A place in today's video budget (see limitsFor). */
 export async function reserveVideoSlot(
   requester: Requester,
   options: { priority: boolean; limited?: boolean },
 ) {
-  const limits = await videoLimits(true);
-  const person = options.priority ? limits.priorityPerson : limits.person;
-  return reserve("generate", requester, {
-    ...limits,
-    person: options.limited ? Math.min(person, 1) : person,
-  });
+  return reserve("generate", requester, await limitsFor(options));
 }
 
 // KEYS: this person's and this connection's premium counts. ARGV: their
@@ -328,19 +333,14 @@ export async function videoLimitReached(
   options: { priority: boolean; limited?: boolean },
 ): Promise<{ reason: LimitReason; limit: number } | null> {
   const day = today();
-  const [[epoch], limits] = await Promise.all([
+  const [[epoch], allowed] = await Promise.all([
     currentEpochs(["generate"]),
-    videoLimits(true),
+    limitsFor(options),
   ]);
   const used = await upstashCommand<Array<string | null>>([
     "MGET",
     ...budgetKeys("generate", requester, period(day, epoch!)),
   ]);
-  const person = options.priority ? limits.priorityPerson : limits.person;
-  const allowed: Limits = {
-    ...limits,
-    person: options.limited ? Math.min(person, 1) : person,
-  };
   for (const [index, reason] of REASONS.entries())
     if ((Number(used[index]) || 0) >= allowed[reason])
       return { reason, limit: allowed[reason] };
@@ -357,16 +357,11 @@ export async function videoUsageToday() {
     videos: {
       used: videos!,
       limit: limits.daily,
-      personLimit: limits.person,
-      priorityPersonLimit: limits.priorityPerson,
-      networkLimit: limits.network,
       defaults: defaultVideoLimits(),
     },
     renders: {
       used: renders!,
       limit: renderLimits().daily,
-      personLimit: renderLimits().person,
-      networkLimit: renderLimits().network,
     },
   };
 }
@@ -511,12 +506,24 @@ export function takeCheckout(clientIp: string | null) {
   return countInWindow("checkout", clientIp, 20, 3600);
 }
 
-/** GitHub lookups for the dashboard feed per connection every ten minutes. */
-const GATE_LOOKUPS = { limit: 5, windowSeconds: 600 };
+/**
+ * One more MP4 made before anyone asked for it today (render-ahead.ts), up
+ * to VIDEO_RENDER_AHEAD_DAILY_LIMIT (default 40, about $0.44). Never given
+ * back, so failing or stopped ones cannot spend more. Throws when Redis fails.
+ */
+export async function takeRenderAhead(): Promise<boolean> {
+  const { ok } = await countInWindow(
+    "render-ahead",
+    null,
+    readIntEnv("VIDEO_RENDER_AHEAD_DAILY_LIMIT", 40),
+    DAY_SECONDS,
+  );
+  return ok;
+}
 
 /**
  * Whether the dashboard feed may look a held-back visitor's repository up on
- * GitHub (to name it only if it is public): a few lookups per connection
+ * GitHub (to name it only if it is public): five lookups per connection
  * every ten minutes. The feed is only telemetry, so over the limit, or when
  * Redis cannot say, the answer is no.
  */
@@ -524,12 +531,7 @@ export async function takeGateLookup(
   clientIp: string | null,
 ): Promise<boolean> {
   try {
-    const { ok } = await countInWindow(
-      "gate-lookups",
-      clientIp,
-      GATE_LOOKUPS.limit,
-      GATE_LOOKUPS.windowSeconds,
-    );
+    const { ok } = await countInWindow("gate-lookups", clientIp, 5, 600);
     return ok;
   } catch {
     return false;
@@ -575,19 +577,26 @@ const LOCK_LEASE_MS = 45_000;
 /**
  * One holder at a time across every server instance, or null if someone else
  * holds it. The holder keeps it for at most ttlMs; if its process dies, the
- * lock is free again within LOCK_LEASE_MS.
+ * lock is free again within leaseMs.
  */
 export function tryVideoLock(
   name: string,
   ttlMs: number,
+  leaseMs = LOCK_LEASE_MS,
 ): Promise<(() => Promise<void>) | null> {
   return tryLeasedLock({
     key: videoLockKey(name),
-    leaseMs: LOCK_LEASE_MS,
+    leaseMs,
     maxMs: ttlMs,
     releaseFailureEvent: "video.lock.release_failed",
   });
 }
+
+/** The lock one MP4 of one version of a video is made under. */
+export const renderLockName = (
+  artifact: { repository: string; createdAt: string },
+  format: "landscape" | "vertical",
+) => `render:${artifact.repository}:${artifact.createdAt}:${format}`;
 
 /** The lock a repository's video generation holds while it runs. */
 export const generationLockName = (username: string, repo: string) =>
@@ -632,8 +641,8 @@ export function limitMessage(
 
 /**
  * Why new videos are paused: the operator paused them from the dashboard
- * ("paused", until they resume), or the narrator's balance ran out ("voice",
- * which lifts on its own within minutes).
+ * ("paused", until they resume), or the narrator's or Claude's credit ran out
+ * ("voice", which lifts on its own within minutes).
  */
 export function pausedMessage(reason: "paused" | "voice"): string {
   return reason === "voice"

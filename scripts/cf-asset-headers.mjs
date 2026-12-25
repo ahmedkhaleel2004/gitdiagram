@@ -11,14 +11,12 @@
 // rules written here never overlap: a folder gets one `/*` rule only when all
 // files under it share their headers; otherwise its entries get their own.
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  normalizePagePath,
+  selectAppPageEntry,
+} from "@opennextjs/aws/utils/routeCacheKey.js";
 import { ENGINE_VERSION } from "../src/features/explainer/engine.ts";
 
 const assetsDir = ".open-next/assets";
@@ -128,16 +126,14 @@ function emit(node) {
 emit(tree(assetsDir, ""));
 
 const lines = [];
-let count = 0;
-for (const [path, headers] of output) {
-  if (!headers.length) continue;
-  count += 1;
+for (const [path, headers] of output)
   lines.push(path, ...headers.map(([key, value]) => `  ${key}: ${value}`), "");
-}
-if (count > MAX_RULES)
-  throw new Error(`_headers would need ${count} rules (limit ${MAX_RULES}).`);
+if (output.length > MAX_RULES)
+  throw new Error(
+    `_headers would need ${output.length} rules (limit ${MAX_RULES}).`,
+  );
 writeFileSync(join(assetsDir, "_headers"), lines.join("\n"));
-console.log(`Wrote ${assetsDir}/_headers (${count} rules).`);
+console.log(`Wrote ${assetsDir}/_headers (${output.length} rules).`);
 
 // The headers next.config.js puts on every path. OpenNext leaves them off
 // redirects, proxy answers and rewritten (PostHog) responses; the Worker entry
@@ -153,52 +149,10 @@ writeFileSync(".open-next/site-headers.json", JSON.stringify(sitewide));
 // `/route-cache/APP_PAGE/<sha256(sourceRoute)>/$<normalizePagePath(pathname)>`.
 // Export the exact mapping from this build's manifests so `gitdiagram-edge`
 // and `withColoPurge` compute the identical keys without loading OpenNext.
-function normalizeAppPath(entry) {
-  const pathname = entry.split("/").reduce((acc, segment, index, segments) => {
-    if (!segment) return acc;
-    if (segment.startsWith("(") && segment.endsWith(")")) return acc;
-    if (segment.startsWith("@")) return acc;
-    if (
-      (segment === "page" || segment === "route") &&
-      index === segments.length - 1
-    ) {
-      return acc;
-    }
-    return `${acc}/${segment}`;
-  }, "");
-  return pathname === "" ? "/" : pathname;
-}
-
-function normalizePagePath(page) {
-  if (/^\/index(\/|$)/.test(page)) return `/index${page}`;
-  if (page === "/") return "/index";
-  return page.startsWith("/") ? page : `/${page}`;
-}
-
-function selectAppPageEntry(route, appPaths) {
-  let chosen;
-  for (const appPath of appPaths) {
-    if (normalizeAppPath(appPath).replace(/%5F/g, "_") !== route) continue;
-    if (chosen === undefined) {
-      chosen = appPath;
-      continue;
-    }
-    const aHasSlot = appPath.includes("/@");
-    const bHasSlot = chosen.includes("/@");
-    const cmp =
-      aHasSlot && !bHasSlot
-        ? -1
-        : !aHasSlot && bHasSlot
-          ? 1
-          : appPath.localeCompare(chosen);
-    if (cmp < 0) chosen = appPath;
-  }
-  return chosen;
-}
-
 function routeCachePrefix(sourceRoute) {
   const digest = createHash("sha256").update(sourceRoute).digest("hex");
-  return `/route-cache/APP_PAGE/${digest}/$`;
+  const kind = sourceRoute.endsWith("/route") ? "APP_ROUTE" : "APP_PAGE";
+  return `/route-cache/${kind}/${digest}/$`;
 }
 
 function buildRouteCacheManifest() {
@@ -206,13 +160,6 @@ function buildRouteCacheManifest() {
   const prerenderFile = join(nextDir, "prerender-manifest.json");
   const appPathsFile = join(nextDir, "app-path-routes-manifest.json");
   const routesFile = join(nextDir, "routes-manifest.json");
-  if (
-    !existsSync(prerenderFile) ||
-    !existsSync(appPathsFile) ||
-    !existsSync(routesFile)
-  ) {
-    return null;
-  }
   const prerender = JSON.parse(readFileSync(prerenderFile, "utf8"));
   const appPathMap = JSON.parse(readFileSync(appPathsFile, "utf8"));
   const routesManifest = JSON.parse(readFileSync(routesFile, "utf8"));
@@ -225,10 +172,7 @@ function buildRouteCacheManifest() {
     if (!appEntry || appEntry.endsWith("/route")) continue;
     staticRoutes[routePath] = {
       key: `${routeCachePrefix(appEntry)}${normalizePagePath(routePath)}`,
-      revalidate:
-        info.initialRevalidateSeconds === undefined
-          ? false
-          : info.initialRevalidateSeconds,
+      revalidate: info.initialRevalidateSeconds ?? false,
     };
   }
 
@@ -243,19 +187,21 @@ function buildRouteCacheManifest() {
 
   // Keep Next.js's exact dynamic route precedence. Non-ISR or non-APP_PAGE
   // dynamic routes carry `prefix: null` so they stop later catch-alls like
-  // `/[username]/[repo]` from matching them.
+  // `/[username]/[repo]` from matching them. A cached route handler's keys go
+  // in `handler`, for `revalidatePath` to drop its copies (withColoPurge).
   const dynamicRoutes = [];
   for (const route of routesManifest.dynamicRoutes ?? []) {
     const dynPrerender = prerender.dynamicRoutes?.[route.page];
     const appEntry = selectAppPageEntry(route.page, appPaths);
-    const isPrerenderedAppPage =
-      Boolean(dynPrerender) &&
-      dynPrerender.fallback === null &&
-      Boolean(appEntry) &&
-      !appEntry.endsWith("/route");
+    const keys =
+      dynPrerender?.fallback === null && appEntry
+        ? routeCachePrefix(appEntry)
+        : null;
     dynamicRoutes.push({
       regex: route.regex,
-      prefix: isPrerenderedAppPage ? routeCachePrefix(appEntry) : null,
+      ...(keys && appEntry.endsWith("/route")
+        ? { prefix: null, handler: keys }
+        : { prefix: keys }),
     });
   }
 

@@ -51,6 +51,16 @@ read -r -a server_configs <<<"${CF_SERVER_CONFIGS:-wrangler.server.jsonc wrangle
 # Checked before anything is built or uploaded.
 node scripts/cf-page-cache-kv.mjs check "$front_config" ${edge_config:+"$edge_config"} "${server_configs[@]}"
 
+# The loaded copy of the browse index (workers/browse-search), which runs the
+# servers' own search code and so ships with every site deploy. Staging and the
+# preview deploy theirs themselves.
+browse_config=""
+[[ -n "${CF_FRONT_CONFIG:-}" ]] || browse_config=workers/browse-search/wrangler.jsonc
+
+# Workers this one's servers bind classes of must exist before anything is
+# built: their first deploy is by hand (each folder's README.md).
+node scripts/cf-needed-workers.mjs check "$front_config" ${edge_config:+"$edge_config"} "${server_configs[@]}"
+
 # A deploy that changes what the render containers run builds their image
 # (the repo's Dockerfile); see scripts/cf-container-image.mjs.
 if [[ -z "${CF_NO_CONTAINERS:-}" ]] && ! docker info >/dev/null 2>&1; then
@@ -124,9 +134,20 @@ worker_name() { sed -nE 's/^ *"name": *"([^"]+)".*/\1/p' "$1" | head -1; }
 #    Once both are live they upload at the same time (on a first deploy the
 #    local copy needs the placed server up first, as it binds it). Each run
 #    prints "staged|first <version>" as its last line.
+
+# The version serving now, or nothing for a Worker that was never deployed.
+# Only Cloudflare's own word for that counts: any other failure stops the
+# deploy, or a live server would be taken for a new one and get all traffic
+# ahead of the front.
 current_version() {
-  bunx wrangler deployments status -c "$1" --json 2>/dev/null |
-    node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s).versions.sort((a,b)=>b.percentage-a.percentage)[0];process.stdout.write(v.version_id)})' 2>/dev/null
+  local errors answer
+  errors="$(mktemp)"
+  if ! answer="$(bunx wrangler deployments status -c "$1" --json 2>"$errors")"; then
+    grep -qE 'code: 10007|has no deployments' "$errors" && return 0
+    cat "$errors" >&2
+    return 1
+  fi
+  node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s).versions.sort((a,b)=>b.percentage-a.percentage)[0];process.stdout.write(v.version_id)})' <<<"$answer"
 }
 stage_server() {
   local server_config="$1" current="$2" upload server_version first
@@ -155,7 +176,12 @@ for i in "${!server_configs[@]}"; do
   current_version "${server_configs[$i]}" >"$server_logs/$i.current" &
   probes+=($!)
 done
-wait "${probes[@]}" || true
+for i in "${!server_configs[@]}"; do
+  wait "${probes[$i]}" || {
+    echo "Could not read which version of ${server_configs[$i]} is live; nothing was deployed." >&2
+    exit 1
+  }
+done
 all_live=1
 for i in "${!server_configs[@]}"; do
   [[ -s "$server_logs/$i.current" ]] || all_live=0
@@ -191,6 +217,12 @@ done
 
 # The containers' image, which every step below needs live.
 wait_for_image
+
+# The copy of the browse index the new servers ask. While it loads, and for the
+# old servers still asking, a search is answered as before there was one.
+if [[ -n "$browse_config" ]]; then
+  bunx wrangler deploy -c "$browse_config"
+fi
 
 # 2. The edge Worker, with this build's static files (and the last builds').
 #    A deploy takes up to about 25 seconds to reach every machine, and the
@@ -246,8 +278,4 @@ fi
 #    The site's Worker warms the new build itself: for its first minutes its
 #    every-minute cron asks for the core pages and the top ~2,000 repositories
 #    with the warm-up secret (warmPages in cloudflare/worker.ts), so no
-#    secret leaves Cloudflare. CF_WARM_ORIGIN also runs the outside warmer
-#    against that origin (scripts/cf-warm.mjs; its own secret rules apply).
-if [[ -n "${CF_WARM_ORIGIN:-}" ]]; then
-  node scripts/cf-warm.mjs --origin "$CF_WARM_ORIGIN" || true
-fi
+#    secret leaves Cloudflare.

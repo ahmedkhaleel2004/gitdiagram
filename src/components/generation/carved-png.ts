@@ -1,8 +1,5 @@
-import {
-  CANVAS_PAD,
-  canvasSize,
-  carvedGeometryOf,
-} from "~/components/mermaid-diagram-carved";
+import { carvedGeometryOf } from "~/components/mermaid-diagram-carved";
+import { CANVAS_PAD, canvasSize } from "~/components/mermaid-diagram-carving";
 import type { PngDrawing } from "~/features/diagram/export";
 import type { PngPicture } from "~/features/diagram/png-paint";
 import {
@@ -28,12 +25,7 @@ function plainColor(): (value: string) => string {
   const pixel = document.createElement("canvas");
   pixel.width = 1;
   pixel.height = 1;
-  let context: CanvasRenderingContext2D | null = null;
-  try {
-    context = pixel.getContext("2d", { willReadFrequently: true });
-  } catch {
-    context = null;
-  }
+  const context = pixel.getContext("2d", { willReadFrequently: true });
   return (value) => {
     if (!context || !value) return value;
     context.clearRect(0, 0, 1, 1);
@@ -97,7 +89,14 @@ function fontFaces(lists: string[]): FontFaceSource[] {
   return faces;
 }
 
-const TONES = ["blue", "amber", "mint", "rose", "indigo", "teal"];
+const TONES = [
+  "toneBlue",
+  "toneAmber",
+  "toneMint",
+  "toneRose",
+  "toneIndigo",
+  "toneTeal",
+];
 
 function readPalette(canvasElement: Element): Palette {
   const style = getComputedStyle(canvasElement);
@@ -128,35 +127,27 @@ function readPalette(canvasElement: Element): Palette {
   };
   // Resolve all three mixed colours in one style read per tone. Insert
   // every probe first so the browser can calculate styles in one pass.
-  const probes = TONES.map((tone) => {
-    const name = `tone${tone[0]!.toUpperCase()}${tone.slice(1)}`;
+  const probes = TONES.flatMap((name) => {
     const tile = canvasElement.querySelector(`[data-tone="${name}"]`);
-    if (!tile) return { name, tone };
+    if (!tile) return [];
     const probe = document.createElement("i");
     probe.style.cssText =
       "position:absolute;visibility:hidden;color:var(--tile-top);background-color:var(--tile-bot);border-top-color:var(--tile-side)";
     tile.appendChild(probe);
-    return { name, tone, probe, file: tile.querySelector("small") };
+    return [{ name, probe, file: tile.querySelector("small") }];
   });
   try {
-    for (const { name, tone, probe, file } of probes) {
-      if (probe) {
-        const colors = getComputedStyle(probe);
-        tones[name] = {
-          top: plain(colors.color),
-          bot: plain(colors.backgroundColor),
-          side: plain(colors.borderTopColor),
-          file: file ? plain(getComputedStyle(file).color) : undefined,
-        };
-      } else {
-        tones[name] = {
-          top: token(`--e6-t-${tone}-top`),
-          bot: token(`--e6-t-${tone}-bot`),
-        };
-      }
+    for (const { name, probe, file } of probes) {
+      const colors = getComputedStyle(probe);
+      tones[name] = {
+        top: plain(colors.color),
+        bot: plain(colors.backgroundColor),
+        side: plain(colors.borderTopColor),
+        file: file ? plain(getComputedStyle(file).color) : undefined,
+      };
     }
   } finally {
-    for (const { probe } of probes) probe?.remove();
+    for (const { probe } of probes) probe.remove();
   }
   // Drawn for reading: the line darkened by the plane's --line-a.
   const strongPlane = canvasElement.querySelector('[data-reading="true"]');

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type * as CreditPause from "~/server/explainer/claude-credit-pause";
 import type * as Limits from "~/server/explainer/limits";
 
 const mocks = vi.hoisted(() => ({
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   reportHeldBack: vi.fn(),
   readAdmissionControls: vi.fn(),
   generateExplainerVideo: vi.fn(),
-  isNarrationAvailable: vi.fn(),
+  isVideoCreditLeft: vi.fn(),
   readVideoArtifact: vi.fn(),
   reserveVideoSlot: vi.fn(),
   refund: vi.fn(async () => undefined),
@@ -29,11 +30,13 @@ const mocks = vi.hoisted(() => ({
       _options: { timeoutMs: number },
     ) => true,
   ),
+  askForRenderAhead: vi.fn(async () => undefined),
   claimVideoPayment: vi.fn(),
   paymentDone: vi.fn(async () => undefined),
   paymentRefund: vi.fn(async (_reason: string) => true),
   afterTasks: [] as Array<() => Promise<void>>,
   openRun: vi.fn(),
+  pauseForClaudeCredit: vi.fn(async () => undefined),
   alsoRefund: vi.fn(),
   closeRun: vi.fn(async (_outcome: string) => undefined),
   reapOrphanedRuns: vi.fn(async () => 0),
@@ -64,6 +67,10 @@ vi.mock("~/server/explainer/config", () => ({
   canGenerateVideos: () => true,
   isVideoExplainerEnabled: () => true,
 }));
+vi.mock("~/server/explainer/claude-credit-pause", async (importOriginal) => ({
+  ...(await importOriginal<typeof CreditPause>()),
+  pauseForClaudeCredit: mocks.pauseForClaudeCredit,
+}));
 vi.mock("~/server/explainer/generate", () => ({
   generateExplainerVideo: mocks.generateExplainerVideo,
 }));
@@ -80,7 +87,7 @@ vi.mock("~/server/explainer/run-journal", () => ({
   reapOrphanedRuns: mocks.reapOrphanedRuns,
 }));
 vi.mock("~/server/explainer/narration", () => ({
-  isNarrationAvailable: mocks.isNarrationAvailable,
+  isVideoCreditLeft: mocks.isVideoCreditLeft,
 }));
 vi.mock("~/server/explainer/planner", () => ({
   choosePlanner: async (params: {
@@ -93,6 +100,9 @@ vi.mock("~/server/explainer/planner", () => ({
 vi.mock("~/server/explainer/segments", () => ({
   remakePosterRemotely: mocks.remakePosterRemotely,
 }));
+vi.mock("~/server/explainer/render-ahead", () => ({
+  askForRenderAhead: mocks.askForRenderAhead,
+}));
 vi.mock("~/server/explainer/store", () => ({
   readVideoArtifact: mocks.readVideoArtifact,
   publicVideoArtifact: (artifact: unknown) => artifact,
@@ -102,6 +112,7 @@ vi.mock("~/server/explainer/payments", () => ({
   claimVideoPayment: mocks.claimVideoPayment,
 }));
 
+import { VideoCreditError } from "~/server/explainer/claude-credit-pause";
 import { VideoRefusalError } from "~/server/explainer/director";
 import { pausedMessage } from "~/server/explainer/limits";
 import { VideoInputError } from "~/server/explainer/repository";
@@ -162,7 +173,7 @@ beforeEach(() => {
     videoAudience: "everyone",
     videosPaused: false,
   });
-  mocks.isNarrationAvailable.mockResolvedValue(true);
+  mocks.isVideoCreditLeft.mockResolvedValue(true);
   mocks.readVideoArtifact.mockResolvedValue(null);
   mocks.reserveVideoSlot.mockResolvedValue({
     ok: true,
@@ -184,7 +195,6 @@ beforeEach(() => {
   mocks.claimVideoPayment.mockResolvedValue({
     ok: true,
     payment: {
-      sessionId: SESSION,
       done: mocks.paymentDone,
       refund: mocks.paymentRefund,
     },
@@ -206,10 +216,10 @@ type RunParams = {
 /** A run that reads the repository, then (maybe) starts paid work, then fails. */
 function failAfter(error: Error, { paid }: { paid: boolean }) {
   mocks.generateExplainerVideo.mockImplementation(async (params: RunParams) => {
-    params.onEvent({ status: "reading", elapsedMs: 0 });
+    params.onEvent({ status: "reading" });
     await params.choosePlanner({ stars: 1 });
     if (paid) {
-      params.onEvent({ status: "planning", elapsedMs: 1 });
+      params.onEvent({ status: "planning" });
       await params.onPaidWork();
     }
     throw error;
@@ -219,7 +229,7 @@ function failAfter(error: Error, { paid }: { paid: boolean }) {
 /** A run that makes its video. */
 function succeed() {
   mocks.generateExplainerVideo.mockImplementation(async (params: RunParams) => {
-    params.onEvent({ status: "planning", elapsedMs: 1 });
+    params.onEvent({ status: "planning" });
     await params.onPaidWork();
     return { repository: "acme/demo", createdAt: "2026-09-25T00:00:00.000Z" };
   });
@@ -266,7 +276,7 @@ describe("POST /api/video/generate", () => {
   });
 
   it("says the pause is short while the narrator's balance is out", async () => {
-    mocks.isNarrationAvailable.mockResolvedValue(false);
+    mocks.isVideoCreditLeft.mockResolvedValue(false);
     const { response, text } = await run();
     expect(response.status).toBe(503);
     expect(JSON.parse(text).error).toBe(pausedMessage("voice"));
@@ -457,6 +467,21 @@ describe("POST /api/video/generate", () => {
     });
     expect(mocks.refund).toHaveBeenCalledTimes(1);
     expect(mocks.refundPremium).toHaveBeenCalledTimes(1);
+  });
+
+  it("refunds the visitor and pauses new videos when the Claude credit runs out", async () => {
+    failAfter(new VideoCreditError("The Claude credit has run out."), {
+      paid: true,
+    });
+    const { events } = await run();
+    expect(events.at(-1)).toEqual({
+      status: "error",
+      error: "Video generation is unavailable right now. Try again soon.",
+      retryable: false,
+    });
+    expect(mocks.refund).toHaveBeenCalledTimes(1);
+    expect(mocks.refundPremium).toHaveBeenCalledTimes(1);
+    expect(mocks.pauseForClaudeCredit).toHaveBeenCalledTimes(1);
   });
 
   it("takes a paid-run place only when paid work starts, and turns the run away when they are full", async () => {
@@ -652,7 +677,7 @@ describe("POST /api/video/generate", () => {
     });
 
     it("refunds when the narrator cannot voice the video", async () => {
-      mocks.isNarrationAvailable.mockResolvedValue(false);
+      mocks.isVideoCreditLeft.mockResolvedValue(false);
       const { response, text } = await run(paidRequest());
       expect(response.status).toBe(503);
       expect(JSON.parse(text).error).toBe(
@@ -710,5 +735,44 @@ describe("refreshing the pages after a run", () => {
     expect(ended).toBe(false);
     told();
     await finished;
+  });
+});
+
+describe("the MP4 of a new video", () => {
+  const order = (mock: { mock: { invocationCallOrder: number[] } }) =>
+    mock.mock.invocationCallOrder[0]!;
+
+  it("is asked for once the visitor has their answer and the poster is made", async () => {
+    succeed();
+    const { events } = await run();
+    expect(events.at(-1)).toMatchObject({ status: "complete" });
+    expect(mocks.askForRenderAhead).toHaveBeenCalledTimes(1);
+    expect(mocks.askForRenderAhead).toHaveBeenCalledWith(
+      expect.objectContaining({ repository: "acme/demo" }),
+      "https://gitdiagram.com",
+    );
+    expect(order(mocks.remakePosterRemotely)).toBeLessThan(
+      order(mocks.askForRenderAhead),
+    );
+    expect(order(mocks.releaseLock)).toBeLessThan(
+      order(mocks.askForRenderAhead),
+    );
+  });
+
+  it("is asked for when the video was bought", async () => {
+    succeed();
+    await run(paidRequest());
+    expect(mocks.askForRenderAhead).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left for a press when the operator made the video, the run failed or no poster could be drawn", async () => {
+    succeed();
+    mocks.verifyAdminRequest.mockResolvedValueOnce(true);
+    await run();
+    mocks.remakePosterRemotely.mockResolvedValueOnce(false);
+    await run();
+    failAfter(new Error("model down"), { paid: true });
+    await run();
+    expect(mocks.askForRenderAhead).not.toHaveBeenCalled();
   });
 });

@@ -7,15 +7,8 @@ import {
   type RelatedDiagrams,
 } from "~/features/browse/related";
 import { errorText, logEvent } from "~/server/log";
+import { shortenPageLifetime } from "./public-diagram-state";
 import { readRelatedShard } from "./related-diagrams";
-
-// A route's ISR lifetime is the shortest revalidate read while rendering it
-// (the same trick as public-diagram-state.ts).
-const shortenPageLifetime = unstable_cache(
-  async () => true,
-  ["repo-page-related-failure"],
-  { revalidate: 60 },
-);
 
 // Matches the repository page's `revalidate`: the shards change once a day,
 // and the rebuild drops every cached copy (RELATED_SHARDS_TAG).

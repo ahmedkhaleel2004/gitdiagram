@@ -152,6 +152,13 @@ describe("proxyDecision", () => {
     expect(decide("/llms.txt").surface).toBe("llms.txt");
     expect(decide("/acme/demo/video").surface).toBe("watch");
     expect(decide("/videos").surface).toBe("videos");
+    expect(decide("/acme/demo").surface).toBe("repo");
+    expect(decide("/compare/deepwiki").surface).toBe("compare");
+    expect(decide("/compare/deepwiki.md").surface).toBe("compare-md");
+    expect(decide("/guides/legacy-codebase").surface).toBe("guides");
+    expect(decide("/architecture-examples/python").surface).toBe(
+      "architecture-examples",
+    );
   });
 });
 

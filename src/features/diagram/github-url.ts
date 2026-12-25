@@ -4,11 +4,13 @@ export interface ParsedGitHubRepo {
 }
 
 // Accepts any page under the repository (tree/blob/issues/pulls/...) plus
-// query strings and fragments, so pasted deep links resolve to the repo.
+// query strings and fragments, so pasted deep links resolve to the repo, with
+// or without the scheme.
 const GITHUB_URL_PATTERN =
-  /^https?:\/\/(?:www\.)?github\.com\/([a-zA-Z0-9-_]+)\/([a-zA-Z0-9-_.]+)(?:[/?#].*)?$/i;
+  /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-zA-Z0-9-_]+)\/([a-zA-Z0-9-_.]+)(?:[/?#].*)?$/i;
+// GitHub's SSH endpoint on port 443 uses a separate hostname.
 const GITHUB_SSH_PATTERN =
-  /^(?:ssh:\/\/)?git@github\.com[:/]([a-zA-Z0-9-_]+)\/([a-zA-Z0-9-_.]+)\/?$/i;
+  /^(?:(?:ssh:\/\/)?git@github\.com[:/]|ssh:\/\/git@ssh\.github\.com:443\/)([a-zA-Z0-9-_]+)\/([a-zA-Z0-9-_.]+)\/?$/i;
 const GITHUB_REPO_SHORTHAND_PATTERN = /^([a-zA-Z0-9-_]+)\/([a-zA-Z0-9-_.]+)$/;
 
 const GIT_SUFFIX = ".git";
@@ -21,34 +23,23 @@ function stripGitSuffix(repo: string): string {
   return repo;
 }
 
-function normalizeGitHubRepoUrl(input: string): string {
-  const trimmedInput = input.trim();
-
-  if (GITHUB_REPO_SHORTHAND_PATTERN.test(trimmedInput)) {
-    return `https://github.com/${trimmedInput}`;
-  }
-
-  return trimmedInput;
+function repoFromMatch(match: RegExpExecArray | null): ParsedGitHubRepo | null {
+  if (!match?.[1] || !match[2]) return null;
+  const repo = stripGitSuffix(match[2]);
+  // Not repository names: a browser reads them as steps in a path.
+  if (repo === "." || repo === "..") return null;
+  return { username: match[1], repo };
 }
 
-function matchRepoSegments(input: string): [string, string] | null {
-  const httpsMatch = GITHUB_URL_PATTERN.exec(input);
-  if (httpsMatch?.[1] && httpsMatch[2]) {
-    return [httpsMatch[1], httpsMatch[2]];
-  }
-
-  const sshMatch = GITHUB_SSH_PATTERN.exec(input);
-  if (sshMatch?.[1] && sshMatch[2]) {
-    return [sshMatch[1], sshMatch[2]];
-  }
-
-  return null;
+function parseGitHubSshRemote(input: string): ParsedGitHubRepo | null {
+  return repoFromMatch(GITHUB_SSH_PATTERN.exec(input.trim()));
 }
 
 export function parseGitHubRepoUrl(url: string): ParsedGitHubRepo | null {
-  const segments = matchRepoSegments(normalizeGitHubRepoUrl(url));
-  if (!segments) return null;
-
-  const [username, repo] = segments;
-  return { username, repo: stripGitSuffix(repo) };
+  const input = url.trim();
+  return (
+    repoFromMatch(GITHUB_REPO_SHORTHAND_PATTERN.exec(input)) ??
+    repoFromMatch(GITHUB_URL_PATTERN.exec(input)) ??
+    parseGitHubSshRemote(input)
+  );
 }

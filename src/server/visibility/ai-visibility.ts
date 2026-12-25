@@ -10,6 +10,7 @@ import {
   type AiVisibilityDetail,
   type AiVisibilitySummary,
 } from "~/features/admin/visibility";
+import { utcDay } from "~/lib/agent-families";
 import { errorText, logEvent } from "~/server/log";
 import { upstashCommand, upstashPipeline } from "~/server/storage/upstash";
 import {
@@ -18,7 +19,7 @@ import {
   providerConfigured,
   type AskResult,
 } from "./ai-ask";
-import { AI_VISIBILITY_PROMPTS, readAnswer } from "./ai-answer";
+import { AI_VISIBILITY_PROMPTS, parseStored, readAnswer } from "./ai-answer";
 
 // Once a day (a cron, /api/internal/ai-visibility) the fixed questions go to
 // ChatGPT's and Claude's models, each with web search and from memory, and the
@@ -55,10 +56,6 @@ export function variantsOn(ms: number): AiVariant[] {
 const summaryKey = (date: string) => `${PREFIX}summary:${date}`;
 const detailKey = (date: string) => `${PREFIX}detail:${date}`;
 const lockKey = (date: string) => `${PREFIX}lock:${date}`;
-
-function utcDate(ms: number) {
-  return new Date(ms).toISOString().slice(0, 10);
-}
 
 function maxRunUsd() {
   const value = Number.parseFloat(process.env.AI_VISIBILITY_MAX_USD ?? "");
@@ -216,8 +213,10 @@ export async function collectAnswers(params: {
 }
 
 /**
- * Today's run: once per UTC day unless forced (a Redis lock, so a cron retry
- * does not pay twice). Returns null when today's run already started.
+ * Today's run: once per UTC day unless forced, so nothing pays twice. A short
+ * Redis lock covers a run still going, its stored summary the rest of the day;
+ * a run that died storing nothing can be repeated. Returns null when today's
+ * run is going or done.
  */
 export async function runAiVisibility(params: {
   deadline: number;
@@ -225,7 +224,7 @@ export async function runAiVisibility(params: {
   now?: number;
 }): Promise<AiVisibilitySummary | null> {
   const startedAt = params.now ?? Date.now();
-  const date = utcDate(startedAt);
+  const date = utcDay(startedAt);
   if (!params.force) {
     const claimed = await upstashCommand<string | null>([
       "SET",
@@ -236,6 +235,8 @@ export async function runAiVisibility(params: {
       LOCK_SECONDS,
     ]);
     if (claimed !== "OK") return null;
+    if ((await upstashCommand<number>(["EXISTS", summaryKey(date)])) === 1)
+      return null;
   }
   const answers = await collectAnswers({
     deadline: params.deadline,
@@ -274,15 +275,6 @@ export async function runAiVisibility(params: {
   return summary;
 }
 
-function parse<T>(value: unknown): T | null {
-  if (typeof value !== "string") return null;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The last `days` days' summaries (newest first, days without a run left out)
  * and the newest day's answers, with the last day's before it for any variant
@@ -296,18 +288,20 @@ export async function getAiVisibility(
   latest: AiVisibilityDetail | null;
 }> {
   const dates = Array.from({ length: days }, (_, index) =>
-    utcDate(now - index * DAY_SECONDS * 1000),
+    utcDay(now - index * DAY_SECONDS * 1000),
   );
   const results = await upstashPipeline(
     dates.map((date) => ["GET", summaryKey(date)]),
   );
+  const failed = results.find((result) => result.error);
+  if (failed) throw new Error(`Upstash command failed: ${failed.error}`);
   const summaries = results
-    .map((result) => parse<AiVisibilitySummary>(result.result))
+    .map((result) => parseStored<AiVisibilitySummary>(result.result))
     .filter((summary): summary is AiVisibilitySummary => summary !== null);
   const newest = summaries[0];
   if (!newest) return { summaries, latest: null };
   const readDetail = async (date: string) =>
-    parse<AiVisibilityDetail>(
+    parseStored<AiVisibilityDetail>(
       await upstashCommand<string | null>(["GET", detailKey(date)]),
     );
   const latest = await readDetail(newest.date);

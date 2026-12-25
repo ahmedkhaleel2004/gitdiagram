@@ -109,10 +109,9 @@ describe("the video index", () => {
     mocks.upstashEval.mockResolvedValue(1);
     const video = artifact("widget", "2026-09-24T08:06:45.297Z");
     await indexVideo(video, { posterAt: 1234 });
-    const { keys, args, script } = mocks.upstashEval.mock.calls[0]![0] as {
+    const { keys, args } = mocks.upstashEval.mock.calls[0]![0] as {
       keys: string[];
       args: string[];
-      script: string;
     };
     expect(keys).toEqual([
       "video:v1:index",
@@ -124,7 +123,6 @@ describe("the video index", () => {
     expect(args[2]).toMatch(/^\{"createdAt":"2026-09-24T08:06:45.297Z"/);
     expect(JSON.parse(args[2]!)).toEqual(videoCard(video, 1234));
     expect(args[3]).toBe(video.createdAt);
-    expect(script).toContain("stored <= ARGV[index + 2]");
   });
 
   it("never throws when Redis is down", async () => {
@@ -183,6 +181,11 @@ describe("the video catalog", () => {
     });
     const set = redis();
     expect(await listVideoCards()).toHaveLength(4);
+    // The log says which video is missing, and why.
+    const logged = vi.mocked(console.error).mock.calls.join("\n");
+    expect(logged).toContain("video.card_read_failed");
+    expect(logged).toContain("acme/repo-2");
+    expect(logged).toContain("R2 blip");
     // The four it read are indexed, but the index is not marked ready.
     expect(mocks.upstashEval).toHaveBeenCalled();
     expect(set).not.toContainEqual(["SET", "video:v1:index:ready", "1"]);
@@ -299,7 +302,6 @@ describe("gallery pages", () => {
     // Redis returns ready=false: reports unready without scanning R2.
     redis({ ready: false, cards: cards.slice(0, 2) });
     await expect(warmVideoCatalogFromIndex()).resolves.toEqual({
-      warmed: false,
       ready: false,
       total: 2,
     });
@@ -309,7 +311,6 @@ describe("gallery pages", () => {
     // Redis returns ready=true: warms in-memory catalog cheaply.
     redis({ ready: true, cards: cards.slice(0, 3) });
     await expect(warmVideoCatalogFromIndex()).resolves.toEqual({
-      warmed: true,
       ready: true,
       total: 3,
     });

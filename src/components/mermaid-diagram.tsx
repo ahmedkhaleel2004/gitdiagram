@@ -15,22 +15,19 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
-import DOMPurify from "dompurify";
-import { useTheme } from "next-themes";
 
 import { useTextMeasure } from "~/components/e6/carved-diagram";
+import { measureTogether } from "~/components/e6/measure-together";
 import { ArrowUpRight, Expand, X } from "lucide-react";
+import { CarvedCanvas } from "~/components/mermaid-diagram-carved";
 import {
   CANVAS_PAD,
-  CarvedCanvas,
   canvasSize,
+  carveCandidate,
+  chooseCompact,
   pickCarveScale,
   pickCompactCarving,
   VIEWER_TEXT,
-} from "~/components/mermaid-diagram-carved";
-import {
-  carveCandidate,
-  chooseCompact,
 } from "~/components/mermaid-diagram-carving";
 import type { FirstDrawing } from "~/features/diagram/first-drawing";
 import {
@@ -41,34 +38,18 @@ import {
   widthsMeasure,
 } from "~/features/diagram/text-widths";
 import { MermaidDiagramToolbar } from "~/components/mermaid-diagram-toolbar";
-import {
-  createHiddenRenderTarget,
-  withDomNodesSerializingSafely,
-} from "~/components/mermaid-diagram-helpers";
 import type { CarvedGeometry } from "~/components/e6/carved-geometry";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
-import {
-  computeCarvedLayout,
-  loadMermaid,
-} from "~/features/diagram/compute-layout";
+import { computeCarvedLayout } from "~/features/diagram/compute-layout";
 import { keepLayout, readLayout } from "~/features/diagram/layout-cache";
 import { checkLayout } from "~/features/diagram/layout-check";
-import {
-  fetchStoredLayout,
-  type StoredLayoutFetch,
-} from "~/features/diagram/stored-layout";
-import {
-  buildMermaidConfig,
-  MERMAID_SVG_SANITIZE_OPTIONS,
-} from "~/features/diagram/mermaid-config";
-import {
-  enforceSafeMermaidLinks,
-  sanitizeMermaidSourceForRender,
-} from "~/features/diagram/mermaid-security";
+import { fetchStoredLayout } from "~/features/diagram/stored-layout";
+import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-security";
 import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
 import { useScrollLock } from "~/components/ui/scroll-lock";
 import { carveForViewer } from "~/components/mermaid-diagram-layout";
 import { DiagramOverview } from "~/components/mermaid-diagram-overview";
+import { safeDecode } from "~/lib/safe-decode";
 import { cn } from "~/lib/utils";
 
 import styles from "./mermaid-diagram.module.css";
@@ -79,14 +60,6 @@ interface MermaidChartProps {
   onRenderError?: (message: string) => void;
   onRenderComplete?: () => void;
   containerClassName?: string;
-  diagramClassName?: string;
-  backgroundColor?: string;
-  fitToContainer?: boolean;
-  /**
-   * "carved" (the default): E6's raised keys and engraved channels, redrawn
-   * from Mermaid's layout. "mermaid": Mermaid's own SVG.
-   */
-  look?: "carved" | "mermaid";
   /** Where the carved keys take their light from (the page's slab). */
   lampRef?: RefObject<HTMLElement | null>;
   /**
@@ -129,6 +102,8 @@ interface MermaidChartProps {
 /** How far (px) this browser's text may measure from the stored widths
  *  before the diagram is carved again with its own. */
 const TEXT_DRIFT = 1;
+/** How many texts that check measures at a time (one layout each time). */
+const WIDTH_CHECK_BATCH = 128;
 
 const INTERACTIVE_FIT_PADDING = 24;
 // The in-page viewer opens on the whole diagram, fitted across the page.
@@ -152,10 +127,9 @@ const FRAME_CHROME = 236;
 const STACKED_KEYS = 56;
 const WHOLE_READABLE = 0.72;
 const READING_SCALE = 0.82;
-// The viewer's keys take this much room at its top (in the page) or its
-// bottom (full screen), past the fit padding: a fit leaves it clear.
+// The viewer's keys take this much room at its top, past the fit padding:
+// a fit leaves it clear.
 const TOP_KEYS = { top: 40, bottom: 0 };
-const BOTTOM_KEYS = { top: 0, bottom: 44 };
 // Full screen on a phone, where the drawing runs the whole height:
 // the title's bar over its top and the keys over its bottom, past the
 // screen's safe areas (keep in step with mermaid-diagram.module.css).
@@ -168,19 +142,11 @@ const TOUCH_HINT_MS = 5000;
 let touchHintSaid = false;
 const WHEEL_HINT_MS = 1400;
 const WHEEL_HINT_REST_MS = 30_000;
-const PREVIEW_FIT_PADDING = 16;
 const INTERACTIVE_VIEWER_PROPS = {
   "aria-label": "Interactive diagram viewer",
   role: "region",
   tabIndex: 0,
 };
-/** Why a stored layout was not drawn, for the log. */
-function storedLayoutMiss(
-  stored: StoredLayoutFetch,
-  problem: string | undefined,
-): string {
-  return stored.reason ?? `it does not fit: ${problem ?? "unknown"}`;
-}
 
 /** A linked key's file in the repository: …/blob/main/src/app.py → src/app.py. */
 function repositoryPath(href: string): string | null {
@@ -190,13 +156,7 @@ function repositoryPath(href: string): string | null {
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts.length < 5 || (parts[2] !== "blob" && parts[2] !== "tree"))
       return null;
-    const path = parts.slice(4).map((part) => {
-      try {
-        return decodeURIComponent(part);
-      } catch {
-        return part;
-      }
-    });
+    const path = parts.slice(4).map(safeDecode);
     return path.join("/") + (parts[2] === "tree" ? "/" : "");
   } catch {
     return null;
@@ -269,7 +229,6 @@ function PickedKey({
   left: number;
   top: number;
 }) {
-  const name = tile.file ?? repositoryPath(href)?.split("/").pop() ?? "";
   return (
     <>
       <span
@@ -288,7 +247,7 @@ function PickedKey({
         data-picked-offer=""
         style={{ left: left + tile.w / 2, top: top + tile.h }}
       >
-        Open {name || "on GitHub"}
+        Open {tile.file || "on GitHub"}
         <ArrowUpRight size={14} strokeWidth={2.3} aria-hidden="true" />
       </a>
     </>
@@ -313,10 +272,6 @@ const MermaidChart = ({
   onRenderError,
   onRenderComplete,
   containerClassName,
-  diagramClassName,
-  backgroundColor,
-  fitToContainer = false,
-  look = "carved",
   lampRef,
   onExpand,
   expanded = false,
@@ -327,13 +282,11 @@ const MermaidChart = ({
   firstDrawing = null,
   drawnAlready = false,
 }: MermaidChartProps) => {
-  const carved = look === "carved";
   const viewing = zoomingEnabled || expanded;
   const inPage = zoomingEnabled && !expanded;
   // Full screen on a touch screen: the keys at the bottom, under the thumb.
-  const touchSheet = expanded && !zoomingEnabled;
   // There the drawing runs the whole height, under the title and the keys.
-  const fade = touchSheet;
+  const touchSheet = expanded && !zoomingEnabled;
   // Read on a touch screen before the viewer opens: it fits the drawing
   // clear of them from its first frame.
   const [safe, setSafe] = useState({ top: 0, bottom: 0 });
@@ -364,15 +317,7 @@ const MermaidChart = ({
   const [moved, setMoved] = useState(false);
   // Full screen on a phone: "Tap a part to select · pinch to zoom".
   const [touchHint, setTouchHint] = useState(false);
-  const { resolvedTheme } = useTheme();
-  // The carved diagram takes its colours from the page, so a theme change
-  // never needs a new Mermaid render.
-  const isDark = !carved && resolvedTheme === "dark";
-  const fitPadding = viewing
-    ? INTERACTIVE_FIT_PADDING
-    : fitToContainer
-      ? PREVIEW_FIT_PADDING
-      : 0;
+  const fitPadding = viewing ? INTERACTIVE_FIT_PADDING : 0;
   // Said on the first plain wheel over the drawing (it scrolls the page),
   // then not again for a while: scrolling past it is not a question.
   const wheelHintHiddenAt = useRef(Number.NEGATIVE_INFINITY);
@@ -401,7 +346,6 @@ const MermaidChart = ({
     centerOn,
     containerRef,
     diagramRef,
-    disconnectResizeObserver,
     edgesRef,
     edgeLeftRef,
     edgeRightRef,
@@ -426,24 +370,20 @@ const MermaidChart = ({
     watchView,
   } = useMermaidViewport({
     fitPadding,
-    fitToContainer,
     onRenderComplete,
     renderVersion,
     zoomingEnabled: viewing,
-    // With a mouse, full screen or (carved) in the page, where its frame is
-    // sized for it, it opens on the whole diagram. Full screen on a phone
-    // it opens readable on the entry, a little under its own size; Fit
-    // shows the whole map.
-    openWhole: zoomingEnabled && (expanded || carved),
+    // With a mouse, full screen or in the page, where its frame is sized
+    // for it, it opens on the whole diagram. Full screen on a phone it
+    // opens readable on the entry, a little under its own size; Fit shows
+    // the whole map.
+    openWhole: zoomingEnabled,
     openingSize: expanded ? 0.88 : 1,
     inPage,
     onPlainWheel: showWheelHint,
-    toolbarInset: fade
+    toolbarInset: touchSheet
       ? { top: safe.top + FADE_BAR, bottom: safe.bottom + FADE_KEYS }
-      : touchSheet
-        ? BOTTOM_KEYS
-        : TOP_KEYS,
-    fullHeight: fade,
+      : TOP_KEYS,
     onFirstMove: () => {
       setMoved(true);
       setTouchHint(false);
@@ -457,10 +397,12 @@ const MermaidChart = ({
   // The width the carving is chosen for. Held while the viewer is open, so
   // zooming and panning never re-carve under the reader. The viewer in the
   // page also has a height to fit: the window's, less room for the keys.
-  const [roomHeight, setRoomHeight] = useState<number | null>(null);
+  // It is that viewer's own: a mouse taken away leaves the phone's room.
+  const [deskRoom, setDeskRoom] = useState<number | null>(null);
+  const roomHeight = zoomingEnabled ? deskRoom : null;
   // On a phone (the drawing read in the page, Explore to zoom) the room is
   // most of a screen: set once, so opening Explore never carves again.
-  const phoneReading = carved && !zoomingEnabled && !fitToContainer;
+  const phoneReading = !zoomingEnabled;
   const [phoneRoom, setPhoneRoom] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!phoneReading) return;
@@ -477,7 +419,7 @@ const MermaidChart = ({
   }, [phoneReading]);
   useLayoutEffect(() => {
     const layer = interactionLayerRef.current;
-    if (!carved || !layer) return;
+    if (!layer) return;
     const update = () => {
       const next = Math.round(layer.clientWidth);
       if (next > 0) setWidth(next);
@@ -485,7 +427,7 @@ const MermaidChart = ({
     if (viewing) {
       setWidth((current) => current || Math.round(layer.clientWidth));
       if (inPage)
-        setRoomHeight(
+        setDeskRoom(
           (current) =>
             current ??
             Math.min(
@@ -505,7 +447,7 @@ const MermaidChart = ({
     const observer = new ResizeObserver(update);
     observer.observe(layer);
     return () => observer.disconnect();
-  }, [carved, inPage, interactionLayerRef, viewing]);
+  }, [inPage, interactionLayerRef, viewing]);
 
   // This browser's own measure: the carving's, unless the server sent the
   // widths (then it only checks them, once the page is idle).
@@ -616,12 +558,7 @@ const MermaidChart = ({
   }, [fitPadding, geometry, roomHeight, width]);
   // On a touch screen the drawing opens the full-screen viewer; it stays
   // mounted there (passive), so fingers that opened it keep their events.
-  const explorable =
-    Boolean(onExpand) &&
-    carved &&
-    !zoomingEnabled &&
-    !fitToContainer &&
-    isPanZoomReady;
+  const explorable = Boolean(onExpand) && !zoomingEnabled && isPanZoomReady;
   const canExplore = explorable && !viewing;
   // The phone's crop scrolls the layer, and an absolute cover scrolls with
   // it: keep it over what is in view, so a tap on any part opens the viewer
@@ -691,9 +628,8 @@ const MermaidChart = ({
   // not measured in) is carved again with this browser's widths.
   useEffect(() => {
     if (!fromServer || !storedWidths || !domMeasure || !isPanZoomReady) return;
-    // Each first measurement writes a probe, then asks the browser for
-    // layout. Yield between batches and stop on the first mismatch. This
-    // also bounds work for drawings bigger than the probe's text cache.
+    // Each batch is measured in one layout (most diagrams are one batch).
+    // Yield between batches and stop on the first mismatch.
     const texts = MEASURE_KINDS.flatMap((kind) =>
       Array.from(storedWidths[kind], ([text, width]) => ({
         kind,
@@ -719,12 +655,15 @@ const MermaidChart = ({
     const check = (deadline?: IdleDeadline) => {
       const stop = performance.now() + 4;
       while (index < texts.length) {
-        const end = Math.min(index + 8, texts.length);
+        const end = Math.min(index + WIDTH_CHECK_BATCH, texts.length);
         for (; index < end; index++) {
           const { kind, text, width } = texts[index]!;
           batch[kind].set(text, width);
         }
-        const { drift, text } = widthsDrift(batch, domMeasure);
+        const { drift, text } = widthsDrift(
+          batch,
+          widthsMeasure(measureTogether(batch)),
+        );
         if (drift > TEXT_DRIFT) {
           console.info(
             `[gitdiagram] This browser measures the diagram's text ${drift.toFixed(2)}px off its stored widths ("${text ?? ""}"); carving it with its own.`,
@@ -770,7 +709,7 @@ const MermaidChart = ({
   }, []);
   useEffect(() => () => clearTip(), [clearTip]);
   const handleTipOver = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse" || !carved) return;
+    if (event.pointerType !== "mouse") return;
     const target =
       event.target instanceof Element
         ? event.target.closest("[data-diagram-canvas] a[href]")
@@ -1039,85 +978,53 @@ const MermaidChart = ({
   useEffect(() => {
     let cancelled = false;
 
-    const baseConfig = buildMermaidConfig({ isDark, backgroundColor });
-
     const renderDiagram = async () => {
-      const mermaidElement = diagramRef.current;
-      if (!(mermaidElement instanceof HTMLDivElement)) return;
-
       setRenderMessage(null);
       prepareForRender();
-      const targetWidth = Math.round(
-        mermaidElement.getBoundingClientRect().width ||
-          containerRef.current?.getBoundingClientRect().width ||
-          window.innerWidth,
-      );
-      let renderTarget: HTMLDivElement | null = null;
 
       try {
         const safeChart = sanitizeMermaidSourceForRender(chart);
-        if (carved) {
-          // Sent by the page's server with the page: draw that.
-          if (firstDrawing) {
-            setLayout(firstDrawing.layout);
-            return;
-          }
-          // Laid out in this browser before: draw that.
-          const known = keepsLayout ? readLayout(safeChart) : null;
-          if (known) {
-            setLayout(known);
-            return;
-          }
-          // Laid out ahead of time on the server: draw that, without
-          // Mermaid or ELK.
-          if (keepsLayout && storedLayout) {
-            const stored = await fetchStoredLayout(storedLayout);
-            if (cancelled) return;
-            const checked = stored.body
-              ? checkLayout(stored.body.layout, safeChart)
-              : null;
-            if (checked?.layout) {
-              setLayout(checked.layout);
-              keepLayout(safeChart, checked.layout);
-              return;
-            }
-            console.info(
-              `[gitdiagram] The stored layout can't be drawn (${storedLayoutMiss(stored, checked?.problem)}); laying the diagram out in this browser.`,
-            );
-          }
-          // Lay it out here: Mermaid and ELK, out of sight.
-          const computed = await computeCarvedLayout(safeChart, {
-            cancelled: () => cancelled,
-          });
-          if (cancelled || !computed) return;
-          setLayout(computed.layout);
-          // A layout measured in this device's fonts (the site's did not
-          // load) is drawn, never kept.
-          if (keepsLayout && computed.inLayoutFont)
-            keepLayout(safeChart, computed.layout);
+        // Sent by the page's server with the page: draw that.
+        if (firstDrawing) {
+          setLayout(firstDrawing.layout);
           return;
         }
-
-        const mermaid = await loadMermaid();
-        if (cancelled) return;
-        mermaid.initialize(baseConfig);
-        mermaidElement.removeAttribute("data-processed");
-        const target = createHiddenRenderTarget(targetWidth);
-        renderTarget = target;
-        const renderId = `gitdiagram-${Math.random().toString(36).slice(2)}`;
-        const { svg, bindFunctions } = await withDomNodesSerializingSafely(() =>
-          mermaid.render(renderId, safeChart, target),
-        );
-        if (cancelled) return;
-
-        mermaidElement.textContent = "";
-        mermaidElement.innerHTML = DOMPurify.sanitize(
-          svg,
-          MERMAID_SVG_SANITIZE_OPTIONS,
-        );
-        enforceSafeMermaidLinks(mermaidElement);
-        bindFunctions?.(mermaidElement);
-        setRenderVersion((currentVersion) => currentVersion + 1);
+        // Laid out in this browser before: draw that.
+        const known = keepsLayout ? readLayout(safeChart) : null;
+        if (known) {
+          setLayout(known);
+          return;
+        }
+        // Laid out ahead of time on the server: draw that, without
+        // Mermaid or ELK.
+        if (keepsLayout && storedLayout) {
+          const stored = await fetchStoredLayout(storedLayout);
+          if (cancelled) return;
+          const checked = stored.body
+            ? checkLayout(stored.body.layout, safeChart)
+            : null;
+          if (checked?.layout) {
+            setLayout(checked.layout);
+            keepLayout(safeChart, checked.layout);
+            return;
+          }
+          const why =
+            stored.reason ??
+            `it does not fit: ${checked?.problem ?? "unknown"}`;
+          console.info(
+            `[gitdiagram] The stored layout can't be drawn (${why}); laying the diagram out in this browser.`,
+          );
+        }
+        // Lay it out here: Mermaid and ELK, out of sight.
+        const computed = await computeCarvedLayout(safeChart, {
+          cancelled: () => cancelled,
+        });
+        if (cancelled || !computed) return;
+        setLayout(computed.layout);
+        // A layout measured in this device's fonts (the site's did not
+        // load) is drawn, never kept.
+        if (keepsLayout && computed.inLayoutFont)
+          keepLayout(safeChart, computed.layout);
       } catch (error) {
         if (cancelled) return;
         console.error("Mermaid render failed:", error);
@@ -1131,8 +1038,6 @@ const MermaidChart = ({
           reportedRenderErrorRef.current = reportKey;
           reportRenderError(message);
         }
-      } finally {
-        renderTarget?.remove();
       }
     };
 
@@ -1140,21 +1045,8 @@ const MermaidChart = ({
 
     return () => {
       cancelled = true;
-      disconnectResizeObserver();
     };
-  }, [
-    backgroundColor,
-    carved,
-    chart,
-    containerRef,
-    diagramRef,
-    disconnectResizeObserver,
-    firstDrawing,
-    isDark,
-    keepsLayout,
-    prepareForRender,
-    storedLayout,
-  ]);
+  }, [chart, firstDrawing, keepsLayout, prepareForRender, storedLayout]);
 
   // The viewer's keys. On a touch screen they come after the drawing:
   // nothing new goes in ahead of its hundreds of parts as the viewer opens
@@ -1179,10 +1071,10 @@ const MermaidChart = ({
       }}
       onZoomIn={() => stepZoom(1)}
       onZoomOut={() => stepZoom(-1)}
-      onExpand={!expanded && onExpand && carved ? expand : undefined}
+      onExpand={!expanded && onExpand ? expand : undefined}
       expandRef={expandRef}
       status={
-        zoomingEnabled && carved ? (
+        zoomingEnabled ? (
           <p
             className={styles.caption}
             data-file={tip ? "" : undefined}
@@ -1214,16 +1106,15 @@ const MermaidChart = ({
         "w-full p-4",
         styles.canvasHost,
         inPage && styles.frame,
-        !carved && inPage && "h-[70vh] max-h-[52rem] min-h-[22rem]",
         containerClassName,
         expanded && styles.expanded,
       )}
       style={
-        inPage && carved && frameHeight
+        inPage && frameHeight
           ? ({ "--frame-h": `${frameHeight}px` } as CSSProperties)
           : undefined
       }
-      data-look={look}
+      data-look="carved"
       data-zooming={viewing}
       data-fullscreen={expanded || undefined}
       data-full-height={touchSheet || undefined}
@@ -1249,28 +1140,24 @@ const MermaidChart = ({
         {...(viewing ? INTERACTIVE_VIEWER_PROPS : {})}
         onKeyDown={handleKeyDown}
         className={cn(
-          "relative h-full",
+          "relative h-full select-none [&_*]:select-none",
           viewing && !inPage
             ? "touch-none"
             : // Fingers scroll the page over the drawing. Where a pinch can
               // open the viewer it is the diagram's, never the page's.
-              onExpand && carved && !zoomingEnabled && !fitToContainer
+              onExpand && !zoomingEnabled
               ? "touch-pan-x touch-pan-y"
               : "touch-pan-x touch-pan-y touch-pinch-zoom",
-          (viewing || fitToContainer) && "overflow-hidden",
+          viewing && "overflow-hidden",
           // Never switched as a touch screen's viewer opens: a cursor (an
           // inherited property) or a rule for every part changing there
           // makes each of the drawing's hundreds of parts work its style
-          // out again, a hitch on the way in. The carved drawing is never
+          // out again, a hitch on the way in. The drawing is never
           // selectable anyway.
           viewing &&
             zoomingEnabled &&
             "cursor-grab data-[dragging=true]:cursor-grabbing",
-          (viewing || carved) && "select-none [&_*]:select-none",
           styles.phoneRoom,
-          viewing &&
-            !carved &&
-            "rounded-xl border border-black/12 bg-white/30 dark:border-white/12 dark:bg-white/[0.03]",
         )}
         data-diagram-viewer=""
         data-phone-room={(phoneRoom !== null && !viewing) || undefined}
@@ -1314,19 +1201,15 @@ const MermaidChart = ({
           className={cn(
             "mermaid text-foreground",
             !isPanZoomReady && "invisible",
-            carved
-              ? !viewing && !fitToContainer && "mx-auto"
-              : "[&_svg]:mx-auto [&_svg]:block [&_svg]:max-w-full [&_svg]:overflow-visible",
-            !carved && viewing && "[&_svg]:h-auto [&_svg]:w-auto",
-            !carved && !viewing && "[&_svg]:h-auto",
-            diagramClassName,
+            !viewing && "mx-auto",
           )}
         >
-          {carved && geometry && (
+          {geometry && (
             <CarvedCanvas
               geometry={geometry}
               rise={rise}
               lamp={lampRef}
+              glow={containerRef}
               reading
             />
           )}
@@ -1339,12 +1222,12 @@ const MermaidChart = ({
             />
           )}
         </div>
-        {viewing && carved && !fade && (
+        {viewing && !touchSheet && (
           // Where the drawing runs on past the frame, its edge fades
           // (use-mermaid-viewport.ts marks the sides: data-more).
           <span ref={edgesRef} className={styles.edges} aria-hidden="true" />
         )}
-        {fade && carved && (
+        {touchSheet && (
           // Separate 18px side strips and top/bottom blur bands so the sheet
           // never allocates a full-screen overlap layer for side fades and
           // side-fade toggles never invalidate the top/bottom blur layers.
@@ -1362,7 +1245,7 @@ const MermaidChart = ({
             <span className={styles.edgeBands} aria-hidden="true" />
           </>
         )}
-        {zoomingEnabled && carved && geometry && isPanZoomReady && (
+        {zoomingEnabled && geometry && isPanZoomReady && (
           <DiagramOverview
             geometry={geometry}
             watchView={watchView}

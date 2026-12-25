@@ -47,12 +47,17 @@ export function refreshLayoutPagesHere(username: string, repo: string): void {
   }
 }
 
-/** A render container has its own Next cache. Notify the site as well. */
-export async function refreshLayoutPages(
+/**
+ * A render container has its own Next cache, so with REVALIDATE_ORIGIN set
+ * the site is told to refresh its own (/api/internal/revalidate). Never
+ * rejects: a failure is logged as `failedEvent`.
+ */
+export async function forwardRefresh(
+  what: "card" | "video",
+  failedEvent: string,
   username: string,
   repo: string,
 ): Promise<void> {
-  refreshLayoutPagesHere(username, repo);
   const origin = process.env.REVALIDATE_ORIGIN?.trim();
   if (!origin) return;
   try {
@@ -62,7 +67,7 @@ export async function refreshLayoutPages(
         Authorization: `Bearer ${process.env.CRON_SECRET?.trim() ?? ""}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ card: { username, repo } }),
+      body: JSON.stringify({ [what]: { username, repo } }),
       signal: AbortSignal.timeout(10_000),
     });
     await response.body?.cancel().catch(() => undefined);
@@ -70,10 +75,24 @@ export async function refreshLayoutPages(
   } catch (error) {
     console.error(
       JSON.stringify({
-        event: "og.card_refresh_forward_failed",
+        event: failedEvent,
         repository: `${username}/${repo}`.toLowerCase(),
         error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
       }),
     );
   }
+}
+
+/** The page and its share card, here and on the site. */
+export async function refreshLayoutPages(
+  username: string,
+  repo: string,
+): Promise<void> {
+  refreshLayoutPagesHere(username, repo);
+  await forwardRefresh(
+    "card",
+    "og.card_refresh_forward_failed",
+    username,
+    repo,
+  );
 }

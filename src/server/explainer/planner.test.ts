@@ -8,14 +8,15 @@ vi.mock("~/server/admin/controls", () => ({ readControls }));
 import { canGenerateVideos } from "./config";
 import { choosePlanner, premiumPlanner } from "./planner";
 
-const OPUS = { model: "claude-opus-5-5", effort: "low" };
+const OPUS = { model: "claude-opus-5-6", effort: "medium" };
 const HAIKU = { model: "claude-haiku-5-5", effort: "medium" };
 const SOL = { model: "gpt-6.2-sol", effort: "medium" };
-// Opus writes the script, Haiku designs the scenes, Sol stands behind both.
-const STANDARD = { ...OPUS, designer: HAIKU, fallback: SOL };
+const SONNET = { model: "claude-sonnet-5-6", effort: "medium" };
+// Sonnet writes the script and Haiku designs the scenes; Opus writes if Sonnet fails.
+const STANDARD = { ...SONNET, designer: HAIKU, fallback: OPUS };
 // With VIDEO_PREMIUM_OPUS_DESIGNS=1 (set by choose(), so the routing shows):
-// Opus writes and designs; Sol takes over both if Opus fails.
-const PREMIUM = { ...OPUS, fallback: SOL };
+// Opus writes and designs.
+const PREMIUM = OPUS;
 
 beforeEach(() => {
   readControls.mockResolvedValue({ freeDiagramsOnly: false });
@@ -39,18 +40,29 @@ function choose(overrides: Partial<Parameters<typeof choosePlanner>[0]> = {}) {
 }
 
 describe("choosing the video planner", () => {
-  it("gives everyone else the Opus-and-Sol planner without touching the premium count", async () => {
+  it("gives everyone else the standard planner without touching the premium count", async () => {
     const takePremium = vi.fn();
     const choice = await choose({ takePremium });
     expect(choice.planner).toEqual(STANDARD);
     expect(takePremium).not.toHaveBeenCalled();
   });
 
-  it("leaves OpenAI out while its credit is kept for the free diagrams", async () => {
+  it("never puts an OpenAI model behind a film unless one is named", async () => {
+    expect((await choose()).planner).toEqual(STANDARD);
+    vi.stubEnv("VIDEO_FALLBACK_MODEL", "gpt-6.2-sol");
+    expect((await choose()).planner).toEqual({ ...STANDARD, fallback: SOL });
+    expect((await choose({ stars: 10_000 })).planner).toEqual({
+      ...PREMIUM,
+      fallback: SOL,
+    });
+  });
+
+  it("leaves a named OpenAI stand-in out while its credit is kept for the free diagrams", async () => {
+    vi.stubEnv("VIDEO_FALLBACK_MODEL", "gpt-6.2-sol");
     readControls.mockResolvedValue({ freeDiagramsOnly: true });
-    expect((await choose()).planner).toEqual({ ...OPUS, designer: HAIKU });
+    expect((await choose()).planner).toEqual({ ...SONNET, designer: HAIKU });
     const premium = await choose({ priority: true });
-    expect(premium.planner).toEqual(OPUS);
+    expect(premium.planner).toEqual(PREMIUM);
     expect(premium.refund).toBeTypeOf("function");
   });
 
@@ -65,9 +77,17 @@ describe("choosing the video planner", () => {
     expect(later.planner).toEqual(STANDARD);
   });
 
+  it("has Opus write a bought video", async () => {
+    const takePremium = vi.fn();
+    expect((await choose({ bought: true, takePremium })).planner).toEqual(
+      PREMIUM,
+    );
+    expect(takePremium).not.toHaveBeenCalled();
+  });
+
   it("gives the operator Opus at high effort in every role only when asked", async () => {
     const takePremium = vi.fn();
-    const all = { model: "claude-opus-5-5", effort: "high" };
+    const all = { model: "claude-opus-5-6", effort: "high" };
     expect(
       (await choose({ operator: true, allOpus: true, takePremium })).planner,
     ).toEqual(all);
@@ -117,19 +137,22 @@ describe("choosing the video planner", () => {
     expect((await choose()).planner).toEqual(SOL);
   });
 
-  it("has Haiku design premium films by default, with Sol behind", () => {
+  it("has Haiku design premium films by default", () => {
     vi.stubEnv("OPENAI_API_KEY", "sk-test");
-    expect(premiumPlanner()).toEqual(STANDARD);
-    vi.stubEnv("OPENAI_API_KEY", "");
-    expect(premiumPlanner()).toEqual({ ...OPUS, designer: HAIKU });
+    expect(premiumPlanner()).toEqual({
+      ...OPUS,
+      designer: HAIKU,
+      fallback: SONNET,
+    });
   });
 
-  it("needs no stand-in when Sol designs under Opus: Sol already takes over", async () => {
+  it("needs no stand-in when Sol designs under Claude: Sol already takes over", async () => {
     vi.stubEnv("VIDEO_STANDARD_MODEL", "gpt-6.2-sol");
-    expect((await choose()).planner).toEqual({ ...OPUS, designer: SOL });
+    expect((await choose()).planner).toEqual({ ...SONNET, designer: SOL });
   });
 
   it("gives Opus no stand-in without an OpenAI key", () => {
+    vi.stubEnv("VIDEO_FALLBACK_MODEL", "gpt-6.2-sol");
     vi.stubEnv("VIDEO_PREMIUM_OPUS_DESIGNS", "1");
     vi.stubEnv("OPENAI_API_KEY", "");
     expect(premiumPlanner()).toEqual(OPUS);
@@ -138,7 +161,7 @@ describe("choosing the video planner", () => {
   it("lets Sol make premium films alone when it is the premium model", () => {
     vi.stubEnv("VIDEO_PLANNER_MODEL", "gpt-6.2-sol");
     vi.stubEnv("VIDEO_STANDARD_MODEL", "gpt-6.2-sol");
-    expect(premiumPlanner()).toEqual({ ...SOL, effort: "low" });
+    expect(premiumPlanner()).toEqual(SOL);
   });
 });
 

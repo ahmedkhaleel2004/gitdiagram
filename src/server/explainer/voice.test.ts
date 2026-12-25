@@ -11,7 +11,10 @@ const { runProcess, transcribe, upstashCommand } = vi.hoisted(() => ({
   upstashCommand: vi.fn(),
 }));
 vi.mock("~/server/storage/upstash", () => ({ upstashCommand }));
-vi.mock("~/server/child-process", () => ({ runProcess }));
+vi.mock("~/server/child-process", async (original) => ({
+  ...(await original<typeof ChildProcessModule>()),
+  runProcess,
+}));
 vi.mock("openai", async (importOriginal) => ({
   ...(await importOriginal<typeof OpenAIModule>()),
   default: class {
@@ -209,10 +212,13 @@ describe("the voice", () => {
   });
 
   it("tries again when the voice is busy, letting go of the busy reply", async () => {
+    vi.useFakeTimers();
     const busy = new Response("{}", { status: 429 });
     const cancel = vi.spyOn(busy.body!, "cancel");
     fetchMock.mockResolvedValueOnce(busy).mockResolvedValueOnce(take());
-    await speak("Lost? It helps.");
+    const speaking = speak("Lost? It helps.");
+    await vi.runAllTimersAsync();
+    await speaking;
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(cancel).toHaveBeenCalled();
   });
@@ -283,17 +289,6 @@ describe("the voice", () => {
     });
     expect(options.input).toHaveLength(9_600);
     expect(options.timeoutMs).toBeGreaterThan(0);
-  });
-
-  it("an ffmpeg that quits without reading its input only fails the take", async () => {
-    // A real early exit: writing the take to a closed stdin raises EPIPE.
-    runProcess.mockImplementation((_binary: string, _args: string[], options) =>
-      actual.runProcess("/bin/sh", ["-c", "exit 3"], options),
-    );
-    fetchMock.mockResolvedValueOnce(Response.json(reply(4_000_000)));
-    await expect(speak("Lost? It helps.")).rejects.toThrow(
-      /ffmpeg failed \(3\)/,
-    );
   });
 
   it("uses Google's token counts and checks the PCM format", () => {

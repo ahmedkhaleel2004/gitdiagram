@@ -139,7 +139,7 @@ describe("formatVideo", () => {
     const video = {
       createdAt: "2026-09-25T10:00:00.000Z",
       meta: { owner: "Owner", repo: "Repo" },
-      timing: { DURATION: 95.4 },
+      timing: { DURATION: 94.6 },
       plan: {
         title: "How Repo works",
         beats: [

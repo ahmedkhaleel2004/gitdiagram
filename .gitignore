@@ -60,10 +60,6 @@ next-env.d.ts
 # temporary files
 /tmp/
 /animation-plans/
-/animation-audits/
-/example-previews/
-/example-generation-previews/
-/migration-backups/
 /scripts/local/
 
 __pycache__/

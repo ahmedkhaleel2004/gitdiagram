@@ -1,4 +1,5 @@
 import type { ShotAction, ShotElement } from "~/features/explainer/types";
+import { normalizeShotId } from "./text";
 
 // Where a scene's elements sit. The designer says how they are arranged (rows
 // and columns, a browser window around some of them, a slot two of them take
@@ -51,7 +52,7 @@ export function parseLayout(raw: unknown, depth = 0): LayoutNode | null {
       } catch {
         return null;
       }
-    return text ? { id: text } : null;
+    return text ? { id: normalizeShotId(text) } : null;
   }
   if (!raw || typeof raw !== "object" || depth > MAX_DEPTH) return null;
   if (Array.isArray(raw)) return parseLayout({ row: raw }, depth);
@@ -69,7 +70,8 @@ export function parseLayout(raw: unknown, depth = 0): LayoutNode | null {
   }
   if (typeof node.id !== "string" || !node.id.trim()) return null;
   const inner = node.in === undefined ? null : parseLayout(node.in, depth + 1);
-  return inner ? { id: node.id, in: inner } : { id: node.id };
+  const id = normalizeShotId(node.id);
+  return inner ? { id, in: inner } : { id };
 }
 
 const longest = (lines: unknown): number =>
@@ -380,16 +382,13 @@ export function solveLayout(params: {
     if (!table) {
       table = new Map();
       sizes.set(k, table);
-      const placed = elements.filter(
-        (e) => used.has(e.id) || missing.includes(e),
-      );
-      for (const e of placed)
+      for (const e of elements)
         table.set(
           e.id,
           naturalSize(widest(e), k, typed.get(e.id) ?? [], pictures),
         );
       for (const kind of UNIFORM) {
-        const group = placed.filter((e) => e.kind === kind);
+        const group = elements.filter((e) => e.kind === kind);
         if (group.length < 2) continue;
         const w = Math.max(...group.map((e) => table!.get(e.id)!.w));
         const h = Math.max(...group.map((e) => table!.get(e.id)!.h));
@@ -578,10 +577,7 @@ export function solveLayout(params: {
     }
     const key = Object.keys(m.node)[0];
     if (key === "slot") {
-      const ids = m.children
-        .map((child) => idsOf(child.node))
-        .filter((list) => list.length);
-      if (ids.length > 1) slots.push(ids);
+      slots.push(m.children.map((child) => idsOf(child.node)));
       for (const child of m.children)
         place(child, x + (m.w - child.w) / 2, y + (m.h - child.h) / 2);
       return;

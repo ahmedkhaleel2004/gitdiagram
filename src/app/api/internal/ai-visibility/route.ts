@@ -1,30 +1,22 @@
+import { cronRefusal } from "~/server/http/shared-secret";
 import { errorText, logEvent } from "~/server/log";
 import { runAiVisibility } from "~/server/visibility/ai-visibility";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "no-store" };
-// Questions stop starting well before the function's limit, so the answers
-// are always stored.
+// No question starts after this long, so a slow day still ends with its
+// answers stored.
 const RUN_MS = 240_000;
 
 /**
  * Asks ChatGPT's and Claude's models the day's questions and records how
- * often they name GitDiagram (see ai-visibility.ts). Vercel Cron calls it
+ * often they name GitDiagram (see ai-visibility.ts). A Cloudflare cron calls it
  * once a day with CRON_SECRET; `?force=1` runs again on a day that already ran.
  */
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  if (
-    !cronSecret ||
-    request.headers.get("authorization") !== `Bearer ${cronSecret}`
-  )
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      { status: 401, headers: NO_STORE },
-    );
+  const refused = cronRefusal(request);
+  if (refused) return refused;
   try {
     const summary = await runAiVisibility({
       deadline: Date.now() + RUN_MS,

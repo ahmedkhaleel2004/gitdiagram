@@ -24,4 +24,6 @@ runs:
         key: bun-v2-${{ runner.os }}-${{ hashFiles('bun.lock') }}
     - name: Install dependencies
       shell: bash
-      run: bun ci
+      # Again once if it fails: ffmpeg-static fetches its binary from GitHub
+      # while it installs, and a failed fetch turned main red on Dec 10.
+      run: bun ci || bun ci

@@ -13,7 +13,6 @@ import { useGitHubConnectResult } from "~/hooks/use-github-connect-result";
 import { useStarReminder } from "~/hooks/useStarReminder";
 import { usePublicDiagram } from "~/hooks/use-public-diagram";
 import { Toaster } from "~/components/ui/sonner";
-import { TooltipProvider } from "~/components/ui/tooltip";
 import { isExampleRepo } from "~/lib/exampleRepos";
 import { repositoryName } from "~/lib/repository-name";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
@@ -22,6 +21,7 @@ import { getCredentialStatus } from "~/features/credentials/api";
 import { GITHUB_CONNECT_ENABLED } from "~/features/credentials/github-connect";
 import { githubAccessTitle } from "~/features/diagram/github-access";
 import controls from "~/components/generation/workspace.module.css";
+import { ApiKeyDialog, PrivateReposDialog } from "~/components/lazy-dialogs";
 import { readyLazy } from "~/components/ready-lazy";
 
 const ExplainerVideo = readyLazy(
@@ -33,24 +33,11 @@ const ExplainerVideo = readyLazy(
   (failed) => <PlayerSkeleton failed={failed} />,
 );
 
-const loadApiKeyDialog = () =>
-  import("~/components/api-key-dialog").then((module) => module.ApiKeyDialog);
-// Loaded when first wanted; stays mounted after so it can animate closed.
-const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
-
-const PrivateReposDialog = readyLazy(
-  () =>
-    import("~/components/private-repos-dialog").then(
-      (module) => module.PrivateReposDialog,
-    ),
-  "PrivateReposDialog",
-);
-
 type RepoPageClientProps = {
   username: string;
   repo: string;
+  /** The stored public state (useDiagram); never a private one. */
   initialState?: DiagramStateResponse | null;
-  initialStateIsAuthoritative?: boolean;
   /** Server-rendered text of the stored diagram, shown under the workspace. */
   readout?: ReactNode;
   /**
@@ -69,7 +56,6 @@ export default function RepoPageClient({
   username,
   repo,
   initialState = null,
-  initialStateIsAuthoritative = false,
   readout,
   storedLayout = null,
   firstDrawing = null,
@@ -91,21 +77,16 @@ export default function RepoPageClient({
     error,
     loading,
     lastGenerated,
-    showApiKeyDialog,
     handleApiKeySaved,
-    handleCloseApiKeyDialog,
-    handleOpenApiKeyDialog,
     handleRegenerate,
     handleAccessSaved,
     handleCancel,
     handleDiagramRenderError,
+    handleDrawAgain,
     state,
-  } = useDiagram(
-    normalizedUsername,
-    normalizedRepo,
-    initialState,
-    initialStateIsAuthoritative,
-  );
+  } = useDiagram(normalizedUsername, normalizedRepo, initialState);
+  const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
+  // Once opened it stays mounted, so it can animate closed.
   const [apiKeyDialogWanted, setApiKeyDialogWanted] = useState(false);
   if (showApiKeyDialog && !apiKeyDialogWanted) setApiKeyDialogWanted(true);
   const hasDiagram = Boolean(diagram);
@@ -147,13 +128,10 @@ export default function RepoPageClient({
   }, [directConnect, showGithubAccess]);
   const needsInstall = missingAccess || connected;
 
-  // The stored layout fits only the stored diagram.
-  const publicLayout = initialStateIsAuthoritative ? storedLayout : null;
-  const publicDrawing = initialStateIsAuthoritative ? firstDrawing : null;
   useEffect(() => {
     if (hasDiagram || loading)
-      void loadDiagramRenderer(publicLayout, Boolean(publicDrawing));
-  }, [hasDiagram, loading, publicDrawing, publicLayout]);
+      loadDiagramRenderer(storedLayout, Boolean(firstDrawing));
+  }, [hasDiagram, loading, firstDrawing, storedLayout]);
   // Back from "Continue with GitHub": the page load already retries the
   // diagram with the new sign-in; a sign-in that did not finish reopens the
   // dialog with the reason.
@@ -166,145 +144,143 @@ export default function RepoPageClient({
   }, [connectResult]);
   useEffect(() => {
     if (!state.persistenceWarning) return;
-    toast.warning("Diagram generated, but not saved", {
-      description: state.persistenceWarning,
-      duration: 8_000,
-    });
-  }, [state.persistenceWarning]);
+    toast.warning(
+      state.saveUnconfirmed
+        ? "Your diagram may not be saved"
+        : "Diagram generated, but not saved",
+      { description: state.persistenceWarning, duration: 8_000 },
+    );
+  }, [state.persistenceWarning, state.saveUnconfirmed]);
 
   return (
-    <TooltipProvider delayDuration={500} skipDelayDuration={300}>
-      <main>
-        <RepositoryWorkspace
-          repository={`${shownName.owner}/${shownName.repo}`}
-          state={state}
-          loading={loading}
-          lastGenerated={lastGenerated}
-          onRegenerate={() => void handleRegenerate()}
-          onCancel={handleCancel}
-          onRenderError={handleDiagramRenderError}
-          regenerateDisabled={isExampleRepo(normalizedUsername, normalizedRepo)}
-          readme={publicDiagram ?? undefined}
-          overviewBelow={Boolean(readout)}
-          publicDiagram={
-            initialStateIsAuthoritative ? (initialState?.diagram ?? null) : null
-          }
-          publicLayout={publicLayout}
-          firstDrawing={publicDrawing}
-          preloadVideoPlayer={ExplainerVideo.preload}
-          video={
-            VIDEOS_ENABLED ? (
-              <ExplainerVideo
-                username={normalizedUsername}
-                repo={normalizedRepo}
-              />
-            ) : undefined
-          }
-          recovery={
-            <>
-              {directConnect ? (
-                <div className={controls.accessActions}>
-                  <GitHubConnectLink
-                    repository={repository}
-                    install={needsInstall}
-                    className={`${controls.actionButton} ${controls.primary}`}
-                  />
-                  <div className={controls.accessLinks}>
-                    <button
-                      type="button"
-                      onClick={() => setShowGithubAccess(true)}
-                    >
-                      Access options
-                    </button>
-                    <a
-                      href={`https://github.com/${repository}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      View on GitHub{" "}
-                      <ExternalLink size={13} aria-hidden="true" />
-                    </a>
-                  </div>
-                  <p className={controls.accessNote}>
-                    Read-only access to repos you choose. We save your public
-                    profile and may email you. The AI provider receives repo
-                    content.{" "}
-                    <a
-                      href="/privacy#continue-with-github"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Privacy
-                    </a>
-                  </p>
-                </div>
-              ) : (
-                showGithubAccessCta && (
+    <main>
+      <RepositoryWorkspace
+        repository={`${shownName.owner}/${shownName.repo}`}
+        state={state}
+        loading={loading}
+        lastGenerated={lastGenerated}
+        onRegenerate={() => void handleRegenerate()}
+        onCancel={handleCancel}
+        onRenderError={handleDiagramRenderError}
+        onDrawAgain={handleDrawAgain}
+        regenerateDisabled={isExampleRepo(normalizedUsername, normalizedRepo)}
+        readme={publicDiagram ?? undefined}
+        overviewBelow={Boolean(readout)}
+        publicDiagram={initialState?.diagram ?? null}
+        publicLayout={storedLayout}
+        firstDrawing={firstDrawing}
+        preloadVideoPlayer={ExplainerVideo.preload}
+        video={
+          VIDEOS_ENABLED ? (
+            <ExplainerVideo
+              username={normalizedUsername}
+              repo={normalizedRepo}
+            />
+          ) : undefined
+        }
+        recovery={
+          <>
+            {directConnect ? (
+              <div className={controls.accessActions}>
+                <GitHubConnectLink
+                  repository={repository}
+                  install={needsInstall}
+                  className={`${controls.actionButton} ${controls.primary}`}
+                />
+                <div className={controls.accessLinks}>
                   <button
                     type="button"
                     onClick={() => setShowGithubAccess(true)}
-                    className={`${controls.actionButton} ${controls.primary}`}
                   >
-                    <LockKeyhole size={14} aria-hidden="true" />
-                    Add GitHub access
+                    Access options
                   </button>
-                )
-              )}
-              {showApiKeyCta && (
+                  <a
+                    href={`https://github.com/${repository}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View on GitHub <ExternalLink size={13} aria-hidden="true" />
+                  </a>
+                </div>
+                <p className={controls.accessNote}>
+                  Read-only access to repos you choose. We save your public
+                  profile and may email you. The AI provider receives repo
+                  content.{" "}
+                  <a
+                    href="/privacy#continue-with-github"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Privacy
+                  </a>
+                </p>
+              </div>
+            ) : (
+              showGithubAccessCta && (
                 <button
                   type="button"
-                  onClick={handleOpenApiKeyDialog}
-                  onFocus={() => void ApiKeyDialog.preload()}
-                  onPointerEnter={() => void ApiKeyDialog.preload()}
+                  onClick={() => setShowGithubAccess(true)}
                   className={`${controls.actionButton} ${controls.primary}`}
                 >
-                  <Key size={14} aria-hidden="true" />
-                  Use Your AI Key
+                  <LockKeyhole size={14} aria-hidden="true" />
+                  Add GitHub access
                 </button>
-              )}
-              {!directConnect && (
-                <a
-                  href={`https://github.com/${repository}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={controls.actionButton}
-                >
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                  Open repository on GitHub
-                </a>
-              )}
-            </>
-          }
+              )
+            )}
+            {showApiKeyCta && (
+              <button
+                type="button"
+                onClick={() => setShowApiKeyDialog(true)}
+                onFocus={() => void ApiKeyDialog.preload()}
+                onPointerEnter={() => void ApiKeyDialog.preload()}
+                className={`${controls.actionButton} ${controls.primary}`}
+              >
+                <Key size={14} aria-hidden="true" />
+                Use Your AI Key
+              </button>
+            )}
+            {!directConnect && (
+              <a
+                href={`https://github.com/${repository}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={controls.actionButton}
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                Open repository on GitHub
+              </a>
+            )}
+          </>
+        }
+      />
+      {readout}
+      {apiKeyDialogWanted && (
+        <ApiKeyDialog
+          isOpen={showApiKeyDialog}
+          onClose={() => setShowApiKeyDialog(false)}
+          onSaved={handleApiKeySaved}
         />
-        {readout}
-        {apiKeyDialogWanted && (
-          <ApiKeyDialog
-            isOpen={showApiKeyDialog}
-            onClose={handleCloseApiKeyDialog}
-            onSaved={handleApiKeySaved}
-          />
-        )}
-        {showGithubAccess && (
-          <PrivateReposDialog
-            isOpen
-            repository={repository}
-            connectError={
-              connectResult?.status === "failed"
-                ? connectResult.reason
-                : directConnect && connected
-                  ? "no_access"
-                  : undefined
-            }
-            onClose={() => {
-              setShowGithubAccess(false);
-              if (missingAccess) setConnected(true);
-              dismissConnectResult();
-            }}
-            onSaved={handleAccessSaved}
-          />
-        )}
-        <Toaster />
-      </main>
-    </TooltipProvider>
+      )}
+      {showGithubAccess && (
+        <PrivateReposDialog
+          isOpen
+          repository={repository}
+          connectError={
+            connectResult?.status === "failed"
+              ? connectResult.reason
+              : directConnect && connected
+                ? "no_access"
+                : undefined
+          }
+          onClose={() => {
+            setShowGithubAccess(false);
+            if (missingAccess) setConnected(true);
+            dismissConnectResult();
+          }}
+          onSaved={handleAccessSaved}
+        />
+      )}
+      <Toaster />
+    </main>
   );
 }

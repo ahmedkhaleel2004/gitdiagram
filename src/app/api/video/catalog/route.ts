@@ -3,9 +3,7 @@ import { getVideoPage } from "~/server/explainer/catalog";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { errorText, logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
 
 /**
  * One page of the /videos gallery (search, sort, star filter and page as on
@@ -27,8 +25,6 @@ export async function GET(request: Request): Promise<Response> {
         // New videos show up within a few minutes, like on /videos itself.
         "Cache-Control": "public, max-age=60",
         "CDN-Cache-Control": "public, max-age=60, stale-while-revalidate=600",
-        "Vercel-CDN-Cache-Control":
-          "public, max-age=60, stale-while-revalidate=600",
       },
     });
   } catch (error) {

@@ -77,20 +77,8 @@
   color: var(--e6-muted);
 }
 
-.key {
-  flex-shrink: 0;
-  min-height: 46px;
-  padding: 0 18px;
-  font-size: 15px;
-}
-
-.key svg {
-  width: 16px;
-  height: 16px;
-}
-
 @media (hover: hover) and (pointer: fine) {
-  .key > svg.mouse {
+  .caption svg.mouse {
     display: block;
   }
 }
@@ -112,10 +100,5 @@
   .caption {
     flex-direction: column;
     align-items: stretch;
-  }
-
-  .key {
-    justify-content: center;
-    min-height: 50px;
   }
 }

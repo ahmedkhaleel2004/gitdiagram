@@ -1,6 +1,4 @@
 @import "tailwindcss";
-/* The old site's code (legacy/) is kept to read, not styled. */
-@source not "../../legacy";
 @config "../../tailwind.config.ts";
 
 /* GitDiagram's look ("E6"): one lit lavender slab on a lavender table, parts
@@ -87,33 +85,13 @@
     --e6-font: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
     --e6-mono: var(--font-martian), ui-monospace, monospace;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
     /* Older names the rest of the app still reads (hsl triples), mapped
        onto the E6 palette so untouched pages already match. */
-    --background: 267 73% 90%;
     --foreground: 266 30% 9%;
-    --popover: 269 91% 95%;
-    --popover-foreground: 266 30% 9%;
-    --primary: 266 30% 9%;
-    --primary-foreground: 270 100% 99%;
-    --muted-foreground: 267 11% 49%;
-    --accent: 266 67% 92%;
-    --accent-foreground: 266 30% 9%;
     --border: 267 40% 82%;
-    --input: 267 40% 82%;
     --ring: 272 72% 47%;
     --radius: 0.75rem;
-    --neo-panel: 269 91% 95%;
-    --neo-panel-muted: 266 67% 92%;
-    --neo-button: 270 95% 75%;
-    --neo-button-hover: 269 98% 84%;
-    --neo-subtle: 270 100% 99%;
-    --neo-subtle-muted: 266 64% 96%;
-    --neo-link: 272 72% 47%;
-    --neo-link-hover: 272 80% 38%;
-    --neo-soft-text: 265 15% 28%;
-    --neo-input-bg: 266 67% 92%;
   }
 
   .dark {
@@ -147,9 +125,6 @@
     --e6-groove-floor-a: 0.42;
     --e6-groove-hi-ink: #000;
     --e6-groove-hi-a: 0.55;
-    --e6-key: #c084fc;
-    --e6-key-top: #d6b0fe;
-    --e6-key-ink: #12081d;
     --e6-key-shade: 40, 8, 84;
     --e6-key-rim: #07040b;
     --e6-key-side: #5b2a99;
@@ -172,32 +147,21 @@
     --e6-t-teal-bot: #222831;
     --e6-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .86  0 0 0 0 .8  0 0 0 0 1  0 0 0 .12 -.055'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 
-    --background: 262 29% 5%;
     --foreground: 265 46% 95%;
-    --popover: 258 20% 13%;
-    --popover-foreground: 265 46% 95%;
-    --primary: 265 46% 95%;
-    --primary-foreground: 262 29% 5%;
-    --muted-foreground: 263 11% 60%;
-    --accent: 259 20% 16%;
-    --accent-foreground: 265 46% 95%;
     --border: 258 16% 20%;
-    --input: 258 16% 20%;
     --ring: 268 96% 80%;
-    --neo-panel: 258 20% 13%;
-    --neo-panel-muted: 259 20% 16%;
-    --neo-button: 270 95% 75%;
-    --neo-button-hover: 269 98% 84%;
-    --neo-subtle: 257 14% 19%;
-    --neo-subtle-muted: 258 16% 16%;
-    --neo-link: 268 96% 80%;
-    --neo-link-hover: 269 98% 88%;
-    --neo-soft-text: 264 19% 79%;
-    --neo-input-bg: 257 18% 8%;
   }
 }
 
 @layer base {
+  /* Session replay's player draws every script as a <noscript> with a line of
+     text, and loses its own rule hiding them after a jump ahead: the text
+     pushed the recorded page down from under the pointer. Nobody sees one here:
+     the site's only <noscript> holds a <style>, which works hidden too. */
+  noscript {
+    display: none;
+  }
+
   * {
     border-color: hsl(var(--border));
   }
@@ -529,6 +493,7 @@
     top: 8px;
     width: 14px;
     height: 14px;
+    transition: color 200ms ease;
   }
   .e6-switch .e6-switch-sun {
     left: 8px;
@@ -554,9 +519,6 @@
   /* Follows the theme class, which is set before first paint. On: the
      track lights purple, the knob is a pale lavender cap over the moon's
      side, and the moon itself glows. */
-  .e6-switch svg {
-    transition: color 200ms ease;
-  }
   .dark .e6-switch {
     background: color-mix(in srgb, var(--e6-key-side) 55%, var(--e6-well));
     box-shadow:
@@ -581,8 +543,6 @@
   .e6-switch .e6-switch-knob svg {
     top: 5px;
     left: 5px;
-    width: 14px;
-    height: 14px;
     transition:
       opacity 200ms ease,
       transform 260ms var(--ease-out);
@@ -706,154 +666,8 @@
   }
 }
 
-/* ───────── older class names, in E6's language ─────────
-   Pages not yet redesigned still use these; they now read as slab, keys and
-   wells instead of the old ink borders and offset shadows. */
+/* ───────── the phone menu, tooltips and status lines ───────── */
 @layer components {
-  .loading-ellipsis {
-    display: inline-block;
-    width: 1ch;
-    overflow: hidden;
-    vertical-align: bottom;
-    white-space: nowrap;
-    animation: loading-ellipsis 1.35s steps(3, end) infinite;
-  }
-
-  .neo-panel {
-    border: 0 !important;
-    border-radius: 22px !important;
-    color: var(--e6-ink);
-    background:
-      radial-gradient(
-        900px 500px at 22% 0%,
-        var(--e6-slab-hi),
-        transparent 70%
-      ),
-      linear-gradient(180deg, var(--e6-slab), var(--e6-slab-lo)) !important;
-    box-shadow:
-      inset 0 1px 0 var(--e6-lip),
-      0 0 0 1px var(--e6-edge),
-      0 4px 0 0 var(--e6-slab-side),
-      0 4px 0 1px var(--e6-edge),
-      0 6px 3px rgba(var(--e6-shade), 0.1),
-      0 22px 44px -18px rgba(var(--e6-shade), calc(0.28 * var(--e6-shade-a))) !important;
-  }
-
-  .neo-button {
-    border: 0 !important;
-    color: var(--e6-key-ink) !important;
-    font-variation-settings: "wdth" 104;
-    background: linear-gradient(
-      180deg,
-      var(--e6-key-top),
-      var(--e6-key) 72%
-    ) !important;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.6),
-      inset 0 -2px 0 rgba(var(--e6-key-shade), 0.14),
-      0 0 0 1px var(--e6-key-rim),
-      0 3px 0 0 var(--e6-key-side),
-      0 3px 0 1px var(--e6-key-rim),
-      0 4px 2px rgba(var(--e6-shade), 0.16),
-      0 8px 14px -4px rgba(var(--e6-key-shade), 0.4) !important;
-    transition:
-      transform 140ms var(--ease-out),
-      box-shadow 140ms var(--ease-out),
-      filter 150ms ease;
-  }
-
-  .neo-button-muted,
-  .browse-muted-button {
-    border: 0 !important;
-    color: var(--e6-ink-2) !important;
-    background: linear-gradient(
-      180deg,
-      var(--e6-tile-top),
-      var(--e6-tile-bot)
-    ) !important;
-    --e6-side: color-mix(in srgb, var(--e6-tile-bot), rgb(var(--e6-shade)) 13%);
-    box-shadow:
-      inset 0 1px 0 var(--e6-lip),
-      0 0 0 1px var(--e6-edge),
-      0 2px 0 0 var(--e6-side),
-      0 2px 0 1px var(--e6-edge),
-      0 3px 2px rgba(var(--e6-shade), 0.12),
-      0 6px 8px -3px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))) !important;
-    transition:
-      transform 140ms var(--ease-out),
-      box-shadow 140ms var(--ease-out),
-      color 150ms ease;
-  }
-
-  .neo-input {
-    border: 0 !important;
-    color: var(--e6-ink);
-    outline: none !important;
-    background: var(--e6-well) !important;
-    box-shadow:
-      inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
-      inset 0 1px 1px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-      inset 0 0 0 1px rgba(var(--e6-shade), 0.05),
-      0 1px 0 var(--e6-lip) !important;
-    transition: box-shadow 150ms ease;
-  }
-
-  .neo-input:focus-visible,
-  .neo-input:focus-within {
-    box-shadow:
-      inset 0 2px 4px rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a))),
-      inset 0 0 0 1.5px color-mix(in srgb, var(--e6-inlay) 70%, transparent),
-      0 1px 0 var(--e6-lip) !important;
-  }
-
-  .neo-link {
-    color: var(--e6-accent);
-    transition: color 150ms ease;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .neo-button:hover:not(:disabled) {
-      filter: brightness(1.04) saturate(1.05);
-    }
-
-    .neo-button-muted:hover:not(:disabled),
-    .browse-muted-button:hover:not(:disabled) {
-      color: var(--e6-ink) !important;
-    }
-
-    .neo-link:hover {
-      color: var(--e6-ink);
-    }
-  }
-
-  .neo-button:active:not(:disabled) {
-    transform: translateY(2.5px);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.4),
-      0 0 0 1px var(--e6-key-rim),
-      0 0.5px 0 0 var(--e6-key-side),
-      0 0.5px 0 1px var(--e6-key-rim),
-      0 1px 1px rgba(var(--e6-shade), 0.2) !important;
-  }
-
-  .neo-button-muted:active:not(:disabled),
-  .browse-muted-button:active:not(:disabled) {
-    transform: translateY(1.5px);
-    box-shadow:
-      inset 0 1px 0 var(--e6-lip-soft),
-      0 0 0 1px var(--e6-edge),
-      0 0.5px 0 0 var(--e6-side),
-      0 0.5px 0 1px var(--e6-edge),
-      0 1px 1px rgba(var(--e6-shade), 0.12) !important;
-  }
-
-  .neo-button:focus-visible,
-  .neo-button-muted:focus-visible,
-  .browse-muted-button:focus-visible {
-    outline: 2px solid var(--e6-inlay);
-    outline-offset: 3px;
-  }
-
   /* The phone menu: a panel that grows from the ☰ in the corner. */
   .mobile-menu-layer {
     pointer-events: none;
@@ -915,87 +729,12 @@
     transition-duration: 0ms;
   }
 
-  .dialog-overlay[data-state="open"] {
-    animation: dialog-fade-in 180ms var(--ease-out) both;
-  }
-
-  .dialog-overlay[data-state="closed"] {
-    animation: dialog-fade-out 140ms var(--ease-out) both;
-  }
-
-  .dialog-content[data-state="open"] {
-    animation: dialog-content-in 220ms var(--ease-out) both;
-  }
-
-  .dialog-content[data-state="closed"] {
-    animation: dialog-content-out 160ms var(--ease-out) both;
-  }
-
   .status-message {
     opacity: 1;
     transform: translateY(0);
     transition:
       opacity 180ms var(--ease-out),
       transform 180ms var(--ease-out);
-  }
-}
-
-@keyframes loading-ellipsis {
-  0% {
-    width: 1ch;
-  }
-  66% {
-    width: 3ch;
-  }
-  100% {
-    width: 3ch;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading-ellipsis {
-    width: 3ch;
-    animation: none;
-  }
-}
-
-@keyframes dialog-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes dialog-fade-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes dialog-content-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes dialog-content-out {
-  from {
-    opacity: 1;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.97);
   }
 }
 
@@ -1070,9 +809,7 @@
     0 18px 36px -12px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a))) !important;
 }
 
-.e6-toast-key,
-.star-reminder-toast [data-button],
-.star-reminder-toast button:not([data-close-button]) {
+.e6-toast-key {
   border: 0 !important;
   border-radius: 10px !important;
   cursor: pointer !important;
@@ -1131,27 +868,6 @@ html:has([data-fullscreen][aria-modal="true"]) .star-reminder-toast {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .neo-button,
-  .neo-button-muted,
-  .browse-muted-button {
-    transition-property: color, opacity, filter;
-  }
-
-  .neo-button:active:not(:disabled),
-  .neo-button-muted:active:not(:disabled),
-  .browse-muted-button:active:not(:disabled) {
-    opacity: 0.82;
-    transform: none;
-  }
-
-  .dialog-content[data-state="open"] {
-    animation: dialog-fade-in 180ms var(--ease-out) both;
-  }
-
-  .dialog-content[data-state="closed"] {
-    animation: dialog-fade-out 120ms var(--ease-out) both;
-  }
-
   .mobile-menu-panel,
   .mobile-menu-layer[data-state="open"] .mobile-menu-panel {
     transform: none;
@@ -1161,7 +877,6 @@ html:has([data-fullscreen][aria-modal="true"]) .star-reminder-toast {
   .tooltip-content[data-state="delayed-open"],
   .tooltip-content[data-state="instant-open"],
   .status-message {
-    filter: none;
     transform: none;
   }
 }
@@ -1211,12 +926,6 @@ html:has([data-fullscreen][aria-modal="true"]) .star-reminder-toast {
     );
     pointer-events: none;
     animation: new-badge-shine 3.2s ease-in-out infinite;
-  }
-  /* Inside a purple key, a lighter purple so the badge never matches it. */
-  .neo-button .new-badge,
-  .e6-key .new-badge,
-  .new-badge-light {
-    --new-badge-fill: #ede1ff;
   }
 }
 

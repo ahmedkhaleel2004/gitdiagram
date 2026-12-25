@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 import {
   RELEVANCE_ROTATION_POOL,
   relevanceRotation,
@@ -257,6 +259,151 @@ describe("browse data cache", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("with the shared search copy", () => {
+    const CONTEXT = Symbol.for("__cloudflare-context__");
+    const globals = globalThis as Record<symbol, unknown>;
+    const page = { items: freshEntries, total: 1, page: 1 };
+    let errors: ReturnType<typeof vi.spyOn>;
+    let logs: ReturnType<typeof vi.spyOn>;
+    const copy = vi.fn<(request: Request) => Promise<Response>>();
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      logs = vi.spyOn(console, "log").mockImplementation(() => {});
+      copy.mockReset().mockImplementation(async () => Response.json(page));
+      mocks.readBrowseIndex.mockResolvedValue(oldEntries);
+      globals[CONTEXT] = {
+        env: {
+          BROWSE_SEARCH: {
+            idFromName: (name: string) => name,
+            get: () => ({ fetch: copy }),
+          },
+        },
+      };
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      errors.mockRestore();
+      logs.mockRestore();
+      delete globals[CONTEXT];
+    });
+
+    it("sends it the search as asked and never loads the index here", async () => {
+      const data = await import("~/server/browse-index-cache");
+      expect(
+        await data.getCachedBrowsePage({ q: "Re act", page: "2" }),
+      ).toEqual(page);
+      expect(await data.warmBrowseSearchIndex()).toBe(true);
+      expect(mocks.readBrowseIndex).not.toHaveBeenCalled();
+      const [search, warmUp] = copy.mock.calls.map(([request]) => request);
+      expect(await search!.json()).toEqual({
+        query: { q: "Re act", page: "2", rotation: relevanceRotation() },
+        maxAgeMs: 5 * 60 * 1000,
+      });
+      expect(warmUp!.method).toBe("GET");
+    });
+
+    it("accepts nothing checked before this instance's index was revalidated", async () => {
+      const data = await import("~/server/browse-index-cache");
+      data.revalidateBrowseIndexCache();
+      vi.advanceTimersByTime(1_500);
+      await data.getCachedBrowsePage({ q: "react" });
+      expect(await copy.mock.calls[0]![0].json()).toMatchObject({
+        maxAgeMs: 1_500,
+      });
+    });
+
+    it.each([
+      ["still loading", async () => new Response(null, { status: 204 }), 2],
+      ["failing", async () => new Response(null, { status: 500 }), 1],
+      [
+        "down",
+        async () => {
+          throw new Error("object reset");
+        },
+        1,
+      ],
+      [
+        "hanging",
+        (request: Request) =>
+          new Promise<Response>((_, reject) =>
+            request.signal.addEventListener("abort", () =>
+              reject(new Error("timed out")),
+            ),
+          ),
+        1,
+      ],
+    ] as const)(
+      "reads the index itself when it is %s, logged",
+      async (_, answer, asks) => {
+        copy.mockImplementation(answer);
+        const data = await import("~/server/browse-index-cache");
+        const first = await data.getCachedBrowsePage({ q: "old" });
+        expect(first?.items).toEqual(oldEntries);
+        // A failure is an error (never sampled away); loading is not one.
+        if (asks === 2) {
+          expect(errors).not.toHaveBeenCalled();
+          expect(logs).toHaveBeenCalledWith(
+            expect.stringContaining("browse.search_copy.loading"),
+          );
+        } else
+          expect(errors).toHaveBeenCalledWith(
+            expect.stringContaining("browse.search_copy.failed"),
+          );
+        // This instance's own copy answers now, without asking again.
+        await data.getCachedBrowsePage({ q: "old" });
+        expect(copy).toHaveBeenCalledTimes(1);
+        // Without one, only a copy that said it was loading is asked at once.
+        data.revalidateBrowseIndexCache();
+        await data.getCachedBrowsePage({ q: "old" });
+        expect(copy).toHaveBeenCalledTimes(asks);
+        data.revalidateBrowseIndexCache();
+        vi.advanceTimersByTime(10_001);
+        await data.getCachedBrowsePage({ q: "old" });
+        expect(copy).toHaveBeenCalledTimes(asks + 1);
+      },
+    );
+
+    it.each([
+      [
+        "next to it, on the placed server",
+        { BROWSE_INDEX_MANIFEST_ONLY: "1" },
+        250,
+      ],
+      ["where the visitor is, maybe an ocean away", {}, 1_000],
+    ])("gives it its time %s", async (_, vars, deadline) => {
+      const { env } = globals[CONTEXT] as { env: Record<string, unknown> };
+      Object.assign(env, vars);
+      const timeout = vi.spyOn(AbortSignal, "timeout");
+      const data = await import("~/server/browse-index-cache");
+      await data.getCachedBrowsePage({ q: "react" });
+      expect(timeout.mock.calls).toEqual([[deadline]]);
+      timeout.mockRestore();
+    });
+
+    it("says once, as an error, that a Worker lacks the binding", async () => {
+      globals[CONTEXT] = { env: {} };
+      const data = await import("~/server/browse-index-cache");
+      for (const q of ["old", "repo"]) {
+        await data.getCachedBrowsePage({ q });
+        data.revalidateBrowseIndexCache();
+      }
+      expect(errors.mock.calls).toEqual([
+        [expect.stringContaining("browse.search_copy.absent")],
+      ]);
+    });
+
+    it("warms this instance's own copy when the shared one cannot answer", async () => {
+      copy.mockImplementation(async () => new Response(null, { status: 503 }));
+      mocks.readRecentBrowseIndex.mockResolvedValue({ entries: [], total: 1 });
+      mocks.browseIndexHasCompactCopy.mockReturnValueOnce(true);
+      const data = await import("~/server/browse-index-cache");
+      expect(await data.warmBrowseSearchIndex()).toBe(true);
+      expect(mocks.readBrowseIndex).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("on the placed server (manifest only)", () => {

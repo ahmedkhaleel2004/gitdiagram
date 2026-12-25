@@ -60,6 +60,7 @@ describe("chunk reload", () => {
     "Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'https://gitdiagram.com/_next/static/chunks/abc.js' failed to load.",
     "NetworkError: WorkerGlobalScope.importScripts: Failed to load worker script at https://gitdiagram.com/_next/static/chunks/abc.js (nsresult = 0x80530013)",
     "NetworkError: Load failed",
+    "The layout engine did not load: its script is missing (404)",
   ])(
     "reloads when the layout engine's script did not arrive: %s",
     (message) => {

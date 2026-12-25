@@ -1,7 +1,9 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   fetchExplainerVideo,
+  isRenderStored,
   streamExplainerRender,
   streamExplainerVideo,
   VideoRequestError,
@@ -33,7 +35,7 @@ describe("explainer video streams", () => {
       "fetch",
       vi.fn(async () =>
         sse(
-          'data: {"status":"reading","elapsedMs":1}\r\n\r\n',
+          'data: {"status":"reading"}\r\n\r\n',
           'data: {"status":"error","error":"Nope."}',
         ),
       ),
@@ -41,15 +43,30 @@ describe("explainer video streams", () => {
     const events: unknown[] = [];
     await streamExplainerVideo("acme", "tiny", (event) => events.push(event));
     expect(events).toEqual([
-      { status: "reading", elapsedMs: 1 },
+      { status: "reading" },
       { status: "error", error: "Nope." },
+    ]);
+  });
+
+  it("sends a payer's checkout session, and nothing extra without one", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+      sse('data: {"status":"error","error":"Nope."}\n\n'),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await streamExplainerVideo("acme", "tiny", () => undefined, "cs_live_1");
+    await streamExplainerVideo("acme", "tiny", () => undefined);
+    expect(
+      fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string)),
+    ).toEqual([
+      { username: "acme", repo: "tiny", paid: "cs_live_1" },
+      { username: "acme", repo: "tiny" },
     ]);
   });
 
   it("rejects a stream that closes before a complete or error event", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => sse('data: {"status":"planning","elapsedMs":1}\n\n')),
+      vi.fn(async () => sse('data: {"status":"planning"}\n\n')),
     );
     await expect(
       streamExplainerVideo("acme", "tiny", () => undefined),
@@ -181,5 +198,46 @@ describe("fetchExplainerVideo", () => {
       video: null,
       generating: true,
     });
+  });
+});
+
+describe("asking whether an MP4 is stored", () => {
+  const answers = (response: unknown) => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => response);
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+
+  it("takes the redirect, or the file itself, for a yes and anything else for a no", async () => {
+    // What a browser makes of a redirect it was told not to follow.
+    const fetch = answers({ type: "opaqueredirect", ok: false, status: 0 });
+    expect(await isRenderStored("/file")).toBe(true);
+    expect(fetch.mock.calls[0]![1]).toMatchObject({ redirect: "manual" });
+    answers(new Response("mp4"));
+    expect(await isRenderStored("/file")).toBe(true);
+    answers(new Response(null, { status: 404 }));
+    expect(await isRenderStored("/file")).toBe(false);
+    answers(Promise.reject(new TypeError("offline")));
+    expect(await isRenderStored("/file")).toBe(false);
+  });
+
+  it("stops waiting for a site that does not answer", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        (_url: string, { signal }: RequestInit) =>
+          new Promise((_, reject) =>
+            signal!.addEventListener("abort", () =>
+              reject(signal!.reason as Error),
+            ),
+          ),
+      );
+      const stored = isRenderStored("/file");
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(await stored).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

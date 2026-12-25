@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
   COMPARE_PAGES,
@@ -6,7 +7,7 @@ import {
 } from "~/features/compare/content";
 import { guideSections } from "~/features/guide/content";
 import { llmsFullText, llmsText } from "~/features/guide/llms";
-import { SITUATION_PAGES, diagramPicturePath, situationPath } from "./content";
+import { SITUATION_PAGES, situationPath } from "./content";
 import { situationMarkdown } from "./markdown";
 import { SITUATION_SLUGS, isUnknownGuidePath } from "./slugs";
 
@@ -63,9 +64,6 @@ describe("situation guides", () => {
       expect(page.example.repo).toMatch(/^[a-z0-9._-]+\/[a-z0-9._-]+$/);
       expect(page.example.paragraphs.join(" ")).toContain(
         `](/${page.example.repo})`,
-      );
-      expect(diagramPicturePath(page.example.repo)).toBe(
-        `/${page.example.repo}/diagram.png`,
       );
     }
   });

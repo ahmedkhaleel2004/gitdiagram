@@ -31,6 +31,7 @@ import { Resolver } from "node:dns/promises";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
+import { cloudflareToken } from "./cf-api.mjs";
 
 const run = promisify(execFile);
 
@@ -224,6 +225,13 @@ async function globalping(body) {
   }
 }
 
+/** The city asked for that a probe stands in ("São Paulo" for "Sao Paulo"). */
+function askedCity(probeCity) {
+  const plain = (city) =>
+    city.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return CITIES.find((city) => plain(city) === plain(probeCity)) ?? probeCity;
+}
+
 async function global() {
   const rounds = Number(flags.rounds ?? 3);
   const host = new URL(HOST).host;
@@ -244,8 +252,9 @@ async function global() {
         measurementOptions: options,
       });
       probes = id; // the same probes again
-      results.forEach(({ probe, result }, index) => {
-        const key = `${CITIES[index] ?? probe.city}`;
+      // A city with no probe online is left out of the results.
+      results.forEach(({ probe, result }) => {
+        const key = askedCity(probe.city);
         const entry = perCity.get(key) ?? {
           city: probe.city,
           country: probe.country,
@@ -408,11 +417,7 @@ async function vitals() {
 // --- cache -----------------------------------------------------------------
 
 async function cache() {
-  const tokenFile = `${homedir()}/.config/gitdiagram/cloudflare-api-token`;
-  const token =
-    process.env.CLOUDFLARE_API_TOKEN ??
-    (existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : "");
-  if (!token) throw new Error("CLOUDFLARE_API_TOKEN is not set");
+  const token = cloudflareToken();
   const hours = Number(flags.hours ?? 6);
   const until = new Date();
   const since = new Date(until.getTime() - hours * 3600_000);

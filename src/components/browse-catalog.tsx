@@ -1,9 +1,16 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
-import { IntentLink } from "~/components/intent-link";
+import { BrowseAddressWatcher } from "~/components/browse-address-watcher";
+import { IntentLink, usePrefetchPage } from "~/components/intent-link";
 import { DEFAULT_BROWSE_SORT, rankByName } from "~/features/browse/catalog";
 import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
 import type {
@@ -23,15 +30,12 @@ import {
   BrowseSortSwitch,
 } from "~/components/browse-catalog-controls";
 import { BrowseCatalogLoadingState } from "~/components/browse-catalog-loading-state";
-import { warmDiagramRenderer } from "~/components/generation/warm-diagram-renderer";
+import { warmRepositoryCode } from "~/components/generation/warm-repository-code";
 import { BrowseCatalogResults } from "~/components/browse-catalog-results";
 import {
   browseStateFromQuery,
-  browseStateFromSearchParams,
   buildBrowseStateHref,
-  isHistoryTraversalNavigation,
-  persistBrowseState,
-  readPersistedBrowseState,
+  followAddress,
   syncBrowseUrl,
 } from "~/components/browse-catalog-shared";
 import { useBrowseHoverPreview } from "~/hooks/use-browse-hover-preview";
@@ -39,7 +43,6 @@ import styles from "./browse-catalog.module.css";
 
 interface BrowseCatalogProps {
   initialResult?: BrowsePageResult;
-  initialPreviewDiagrams?: Record<string, string>;
   initialQuery: BrowseQuery;
 }
 
@@ -55,7 +58,6 @@ interface BrowseLoadState {
 
 export function BrowseCatalog({
   initialResult,
-  initialPreviewDiagrams,
   initialQuery,
 }: BrowseCatalogProps) {
   const normalizedInitialQuery = browseStateFromQuery(initialQuery);
@@ -86,8 +88,9 @@ export function BrowseCatalog({
       seedBrowsePageCache(initialQuery, initialResult);
     }
   }, [initialQuery, initialResult]);
-  // Every listing opens a diagram: have its code ready by then.
-  useEffect(() => warmDiagramRenderer(), []);
+  // Every listing opens a diagram: have its page's code ready by then.
+  const prefetchPage = usePrefetchPage();
+  useEffect(() => warmRepositoryCode(prefetchPage), [prefetchPage]);
   const {
     closeHoverPreview,
     desktopHoverEnabled,
@@ -96,9 +99,7 @@ export function BrowseCatalog({
     hoverPreview,
     hoverPreviewDiagram,
     hoverPreviewStatus,
-  } = useBrowseHoverPreview({
-    initialPreviewDiagrams,
-  });
+  } = useBrowseHoverPreview();
   /** The count line above the listings, where paging lands. */
   const resultsStartRef = useRef<HTMLParagraphElement | null>(null);
   const pageTurnPendingRef = useRef(false);
@@ -126,43 +127,13 @@ export function BrowseCatalog({
     });
   }, [isLoaded, result]);
 
+  const syncFromAddress = useCallback(() => setQuery(followAddress), []);
   useEffect(() => {
-    const urlState = browseStateFromSearchParams(
-      new URLSearchParams(window.location.search),
-    );
-
-    if (window.location.search) {
-      setQuery(urlState);
-      setIsQueryReady(true);
-      return;
-    }
-
-    if (!isHistoryTraversalNavigation()) {
-      setIsQueryReady(true);
-      return;
-    }
-
-    const restoredState = readPersistedBrowseState();
-    if (!restoredState) {
-      setIsQueryReady(true);
-      return;
-    }
-
-    setQuery(restoredState);
-    syncBrowseUrl(restoredState, "replace");
+    syncFromAddress();
     setIsQueryReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!isQueryReady) {
-      return;
-    }
-
-    persistBrowseState({
-      ...query,
-      q: query.q.trim(),
-    });
-  }, [isQueryReady, query]);
+    window.addEventListener("popstate", syncFromAddress);
+    return () => window.removeEventListener("popstate", syncFromAddress);
+  }, [syncFromAddress]);
 
   useEffect(() => {
     if (!isQueryReady) {
@@ -283,21 +254,6 @@ export function BrowseCatalog({
     };
   }, [attempt, isQueryReady, minStars, page, searchInput, sort]);
 
-  useEffect(() => {
-    const handlePopState = () => {
-      const nextState = browseStateFromSearchParams(
-        new URLSearchParams(window.location.search),
-      );
-
-      setQuery(nextState);
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, []);
-
   const updateQuery = (
     patch: Partial<typeof query>,
     historyMode: "push" | "replace",
@@ -309,6 +265,9 @@ export function BrowseCatalog({
     // Unpicked, the order is the default, Relevance (a search then puts the
     // closest names first).
     if (!nextQuery.sortChosen) nextQuery.sort = DEFAULT_BROWSE_SORT;
+    // A search, sort or filter overtakes a page turn still on its way: its
+    // results leave the focus where it is.
+    pageTurnPendingRef.current = false;
     setQuery(nextQuery);
     syncBrowseUrl(
       {
@@ -359,8 +318,8 @@ export function BrowseCatalog({
   };
 
   const handlePageChange = (nextPage: number) => {
-    pageTurnPendingRef.current = true;
     updateQuery({ page: nextPage }, "push");
+    pageTurnPendingRef.current = true;
   };
 
   const handlePrefetchPage = (nextPage: number) => {
@@ -398,16 +357,19 @@ export function BrowseCatalog({
   };
 
   const controls = (
-    <BrowseCatalogControls
-      minStars={minStars}
-      onMinStarsChange={handleMinStarsChange}
-      onPrefetchSorts={handlePrefetchCommonSorts}
-      onSearchChange={handleSearchChange}
-      onSortChange={handleSortChange}
-      searchInput={searchInput}
-      sort={sort}
-      sortChosen={sortChosen}
-    />
+    <>
+      <BrowseAddressWatcher onChange={syncFromAddress} />
+      <BrowseCatalogControls
+        minStars={minStars}
+        onMinStarsChange={handleMinStarsChange}
+        onPrefetchSorts={handlePrefetchCommonSorts}
+        onSearchChange={handleSearchChange}
+        onSortChange={handleSortChange}
+        searchInput={searchInput}
+        sort={sort}
+        sortChosen={sortChosen}
+      />
+    </>
   );
 
   // A failed read keeps the search and filters where they were, with a key
@@ -449,15 +411,12 @@ export function BrowseCatalog({
 
   if (result === null) {
     return (
-      <BrowseCatalogLoadingState
-        minStars={minStars}
-        onMinStarsChange={handleMinStarsChange}
-        onSearchChange={handleSearchChange}
-        onSortChange={handleSortChange}
-        searchInput={searchInput}
-        sort={sort}
-        sortChosen={sortChosen}
-      />
+      // The listings' own frame here too: a search typed while the first
+      // results load keeps its focus when they arrive.
+      <div aria-busy="true" aria-live="polite">
+        {controls}
+        <BrowseCatalogLoadingState />
+      </div>
     );
   }
 
@@ -501,15 +460,13 @@ export function BrowseCatalog({
               <p className={styles.noticeText}>
                 Open its page to make one. It takes about a minute.
               </p>
-              <div className={styles.noticeKeys}>
-                <IntentLink
-                  href={`/${encodeURIComponent(wantedRepo.username)}/${encodeURIComponent(wantedRepo.repo)}`}
-                  className={`e6-key ${styles.noticeKey}`}
-                >
-                  Make a diagram for {wantedRepo.username}/{wantedRepo.repo}
-                  <ArrowRight aria-hidden="true" />
-                </IntentLink>
-              </div>
+              <IntentLink
+                href={`/${encodeURIComponent(wantedRepo.username)}/${encodeURIComponent(wantedRepo.repo)}`}
+                className={`e6-key ${styles.noticeKey} ${styles.noticeRepoKey}`}
+              >
+                Make a diagram for {wantedRepo.username}/{wantedRepo.repo}
+                <ArrowRight aria-hidden="true" />
+              </IntentLink>
             </div>
           ) : (
             <div className={`e6-pocket ${styles.notice}`}>

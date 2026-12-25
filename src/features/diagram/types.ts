@@ -1,3 +1,4 @@
+import type { GenerationRun } from "~/features/diagram/connection";
 import type { GenerationCostSummary } from "~/features/diagram/cost";
 import type {
   DiagramGraph,
@@ -24,19 +25,14 @@ export interface DiagramStreamState {
   startedAt?: number;
   lastActivityAt?: number;
   sourceFileCount?: number;
-  sessionId?: string;
-  message?: string;
   /** Shown to the visitor for the rest of the run: a backup model took over. */
   notice?: string;
   costSummary?: GenerationCostSummary;
-  quotaResetAt?: string;
   explanation?: string;
   diagram?: string;
   graph?: DiagramGraph;
-  graphAttempts?: GraphAttemptAudit[];
   error?: string;
   errorCode?: string;
-  validationError?: string;
   failureStage?: string;
   latestSessionAudit?: GenerationSessionAudit;
   persistenceWarning?: string;
@@ -45,6 +41,8 @@ export interface DiagramStreamState {
    * a private or unsaved diagram, and while a run has not finished.
    */
   publicCopyAt?: string;
+  /** The connection was lost while the server was saving: it may have. */
+  saveUnconfirmed?: boolean;
 }
 
 export interface DiagramStreamMessage {
@@ -80,6 +78,8 @@ export interface StreamGenerationParams {
   username: string;
   repo: string;
   signal?: AbortSignal;
+  /** The last run, if its connection was lost: its diagram is looked for first. */
+  lostRun?: GenerationRun;
 }
 
 export interface DiagramStateResponse {

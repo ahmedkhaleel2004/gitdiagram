@@ -1,3 +1,4 @@
+import { wordsIn } from "./folder-lead";
 import { saysWhat, WEAK_LINK, type FileLink } from "./source-symbols";
 
 /** An arrow as the model wrote it, between places on the repository map. */
@@ -55,16 +56,6 @@ function familiesIn(files: readonly string[]): Set<RegExp> {
   return new Set(
     FAMILIES.filter((family) => files.some((file) => family.test(file))),
   );
-}
-
-function wordsIn(text: string): string[] {
-  return text
-    .replace(/[^A-Za-z]+/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
-    .trim()
-    .toLowerCase()
-    .split(" ");
 }
 
 /**
@@ -204,14 +195,16 @@ export function chooseEdges(params: {
   );
   // Two parts of one file are one place.
   const placeOf = new Map(nodes.map(({ id, paths }) => [id, paths.join("\n")]));
-  const projects = [...params.projects].sort((a, b) => b.length - a.length);
-  const projectOf = (path: string) =>
-    projects.find(
-      (root) => !root || path === root || path.startsWith(`${root}/`),
-    ) ?? "";
+  const projects = new Set(params.projects);
+  /** The closest project around a path. */
+  const projectOf = (path: string): string => {
+    for (let at = path; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/"))))
+      if (projects.has(at)) return at;
+    return "";
+  };
   /** The packages other packages import: what they do not say, they do not do. */
   const libraries = new Set<string>();
-  if (projects.length > 1)
+  if (projects.size > 1)
     for (const [file, list] of links) {
       const mine = projectOf(file);
       for (const { target } of list) {

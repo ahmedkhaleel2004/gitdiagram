@@ -1,10 +1,11 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import {
   carveLayout,
   type CarvedGeometry,
 } from "~/components/e6/carved-geometry";
-import { pickCarveScale } from "~/components/mermaid-diagram-carved";
+import { pickCarveScale } from "~/components/mermaid-diagram-carving";
 import type {
   CarvedLayout,
   CarvedNode,

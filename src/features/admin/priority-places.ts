@@ -6,10 +6,8 @@
 // - "countries": all of the US, Canada and the UK, plus the Paris area.
 //
 // Pure data and geometry, so the server's rule and the operator dashboard's
-// "Priority places" count can share one definition. The server reads
-// Vercel's IP geolocation headers; the dashboard reads the presence worker's
-// (Cloudflare's) geolocation. Both are country, ISO 3166-2 region code, city
-// and coordinates.
+// "Priority places" count can share one definition. Both go by Cloudflare's
+// IP geolocation: country, ISO 3166-2 region code, city and coordinates.
 
 import type { PriorityPlaces } from "./types";
 

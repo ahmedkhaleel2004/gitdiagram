@@ -10,7 +10,7 @@ import {
   githubRepoSchema,
   githubUsernameSchema,
 } from "~/server/generate/types";
-import { getStoredDiagramArtifact } from "~/server/storage/artifact-store";
+import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
 import { getPublicDiagramStateCacheTag } from "~/server/storage/repo-page-cache";
 
 export type DiagramPictureData =
@@ -22,14 +22,14 @@ async function readPictureData(
   username: string,
   repo: string,
 ): Promise<DiagramPictureData | null> {
-  // No token: only the public namespace is read, so a private repository's
-  // diagram can never be drawn here.
-  const stored = await getStoredDiagramArtifact({ username, repo });
-  if (!stored || stored.artifact.visibility !== "public") return null;
-  if (!stored.artifact.diagram) return null;
-  const graph = diagramGraphSchema.safeParse(stored.artifact.graph);
+  // Only the public namespace is read, so a private repository's diagram can
+  // never be drawn here.
+  const artifact = await getPublicDiagramArtifact(username, repo);
+  if (artifact?.visibility !== "public") return null;
+  if (!artifact.diagram) return null;
+  const graph = diagramGraphSchema.safeParse(artifact.graph);
   // Diagrams stored before the count was kept have no field at all.
-  const raw: unknown = stored.artifact.stargazerCount;
+  const raw: unknown = artifact.stargazerCount;
   const stargazerCount =
     typeof raw === "number" && Number.isFinite(raw) ? raw : null;
   return graph.success

@@ -7,9 +7,13 @@ const { speak, voicePausedUntil, VoiceUnavailableError } = vi.hoisted(() => ({
   voicePausedUntil: vi.fn(),
   VoiceUnavailableError: class extends Error {},
 }));
+const { isPausedForClaudeCredit } = vi.hoisted(() => ({
+  isPausedForClaudeCredit: vi.fn(async () => false),
+}));
+vi.mock("./claude-credit-pause", () => ({ isPausedForClaudeCredit }));
 vi.mock("./voice", () => ({ speak, voicePausedUntil, VoiceUnavailableError }));
 
-import { isNarrationAvailable, narrateBeats } from "./narration";
+import { isVideoCreditLeft, narrateBeats } from "./narration";
 
 /**
  * A fake take: every character lasts 0.05 s, so offsets map straight to time.
@@ -118,13 +122,19 @@ describe("narrateBeats", () => {
   });
 });
 
-describe("isNarrationAvailable", () => {
+describe("isVideoCreditLeft", () => {
   afterEach(() => voicePausedUntil.mockReset());
 
   it("holds new videos back while the voice quota is used up", async () => {
     voicePausedUntil.mockResolvedValueOnce(Date.now() + 60_000);
-    expect(await isNarrationAvailable()).toBe(false);
+    expect(await isVideoCreditLeft()).toBe(false);
     voicePausedUntil.mockResolvedValueOnce(null);
-    expect(await isNarrationAvailable()).toBe(true);
+    expect(await isVideoCreditLeft()).toBe(true);
+  });
+
+  it("holds new videos back while the Claude credit is out", async () => {
+    voicePausedUntil.mockResolvedValue(null);
+    isPausedForClaudeCredit.mockResolvedValueOnce(true);
+    expect(await isVideoCreditLeft()).toBe(false);
   });
 });

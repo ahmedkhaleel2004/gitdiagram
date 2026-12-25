@@ -14,12 +14,10 @@
     "check": "bun run lint && bun run typecheck",
     "gate": "bash scripts/gate.sh",
     "dev": "bun run build:mcp-app && bun run build:layout-engine && ./scripts/dev-turbo.sh",
-    "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 --concurrency auto",
+    "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 --concurrency auto --cache --cache-strategy content --cache-location node_modules/.cache/eslint-$(git hash-object bun.lock)/",
     "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix",
-    "preview": "next build && next start",
     "start": "next start",
-    "quota:today": "bun scripts/complimentary-quota-today.mjs",
-    "browse:migrate-index": "bun scripts/migrate-browse-index.ts",
+    "quota:today": "bun --conditions=react-server scripts/complimentary-quota-today.mjs",
     "diagram:delete": "bun scripts/delete-diagram.ts",
     "report:fetch": "bun scripts/architecture-report/fetch.ts",
     "report:compute": "bun scripts/architecture-report/compute.ts",
@@ -31,6 +29,7 @@
     "home:layouts": "node scripts/home-layouts.mjs",
     "video:posters": "bun --conditions=react-server scripts/backfill-video-posters.ts",
     "ai-visibility:run": "bun --conditions=react-server scripts/ai-visibility-run.ts",
+    "shots": "node scripts/shots.mjs",
     "indexnow:submit-sitemap": "bun scripts/indexnow-submit-sitemap.ts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -57,7 +56,6 @@
     "dompurify": "^3.5.1",
     "elkjs": "^0.12.0",
     "ffmpeg-static": "5.3.0",
-    "geist": "^1.10.0",
     "lucide-react": "^1.94.0",
     "mermaid": "^12.4.1",
     "next": "~16.5.3",
@@ -94,7 +92,6 @@
     "source-map-js": "1.3.0",
     "undici": "8.14.1",
     "vite": "7.3.8",
-    "uuid": "^11.1.1",
     "cross-spawn": "7.1.2",
     "terser": "5.51.4",
     "ws": "8.23.2"
@@ -129,33 +126,28 @@
     "entry": [
       "src/mcp-app/diagram-view.ts",
       "src/features/diagram/layout-engine.ts",
+      "src/lib/not-on-workers.ts",
       "open-next.config.ts",
       "scripts/cf-secrets.mjs",
       "scripts/cf-asset-headers.mjs",
+      "scripts/mcp-edge-answers.mjs",
       "scripts/cf-drop-proxy.mjs",
       "scripts/cf-routes.mjs",
       "scripts/cf-static-files.mjs",
-      "scripts/cf-preview.mjs",
       "scripts/cf-staging.mjs",
-      "scripts/cf-preview.mjs",
-      "scripts/cf-warm.mjs",
       "scripts/cf-container-image.mjs",
       "scripts/video-model-replay.mjs",
       "scripts/video-pipeline-test.mjs",
-      "scripts/compare-hosts.mjs",
-      "scripts/cf-usage.mjs",
       "scripts/bench.mjs"
     ],
     "ignore": [
       "experiments/**",
-      "legacy/**",
       "public/video-engine/**",
       "workers/**",
       "cloudflare/**"
     ],
     "ignoreDependencies": [
       "@cloudflare/containers",
-      "geist",
       "@opennextjs/aws",
       "typescript-7",
       "wrangler"
@@ -170,8 +162,9 @@
   },
   "packageManager": "bun@1.3.14",
   "patchedDependencies": {
+    "@opennextjs/cloudflare@1.21.2": "patches/@opennextjs%2Fcloudflare@1.21.2.patch",
     "minimatch@3.1.5": "patches/minimatch@3.1.5.patch",
-    "minimatch@9.0.9": "patches/minimatch@9.0.9.patch"
+    "mermaid@12.4.1": "patches/mermaid@12.4.1.patch"
   },
   "trustedDependencies": [
     "ffmpeg-static"

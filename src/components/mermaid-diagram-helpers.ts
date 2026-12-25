@@ -303,21 +303,6 @@ export function nextZoomStop(
   return Math.min(limits.max, Math.max(limits.min, target));
 }
 
-// Fitted whole at this share of its own size or more, a diagram's names
-// (12.5px at 100%) still read at about 11px: the page opens on all of it.
-const DESK_WHOLE_FLOOR = 0.85;
-
-/**
- * How the viewer in the page opens: the whole diagram when it reads that
- * way (never past its own size); otherwise at its own size (100%, every
- * name readable) on its entry, with the overview map for the rest.
- */
-export function getDeskOpening(fitWhole: number) {
-  if (fitWhole >= DESK_WHOLE_FLOOR)
-    return { scale: Math.min(fitWhole, 1), whole: true };
-  return { scale: 1, whole: false };
-}
-
 /** The zoom as a person reads it: 100% is the diagram's own size. */
 export function formatZoomPercent(scale: number) {
   return `${Math.round(scale * 100)}%`;
@@ -375,19 +360,4 @@ export function getTopNodeCenterX(svgElement: SVGSVGElement, width: number) {
   }
   if (!top) return null;
   return ((top.left + top.width / 2 - svgRect.left) / svgRect.width) * width;
-}
-
-// Normal reading follows the page's width and can scroll vertically. Fitting
-// both axes here turned detailed maps into thumbnails on short laptop screens;
-// the interactive viewer and browse previews have their own explicit fit mode.
-export function getDefaultDiagramScale({
-  containerWidth,
-  contentWidth,
-}: {
-  containerWidth: number;
-  contentWidth: number;
-}) {
-  if (contentWidth <= 0 || containerWidth <= 0) return 1;
-  const scale = Math.min(containerWidth / contentWidth, 1.25);
-  return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }

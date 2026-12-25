@@ -8,7 +8,8 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "redis";
 
-const makeClient = (url: string) => createClient({ url });
+// RESP 2 answers a hash as a flat list, as the state worker does.
+const makeClient = (url: string) => createClient({ url, RESP: 2 });
 type Client = ReturnType<typeof makeClient>;
 
 async function freePort(): Promise<number> {

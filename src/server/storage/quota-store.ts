@@ -171,10 +171,6 @@ export function buildQuotaLeaseKey(
   return `${buildQuotaKey(quotaDateUtc, quotaBucket)}:leases`;
 }
 
-export interface DailyQuotaUsage {
-  usedTokens: number;
-}
-
 /**
  * Holds tokens for a run about to start and marks the hold as started, in one
  * trip to the store (it is 230 ms away from a visitor in India). A refused
@@ -187,7 +183,7 @@ export async function reserveQuotaInUpstash(params: {
   requestedTokens: number;
   reservationId: string;
   nowMs?: number;
-}): Promise<{ admitted: boolean; usage: DailyQuotaUsage }> {
+}): Promise<{ admitted: boolean }> {
   const key = buildQuotaKey(params.quotaDateUtc, params.quotaBucket);
   const leasesKey = buildQuotaLeaseKey(params.quotaDateUtc, params.quotaBucket);
   const [check, mark] = await upstashPipeline([
@@ -215,14 +211,11 @@ export async function reserveQuotaInUpstash(params: {
   ]);
   const failure = check?.error ?? mark?.error;
   if (failure) throw new Error(`Quota reservation failed: ${failure}`);
-  const [allowed, usedTokens] = check?.result as [number, number];
+  const [allowed] = check?.result as [number, number];
   if (allowed === 1 && mark?.result !== 1) {
     throw new Error("Complimentary quota reservation expired before use.");
   }
-  return {
-    admitted: allowed === 1,
-    usage: { usedTokens: usedTokens ?? 0 },
-  };
+  return { admitted: allowed === 1 };
 }
 
 export async function commitQuotaUsageInUpstash(params: {
@@ -230,8 +223,8 @@ export async function commitQuotaUsageInUpstash(params: {
   quotaBucket: string;
   committedTokens: number;
   reservationId: string;
-}): Promise<DailyQuotaUsage> {
-  const usedTokens = await upstashEval<number>({
+}): Promise<void> {
+  await upstashEval<number>({
     script: QUOTA_FINALIZE_SCRIPT,
     keys: [
       buildQuotaKey(params.quotaDateUtc, params.quotaBucket),
@@ -239,8 +232,4 @@ export async function commitQuotaUsageInUpstash(params: {
     ],
     args: [params.committedTokens, QUOTA_TTL_SECONDS, params.reservationId],
   });
-
-  return {
-    usedTokens: usedTokens ?? 0,
-  };
 }

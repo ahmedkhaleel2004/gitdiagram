@@ -40,7 +40,7 @@ const LOST = "its server stopped; limit refunded";
 
 export interface EventLine {
   title: string;
-  /** The colour the line is drawn in: good, bad, warn, video, diagram, money, note, agent, or "" for plain. */
+  /** The colour the line is drawn in: good, bad, video, diagram, money, note, agent, or "" for plain. */
   tone: string;
   detail: string;
 }
@@ -133,12 +133,21 @@ export function describeEvent(event: LiveFeedEvent): EventLine {
       return {
         title: "MP4 started",
         tone: "video",
-        detail: String(event.format ?? ""),
+        detail: joined([
+          String(event.format ?? ""),
+          event.ahead ? "before anyone asked" : "",
+        ]),
       };
     case "render.finished":
       return {
         title:
-          outcome === "lost" ? "MP4 lost" : failed ? "MP4 failed" : "MP4 made",
+          outcome === "lost"
+            ? "MP4 lost"
+            : failed
+              ? "MP4 failed"
+              : outcome === "stopped"
+                ? "MP4 made room for a visitor's"
+                : "MP4 made",
         tone: failed ? FAILED : DONE,
         detail: joined([
           String(event.format ?? ""),
@@ -196,17 +205,4 @@ export function movesCounters(kind: string): boolean {
   return /^(video\.(started|finished)|render\.|diagram\.finished|limits\.|mcp\.)/.test(
     kind,
   );
-}
-
-/** The live feed's filters beyond "All". */
-export type FeedTopic = "diagrams" | "videos";
-
-/**
- * Which filter shows an event: diagrams, or videos with their MP4s and
- * count resets. Sign-ins and setting changes only show under "All".
- */
-export function eventTopic(kind: string): FeedTopic | null {
-  if (kind.startsWith("diagram.")) return "diagrams";
-  if (/^(video|render|limits)\./.test(kind)) return "videos";
-  return null;
 }

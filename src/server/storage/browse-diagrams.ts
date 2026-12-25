@@ -1,23 +1,17 @@
 import { randomUUID } from "node:crypto";
 
+import { RELEVANCE_ROTATION_POOL, toRepoKey } from "~/features/browse/catalog";
 import {
-  getBrowsePageFromEntries,
-  RELEVANCE_ROTATION_POOL,
-  toRepoKey,
-} from "~/features/browse/catalog";
-import {
+  BROWSE_MANIFEST_KEY,
   buildCompactBrowseIndex,
   compactEntries,
   compactTopEntries,
-  getBrowsePageFromCompactIndex,
   gzipCompactBrowseIndex,
   readCompactBrowseIndex,
   type CompactBrowseIndex,
 } from "~/features/browse/compact-index";
 import type {
   BrowseIndexEntry,
-  BrowsePageResult,
-  BrowseQuery,
   RecentBrowseIndex,
 } from "~/features/browse/catalog";
 import { cloudflareContext } from "~/server/cloudflare-context";
@@ -32,7 +26,7 @@ import {
   putBinaryObject,
   putGzipJsonObject,
 } from "./r2";
-import type { ObjectReadResult, ObjectWriteCondition } from "./r2";
+import type { ObjectWriteCondition } from "./r2";
 import {
   acknowledgePendingBrowseIndexEntries,
   dropPendingBrowseIndexEntry,
@@ -43,8 +37,6 @@ import {
 const LEGACY_PUBLIC_BROWSE_INDEX_KEY = "public/v1/_meta/browse-index.json";
 const PUBLIC_BROWSE_INDEX_KEY = "public/v2/_meta/browse-index.json.gz";
 const PUBLIC_RECENT_BROWSE_INDEX_KEY = "public/v2/_meta/browse-recent.json.gz";
-const PUBLIC_BROWSE_MANIFEST_KEY =
-  "public/v3/_meta/browse-index-manifest.json.gz";
 const PUBLIC_BROWSE_SNAPSHOT_PREFIX = "public/v3/_meta/browse-index-snapshot-";
 // The same snapshot in columns (features/browse/compact-index.ts), which the
 // server that answers searches reads instead: parsed, the JSON snapshot no
@@ -61,7 +53,7 @@ export const STARRED_BROWSE_INDEX_SIZE = 1_000;
 /** The default order's first diagrams kept in the manifest: its first 50 pages. */
 export const RELEVANT_BROWSE_INDEX_SIZE = RELEVANCE_ROTATION_POOL;
 
-export type { BrowseIndexEntry, BrowsePageResult, BrowseQuery };
+export type { BrowseIndexEntry };
 
 /**
  * The whole index as read: in columns when the manifest names a compact
@@ -103,24 +95,14 @@ interface StoredBrowseIndex {
   activeSnapshotKey: string | null;
   retainedSnapshotKeys: string[];
   manifestEtag: string | null;
-  hasPrecomputedLists?: boolean;
   /** Read from columns of its generation (else the drain writes them). */
   hasCompact?: boolean;
 }
 
-type PutGzipJsonObjectFn = typeof putGzipJsonObject;
-type PutBinaryObjectFn = typeof putBinaryObject;
-type DeleteObjectFn = typeof deleteObject;
-type ReadJsonObjectFn = <T>(bucket: string, key: string) => Promise<T | null>;
-type ReadJsonObjectWithEtagFn = <T>(
-  bucket: string,
-  key: string,
-) => Promise<ObjectReadResult<T> | null>;
-
 export class BrowseIndexNotFoundError extends Error {
   constructor() {
     super(
-      `Browse index missing at ${PUBLIC_BROWSE_MANIFEST_KEY} and legacy fallbacks.`,
+      `Browse index missing at ${BROWSE_MANIFEST_KEY} and legacy fallbacks.`,
     );
     this.name = "BrowseIndexNotFoundError";
   }
@@ -138,17 +120,12 @@ function getPublicBucket(): string {
   );
 }
 
-function compareIsoDatesDescending(left: string, right: string) {
-  const difference = Date.parse(right) - Date.parse(left);
-  return Number.isFinite(difference) && difference !== 0 ? difference : 0;
-}
-
 function compareBrowseEntriesByRecent(
   left: BrowseIndexEntry,
   right: BrowseIndexEntry,
 ) {
   return (
-    compareIsoDatesDescending(left.lastSuccessfulAt, right.lastSuccessfulAt) ||
+    Date.parse(right.lastSuccessfulAt) - Date.parse(left.lastSuccessfulAt) ||
     toRepoKey(left).localeCompare(toRepoKey(right))
   );
 }
@@ -351,52 +328,29 @@ function isBrowseSnapshotKey(value: unknown): value is string {
   );
 }
 
-/**
- * The committed index. `forWriting`: columns that cannot be read give way to
- * the JSON snapshot (so the writer can write them again) instead of failing.
- */
-async function readStoredBrowseIndex(
-  { forWriting }: { forWriting: boolean } = { forWriting: true },
-): Promise<StoredBrowseIndex | null> {
-  return readStoredBrowseIndexWith(
-    getGzipJsonObject,
-    getJsonObject,
-    getGzipJsonObjectWithEtag,
-    forWriting,
-  );
-}
-
-const manifestSnapshotHints = new WeakMap<
+const manifestCompactHints = new WeakMap<
   RecentBrowseIndex,
-  { snapshotKey: string; generation: string; compactKey?: string }
+  { compactKey: string; generation: string }
 >();
+
+/** Whether the manifest this recent index came from names a compact copy. */
+export function browseIndexHasCompactCopy(recent: RecentBrowseIndex): boolean {
+  return manifestCompactHints.has(recent);
+}
 
 /**
  * The whole index, in columns once the manifest names them (see
- * `BrowseIndexSource`). Given the manifest's recent index, it is not read
- * again.
+ * `BrowseIndexSource`). Given a recent index whose manifest names them, the
+ * manifest is not read again.
  */
-/** Whether the manifest this recent index came from names a compact copy. */
-export function browseIndexHasCompactCopy(recent: RecentBrowseIndex): boolean {
-  return Boolean(manifestSnapshotHints.get(recent)?.compactKey);
-}
-
 export async function readBrowseIndex(
   recentHint?: RecentBrowseIndex | null,
 ): Promise<BrowseIndexSource | null> {
-  const hint = recentHint ? manifestSnapshotHints.get(recentHint) : undefined;
-  if (hint?.compactKey) {
+  const hint = recentHint ? manifestCompactHints.get(recentHint) : undefined;
+  if (hint) {
     // Missing: a newer generation retired it, so read the current one.
     const compact = await readCompactSnapshot(hint.compactKey, hint.generation);
     if (compact) return compact;
-  } else if (hint) {
-    const snapshot = await getGzipJsonObject<BrowseIndexSnapshotPayload>(
-      getPublicBucket(),
-      hint.snapshotKey,
-    );
-    if (snapshot?.version === 3 && snapshot.generation === hint.generation) {
-      return snapshot.entries ?? [];
-    }
   }
   return (await readStoredBrowseIndex({ forWriting: false }))?.source ?? null;
 }
@@ -415,7 +369,7 @@ export async function readBrowseIndexEntries(): Promise<
 export async function readRecentBrowseIndex(): Promise<RecentBrowseIndex | null> {
   const manifest = await getGzipJsonObject<BrowseIndexManifestPayload>(
     getPublicBucket(),
-    PUBLIC_BROWSE_MANIFEST_KEY,
+    BROWSE_MANIFEST_KEY,
   );
   if (
     manifest?.version === 3 &&
@@ -430,13 +384,12 @@ export async function readRecentBrowseIndex(): Promise<RecentBrowseIndex | null>
         relevant: manifest.relevant,
       }),
     };
-    manifestSnapshotHints.set(recent, {
-      snapshotKey: manifest.snapshotKey,
-      generation: manifest.generation,
-      ...(isBrowseCompactKey(manifest.compactKey) && {
+    if (isBrowseCompactKey(manifest.compactKey)) {
+      manifestCompactHints.set(recent, {
         compactKey: manifest.compactKey,
-      }),
-    });
+        generation: manifest.generation,
+      });
+    }
     return recent;
   }
 
@@ -454,31 +407,18 @@ export async function readRecentBrowseIndex(): Promise<RecentBrowseIndex | null>
   };
 }
 
-export async function migrateBrowseIndexToAtomicV3(): Promise<number> {
-  return withDistributedLock({
-    key: PUBLIC_BROWSE_INDEX_LOCK_KEY,
-    ttlMs: BROWSE_INDEX_LOCK_TTL_MS,
-    waitMs: BROWSE_INDEX_LOCK_WAIT_MS,
-    callback: async () =>
-      (
-        await materializePendingBrowseIndex({
-          generation: randomUUID(),
-          requireExistingIndex: true,
-        })
-      ).length,
-  });
-}
-
-async function readStoredBrowseIndexWith(
-  getGzipJsonObjectFn: ReadJsonObjectFn,
-  getJsonObjectFn: ReadJsonObjectFn,
-  getManifestFn: ReadJsonObjectWithEtagFn,
-  forWriting: boolean,
+/**
+ * The committed index. `forWriting`: columns that cannot be read give way to
+ * the JSON snapshot (so the writer can write them again) instead of failing.
+ */
+async function readStoredBrowseIndex(
+  { forWriting }: { forWriting: boolean } = { forWriting: true },
 ): Promise<StoredBrowseIndex | null> {
-  const manifestResult = await getManifestFn<BrowseIndexManifestPayload>(
-    getPublicBucket(),
-    PUBLIC_BROWSE_MANIFEST_KEY,
-  );
+  const manifestResult =
+    await getGzipJsonObjectWithEtag<BrowseIndexManifestPayload>(
+      getPublicBucket(),
+      BROWSE_MANIFEST_KEY,
+    );
   const manifest = manifestResult?.value ?? null;
   if (
     manifest?.version === 3 &&
@@ -492,8 +432,6 @@ async function readStoredBrowseIndexWith(
         ...(manifest.retainedSnapshotKeys ?? []).filter(isBrowseSnapshotKey),
       ].filter((key, index, keys) => keys.indexOf(key) === index),
       manifestEtag: manifestResult!.etag,
-      hasPrecomputedLists:
-        Array.isArray(manifest.starred) && Array.isArray(manifest.relevant),
     };
     if (isBrowseCompactKey(manifest.compactKey)) {
       let compact: CompactBrowseIndex | null = null;
@@ -513,7 +451,7 @@ async function readStoredBrowseIndexWith(
         );
       }
     }
-    const snapshot = await getGzipJsonObjectFn<BrowseIndexSnapshotPayload>(
+    const snapshot = await getGzipJsonObject<BrowseIndexSnapshotPayload>(
       getPublicBucket(),
       manifest.snapshotKey,
     );
@@ -532,13 +470,13 @@ async function readStoredBrowseIndexWith(
     );
   }
 
-  const compressed = await getGzipJsonObjectFn<LegacyBrowseIndexPayload>(
+  const compressed = await getGzipJsonObject<LegacyBrowseIndexPayload>(
     getPublicBucket(),
     PUBLIC_BROWSE_INDEX_KEY,
   );
   const stored =
     compressed ??
-    (await getJsonObjectFn<LegacyBrowseIndexPayload>(
+    (await getJsonObject<LegacyBrowseIndexPayload>(
       getPublicBucket(),
       LEGACY_PUBLIC_BROWSE_INDEX_KEY,
     ));
@@ -558,27 +496,13 @@ async function readStoredBrowseIndexWith(
   };
 }
 
-async function writeBrowseIndex(
-  params: {
-    entries: BrowseIndexEntry[];
-    retainedSnapshotKeys: string[];
-    expectedManifestEtag: string | null;
-  },
-  dependencies: {
-    putGzipJsonObjectFn?: PutGzipJsonObjectFn;
-    putBinaryObjectFn?: PutBinaryObjectFn;
-    deleteObjectFn?: DeleteObjectFn;
-    now?: Date;
-    generation?: string;
-  } = {},
-): Promise<BrowseIndexEntry[]> {
-  const putGzipJsonObjectFn =
-    dependencies.putGzipJsonObjectFn ?? putGzipJsonObject;
-  const putBinaryObjectFn = dependencies.putBinaryObjectFn ?? putBinaryObject;
-  const deleteObjectFn = dependencies.deleteObjectFn ?? deleteObject;
-  const now = dependencies.now ?? new Date();
-  const generation = dependencies.generation ?? randomUUID();
-  const updatedAt = now.toISOString();
+async function writeBrowseIndex(params: {
+  entries: BrowseIndexEntry[];
+  retainedSnapshotKeys: string[];
+  expectedManifestEtag: string | null;
+}): Promise<void> {
+  const generation = randomUUID();
+  const updatedAt = new Date().toISOString();
   const snapshotKey = createBrowseSnapshotKey(generation);
   const retainedSnapshotKeys = Array.from(
     new Set([snapshotKey, ...params.retainedSnapshotKeys]),
@@ -598,9 +522,8 @@ async function writeBrowseIndex(
     params.entries,
     generation,
     compactKey,
-    putBinaryObjectFn,
   );
-  await putGzipJsonObjectFn(getPublicBucket(), snapshotKey, {
+  await putGzipJsonObject(getPublicBucket(), snapshotKey, {
     version: 3,
     generation,
     updatedAt,
@@ -609,9 +532,9 @@ async function writeBrowseIndex(
   const manifestCondition: ObjectWriteCondition = params.expectedManifestEtag
     ? { ifMatch: params.expectedManifestEtag }
     : { ifNoneMatch: true };
-  await putGzipJsonObjectFn(
+  await putGzipJsonObject(
     getPublicBucket(),
-    PUBLIC_BROWSE_MANIFEST_KEY,
+    BROWSE_MANIFEST_KEY,
     {
       version: 3,
       generation,
@@ -634,7 +557,7 @@ async function writeBrowseIndex(
       .flatMap((key) => [key, compactKeyForSnapshot(key)])
       .map(async (retiredSnapshotKey) => {
         try {
-          await deleteObjectFn(getPublicBucket(), retiredSnapshotKey);
+          await deleteObject(getPublicBucket(), retiredSnapshotKey);
         } catch (error) {
           console.warn(
             JSON.stringify({
@@ -646,26 +569,22 @@ async function writeBrowseIndex(
         }
       }),
   );
-
-  return params.entries;
 }
 
 /**
  * Writes the entries in columns and returns the manifest's first pages of
- * Most stars and Relevance, read off the orders the columns already hold
- * (the same lists `mostStarredBrowseEntries` and `mostRelevantBrowseEntries`
- * give). Nothing of the columns is kept.
+ * Most stars and Relevance, read off the orders the columns already hold.
+ * Nothing of the columns is kept.
  */
 async function writeCompactSnapshot(
   entries: readonly BrowseIndexEntry[],
   generation: string,
   compactKey: string,
-  putBinaryObjectFn: PutBinaryObjectFn,
 ): Promise<{ starred: BrowseIndexEntry[]; relevant: BrowseIndexEntry[] }> {
   const compact = buildCompactBrowseIndex(entries, generation);
   const gzipped = await gzipCompactBrowseIndex(compact);
   // Stored as gzip bytes, without a Content-Encoding (`getObjectStream`).
-  await putBinaryObjectFn(
+  await putBinaryObject(
     getPublicBucket(),
     compactKey,
     Buffer.from(gzipped.buffer, gzipped.byteOffset, gzipped.byteLength),
@@ -685,21 +604,27 @@ async function writeCompactSnapshot(
   };
 }
 
-async function materializePendingBrowseIndex(params: {
-  generation: string;
-  requireExistingIndex?: boolean;
-  ensurePrecomputedLists?: boolean;
-}): Promise<BrowseIndexEntry[]> {
+/** Every change to the index is made under this one lock. */
+function withBrowseIndexLock<T>(callback: () => Promise<T>): Promise<T> {
+  return withDistributedLock({
+    key: PUBLIC_BROWSE_INDEX_LOCK_KEY,
+    ttlMs: BROWSE_INDEX_LOCK_TTL_MS,
+    waitMs: BROWSE_INDEX_LOCK_WAIT_MS,
+    callback,
+  });
+}
+
+async function materializePendingBrowseIndex(
+  ensureColumns: boolean,
+): Promise<BrowseIndexEntry[]> {
   const [stored, pending] = await Promise.all([
     readStoredBrowseIndex(),
     readPendingBrowseIndexEntries(),
   ]);
-  if (!stored && params.requireExistingIndex) {
-    throw new BrowseIndexNotFoundError();
-  }
+  if (!stored) throw new BrowseIndexNotFoundError();
 
-  const storedEntries = stored ? entriesOf(stored.source) : [];
-  const entries = stored?.activeSnapshotKey
+  const storedEntries = entriesOf(stored.source);
+  const entries = stored.activeSnapshotKey
     ? storedEntries
     : normalizeBrowseIndexEntries(storedEntries);
   let changed = false;
@@ -707,24 +632,48 @@ async function materializePendingBrowseIndex(params: {
     changed = applyBrowseIndexEntry(entries, pendingEntry.entry) || changed;
   }
 
-  // The drain also writes what a generation from before the manifest's lists
-  // or the columns lacks (and columns that could not be read).
-  const needsPrecomputedUpgrade =
-    params.ensurePrecomputedLists === true &&
-    (!stored?.hasPrecomputedLists || !stored.hasCompact);
-  const materializedEntries =
-    !stored?.activeSnapshotKey || changed || needsPrecomputedUpgrade
-      ? await writeBrowseIndex(
-          {
-            entries,
-            retainedSnapshotKeys: stored?.retainedSnapshotKeys ?? [],
-            expectedManifestEtag: stored?.manifestEtag ?? null,
-          },
-          { generation: params.generation },
-        )
-      : entries;
+  // The drain also writes the columns a generation lacks (or that could not
+  // be read), and the manifest's lists with them.
+  if (
+    !stored.activeSnapshotKey ||
+    changed ||
+    (ensureColumns && !stored.hasCompact)
+  ) {
+    await writeBrowseIndex({
+      entries,
+      retainedSnapshotKeys: stored.retainedSnapshotKeys,
+      expectedManifestEtag: stored.manifestEtag,
+    });
+  }
   await acknowledgePendingBrowseIndexEntries(pending);
-  return materializedEntries;
+  return entries;
+}
+
+/**
+ * Writes the queued entries into the index. A failed write is tried again
+ * from a fresh read.
+ */
+async function writePendingBrowseIndex({
+  ensureColumns,
+}: {
+  ensureColumns: boolean;
+}): Promise<BrowseIndexEntry[]> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= BROWSE_INDEX_WRITE_ATTEMPTS; attempt++) {
+    try {
+      return await withBrowseIndexLock(() =>
+        materializePendingBrowseIndex(ensureColumns),
+      );
+    } catch (error) {
+      lastError = error;
+      if (attempt < BROWSE_INDEX_WRITE_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, attempt * 100));
+      }
+    }
+  }
+
+  throw lastError;
 }
 
 /**
@@ -741,29 +690,7 @@ export async function upsertBrowseIndexEntry(
   const normalizedEntry = normalizeBrowseIndexEntry(entry);
   await enqueuePendingBrowseIndexEntry(normalizedEntry);
   if (cloudflareContext()) return null;
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= BROWSE_INDEX_WRITE_ATTEMPTS; attempt++) {
-    try {
-      return await withDistributedLock({
-        key: PUBLIC_BROWSE_INDEX_LOCK_KEY,
-        ttlMs: BROWSE_INDEX_LOCK_TTL_MS,
-        waitMs: BROWSE_INDEX_LOCK_WAIT_MS,
-        callback: () =>
-          materializePendingBrowseIndex({
-            generation: randomUUID(),
-            requireExistingIndex: true,
-          }),
-      });
-    } catch (error) {
-      lastError = error;
-      if (attempt < BROWSE_INDEX_WRITE_ATTEMPTS) {
-        await new Promise((resolve) => setTimeout(resolve, attempt * 100));
-      }
-    }
-  }
-
-  throw lastError;
+  return writePendingBrowseIndex({ ensureColumns: false });
 }
 
 /**
@@ -774,26 +701,21 @@ export async function removeBrowseIndexEntry(
   entry: Pick<BrowseIndexEntry, "username" | "repo">,
 ): Promise<boolean> {
   const repoKey = toRepoKey(entry);
-  return withDistributedLock({
-    key: PUBLIC_BROWSE_INDEX_LOCK_KEY,
-    ttlMs: BROWSE_INDEX_LOCK_TTL_MS,
-    waitMs: BROWSE_INDEX_LOCK_WAIT_MS,
-    callback: async () => {
-      await dropPendingBrowseIndexEntry(entry);
-      const stored = await readStoredBrowseIndex();
-      if (!stored) return false;
-      const storedEntries = entriesOf(stored.source);
-      const entries = storedEntries.filter(
-        (candidate) => toRepoKey(candidate) !== repoKey,
-      );
-      if (entries.length === storedEntries.length) return false;
-      await writeBrowseIndex({
-        entries,
-        retainedSnapshotKeys: stored.retainedSnapshotKeys,
-        expectedManifestEtag: stored.manifestEtag,
-      });
-      return true;
-    },
+  return withBrowseIndexLock(async () => {
+    await dropPendingBrowseIndexEntry(entry);
+    const stored = await readStoredBrowseIndex();
+    if (!stored) return false;
+    const storedEntries = entriesOf(stored.source);
+    const entries = storedEntries.filter(
+      (candidate) => toRepoKey(candidate) !== repoKey,
+    );
+    if (entries.length === storedEntries.length) return false;
+    await writeBrowseIndex({
+      entries,
+      retainedSnapshotKeys: stored.retainedSnapshotKeys,
+      expectedManifestEtag: stored.manifestEtag,
+    });
+    return true;
   });
 }
 
@@ -816,81 +738,39 @@ export interface BrowseIndexLanguage {
 export async function applyBrowseIndexLanguages(
   languages: ReadonlyMap<string, BrowseIndexLanguage>,
 ): Promise<number> {
-  return withDistributedLock({
-    key: PUBLIC_BROWSE_INDEX_LOCK_KEY,
-    ttlMs: BROWSE_INDEX_LOCK_TTL_MS,
-    waitMs: BROWSE_INDEX_LOCK_WAIT_MS,
-    callback: async () => {
-      const stored = await readStoredBrowseIndex();
-      if (!stored?.activeSnapshotKey) throw new BrowseIndexNotFoundError();
-      let changed = 0;
-      const entries = entriesOf(stored.source).map((entry) => {
-        const learned = languages.get(toRepoKey(entry));
-        if (!learned) return entry;
-        const language =
-          entry.language ?? normalizeLanguage(learned.language) ?? undefined;
-        if (
-          language === entry.language &&
-          learned.renamed === (entry.renamed === true)
-        ) {
-          return entry;
-        }
-        changed++;
-        const next: BrowseIndexEntry = { ...entry };
-        if (language) next.language = language;
-        if (learned.renamed) next.renamed = true;
-        else delete next.renamed;
-        return next;
-      });
-      if (changed > 0) {
-        await writeBrowseIndex({
-          entries,
-          retainedSnapshotKeys: stored.retainedSnapshotKeys,
-          expectedManifestEtag: stored.manifestEtag,
-        });
+  return withBrowseIndexLock(async () => {
+    const stored = await readStoredBrowseIndex();
+    if (!stored?.activeSnapshotKey) throw new BrowseIndexNotFoundError();
+    let changed = 0;
+    const entries = entriesOf(stored.source).map((entry) => {
+      const learned = languages.get(toRepoKey(entry));
+      if (!learned) return entry;
+      const language =
+        entry.language ?? normalizeLanguage(learned.language) ?? undefined;
+      if (
+        language === entry.language &&
+        learned.renamed === (entry.renamed === true)
+      ) {
+        return entry;
       }
-      return changed;
-    },
+      changed++;
+      const next: BrowseIndexEntry = { ...entry };
+      if (language) next.language = language;
+      if (learned.renamed) next.renamed = true;
+      else delete next.renamed;
+      return next;
+    });
+    if (changed > 0) {
+      await writeBrowseIndex({
+        entries,
+        retainedSnapshotKeys: stored.retainedSnapshotKeys,
+        expectedManifestEtag: stored.manifestEtag,
+      });
+    }
+    return changed;
   });
 }
 
 export async function drainPendingBrowseIndex(): Promise<number> {
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= BROWSE_INDEX_WRITE_ATTEMPTS; attempt++) {
-    try {
-      const entries = await withDistributedLock({
-        key: PUBLIC_BROWSE_INDEX_LOCK_KEY,
-        ttlMs: BROWSE_INDEX_LOCK_TTL_MS,
-        waitMs: BROWSE_INDEX_LOCK_WAIT_MS,
-        callback: () =>
-          materializePendingBrowseIndex({
-            generation: randomUUID(),
-            requireExistingIndex: true,
-            ensurePrecomputedLists: true,
-          }),
-      });
-      return entries.length;
-    } catch (error) {
-      lastError = error;
-      if (attempt < BROWSE_INDEX_WRITE_ATTEMPTS) {
-        await new Promise((resolve) => setTimeout(resolve, attempt * 100));
-      }
-    }
-  }
-
-  throw lastError;
-}
-
-export async function getBrowsePage(
-  query: BrowseQuery,
-): Promise<BrowsePageResult> {
-  const stored = await readStoredBrowseIndex({ forWriting: false });
-  if (!stored) {
-    throw new BrowseIndexNotFoundError();
-  }
-
-  return Array.isArray(stored.source)
-    ? getBrowsePageFromEntries(stored.source, query)
-    : getBrowsePageFromCompactIndex(stored.source, query);
+  return (await writePendingBrowseIndex({ ensureColumns: true })).length;
 }

@@ -7,7 +7,6 @@ import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { readyLazy } from "~/components/ready-lazy";
 import { IntentLink } from "~/components/intent-link";
 import {
-  buildBrowseHref,
   type BrowsePageResult,
   type BrowseIndexEntry,
 } from "~/features/browse/catalog";
@@ -54,8 +53,8 @@ interface BrowseCatalogResultsProps {
   hoverPreviewDiagram: PreviewDiagram | null;
   hoverPreviewStatus: HoverPreviewStatus;
   /** Where Previous and Next point (the address keeps the visitor's order). */
-  hrefForPage?: (page: number) => string;
-  onPrefetchPage?: (page: number) => void;
+  hrefForPage: (page: number) => string;
+  onPrefetchPage: (page: number) => void;
   result: BrowsePageResult;
   /** The count line, where focus lands after Previous or Next. */
   resultsStartRef?: RefObject<HTMLParagraphElement | null>;
@@ -262,9 +261,7 @@ export function BrowseCatalogResults({
       </div>
 
       <BrowseCatalogPagination
-        hrefForPage={
-          hrefForPage ?? ((page) => buildBrowseHref({ ...result, page }))
-        }
+        hrefForPage={hrefForPage}
         onPageChange={handlePageChange}
         onPrefetchPage={onPrefetchPage}
         page={result.page}
@@ -288,9 +285,7 @@ export function BrowseCatalogResults({
                 diagram={hoverPreviewDiagram}
                 repoLabel={hoverPreview.repoLabel}
                 width={hoverPreview.width}
-                status={
-                  hoverPreviewStatus === "idle" ? "loading" : hoverPreviewStatus
-                }
+                status={hoverPreviewStatus}
               />
             </div>,
             document.body,

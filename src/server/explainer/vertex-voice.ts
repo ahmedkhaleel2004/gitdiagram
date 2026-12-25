@@ -1,7 +1,7 @@
 import "server-only";
-import { createSign } from "node:crypto";
 import { upstashCommand } from "~/server/storage/upstash";
 import { logEvent } from "~/server/log";
+import { signedJwt } from "~/server/signed-jwt";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const MODEL = "gemini-3.8-flash-tts";
@@ -87,21 +87,16 @@ export async function voiceConnection(signal?: AbortSignal) {
   )
     throw new VoiceUnavailableError("Missing Vertex voice credentials.");
   const now = Math.floor(Date.now() / 1000);
-  const encode = (value: object) =>
-    Buffer.from(JSON.stringify(value)).toString("base64url");
-  const unsigned =
-    encode({ alg: "RS256", typ: "JWT" }) +
-    "." +
-    encode({
+  const assertion = signedJwt(
+    {
       iss: key.client_email,
       scope: "https://www.googleapis.com/auth/cloud-platform",
       aud: TOKEN_URL,
       iat: now,
       exp: now + 600,
-    });
-  const signature = createSign("RSA-SHA256")
-    .update(unsigned)
-    .sign(key.private_key, "base64url");
+    },
+    key.private_key,
+  );
   const timeout = AbortSignal.timeout(15_000);
   const response = await fetch(TOKEN_URL, {
     method: "POST",
@@ -109,7 +104,7 @@ export async function voiceConnection(signal?: AbortSignal) {
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: unsigned + "." + signature,
+      assertion,
     }),
   });
   if (!response.ok)

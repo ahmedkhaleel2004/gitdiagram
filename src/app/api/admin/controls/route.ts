@@ -12,7 +12,6 @@ import {
   parseSameOriginJsonRequest,
 } from "~/server/http/same-origin-json";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const limit = (max: number) => z.number().int().min(0).max(max).nullable();
@@ -31,6 +30,7 @@ const requestSchema = z
     videoNetworkDailyLimit: limit(1_000),
     freeDiagramsOnly: z.boolean(),
     sarvamDiagrams: z.boolean(),
+    mp4sAhead: z.boolean(),
   })
   .partial()
   // An empty change would save nothing but still show in the feed.

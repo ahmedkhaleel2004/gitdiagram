@@ -3,6 +3,7 @@ import "server-only";
 import type { VideoCard } from "~/features/explainer/catalog-types";
 import type { VideoArtifact } from "~/features/explainer/types";
 import { cloudflareContext } from "~/server/cloudflare-context";
+import { errorText, logEvent } from "~/server/log";
 import {
   readHashSnapshot,
   type HashSnapshot,
@@ -93,13 +94,10 @@ export async function indexVideo(
   try {
     await writeCards([videoCard(artifact, options.posterAt)], "replace");
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "video.index_write_failed",
-        repository: artifact.repository,
-        error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
-      }),
-    );
+    logEvent("error", "video.index_write_failed", {
+      repository: artifact.repository,
+      error: errorText(error),
+    });
   }
 }
 

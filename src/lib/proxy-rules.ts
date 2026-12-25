@@ -9,8 +9,10 @@ interface HeaderReader {
   get(name: string): string | null;
 }
 
-// First path segments that are the site's own, never a GitHub owner.
-const RESERVED_FIRST_SEGMENTS = new Set([
+// First path segments that are the site's own, never a GitHub owner. The
+// longer list in cloudflare-edge.ts adds sections that must not be here: a
+// page under one of these has no Markdown twin.
+export const RESERVED_FIRST_SEGMENTS = new Set([
   "api",
   "phx9a",
   "_next",
@@ -20,6 +22,14 @@ const RESERVED_FIRST_SEGMENTS = new Set([
   "mcp",
   "mcp-app",
   ".well-known",
+]);
+
+// The site's own pages with a Markdown twin ({page}/llms.txt). No sponsor's
+// line is on them, so they have no copy per campaign as repositories do.
+const OWN_MARKDOWN_SECTIONS = new Set([
+  "architecture-examples",
+  "compare",
+  "guides",
 ]);
 
 /**
@@ -55,15 +65,18 @@ function markdownRoute(
   const wantsMarkdown =
     Boolean(extension) || MARKDOWN_ACCEPT.test(accept ?? "");
   if (!wantsMarkdown) return null;
-  const sponsor = markdownSponsorCampaign(
-    `/${owner}/${repo}`.toLowerCase(),
-    now,
-  );
+  const sponsor = OWN_MARKDOWN_SECTIONS.has(owner.toLowerCase())
+    ? undefined
+    : markdownSponsorCampaign(`/${owner}/${repo}`.toLowerCase(), now);
   return `/${owner}/${repo}/llms.txt${sponsor ? `/${sponsor.id}` : ""}`;
 }
 
 /** Which part of the site a counted fetch was for. */
 function fetchSurface(path: string, markdown: boolean): string {
+  // The site's own sections (/compare/{tool}) look like /{owner}/{repo}.
+  const first = path.split("/")[1]?.toLowerCase() ?? "";
+  if (OWN_MARKDOWN_SECTIONS.has(first) || RESERVED_FIRST_SEGMENTS.has(first))
+    return markdown ? `${first}-md` : first;
   if (markdown) return "repo-md";
   if (path === "/") return "home";
   if (path === "/llms.txt" || path === "/llms-full.txt") return path.slice(1);

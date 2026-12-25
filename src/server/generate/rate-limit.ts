@@ -1,4 +1,5 @@
 import { networkOf } from "~/lib/network";
+import { logEvent } from "~/server/log";
 import { upstashEval, type UpstashEval } from "~/server/storage/upstash";
 
 const DEFAULT_MAX_GENERATIONS = 8;
@@ -97,26 +98,18 @@ function getCurrentRateLimitWindow(windowSeconds: number): {
   };
 }
 
-/**
- * The limiter's bucket for an address: an IPv6 address's /64, IPv4 (and
- * IPv4-mapped) addresses whole. See networkOf.
- */
-export function toRateLimitBucket(clientIp: string): string {
-  return networkOf(clientIp);
-}
-
 export function buildGenerationRateLimitKey(
   clientIp: string,
   windowStartSeconds: number,
 ): string {
-  return `ratelimit:v2:generate:${encodeURIComponent(toRateLimitBucket(clientIp))}:${windowStartSeconds}`;
+  return `ratelimit:v2:generate:${encodeURIComponent(networkOf(clientIp))}:${windowStartSeconds}`;
 }
 
 export function buildGenerationInfrastructureRateLimitKey(
   clientIp: string,
   windowStartSeconds: number,
 ): string {
-  return `ratelimit:v2:generate-infrastructure:${encodeURIComponent(toRateLimitBucket(clientIp))}:${windowStartSeconds}`;
+  return `ratelimit:v2:generate-infrastructure:${encodeURIComponent(networkOf(clientIp))}:${windowStartSeconds}`;
 }
 
 export function getGenerationRateLimitMessage(
@@ -181,12 +174,9 @@ export async function consumeRateLimit(params: {
       windowStartSeconds,
     };
   } catch {
-    console.warn(
-      JSON.stringify({
-        event: params.unavailableEvent,
-        error: "Rate limit check failed; allowing the request.",
-      }),
-    );
+    logEvent("warn", params.unavailableEvent, {
+      error: "Rate limit check failed; allowing the request.",
+    });
     return {
       allowed: true,
       retryAfterSeconds: 0,
@@ -249,12 +239,9 @@ async function refundRateLimit(params: {
       args: [],
     });
   } catch {
-    console.warn(
-      JSON.stringify({
-        event: params.failureEvent,
-        error: "Rate limit refund failed; the slot stays consumed.",
-      }),
-    );
+    logEvent("warn", params.failureEvent, {
+      error: "Rate limit refund failed; the slot stays consumed.",
+    });
   }
 }
 

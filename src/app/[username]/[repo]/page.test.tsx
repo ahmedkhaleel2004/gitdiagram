@@ -1,3 +1,5 @@
+// @vitest-environment node
+import { JSDOM } from "jsdom";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,11 +74,11 @@ vi.mock("./repo-page-client", () => ({ default: () => null }));
 import { JsonLd } from "~/components/json-ld";
 import RepoPageClient from "./repo-page-client";
 import Repo, { generateMetadata } from "./page";
+import { CodeAhead } from "./code-ahead";
 import { PlaceholderRepo } from "./placeholder-repo";
 
 type ClientProps = {
   initialState: unknown;
-  initialStateIsAuthoritative: boolean;
   readout?: ReactNode;
 };
 
@@ -261,7 +263,6 @@ describe("repository page", () => {
 
     expect(permanentRedirect).not.toHaveBeenCalled();
     expect(client.props.initialState).toBe(storedState);
-    expect(client.props.initialStateIsAuthoritative).toBe(true);
     // A good page keeps the 6-hour lifetime. The three reads start
     // together, so a page nobody has opened waits on one round trip.
     expect(cachedReads).toEqual([
@@ -296,6 +297,42 @@ describe("repository page", () => {
     expect(html).not.toContain("diagrams:");
   });
 
+  it("distinguishes entry points with the same parent directory and filename", async () => {
+    const paths = ["packages/web/src/index.ts", "packages/api/src/index.ts"];
+    getStoredDiagramState.mockResolvedValue({
+      ...storedState,
+      diagram: "flowchart TD\n  node_app --> node_db",
+      graph: {
+        ...storedState.graph,
+        nodes: storedState.graph.nodes.map((node, i) => ({
+          ...node,
+          path: paths[i],
+        })),
+      },
+    });
+    const { client } = parts(
+      await Repo({
+        params: Promise.resolve({ username: "acme", repo: "demo" }),
+      }),
+    );
+    const html = renderToStaticMarkup(<>{client.props.readout}</>);
+    const doc = new JSDOM(html).window.document;
+    const files = Array.from(doc.querySelectorAll("a > code"), (file) => [
+      file.textContent,
+      file.closest("a")?.href,
+    ]);
+    expect(files).toEqual([
+      [
+        "web/src/index.ts",
+        "https://github.com/acme/demo/blob/HEAD/packages/web/src/index.ts",
+      ],
+      [
+        "api/src/index.ts",
+        "https://github.com/acme/demo/blob/HEAD/packages/api/src/index.ts",
+      ],
+    ]);
+  });
+
   it("caches a page briefly when the related shard cannot be read", async () => {
     getStoredDiagramState.mockResolvedValue(storedState);
     readRelatedShard.mockResolvedValueOnce(null);
@@ -308,7 +345,7 @@ describe("repository page", () => {
       "Main entry points",
     );
     expect(cachedReads).toContainEqual({
-      key: "repo-page-related-failure",
+      key: "repo-page-storage-failure",
       revalidate: 60,
     });
   });
@@ -352,7 +389,6 @@ describe("repository page", () => {
     readHubIndex.mockResolvedValueOnce({
       version: 1,
       updatedAt: "2026-11-09T00:00:00Z",
-      candidates: 100,
       hubs: [
         {
           slug: "typescript",
@@ -449,7 +485,6 @@ describe("repository page", () => {
     );
 
     expect(client.props.initialState).toBeNull();
-    expect(client.props.initialStateIsAuthoritative).toBe(false);
     expect(client.props.readout).toBeUndefined();
     expect(jsonLd.props.data["@graph"][0]!["@type"]).toBe("WebPage");
     // The shortest revalidate read during a render sets the page's lifetime
@@ -471,8 +506,14 @@ describe("repository page", () => {
       params: Promise.resolve({ username: "user", repo: "repo" }),
     });
 
-    expect(page.type).toBe(PlaceholderRepo);
-    expect(page.props).toEqual({ username: "user", repo: "repo" });
+    const [shown, ahead] = page.props.children;
+    expect(shown.type).toBe(PlaceholderRepo);
+    expect(shown.props).toEqual({ username: "user", repo: "repo" });
+    // Its answer names the repository page's own code (browse fetches it
+    // ahead for that), which is never drawn here.
+    expect(ahead.type).toBe(CodeAhead);
+    expect(ahead.props.children.type).toBe(RepoPageClient);
+    expect(renderToStaticMarkup(ahead)).toBe("");
     expect(getStoredDiagramState).not.toHaveBeenCalled();
     expect(cachedReads).toEqual([]);
   });

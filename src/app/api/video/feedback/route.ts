@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { getClientIp } from "~/server/http/client-ip";
 import {
   jsonErrorResponse,
@@ -21,15 +18,12 @@ import { readVideoArtifact } from "~/server/explainer/store";
 import { errorText, logEvent } from "~/server/log";
 import { modelLabel } from "~/features/explainer/model-label";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
 
 const MAX_MESSAGE = 4000;
 
 const feedbackSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   message: z.string().trim().min(1).max(MAX_MESSAGE),
   email: z
     .union([z.literal(""), z.email().max(254)])
@@ -73,7 +67,11 @@ export async function POST(request: Request): Promise<Response> {
         "That's a lot of feedback for one hour. Thank you! Try again later.",
         429,
       );
-  } catch {
+  } catch (error) {
+    logEvent("error", "video.feedback.failed", {
+      repo: `${username}/${repo}`,
+      error: errorText(error),
+    });
     return jsonErrorResponse("Could not send feedback. Try again.", 503);
   }
 

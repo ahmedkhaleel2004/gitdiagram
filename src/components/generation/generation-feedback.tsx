@@ -14,30 +14,33 @@ export function GenerationFeedback({
   state,
   active,
   renderFailed = false,
+  engineFailed = false,
   hasPrevious = false,
   recovery,
 }: {
   state: DiagramStreamState;
   active: boolean;
   renderFailed?: boolean;
+  /** The layout engine did not load; the diagram itself is here. */
+  engineFailed?: boolean;
   hasPrevious?: boolean;
   recovery?: ReactNode;
 }) {
   const { seconds, now } = useGenerationClock({
     running: active,
-    paused: false,
     startedAt: state.startedAt,
   });
-  const { failed, cancelled, quiet, title, description } = feedbackState(
-    state,
-    active,
-    renderFailed,
-    seconds,
-    now,
-  );
+  const feedback = feedbackState(state, active, renderFailed, seconds, now);
+  const { failed, cancelled, quiet, title } = feedback;
+  const description = engineFailed
+    ? navigator.onLine
+      ? "The code that draws it didn’t load. Try again won’t start a new run."
+      : "You’re offline. It will draw when you’re back online."
+    : feedback.description;
   return (
     <div
       className={styles.feedback}
+      data-glide
       data-pour={pourPhase(state, active, failed, quiet)}
     >
       <div className={styles.statusLine}>

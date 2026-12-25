@@ -8,11 +8,13 @@ import {
 } from "./repository-context";
 import { readRepositoryFiles } from "./repository-files";
 import { buildRepositoryMap, type RepositoryMap } from "./repository-map";
+import { logLeftOut } from "./repository-shape";
 import { excerptFiles } from "./source-context";
 import {
   createReferenceResolver,
   readWorkspacePackages,
 } from "./source-references";
+import { namesOverLimit } from "./source-symbols";
 
 /**
  * The same text, holding on to nothing else. A name cut out of a file keeps
@@ -74,6 +76,7 @@ export async function readRepositoryEvidence(params: {
     budget: rules.mapCharacters,
     isSmall: rules.isSmall,
   });
+  logLeftOut(githubData.leftOut, namesOverLimit.get(map.links));
   for (const links of map.links.values())
     for (const link of links) if (link.name) link.name = detached(link.name);
   // The links say who uses whom. Only a small repository has room to show how.

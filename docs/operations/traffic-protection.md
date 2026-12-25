@@ -9,7 +9,10 @@ never stored: nearly every request is for a different repository. Both
 social metadata fields use the same Open Graph image; old Twitter image URLs
 redirect without rendering a second image. Mixed-case repository and image URLs
 redirect to lowercase cache entries. Browse links only load a repository page
-when opened; they do not prefetch every visible result.
+when opened; they do not prefetch every visible result. Once idle, browse asks
+for one page, the example address `/user/repo`: the same cached answer for
+everyone, which brings the repository page's code
+(`src/components/generation/warm-repository-code.ts`).
 
 The rules below came from Vercel's firewall and were carried over when the
 site moved to Cloudflare. They now live in two places.
@@ -19,12 +22,12 @@ site moved to Cloudflare. They now live in two places.
 `edgeDecision` in `src/lib/cloudflare-edge.ts`, applied by `cloudflare/edge.ts`
 and `cloudflare/worker.ts`; `src/lib/cloudflare-edge.test.ts` covers it.
 
-| Rule                    | Matches                                                                                                                            | Action |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Generation rate limits  | `/api/generate/stream` (20 a minute per address), `/api/generate/cost` and `/api/generate/cancel` (60), `/api/diagram-state` (120) | 429    |
-| Container wake-up limit | `/api/video/generate` and `/api/video/render` (30 a minute per address)                                                            | 429    |
-| Repository page limit   | `/[username]/[repo]`, its `/llms.txt` and social images, 120 a minute per address; crawlers Cloudflare has verified are exempt     | 429    |
-| Scanner paths           | Paths only vulnerability scanners ask for                                                                                          | 404    |
+| Rule                    | Matches                                                                                                                        | Action |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Generation rate limits  | `/api/generate/stream` (20 a minute per address), `/api/generate/cancel` (60), `/api/diagram-state` (120)                      | 429    |
+| Container wake-up limit | `/api/video/generate` and `/api/video/render` (30 a minute per address)                                                        | 429    |
+| Repository page limit   | `/[username]/[repo]`, its `/llms.txt` and social images, 120 a minute per address; crawlers Cloudflare has verified are exempt | 429    |
+| Scanner paths           | Paths only vulnerability scanners ask for                                                                                      | 404    |
 
 The limits themselves are the `ratelimits` bindings in `wrangler.jsonc`.
 

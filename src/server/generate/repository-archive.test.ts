@@ -47,6 +47,52 @@ const start = (headers?: HeadersInit) =>
   });
 
 describe("a repository's archive", () => {
+  it("leaves out and counts paths over the limits, and stops at a listing over its own", async () => {
+    const serve = (entries: Entry[]) =>
+      vi.stubGlobal(
+        "fetch",
+        async () => new Response(new Uint8Array(gzipSync(tar(entries)))),
+      );
+    const named = (path: string): Entry[] => [
+      { name: "ignored", type: "x", body: pax(`repo-abc/${path}`) },
+      { name: "repo-abc/truncated", body: "code" },
+    ];
+    serve([
+      ...named(`${"x".repeat(1_000)}.ts`),
+      ...named(`${"a/".repeat(50)}deep.ts`),
+      ...named(`${"a/".repeat(49)}kept.ts`),
+    ]);
+    const some = start();
+    expect(await some.done).toBe(true);
+    expect(some.entries.map(({ path }) => path)).toEqual([
+      `${"a/".repeat(49)}kept.ts`,
+    ]);
+    expect(some.leftOut).toEqual({ longPaths: 1, deepPaths: 1 });
+    serve(Array.from({ length: 180 }, () => named("x".repeat(60_000))).flat());
+    expect(await start().done).toBe(false);
+  });
+
+  it("keeps the most valuable files that fit, whatever order they come in", async () => {
+    const entries = Array.from({ length: 1_000 }, (_, index) => ({
+      name: `repo-abc/${(index * 7) % 1_000}.ts`,
+      body: "x".repeat(10_000),
+    }));
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response(new Uint8Array(gzipSync(tar(entries)))),
+    );
+    const result = startRepositoryArchive({
+      username: "owner",
+      repo: "repo",
+      worthOf: (path) => 1 + parseInt(path),
+    });
+    expect(await result.done).toBe(true);
+    const kept = [...result.files.keys()].map((path) => parseInt(path));
+    expect(kept.sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 800 }, (_, index) => 200 + index),
+    );
+  });
+
   it("lists everything and keeps the wanted files, asking without credentials", async () => {
     const fetchMock = vi.fn(
       async (_url: string, _init: RequestInit) =>
@@ -111,7 +157,7 @@ describe("a repository's archive", () => {
     expect(result.entries).toHaveLength(6);
   });
 
-  it("reads the commit it holds, and another one when asked", async () => {
+  it("asks for the default branch and reads the commit it holds", async () => {
     const commit = "0123456789abcdef0123456789abcdef01234567";
     const fetchMock = vi.fn(
       async (_url: string) =>
@@ -134,13 +180,12 @@ describe("a repository's archive", () => {
     const result = startRepositoryArchive({
       username: "owner",
       repo: "repo",
-      ref: "refs/pull/7/head",
       worthOf: () => 1,
     });
     expect(await result.done).toBe(true);
     expect(result.commit()).toBe(commit);
     expect(fetchMock.mock.calls[0]![0]).toBe(
-      "https://codeload.github.com/owner/repo/tar.gz/refs/pull/7/head",
+      "https://codeload.github.com/owner/repo/tar.gz/HEAD",
     );
   });
 
