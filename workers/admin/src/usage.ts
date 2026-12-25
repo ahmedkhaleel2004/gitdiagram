@@ -359,8 +359,8 @@ export class Usage {
   /** Starts the reading: the long history once, then a steady beat. */
   start() {
     this.readHistory();
-    void this.tick();
-    setInterval(() => void this.tick(), 5_000).unref();
+    this.tick();
+    setInterval(() => this.tick(), 5_000).unref();
   }
 
   /**
@@ -395,52 +395,57 @@ export class Usage {
 
   // ---- the beat ----------------------------------------------------------------
 
-  private running = false;
-  private async tick() {
-    if (this.running) return;
-    this.running = true;
-    try {
-      const now = Date.now();
-      const watched = now - this.watchedAt < 90_000;
-      const due = (name: string, ms: number) => {
-        if (now - (this.timers[name] ?? 0) < ms) return false;
-        this.timers[name] = now;
-        return true;
-      };
-      const jobs: Array<Promise<unknown>> = [];
-      if (due("fast", watched ? 30_000 : 5 * 60_000))
-        jobs.push(this.guard("posthog", () => this.readRecent()));
-      if (due("mcp", 30_000))
-        jobs.push(this.guard("mcp", () => this.readMcp()));
-      // Keep every preset warm. All of the underlying queries share the
-      // existing two-slot PostHog queue, including custom chart selections.
-      if (!this.backfilling)
-        for (const r of RANGES) {
-          const long = r === "d90" || r === "y1" || r === "all";
-          if (
-            due("top_" + r, long ? 10 * 60_000 : watched ? 60_000 : 3 * 60_000)
-          )
-            void this.top(r).catch(() => undefined);
-        }
-      if (due("slow", 5 * 60_000)) {
-        jobs.push(this.guard("posthog", () => this.readLate()));
-        jobs.push(this.guard("videos", () => this.readVideos()));
-        jobs.push(this.guard("stripe", () => this.readStripe()));
-      }
-      if (due("long", 10 * 60_000)) {
-        jobs.push(this.guard("posthog", () => this.readLongPresets()));
-        jobs.push(this.guard("stars", () => this.readStars()));
-      }
-      if (due("saved", 6 * 60 * 60_000)) {
-        jobs.push(this.guard("saved diagrams", () => this.readSaved()));
-      }
-      if (!jobs.length) return;
-      await Promise.all(jobs);
+  /** Reads still going: a slow one is not started twice, and holds up no other. */
+  private running = new Set<string>();
+  /** Something was read since the page's numbers were last put together. */
+  private unshown = false;
+  private tick() {
+    // Once a beat for all that ended since the last one.
+    if (this.unshown) {
+      this.unshown = false;
       this.rebuild();
       this.save();
-    } finally {
-      this.running = false;
     }
+    const now = Date.now();
+    const watched = now - this.watchedAt < 90_000;
+    const due = (name: string, ms: number) => {
+      if (this.running.has(name) || now - (this.timers[name] ?? 0) < ms)
+        return false;
+      this.timers[name] = now;
+      return true;
+    };
+    const read = (name: string, jobs: Array<Promise<void>>) => {
+      this.running.add(name);
+      void Promise.all(jobs).then(() => {
+        this.running.delete(name);
+        this.unshown = true;
+      });
+    };
+    if (due("fast", watched ? 30_000 : 5 * 60_000))
+      read("fast", [this.guard("posthog", () => this.readRecent())]);
+    if (due("mcp", 30_000))
+      read("mcp", [this.guard("mcp", () => this.readMcp())]);
+    // Keep every preset warm. All of the underlying queries share the
+    // existing two-slot PostHog queue, including custom chart selections.
+    if (!this.backfilling)
+      for (const r of RANGES) {
+        const long = r === "d90" || r === "y1" || r === "all";
+        if (due("top_" + r, long ? 10 * 60_000 : watched ? 60_000 : 3 * 60_000))
+          void this.top(r).catch(() => undefined);
+      }
+    if (due("slow", 5 * 60_000))
+      read("slow", [
+        this.guard("posthog", () => this.readLate()),
+        this.guard("videos", () => this.readVideos()),
+        this.guard("stripe", () => this.readStripe()),
+      ]);
+    if (due("long", 10 * 60_000))
+      read("long", [
+        this.guard("posthog", () => this.readLongPresets()),
+        this.guard("stars", () => this.readStars()),
+      ]);
+    if (due("saved", 6 * 60 * 60_000))
+      read("saved", [this.guard("saved diagrams", () => this.readSaved())]);
   }
 
   private async guard(source: string, job: () => Promise<void>) {

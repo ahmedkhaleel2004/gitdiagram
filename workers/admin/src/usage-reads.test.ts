@@ -154,3 +154,36 @@ describe("PostHog's history", () => {
     expect(asked).toEqual([]);
   });
 });
+
+describe("the beat", () => {
+  it("keeps the live numbers coming while one read is slow", async () => {
+    let shown = 0;
+    const usage = start<Record<string, unknown> & { tick(): void }>(() => {
+      shown++;
+    });
+    const reads: Record<string, number> = {};
+    const stub = (name: string, answer = Promise.resolve()) => {
+      usage[name] = () => {
+        reads[name] = (reads[name] ?? 0) + 1;
+        return answer;
+      };
+    };
+    for (const name of ["readRecent", "readMcp", "readLate", "readVideos"])
+      stub(name);
+    for (const name of ["readStripe", "readStars", "readSaved", "top"])
+      stub(name);
+    stub("readLongPresets", new Promise<void>(() => {}));
+
+    for (let beat = 0; beat < 3; beat++) {
+      usage.timers = {};
+      usage.tick();
+      await Bun.sleep(0);
+    }
+    expect(reads).toMatchObject({
+      readRecent: 3,
+      readMcp: 3,
+      readLongPresets: 1,
+    });
+    expect(shown).toBe(2);
+  });
+});
