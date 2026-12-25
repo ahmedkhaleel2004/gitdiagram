@@ -40,8 +40,8 @@ const miss = (status: number, reason: string, retryAfter?: number) =>
  * repository page, which names it in its HTML:
  * `/api/diagram-layout/{owner}/{repo}?v={layout version}&h={diagram hash}`.
  * Answered only while that diagram is the repository's public one (the
- * cached state the page itself reads), so a deleted diagram's layout is no
- * longer served once its pages are revalidated. The answer is the same for
+ * stored state the page itself reads), so a deleted diagram's layout is no
+ * longer served from here. The answer is the same for
  * everyone and never changes for one address (a new diagram or new layout
  * code is a new address); shared caches keep it a day (SHARED_SECONDS). A
  * miss says why, is logged, and asks for the layout to be worked out,
@@ -67,8 +67,7 @@ export async function GET(request: Request, { params }: Params) {
     });
     return miss(404, "other version");
   }
-  // Both at once: the cached public state (the page just read it) and the
-  // stored layout.
+  // Both at once: the stored public state and the stored layout.
   const [{ state, failed }, stored] = await Promise.all([
     readPublicDiagramState(owner, repo),
     readStoredLayout(owner, repo, version).then(

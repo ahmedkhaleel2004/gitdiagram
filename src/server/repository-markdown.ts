@@ -22,9 +22,9 @@ import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 
 // The repository page as Markdown, for agents: the answer of the two
-// llms.txt routes under /[username]/[repo]. It reads the same cached public
-// artifact as the page, so the page's tag (revalidated after every new
-// diagram) refreshes this answer too; only public diagrams are ever read.
+// llms.txt routes under /[username]/[repo]. It reads the same public artifact
+// as the page, and a new diagram refreshes both by path
+// (repo-page-refresh.ts); only public diagrams are ever read.
 
 export const REPOSITORY_MARKDOWN_REVALIDATE = 21600;
 

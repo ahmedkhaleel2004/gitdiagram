@@ -95,7 +95,7 @@ describe("repository Markdown", () => {
     expect(body).toContain("https://gitdiagram.com/acme/demo/video");
   });
 
-  it("reads only the public artifact, through the page's cache and tags", async () => {
+  it("reads only the public artifact, and caches the video lookup by its tag", async () => {
     mocks.getStoredDiagramState.mockResolvedValue(stored);
     await call("acme", "demo");
 
@@ -105,10 +105,6 @@ describe("repository Markdown", () => {
     });
     expect(mocks.cachedReads).toEqual(
       expect.arrayContaining([
-        {
-          key: "public-diagram-state",
-          tags: ["public-diagram-state:acme:demo"],
-        },
         {
           key: "repository-markdown-video",
           tags: ["explainer-video-summary:acme/demo"],

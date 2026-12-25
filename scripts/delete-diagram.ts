@@ -4,8 +4,8 @@
  * version; src/server/diagram-layout/keys.ts), its drawn README pictures
  * (src/server/og/picture-keys.ts), its failure status and its
  * browse index entry. Shared caches may keep a layout a day more, but the
- * layout route stops answering it once the pages are revalidated. Dry run unless --apply. Needs the R2 and Upstash settings in the
- * environment; afterwards POST { diagram: { username, repo } } to
+ * layout route itself stops answering it at once. Dry run unless --apply.
+ * Needs the R2 and Upstash settings in the environment; afterwards POST { diagram: { username, repo } } to
  * /api/internal/revalidate with CRON_SECRET to drop the cached pages.
  *
  *   bun scripts/delete-diagram.ts owner/repo [--apply]
