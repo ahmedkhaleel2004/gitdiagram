@@ -750,6 +750,8 @@
 
 /* ───── the shareable watch page ───── */
 .watch {
+  /* The placeholder stands where the player will (see .watch .panel). */
+  --player-skeleton-margin: 0 auto;
   padding: 4px 24px 40px;
 }
 .watchSlab {

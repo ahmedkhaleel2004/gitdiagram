@@ -8,6 +8,7 @@ import { GitHubIcon } from "~/components/icons/github-icon";
 import styles from "~/components/explainer/explainer-video.module.css";
 import type { ExplainerVideoExtras } from "~/components/explainer/explainer-video";
 import { preloadVideo } from "~/components/explainer/preload-video";
+import { PlayerSkeleton } from "~/components/explainer/player-skeleton";
 import { MoreVideos } from "~/components/explainer/more-videos";
 import { VideoChapters } from "~/components/explainer/video-chapters";
 import type { VideoArtifact } from "~/features/explainer/types";
@@ -24,7 +25,7 @@ const ExplainerVideo = dynamic(
     loading: () => (
       <div className={styles.panel}>
         <div className={styles.shell}>
-          <div className={`${styles.player} ${styles.skeleton}`} />
+          <PlayerSkeleton />
         </div>
       </div>
     ),
