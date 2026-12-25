@@ -21,6 +21,21 @@ describe("resolvePricingModel", () => {
     expect(resolvePricingModel("gpt-5.6")).toBe("gpt-5.6-sol");
   });
 
+  // Without its own entry, a model gets the price of the longest name it starts with.
+  it.each([
+    ["gpt-5.5", 5, 30],
+    ["gpt-5.5-pro", 30, 180],
+    ["openai/gpt-5.5-2026-04-23", 5, 30],
+    ["gpt-5.4-mini", 0.75, 4.5],
+    ["gpt-5.3-codex", 1.75, 14],
+    ["gpt-5.1-codex-mini", 0.25, 2],
+  ])("prices %s at %d in and %d out", (model, input, output) => {
+    expect(estimateTextTokenCostUsd(model, 0, 0).pricing).toEqual({
+      inputPerMillionUsd: input,
+      outputPerMillionUsd: output,
+    });
+  });
+
   it("does not substitute unrelated pricing for an unknown provider model", () => {
     expect(resolvePricingModel("anthropic/claude-opus-5")).toBeNull();
     expect(() =>

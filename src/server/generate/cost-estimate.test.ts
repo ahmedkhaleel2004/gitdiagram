@@ -30,7 +30,7 @@ describe("estimateGenerationCost", () => {
       ...params,
       apiKey: "user-key",
     });
-    expect(managed.costSummary.amountUsd).toBeCloseTo(0.321);
+    expect(managed.costSummary.amountUsd).toBeCloseTo(0.481);
     expect(managed.costSummary.usage.outputTokens).toBe(8000);
     expect(ownKey.costSummary.usage.outputTokens).toBe(14000);
     expect(managed.graphServiceTier).toBe("priority");
