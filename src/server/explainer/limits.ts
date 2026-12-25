@@ -77,9 +77,9 @@ const defaultVideoLimits = () => ({
   network: readIntEnv("VIDEO_NETWORK_DAILY_LIMIT", 10),
 });
 
-/** Premium-model videos per priority person per UTC day. */
+/** Premium-model videos per priority person per UTC day (none, to save credit). */
 const premiumPerPerson = () =>
-  readIntEnv("VIDEO_PREMIUM_PERSON_DAILY_LIMIT", 1);
+  readIntEnv("VIDEO_PREMIUM_PERSON_DAILY_LIMIT", 0);
 /** Premium-model videos per connection per UTC day (twice a person's by default). */
 const premiumPerNetwork = () =>
   readIntEnv("VIDEO_PREMIUM_NETWORK_DAILY_LIMIT", premiumPerPerson() * 2);
@@ -641,8 +641,8 @@ export function limitMessage(
 
 /**
  * Why new videos are paused: the operator paused them from the dashboard
- * ("paused", until they resume), or the narrator's balance ran out ("voice",
- * which lifts on its own within minutes).
+ * ("paused", until they resume), or the narrator's or Claude's credit ran out
+ * ("voice", which lifts on its own within minutes).
  */
 export function pausedMessage(reason: "paused" | "voice"): string {
   return reason === "voice"

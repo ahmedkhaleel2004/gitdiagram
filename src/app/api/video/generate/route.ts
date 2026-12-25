@@ -40,7 +40,11 @@ import {
   tryVideoLock,
   type Reservation,
 } from "~/server/explainer/limits";
-import { isNarrationAvailable } from "~/server/explainer/narration";
+import {
+  VideoCreditError,
+  pauseForClaudeCredit,
+} from "~/server/explainer/claude-credit-pause";
+import { isVideoCreditLeft } from "~/server/explainer/narration";
 import {
   claimVideoPayment,
   PAID_SESSION,
@@ -128,6 +132,8 @@ function failureEvent(
     };
   if (error instanceof VoiceUnavailableError)
     return { status: "error", error: NARRATOR_MESSAGE, retryable: true };
+  if (error instanceof VideoCreditError)
+    return { status: "error", error: UNAVAILABLE_MESSAGE, retryable: false };
   if (error instanceof PaidRunsBusyError)
     return { status: "error", error: BUSY_MESSAGE, retryable: true };
   const failed = timedOut
@@ -263,7 +269,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     }
     if (!trusted && (await readVideoArtifact(username, repo)))
       return await turnAway(alreadyMade(), "video exists");
-    if (!trusted && !(await isNarrationAvailable())) {
+    if (!trusted && !(await isVideoCreditLeft())) {
       gated("voice");
       const note = await refundPayment("narrator unavailable");
       return jsonErrorResponse(pausedMessage("voice") + note, 503);
@@ -410,6 +416,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
             stars,
             priority,
             standardOnly: limited,
+            bought: Boolean(paidSession),
             allOpus,
             takePremium: async () => {
               const taken = await takePremiumVideo(requester);
@@ -441,6 +448,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
               timedOut: deadline.aborted,
               error: errorText(error, 300),
             });
+            if (error instanceof VideoCreditError) await pauseForClaudeCredit();
             const failure = failureEvent(error, {
               timedOut: deadline.aborted,
               paid,
@@ -459,9 +467,13 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
             } else send(failure);
             // Only a failure before any model call is refunded. After that the
             // run was paid for, and a refund would let one failing repository
-            // be retried for free again and again. A narrator out of credit is
-            // the operator's doing, not the visitor's, so that is refunded too.
-            if (!paid || error instanceof VoiceUnavailableError) {
+            // be retried for free again and again. A narrator or Claude out of
+            // credit is the operator's doing, not the visitor's, so that is refunded too.
+            if (
+              !paid ||
+              error instanceof VoiceUnavailableError ||
+              error instanceof VideoCreditError
+            ) {
               if (reservation?.ok) await reservation.refund();
               await refundPremium?.();
             }

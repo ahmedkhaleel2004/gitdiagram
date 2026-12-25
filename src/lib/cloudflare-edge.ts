@@ -133,6 +133,31 @@ export function isContainerPath(pathname: string): boolean {
 /** The internal route that lays diagrams out (asked for with CRON_SECRET). */
 const DIAGRAM_LAYOUT_CONTAINER_PATH = "/api/internal/diagram-layout";
 
+// During a rollout the container SDK can return a plain-text 500 instead
+// of throwing, or Chromium can exit while the layout route is evaluating
+// the diagram. Only this job can safely be replayed: it checks for a saved
+// layout with the same chart hash and version before doing any work.
+export async function interruptedLayout(
+  pathname: string,
+  response: Response,
+): Promise<boolean> {
+  if (
+    response.status !== 500 ||
+    pathname.replace(/\/+$/, "") !== DIAGRAM_LAYOUT_CONTAINER_PATH
+  )
+    return false;
+  const message = await response
+    .clone()
+    .text()
+    .catch(() => "");
+  return (
+    message === "Container suddenly disconnected, try again" ||
+    message.startsWith("Error proxying request to container:") ||
+    message.startsWith("Failed to start container:") ||
+    message.includes("Protocol error (Runtime.callFunctionOn): Target closed")
+  );
+}
+
 /**
  * The five-minute cron that writes the queued browse index entries (asked
  * for with CRON_SECRET). It runs on a render container: rewriting the whole

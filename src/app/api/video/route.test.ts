@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   readVideoArtifact: vi.fn(),
   isVideoLockHeld: vi.fn(),
   videoLimitReached: vi.fn(),
-  isNarrationAvailable: vi.fn(),
+  isVideoCreditLeft: vi.fn(),
   canSellVideos: vi.fn(),
 }));
 
@@ -34,7 +34,7 @@ vi.mock("~/server/explainer/run-journal", () => ({
   reapOrphanedRuns: async () => 0,
 }));
 vi.mock("~/server/explainer/narration", () => ({
-  isNarrationAvailable: mocks.isNarrationAvailable,
+  isVideoCreditLeft: mocks.isVideoCreditLeft,
 }));
 vi.mock("~/server/explainer/store", async (importOriginal) => ({
   publicVideoArtifact: (await importOriginal<typeof Store>())
@@ -65,7 +65,7 @@ beforeEach(() => {
   mocks.readVideoArtifact.mockResolvedValue(null);
   mocks.isVideoLockHeld.mockResolvedValue(false);
   mocks.videoLimitReached.mockResolvedValue(null);
-  mocks.isNarrationAvailable.mockResolvedValue(true);
+  mocks.isVideoCreditLeft.mockResolvedValue(true);
   mocks.canSellVideos.mockResolvedValue(true);
 });
 
@@ -141,7 +141,7 @@ describe("GET /api/video", () => {
   });
 
   it("reports a paused narrator as the reason when the budgets have room", async () => {
-    mocks.isNarrationAvailable.mockResolvedValue(false);
+    mocks.isVideoCreditLeft.mockResolvedValue(false);
     expect(await (await get()).json()).toMatchObject({
       canGenerate: false,
       paused: "voice",
