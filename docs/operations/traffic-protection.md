@@ -4,7 +4,8 @@ Repository browsing must not regenerate unchanged pages and social images for
 every crawler visit. Repository pages are cached for six hours and social
 images for one day. Successful public generations immediately invalidate the
 page and image route for normalized and requested URL casing, the README
-picture, the Markdown twin and the watch page. Both
+picture and the watch page. The Markdown twin is rendered on every request and
+never stored: nearly every request is for a different repository. Both
 social metadata fields use the same Open Graph image; old Twitter image URLs
 redirect without rendering a second image. Mixed-case repository and image URLs
 redirect to lowercase cache entries. Browse links only load a repository page
@@ -22,7 +23,7 @@ and `cloudflare/worker.ts`; `src/lib/cloudflare-edge.test.ts` covers it.
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | Generation rate limits  | `/api/generate/stream` (20 a minute per address), `/api/generate/cost` and `/api/generate/cancel` (60), `/api/diagram-state` (120) | 429    |
 | Container wake-up limit | `/api/video/generate` and `/api/video/render` (30 a minute per address)                                                            | 429    |
-| Repository page limit   | `/[username]/[repo]` pages and their social images, 120 a minute per address; search crawlers Cloudflare has verified are exempt   | 429    |
+| Repository page limit   | `/[username]/[repo]`, its `/llms.txt` and social images, 120 a minute per address; crawlers Cloudflare has verified are exempt     | 429    |
 | Scanner paths           | Paths only vulnerability scanners ask for                                                                                          | 404    |
 
 The limits themselves are the `ratelimits` bindings in `wrangler.jsonc`.

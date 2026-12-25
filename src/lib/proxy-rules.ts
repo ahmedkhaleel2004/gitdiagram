@@ -39,8 +39,7 @@ const NOT_PAGES = /^\/(?:api|phx9a|_next)\//;
  * for it: /{owner}/{repo}.md, or the page URL with `Accept: text/markdown`
  * (agents; browsers never send it). User agents are never sniffed. While a
  * sponsor has the Markdown placement, the path names its campaign, so the
- * page cache keeps one copy per sponsor and the line starts and stops on the
- * campaign's own dates, whatever is cached.
+ * line starts and stops on the campaign's own dates (no answer is stored).
  */
 function markdownRoute(
   pathname: string,

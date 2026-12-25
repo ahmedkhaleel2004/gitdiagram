@@ -1,7 +1,6 @@
 import "server-only";
 
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getRepoMarkdownPaths } from "~/server/storage/repo-page-cache";
 
 // A new video for a repository replaces the stored one. The version it
 // replaced keeps its files until the next regeneration, so open tabs still
@@ -27,8 +26,8 @@ export const videoResponseTag = (username: string, repo: string) =>
 
 /**
  * Refresh the pages that name the video: its watch page (link preview, poster
- * and MP4), the /videos gallery and the repository's Markdown, which links it
- * and carries no tag (repository-markdown.ts). Call from a request, or its after().
+ * and MP4) and the /videos gallery. The repository's Markdown links it too, but
+ * is never cached. Call from a request, or its after().
  *
  * On Cloudflare the video routes run in the render Container, whose Next
  * cache is its own: with REVALIDATE_ORIGIN set, the site (the Worker, which
@@ -52,7 +51,6 @@ export function refreshVideoPagesHere(username: string, repo: string): void {
   revalidateTag(videoSummaryTag(username, repo), { expire: 0 });
   revalidateTag(VIDEO_CATALOG_TAG, "max");
   revalidatePath(`/${repoKey(username, repo)}/video`);
-  for (const path of getRepoMarkdownPaths(username, repo)) revalidatePath(path);
 }
 
 async function refreshVideoPagesAt(

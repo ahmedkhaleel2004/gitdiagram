@@ -7,11 +7,6 @@ const { revalidatePath, revalidateTag } = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath, revalidateTag }));
 
-import { proxyDecision } from "~/lib/proxy-rules";
-import {
-  scheduledSponsorCampaigns,
-  type SponsorCampaign,
-} from "~/lib/sponsor-campaign";
 import {
   refreshVideoPages,
   refreshVideoPagesHere,
@@ -94,9 +89,6 @@ describe("refreshDiagramPagesHere", () => {
         "/vercel/next.js",
         "/Vercel/Next.js",
         "/vercel/next.js/opengraph-image",
-        "/vercel/next.js.md",
-        "/vercel/next.js/llms.txt",
-        "/vercel/next.js/llms.txt/sentry-2026-12",
         "/vercel/next.js/video",
         "/vercel/next.js/diagram.png",
       ]),
@@ -108,45 +100,6 @@ describe("refreshDiagramPagesHere", () => {
       "public-diagram-state:vercel:next.js",
       { expire: 0 },
     );
-  });
-
-  it("covers wherever the proxy sends a Markdown request, on any campaign's days", () => {
-    const paths = refreshed();
-    const campaigns: readonly SponsorCampaign[] = scheduledSponsorCampaigns;
-    const days = campaigns.flatMap(({ startsAt, endsAt }) => [
-      Date.parse(startsAt) - 1,
-      Date.parse(startsAt),
-      Date.parse(endsAt),
-    ]);
-    const served = days.map((now) => {
-      const { decision } = proxyDecision(
-        "GET",
-        "/vercel/next.js.md",
-        new Headers(),
-        now,
-      );
-      return decision.action === "rewrite" ? decision.pathname : null;
-    });
-    expect(new Set(served).size).toBeGreaterThan(1);
-    for (const path of served) expect(paths).toContain(path);
-  });
-});
-
-describe("refreshVideoPagesHere", () => {
-  it("refreshes every address of the Markdown, which links the video", () => {
-    revalidatePath.mockClear();
-    refreshVideoPagesHere("Vercel", "Next.js");
-    const paths = revalidatePath.mock.calls.map(([path]) => path as string);
-    expect(paths).toEqual(
-      expect.arrayContaining([
-        "/vercel/next.js/video",
-        "/vercel/next.js.md",
-        "/vercel/next.js/llms.txt",
-        "/vercel/next.js/llms.txt/sentry-2026-12",
-      ]),
-    );
-    // A route pattern would refresh nothing, or every repository.
-    expect(paths.filter((path) => /[[\]]/.test(path))).toEqual([]);
   });
 });
 
@@ -182,5 +135,18 @@ describe("refreshVideoPages from a render container", () => {
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining("video.cache_refresh_forward_failed"),
     );
+  });
+});
+
+describe("the Markdown twin, which is never cached", () => {
+  it.each([
+    ["diagram", refreshDiagramPagesHere],
+    ["video", refreshVideoPagesHere],
+  ])("is not refreshed by a new %s; the watch page is", (_what, refresh) => {
+    revalidatePath.mockClear();
+    refresh("Vercel", "Next.js");
+    const paths = revalidatePath.mock.calls.map(([path]) => path as string);
+    expect(paths).toContain("/vercel/next.js/video");
+    expect(paths.filter((path) => /\.md$|llms\.txt/.test(path))).toEqual([]);
   });
 });
