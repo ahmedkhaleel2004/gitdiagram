@@ -19,6 +19,9 @@ import styles from "./header.module.css";
 import { NewBadge } from "./new-badge";
 import { ThemeToggle } from "./theme-toggle";
 
+// Where header.module.css takes the phone menu and its button away.
+const WIDE = "(min-width: 761px)";
+
 const loadApiKeyDialog = () =>
   import("./api-key-dialog").then((module) => module.ApiKeyDialog);
 const loadPrivateReposDialog = () =>
@@ -95,6 +98,18 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isMenuOpen]);
+
+  // A phone turned on its side can be wide enough to lose the menu and its ✕:
+  // close it, or the page behind stays pinned with nothing to free it.
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const wide = window.matchMedia?.(WIDE);
+    const onChange = () => {
+      if (wide.matches) setIsMenuOpen(false);
+    };
+    wide?.addEventListener("change", onChange);
+    return () => wide?.removeEventListener("change", onChange);
   }, [isMenuOpen]);
 
   // The page stays put behind the open menu (and its ✕ stays in view).
