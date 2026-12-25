@@ -27,14 +27,12 @@ export interface SearchView {
       label: string;
       /** Share of the last run's answers naming GitDiagram; null when none came back. */
       named: number | null;
-      linked: number;
       answered: number;
       week: number | null;
       weekBefore: number | null;
       /** Oldest first, one a day. */
       trend: Array<number | null>;
     }>;
-    competitors: Array<[string, number]>;
     /** Each daily question, the ones naming GitDiagram most first. */
     questions: Question[];
   } | null;
@@ -46,10 +44,8 @@ export interface SearchView {
     covered: number;
     engines: Array<{
       label: string;
-      model: string | null;
       named: number | null;
       answered: number;
-      asked: number;
       /** The week these numbers are from: ChatGPT is asked once a month. */
       week: string | null;
       /** The same share in the run before. */
@@ -60,11 +56,7 @@ export interface SearchView {
      * The gaps with the same advice together, the biggest first: one fix
      * (often one page) answers every question in its group.
      */
-    groups: Array<{
-      diagnosis: GapDiagnosis;
-      fix: string;
-      questions: Array<{ text: string; missedBy: string[] }>;
-    }>;
+    groups: GapGroup[];
   } | null;
   crawlers: {
     days: number;
@@ -132,14 +124,12 @@ export function searchView(
           return {
             label: AI_VARIANT_LABELS[variant],
             named: stats ? share(stats.mentioned, stats.answered) : null,
-            linked: stats?.cited ?? 0,
             answered: stats?.answered ?? 0,
             week: average(series.slice(0, 7)),
             weekBefore: average(series.slice(7, 14)),
             trend: series.slice(0, 30).reverse(),
           };
         }),
-        competitors: latest.competitors.slice(0, 6),
         questions: questionsView(summaries.slice(0, 7), visibility?.latest),
       }
     : null;
@@ -164,10 +154,8 @@ export function searchView(
           return {
             label: PANEL_ENGINE_LABELS[engine],
             week: weeks[0]?.week ?? null,
-            model: report.models[engine] ?? null,
             named: stats ? share(stats.mentioned, stats.answered) : null,
             answered: stats?.answered ?? 0,
-            asked: stats?.asked ?? 0,
             lastWeek: before ? share(before.mentioned, before.answered) : null,
           };
         }),

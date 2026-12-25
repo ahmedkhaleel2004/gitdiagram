@@ -39,18 +39,13 @@ export interface Person {
   type: string;
   signedIn: boolean;
   installed: boolean;
-  /** First and last sign-in (ms), and how many times. */
-  first: number | null;
+  /** Last sign-in (ms). */
   last: number | null;
-  n: number;
   /** When they starred the GitDiagram repo (ms), if they did. */
   starredAt: number | null;
 }
 
-type Profile = Omit<
-  Person,
-  "signedIn" | "installed" | "first" | "last" | "n" | "starredAt"
->;
+type Profile = Omit<Person, "signedIn" | "installed" | "last" | "starredAt">;
 
 /** Stargazers grouped by the company on their profile. */
 export interface CompanyRow {
@@ -207,9 +202,7 @@ export class People {
               type: "User",
               signedIn: true,
               installed: false,
-              first: p.first ?? null,
               last: p.last ?? null,
-              n: p.n ?? 1,
               starredAt: null,
             });
           } catch {
@@ -297,9 +290,7 @@ export class People {
         type: account.type,
         signedIn: false,
         installed: true,
-        first: null,
         last: null,
-        n: 0,
         starredAt: null,
       });
     }
@@ -338,9 +329,7 @@ export class People {
           type: cached?.type ?? "User",
           signedIn: false,
           installed: false,
-          first: null,
           last: null,
-          n: 0,
           starredAt: t * 1000,
         };
       })
@@ -474,10 +463,7 @@ export class People {
    */
   private fill(): Promise<void> {
     if (this.filling) return this.filling;
-    // Cleared on the next tick, never synchronously: with nothing to look up
-    // the body finishes at once, before this assignment would land.
     this.filling = (async () => {
-      await Promise.resolve();
       try {
         const stale = (key: string) =>
           !this.profiles[key] || Date.now() - this.profiles[key]!.at > WEEK;

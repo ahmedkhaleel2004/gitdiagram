@@ -40,7 +40,7 @@ const LOST = "its server stopped; limit refunded";
 
 export interface EventLine {
   title: string;
-  /** The colour the line is drawn in: good, bad, warn, video, diagram, money, note, agent, or "" for plain. */
+  /** The colour the line is drawn in: good, bad, video, diagram, money, note, agent, or "" for plain. */
   tone: string;
   detail: string;
 }
@@ -196,17 +196,4 @@ export function movesCounters(kind: string): boolean {
   return /^(video\.(started|finished)|render\.|diagram\.finished|limits\.|mcp\.)/.test(
     kind,
   );
-}
-
-/** The live feed's filters beyond "All". */
-export type FeedTopic = "diagrams" | "videos";
-
-/**
- * Which filter shows an event: diagrams, or videos with their MP4s and
- * count resets. Sign-ins and setting changes only show under "All".
- */
-export function eventTopic(kind: string): FeedTopic | null {
-  if (kind.startsWith("diagram.")) return "diagrams";
-  if (/^(video|render|limits)\./.test(kind)) return "videos";
-  return null;
 }

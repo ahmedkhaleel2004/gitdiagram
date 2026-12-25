@@ -23,9 +23,7 @@ export interface MoneyView {
   /** Videos made today (UTC, the same day as the site's budget). */
   today: { videos: number; voiceUsd: number };
   month: {
-    days: number;
     videos: number;
-    usd: number;
     modelUsd: number;
     voiceUsd: number;
   };
@@ -145,20 +143,14 @@ export class Money {
       });
     }
     this.persist(since);
-    const sum = (list: typeof costs, which: 0 | 1 | null) =>
-      list.reduce(
-        (total, { cost }) =>
-          total + (which === null ? cost[0] + cost[1] : cost[which]),
-        0,
-      );
+    const sum = (list: typeof costs, which: 0 | 1) =>
+      list.reduce((total, { cost }) => total + cost[which], 0);
     const today = costs.filter((c) => c.at >= midnight);
     return {
       at: now,
       today: { videos: today.length, voiceUsd: sum(today, 1) },
       month: {
-        days: WINDOW_DAYS,
         videos: costs.length,
-        usd: sum(costs, null),
         modelUsd: sum(costs, 0),
         voiceUsd: sum(costs, 1),
       },
