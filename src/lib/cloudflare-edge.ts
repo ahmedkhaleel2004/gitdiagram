@@ -4,7 +4,7 @@ import {
 } from "../features/browse/catalog";
 import { isUnknownComparePath } from "../features/compare/slugs";
 import { isUnknownGuidePath } from "../features/situations/slugs";
-import { RESERVED_FIRST_SEGMENTS } from "./proxy-rules";
+import { OWN_FIRST_SEGMENTS } from "./site-sections";
 import { sponsorRotationSlot } from "./sponsor-campaign";
 
 // Pure helpers for the Cloudflare Worker entry (cloudflare/worker.ts). They
@@ -261,26 +261,6 @@ function routedPath(pathname: string): string {
   }
   return path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
 }
-
-// First path segments that are the site's own, never a GitHub owner.
-const OWN_FIRST_SEGMENTS = new Set([
-  ...RESERVED_FIRST_SEGMENTS,
-  "video-engine",
-  "sponsors",
-  "sponsor-previews",
-  "og-fonts",
-  // The diagram layout engine and its font (public/diagram-layout); no
-  // GitHub account has the name.
-  "diagram-layout",
-  // The comparison pages (/compare/{tool}). GitHub reserves the name, so no
-  // owner is called "compare".
-  "compare",
-  // The situation guides (/guides/{slug}). GitHub reserves this name too.
-  "guides",
-  // The architecture hubs (/architecture-examples/{hub}); no GitHub account
-  // has the name.
-  "architecture-examples",
-]);
 
 /**
  * `/owner/repo`, its social pictures and the addresses its Markdown is
