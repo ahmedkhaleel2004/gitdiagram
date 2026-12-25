@@ -8,10 +8,11 @@ import { getStoredDiagramState } from "~/server/storage/artifact-store";
 
 // The repository page, its metadata, its Markdown twin and the watch page all
 // read the public artifact (never the private namespace) straight from R2.
-// Their finished answers are what is cached; keeping the artifact in the data
-// cache as well copied it into a second R2 bucket, a write each time to save
-// a read that costs the same. So nothing here carries a tag: a new diagram
-// refreshes those answers by path (repo-page-refresh.ts).
+// The pages' finished answers are what is cached (the Markdown is rendered on
+// every request and never kept); keeping the artifact in the data cache as
+// well copied it into a second R2 bucket, a write each time to save a read
+// that costs the same. So nothing here carries a tag: a new diagram refreshes
+// those answers by path (repo-page-refresh.ts).
 
 // How long a page rendered after a failed storage read stays cached.
 const STORAGE_FAILURE_REVALIDATE_SECONDS = 60;
@@ -62,28 +63,42 @@ export interface PublicDiagramStateRead {
   state: DiagramStateResponse | null;
   /** The read failed: nothing is known about the repository. */
   failed: boolean;
+  /** Why it failed. */
+  error?: unknown;
 }
 
 /**
- * The repository's stored public diagram state. A read that still fails after
- * its retries (r2.ts) never throws at a visitor: the caller renders without
- * it, and that render is only cached briefly. Remaking a page in the
+ * The repository's stored public diagram state, for an answer that is never
+ * cached (its Markdown twin). A read that still fails after its retries
+ * (r2.ts) is logged and never throws, and touches no cache.
+ */
+export async function readPublicDiagramStateForRequest(
+  username: string,
+  repo: string,
+): Promise<PublicDiagramStateRead> {
+  try {
+    // No token: only the public namespace is read.
+    const state = await getStoredDiagramState({ username, repo });
+    return { state: state?.diagram ? state : null, failed: false };
+  } catch (error) {
+    logEvent("error", "repo_page.stored_state_failed", {
+      repository: `${username}/${repo}`,
+      error: errorText(error),
+    });
+    return { state: null, failed: true, error };
+  }
+}
+
+/**
+ * The same read for a page that is cached: after a failed one the page renders
+ * without it, and that render is only cached briefly. Remaking a page in the
  * background it does throw, which keeps the good page there is.
  * Deduplicated per request (page and metadata share one read).
  */
 export const readPublicDiagramState = cache(
   async (username: string, repo: string): Promise<PublicDiagramStateRead> => {
-    try {
-      // No token: only the public namespace is read.
-      const state = await getStoredDiagramState({ username, repo });
-      return { state: state?.diagram ? state : null, failed: false };
-    } catch (error) {
-      logEvent("error", "repo_page.stored_state_failed", {
-        repository: `${username}/${repo}`,
-        error: errorText(error),
-      });
-      await keepOnlyBriefly(error);
-      return { state: null, failed: true };
-    }
+    const read = await readPublicDiagramStateForRequest(username, repo);
+    if (read.failed) await keepOnlyBriefly(read.error);
+    return read;
   },
 );

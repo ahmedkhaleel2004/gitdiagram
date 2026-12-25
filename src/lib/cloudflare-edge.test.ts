@@ -1353,3 +1353,31 @@ describe("the page re-render queue", () => {
     ).toBe(50);
   });
 });
+
+describe("the limit on a repository's Markdown", () => {
+  const paths = ["/a/b.md", "/a/b/llms.txt", "/a/b/llms.txt/acme-2027-01"];
+
+  it.each(paths)("holds an unverified caller of %s", (path) => {
+    expect(edgeDecision(path, "GPTBot/1.2")).toEqual({
+      action: "limit",
+      limit: "LIMIT_REPO_PAGE",
+    });
+  });
+
+  it.each(paths)("never holds a verified crawler back from %s", (path) => {
+    expect(edgeDecision(path, "GPTBot/1.2", true)).toBeNull();
+  });
+
+  it("leaves the site's own Markdown and other paths alone", () => {
+    for (const path of [
+      "/llms.txt",
+      "/llms-full.txt",
+      "/compare/mermaid/llms.txt",
+      "/guides/legacy-codebase/llms.txt",
+      "/a/b/llms.txt/c/d",
+      "/a/b/diagram.png",
+      "/a/b/video",
+    ])
+      expect(edgeDecision(path, "GPTBot/1.2")).toBeNull();
+  });
+});
