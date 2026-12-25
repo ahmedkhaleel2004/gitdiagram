@@ -7,8 +7,9 @@ import {
   readHashSnapshot,
   type HashSnapshot,
 } from "../../../src/server/storage/hash-snapshot";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { saveStateFile } from "./state-file";
 
 import { S3Client } from "bun";
 
@@ -253,8 +254,7 @@ export class Money {
       if (!(at >= since)) this.costs.delete(key);
     }
     try {
-      mkdirSync(join(this.cacheFile, ".."), { recursive: true });
-      writeFileSync(
+      saveStateFile(
         this.cacheFile,
         JSON.stringify(Object.fromEntries(this.costs)),
       );

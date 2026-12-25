@@ -7,7 +7,7 @@
 //   bun src/server.ts        PORT (8797), BASE (/gitdiagram), SITE_ORIGIN,
 //                            ADMIN_TOKEN_FILE, STATE_DIR
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -25,6 +25,7 @@ import { Worker } from "node:worker_threads";
 import { directoryPage, type Directory } from "./people-directory";
 import { searchView, type SearchView } from "./search";
 import { Site, SiteError } from "./site";
+import { saveStateFile } from "./state-file";
 import { Usage } from "./usage";
 import { liveView, stateView } from "./view";
 
@@ -286,8 +287,7 @@ function sample() {
   history.push([now, liveView(live.site, "cities", now).people]);
   history = history.filter(([at]) => at > now - HISTORY_MS);
   try {
-    mkdirSync(STATE_DIR, { recursive: true });
-    writeFileSync(HISTORY_FILE, JSON.stringify(history));
+    saveStateFile(HISTORY_FILE, JSON.stringify(history));
   } catch (error) {
     console.error(
       JSON.stringify({ event: "history_write_failed", error: String(error) }),
@@ -359,8 +359,7 @@ async function refreshSearch(): Promise<SearchView> {
       searchRev++;
       broadcast("search", { v: searchRev });
       try {
-        mkdirSync(STATE_DIR, { recursive: true });
-        writeFileSync(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
+        saveStateFile(SEARCH_CACHE_FILE, JSON.stringify({ at: now, view }));
       } catch {}
       return view;
     } finally {
@@ -757,16 +756,14 @@ function saveCore() {
   if (!state || !moneyView || !receivedPresence || live.status !== "live")
     return;
   try {
-    writeFileSync(
-      coreFile + ".tmp",
+    saveStateFile(
+      coreFile,
       JSON.stringify({
         state: { view: stateView(state), at: stateAt },
         money: moneyView,
         live: currentLive(),
       }),
-      { mode: 0o600 },
     );
-    renameSync(coreFile + ".tmp", coreFile);
   } catch (error) {
     console.error("Could not save dashboard snapshot", error);
   }

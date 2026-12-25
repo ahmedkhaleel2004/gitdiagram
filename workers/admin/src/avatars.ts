@@ -1,5 +1,7 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { saveStateFile } from "./state-file";
 
 type Faces = Record<string, string>;
 const WEEK = 7 * 24 * 60 * 60_000;
@@ -96,12 +98,7 @@ export class Avatars {
       this.faces = next;
       this.checked = checked;
       this.version++;
-      writeFileSync(
-        this.file + ".tmp",
-        JSON.stringify({ faces: next, checked }),
-        { mode: 0o600 },
-      );
-      renameSync(this.file + ".tmp", this.file);
+      saveStateFile(this.file, JSON.stringify({ faces: next, checked }));
     } catch (error) {
       console.error("Could not refresh dashboard thumbnails", error);
     } finally {

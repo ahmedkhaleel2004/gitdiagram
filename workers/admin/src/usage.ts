@@ -22,9 +22,10 @@ import {
   readHashSnapshot,
   type HashSnapshot,
 } from "../../../src/server/storage/hash-snapshot";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { packPayload } from "./payload";
+import { saveStateFile } from "./state-file";
 
 import { S3Client } from "bun";
 
@@ -325,7 +326,6 @@ export class Usage {
     for (const [k, v] of Object.entries(this.s.tops ?? {}))
       this.tops.set(k, { at: v.at || 0, view: v.view });
     this.rebuildTopsPayload(false);
-    mkdirSync(stateDir, { recursive: true });
   }
 
   /** Current usage snapshot version. */
@@ -474,8 +474,7 @@ export class Usage {
       [...this.tops.entries()].filter(([k]) => !k.includes("-")),
     );
     try {
-      writeFileSync(this.file + ".tmp", JSON.stringify(this.s));
-      renameSync(this.file + ".tmp", this.file);
+      saveStateFile(this.file, JSON.stringify(this.s));
     } catch (error) {
       console.error(
         JSON.stringify({ event: "usage_write_failed", error: String(error) }),

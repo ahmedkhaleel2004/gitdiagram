@@ -9,17 +9,11 @@ import {
   type HashSnapshot,
 } from "../../../src/server/storage/hash-snapshot";
 import { createPrivateKey, createSign } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildDirectory, type Directory } from "./people-directory";
+import { saveStateFile } from "./state-file";
 
 const APP_ID = 5127019;
 const HOUR = 60 * 60_000;
@@ -235,8 +229,7 @@ export class People {
         if (nextJson !== prevJson) {
           changed = true;
           try {
-            mkdirSync(join(this.signedInFile, ".."), { recursive: true });
-            writeFileSync(this.signedInFile, nextJson);
+            saveStateFile(this.signedInFile, nextJson);
           } catch {
             // Only a head start for the next restart.
           }
@@ -449,16 +442,10 @@ export class People {
     this.installsRead = read;
     this.listError = null;
     try {
-      mkdirSync(join(this.accountsFile, ".."), { recursive: true });
-      // Each file is swapped in whole, and the list goes first: stopping in
-      // between only means asking for a few installs twice.
-      for (const [file, value] of [
-        [this.accountsFile, this.accounts],
-        [this.installsReadFile, read],
-      ] as const) {
-        writeFileSync(`${file}.tmp`, JSON.stringify(value));
-        renameSync(`${file}.tmp`, file);
-      }
+      // The list goes first: stopping in between only means asking for a few
+      // installs twice.
+      saveStateFile(this.accountsFile, JSON.stringify(this.accounts));
+      saveStateFile(this.installsReadFile, JSON.stringify(read));
     } catch (error) {
       console.error(
         JSON.stringify({ event: "people_cache_failed", error: String(error) }),
@@ -620,8 +607,7 @@ export class People {
 
   private saveProfiles() {
     try {
-      mkdirSync(join(this.cacheFile, ".."), { recursive: true });
-      writeFileSync(this.cacheFile, JSON.stringify(this.profiles));
+      saveStateFile(this.cacheFile, JSON.stringify(this.profiles));
     } catch (error) {
       console.error(
         JSON.stringify({ event: "people_cache_failed", error: String(error) }),
