@@ -2,10 +2,10 @@
 // A full copy of the site on Cloudflare for testing the video pipeline away
 // from the live one: Workers `gitdiagram-staging` (cloudflare/staging.ts, the
 // site's entry Worker plus operator-only hooks to stop and kill containers),
-// `gitdiagram-staging-server` and `-server-local`, its own render containers,
+// `gitdiagram-staging-server`, `-server-local` and `-browse-search`, its own render containers,
 // its own R2 bucket and Redis, Stripe in test mode.
 //
-//   node scripts/cf-staging.mjs config    write the three wrangler.staging*.jsonc
+//   node scripts/cf-staging.mjs config    write the four wrangler.staging*.jsonc
 //   node scripts/cf-staging.mjs deploy    build, then deploy (needs Docker)
 //   node scripts/cf-staging.mjs deploy --skip-build
 //   node scripts/cf-staging.mjs destroy   delete the Worker and its containers
@@ -59,18 +59,24 @@ const CONFIGS = {
   "wrangler.jsonc": "wrangler.staging.jsonc",
   "wrangler.server.jsonc": "wrangler.staging-server.jsonc",
   "wrangler.server-local.jsonc": "wrangler.staging-server-local.jsonc",
+  "workers/browse-search/wrangler.jsonc":
+    "wrangler.staging-browse-search.jsonc",
 };
 
 /**
- * One of the site's three Worker configs (the entry Worker and the two
- * servers behind it), turned into staging's: its own names, no routes, no
+ * One of the site's Worker configs (the entry Worker, the two servers behind
+ * it and the browse search they ask), turned into staging's: its own names, no routes, no
  * error Tail Worker, every log line kept, and bindings that point at staging's
  * Workers and bucket instead of the live ones.
  */
 function stagingConfig(file) {
   const base = readJsonc(join(root, file));
   const front = file === "wrangler.jsonc";
-  const rest = { ...base, name: stagingName(base.name) };
+  const rest = {
+    ...base,
+    name: stagingName(base.name),
+    main: join(dirname(file), base.main),
+  };
   delete rest.routes;
   delete rest.send_email;
   delete rest.tail_consumers;
@@ -203,7 +209,8 @@ if (action === "config" || action === "deploy") {
 }
 if (action === "deploy") {
   checkedSecrets();
-  const [front, ...servers] = Object.values(CONFIGS);
+  const [front, server, serverLocal, browse] = Object.values(CONFIGS);
+  const servers = [server, serverLocal];
   const skipBuild = flags.includes("--skip-build");
   const env = wranglerEnv();
   const exists = (config) =>
@@ -211,6 +218,8 @@ if (action === "deploy") {
       cwd: root,
       env: { ...process.env, ...env },
     }).status === 0;
+  // The servers bind its class, so it goes first.
+  run("bunx", ["wrangler", "deploy", "-c", browse], env);
   if (!exists(servers[0])) {
     // The very first deploy. The servers bind Durable Objects the entry
     // Worker exports, and the entry Worker binds the servers, so neither can

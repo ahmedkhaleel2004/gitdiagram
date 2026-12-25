@@ -1,0 +1,13 @@
+{
+  "name": "gitdiagram-browse-search",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // A branch preview on Cloudflare: the whole site, built from this checkout,
-// on its own four Workers (`gitdiagram-preview-edge`, `gitdiagram-preview`,
-// `gitdiagram-preview-server`, `-server-local`) and its own page cache
+// on its own five Workers (`gitdiagram-preview-edge`, `gitdiagram-preview`,
+// `gitdiagram-preview-server`, `-server-local`, `-browse-search`) and its own page cache
 // bucket, reading the live diagrams and videos. It answers at one hostname
 // behind Cloudflare Access (default gd.ahmedkhaleel.com, PREVIEW_HOST).
 //
-//   node scripts/cf-preview.mjs config    write the four wrangler.preview*.jsonc
+//   node scripts/cf-preview.mjs config    write the five wrangler.preview*.jsonc
 //   node scripts/cf-preview.mjs deploy    build, then deploy
 //   node scripts/cf-preview.mjs deploy --skip-build
 //   node scripts/cf-preview.mjs unroute   give the hostname back to its origin
@@ -60,12 +60,18 @@ const CONFIGS = {
   "wrangler.server.jsonc": "wrangler.preview-server.jsonc",
   "wrangler.server-local.jsonc": "wrangler.preview-server-local.jsonc",
   "wrangler.edge.jsonc": "wrangler.preview-edge.jsonc",
+  "workers/browse-search/wrangler.jsonc":
+    "wrangler.preview-browse-search.jsonc",
 };
 
 function previewConfig(file, { kvId } = {}) {
   const base = readJsonc(join(root, file));
   const front = file === "wrangler.jsonc";
-  const config = { ...base, name: previewName(base.name) };
+  const config = {
+    ...base,
+    name: previewName(base.name),
+    main: join(dirname(file), base.main),
+  };
   delete config.routes;
   delete config.send_email;
   delete config.tail_consumers;
@@ -243,7 +249,9 @@ if (action === "config") {
   for (const bucket of [CACHE_BUCKET, LAYOUT_BUCKET])
     if (!quiet(["r2", "bucket", "info", bucket]).stdout?.includes(bucket))
       run("bunx", ["wrangler", "r2", "bucket", "create", bucket], env);
-  const [front, server, serverLocal, edge] = Object.values(CONFIGS);
+  const [front, server, serverLocal, edge, browse] = Object.values(CONFIGS);
+  // The servers bind its class, so it goes first.
+  run("bunx", ["wrangler", "deploy", "-c", browse], env);
   let skipBuild = flags.includes("--skip-build");
   if (quiet(["deployments", "status", "-c", server]).status !== 0) {
     // The very first deploy: the servers bind Durable Objects the front

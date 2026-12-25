@@ -965,12 +965,6 @@ export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
  */
 export const RUN_LOCAL_HEADER = "x-gitdiagram-run-local";
 
-/**
- * Where the servers ask the site's Worker for a page of the browse index
- * (cloudflare/browse-search.ts), with the warm-up secret. A visitor gets 404.
- */
-export const BROWSE_SEARCH_PATH = "/__gitdiagram/browse-search";
-
 export function asksToRunLocal(
   method: string,
   url: URL,

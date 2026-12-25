@@ -18,11 +18,7 @@ import {
   BROWSE_INDEX_MAX_AGE_MS,
   type BrowseSearchRequest,
 } from "~/features/browse/search-copy";
-import {
-  BROWSE_SEARCH_PATH,
-  RUN_LOCAL_HEADER,
-  WARM_SECRET_HEADER,
-} from "~/lib/cloudflare-edge";
+import { RUN_LOCAL_HEADER } from "~/lib/cloudflare-edge";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { sharedRead } from "~/server/shared-read";
 import {
@@ -36,9 +32,12 @@ import {
 } from "~/server/storage/browse-diagrams";
 
 // A search waits this long for the shared copy (BrowseSearch) before it reads
-// the index itself, and after a failure this instance leaves it alone for a
-// while, so a copy that is down or swamped is not asked by every search.
+// the index itself: the placed server is next to it, the local copy may be an
+// ocean away and would lose on distance alone. After a failure this instance
+// leaves it alone for a while, so a copy that is down or swamped is not asked
+// by every search.
 const SEARCH_COPY_DEADLINE_MS = 250;
+const SEARCH_COPY_FAR_DEADLINE_MS = 1_000;
 const SEARCH_COPY_REST_MS = 10_000;
 const SEARCH_COPY_WARM_DEADLINE_MS = 10_000;
 
@@ -179,59 +178,64 @@ async function browsePageFromLocalServer(
   }
 }
 
+interface SearchCopyNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown, options: { locationHint: string }): Fetcher;
+}
+
 /**
- * Asks the one loaded copy of the index (cloudflare/browse-search.ts), through
- * the site's Worker: a page for `ask`, or without it to check storage now.
- * Null when it cannot answer in time, logged; the caller then reads the index
- * itself, as every instance did before there was a shared copy.
+ * Asks the one loaded copy of the index (workers/browse-search): a page for
+ * `ask`, or without it to check storage now. Null when it cannot answer in
+ * time, logged; the caller then reads the index itself, as every instance did
+ * before there was a shared copy.
  */
 async function askSearchCopy(
   ask: BrowseSearchRequest | null,
 ): Promise<unknown> {
-  const env = cloudflareContext()?.env as
-    { WORKER_SELF_REFERENCE?: Fetcher; SITE_ORIGIN?: unknown } | undefined;
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!env?.WORKER_SELF_REFERENCE || !secret) {
-    // Not on Workers (a render container, a local server): once is enough.
+  const context = cloudflareContext();
+  const copies = context?.env?.BROWSE_SEARCH as SearchCopyNamespace | undefined;
+  if (!copies) {
+    // Expected off Workers (a render container, a local server). Once each.
     if (!searchCopyAbsenceLogged)
-      console.log(JSON.stringify({ event: "browse.search_copy.absent" }));
+      console[context ? "error" : "log"](
+        JSON.stringify({ event: "browse.search_copy.absent" }),
+      );
     searchCopyAbsenceLogged = true;
     return null;
   }
   if (ask && Date.now() < searchCopyRestsUntil) return null;
+  const deadline = !ask
+    ? SEARCH_COPY_WARM_DEADLINE_MS
+    : manifestOnly()
+      ? SEARCH_COPY_DEADLINE_MS
+      : SEARCH_COPY_FAR_DEADLINE_MS;
   const startedAt = Date.now();
   let reason: string;
   try {
-    const response = await env.WORKER_SELF_REFERENCE.fetch(
-      new Request(
-        new URL(
-          BROWSE_SEARCH_PATH,
-          typeof env.SITE_ORIGIN === "string"
-            ? env.SITE_ORIGIN
-            : "https://gitdiagram.com",
-        ),
-        {
-          method: ask ? "POST" : "GET",
-          headers: { [WARM_SECRET_HEADER]: secret },
-          body: ask && JSON.stringify(ask),
-          redirect: "manual",
-          signal: AbortSignal.timeout(
-            ask ? SEARCH_COPY_DEADLINE_MS : SEARCH_COPY_WARM_DEADLINE_MS,
-          ),
-        },
-      ),
+    // Next to the placed server and the bucket. Only its first use decides.
+    const copy = copies.get(copies.idFromName("index"), {
+      locationHint: "enam",
+    });
+    const response = await copy.fetch(
+      new Request("https://browse-search.internal/", {
+        method: ask ? "POST" : "GET",
+        body: ask && JSON.stringify(ask),
+        signal: AbortSignal.timeout(deadline),
+      }),
     );
     if (response.status === 200) return await response.json();
     await response.body?.cancel();
+    // It is up and loading, and said so at once.
+    if (response.status === 204) {
+      console.log(JSON.stringify({ event: "browse.search_copy.loading" }));
+      return null;
+    }
     reason = `status ${response.status}`;
-    // 503: it is up and loading, and said so at once.
-    if (response.status !== 503)
-      searchCopyRestsUntil = Date.now() + SEARCH_COPY_REST_MS;
   } catch (error) {
     reason = error instanceof Error ? error.message : "unknown";
-    searchCopyRestsUntil = Date.now() + SEARCH_COPY_REST_MS;
   }
-  console.warn(
+  if (ask) searchCopyRestsUntil = Date.now() + SEARCH_COPY_REST_MS;
+  console.error(
     JSON.stringify({
       event: "browse.search_copy.failed",
       warming: !ask,

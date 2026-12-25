@@ -29,9 +29,9 @@ on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/c
 - a new durable object class the server binds must ship in `gitdiagram` one deploy earlier.
 - every deploy empties the page cache and cuts open streams. many deploys in a day cost R2 writes and slow first views.
 - `workers/state` owns live counters, locks, payments, controls and sign-in and video indexes. the four site workers call its one SQLite durable object directly. the dashboard, containers and scripts use its authenticated HTTP endpoint under the old `UPSTASH_REDIS_REST_*` names. ship it by hand before a site change that needs it. see `workers/state/README.md`.
+- `workers/browse-search` keeps the browse index loaded and answers searches for both servers, which bind its class. its first deploy is by hand, before the site's: `bunx wrangler deploy -c workers/browse-search/wrangler.jsonc`. without it `cf:deploy` stops before it builds anything and names it. after that every site deploy ships it too. searches work without it, only slower, so it can be rolled back alone; to stop using it, roll back the two servers. never delete it while a server binds it.
 - `workers/presence` and `workers/errors` deploy by hand (`bunx wrangler deploy` in the folder), before a site deploy that needs them. bump `PRESENCE_PROTOCOL` with any protocol change, worker first.
 - roll back all four, servers first: `bunx wrangler rollback -c wrangler.server.jsonc`, `-c wrangler.server-local.jsonc`, plain, then `-c wrangler.edge.jsonc`.
-- the site's worker (`gitdiagram`) can't be rolled back past a deploy that added a durable object class (`BrowseSearch`, migration `v4`, is the newest), and a plain revert of the class and its migration won't deploy. to switch the shared browse search off, roll back the two servers or revert only `src/server/browse-index-cache.ts`: they then read the index themselves.
 - vercel is not a rollback any more.
 
 ### secrets

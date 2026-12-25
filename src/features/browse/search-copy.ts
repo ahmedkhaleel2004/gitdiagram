@@ -36,7 +36,7 @@ export interface BrowseSearchRequest {
 
 /**
  * The one loaded copy of the compact browse index that every server isolate
- * asks (the Durable Object in cloudflare/browse-search.ts holds it). It never
+ * asks (the Durable Object in workers/browse-search holds it). It never
  * makes a search wait: without a copy, or with one checked longer ago than
  * the caller accepts, it says so at once and reads storage behind it.
  */
@@ -53,7 +53,10 @@ export class BrowseSearchCopy {
 
   constructor(private readonly bucket: BrowseIndexBucket) {}
 
-  /** POST a `BrowseSearchRequest` for a page; GET checks storage now. */
+  /**
+   * POST a `BrowseSearchRequest` for a page, 204 when there is no current copy
+   * yet; GET checks storage now.
+   */
   async answer(request: Request): Promise<Response> {
     this.askedAt = Date.now();
     this.stayLoaded();
@@ -66,9 +69,7 @@ export class BrowseSearchCopy {
     }
     const { query, maxAgeMs } = (await request.json()) as BrowseSearchRequest;
     const page = this.page(query, maxAgeMs);
-    return page
-      ? Response.json(page)
-      : Response.json({ error: "No current copy yet." }, { status: 503 });
+    return page ? Response.json(page) : new Response(null, { status: 204 });
   }
 
   private page(query: BrowseQuery, maxAgeMs: number): BrowsePageResult | null {

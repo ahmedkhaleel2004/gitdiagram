@@ -20,7 +20,7 @@ fi
 # Run together first. The type check waits for the build, which writes the
 # route types (.next/types) and next-env.d.ts it reads; the two size checks
 # read the build's output.
-first=(lint format knip audit test build presence render admin state)
+first=(lint format knip audit test build presence render admin state browse-search)
 after_build=(typecheck tracing perf fonts)
 
 command_for() {
@@ -36,7 +36,7 @@ command_for() {
     perf) echo "bun run perf:budget" ;;
     fonts) echo "bun run check:diagram-fonts" ;;
     # The Workers have their own lockfiles; the install is a no-op once done.
-    presence | render | admin | state)
+    presence | render | admin | state | browse-search)
       echo "cd workers/$1 && bun install --frozen-lockfile --silent && bun run typecheck && if grep -q '\"test\"' package.json; then bun run test; fi"
       ;;
     *) return 1 ;;

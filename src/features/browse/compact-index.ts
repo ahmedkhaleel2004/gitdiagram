@@ -877,7 +877,7 @@ export async function gzipCompactBrowseIndex(
  * all arrive in one buffer; left to itself the stream makes a new one for
  * every piece, 25 MB of them for a whole index. Node's gzip stream cannot.
  */
-function pieceReader(stream: ReadableStream<Uint8Array<ArrayBuffer>>) {
+function pieceReader(stream: ReadableStream<Uint8Array>) {
   let byob: ReadableStreamBYOBReader;
   try {
     byob = stream.getReader({ mode: "byob" });

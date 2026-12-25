@@ -58,7 +58,7 @@ class Bucket {
   }
 }
 
-const url = "https://gitdiagram.com/__gitdiagram/browse-search";
+const url = "https://browse-search.internal/";
 const check = (copy: BrowseSearchCopy) => copy.answer(new Request(url));
 const ask = (
   copy: BrowseSearchCopy,
@@ -115,7 +115,7 @@ describe("BrowseSearchCopy", () => {
       ask(copy, { q: "repo" }),
       ask(copy, { q: "repo" }),
     ]);
-    expect(answers.map(({ status }) => status)).toEqual([503, 503]);
+    expect(answers.map(({ status }) => status)).toEqual([204, 204]);
     open();
     expect((await check(copy)).status).toBe(200);
     expect(bucket.downloads).toEqual([BROWSE_MANIFEST_KEY, "compact-one"]);
@@ -154,12 +154,12 @@ describe("BrowseSearchCopy", () => {
     await check(copy);
     bucket.down = true;
     await vi.advanceTimersByTimeAsync(1_000);
-    expect((await ask(copy, { q: "repo" }, 500)).status).toBe(503);
+    expect((await ask(copy, { q: "repo" }, 500)).status).toBe(204);
     expect((await ask(copy, { q: "repo" }, 1_000)).status).toBe(200);
     await vi.advanceTimersByTimeAsync(BROWSE_INDEX_MAX_AGE_MS - 1_000);
     expect((await ask(copy, { q: "repo" })).status).toBe(200);
     await vi.advanceTimersByTimeAsync(1);
-    expect((await ask(copy, { q: "repo" }, Infinity)).status).toBe(503);
+    expect((await ask(copy, { q: "repo" }, Infinity)).status).toBe(204);
     expect(errors).toHaveBeenCalledWith(
       expect.stringContaining("browse.search_copy.refresh_failed"),
     );
