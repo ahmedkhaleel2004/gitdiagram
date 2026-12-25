@@ -903,11 +903,19 @@ async function writeKvPage(
   }
 }
 
+// Next.js scopes every route handler's answer (llms.txt, opengraph-image,
+// diagram.png) under this prefix. KV only holds App Router pages, so there is
+// never anything of theirs to delete. The key decides, not the lack of a page
+// to share: a page that turns into a not-found, a redirect, an error or one
+// visitor's own answer has none either, and its old KV copy must go.
+const ROUTE_ANSWER_KEY = "/route-cache/APP_ROUTE/";
+
 async function deleteKvPages(
   kv: KvNamespace | undefined,
-  keys: string[],
+  allKeys: string[],
   where: Where = {},
 ): Promise<void> {
+  const keys = allKeys.filter((key) => !key.startsWith(ROUTE_ANSWER_KEY));
   if (!kv || !keys.length) return;
   await Promise.all(
     keys.map(async (key) => {
@@ -1578,10 +1586,16 @@ export function withColoPurge(inner: NextModeTagCache): NextModeTagCache {
     ];
     if (keys.length) {
       const kv = currentKv();
+      // With a manifest KV holds pages under their scoped keys only: a plain
+      // path is not a key there, and a route handler's path has no page.
+      // Without one the plain path is the page's key.
+      const kvKeys = compiled
+        ? keys.filter((key) => key.startsWith("/route-cache/"))
+        : keys;
       await Promise.all([
         dropCopies(keys, Boolean(kv)),
         dropCopiesAtTheServer(keys),
-        deleteKvPages(kv, keys),
+        deleteKvPages(kv, kvKeys),
       ]);
     }
   };

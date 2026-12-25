@@ -1743,3 +1743,182 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     expect(kv.store.size).toBe(0);
   });
 });
+
+describe("Workers KV deletes: only for keys that can hold a page", () => {
+  const PAGE_KEY = "/route-cache/APP_PAGE/repohash/$/acme/demo";
+  const manifest: RouteCacheManifest = {
+    staticRoutes: {},
+    nonPrerenderedStatic: [],
+    dynamicRoutes: [
+      { regex: "^/([^/]+?)/([^/]+?)/diagram\\.png(?:/)?$", prefix: null },
+      { regex: "^/([^/]+?)/([^/]+?)/opengraph\\-image(?:/)?$", prefix: null },
+      {
+        regex: "^/([^/]+?)/([^/]+?)(?:/)?$",
+        prefix: "/route-cache/APP_PAGE/repohash/$",
+      },
+    ],
+  };
+  const tags = { "x-next-cache-tags": "_N_T_/acme/demo" };
+  const okPage = {
+    type: "app",
+    html: "<p>v1</p>",
+    revalidate: 300,
+    meta: { status: 200, headers: tags },
+  };
+  const address = (key: string) =>
+    `http://page-cache.local/incremental-cache/no-build-id/${encodeURIComponent(key)}.cache`;
+  let kv: ReturnType<typeof createFakeKv>;
+  let dropped: string[][];
+
+  beforeEach(() => {
+    kv = createFakeKv();
+    dropped = [];
+    request.env = {
+      PAGE_CACHE_KV: kv,
+      CRON_SECRET: "s3cret",
+      PLACED_SERVER: {
+        fetch: async (sent: Request) => {
+          dropped.push(((await sent.json()) as { drop: string[] }).drop);
+          return new Response(null, { status: 204 });
+        },
+      },
+    };
+  });
+
+  const purge = async (path: string) => {
+    await withColoPurge({
+      name: "fake",
+      writeTags: async () => undefined,
+      hasBeenRevalidated: async () => false,
+    } as unknown as NextModeTagCache).writeTags([`_N_T_${path}`]);
+    await settle();
+  };
+
+  it.each([
+    ["llms.txt", 200],
+    ["llms.txt/acme-sponsor", 200],
+    ["opengraph-image", 200],
+    ["diagram.png", 404],
+  ])(
+    "deletes nothing for a route answer, however it is cached: %s (%i)",
+    async (path, status) => {
+      const key = `/route-cache/APP_ROUTE/hash/$/acme/demo/${path}`;
+      const answer = {
+        type: "route",
+        body: "text",
+        revalidate: 300,
+        meta: { status, headers: tags },
+      };
+      const cache = withColoCache(fakeStore({}));
+      await cache.set(key, answer as never);
+      await settle();
+      expect(held.has(address(key))).toBe(true);
+      // Read back from R2 by a location without a copy, then rechecked.
+      held.clear();
+      await cache.get(key);
+      await settle();
+      expect(held.has(address(key))).toBe(true);
+      vi.advanceTimersByTime(31_000);
+      await cache.get(key);
+      await settle();
+      // Revalidated: the copy here goes, and there is none in KV.
+      judge.revalidated = true;
+      vi.advanceTimersByTime(11_000);
+      expect(await cache.entryForLocation(key, true)).toEqual({
+        absent: "invalidated",
+      });
+      expect(held.has(address(key))).toBe(false);
+      expect(kv.delete).not.toHaveBeenCalled();
+    },
+  );
+
+  const turnedInto: [string, Record<string, unknown>][] = [
+    ["a not-found", { type: "notFound", revalidate: 300 }],
+    ["a redirect", { type: "redirect", props: {}, revalidate: 300 }],
+    ["a 404", { ...okPage, meta: { status: 404, headers: tags } }],
+  ];
+  const personal: [string, Record<string, unknown>][] = [
+    ["Set-Cookie", { "set-cookie": "session=abc" }],
+    ["private", { "cache-control": "private" }],
+    ["no-store", { "cache-control": "no-store" }],
+  ].map(([name, headers]) => [
+    name as string,
+    {
+      ...okPage,
+      meta: { status: 200, headers: { ...tags, ...(headers as object) } },
+    },
+  ]);
+
+  it.each([...turnedInto, ...personal])(
+    "deletes a page's KV copy when it renders as %s",
+    async (_name, next) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const cache = withColoCache(fakeStore({}));
+      await cache.set(PAGE_KEY, okPage as never);
+      await settle();
+      expect(kv.store.size).toBe(1);
+      await cache.set(PAGE_KEY, next as never);
+      await settle();
+      expect(kv.store.size).toBe(0);
+    },
+  );
+
+  it.each(turnedInto)(
+    "deletes a page's KV copy when R2 is found to hold %s",
+    async (_name, next) => {
+      const entries: Record<string, { value: unknown; lastModified: number }> =
+        {};
+      const cache = withColoCache(fakeStore(entries));
+      const seed = async () => {
+        await cache.set(PAGE_KEY, okPage as never);
+        await settle();
+        expect(kv.store.size).toBe(1);
+        entries[PAGE_KEY] = { value: next, lastModified: Date.now() };
+      };
+      // A location without a copy reads it.
+      await seed();
+      held.clear();
+      await cache.get(PAGE_KEY);
+      await settle();
+      expect(kv.store.size).toBe(0);
+      // A location with the old copy rechecks it.
+      await seed();
+      vi.advanceTimersByTime(31_000);
+      await cache.get(PAGE_KEY);
+      await settle();
+      expect(kv.store.size).toBe(0);
+    },
+  );
+
+  it.each(["/acme/demo/opengraph-image", "/acme/demo/diagram.png"])(
+    "a purge of %s leaves KV alone and still drops the copies",
+    async (path) => {
+      setRouteCache(manifest);
+      held.set(address(path), new Uint8Array());
+      await purge(path);
+      expect(kv.delete).not.toHaveBeenCalled();
+      expect(held.has(address(path))).toBe(false);
+      expect(dropped).toEqual([[path]]);
+    },
+  );
+
+  it("a purge of a repository page deletes its one KV key and drops every copy", async () => {
+    setRouteCache(manifest);
+    await withColoCache(fakeStore({})).set(PAGE_KEY, okPage as never);
+    await settle();
+    expect(kv.store.size).toBe(1);
+    await purge("/acme/demo");
+    expect(kv.store.size).toBe(0);
+    expect(kv.delete.mock.calls).toEqual([[await kvPageKey(PAGE_KEY)]]);
+    expect(held.has(address(PAGE_KEY))).toBe(false);
+    expect(dropped).toEqual([[PAGE_KEY, "/acme/demo"]]);
+  });
+
+  it("without a manifest the plain path is the page's key and is deleted", async () => {
+    await withColoCache(fakeStore({})).set("/acme/demo", okPage as never);
+    await settle();
+    expect(kv.store.size).toBe(1);
+    await purge("/acme/demo");
+    expect(kv.store.size).toBe(0);
+  });
+});
