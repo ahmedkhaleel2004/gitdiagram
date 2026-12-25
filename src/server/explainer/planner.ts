@@ -5,20 +5,27 @@ import { readIntEnv } from "~/server/env";
 import { errorText, logEvent } from "~/server/log";
 import type { Effort, Planner } from "./director";
 
-// Which model makes a video. Claude Opus tells the better story (see
-// experiments/video-models), so Opus 5.6 at medium effort writes every script
-// (blind-judged over 5.5 every time, see experiments/video-opus-5-6), and Claude Haiku 5.5
-// at medium effort designs the scenes: blind-judged level with GPT-6.1 Sol at
-// under a third of the price (see experiments/video-haiku-designer). Sol
-// stands behind both, so films are still made when the Claude API fails or
-// its credit runs out. Premium films go where the most people will watch:
+// Which model makes a video. The script decides how good a film is, so the best
+// writer makes the ones that matter most: Claude Opus 5.6 for
 // - the operator's videos,
 // - popular repositories, whoever asks (VIDEO_PREMIUM_MIN_STARS),
-// - a priority visitor's first video of the day (takePremiumVideo).
-// They are made the same way unless VIDEO_PREMIUM_OPUS_DESIGNS=1, which has
-// Opus design them too. A visitor let in from a limited country
-// (features/admin/limited-countries.ts) always gets the standard planner, even
-// for a popular repository.
+// - bought videos,
+// - a priority visitor's first of the day, if VIDEO_PREMIUM_PERSON_DAILY_LIMIT
+//   is set (takePremiumVideo).
+// Claude Sonnet 5.6 writes the rest: better than Opus 5.5, which wrote every
+// film before, and cheap enough for the monthly Claude credit to last (both at
+// medium effort, see experiments/video-opus-5-6). Claude Haiku 5.5 designs the
+// scenes of all of them: blind-judged level with GPT-6.1 Sol at under a third
+// of the price (see experiments/video-haiku-designer), unless
+// VIDEO_PREMIUM_OPUS_DESIGNS=1 has Opus design its own. A visitor let in from
+// a limited country (features/admin/limited-countries.ts) always gets the
+// standard planner, even for a popular repository.
+//
+// If one writer fails, the other writes the script. Nothing stands behind
+// Claude itself: OpenAI's balance pays for the free diagrams,
+// never for films, so without Claude credit new videos pause
+// (claude-credit-pause.ts). VIDEO_FALLBACK_MODEL names a stand-in when there
+// is one to pay for.
 
 /** GPT models run on OpenAI; every other model on the Claude API. */
 export const isOpenAIModel = (model: string) => /^gpt-/i.test(model);
@@ -47,13 +54,15 @@ function standardDesigner() {
 }
 
 /**
- * GPT-6.2 Sol (VIDEO_FALLBACK_MODEL), when `model` is on the other provider
- * and Sol's key is set: what fails one Claude model (no credit, an outage)
+ * VIDEO_FALLBACK_MODEL, when it is set (it is not by default), `model` is on
+ * the other provider and the stand-in's key is set: what fails one Claude model (no credit, an outage)
  * usually fails the others too.
  */
 function otherProvider(model: string) {
+  const standIn = process.env.VIDEO_FALLBACK_MODEL?.trim();
+  if (!standIn) return undefined;
   const fallback = {
-    model: process.env.VIDEO_FALLBACK_MODEL?.trim() || "gpt-6.2-sol",
+    model: standIn,
     effort: readEffort("VIDEO_FALLBACK_EFFORT", "medium"),
   };
   return isOpenAIModel(fallback.model) !== isOpenAIModel(model) &&
@@ -62,34 +71,45 @@ function otherProvider(model: string) {
     : undefined;
 }
 
+const premiumWriter = () =>
+  process.env.VIDEO_PLANNER_MODEL?.trim() || "claude-opus-5-6";
+const standardWriter = () =>
+  process.env.VIDEO_STANDARD_DIRECTOR_MODEL?.trim() || "claude-sonnet-5-6";
+
 /**
- * A designer on the director's own provider leaves nobody to make the film
- * when that provider fails, so the other provider's model stands behind both.
+ * Who writes the script when the director fails: the other provider's model if
+ * one is named, else the other Claude writer (a far better one than the
+ * designer, which would step in otherwise).
  */
-function withProviderFallback(planner: Planner): Planner {
+function withStandIn(planner: Planner, otherWriter: string): Planner {
   const { designer } = planner;
   if (
     !designer ||
     isOpenAIModel(designer.model) !== isOpenAIModel(planner.model)
   )
     return planner;
-  const fallback = otherProvider(planner.model);
+  const fallback =
+    otherProvider(planner.model) ??
+    (otherWriter !== planner.model &&
+    isOpenAIModel(otherWriter) === isOpenAIModel(planner.model)
+      ? { model: otherWriter, effort: planner.effort }
+      : undefined);
   return fallback ? { ...planner, fallback } : planner;
 }
 
 /**
  * Claude Opus writes the script and the standard designer designs the scenes.
  * With VIDEO_PREMIUM_OPUS_DESIGNS=1, Opus designs too; when it then fails for
- * any reason but a refusal (out of credit, overloaded), the other provider's
- * model takes over both roles if its key is set, so the film is still made.
+ * any reason but a refusal, a model named on the other provider takes over
+ * both roles if its key is set.
  */
 export function premiumPlanner(): Planner {
-  const model = process.env.VIDEO_PLANNER_MODEL?.trim() || "claude-opus-5-6";
+  const model = premiumWriter();
   const effort = readEffort("VIDEO_PLANNER_EFFORT", "medium");
   const designer = standardDesigner();
   if (designer.model === model) return { model, effort };
   if (process.env.VIDEO_PREMIUM_OPUS_DESIGNS?.trim() !== "1")
-    return withProviderFallback({ model, effort, designer });
+    return withStandIn({ model, effort, designer }, standardWriter());
   const fallback =
     isOpenAIModel(designer.model) !== isOpenAIModel(model) &&
     hasKeyFor(designer.model)
@@ -99,21 +119,22 @@ export function premiumPlanner(): Planner {
 }
 
 /**
- * Claude Opus writes the script (one call, where the story is made) and the
+ * Claude Sonnet writes the script (one call, where the story is made) and the
  * standard designer designs the scenes. VIDEO_STANDARD_DIRECTOR_MODEL set to
- * the standard model makes that model do both. When the director fails (but
- * not on a refusal), the other provider's model writes the script too.
+ * the standard model makes that model do both.
  */
 function standardPlanner(): Planner {
   const designer = standardDesigner();
-  const director =
-    process.env.VIDEO_STANDARD_DIRECTOR_MODEL?.trim() || "claude-opus-5-6";
+  const director = standardWriter();
   if (director === designer.model) return designer;
-  return withProviderFallback({
-    model: director,
-    effort: readEffort("VIDEO_PLANNER_EFFORT", "medium"),
-    designer,
-  });
+  return withStandIn(
+    {
+      model: director,
+      effort: readEffort("VIDEO_PLANNER_EFFORT", "medium"),
+      designer,
+    },
+    premiumWriter(),
+  );
 }
 
 /**
@@ -167,11 +188,14 @@ async function pickPlanner(params: {
   /** Never the premium planner (a visitor from a limited country). */
   standardOnly?: boolean;
   takePremium: () => Promise<{ refund: () => Promise<void> } | null>;
+  /** Someone paid for this video. */
+  bought?: boolean;
   /** The operator asked for Opus at high effort in every role. */
   allOpus?: boolean;
 }): Promise<PlannerChoice> {
   if (params.operator && params.allOpus) return { planner: ALL_OPUS_PLANNER };
   if (params.operator) return { planner: premiumPlanner() };
+  if (params.bought) return { planner: premiumPlanner() };
   if (params.standardOnly) return { planner: standardPlanner() };
   if (params.stars >= readIntEnv("VIDEO_PREMIUM_MIN_STARS", 10_000))
     return { planner: premiumPlanner() };

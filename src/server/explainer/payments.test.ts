@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   refund: vi.fn(),
   readAdmissionControls: vi.fn(),
-  isNarrationAvailable: vi.fn(),
+  isVideoCreditLeft: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -62,7 +62,7 @@ vi.mock("~/server/explainer/config", () => ({
   canGenerateVideos: () => true,
 }));
 vi.mock("~/server/explainer/narration", () => ({
-  isNarrationAvailable: mocks.isNarrationAvailable,
+  isVideoCreditLeft: mocks.isVideoCreditLeft,
 }));
 
 import {
@@ -95,7 +95,7 @@ beforeEach(() => {
   mocks.retrieve.mockResolvedValue(session());
   mocks.refund.mockResolvedValue({ id: "re_1" });
   mocks.readAdmissionControls.mockResolvedValue({ paidVideos: true });
-  mocks.isNarrationAvailable.mockResolvedValue(true);
+  mocks.isVideoCreditLeft.mockResolvedValue(true);
 });
 
 describe("createVideoCheckout", () => {
@@ -295,9 +295,9 @@ describe("canSellVideos", () => {
     mocks.readAdmissionControls.mockResolvedValue({ paidVideos: false });
     expect(await canSellVideos()).toBe(false);
     mocks.readAdmissionControls.mockResolvedValue({ paidVideos: true });
-    mocks.isNarrationAvailable.mockResolvedValue(false);
+    mocks.isVideoCreditLeft.mockResolvedValue(false);
     expect(await canSellVideos()).toBe(false);
-    mocks.isNarrationAvailable.mockRejectedValue(new Error("redis down"));
+    mocks.isVideoCreditLeft.mockRejectedValue(new Error("redis down"));
     expect(await canSellVideos()).toBe(false);
   });
 });

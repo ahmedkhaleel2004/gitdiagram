@@ -6,7 +6,7 @@ import { cloudflareContext } from "~/server/cloudflare-context";
 import { readIntEnv } from "~/server/env";
 import { canGenerateVideos } from "~/server/explainer/config";
 import { generationLockName, videoLockKey } from "~/server/explainer/limits";
-import { isNarrationAvailable } from "~/server/explainer/narration";
+import { isVideoCreditLeft } from "~/server/explainer/narration";
 import { errorText, logEvent } from "~/server/log";
 import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 
@@ -472,7 +472,7 @@ export async function canSellVideos(): Promise<boolean> {
   try {
     const [controls, voice] = await Promise.all([
       readAdmissionControls(),
-      isNarrationAvailable(),
+      isVideoCreditLeft(),
     ]);
     return controls.paidVideos && voice;
   } catch {

@@ -45,6 +45,7 @@ import {
   VideoRefusalError,
   type Planner,
 } from "./director";
+import { VideoCreditError } from "./claude-credit-pause";
 import type { RepositoryContextInput } from "./repository";
 import type { Script } from "./script";
 
@@ -395,6 +396,24 @@ describe("the director", () => {
     expect(
       openAIRequests().every((request) => request.model === "gpt-6.1-sol"),
     ).toBe(true);
+  });
+
+  it("says the Claude credit ran out, in the script or in the scenes, and calls nobody else", async () => {
+    const outOfCredit = new Anthropic.APIError(
+      400,
+      undefined,
+      "Your credit balance is too low to access the Anthropic API.",
+      new Headers(),
+      "invalid_request_error",
+    );
+    stream.mockReturnValue(failing(outOfCredit));
+    const writers = createFilmWriters(input, { ...OPUS, designer: HAIKU });
+    await expect(writers.direct()).rejects.toBeInstanceOf(VideoCreditError);
+    expect(stream).toHaveBeenCalledTimes(1);
+    await expect(writers.design(scriptOf(30))).rejects.toBeInstanceOf(
+      VideoCreditError,
+    );
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("does not hand a refused repository to the designers' model", async () => {

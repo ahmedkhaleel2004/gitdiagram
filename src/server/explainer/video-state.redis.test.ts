@@ -367,6 +367,7 @@ describe("the run journal (Redis)", () => {
   });
 
   it("gives back what a run that died had reserved, once, and counts it lost", async () => {
+    setLimits({ VIDEO_PREMIUM_PERSON_DAILY_LIMIT: 1 });
     const slot = await reserveVideoSlot(person("erin"), { priority: false });
     const premium = await takePremiumVideo(person("erin"));
     if (!slot.ok || !premium) throw new Error("no slot");
