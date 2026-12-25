@@ -31,10 +31,7 @@ export async function GET(
     return createRepoSocialImage({
       username,
       repo,
-      defaultBranch: null,
-      language: null,
       stargazerCount: data.stargazerCount,
-      isPrivate: false,
     });
   }
   // A picture that can't be drawn throws: a plain 500 that is logged

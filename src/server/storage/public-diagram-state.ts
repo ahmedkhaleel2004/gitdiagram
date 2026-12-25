@@ -14,7 +14,7 @@ import { getStoredDiagramState } from "~/server/storage/artifact-store";
 // that costs the same. So nothing here carries a tag: a new diagram refreshes
 // those answers by path (repo-page-refresh.ts).
 
-// How long a page rendered after a failed storage read stays cached.
+// How long a page rendered without something it failed to read stays cached.
 const STORAGE_FAILURE_REVALIDATE_SECONDS = 60;
 
 // A route's ISR lifetime is the shortest revalidate used while rendering it,
@@ -23,7 +23,7 @@ const STORAGE_FAILURE_REVALIDATE_SECONDS = 60;
 // a first render (nothing cached yet) Next answers 500, error.tsx or not; and
 // connection()/unstable_noStore() fail an ISR render the same way ("Page
 // changed from static to dynamic at runtime").
-const shortenPageLifetime = unstable_cache(
+export const shortenPageLifetime = unstable_cache(
   async () => true,
   ["repo-page-storage-failure"],
   { revalidate: STORAGE_FAILURE_REVALIDATE_SECONDS },

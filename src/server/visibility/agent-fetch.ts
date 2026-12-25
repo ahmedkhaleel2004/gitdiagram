@@ -10,8 +10,6 @@ import {
 } from "~/lib/agent-families";
 import { upstashPipeline } from "~/server/storage/upstash";
 
-export { agentFamily } from "~/lib/agent-families";
-
 // Counts fetches by search-engine crawlers and AI agents, per UTC day and bot
 // family, in one Redis hash a day: `<family>` is the day's total and
 // `<family>@<surface>` the part one route saw. src/proxy.ts counts search and

@@ -15,7 +15,10 @@ import {
   looksBlankFromRgba,
   teaserText,
 } from "~/components/explainer/video-grid";
-import { getBrowsePageFromEntries } from "~/features/browse/catalog";
+import {
+  getBrowsePageFromPreparedIndex,
+  prepareBrowseIndex,
+} from "~/features/browse/catalog";
 import {
   VIDEO_PAGE_SIZE,
   type VideoCard,
@@ -64,14 +67,16 @@ const cards = [
 
 /** The server's answer for a query over these cards (see getVideoPage). */
 function pageOf(all: VideoCard[], params: URLSearchParams): VideoPage {
-  const { items, ...page } = getBrowsePageFromEntries(
-    all.map((each) => ({
-      username: each.owner,
-      repo: each.repo,
-      lastSuccessfulAt: each.createdAt,
-      stargazerCount: each.stars,
-      card: each,
-    })),
+  const { items, ...page } = getBrowsePageFromPreparedIndex(
+    prepareBrowseIndex(
+      all.map((each) => ({
+        username: each.owner,
+        repo: each.repo,
+        lastSuccessfulAt: each.createdAt,
+        stargazerCount: each.stars,
+        card: each,
+      })),
+    ),
     {
       q: params.get("q"),
       sort: params.get("sort"),

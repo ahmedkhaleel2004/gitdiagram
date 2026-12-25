@@ -74,17 +74,13 @@ function nativeBucket(bucket: string): WorkersR2Bucket | null {
   assertLiveStorageAllowedForTests("R2");
   const env = cloudflareContext()?.env;
   if (!env || !bucket) return null;
-  const publicBucket = process.env.R2_PUBLIC_BUCKET?.trim();
   if (
-    publicBucket &&
-    bucket === publicBucket &&
+    bucket === process.env.R2_PUBLIC_BUCKET?.trim() &&
     isWorkersR2Bucket(env.R2_PUBLIC)
   )
     return env.R2_PUBLIC;
-  const privateBucket = process.env.R2_PRIVATE_BUCKET?.trim();
   if (
-    privateBucket &&
-    bucket === privateBucket &&
+    bucket === process.env.R2_PRIVATE_BUCKET?.trim() &&
     isWorkersR2Bucket(env.R2_PRIVATE)
   )
     return env.R2_PRIVATE;
@@ -420,12 +416,10 @@ export async function listObjects(
     do {
       const page = await r2.list({ prefix, cursor });
       for (const item of page.objects) {
-        if (item.key) {
-          objects.push({
-            key: item.key,
-            lastModified: item.uploaded ?? null,
-          });
-        }
+        objects.push({
+          key: item.key,
+          lastModified: item.uploaded ?? null,
+        });
       }
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);

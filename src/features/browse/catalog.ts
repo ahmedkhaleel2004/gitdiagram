@@ -885,18 +885,6 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
   };
 }
 
-export function getBrowsePageFromEntries<T extends BrowseIndexEntry>(
-  entries: T[],
-  query: BrowseQuery,
-  pageSize = BROWSE_PAGE_SIZE,
-): BrowsePageResult<T> {
-  return getBrowsePageFromPreparedIndex(
-    prepareBrowseIndex(entries),
-    query,
-    pageSize,
-  );
-}
-
 /**
  * The first `limit` entries of an order (`stars_desc` or `relevance`, ties by
  * name), without sorting the whole index: only the entries that score at

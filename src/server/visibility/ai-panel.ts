@@ -11,13 +11,13 @@ import {
 import { errorText, logEvent } from "~/server/log";
 import { upstashCommand, upstashPipeline } from "~/server/storage/upstash";
 import type { AskResult } from "./ai-ask";
-import { readAnswer } from "./ai-answer";
+import { isGitDiagramSite, parseStored, readAnswer } from "./ai-answer";
 import {
   askPanelEngine,
   panelEngineConfigured,
   panelModels,
 } from "./ai-panel-ask";
-import { buildPanelReport, isOurs, normalizeUrl } from "./ai-panel-gaps";
+import { buildPanelReport, normalizeUrl } from "./ai-panel-gaps";
 import { AI_PANEL_PROMPTS, type PanelPrompt } from "./ai-panel-prompts";
 
 // The weekly prompt panel: about 100 questions x 4 engines, all with web
@@ -49,7 +49,6 @@ const RESERVE_USD: Record<PanelEngine, number> = {
 };
 
 const answersKey = (week: string) => `${PREFIX}answers:${week}`;
-const startedKey = (week: string) => `${PREFIX}started:${week}`;
 const reportKey = (week: string) => `${PREFIX}report:${week}`;
 const weekKey = (week: string) => `${PREFIX}week:${week}`;
 const lockKey = (week: string) => `${PREFIX}lock:${week}`;
@@ -118,8 +117,10 @@ function toPanelAnswer(
     model: result.model,
     mentioned: reading.mentioned,
     position: reading.position,
-    ourUrls: urls.filter(isOurs).slice(0, MAX_STORED_URLS),
-    otherUrls: urls.filter((url) => !isOurs(url)).slice(0, MAX_STORED_URLS),
+    ourUrls: urls.filter(isGitDiagramSite).slice(0, MAX_STORED_URLS),
+    otherUrls: urls
+      .filter((url) => !isGitDiagramSite(url))
+      .slice(0, MAX_STORED_URLS),
     inSources: reading.inSources,
     competitors: reading.tools.filter((tool) => tool !== "GitDiagram"),
     text: result.text.slice(0, MAX_STORED_TEXT),
@@ -173,7 +174,6 @@ export async function askOpenQuestions(params: {
   maxUsd: number;
   save: (answer: PanelAnswer) => Promise<void>;
   engines?: PanelEngine[];
-  promptIds?: ReadonlySet<string>;
   prompts?: ReadonlyArray<PanelPrompt>;
   concurrency?: number;
   ask?: Ask;
@@ -188,7 +188,6 @@ export async function askOpenQuestions(params: {
     0,
   );
   const jobs = prompts
-    .filter((prompt) => !params.promptIds || params.promptIds.has(prompt.id))
     .flatMap((prompt) => engines.map((engine) => ({ prompt, engine })))
     .filter(({ prompt, engine }) =>
       open(params.stored.get(field(prompt.id, engine))),
@@ -249,22 +248,13 @@ export async function askOpenQuestions(params: {
   return { asked, spent };
 }
 
-function parse<T>(value: unknown): T | null {
-  if (typeof value !== "string") return null;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return null;
-  }
-}
-
 async function readStored(week: string): Promise<Map<string, PanelAnswer>> {
   const flat =
     (await upstashCommand<string[] | null>(["HGETALL", answersKey(week)])) ??
     [];
   const stored = new Map<string, PanelAnswer>();
   for (let index = 0; index + 1 < flat.length; index += 2) {
-    const answer = parse<PanelAnswer>(flat[index + 1]);
+    const answer = parseStored<PanelAnswer>(flat[index + 1]);
     if (answer) stored.set(flat[index]!, answer);
   }
   return stored;
@@ -289,8 +279,6 @@ export async function runPanelStep(params: {
   deadline: number;
   now?: number;
   restart?: boolean;
-  engines?: PanelEngine[];
-  promptIds?: ReadonlySet<string>;
 }): Promise<PanelStepResult> {
   const now = params.now ?? Date.now();
   const week = panelWeek(now);
@@ -308,34 +296,22 @@ export async function runPanelStep(params: {
       await upstashCommand([
         "DEL",
         answersKey(week),
-        startedKey(week),
         reportKey(week),
         weekKey(week),
       ]);
     else {
-      const report = parse<PanelReport>(
+      const report = parseStored<PanelReport>(
         await upstashCommand<string | null>(["GET", reportKey(week)]),
       );
       if (report?.finishedAt) return { skipped: "done", week };
     }
-    await upstashCommand([
-      "SET",
-      startedKey(week),
-      new Date(now).toISOString(),
-      "NX",
-      "EX",
-      KEEP_ANSWERS_SECONDS,
-    ]);
     const stored = await readStored(week);
-    const engines = (params.engines ?? panelEngines(week)).filter(
-      panelEngineConfigured,
-    );
+    const engines = panelEngines(week).filter(panelEngineConfigured);
     const { asked } = await askOpenQuestions({
       stored,
       deadline: params.deadline,
       maxUsd: panelMaxUsd(),
       engines,
-      promptIds: params.promptIds,
       save: async (answer) => {
         stored.set(field(answer.promptId, answer.engine), answer);
         await upstashPipeline([
@@ -352,12 +328,8 @@ export async function runPanelStep(params: {
     const stillOpen = AI_PANEL_PROMPTS.flatMap((prompt) =>
       engines.map((engine) => stored.get(field(prompt.id, engine))),
     ).filter(open).length;
-    const startedAt =
-      (await upstashCommand<string | null>(["GET", startedKey(week)])) ??
-      new Date(now).toISOString();
     const report = buildPanelReport({
       week,
-      startedAt,
       finishedAt: stillOpen ? null : new Date().toISOString(),
       prompts: AI_PANEL_PROMPTS,
       answers: [...stored.values()],
@@ -411,11 +383,11 @@ export async function getPanelView(now = Date.now()): Promise<PanelView> {
     weeks.map((week) => ["GET", weekKey(week)]),
   );
   const history = results
-    .map((result) => parse<PanelWeek>(result.result))
+    .map((result) => parseStored<PanelWeek>(result.result))
     .filter((week): week is PanelWeek => week !== null);
   const newest = history[0];
   const latest = newest
-    ? parse<PanelReport>(
+    ? parseStored<PanelReport>(
         await upstashCommand<string | null>(["GET", reportKey(newest.week)]),
       )
     : null;

@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { PanelAnswer } from "~/features/admin/ai-panel";
-import {
-  buildPanelReport,
-  isOurs,
-  isThirdParty,
-  normalizeUrl,
-} from "./ai-panel-gaps";
+import { buildPanelReport, isThirdParty, normalizeUrl } from "./ai-panel-gaps";
 import { SITUATION_SLUGS } from "~/features/situations/slugs";
 import { COMPARE_SLUGS } from "~/features/compare/slugs";
+import { isGitDiagramSite } from "./ai-answer";
 import { AI_PANEL_PROMPTS, type PanelPrompt } from "./ai-panel-prompts";
 
 const answer = (over: Partial<PanelAnswer>): PanelAnswer => ({
@@ -38,7 +34,6 @@ const prompt = (over: Partial<PanelPrompt>): PanelPrompt => ({
 const report = (prompts: PanelPrompt[], answers: PanelAnswer[]) =>
   buildPanelReport({
     week: "2026-11-09",
-    startedAt: "2026-11-09T14:00:00.000Z",
     finishedAt: null,
     prompts,
     answers,
@@ -82,8 +77,10 @@ describe("urls", () => {
   });
 
   it("tells our pages, lists and forums apart", () => {
-    expect(isOurs("https://gitdiagram.com/x")).toBe(true);
-    expect(isOurs("https://notgitdiagram.com/")).toBe(false);
+    expect(isGitDiagramSite("https://gitdiagram.com/x")).toBe(true);
+    expect(isGitDiagramSite("https://www.gitdiagram.com/x")).toBe(true);
+    expect(isGitDiagramSite("https://notgitdiagram.com/")).toBe(false);
+    expect(isGitDiagramSite("https://")).toBe(false);
     expect(isThirdParty("https://reddit.com/r/programming/x")).toBe(true);
     expect(isThirdParty("https://blog.example.com/best-code-visualizers")).toBe(
       true,
@@ -141,7 +138,6 @@ describe("buildPanelReport", () => {
       [
         answer({
           otherUrls: ["https://reddit.com/r/x", "https://dev.to/best-tools"],
-          competitors: ["Madge"],
         }),
         answer({ engine: "claude", otherUrls: ["https://reddit.com/r/x"] }),
       ],
@@ -151,7 +147,6 @@ describe("buildPanelReport", () => {
     expect(gap.fix).toContain("https://reddit.com/r/x");
     expect(gap.citedInstead[0]).toEqual(["https://reddit.com/r/x", 2]);
     expect(gap.missedBy).toEqual(["chatgpt", "claude"]);
-    expect(gap.competitors).toEqual(["Madge"]);
     expect(r.topCited[0]).toEqual(["https://reddit.com/r/x", 2]);
     expect(r.topHosts[0]).toEqual(["reddit.com", 2]);
   });

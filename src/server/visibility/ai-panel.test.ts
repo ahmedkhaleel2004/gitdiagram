@@ -44,7 +44,6 @@ const result = (text: string, citations: string[] = []): AskResult => ({
   citations,
   sources: citations,
   costUsd: 0.01,
-  truncated: false,
 });
 
 beforeEach(() => {
@@ -219,10 +218,7 @@ describe("runPanelStep", () => {
     upstashCommand.mockImplementation(async (command: unknown[]) => {
       if (command[0] === "SET") return "OK";
       if (command[0] === "HGETALL") return [];
-      if (command[0] === "GET")
-        return command[1] === "ai-panel:v1:started:2026-12-07"
-          ? "2026-12-07T14:00:00.000Z"
-          : null;
+      if (command[0] === "GET") return null;
       return 1;
     });
     upstashPipeline.mockResolvedValue([]);

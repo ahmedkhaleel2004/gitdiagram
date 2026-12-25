@@ -2,6 +2,7 @@ import type {
   DiagramGraph,
   GenerationSessionAudit,
 } from "~/features/diagram/graph";
+import type { DiagramStateResponse } from "~/features/diagram/types";
 import { toStoredSessionSummary } from "~/server/generate/session-audit";
 import {
   getStoredDiagramState,
@@ -13,29 +14,13 @@ import {
   getStoredFailureState,
   writeFailureSummary,
 } from "~/server/storage/status-store";
-import { upsertBrowseIndexEntry } from "~/server/storage/browse-diagrams";
 import type { ArtifactVisibility } from "~/server/storage/types";
-
-export interface DiagramStateRecord {
-  diagram: string | null;
-  explanation: string | null;
-  graph: DiagramGraph | null;
-  latestSessionAudit: GenerationSessionAudit | null;
-  lastSuccessfulAt: string | null;
-}
-
-function inferVisibility(params: {
-  visibility?: ArtifactVisibility;
-  githubPat?: string;
-}): ArtifactVisibility {
-  return params.visibility ?? (params.githubPat?.trim() ? "private" : "public");
-}
 
 export async function getDiagramStateRecord(
   username: string,
   repo: string,
   githubPat?: string,
-): Promise<DiagramStateRecord> {
+): Promise<DiagramStateResponse> {
   const storedArtifactState = await getStoredDiagramState({
     username,
     repo,
@@ -67,20 +52,19 @@ export async function persistTerminalSessionAudit(params: {
   username: string;
   repo: string;
   githubPat?: string;
-  visibility?: ArtifactVisibility;
+  visibility: ArtifactVisibility;
   audit: GenerationSessionAudit;
 }) {
   if (params.audit.status !== "failed" && params.audit.status !== "succeeded") {
     return;
   }
 
-  const visibility = inferVisibility(params);
   const slimAudit = toStoredSessionSummary(params.audit);
   const artifactUpdated = await updateArtifactLatestSessionSummary({
     username: params.username,
     repo: params.repo,
     githubPat: params.githubPat,
-    visibility,
+    visibility: params.visibility,
     latestSessionSummary: slimAudit,
   });
 
@@ -89,20 +73,18 @@ export async function persistTerminalSessionAudit(params: {
       username: params.username,
       repo: params.repo,
       githubPat: params.githubPat,
-      visibility,
+      visibility: params.visibility,
       latestSessionSummary: slimAudit,
     });
     return;
   }
 
-  if (artifactUpdated || params.audit.status === "succeeded") {
-    await clearFailureSummary({
-      username: params.username,
-      repo: params.repo,
-      githubPat: params.githubPat,
-      visibility,
-    });
-  }
+  await clearFailureSummary({
+    username: params.username,
+    repo: params.repo,
+    githubPat: params.githubPat,
+    visibility: params.visibility,
+  });
 }
 
 export async function saveSuccessfulDiagramState(params: {
@@ -117,10 +99,8 @@ export async function saveSuccessfulDiagramState(params: {
   diagram: string;
   audit: GenerationSessionAudit;
   usedOwnKey: boolean;
-}) {
-  const successfulAt = params.audit.updatedAt || new Date().toISOString();
-
-  const artifactWritten = await writeDiagramArtifact({
+}): Promise<boolean> {
+  return writeDiagramArtifact({
     username: params.username,
     repo: params.repo,
     githubPat: params.githubPat,
@@ -130,42 +110,9 @@ export async function saveSuccessfulDiagramState(params: {
     diagram: params.diagram,
     explanation: params.explanation,
     graph: params.graph,
-    generatedAt: successfulAt,
+    generatedAt: params.audit.updatedAt,
     usedOwnKey: params.usedOwnKey,
     latestSessionSummary: toStoredSessionSummary(params.audit),
-    lastSuccessfulAt: successfulAt,
+    lastSuccessfulAt: params.audit.updatedAt,
   });
-
-  if (!artifactWritten) {
-    return false;
-  }
-
-  return true;
-}
-
-export async function clearSuccessfulDiagramFailureSummary(params: {
-  username: string;
-  repo: string;
-  githubPat?: string;
-  visibility: ArtifactVisibility;
-}): Promise<void> {
-  await clearFailureSummary(params);
-}
-
-/** Returns whether the index was written, not only queued (as on a Worker). */
-export async function updatePublicBrowseIndexForSuccessfulDiagram(params: {
-  username: string;
-  repo: string;
-  lastSuccessfulAt: string;
-  stargazerCount: number | null;
-  language: string | null;
-}): Promise<boolean> {
-  const written = await upsertBrowseIndexEntry({
-    username: params.username,
-    repo: params.repo,
-    lastSuccessfulAt: params.lastSuccessfulAt,
-    stargazerCount: params.stargazerCount,
-    ...(params.language ? { language: params.language } : {}),
-  });
-  return written !== null;
 }

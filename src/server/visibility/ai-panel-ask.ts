@@ -42,7 +42,6 @@ interface OpenRouterAnnotation {
 
 interface OpenRouterResponse {
   choices?: Array<{
-    finish_reason?: string;
     message?: { content?: string | null; annotations?: OpenRouterAnnotation[] };
   }>;
   usage?: { cost?: number };
@@ -155,7 +154,6 @@ async function askOpenRouter(
     citations,
     sources: urls,
     costUsd: typeof body.usage?.cost === "number" ? body.usage.cost : 0,
-    truncated: choice.finish_reason === "length",
   };
 }
 

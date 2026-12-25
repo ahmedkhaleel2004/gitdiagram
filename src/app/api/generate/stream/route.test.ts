@@ -65,10 +65,14 @@ vi.mock("~/server/storage/artifact-store", () => ({
   writePublicDiagramPreview: mocks.writePublicPreview,
 }));
 vi.mock("~/server/storage/diagram-state", () => ({
-  clearSuccessfulDiagramFailureSummary: mocks.clearFailureSummary,
   persistTerminalSessionAudit: mocks.persistAudit,
   saveSuccessfulDiagramState: mocks.saveDiagram,
-  updatePublicBrowseIndexForSuccessfulDiagram: vi.fn(),
+}));
+vi.mock("~/server/storage/status-store", () => ({
+  clearFailureSummary: mocks.clearFailureSummary,
+}));
+vi.mock("~/server/storage/browse-diagrams", () => ({
+  upsertBrowseIndexEntry: vi.fn(),
 }));
 vi.mock("~/server/generate/complimentary-gate", () => ({
   admitComplimentaryQuota: mocks.admitQuota,
