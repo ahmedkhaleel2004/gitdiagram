@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { JSDOM } from "jsdom";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -316,7 +317,7 @@ describe("repository page", () => {
       }),
     );
     const html = renderToStaticMarkup(<>{client.props.readout}</>);
-    const doc = new DOMParser().parseFromString(html, "text/html");
+    const doc = new JSDOM(html).window.document;
     const files = Array.from(doc.querySelectorAll("a > code"), (file) => [
       file.textContent,
       file.closest("a")?.href,
