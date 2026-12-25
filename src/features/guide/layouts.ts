@@ -6,7 +6,6 @@ import django from "./layouts/django.json";
 import express from "./layouts/express.json";
 import fastapi from "./layouts/fastapi.json";
 import linux from "./layouts/linux.json";
-import n8n from "./layouts/n8n.json";
 import ollama from "./layouts/ollama.json";
 import posthog from "./layouts/posthog.json";
 import react from "./layouts/react.json";
@@ -32,7 +31,6 @@ export const ARTICLE_LAYOUTS: Record<string, CarvedLayout> = {
   "ahmedkhaleel2004/gitdiagram": gitdiagram as CarvedLayout,
   "django/django": django as CarvedLayout,
   "fastapi/fastapi": fastapi as CarvedLayout,
-  "n8n-io/n8n": n8n as CarvedLayout,
   "facebook/react": react as CarvedLayout,
   "openai/codex": codex as CarvedLayout,
   "torvalds/linux": linux as CarvedLayout,

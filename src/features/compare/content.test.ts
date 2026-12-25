@@ -9,12 +9,15 @@ import {
 import {
   COMPARE_PAGES,
   ROUNDUP_META_TITLE,
+  ROUNDUP_NOTES,
   ROUNDUP_PATH,
+  ROUNDUP_QUESTIONS,
   ROUNDUP_TOOLS,
   comparePath,
 } from "./content";
 import { comparePageMarkdown, roundupMarkdown } from "./markdown";
 import { COMPARE_SLUGS } from "./slugs";
+import { SITUATION_SLUGS } from "~/features/situations/slugs";
 
 const SITE_PAGES = new Set([
   "/",
@@ -26,6 +29,7 @@ const SITE_PAGES = new Set([
   REPORT_PATH,
   ROUNDUP_PATH,
   ...COMPARE_PAGES.map((page) => comparePath(page.slug)),
+  ...SITUATION_SLUGS.map((slug) => `/guides/${slug}`),
 ]);
 
 function siteLinks(text: string): string[] {
@@ -76,6 +80,7 @@ describe("comparison pages", () => {
       GUIDE_TOOLS,
       ...guideSections({ videos: true }).flatMap((section) => [
         ...section.paragraphs,
+        ...(section.table?.rows.flat() ?? []),
         ...(section.entries ?? []).map((entry) => entry.text),
       ]),
       ...COMPARE_PAGES.flatMap((page) => [
@@ -84,11 +89,13 @@ describe("comparison pages", () => {
         ...page.facts.flatMap((fact) => [fact.gitdiagram, fact.other]),
       ]),
       ...ROUNDUP_TOOLS.map((tool) => tool.text),
+      ...ROUNDUP_NOTES,
+      ...ROUNDUP_QUESTIONS.map(({ answer }) => answer),
     ];
     for (const href of texts.flatMap(siteLinks)) {
       const path = href.split("#")[0]!;
       // Repository pages are /owner/repo; everything else must exist.
-      if (/^\/(?!compare\/)[^/]+\/[^/]+$/.test(path)) continue;
+      if (/^\/(?!compare\/|guides\/)[^/]+\/[^/]+$/.test(path)) continue;
       expect(SITE_PAGES.has(path) || /\.(?:md|txt)$/.test(path), href).toBe(
         true,
       );
