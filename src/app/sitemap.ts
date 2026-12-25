@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { unstable_cache } from "next/cache";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import {
   getCachedBrowseIndex,
   getCachedBrowseIndexTotal,
@@ -39,6 +40,30 @@ import {
 } from "~/lib/sitemaps";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { listVideoCards } from "~/server/explainer/catalog";
+import { errorText, logEvent } from "~/server/log";
+
+/**
+ * A failed read throws, so a refresh keeps the last good sitemap instead of
+ * replacing it with one whose pages are missing. Only a build, which may have
+ * no storage to read, goes on without them (null).
+ */
+async function readForSitemap<T>(
+  source: string,
+  read: Promise<T>,
+): Promise<T | null> {
+  try {
+    return await read;
+  } catch (error) {
+    const building = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
+    logEvent(
+      building ? "warn" : "error",
+      building ? "sitemap.build_fallback" : "sitemap.read_failed",
+      { source, error: errorText(error) },
+    );
+    if (!building) throw error;
+    return null;
+  }
+}
 
 // The curated list was checked for public graphs (scripts/popular-repos).
 // Older diagrams without a graph only have a generic share card. Test the
@@ -71,9 +96,9 @@ const getVideoRoutes = unstable_cache(
 );
 
 // The architecture hubs and every one of their pages (a few hundred URLs, from
-// one small cached object). Left out while it cannot be read.
+// one small cached object).
 async function getHubRoutes(): Promise<MetadataRoute.Sitemap> {
-  const index = await readArchitectureHubs().catch(() => null);
+  const index = await readForSitemap("hubs", readArchitectureHubs());
   if (!index?.hubs.length) return [];
   const lastModified = new Date(index.updatedAt);
   return [
@@ -194,8 +219,11 @@ function getStaticRoutes(latestBrowseUpdate: Date): MetadataRoute.Sitemap {
 // Only a count is needed here, and robots.txt calls this on the placed
 // server, which must never hold the whole index (CLAUDE.md, the 128 MB rule).
 export async function generateSitemaps() {
-  const browseTotal = await getCachedBrowseIndexTotal().catch(() => null);
-  const videoRoutes = await getVideoRoutes().catch(() => []);
+  const browseTotal = await readForSitemap(
+    "browse total",
+    getCachedBrowseIndexTotal(),
+  );
+  const videoRoutes = (await readForSitemap("videos", getVideoRoutes())) ?? [];
   const hubRoutes = await getHubRoutes();
   const sitemapCount = getSitemapCount(
     (browseTotal ?? 0) + videoRoutes.length + hubRoutes.length,
@@ -213,7 +241,7 @@ export default async function sitemap(props: {
   // The index a name at a time: in columns it is never all made into
   // entries (they took ~60 MB at 300k).
   const browseIndex = browseIndexListing(
-    (await getCachedBrowseIndex().catch(() => null)) ?? [],
+    (await readForSitemap("browse index", getCachedBrowseIndex())) ?? [],
   );
   const latestBrowseUpdate = getLatestBrowseUpdate(browseIndex);
   const repoRoute = (entry: BrowseIndexEntry, priority: number) => {
@@ -248,7 +276,7 @@ export default async function sitemap(props: {
   const head: MetadataRoute.Sitemap = [
     ...getStaticRoutes(latestBrowseUpdate),
     ...popular.filter(listed).map((entry) => repoRoute(entry, 0.7)),
-    ...(await getVideoRoutes().catch(() => [])),
+    ...((await readForSitemap("videos", getVideoRoutes())) ?? []),
     ...(await getHubRoutes()),
   ];
   const start = sitemapId * SITEMAP_PAGE_SIZE;
