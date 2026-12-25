@@ -1559,12 +1559,14 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
       const cache = withColoCache(fakeStore(entries));
       await cache.set("/acme/demo", appValue(headers) as never);
       await settle();
-      expect(held.size, JSON.stringify(headers)).toBe(0);
+      // Only the note that KV has nothing of it.
+      const copies = () => [...held.keys()].filter((at) => !at.endsWith(".kv"));
+      expect(copies(), JSON.stringify(headers)).toEqual([]);
       expect(kv.put).not.toHaveBeenCalled();
       // Read back from R2: still no copy, and no other location gets it.
       await cache.get("/acme/demo");
       await settle();
-      expect(held.size).toBe(0);
+      expect(copies()).toEqual([]);
       expect(await cache.entryForLocation("/acme/demo", false)).toEqual({
         absent: "missing",
       });
@@ -1741,6 +1743,158 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     expect(await ask()).not.toBeNull();
     expect(kv.delete).toHaveBeenCalled();
     expect(kv.store.size).toBe(0);
+  });
+});
+
+describe("a page KV already has is not written there again", () => {
+  const KEY = "/acme/demo";
+  const DAY = 24 * 60 * 60 * 1000;
+  const appPage = (html: string) =>
+    ({
+      type: "app",
+      html,
+      rsc: `0:${JSON.stringify(html)}`,
+      segmentData: { "/_tree": "0:{}" },
+      revalidate: 21_600,
+      meta: {
+        status: 200,
+        headers: { "x-next-cache-tags": "_N_T_/acme/demo" },
+      },
+    }) as never;
+
+  let kv: ReturnType<typeof createFakeKv>;
+  let entries: Record<string, { value: unknown; lastModified: number }>;
+
+  beforeEach(() => {
+    kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    entries = {};
+  });
+
+  /** The page cache in an isolate that has served nothing yet. */
+  const newIsolate = async () => {
+    vi.resetModules();
+    const fresh = await import("./colo-cache");
+    fresh.setRequestContext(() => request);
+    return fresh.withColoCache(fakeStore(entries));
+  };
+
+  /** Rendered here; R2 took it 300 ms before the copy was stamped. */
+  const render = async (html: string) => {
+    await (await newIsolate()).set(KEY, appPage(html));
+    entries[KEY]!.lastModified -= 300;
+    await settle();
+  };
+
+  const recheckInNewIsolate = async (after = 31_000) => {
+    vi.advanceTimersByTime(after);
+    await (await newIsolate()).get(KEY);
+    await settle();
+  };
+
+  const htmlInKv = async () => {
+    const { value, metadata } = await kv.getWithMetadata(await kvPageKey(KEY));
+    const { parts } = metadata as { parts: [number, number, number] };
+    return gunzipSync(new Uint8Array(value!, 0, parts[0])).toString("utf8");
+  };
+
+  it("by rechecks, R2 reads or other locations' questions in new isolates", async () => {
+    await render("one");
+    expect(kv.put).toHaveBeenCalledTimes(1);
+
+    // Another location asks while the copy here is trusted.
+    expect(
+      isCurrentEntry(await (await newIsolate()).entryForLocation(KEY, false)),
+    ).toBe(true);
+    await settle();
+    await recheckInNewIsolate();
+    await recheckInNewIsolate();
+    // The copy was evicted: the page comes from R2.
+    for (const at of held.keys()) if (at.endsWith(".cache")) held.delete(at);
+    await recheckInNewIsolate();
+    // The copy now carries R2's time.
+    await (await newIsolate()).entryForLocation(KEY, false);
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("but a new render is, two seconds later or with the same HTML", async () => {
+    await render("one");
+    // Rendered in another location, whose KV write was lost.
+    vi.advanceTimersByTime(2_000);
+    entries[KEY] = { value: appPage("two"), lastModified: Date.now() };
+    await recheckInNewIsolate();
+    expect(await htmlInKv()).toBe("two");
+    expect(kv.put).toHaveBeenCalledTimes(2);
+
+    // The same HTML with a new lifetime: KV's old one would run out.
+    vi.advanceTimersByTime(21_600_000);
+    entries[KEY] = { value: appPage("two"), lastModified: Date.now() };
+    await recheckInNewIsolate();
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(3);
+  });
+
+  it("a write KV refused is repeated by the next recheck, then no more", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    kv.put.mockRejectedValueOnce(new Error("429 Too Many Requests"));
+    await render("one");
+    expect(kv.store.size).toBe(0);
+    await recheckInNewIsolate();
+    expect(await htmlInKv()).toBe("one");
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a page in use is renewed at half its life in KV, not before", async () => {
+    await render("one");
+    const { expirationTtl } = [...kv.store.values()][0]!;
+    const half = (expirationTtl! * 1000) / 2;
+    await recheckInNewIsolate(half - DAY / 2);
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    await recheckInNewIsolate(DAY / 2);
+    expect(kv.put).toHaveBeenCalledTimes(2);
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a copy from before this was remembered is written once", async () => {
+    await render("one");
+    for (const at of held.keys()) if (at.endsWith(".kv")) held.delete(at);
+    await recheckInNewIsolate();
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a page deleted from KV is written again, even by a delete that lands late", async () => {
+    await render("one");
+    // Revalidated in another location: it deletes the page from KV and has
+    // this one drop its copies.
+    await (await newIsolate()).dropCopies([KEY]);
+    // Rendered again before the slowest delete got there.
+    vi.advanceTimersByTime(1_000);
+    await render("one");
+    kv.store.clear();
+    await recheckInNewIsolate();
+    expect(await htmlInKv()).toBe("one");
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(3);
+
+    // Revalidated, as a recheck here finds, then current again.
+    judge.revalidated = true;
+    await recheckInNewIsolate();
+    expect(kv.store.size).toBe(0);
+    judge.revalidated = false;
+    await recheckInNewIsolate();
+    expect(await htmlInKv()).toBe("one");
+  });
+
+  it("a visitor waiting for a recheck does not wait for KV", async () => {
+    entries[KEY] = { value: appPage("one"), lastModified: Date.now() };
+    kv.put.mockReturnValue(new Promise<void>(() => {}));
+    expect(
+      isCurrentEntry(await (await newIsolate()).entryForLocation(KEY, false)),
+    ).toBe(true);
   });
 });
 
