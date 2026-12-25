@@ -18,7 +18,16 @@ export interface CloudflareGeo {
   city?: unknown;
   latitude?: unknown;
   longitude?: unknown;
+  /** The number of the network the caller is on (its AS number). */
+  asn?: unknown;
 }
+
+/**
+ * The number of the caller's network, for the server. Cloudflare's bot score
+ * is not in `request.cf` on this plan (checked December 25, 2026), only in the
+ * zone's analytics.
+ */
+export const NETWORK_NUMBER_HEADER = "x-gitdiagram-network";
 
 // Headers the platform owns. A caller's own copies are always dropped, so
 // nobody can claim a place or an address.
@@ -39,6 +48,7 @@ const PLATFORM_HEADERS = [
   "x-forwarded-proto",
   "x-real-ip",
   "x-gitdiagram-warm",
+  NETWORK_NUMBER_HEADER,
 ];
 
 const text = (value: unknown, pattern: RegExp): string =>
@@ -86,6 +96,8 @@ export function platformHeaders(
     headers.set("x-vercel-ip-latitude", latitude);
     headers.set("x-vercel-ip-longitude", longitude);
   }
+  if (typeof cf?.asn === "number" && cf.asn > 0)
+    headers.set(NETWORK_NUMBER_HEADER, String(cf.asn));
   return headers;
 }
 

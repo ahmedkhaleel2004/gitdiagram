@@ -94,6 +94,19 @@ describe("platformHeaders", () => {
     expect(headers.get("x-real-ip")).toBe("198.51.100.9");
   });
 
+  it("names the caller's network by Cloudflare's word only", () => {
+    const network = (cf: object | undefined) =>
+      platformHeaders(
+        new Headers({ "x-gitdiagram-network": "1" }),
+        cf,
+        SITE,
+      ).get("x-gitdiagram-network");
+    expect(network({ asn: 132203 })).toBe("132203");
+    expect(network({ asn: "132203" })).toBeNull();
+    expect(network({})).toBeNull();
+    expect(network(undefined)).toBeNull();
+  });
+
   it("names the site on a request that came without a Host header", () => {
     // The site's own warm-ups: `new Request(url, { headers })` over a service
     // binding. The page cache's background refresh is addressed with this.

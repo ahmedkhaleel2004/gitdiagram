@@ -174,6 +174,48 @@ analytics can cause undercounting. Signups/conversions remain in the sponsor's
 own analytics. Product Analytics has no PostHog billing cap (see [the PostHog
 runbook](./posthog.md)).
 
+### The Tencent crawler (rule since December 25, 2026)
+
+An impression from Tencent's two cloud networks (AS132203 and AS45090) is not
+counted. It is kept as `sponsor_impression_dropped`, with the same properties
+and `drop_reason`, after the same duplicate and hourly checks, so adding it back
+gives the count without the rule. The first such event marks when the rule
+started: **do not compare impressions or CTR across that moment** without the
+shares below. Stored counts were not changed. The ad still shows there, and
+clicks are untouched (`impressionDropReason` in `src/server/sponsor-clicks.ts`).
+
+The crawler opens repository pages in a real browser under Chrome and Safari
+names. From December 19 to 25 (14:00 UTC) those networks sent 42,440
+impressions, and Cloudflare's bot model called all but 20 automated. Estimated
+crawler share of what was counted before the rule:
+
+| Campaign   | Crawler impressions | Share |
+| ---------- | ------------------: | ----: |
+| Sentry     |              21,000 |   31% |
+| Temporal   |              20,900 |   30% |
+| Nango      |               8,500 |    4% |
+| MeteorOps  |               8,200 |    4% |
+| CodeRabbit |                 400 |  0.2% |
+
+CodeRabbit also has about 3,300 from Alibaba Cloud on November 9, probably a
+crawler too. Sentry and Temporal are up to when the rule was written.
+
+- Cloudflare's bot score is not in a Worker's request on this plan, only in the
+  zone's analytics, so the rule goes by network alone.
+- Other clouds still count. Many of their impressions are automated, but VPNs,
+  company networks and Cloudflare WARP share them.
+- A request without a network number counts, and logs
+  `sponsor.impression.network_unknown`.
+
+Dropped by day, sponsor and reason, in PostHog SQL:
+
+```sql
+SELECT toDate(timestamp) AS day, properties.sponsor AS sponsor,
+  properties.drop_reason AS reason, count() AS dropped
+FROM events WHERE event = 'sponsor_impression_dropped'
+GROUP BY day, sponsor, reason ORDER BY day
+```
+
 For the separate preview project, set `SPONSOR_PREVIEW_CAMPAIGN=coderabbit-2026-10`.
 Production hostnames ignore that override. Preview visits never enter reporting.
 

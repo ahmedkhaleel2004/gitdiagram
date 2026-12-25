@@ -192,6 +192,86 @@ it("records one impression per page view and caps each network per hour", async 
   expect(JSON.stringify(upstashEval.mock.calls)).not.toContain("2001:db8");
 });
 
+const sent = (call = 0) =>
+  JSON.parse(capture.mock.calls[call]![1]!.body as string) as {
+    event: string;
+    distinct_id: string;
+    properties: Record<string, unknown>;
+  };
+
+it.each(["132203", "45090"])(
+  "keeps an impression from crawler network %s apart from the counted ones",
+  async (network) => {
+    const response = await POST(
+      request(undefined, {
+        "x-gitdiagram-network": network,
+        "x-forwarded-for": "203.0.113.9",
+      }),
+      context,
+    );
+    // Nothing the page could notice: the ad shows as for everyone.
+    expect(response.status).toBe(204);
+    expect(response.headers.get("set-cookie")).toContain("gd_sponsor_visitor=");
+    await callbacks[0]!();
+    expect(capture).toHaveBeenCalledOnce();
+    expect(sent()).toMatchObject({
+      event: "sponsor_impression_dropped",
+      properties: {
+        campaign: coderabbitCampaign.id,
+        placement: "home",
+        drop_reason: "tencent_cloud",
+        $ip: null,
+      },
+    });
+    expect(JSON.stringify(sent())).not.toContain("203.0.113.9");
+    // The same page-view, network and campaign limits as a counted one.
+    expect(claimed(0).keys).toHaveLength(3);
+  },
+);
+
+// A home line, Cloudflare WARP, Zscaler, Alibaba Cloud, a VPN's host.
+it.each(["55836", "13335", "53813", "45102", "9009"])(
+  "counts an impression from network %s",
+  async (network) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await POST(
+      request(undefined, { "x-gitdiagram-network": network }),
+      context,
+    );
+    await callbacks[0]!();
+    expect(sent().event).toBe("sponsor_impression");
+    expect(sent().properties).not.toHaveProperty("drop_reason");
+    expect(warn).not.toHaveBeenCalled();
+  },
+);
+
+it("counts an impression whose network is unknown, and logs why", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await POST(request(), context);
+  await callbacks[0]!();
+  expect(sent().event).toBe("sponsor_impression");
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("sponsor.impression.network_unknown"),
+  );
+});
+
+it("still counts a click from a crawler network", async () => {
+  await GET(
+    new NextRequest(
+      `https://gitdiagram.com/out/${coderabbitCampaign.id}?placement=home`,
+      {
+        headers: {
+          "user-agent": "Mozilla/5.0",
+          "x-gitdiagram-network": "132203",
+        },
+      },
+    ),
+    context,
+  );
+  await callbacks[0]!();
+  expect(sent().event).toBe("sponsor_click");
+});
+
 it("records impressions when Redis is down", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   upstashEval.mockRejectedValue(new Error("Upstash unavailable"));

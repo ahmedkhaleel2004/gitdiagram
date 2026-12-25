@@ -7,6 +7,7 @@ import {
   type SponsorPlacement,
 } from "~/lib/sponsor-campaign";
 import { type NextRequest, type NextResponse } from "next/server";
+import { NETWORK_NUMBER_HEADER } from "~/lib/cloudflare-edge";
 import { networkOf } from "~/lib/network";
 import { verifyAdminRequest } from "~/server/admin/operator";
 import { readIntEnv } from "~/server/env";
@@ -32,6 +33,31 @@ export function shouldRecordSponsorEvent(request: Request) {
     headers.get("dnt") !== "1" &&
     headers.get("sec-gpc") !== "1"
   );
+}
+
+// Tencent's two cloud networks. A crawler there opens repository pages in a real
+// browser that calls itself Chrome or Safari, so its ad loads looked like
+// people's: 42,440 in the week to December 25, 2026, all but 20 of them
+// automated by Cloudflare's own bot model, which only its analytics show. Other
+// clouds stay counted: VPNs, company networks and Cloudflare WARP use them.
+const CRAWLER_NETWORKS = new Map([
+  ["132203", "tencent_cloud"],
+  ["45090", "tencent_cloud"],
+]);
+
+/**
+ * Why an impression is a crawler's and not a visitor's, or null to count it.
+ * One whose network Cloudflare did not name counts, and is logged.
+ */
+export function impressionDropReason(request: Request): string | null {
+  const network = request.headers.get(NETWORK_NUMBER_HEADER);
+  if (!network) {
+    logEvent("warn", "sponsor.impression.network_unknown", {
+      message: "No network number on the request; counting the impression.",
+    });
+    return null;
+  }
+  return CRAWLER_NETWORKS.get(network) ?? null;
 }
 
 export function shouldRecordSponsorClick(request: Request) {
@@ -230,12 +256,15 @@ export async function recordSponsorEvent({
   placement,
   visitorId,
   isTest,
+  dropReason,
 }: {
-  event: "sponsor_click" | "sponsor_impression";
+  event: "sponsor_click" | "sponsor_impression" | "sponsor_impression_dropped";
   campaign: SponsorCampaign;
   placement: SponsorPlacement;
   visitorId: string;
   isTest: boolean;
+  /** On a dropped impression: why it does not count. */
+  dropReason?: string;
 }) {
   const apiKey = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim();
   if (!apiKey) return;
@@ -255,6 +284,7 @@ export async function recordSponsorEvent({
           sponsor: campaign.sponsor,
           placement,
           is_test: isTest,
+          ...(dropReason ? { drop_reason: dropReason } : {}),
           $process_person_profile: false,
           $geoip_disable: true,
           // Do not forward visitor IPs or infer a location from our server's IP.
