@@ -4682,10 +4682,14 @@
           window.__stageTarget = t;
           stage(t.closest(".sw"), { [key]: value }, ask);
         } else if (t.dataset.apply) {
-          const patch = pending?.patch,
-            row = pending?.row;
+          const patch = pending?.patch;
           unstage();
-          if (patch) await change(patch, row);
+          // unstage() drew the switches again: find the row now on the page.
+          if (patch)
+            await change(
+              patch,
+              $(`#sw [data-key="${Object.keys(patch)[0]}"]`)?.closest(".sw"),
+            );
         } else if (t.dataset.unstage) {
           unstage();
         } else if (t.dataset.clear) {

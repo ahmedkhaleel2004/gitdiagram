@@ -203,3 +203,39 @@ describe("the usage graph", () => {
     expect(dashboard.window.document.activeElement?.id).toBe("u-pick-btn");
   });
 });
+
+describe("the controls", () => {
+  const controls = {
+    videosPaused: false,
+    paidVideos: true,
+    freeDiagramsOnly: false,
+    videoAudience: "priority",
+    priorityPlaces: "cities",
+    limitedCountryAccess: "open",
+  };
+  const openControls = (api: Handler) =>
+    open(
+      "controls",
+      { "gd-init": { state: { view: { controls, alerts: [] } } } },
+      api,
+    );
+
+  it("dims the switch on the page while a change is being saved", async () => {
+    let answer!: (body: unknown) => void;
+    const saved = new Promise((resolve) => (answer = resolve));
+    const dashboard = openControls((url) =>
+      url.pathname === "/api/controls" ? saved : {},
+    );
+    const row = () =>
+      dashboard.find('#sw [data-key="videosPaused"]').closest(".sw")!;
+    dashboard.find('#sw [data-key="videosPaused"]').click();
+    dashboard.find("[data-apply]").click();
+    expect(row().classList.contains("busy")).toBe(true);
+
+    answer({ controls: { ...controls, videosPaused: true } });
+    await vi.waitFor(() =>
+      expect(row().textContent).toContain("Paused for everyone"),
+    );
+    expect(row().classList.contains("busy")).toBe(false);
+  });
+});
