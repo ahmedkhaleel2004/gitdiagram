@@ -132,13 +132,11 @@ describe("the search view", () => {
       diagnosis: "inaccessible page" as const,
       fix,
       citedInstead: [],
-      competitors: [],
     });
     const view = searchView(null, {
       history: [],
       latest: {
         week: "2026-11-23",
-        startedAt: "",
         finishedAt: "x",
         costUsd: 1,
         prompts: 3,
@@ -148,7 +146,6 @@ describe("the search view", () => {
         gaps: [gap("a", "fix one"), gap("b", "fix two"), gap("c", "fix two")],
         topCited: [],
         topHosts: [],
-        competitors: [],
       },
     });
     expect(
@@ -227,7 +224,6 @@ describe("the weekly panel", () => {
     const view = searchView(null, {
       latest: {
         ...week("2027-01-11", 0, 35),
-        startedAt: "",
         finishedAt: "x",
         prompts: 100,
         models: {},
@@ -235,7 +231,6 @@ describe("the weekly panel", () => {
         gaps: [],
         topCited: [],
         topHosts: [],
-        competitors: [],
       },
       history: [week("2027-01-04", 21, 33), week("2026-12-07", 25, 30)],
     });

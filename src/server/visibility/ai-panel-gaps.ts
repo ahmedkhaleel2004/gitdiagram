@@ -12,9 +12,8 @@ import {
   type PanelReport,
   type PromptGap,
 } from "~/features/admin/ai-panel";
+import { SITE_URL } from "~/lib/site";
 import type { PanelPrompt } from "./ai-panel-prompts";
-
-const SITE = "https://gitdiagram.com";
 
 // Sites where tools get listed, reviewed or discussed by other people: being
 // absent from them is a third-party gap, not something a page of ours fixes.
@@ -77,11 +76,6 @@ function hostOf(url: string): string {
   }
 }
 
-export function isOurs(url: string): boolean {
-  const host = hostOf(url);
-  return host === "gitdiagram.com" || host.endsWith(".gitdiagram.com");
-}
-
 export function isThirdParty(url: string): boolean {
   const host = hostOf(url);
   if (
@@ -124,7 +118,7 @@ function diagnose(
   missed: PanelAnswer[],
   citedInstead: Array<[string, number]>,
 ): { diagnosis: GapDiagnosis; fix: string } {
-  const page = prompt.page ? `${SITE}${prompt.page}` : null;
+  const page = prompt.page ? `${SITE_URL}${prompt.page}` : null;
   if (missed.some((answer) => answer.inSources || answer.ourUrls.length)) {
     const seen = [...new Set(missed.flatMap((answer) => answer.ourUrls))];
     return {
@@ -156,7 +150,6 @@ function diagnose(
 /** The week's report from every answer so far. */
 export function buildPanelReport(params: {
   week: string;
-  startedAt: string;
   finishedAt: string | null;
   prompts: ReadonlyArray<PanelPrompt>;
   answers: PanelAnswer[];
@@ -166,7 +159,6 @@ export function buildPanelReport(params: {
   ) as Record<PanelEngine, PanelEngineStats>;
   const models: Partial<Record<PanelEngine, string>> = {};
   const byPrompt = new Map<string, PanelAnswer[]>();
-  const competitors = new Map<string, number>();
   let costUsd = 0;
   for (const answer of params.answers) {
     costUsd += answer.costUsd;
@@ -182,8 +174,6 @@ export function buildPanelReport(params: {
     if (answer.mentioned) stats.mentioned += 1;
     if (answer.ourUrls.length) stats.cited += 1;
     if (answer.position !== null) stats.positionSum += answer.position;
-    for (const name of answer.competitors)
-      competitors.set(name, (competitors.get(name) ?? 0) + 1);
     const list = byPrompt.get(answer.promptId) ?? [];
     list.push(answer);
     byPrompt.set(answer.promptId, list);
@@ -204,7 +194,6 @@ export function buildPanelReport(params: {
       continue;
     }
     const cited = new Map<string, number>();
-    const named = new Map<string, number>();
     for (const answer of missed) {
       const hosts = new Set<string>();
       for (const url of new Set(answer.otherUrls)) {
@@ -214,8 +203,6 @@ export function buildPanelReport(params: {
       }
       for (const host of hosts)
         topHosts.set(host, (topHosts.get(host) ?? 0) + 1);
-      for (const name of answer.competitors)
-        named.set(name, (named.get(name) ?? 0) + 1);
     }
     const citedInstead = rank(cited, 10);
     gaps.push({
@@ -229,7 +216,6 @@ export function buildPanelReport(params: {
       page: prompt.page,
       ...diagnose(prompt, missed, citedInstead),
       citedInstead,
-      competitors: rank(named, 6).map(([name]) => name),
     });
   }
   // Worst first: missed by the most engines, then the most-cited elsewhere.
@@ -241,7 +227,6 @@ export function buildPanelReport(params: {
   );
   return {
     week: params.week,
-    startedAt: params.startedAt,
     finishedAt: params.finishedAt,
     costUsd: round(costUsd),
     prompts: params.prompts.length,
@@ -251,6 +236,5 @@ export function buildPanelReport(params: {
     gaps,
     topCited: rank(topCited, 40),
     topHosts: rank(topHosts, 25),
-    competitors: rank(competitors, 20),
   };
 }

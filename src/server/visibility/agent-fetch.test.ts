@@ -10,7 +10,8 @@ vi.mock("next/server", () => ({
 const { upstashPipeline } = vi.hoisted(() => ({ upstashPipeline: vi.fn() }));
 vi.mock("~/server/storage/upstash", () => ({ upstashPipeline }));
 
-import { agentFamily, readAgentFetches, recordAgentFetch } from "./agent-fetch";
+import { agentFamily } from "~/lib/agent-families";
+import { readAgentFetches, recordAgentFetch } from "./agent-fetch";
 
 beforeEach(() => {
   vi.clearAllMocks();

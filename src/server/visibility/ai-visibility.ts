@@ -18,7 +18,7 @@ import {
   providerConfigured,
   type AskResult,
 } from "./ai-ask";
-import { AI_VISIBILITY_PROMPTS, readAnswer } from "./ai-answer";
+import { AI_VISIBILITY_PROMPTS, parseStored, readAnswer } from "./ai-answer";
 
 // Once a day (a cron, /api/internal/ai-visibility) the fixed questions go to
 // ChatGPT's and Claude's models, each with web search and from memory, and the
@@ -278,15 +278,6 @@ export async function runAiVisibility(params: {
   return summary;
 }
 
-function parse<T>(value: unknown): T | null {
-  if (typeof value !== "string") return null;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The last `days` days' summaries (newest first, days without a run left out)
  * and the newest day's answers, with the last day's before it for any variant
@@ -308,12 +299,12 @@ export async function getAiVisibility(
   const failed = results.find((result) => result.error);
   if (failed) throw new Error(`Upstash command failed: ${failed.error}`);
   const summaries = results
-    .map((result) => parse<AiVisibilitySummary>(result.result))
+    .map((result) => parseStored<AiVisibilitySummary>(result.result))
     .filter((summary): summary is AiVisibilitySummary => summary !== null);
   const newest = summaries[0];
   if (!newest) return { summaries, latest: null };
   const readDetail = async (date: string) =>
-    parse<AiVisibilityDetail>(
+    parseStored<AiVisibilityDetail>(
       await upstashCommand<string | null>(["GET", detailKey(date)]),
     );
   const latest = await readDetail(newest.date);
