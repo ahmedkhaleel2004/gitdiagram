@@ -97,26 +97,18 @@ function getCurrentRateLimitWindow(windowSeconds: number): {
   };
 }
 
-/**
- * The limiter's bucket for an address: an IPv6 address's /64, IPv4 (and
- * IPv4-mapped) addresses whole. See networkOf.
- */
-export function toRateLimitBucket(clientIp: string): string {
-  return networkOf(clientIp);
-}
-
 export function buildGenerationRateLimitKey(
   clientIp: string,
   windowStartSeconds: number,
 ): string {
-  return `ratelimit:v2:generate:${encodeURIComponent(toRateLimitBucket(clientIp))}:${windowStartSeconds}`;
+  return `ratelimit:v2:generate:${encodeURIComponent(networkOf(clientIp))}:${windowStartSeconds}`;
 }
 
 export function buildGenerationInfrastructureRateLimitKey(
   clientIp: string,
   windowStartSeconds: number,
 ): string {
-  return `ratelimit:v2:generate-infrastructure:${encodeURIComponent(toRateLimitBucket(clientIp))}:${windowStartSeconds}`;
+  return `ratelimit:v2:generate-infrastructure:${encodeURIComponent(networkOf(clientIp))}:${windowStartSeconds}`;
 }
 
 export function getGenerationRateLimitMessage(

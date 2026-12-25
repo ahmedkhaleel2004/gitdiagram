@@ -157,7 +157,7 @@ describe("a repository's archive", () => {
     expect(result.entries).toHaveLength(6);
   });
 
-  it("reads the commit it holds, and another one when asked", async () => {
+  it("asks for the default branch and reads the commit it holds", async () => {
     const commit = "0123456789abcdef0123456789abcdef01234567";
     const fetchMock = vi.fn(
       async (_url: string) =>
@@ -180,13 +180,12 @@ describe("a repository's archive", () => {
     const result = startRepositoryArchive({
       username: "owner",
       repo: "repo",
-      ref: "refs/pull/7/head",
       worthOf: () => 1,
     });
     expect(await result.done).toBe(true);
     expect(result.commit()).toBe(commit);
     expect(fetchMock.mock.calls[0]![0]).toBe(
-      "https://codeload.github.com/owner/repo/tar.gz/refs/pull/7/head",
+      "https://codeload.github.com/owner/repo/tar.gz/HEAD",
     );
   });
 

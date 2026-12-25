@@ -105,7 +105,7 @@ export async function readRepositoryForVideo(params: {
     },
   );
   logLeftOut(data.leftOut);
-  const prepared = prepareRepositoryContext(data, VIDEO_READING_LIMITS);
+  const prepared = prepareRepositoryContext(data);
   const [source, pictures] = await Promise.all([
     fetchSourceContext({
       username,

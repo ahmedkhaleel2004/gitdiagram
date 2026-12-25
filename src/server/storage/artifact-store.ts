@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { DiagramStateResponse } from "~/features/diagram/types";
 import type { GenerationSessionAudit } from "~/features/diagram/graph";
-import { redactUpstreamProviderTextForSharedRecord } from "~/server/generate/errors";
+import { toStoredSessionSummary } from "~/server/generate/session-audit";
 import {
   getPublicPreviewKey,
   getReadLocations,
@@ -27,50 +27,6 @@ import type {
 // wait long enough for one normal replacement to finish.
 const ARTIFACT_LOCK_TTL_MS = R2_REQUEST_TIMEOUT_MS * 2 + 25_000;
 const ARTIFACT_LOCK_WAIT_MS = R2_REQUEST_TIMEOUT_MS * 2 + 10_000;
-
-export function toStoredSessionSummary(
-  audit: GenerationSessionAudit,
-): GenerationSessionAudit {
-  return {
-    sessionId: audit.sessionId,
-    status: audit.status,
-    stage: audit.stage,
-    provider: audit.provider,
-    model: audit.model,
-    analysisModel: audit.analysisModel,
-    sourcePaths: audit.sourcePaths,
-    unavailableSourceCount: audit.unavailableSourceCount,
-    quotaStatus: audit.quotaStatus,
-    quotaBucket: audit.quotaBucket,
-    quotaDateUtc: audit.quotaDateUtc,
-    actualCommittedTokens: audit.actualCommittedTokens,
-    quotaResetAt: audit.quotaResetAt,
-    estimatedCost: audit.estimatedCost,
-    finalCost: audit.finalCost,
-    // Successful artifacts already carry the canonical graph at the top level.
-    // Keep failed-session context, but avoid serializing the same successful
-    // graph twice. Older version-1 artifacts with both copies remain readable.
-    graph: audit.status === "failed" ? audit.graph : null,
-    graphAttempts: audit.status === "failed" ? audit.graphAttempts : [],
-    // Keep compact billing evidence for mixed-model runs across reloads.
-    stageUsages: (audit.stageUsages ?? []).filter(
-      (stage) => stage.stage !== "estimate",
-    ),
-    // The live SSE audit may show a caller their own provider's raw error, but
-    // this summary is written to shared storage (the public failure record and
-    // the artifact's latest session summary) and served to later visitors, so
-    // raw upstream provider text must never survive into it.
-    validationError: redactUpstreamProviderTextForSharedRecord(
-      audit.validationError,
-    ),
-    failureStage: audit.failureStage,
-    compilerError: audit.compilerError,
-    renderError: audit.renderError,
-    timeline: [],
-    createdAt: audit.createdAt,
-    updatedAt: audit.updatedAt,
-  };
-}
 
 function getArtifactLockKey(location: StorageLocation): string {
   const digest = createHash("sha256")

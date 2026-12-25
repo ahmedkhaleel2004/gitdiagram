@@ -17,7 +17,7 @@ const EXCLUDED =
 const TEST_NAME =
   /(?:^|\/)(?:[^/]*[a-z0-9._-](?:Tests?|Specs?)|[^/]*-tests?|[^/]*test(?:ing)?-(?:support|utils?))(?:\/|\.(?:kt|java|swift|cs|scala|php|dart|groovy)$)/;
 // Module files that often only declare or re-export their siblings.
-const BARREL = /(?:^|\/)(?:index|mod|__init__)\.(?!html?$)[^/]+$/i;
+export const BARREL = /(?:^|\/)(?:index|mod|__init__)\.(?!html?$)[^/]+$/i;
 const SOURCE =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|kts|swift|cs|cpp|cc|c|h|hpp|rb|php|ex|exs|scala|sc|clj[cs]?|dart|lua|jl|r|vue|svelte|astro|proto|graphql|mm?|zig|odin|nim|hs|ml|fs|erl|sol|cu|cuh|metal|glsl|wgsl|asm|sv|v|vhdl?|pl|pm|vb|pas|f90|gd|ino|tf|y|l)$/i;
 const MANIFEST =
@@ -68,15 +68,11 @@ export interface ReadingRules {
   readmeCharacters: number;
 }
 
-/** How much of a repository is shown, in characters. */
-export interface ReadingLimits {
-  sourceCharacters: number;
-  readmeCharacters: number;
-  treeCharacters: number;
-}
-
-/** For the video writers, who quote real code on screen. */
-export const VIDEO_READING_LIMITS: ReadingLimits = {
+/**
+ * How much of a repository is shown, in characters, to the video writers, who
+ * quote real code on screen.
+ */
+export const VIDEO_READING_LIMITS = {
   sourceCharacters: 48_000,
   readmeCharacters: 8_500,
   treeCharacters: 24_000,
@@ -462,14 +458,11 @@ function groupPathsByFolder(
 }
 
 /** What the video writers read of a repository beside its code. */
-export function prepareRepositoryContext(
-  data: GithubData,
-  limits: ReadingLimits,
-) {
+export function prepareRepositoryContext(data: GithubData) {
   const selectedPaths = rankSourcePaths(data, MAX_SOURCE_FILES);
   const allPaths = data.fileTree.split("\n");
   const { isSource } = readingRules(data.pathTypes);
-  const { readmeCharacters } = limits;
+  const { readmeCharacters, treeCharacters } = VIDEO_READING_LIMITS;
   const runtimePaths = allPaths.filter(isSource);
   // Large code repositories do not need test/asset inventories in the model
   // prompt. Keep the original tree for small or primarily non-code projects.
@@ -513,7 +506,7 @@ export function prepareRepositoryContext(
     const cost =
       (folder === path ? 0 : path.length - folder.length) +
       (opened.has(folder) ? 0 : folder.length + 3);
-    if (characters + cost > limits.treeCharacters) continue;
+    if (characters + cost > treeCharacters) continue;
     paths.push(path);
     opened.add(folder);
     characters += cost;

@@ -147,6 +147,24 @@ describe("createGenerationSseWriter", () => {
     expect(body).toContain('"error":"Generation timed out."');
   });
 
+  it("drops every write after a client cancels, a terminal one included", async () => {
+    const harness = createWriterHarness(4);
+
+    harness.abort("client");
+
+    await expect(
+      harness.writer.send(
+        { status: "error", error: "Generation timed out." },
+        { allowDeadlineTerminal: true },
+      ),
+    ).resolves.toBe(false);
+    await expect(harness.writer.sendComment("keep-alive")).resolves.toBe(false);
+    await harness.writer.close();
+    await expect(harness.writer.send(message("closed"))).resolves.toBe(false);
+
+    await expect(new Response(harness.stream).text()).resolves.toBe("");
+  });
+
   it("marks cancellation and aborts generation when enqueue fails", async () => {
     const state: GenerationStreamState = {
       streamClosed: false,

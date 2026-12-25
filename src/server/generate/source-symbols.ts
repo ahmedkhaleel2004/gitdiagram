@@ -107,7 +107,7 @@ function isDistinctive(name: string): boolean {
   return /^[A-Z]|[a-z][A-Z]|_/.test(name);
 }
 
-function folderOf(path: string): string {
+export function folderOf(path: string): string {
   return path.slice(0, path.lastIndexOf("/") + 1);
 }
 

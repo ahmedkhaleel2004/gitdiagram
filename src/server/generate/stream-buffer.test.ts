@@ -1,31 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import {
-  canWriteStreamMessage,
-  coalesceTextChunks,
-} from "~/server/generate/stream-buffer";
-
-describe("canWriteStreamMessage", () => {
-  it("drops normal writes and client-cancelled terminal writes after abort", () => {
-    expect(
-      canWriteStreamMessage({
-        abortCause: "deadline",
-        aborted: true,
-        allowDeadlineTerminal: false,
-        streamClosed: false,
-      }),
-    ).toBe(false);
-    expect(
-      canWriteStreamMessage({
-        abortCause: "client",
-        aborted: true,
-        allowDeadlineTerminal: true,
-        streamClosed: false,
-      }),
-    ).toBe(false);
-  });
-});
+import { coalesceTextChunks } from "~/server/generate/stream-buffer";
 
 async function collect(source: AsyncIterable<string>): Promise<string[]> {
   const chunks: string[] = [];
@@ -51,17 +27,20 @@ describe("coalesceTextChunks", () => {
     expect(chunks.join("")).toBe("first second third");
   });
 
-  it("flushes a batch at the configured size bound", async () => {
+  it("flushes a batch at the size bound of 2,048 characters", async () => {
+    const [b, c, d] = ["b", "c", "d"].map((letter) => letter.repeat(1_024));
     async function* source() {
       yield "a";
-      yield "bb";
-      yield "cc";
-      yield "dd";
+      yield b!;
+      yield c!;
+      yield d!;
     }
 
-    await expect(
-      collect(coalesceTextChunks(source(), { maxCharacters: 4 })),
-    ).resolves.toEqual(["a", "bbcc", "dd"]);
+    await expect(collect(coalesceTextChunks(source()))).resolves.toEqual([
+      "a",
+      `${b}${c}`,
+      d,
+    ]);
   });
 
   it("does not prefetch source chunks while the consumer handles a batch", async () => {

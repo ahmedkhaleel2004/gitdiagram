@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GenerationSessionAudit } from "~/features/diagram/graph";
 import { BYOK_UPSTREAM_ERROR_PREFIX } from "~/server/generate/errors";
+import { toStoredSessionSummary } from "~/server/generate/session-audit";
 import type { DiagramArtifact } from "~/server/storage/types";
 
 const storageMocks = vi.hoisted(() => ({
@@ -25,7 +26,6 @@ vi.mock("~/server/storage/distributed-lock", () => ({
 import {
   getPublicDiagramPreview,
   getStoredDiagramState,
-  toStoredSessionSummary,
   writeDiagramArtifact,
   writePublicDiagramPreview,
 } from "~/server/storage/artifact-store";
@@ -50,7 +50,6 @@ function createAudit(params: {
     graph,
     graphAttempts: [],
     stageUsages: [],
-    timeline: [],
     createdAt: params.createdAt,
     updatedAt: params.updatedAt,
   };
@@ -199,7 +198,11 @@ describe("reading older artifacts", () => {
       updatedAt: "2026-07-13T12:01:00Z",
       diagram: "flowchart TD; A-->B",
     });
-    artifact.latestSessionSummary.explanation = "Duplicate explanation";
+    Object.assign(artifact.latestSessionSummary, {
+      explanation: "Duplicate explanation",
+      compiledDiagram: "flowchart TD; A-->B",
+      timeline: [{ stage: "started", createdAt: "2026-07-13T12:00:00Z" }],
+    });
     artifact.latestSessionSummary.sourcePaths = ["src/main.ts"];
     storageMocks.getJsonObject.mockResolvedValue(artifact);
 
@@ -217,11 +220,12 @@ describe("reading older artifacts", () => {
         sessionId: "legacy",
         graph: null,
         graphAttempts: [],
-        timeline: [],
         sourcePaths: ["src/main.ts"],
       },
     });
     expect(result?.latestSessionAudit).not.toHaveProperty("explanation");
+    expect(result?.latestSessionAudit).not.toHaveProperty("compiledDiagram");
+    expect(result?.latestSessionAudit).not.toHaveProperty("timeline");
     expect(artifact.latestSessionSummary.graph).toBe(graph);
     expect(storageMocks.putJsonObject).not.toHaveBeenCalled();
   });
@@ -238,7 +242,6 @@ describe("toStoredSessionSummary", () => {
     audit.analysisModel = "gpt-5.6-terra";
     audit.sourcePaths = ["src/main.ts"];
     audit.unavailableSourceCount = 1;
-    audit.explanation = "Large source-grounded brief";
     audit.stageUsages = [
       {
         stage: "explanation",
@@ -269,7 +272,6 @@ describe("toStoredSessionSummary", () => {
       unavailableSourceCount: 1,
       stageUsages: audit.stageUsages,
     });
-    expect(reloaded).not.toHaveProperty("explanation");
     expect(reloaded.graph).toBeNull();
   });
 

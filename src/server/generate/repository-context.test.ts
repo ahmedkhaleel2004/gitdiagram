@@ -7,7 +7,6 @@ import {
   readingRules,
   rankSourcePaths,
   selectAnalysisModel,
-  VIDEO_READING_LIMITS,
   digestReadme,
   MAX_SOURCE_FILE_BYTES,
 } from "./repository-context";
@@ -138,7 +137,7 @@ describe("repository evidence preparation", () => {
       ),
     ]);
     data.readme = "A".repeat(100000);
-    const context = prepareRepositoryContext(data, VIDEO_READING_LIMITS);
+    const context = prepareRepositoryContext(data);
     expect(context.fileTree.length).toBeLessThanOrEqual(25_000);
     expect(context.readme.length).toBeLessThan(8_600);
     expect(context.fileTree).toContain("src/feature_11/");
@@ -189,7 +188,6 @@ describe("repository evidence preparation", () => {
   it("groups the tree by folder and says a folder's path once", () => {
     const context = prepareRepositoryContext(
       repository(["main.py", "src/b.ts", "src/a.ts", "src/ui/view.ts"]),
-      VIDEO_READING_LIMITS,
     );
     expect(context.fileTree).toBe(
       "(root): main.py\nsrc/: a.ts b.ts\nsrc/ui/: view.ts",
@@ -291,13 +289,9 @@ describe("repository evidence preparation", () => {
   });
   it("reports GitHub's partial listing even when every listed path fits", () => {
     const data = repository(["src/main.ts"]);
-    expect(
-      prepareRepositoryContext(data, VIDEO_READING_LIMITS).treeTruncated,
-    ).toBe(false);
+    expect(prepareRepositoryContext(data).treeTruncated).toBe(false);
     data.treeTruncated = true;
-    expect(
-      prepareRepositoryContext(data, VIDEO_READING_LIMITS).treeTruncated,
-    ).toBe(true);
+    expect(prepareRepositoryContext(data).treeTruncated).toBe(true);
   });
 });
 

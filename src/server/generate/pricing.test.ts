@@ -59,16 +59,14 @@ describe("createEstimateCostSummary", () => {
       model: "gpt-5.6-terra",
       explanationInputTokens: 100,
       graphStaticInputTokens: 200,
-      approximate: true,
+      note: "Actual usage may be higher.",
     });
 
     expect(result.kind).toBe("estimate");
     expect(result.approximate).toBe(true);
     expect(result.usage.inputTokens).toBe(8_300);
     expect(result.usage.outputTokens).toBe(14_000);
-    expect(result.note).toContain(
-      "estimated output usage; actual usage may be higher",
-    );
+    expect(result.note).toBe("Actual usage may be higher.");
   });
 });
 
@@ -179,7 +177,7 @@ describe("mixed-model measured costs", () => {
       analysisModel: "gpt-5.6-terra",
       explanationInputTokens: 1000,
       graphStaticInputTokens: 200,
-      approximate: true,
+      note: "",
     });
     expect(total.amountUsd).toBeCloseTo(
       (1000 * 2 + 8000 * 12 + 8200 * 0.2 + 6000 * 1.2) / 1e6,
@@ -232,7 +230,7 @@ describe("GPT-6 Luna pricing", () => {
       singlePass: true,
       explanationInputTokens: 1000,
       graphStaticInputTokens: 200,
-      approximate: true,
+      note: "",
       analysisServiceTier: "priority",
       graphServiceTier: "priority",
     });

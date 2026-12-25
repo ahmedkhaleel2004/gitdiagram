@@ -14,7 +14,7 @@ import {
   EXPLANATION_ESTIMATED_OUTPUT_TOKENS,
   GRAPH_ESTIMATED_OUTPUT_TOKENS,
   GRAPH_RETRY_INPUT_BUFFER_TOKENS,
-} from "~/server/generate/pricing";
+} from "~/server/generate/generation-policy";
 
 const DEFAULT_DAILY_LIMIT_TOKENS = 10_000_000;
 const DEFAULT_MODEL_FAMILY = "gpt-6-luna";

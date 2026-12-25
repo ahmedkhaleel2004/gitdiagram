@@ -393,11 +393,10 @@ export async function streamCompletion({
           continue;
         }
 
-        if (event.type === "response.failed") {
-          throw new Error(getResponseFailureMessage(event.response));
-        }
-
-        if (event.type === "response.incomplete") {
+        if (
+          event.type === "response.failed" ||
+          event.type === "response.incomplete"
+        ) {
           throw new Error(getResponseFailureMessage(event.response));
         }
 

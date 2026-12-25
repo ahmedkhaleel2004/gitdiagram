@@ -50,7 +50,6 @@ const audit = {
   graph: null,
   graphAttempts: [],
   stageUsages: [],
-  timeline: [],
   createdAt: "2026-07-16T07:00:00.000Z",
   updatedAt: "2026-07-16T07:00:00.000Z",
 };

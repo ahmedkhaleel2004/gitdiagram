@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { DiagramStreamMessage } from "~/features/diagram/types";
+import { readJsonBody } from "~/server/http/same-origin-json";
 
 export const MAX_GENERATION_REQUEST_BYTES = 16 * 1024;
 
@@ -54,75 +55,17 @@ export type GenerateRequestParseResult =
 export async function parseGenerateRequest(
   request: Request,
 ): Promise<GenerateRequestParseResult> {
-  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
-  if (!contentType.startsWith("application/json")) {
-    return {
-      success: false,
-      status: 415,
-      error: "Content-Type must be application/json.",
-      errorCode: "VALIDATION_ERROR",
-    };
-  }
-
-  const contentLength = Number(request.headers.get("content-length"));
-  if (
-    Number.isFinite(contentLength) &&
-    contentLength > MAX_GENERATION_REQUEST_BYTES
-  ) {
-    return {
-      success: false,
-      status: 413,
-      error: "Request payload is too large.",
-      errorCode: "PAYLOAD_TOO_LARGE",
-    };
-  }
-
-  let body: string;
-  try {
-    body = await request.text();
-  } catch {
-    return {
-      success: false,
-      status: 400,
-      error: "Invalid request payload.",
-      errorCode: "VALIDATION_ERROR",
-    };
-  }
-
-  if (
-    new TextEncoder().encode(body).byteLength > MAX_GENERATION_REQUEST_BYTES
-  ) {
-    return {
-      success: false,
-      status: 413,
-      error: "Request payload is too large.",
-      errorCode: "PAYLOAD_TOO_LARGE",
-    };
-  }
-
-  let payload: unknown;
-  try {
-    payload = JSON.parse(body) as unknown;
-  } catch {
-    return {
-      success: false,
-      status: 400,
-      error: "Invalid request payload.",
-      errorCode: "VALIDATION_ERROR",
-    };
-  }
-
-  const parsed = generateRequestSchema.safeParse(payload);
-  if (!parsed.success) {
-    return {
-      success: false,
-      status: 400,
-      error: "Invalid request payload.",
-      errorCode: "VALIDATION_ERROR",
-    };
-  }
-
-  return { success: true, data: parsed.data };
+  const body = await readJsonBody(request, {
+    schema: generateRequestSchema,
+    maxBytes: MAX_GENERATION_REQUEST_BYTES,
+  });
+  return body.success
+    ? body
+    : {
+        ...body,
+        errorCode:
+          body.status === 413 ? "PAYLOAD_TOO_LARGE" : "VALIDATION_ERROR",
+      };
 }
 
 export function sseMessage(payload: DiagramStreamMessage): string {

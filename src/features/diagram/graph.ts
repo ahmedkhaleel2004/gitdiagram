@@ -118,12 +118,6 @@ export interface GraphAttemptAudit {
   createdAt: string;
 }
 
-interface GenerationTimelineEvent {
-  stage: string;
-  message?: string;
-  createdAt: string;
-}
-
 type DiagramSessionStatus = "idle" | "running" | "succeeded" | "failed";
 
 export interface GenerationSessionAudit {
@@ -142,16 +136,13 @@ export interface GenerationSessionAudit {
   quotaResetAt?: string;
   estimatedCost?: GenerationCostSummary;
   finalCost?: GenerationCostSummary;
-  explanation?: string;
   graph: DiagramGraph | null;
   graphAttempts: GraphAttemptAudit[];
   stageUsages: GenerationStageUsage[];
-  compiledDiagram?: string;
   validationError?: string;
   failureStage?: string;
   compilerError?: string;
   renderError?: string;
-  timeline: GenerationTimelineEvent[];
   createdAt: string;
   updatedAt: string;
 }

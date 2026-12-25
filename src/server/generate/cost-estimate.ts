@@ -210,7 +210,6 @@ export async function estimateGenerationCost(params: {
     explanationInputTokens:
       explanationCount.inputTokens + (params.evidenceTokenReserve ?? 0),
     graphStaticInputTokens: graphStaticCount.inputTokens,
-    approximate: true,
     note: noteParts.join(" "),
   });
 

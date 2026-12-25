@@ -697,12 +697,15 @@ function findReadmeBlob(
   return undefined;
 }
 
-/** The body, or null when it is longer than `limit` bytes. */
-async function readAtMost(
+/** The body, or null when it is no "ok" answer or longer than `limit` bytes. */
+export async function readBoundedBytes(
   response: Response,
   limit: number,
-): Promise<Uint8Array | null> {
-  if (!response.body) return null;
+): Promise<Buffer | null> {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    return null;
+  }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -742,13 +745,9 @@ async function readPublicReadme(
       redirect: "manual",
       signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
     });
-    if (!response.ok) {
-      await response.body?.cancel();
-      return null;
-    }
-    const bytes = await readAtMost(response, blob.size);
+    const bytes = await readBoundedBytes(response, blob.size);
     if (!bytes || !matchesGitBlob(bytes, blob.sha)) return null;
-    return Buffer.from(bytes).toString("utf-8");
+    return bytes.toString("utf-8");
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof Error && error.message === REPOSITORY_TOO_LARGE_ERROR)
