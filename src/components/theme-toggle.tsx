@@ -7,7 +7,6 @@ import { cn } from "~/lib/utils";
 
 interface ThemeToggleProps {
   className?: string;
-  onToggle?: () => void;
   /** "switch": the rocker alone. "row": a menu row, words left, rocker right. */
   variant?: "switch" | "row";
 }
@@ -73,16 +72,12 @@ function Rocker() {
 /** Light or dark. Light is the default for everyone (see providers.tsx). */
 export function ThemeToggle({
   className,
-  onToggle,
   variant = "switch",
 }: ThemeToggleProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useHydrated();
   const isDark = mounted && resolvedTheme === "dark";
-  const toggle = () => {
-    setTheme(isDark ? "light" : "dark");
-    onToggle?.();
-  };
+  const toggle = () => setTheme(isDark ? "light" : "dark");
 
   if (variant === "row") {
     return (

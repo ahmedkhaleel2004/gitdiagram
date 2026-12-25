@@ -307,10 +307,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             {/* Phones keep the header to the name, the stars and ☰: the
                 light switch lives here instead, so it shows once. */}
             <ThemeToggle variant="row" className={styles.menuTheme} />
-            {/* The stars, which the phone bar leaves out. */}
             <a
               href={GITHUB_REPO_URL}
-              className={styles.menuStar}
               aria-label="GitDiagram on GitHub"
               onClick={closeMenu}
             >
