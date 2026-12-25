@@ -147,9 +147,6 @@
     --e6-groove-floor-a: 0.42;
     --e6-groove-hi-ink: #000;
     --e6-groove-hi-a: 0.55;
-    --e6-key: #c084fc;
-    --e6-key-top: #d6b0fe;
-    --e6-key-ink: #12081d;
     --e6-key-shade: 40, 8, 84;
     --e6-key-rim: #07040b;
     --e6-key-side: #5b2a99;
@@ -537,6 +534,7 @@
     top: 8px;
     width: 14px;
     height: 14px;
+    transition: color 200ms ease;
   }
   .e6-switch .e6-switch-sun {
     left: 8px;
@@ -562,9 +560,6 @@
   /* Follows the theme class, which is set before first paint. On: the
      track lights purple, the knob is a pale lavender cap over the moon's
      side, and the moon itself glows. */
-  .e6-switch svg {
-    transition: color 200ms ease;
-  }
   .dark .e6-switch {
     background: color-mix(in srgb, var(--e6-key-side) 55%, var(--e6-well));
     box-shadow:
@@ -589,8 +584,6 @@
   .e6-switch .e6-switch-knob svg {
     top: 5px;
     left: 5px;
-    width: 14px;
-    height: 14px;
     transition:
       opacity 200ms ease,
       transform 260ms var(--ease-out);
@@ -857,9 +850,7 @@
     0 18px 36px -12px rgba(var(--e6-shade), calc(0.3 * var(--e6-shade-a))) !important;
 }
 
-.e6-toast-key,
-.star-reminder-toast [data-button],
-.star-reminder-toast button:not([data-close-button]) {
+.e6-toast-key {
   border: 0 !important;
   border-radius: 10px !important;
   cursor: pointer !important;
@@ -927,7 +918,6 @@ html:has([data-fullscreen][aria-modal="true"]) .star-reminder-toast {
   .tooltip-content[data-state="delayed-open"],
   .tooltip-content[data-state="instant-open"],
   .status-message {
-    filter: none;
     transform: none;
   }
 }
