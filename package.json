@@ -31,6 +31,7 @@
     "home:layouts": "node scripts/home-layouts.mjs",
     "video:posters": "bun --conditions=react-server scripts/backfill-video-posters.ts",
     "ai-visibility:run": "bun --conditions=react-server scripts/ai-visibility-run.ts",
+    "shots": "node scripts/shots.mjs",
     "indexnow:submit-sitemap": "bun scripts/indexnow-submit-sitemap.ts",
     "test": "vitest run",
     "test:watch": "vitest",
