@@ -32,7 +32,7 @@ bun run gate           # everything ci checks, side by side, about 30 s
 bun run shots <origin> <out-dir> --paths /,/browse --themes light,dark   # screenshots, about 1 s each
 ```
 
-the gate is `bun run gate`: lint, format, knip, audit, tests, build, both workers, then typecheck, video tracing and perf budgets. it prints one line per check and the full log of any that failed. run it in the foreground; `bun run gate test lint` runs only those.
+the gate is `bun run gate`: lint, format, knip, audit, tests, build, all five workers, then typecheck, video tracing and perf budgets. it prints one line per check and the full log of any that failed. run it in the foreground; `bun run gate test lint` runs only those.
 
 environment: copy `.env.example` to `.env` (`docs/dev-setup.md`). path alias `~` is `src/`. `experiments/` is left out of typecheck and lint.
 

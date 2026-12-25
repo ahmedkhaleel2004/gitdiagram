@@ -119,7 +119,28 @@ describe("video watch page without a video", () => {
 describe("video watch page with a video", () => {
   beforeEach(() => store.readVideoArtifact.mockResolvedValue(artifact));
 
+  it("shows Google the video only when it shows the repository", async () => {
+    const robotsWith = async (stargazerCount: number, failed = false) => {
+      diagramState.readPublicDiagramState.mockResolvedValue({
+        state: failed ? null : { stargazerCount },
+        failed,
+      });
+      return (await generateMetadata({ params })).robots;
+    };
+    expect(await robotsWith(12)).toMatchObject({
+      index: true,
+      googleBot: { index: false },
+    });
+    expect(await robotsWith(5_000)).toBeUndefined();
+    // A failed read says nothing about the repository.
+    expect(await robotsWith(0, true)).toBeUndefined();
+  });
+
   it("previews the stored poster and MP4", async () => {
+    diagramState.readPublicDiagramState.mockResolvedValue({
+      state: { stargazerCount: 5_000 },
+      failed: false,
+    });
     const metadata = await generateMetadata({ params });
     expect(metadata.robots).toBeUndefined();
     expect(metadata.title).toBe(

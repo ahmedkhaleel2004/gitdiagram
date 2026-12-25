@@ -6,6 +6,7 @@ import {
   repositoryMarkdown,
   type MarkdownSponsor,
 } from "~/features/diagram/markdown";
+import { HIDDEN_FROM_GOOGLE_HEADER } from "~/features/seo/google-index";
 import { repositoryName } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import {
@@ -54,7 +55,10 @@ function markdownResponse(body: string, status: number, canonical: string) {
       Link: `<${canonical}>; rel="canonical"`,
       // The page URL answers Markdown or HTML by the Accept header.
       Vary: "Accept",
-      ...(status === 200 ? {} : { "X-Robots-Tag": "noindex" }),
+      // Google has the page itself, or is meant to have neither.
+      ...(status === 200
+        ? HIDDEN_FROM_GOOGLE_HEADER
+        : { "X-Robots-Tag": "noindex" }),
     },
   });
 }

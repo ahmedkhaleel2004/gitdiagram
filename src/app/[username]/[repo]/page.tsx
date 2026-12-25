@@ -12,6 +12,10 @@ import {
   repositoryPageDescription,
   repositoryPageTitle,
 } from "~/features/seo/repository-page";
+import {
+  HIDDEN_FROM_GOOGLE,
+  isGoogleRepository,
+} from "~/features/seo/google-index";
 import { SITE_URL } from "~/lib/site";
 import { repositoryName } from "~/lib/repository-name";
 import { earlyStateScript } from "~/features/diagram/early-state";
@@ -65,7 +69,7 @@ export async function generateMetadata({
     height: 630,
     alt: `${name.owner}/${name.repo} architecture diagram`,
   };
-  const title = repositoryPageTitle(name.owner, name.repo, Boolean(readout));
+  const title = repositoryPageTitle(name.owner, name.repo);
   const description = repositoryPageDescription(name.owner, name.repo, readout);
 
   return {
@@ -80,7 +84,15 @@ export async function generateMetadata({
     // An opted-out repository (src/lib/noindex-repos.ts) stays out as well.
     ...((!state && !failed) || isNoindexRepository(username, repo)
       ? { robots: { index: false, follow: true } }
-      : {}),
+      : // Only the pages worth a search result are shown to Google
+        // (src/features/seo/google-index.ts).
+        state &&
+          !(
+            readout?.componentCount &&
+            isGoogleRepository(repo, state.stargazerCount)
+          )
+        ? { robots: HIDDEN_FROM_GOOGLE }
+        : {}),
     openGraph: {
       title,
       description,

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { GOOGLE_RULE_SINCE } from "~/features/seo/google-index";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Sitemaps from "~/lib/sitemaps";
 
@@ -191,25 +192,6 @@ describe("sitemap", () => {
     expect(without).not.toContain("https://gitdiagram.com/videos");
   });
 
-  it("lists a diagram image only for selected public pages, even on later shards", async () => {
-    store.browse = [
-      ...Array.from({ length: 30 }, (_, i) => entry(i)),
-      { ...entry(30), username: "public-apis", repo: "public-apis" },
-      { ...entry(31), username: "sindresorhus", repo: "awesome" },
-    ];
-    const first = await sitemap({ id: Promise.resolve("0") });
-    const second = await sitemap({ id: Promise.resolve("1") });
-    const pages = [...first, ...second];
-    const url = "https://gitdiagram.com/public-apis/public-apis";
-    expect(second.find((page) => page.url === url)?.images).toEqual([
-      `${url}/diagram.png`,
-    ]);
-    expect(pages.filter((page) => page.images)).toHaveLength(1);
-    expect(
-      pages.some((page) => page.url.endsWith("/sindresorhus/awesome")),
-    ).toBe(true);
-  });
-
   it("lists the architecture hubs and each of their pages", async () => {
     store.hubs = {
       updatedAt: "2026-11-09T07:45:00.000Z",
@@ -236,11 +218,19 @@ describe("sitemap", () => {
 });
 
 describe("sitemap order", () => {
-  it("opens the first page with the most-starred repositories, each once", async () => {
+  it("opens the first page with the repositories Google may show, each once", async () => {
     store.videos = [{ owner: "acme", repo: "video-0" }];
+    const stars: Record<number, number> = {
+      3: 50_000,
+      9: 60_000,
+      12: 499,
+      25: 90_000,
+    };
     store.browse = Array.from({ length: 30 }, (_, index) => ({
       ...entry(index),
-      stargazerCount: index === 25 ? 90_000 : index === 3 ? 50_000 : 10,
+      stargazerCount: stars[index] ?? 10,
+      // Well known, but drawn before diagrams had a structure.
+      ...(index === 9 ? { lastSuccessfulAt: "2025-04-01T00:00:00.000Z" } : {}),
     }));
     const pages = [
       ...(await sitemap({ id: Promise.resolve("0") })),
@@ -249,14 +239,16 @@ describe("sitemap order", () => {
     ];
     const urls = pages.map((route) => route.url);
     const repoUrls = urls.filter((url) => url.includes("/acme/repo-"));
-    // Every repository once, the starred ones first (all 30 fit the small
-    // test cap of 1,000 popular entries, so the order is by stars).
     expect(new Set(repoUrls).size).toBe(30);
-    expect(repoUrls.slice(0, 2)).toEqual([
+    expect(repoUrls.slice(0, 3)).toEqual([
       "https://gitdiagram.com/acme/repo-25",
       "https://gitdiagram.com/acme/repo-3",
+      "https://gitdiagram.com/acme/repo-0",
     ]);
     expect(urls).toHaveLength(new Set(urls).size);
+    // Made before the rule: dated by it, so Google fetches the page again.
+    const old = pages.find((page) => page.url.endsWith("/acme/repo-9"));
+    expect(old?.lastModified).toEqual(GOOGLE_RULE_SINCE);
   });
 
   it("leaves out repositories whose owners opted out of search", async () => {

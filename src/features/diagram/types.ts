@@ -92,4 +92,6 @@ export interface DiagramStateResponse {
   visibility?: RepositoryVisibility;
   /** "owner/Repo" as GitHub spells it, when the stored diagram knows. */
   githubName?: string;
+  /** Stars when the diagram was made, when known. */
+  stargazerCount?: number;
 }

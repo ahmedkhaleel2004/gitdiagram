@@ -32,29 +32,15 @@ export function getSitemapUrls(siteUrl: string, sitemapCount: number) {
   );
 }
 
-/**
- * How many of the most-starred repositories open the first sitemap page,
- * before the video watch pages and the rest of the catalog: the pages people
- * ask search engines and assistants about ("how is deno structured"), so
- * crawlers that read only the first page still find them.
- */
-export const POPULAR_SITEMAP_COUNT = 1_000;
-
-/**
- * The `count` most-starred of `entries`, most stars first (ties by name).
- * Sorts the list it is given.
- */
+/** `entries` with the most stars first (ties by name). Sorts the list given. */
 export function mostStarredEntries(
   entries: BrowseIndexEntry[],
-  count: number,
 ): BrowseIndexEntry[] {
-  return entries
-    .sort(
-      (left, right) =>
-        (right.stargazerCount ?? 0) - (left.stargazerCount ?? 0) ||
-        `${left.username}/${left.repo}`.localeCompare(
-          `${right.username}/${right.repo}`,
-        ),
-    )
-    .slice(0, count);
+  return entries.sort(
+    (left, right) =>
+      (right.stargazerCount ?? 0) - (left.stargazerCount ?? 0) ||
+      `${left.username}/${left.repo}`.localeCompare(
+        `${right.username}/${right.repo}`,
+      ),
+  );
 }

@@ -10,6 +10,7 @@ import {
   topCounts,
   topFolders,
 } from "~/features/architecture-report/traits";
+import { isGoogleRepository } from "~/features/seo/google-index";
 
 // Architecture hubs (/architecture-examples/{hub}): lists of public diagrams
 // by GitHub language and by kind of project, with a short summary of what
@@ -25,8 +26,6 @@ export const HUB_PAGE_SIZE = 50;
 export const HUB_MAX_REPOSITORIES = 1000;
 /** A hub with fewer repositories is not published. */
 export const HUB_MIN_REPOSITORIES = 40;
-/** Only repositories with at least this many stars are listed. */
-const HUB_MIN_STARS = 10;
 /** The summary reads this many of a hub's most-starred diagrams. */
 const HUB_PATTERN_SAMPLE = 200;
 /** With fewer read diagrams than this, a hub shows no summary yet. */
@@ -388,7 +387,8 @@ export function hubCandidates(
   for (const entry of entries) {
     const language = entry.language?.trim();
     const stars = entry.stargazerCount ?? 0;
-    if (!language || stars < HUB_MIN_STARS) continue;
+    // Only pages Google may show are listed.
+    if (!language || !isGoogleRepository(entry.repo, stars)) continue;
     const key = repositoryKey(entry.username, entry.repo);
     if (seen.has(key)) continue;
     seen.add(key);

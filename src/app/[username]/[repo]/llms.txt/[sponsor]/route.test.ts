@@ -84,7 +84,7 @@ describe("a sponsor's Markdown is never stored", () => {
     expect(shown.status).toBe(200);
     expect(shown.headers.get("cache-control")).toBe("no-store");
     expect(shown.headers.get("vary")).toBe("Accept");
-    expect(shown.headers.get("x-robots-tag")).toBeNull();
+    expect(shown.headers.get("x-robots-tag")).toBe("googlebot: noindex");
 
     const unknown = await call("nobody-2020-01");
     expect(unknown.status).toBe(404);
