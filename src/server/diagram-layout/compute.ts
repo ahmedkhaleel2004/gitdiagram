@@ -14,6 +14,7 @@ import {
 } from "~/features/diagram/text-widths";
 import { VIEWER_TEXT } from "~/components/mermaid-diagram-carving";
 import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-security";
+import { launchChromium } from "~/server/chromium";
 import { logEvent } from "~/server/log";
 import { videoSegmentsRunning } from "~/server/render-load";
 import { currentLayoutVersion } from "./store";
@@ -77,33 +78,12 @@ let running = 0;
 const queue: (() => void)[] = [];
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
-async function launch(dir: string): Promise<Browser> {
-  const puppeteer = (await import("puppeteer-core")).default;
-  const executablePath = process.env.VIDEO_RENDER_CHROME_PATH?.trim();
-  if (!executablePath)
-    throw new Error(
-      "Set VIDEO_RENDER_CHROME_PATH to a headless Chromium to lay diagrams out.",
-    );
-  // Extra Chromium flags for this host, such as a container's --no-sandbox.
-  const args =
-    process.env.VIDEO_RENDER_CHROME_ARGS?.split(/\s+/).filter(Boolean) ?? [];
-  return puppeteer.launch({
-    executablePath,
-    headless: true,
-    userDataDir: join(dir, "profile"),
-    handleSIGTERM: false,
-    handleSIGINT: false,
-    handleSIGHUP: false,
-    args,
-  });
-}
-
 function browser(): Promise<Browser> {
   if (!shared) {
     const started = (async () => {
       const dir = await mkdtemp(join(tmpdir(), "gitdiagram-layout-"));
       try {
-        const instance = await launch(dir);
+        const instance = await launchChromium(dir, true);
         // A crashed Chromium is started afresh on the next layout.
         instance.once("disconnected", () => {
           if (shared === started) shared = null;
