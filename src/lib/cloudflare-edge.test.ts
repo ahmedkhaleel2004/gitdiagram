@@ -168,6 +168,20 @@ describe("edgeDecision", () => {
     }
   });
 
+  it("holds a route to the same limit however its address is written", () => {
+    const limit = edgeDecision("/api/video/render", null);
+    expect(limit).toEqual({ action: "limit", limit: "LIMIT_VIDEO_START" });
+    for (const path of [
+      "/api/video/render/",
+      "/api/video/render//",
+      "//api/video//render",
+      "/api/video/%72ender",
+    ])
+      expect(edgeDecision(path, null)).toEqual(limit);
+    expect(edgeDecision("/api/video/%", null)).toBeNull();
+    expect(edgeDecision("/", null)).toBeNull();
+  });
+
   it("treats the comparison pages as the site's own, not repositories", () => {
     expect(edgeDecision("/compare/deepwiki", "ClaudeBot/1.0")).toBeNull();
     expect(edgeDecision("/compare/madge", "Amazonbot/0.1")).toBeNull();

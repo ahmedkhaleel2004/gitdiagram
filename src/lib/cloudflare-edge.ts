@@ -227,6 +227,17 @@ const RATE_LIMITED_PATHS: Record<string, EdgeRateLimit> = {
   "/api/video/render": "LIMIT_VIDEO_START",
 };
 
+/** A path as the router reads it: decoded, one slash at a time, none last. */
+function routedPath(pathname: string): string {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    // Half an escape names no route.
+  }
+  return path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
+}
+
 // First path segments that are the site's own, never a GitHub owner.
 const OWN_FIRST_SEGMENTS = new Set([
   "api",
@@ -307,7 +318,7 @@ export function edgeDecision(
   userAgent: string | null,
   verifiedCrawler = false,
 ): EdgeDecision {
-  const limit = RATE_LIMITED_PATHS[pathname];
+  const limit = RATE_LIMITED_PATHS[routedPath(pathname)];
   if (limit) return { action: "limit", limit };
   if (
     isScannerPath(pathname) ||
