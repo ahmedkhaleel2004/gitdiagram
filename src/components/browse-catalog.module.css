@@ -1198,8 +1198,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .preview,
-  .filterFields[data-open] {
+  .preview {
     animation: none;
   }
 
@@ -1360,6 +1359,13 @@
     gap: 10px;
     margin-top: 6px;
     animation: filters-in 180ms var(--ease-out);
+  }
+}
+
+/* After the rule that animates it, or that one wins. */
+@media (prefers-reduced-motion: reduce) {
+  .filterFields[data-open] {
+    animation: none;
   }
 }
 

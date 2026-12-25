@@ -25,8 +25,9 @@ export function richText(text: string): ReactNode[] {
     (match) => {
       const [part, label, href, code] = match;
       if (label && href) {
-        // Site pages navigate in the app; files (.md, .txt) load as documents.
-        return href.startsWith("/") && !/\.[a-z]+$/.test(href) ? (
+        // Site pages navigate in the app; files (.md, .txt) load as
+        // documents. Not any dot: /vercel/next.js is a page.
+        return href.startsWith("/") && !/\.(?:md|txt)$/.test(href) ? (
           <Link key={match.index} href={href} className={linkClass}>
             {label}
           </Link>

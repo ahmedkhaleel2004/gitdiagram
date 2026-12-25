@@ -633,6 +633,8 @@ function ReelSlide({
   const progress = useRef<HTMLDivElement>(null);
   const fraction = useRef(0);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const name = `${card.owner}/${card.repo}`;
   const diagram = `/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}`;
 
@@ -671,7 +673,8 @@ function ReelSlide({
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
       window.prompt("Copy this link", url);
     }

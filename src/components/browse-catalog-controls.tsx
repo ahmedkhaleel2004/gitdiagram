@@ -40,7 +40,7 @@ const minStarOptions = [
   { value: 1000, label: "1,000+" },
 ];
 
-export interface BrowseCatalogControlsProps {
+interface BrowseCatalogControlsProps {
   minStars: number;
   onMinStarsChange: (value: number) => void;
   /** Called on hover or focus of the Sort control to warm common sort orders. */

@@ -57,12 +57,7 @@ export function ArticleDiagram({
   const view = useMemo(() => {
     if (!measure || width <= 0) return null;
     const sizes = width < NARROW ? PHONE : WIDE;
-    return frameDiagram(
-      layout,
-      measure,
-      width,
-      crop ? { ...sizes, readable: Infinity } : sizes,
-    );
+    return frameDiagram(layout, measure, width, { ...sizes, crop });
   }, [layout, measure, width, crop]);
 
   const mask = view ? edgeFade(view.cut, width < NARROW ? 56 : 40) : undefined;

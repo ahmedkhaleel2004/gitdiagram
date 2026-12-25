@@ -124,36 +124,36 @@ function requestPreviewDiagram(item: PreviewItem): Promise<PreviewDiagram> {
     method: "GET",
     signal: AbortSignal.timeout(PREVIEW_REQUEST_TIMEOUT_MS),
   })
-    .then(
-      async (response) => {
-        if (!response.ok) {
-          if (response.status === 404) missingDiagrams.add(key);
-          throw new PreviewUnavailable(
-            `the preview API answered ${response.status}`,
-            response.status === 429 || response.status >= 500,
-          );
-        }
-        const payload = (await response.json()) as {
-          diagram?: string;
-          layout?: unknown;
-        };
-        const chart = payload.diagram?.trim();
-        if (!chart)
-          throw new PreviewUnavailable("the answer has no diagram", false);
-        const diagram: PreviewDiagram =
-          payload.layout === undefined
-            ? { chart }
-            : { chart, layout: payload.layout };
-        cacheDiagramPreview(key, diagram);
-        return diagram;
-      },
-      (error: unknown) => {
+    .then(async (response) => {
+      if (!response.ok) {
+        if (response.status === 404) missingDiagrams.add(key);
         throw new PreviewUnavailable(
-          `the request failed (${error instanceof Error ? error.message : String(error)})`,
-          true,
+          `the preview API answered ${response.status}`,
+          response.status === 429 || response.status >= 500,
         );
-      },
-    )
+      }
+      const payload = (await response.json()) as {
+        diagram?: string;
+        layout?: unknown;
+      };
+      const chart = payload.diagram?.trim();
+      if (!chart)
+        throw new PreviewUnavailable("the answer has no diagram", false);
+      const diagram: PreviewDiagram =
+        payload.layout === undefined
+          ? { chart }
+          : { chart, layout: payload.layout };
+      cacheDiagramPreview(key, diagram);
+      return diagram;
+    })
+    .catch((error: unknown) => {
+      if (error instanceof PreviewUnavailable) throw error;
+      // The network, before the answer or in the middle of its body.
+      throw new PreviewUnavailable(
+        `the request failed (${error instanceof Error ? error.message : String(error)})`,
+        true,
+      );
+    })
     .finally(() => pendingDiagrams.delete(key));
   pendingDiagrams.set(key, request);
   return request;
@@ -299,6 +299,8 @@ export function useBrowseHoverPreview({
     useState<HoverPreviewStatus>("idle");
   const hoverIntentTimeoutRef = useRef<number | null>(null);
   const prefetchTimeoutRef = useRef<number | null>(null);
+  /** The open card's next try, kept while the pointer slips over other rows. */
+  const retryTimeoutRef = useRef<number | null>(null);
   /** A row left for another: closes unless the next row takes over first. */
   const closeTimeoutRef = useRef<number | null>(null);
   /** Work queued for idle moments while a preview is open (rows beside it). */
@@ -339,10 +341,18 @@ export function useBrowseHoverPreview({
     }
   }, []);
 
+  const cancelRetry = useCallback(() => {
+    if (retryTimeoutRef.current !== null) {
+      window.clearTimeout(retryTimeoutRef.current);
+      retryTimeoutRef.current = null;
+    }
+  }, []);
+
   /** Puts the card away; the row under the pointer is still known. */
   const hideCard = useCallback(() => {
     cancelPendingClose();
     clearHoverIntentTimeout();
+    cancelRetry();
     if (activeHoverPreviewKeyRef.current !== null) {
       lastClosedAtRef.current = performance.now();
       activeHoverPreviewKeyRef.current = null;
@@ -350,7 +360,7 @@ export function useBrowseHoverPreview({
       setHoverPreviewDiagram(null);
       setHoverPreviewStatus("idle");
     }
-  }, [cancelPendingClose, clearHoverIntentTimeout]);
+  }, [cancelPendingClose, cancelRetry, clearHoverIntentTimeout]);
 
   const closeHoverPreview = useCallback(() => {
     hideCard();
@@ -505,10 +515,10 @@ export function useBrowseHoverPreview({
               delay === undefined ? reason : `${reason}; trying again`,
             );
             if (delay !== undefined) {
-              hoverIntentTimeoutRef.current = window.setTimeout(() => {
-                hoverIntentTimeoutRef.current = null;
-                if (activeHoverPreviewKeyRef.current === key)
-                  attempt(index + 1);
+              cancelRetry();
+              retryTimeoutRef.current = window.setTimeout(() => {
+                retryTimeoutRef.current = null;
+                attempt(index + 1);
               }, delay);
               return;
             }
@@ -519,7 +529,7 @@ export function useBrowseHoverPreview({
       };
       attempt(0);
     },
-    [logFailure, prepareNearby],
+    [cancelRetry, logFailure, prepareNearby],
   );
 
   const handleRepoHoverStart = useCallback(
@@ -551,6 +561,7 @@ export function useBrowseHoverPreview({
       const show = () => {
         if (pointerKeyRef.current !== key || !row.isConnected) return;
         const anchor = anchorBesideRow(row);
+        cancelRetry();
         activeHoverPreviewKeyRef.current = key;
         setHoverPreview({ instant: warm, key, repoLabel, ...anchor });
         const cached = cachedPreview(item);
@@ -610,6 +621,7 @@ export function useBrowseHoverPreview({
     },
     [
       cancelPendingClose,
+      cancelRetry,
       clearHoverIntentTimeout,
       desktopHoverEnabled,
       loadOpenPreview,

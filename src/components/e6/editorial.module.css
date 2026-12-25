@@ -120,11 +120,7 @@
     border-color 150ms ease;
 }
 
-:global(.dark) .meta time {
-  white-space: nowrap;
-}
-
-.meta a {
+:global(.dark) .meta a {
   border-bottom-color: rgba(255, 255, 255, 0.2);
 }
 
@@ -802,11 +798,6 @@
     box-shadow: none;
   }
 
-  .stack th,
-  .stack td {
-    padding: 0;
-  }
-
   .stack tbody th {
     margin-bottom: 8px;
     font-size: 15.5px;
@@ -1225,12 +1216,6 @@
     padding: 12px 12px;
   }
 
-  /* Stacked rows pad the row, not each cell. */
-  .stack th,
-  .stack td {
-    padding: 0;
-  }
-
   .tableWrap {
     margin-left: -6px;
     margin-right: -6px;
@@ -1257,6 +1242,15 @@
 
   .picture img {
     border-radius: 11px;
+  }
+}
+
+/* Stacked rows pad the row, not each cell (after the cells' own padding
+   above; wider than this the table is still a table and keeps it). */
+@media (max-width: 640px) {
+  .stack th,
+  .stack td {
+    padding: 0;
   }
 }
 

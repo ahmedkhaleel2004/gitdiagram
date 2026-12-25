@@ -63,6 +63,7 @@ export function frameDiagram(
     cropHeight = maxHeight,
     minKeys = 4,
     leads = true,
+    crop = false,
   }: {
     readable: number;
     cropZoom: number;
@@ -74,6 +75,8 @@ export function frameDiagram(
     minKeys?: number;
     /** Keep channels that run out of the frame from a key on show. */
     leads?: boolean;
+    /** Always a crop, even when the whole diagram reads. */
+    crop?: boolean;
   },
 ): DiagramFrame {
   const scale = pickCarveScale(layout, measure, width, maxHeight);
@@ -81,7 +84,7 @@ export function frameDiagram(
   const size = canvasSize(geometry);
   const fit = Math.min(1, width / size.width, maxHeight / size.height);
   const none = { top: false, right: false, bottom: false, left: false };
-  if (fit >= readable) {
+  if (!crop && fit >= readable) {
     return {
       geometry,
       size,

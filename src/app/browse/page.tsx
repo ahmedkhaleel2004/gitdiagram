@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { getCachedBrowsePage } from "~/server/browse-index-cache";
+import { errorText, logEvent } from "~/server/log";
 import { BrowseCatalog } from "~/components/browse-catalog";
 import { BrowseTabs } from "~/components/browse-tabs";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -97,7 +98,11 @@ async function BrowseCatalogWithInitialData({
 }) {
   // Nobody picked an order: Relevance (`normalizeBrowseQuery`).
   const initialResult = await getCachedBrowsePage(initialQuery).catch(
-    () => null,
+    (error: unknown) => {
+      // The browser asks for the list itself; the page still says why.
+      logEvent("warn", "browse.first_read_failed", { error: errorText(error) });
+      return null;
+    },
   );
 
   return (

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { BrowseAddressWatcher } from "~/components/browse-address-watcher";
 import {
   BrowseCatalogControls,
   BrowseSortSwitch,
@@ -9,8 +10,8 @@ import {
 import { BrowseCatalogPagination } from "~/components/browse-catalog-pagination";
 import {
   browseStateFromQuery,
-  browseStateFromSearchParams,
   buildBrowseStateHref,
+  followAddress,
   type BrowseCatalogState,
 } from "~/components/browse-catalog-shared";
 import { loadVideoPage } from "~/features/explainer/load-video-page";
@@ -38,12 +39,6 @@ const featuredOnly = (state: BrowseCatalogState) =>
   !state.sortChosen &&
   state.minStars === 0;
 const totalCountFormatter = new Intl.NumberFormat("en");
-
-function readUrlQuery() {
-  return browseStateFromSearchParams(
-    new URLSearchParams(window.location.search),
-  );
-}
 
 /** The query's search parameters: its URL on /videos and the API alike. */
 const queryKey = (query: VideoQuery) =>
@@ -162,12 +157,12 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   };
 
   // The page is statically rendered, so the URL is read after hydration.
+  const syncFromAddress = useCallback(() => setQuery(followAddress), []);
   useEffect(() => {
-    if (window.location.search) setQuery(readUrlQuery());
-    const handlePopState = () => setQuery(readUrlQuery());
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+    syncFromAddress();
+    window.addEventListener("popstate", syncFromAddress);
+    return () => window.removeEventListener("popstate", syncFromAddress);
+  }, [syncFromAddress]);
 
   const key = queryKey(query);
   useEffect(() => {
@@ -328,6 +323,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
 
   return (
     <div ref={topRef} aria-busy={loading}>
+      <BrowseAddressWatcher onChange={syncFromAddress} />
       <BrowseCatalogControls
         minStars={query.minStars}
         onMinStarsChange={(value) =>

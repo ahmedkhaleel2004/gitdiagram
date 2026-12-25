@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
 vi.mock("~/server/browse-index-cache", () => ({
   getCachedBrowsePage: async () => null,
 }));
