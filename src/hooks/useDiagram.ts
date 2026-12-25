@@ -130,20 +130,9 @@ export function useDiagram(
   });
   const backgroundSyncRevisionRef = useRef(0);
 
-  const onStreamComplete = useCallback(
-    async (result: {
-      diagram: string;
-      explanation: string;
-      graph: DiagramStreamState["graph"];
-      latestSessionAudit: DiagramStreamState["latestSessionAudit"];
-      generatedAt?: string;
-    }) => {
-      if (result.generatedAt) {
-        setLastGenerated(new Date(result.generatedAt));
-      }
-    },
-    [],
-  );
+  const onStreamComplete = useCallback((generatedAt?: string) => {
+    if (generatedAt) setLastGenerated(new Date(generatedAt));
+  }, []);
 
   const beginForegroundOperation = useCallback(() => {
     const operationId = foregroundOperationRef.current.nextId + 1;
@@ -340,13 +329,9 @@ export function useDiagram(
           latestAudit?.estimatedCost ??
           prev.costSummary,
         graph: stateRecord.graph ?? latestAudit?.graph ?? prev.graph,
-        graphAttempts: latestAudit?.graphAttempts ?? prev.graphAttempts,
         failureStage: shouldExposeFailure
           ? latestAudit?.failureStage
           : prev.failureStage,
-        validationError: shouldExposeFailure
-          ? latestAudit?.validationError
-          : prev.validationError,
         error: shouldExposeFailure
           ? failureMessage
           : storedDiagram
@@ -466,10 +451,6 @@ export function useDiagram(
   const runGenerationOperation = useCallback(
     async (failureMessage: string, trigger: GenerationTrigger) => {
       const operationId = beginForegroundOperation();
-      setState((prev) => ({
-        ...prev,
-        error: undefined,
-      }));
 
       try {
         await runTrackedGeneration(trigger);
@@ -622,7 +603,6 @@ export function useDiagram(
         status: "error",
         error: `Diagram render failed: ${renderMessage}`,
         failureStage: "browser_render",
-        validationError: renderMessage,
       }));
     },
     [repository, repositoryAnalytics, setState, state.diagram, state.startedAt],
@@ -638,7 +618,6 @@ export function useDiagram(
             status: loading ? "diagram_compiling" : "complete",
             error: undefined,
             failureStage: undefined,
-            validationError: undefined,
           }
         : prev,
     );
