@@ -16,7 +16,9 @@ const mixers = vi.hoisted(
   () =>
     [] as Array<{
       onInterrupted: (() => void) | null;
+      onLost: (() => void) | null;
       isPlaying: boolean;
+      isWaiting: boolean;
       finish: () => void;
       unlock: ReturnType<typeof vi.fn>;
       play: ReturnType<typeof vi.fn>;
@@ -31,7 +33,9 @@ const mixers = vi.hoisted(
 vi.mock("~/features/explainer/audio-mixer", () => ({
   ExplainerAudio: class {
     onInterrupted: (() => void) | null = null;
+    onLost: (() => void) | null = null;
     isPlaying = false;
+    isWaiting = false;
     finish = () => {};
     unlock = vi.fn(async () => {});
     constructor() {
@@ -170,6 +174,34 @@ describe("ExplainerPlayer", () => {
       (screen.getByRole("button", { name: "Play" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+
+  it("says it is loading while the film waits for more narration", async () => {
+    const { mixer } = await readyPlayer();
+    await press("Play");
+    mixer.isWaiting = true;
+    act(() => vi.advanceTimersByTime(50));
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    mixer.isWaiting = false;
+    act(() => vi.advanceTimersByTime(50));
+    expect(screen.queryByText("Loading…")).toBeNull();
+    mixer.isWaiting = true;
+    act(() => vi.advanceTimersByTime(50));
+    await press("Pause");
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+
+  it("stops with a plain error when the rest of the narration is lost", async () => {
+    const { mixer } = await readyPlayer();
+    await press("Play");
+    act(() => mixer.onLost!());
+    expect(mixer.pause).toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "The narration could not be loaded.",
+    );
+    await press("Try again");
+    expect(mixers).toHaveLength(2);
   });
 
   it("mutes and unmutes the sound from the bar without pausing", async () => {

@@ -232,6 +232,10 @@
   pointer-events: none;
   animation: hold-in 160ms var(--ease-out) both;
 }
+/* Waiting for more narration: said only once it is long enough to notice. */
+.holdSign[data-waiting] {
+  animation-delay: 400ms;
+}
 .holdSign svg {
   color: var(--purple-deep);
 }
