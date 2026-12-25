@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import React from "react";
 import {
   afterEach,
@@ -477,6 +478,11 @@ describe("BrowseCatalog", () => {
         minStars: 100,
       });
     });
+    window.history.replaceState(
+      null,
+      "",
+      "/browse?q=vercel&sort=stars_desc&minStars=100&page=2",
+    );
 
     render(
       <BrowseCatalog
@@ -537,6 +543,36 @@ describe("BrowseCatalog", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(window.location.search).toBe("");
     navigation.mockRestore();
+  });
+
+  it("clears the search when a link opens /browse again", async () => {
+    mockFetch((url) => {
+      const q = url.searchParams.get("q") ?? "";
+      return createBrowseResult([createEntry(q || "next.js")], { q });
+    });
+    // As Next renders it: the catalog stays mounted, only the address's
+    // search parameters change.
+    const at = (search: string) => (
+      <SearchParamsContext.Provider value={new URLSearchParams(search)}>
+        <BrowseCatalog initialQuery={{}} />
+      </SearchParamsContext.Provider>
+    );
+    const { rerender } = render(at(""));
+    await screen.findByText(repoName("vercel/next.js"));
+    const field = screen.getByRole("searchbox");
+    fireEvent.change(field, { target: { value: "react " } });
+    rerender(at("q=react"));
+    await screen.findByText(repoName("vercel/react"));
+    // The catalog's own address change leaves what was typed alone.
+    expect(field).toHaveValue("react ");
+
+    window.history.pushState(null, "", "/browse");
+    rerender(at(""));
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(window.location.search).toBe("");
   });
 
   it("prefers the live URL page over stale initial query state on mount", async () => {

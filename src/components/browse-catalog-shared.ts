@@ -27,7 +27,7 @@ export function browseStateFromQuery(query: BrowseQuery): BrowseCatalogState {
   };
 }
 
-export function browseStateFromSearchParams(
+function browseStateFromSearchParams(
   params: URLSearchParams,
 ): BrowseCatalogState {
   return browseStateFromQuery({
@@ -36,6 +36,19 @@ export function browseStateFromSearchParams(
     minStars: params.get("minStars"),
     page: params.get("page"),
   });
+}
+
+/**
+ * The state the address asks for: `current` itself when that is what the
+ * address already says (a search keeps the space being typed at its end).
+ */
+export function followAddress(current: BrowseCatalogState): BrowseCatalogState {
+  const next = browseStateFromSearchParams(
+    new URLSearchParams(window.location.search),
+  );
+  return buildBrowseStateHref(next) === buildBrowseStateHref(current)
+    ? current
+    : next;
 }
 
 /**

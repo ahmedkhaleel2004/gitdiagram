@@ -1,8 +1,15 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
+import { BrowseAddressWatcher } from "~/components/browse-address-watcher";
 import { IntentLink, usePrefetchPage } from "~/components/intent-link";
 import { DEFAULT_BROWSE_SORT, rankByName } from "~/features/browse/catalog";
 import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
@@ -27,8 +34,8 @@ import { warmRepositoryCode } from "~/components/generation/warm-repository-code
 import { BrowseCatalogResults } from "~/components/browse-catalog-results";
 import {
   browseStateFromQuery,
-  browseStateFromSearchParams,
   buildBrowseStateHref,
+  followAddress,
   syncBrowseUrl,
 } from "~/components/browse-catalog-shared";
 import { useBrowseHoverPreview } from "~/hooks/use-browse-hover-preview";
@@ -124,16 +131,13 @@ export function BrowseCatalog({
     });
   }, [isLoaded, result]);
 
+  const syncFromAddress = useCallback(() => setQuery(followAddress), []);
   useEffect(() => {
-    if (window.location.search) {
-      setQuery(
-        browseStateFromSearchParams(
-          new URLSearchParams(window.location.search),
-        ),
-      );
-    }
+    syncFromAddress();
     setIsQueryReady(true);
-  }, []);
+    window.addEventListener("popstate", syncFromAddress);
+    return () => window.removeEventListener("popstate", syncFromAddress);
+  }, [syncFromAddress]);
 
   useEffect(() => {
     if (!isQueryReady) {
@@ -254,21 +258,6 @@ export function BrowseCatalog({
     };
   }, [attempt, isQueryReady, minStars, page, searchInput, sort]);
 
-  useEffect(() => {
-    const handlePopState = () => {
-      const nextState = browseStateFromSearchParams(
-        new URLSearchParams(window.location.search),
-      );
-
-      setQuery(nextState);
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, []);
-
   const updateQuery = (
     patch: Partial<typeof query>,
     historyMode: "push" | "replace",
@@ -369,16 +358,19 @@ export function BrowseCatalog({
   };
 
   const controls = (
-    <BrowseCatalogControls
-      minStars={minStars}
-      onMinStarsChange={handleMinStarsChange}
-      onPrefetchSorts={handlePrefetchCommonSorts}
-      onSearchChange={handleSearchChange}
-      onSortChange={handleSortChange}
-      searchInput={searchInput}
-      sort={sort}
-      sortChosen={sortChosen}
-    />
+    <>
+      <BrowseAddressWatcher onChange={syncFromAddress} />
+      <BrowseCatalogControls
+        minStars={minStars}
+        onMinStarsChange={handleMinStarsChange}
+        onPrefetchSorts={handlePrefetchCommonSorts}
+        onSearchChange={handleSearchChange}
+        onSortChange={handleSortChange}
+        searchInput={searchInput}
+        sort={sort}
+        sortChosen={sortChosen}
+      />
+    </>
   );
 
   // A failed read keeps the search and filters where they were, with a key
@@ -420,15 +412,18 @@ export function BrowseCatalog({
 
   if (result === null) {
     return (
-      <BrowseCatalogLoadingState
-        minStars={minStars}
-        onMinStarsChange={handleMinStarsChange}
-        onSearchChange={handleSearchChange}
-        onSortChange={handleSortChange}
-        searchInput={searchInput}
-        sort={sort}
-        sortChosen={sortChosen}
-      />
+      <>
+        <BrowseAddressWatcher onChange={syncFromAddress} />
+        <BrowseCatalogLoadingState
+          minStars={minStars}
+          onMinStarsChange={handleMinStarsChange}
+          onSearchChange={handleSearchChange}
+          onSortChange={handleSortChange}
+          searchInput={searchInput}
+          sort={sort}
+          sortChosen={sortChosen}
+        />
+      </>
     );
   }
 
