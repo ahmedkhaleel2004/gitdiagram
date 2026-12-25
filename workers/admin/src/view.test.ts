@@ -6,7 +6,7 @@ import type {
 } from "../../../src/features/admin/types";
 import { EMPTY_SITE } from "../../../src/features/admin/live-link";
 import { utcMidnight } from "./money";
-import { quoteOf, searchView } from "./search";
+import { quoteOf, searchView, type SearchView } from "./search";
 import { liveView, stateView } from "./view";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
@@ -153,6 +153,25 @@ describe("the search view", () => {
     expect(
       view.weekly?.groups.map((g) => g.questions.map((q) => q.text)),
     ).toEqual([["b", "c"], ["a"]]);
+  });
+});
+
+describe("a search report that fails", () => {
+  const noRuns = { summaries: [], latest: null, agents: null };
+  const daily = { date: "2026-12-01" } as NonNullable<SearchView["daily"]>;
+
+  it("is not the same as one with no runs yet", () => {
+    const panel = { history: [], latest: null };
+    expect(searchView(noRuns, panel).unread).toEqual([]);
+    expect(searchView(null, panel).unread).toEqual(["daily"]);
+    expect(searchView(noRuns, null).unread).toEqual(["weekly"]);
+  });
+
+  it("keeps its last answer when there is one", () => {
+    const before = { ...searchView(noRuns, null), daily };
+    const view = searchView(null, null, before);
+    expect(view.daily).toBe(daily);
+    expect(view.unread).toEqual(["weekly"]);
   });
 });
 

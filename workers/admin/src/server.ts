@@ -323,21 +323,32 @@ try {
   // No prior cache on disk yet.
 }
 
+/** One of the site's search reports, or null (and why, in the log). */
+async function searchReport<T>(path: string): Promise<T | null> {
+  try {
+    return await site.json<T>(path);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "search_report_failed",
+        path,
+        error: String(error),
+      }),
+    );
+    return null;
+  }
+}
+
 async function refreshSearch(): Promise<SearchView> {
   searching ??= (async () => {
     try {
       const [visibility, panel] = await Promise.all([
-        site.json<VisibilityReport>("/api/admin/visibility").catch(() => null),
-        site.json<PanelView>("/api/admin/ai-panel").catch(() => null),
+        searchReport<VisibilityReport>("/api/admin/visibility"),
+        searchReport<PanelView>("/api/admin/ai-panel"),
       ]);
       if (!visibility && !panel)
         throw new SiteError("The search reports could not be read.", 503);
-      const view = searchView(visibility, panel);
-      if (!visibility && search) {
-        view.daily = search.view.daily;
-        view.crawlers = search.view.crawlers;
-      }
-      if (!panel && search) view.weekly = search.view.weekly;
+      const view = searchView(visibility, panel, search?.view);
       const now = (!visibility || !panel) && search ? search.at : Date.now();
       const nextJson = JSON.stringify(view);
       const changed = searchPayload?.json !== nextJson;

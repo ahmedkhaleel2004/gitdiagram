@@ -73,6 +73,8 @@ export interface SearchView {
     ai: Array<[string, number]>;
     search: Array<[string, number]>;
   } | null;
+  /** Reports that failed, with no earlier answer to show: not "no runs yet". */
+  unread: Array<"daily" | "weekly">;
 }
 
 export interface Question {
@@ -101,9 +103,11 @@ const average = (values: Array<number | null>) => {
     : null;
 };
 
+/** Null is a report that could not be read: what `before` had of it stays. */
 export function searchView(
   visibility: VisibilityReport | null,
   panel: PanelView | null,
+  before: SearchView | null = null,
 ): SearchView {
   const summaries = visibility?.summaries ?? [];
   const latest = summaries[0];
@@ -193,7 +197,17 @@ export function searchView(
         .slice(0, 6),
     };
   }
-  return { daily, weekly, crawlers };
+  const view: SearchView = { daily, weekly, crawlers, unread: [] };
+  if (!visibility) {
+    view.daily = before?.daily ?? null;
+    view.crawlers = before?.crawlers ?? null;
+    if (!view.daily) view.unread.push("daily");
+  }
+  if (!panel) {
+    view.weekly = before?.weekly ?? null;
+    if (!view.weekly) view.unread.push("weekly");
+  }
+  return view;
 }
 
 function countGaps(diagnoses: GapDiagnosis[]): Array<[GapDiagnosis, number]> {
