@@ -54,8 +54,6 @@ export function sameRepositoryName(
  */
 export function titleStart(text: string): string {
   const word = text.split(/\s/, 1)[0] ?? "";
-  // An owner/repo path is an identifier: "Gleam-lang/gleam" would be a name
-  // nobody has.
   if (word.includes("/")) return text;
   if (word !== word.toLowerCase()) return text;
   return text.charAt(0).toUpperCase() + text.slice(1);

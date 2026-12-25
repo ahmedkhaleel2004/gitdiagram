@@ -1,5 +1,7 @@
 import "server-only";
 
+import { safeDecode } from "~/lib/safe-decode";
+
 /** Where Vercel's edge placed the caller. Off Vercel every field is empty. */
 export interface RequestGeo {
   country: string;
@@ -16,17 +18,9 @@ export function requestGeo(request: Request): RequestGeo {
   return {
     country: headers.get("x-vercel-ip-country") ?? "",
     region: headers.get("x-vercel-ip-country-region") ?? "",
+    // Vercel percent-encodes the city; off Vercel it may be anything.
     city: safeDecode(headers.get("x-vercel-ip-city") ?? ""),
     lat: Number.isFinite(lat) ? lat : null,
     lon: Number.isFinite(lon) ? lon : null,
   };
-}
-
-/** Vercel percent-encodes the city; off Vercel the header may be anything. */
-function safeDecode(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
 }

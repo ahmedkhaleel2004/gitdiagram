@@ -262,9 +262,8 @@ export default async function sitemap(props: {
   // Owners' opt-outs (src/lib/noindex-repos.ts) are noindex, so never listed.
   const listed = (entry: Pick<BrowseIndexEntry, "username" | "repo">) =>
     !isNoindexRepository(entry.username, entry.repo);
-  // Only the entries that can be among them are made: those with 1,000+
-  // stars, or all with a known count when there are too few (the same
-  // candidates `mostStarredEntries` picks).
+  // Only the entries that can be among them are made and sorted: those with
+  // 1,000+ stars, or all with a known count when there are too few.
   let starred = browseIndex.entriesWithStars(1_000);
   if (starred.length < POPULAR_SITEMAP_COUNT) {
     starred = browseIndex.entriesWithStars(0);

@@ -1,23 +1,14 @@
-const exampleRepos = {
-  FastAPI: "/fastapi/fastapi",
-  GitDiagram: "/ahmedkhaleel2004/gitdiagram",
-  Flask: "/pallets/flask",
-  Monkeytype: "/monkeytypegame/monkeytype",
-};
+import { safeDecode } from "./safe-decode";
 
-function normalizePathSegment(value: string) {
-  try {
-    return decodeURIComponent(value).toLowerCase();
-  } catch {
-    return value.toLowerCase();
-  }
-}
-
-const exampleRepoPaths = new Set(
-  Object.values(exampleRepos).map(normalizePathSegment),
-);
+const exampleRepoPaths = new Set([
+  "/fastapi/fastapi",
+  "/ahmedkhaleel2004/gitdiagram",
+  "/pallets/flask",
+  "/monkeytypegame/monkeytype",
+]);
 
 export function isExampleRepo(username: string, repo: string) {
-  const currentPath = `/${normalizePathSegment(username)}/${normalizePathSegment(repo)}`;
-  return exampleRepoPaths.has(currentPath);
+  return exampleRepoPaths.has(
+    `/${safeDecode(username)}/${safeDecode(repo)}`.toLowerCase(),
+  );
 }
