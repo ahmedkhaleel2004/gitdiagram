@@ -23,24 +23,17 @@
 // Stripe key. Optional overrides for experiments: STAGING_RENDER_INSTANCE
 // (JSON instance_type), STAGING_GENERATE_INSTANCE, STAGING_VARS (JSON).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ACCOUNT, run, wranglerEnv } from "./cf-api.mjs";
+import { parseJsonc } from "./cf-page-cache-kv.mjs";
 
 const NAME = "gitdiagram-staging";
-const ACCOUNT = "8a4f309f2639721dc9f4f0d1790fd6d5";
 const ORIGIN = `https://${NAME}.gitdiagram-presence.workers.dev`;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** wrangler.jsonc as an object: comments and trailing commas removed. */
-function readJsonc(path) {
-  const text = readFileSync(path, "utf8").replace(
-    /("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (_, string) => string ?? "",
-  );
-  return JSON.parse(text.replace(/,(\s*[}\]])/g, "$1"));
-}
 const envFile =
   process.env.STAGING_ENV_FILE ??
   join(homedir(), ".config/gitdiagram/staging/env.json");
@@ -70,7 +63,7 @@ const CONFIGS = {
  * Workers and bucket instead of the live ones.
  */
 function stagingConfig(file) {
-  const base = readJsonc(join(root, file));
+  const base = parseJsonc(readFileSync(join(root, file), "utf8"));
   const front = file === "wrangler.jsonc";
   const rest = {
     ...base,
@@ -168,32 +161,6 @@ function checkedSecrets() {
   if (staging.STRIPE_SECRET_KEY && !/^sk_test_/.test(staging.STRIPE_SECRET_KEY))
     throw new Error("STRIPE_SECRET_KEY must be a test-mode key (sk_test_…).");
   return staging;
-}
-
-function run(command, args, env = {}) {
-  const result = spawnSync(command, args, {
-    cwd: root,
-    stdio: "inherit",
-    env: { ...process.env, ...env },
-  });
-  if (result.status !== 0) process.exit(result.status ?? 1);
-}
-
-function wranglerEnv() {
-  const tokenFile = join(homedir(), ".config/gitdiagram/cloudflare-api-token");
-  const token =
-    process.env.CLOUDFLARE_API_TOKEN ??
-    (existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : "");
-  return {
-    CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
-    ...(token
-      ? {
-          CLOUDFLARE_API_TOKEN: token,
-          // See scripts/cf-deploy.sh: a stored login must not shadow the token.
-          XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "wrangler-")),
-        }
-      : {}),
-  };
 }
 
 const [action, ...flags] = process.argv.slice(2);

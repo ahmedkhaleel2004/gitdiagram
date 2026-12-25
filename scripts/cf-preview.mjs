@@ -19,19 +19,20 @@
 // written to ~/.config/gitdiagram/preview/env.json (never printed).
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  ACCOUNT,
+  cfApi,
+  cloudflareToken,
+  run,
+  wranglerEnv,
+} from "./cf-api.mjs";
+import { parseJsonc } from "./cf-page-cache-kv.mjs";
 
 const NAME = "gitdiagram-preview";
-const ACCOUNT = "8a4f309f2639721dc9f4f0d1790fd6d5";
 const HOST = process.env.PREVIEW_HOST ?? "gd.ahmedkhaleel.com";
 const ZONE = HOST.split(".").slice(-2).join(".");
 const ORIGIN = `https://${HOST}`;
@@ -45,14 +46,6 @@ const productionFile =
 const stagingFile = join(configDir, "staging/env.json");
 const envFile = join(configDir, "preview/env.json");
 
-function readJsonc(path) {
-  const text = readFileSync(path, "utf8").replace(
-    /("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (_, string) => string ?? "",
-  );
-  return JSON.parse(text.replace(/,(\s*[}\]])/g, "$1"));
-}
-
 const previewName = (name) => name.replace(/^gitdiagram/, NAME);
 
 const CONFIGS = {
@@ -65,7 +58,7 @@ const CONFIGS = {
 };
 
 function previewConfig(file, { kvId } = {}) {
-  const base = readJsonc(join(root, file));
+  const base = parseJsonc(readFileSync(join(root, file), "utf8"));
   const front = file === "wrangler.jsonc";
   const config = {
     ...base,
@@ -141,27 +134,11 @@ function writeConfigs(options = {}) {
   }
 }
 
-async function cfApi(env, method, path, body) {
-  const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`,
-      ...(body !== undefined ? { "content-type": "application/json" } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const answer = await response.json();
-  if (!answer.success)
-    throw new Error(`${method} ${path}: ${JSON.stringify(answer.errors)}`);
-  return answer.result;
-}
-
 /** Ensures the preview has its own KV namespace, separate from production's. */
-async function ensurePreviewKvNamespace(env) {
+async function ensurePreviewKvNamespace() {
   if (process.env.PREVIEW_KV_ID) return process.env.PREVIEW_KV_ID;
   for (let page = 1; page <= 10; page += 1) {
     const list = await cfApi(
-      env,
       "GET",
       `/accounts/${ACCOUNT}/storage/kv/namespaces?per_page=100&page=${page}`,
     );
@@ -170,7 +147,6 @@ async function ensurePreviewKvNamespace(env) {
     if (list.length < 100) break;
   }
   const created = await cfApi(
-    env,
     "POST",
     `/accounts/${ACCOUNT}/storage/kv/namespaces`,
     { title: PAGE_CACHE_KV_TITLE },
@@ -210,34 +186,14 @@ function writeSettings() {
   writeFileSync(envFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
 }
 
-function wranglerEnv() {
-  const tokenFile = join(configDir, "cloudflare-api-token");
-  const token =
-    process.env.CLOUDFLARE_API_TOKEN ?? readFileSync(tokenFile, "utf8").trim();
-  return {
-    CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
-    CLOUDFLARE_API_TOKEN: token,
-    XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "wrangler-")),
-  };
-}
-
-function run(command, args, env = {}) {
-  const result = spawnSync(command, args, {
-    cwd: root,
-    stdio: "inherit",
-    env: { ...process.env, ...env },
-  });
-  if (result.status !== 0) process.exit(result.status ?? 1);
-}
-
 const [action, ...flags] = process.argv.slice(2);
 
 if (action === "config") {
   writeConfigs();
 } else if (action === "deploy") {
   writeSettings();
-  const env = wranglerEnv();
-  const kvId = await ensurePreviewKvNamespace(env);
+  const env = wranglerEnv(cloudflareToken());
+  const kvId = await ensurePreviewKvNamespace();
   writeConfigs({ kvId });
   const quiet = (args) =>
     spawnSync("bunx", ["wrangler", ...args], {
@@ -291,16 +247,11 @@ if (action === "config") {
   );
   console.log(`deployed ${ORIGIN}`);
 } else if (action === "unroute") {
-  const env = wranglerEnv();
-  const [zone] = await cfApi(env, "GET", `/zones?name=${ZONE}`);
-  const routes = await cfApi(env, "GET", `/zones/${zone.id}/workers/routes`);
+  const [zone] = await cfApi("GET", `/zones?name=${ZONE}`);
+  const routes = await cfApi("GET", `/zones/${zone.id}/workers/routes`);
   for (const route of routes)
     if (route.pattern === `${HOST}/*`) {
-      await cfApi(
-        env,
-        "DELETE",
-        `/zones/${zone.id}/workers/routes/${route.id}`,
-      );
+      await cfApi("DELETE", `/zones/${zone.id}/workers/routes/${route.id}`);
       console.log(`${route.pattern} goes to its origin again`);
     }
 } else {
