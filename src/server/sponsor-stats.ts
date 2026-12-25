@@ -122,7 +122,6 @@ async function queryPostHog(name: string, query: string) {
 const cutoffAt = (step: number) => Math.floor(Date.now() / 1000 / step) * step;
 
 async function refreshRecentStats() {
-  posthogCredentials(); // Fail before any request when misconfigured.
   const cutoff = cutoffAt(60 * 60);
   const end = `toDateTime(${cutoff}, 'UTC')`;
   const repo =
@@ -184,7 +183,6 @@ async function refreshGitHubStars() {
 }
 
 async function refreshLifetimeStats() {
-  posthogCredentials();
   const cutoff = cutoffAt(24 * 60 * 60);
   const query = `SELECT
     count(),

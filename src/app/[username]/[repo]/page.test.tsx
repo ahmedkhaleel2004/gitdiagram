@@ -347,7 +347,7 @@ describe("repository page", () => {
       "Main entry points",
     );
     expect(cachedReads).toContainEqual({
-      key: "repo-page-related-failure",
+      key: "repo-page-storage-failure",
       revalidate: 60,
     });
   });
