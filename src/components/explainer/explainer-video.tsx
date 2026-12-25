@@ -345,6 +345,16 @@ export function ExplainerVideo({
     startVideoRun(username, repo, previous, paid);
   };
 
+  // Back from Stripe with the browser's Back button, the page can return as it
+  // was left, still opening the checkout.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setCheckout({ opening: false });
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
   const buy = (priceCents: number) => {
     captureAnalyticsEvent("video_checkout_clicked", {
       video_repo: `${username}/${repo}`,
