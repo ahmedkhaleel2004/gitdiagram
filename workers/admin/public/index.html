@@ -3878,19 +3878,14 @@
         const c = st?.view?.claude;
         return c && "leftUsd" in c ? c.leftUsd : null;
       }
+      const voiceEndOf = (v) =>
+        v.voiceEndsAt ? G.mdy.format(new Date(v.voiceEndsAt)) : null;
       function drawToday() {
         const v = st?.view;
         if (!v) return;
         const m = money?.view;
         const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
-        const voiceEnd = v.voiceEndsAt
-          ? new Date(v.voiceEndsAt).toLocaleDateString("en-US", {
-              timeZone: "UTC",
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })
-          : null;
+        const voiceEnd = voiceEndOf(v);
         put(
           "today",
           [
@@ -3945,14 +3940,7 @@
         if (!v) return;
         const c = v.claude;
         const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
-        const voiceEnd = v.voiceEndsAt
-          ? new Date(v.voiceEndsAt).toLocaleDateString("en-US", {
-              timeZone: "UTC",
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })
-          : null;
+        const voiceEnd = voiceEndOf(v);
         const claude =
           "leftUsd" in c
             ? `<b>${usd(c.leftUsd)}</b><span>Claude credit left</span><p>${claudeDays !== null ? `About ${num(claudeDays)} days at the last 30 days' video pace. ` : ""}${c.spentUsd > 0.005 ? `${usd(c.spentUsd)} used since` : "Nothing used yet since"} you entered ${usd(c.setUsd)} ${new Date(c.setAt).toDateString() === new Date().toDateString() ? "at " + esc(time(c.setAt)) : "on " + esc(day(c.setAt))}. The weekly AI check uses it too.</p>`
@@ -4221,12 +4209,12 @@
 
       // A change to the live site waits for Apply, named in plain words, and stays put until then.
       let pending = null;
-      function stage(row, patch, ask) {
+      function stage(control, patch, ask) {
         unstage(true);
+        const row = control.closest(".sw");
         pending = { row, patch };
         row.classList.add("staged");
-        const target = window.__stageTarget;
-        if (target) target.classList.add("staged-target");
+        control.classList.add("staged-target");
         row.insertAdjacentHTML(
           "afterend",
           `<div class="pending" role="alertdialog" aria-label="Confirm the change"><span>${esc(ask)}</span><span class="actions"><button class="btn primary" data-apply="1">Apply</button><button class="btn" data-unstage="1">Cancel</button></span></div>`,
@@ -4320,8 +4308,7 @@
               ? `Change from “${was}” to “${t.textContent.trim()}”?`
               : `Switch to “${t.textContent.trim()}”?`;
           }
-          window.__stageTarget = t;
-          stage(t.closest(".sw"), { [key]: value }, ask);
+          stage(t, { [key]: value }, ask);
         } else if (t.dataset.apply) {
           const patch = pending?.patch;
           unstage();
@@ -4392,9 +4379,8 @@
         const was = [...sel.options].find(
           (o) => o.value === saved,
         )?.textContent;
-        window.__stageTarget = sel;
         stage(
-          sel.closest(".sw"),
+          sel,
           { [sel.dataset.key]: proposed },
           was ? `Change from “${was}” to “${label}”?` : `Switch to “${label}”?`,
         );
@@ -4476,25 +4462,19 @@
           latestRevs.q > revs.q ||
           Date.now() - searchAt >= 5 * 60e3
         )
-          loadSearch(false);
+          loadSearch();
       }
-      async function loadSearch(fresh) {
+      async function loadSearch() {
         if (parked()) return;
         hydrateSearch();
         if (
           searchBusy ||
-          (!fresh &&
-            search &&
-            latestRevs.q <= revs.q &&
-            Date.now() - searchAt < 5 * 60e3)
+          (search && latestRevs.q <= revs.q && Date.now() - searchAt < 5 * 60e3)
         )
           return;
         searchBusy = true;
         try {
-          const r = await fetch(
-            BASE + "/api/search" + (fresh ? "?fresh=1" : ""),
-            { cache: "no-store" },
-          );
+          const r = await fetch(BASE + "/api/search", { cache: "no-store" });
           const data = await r.json();
           if (!r.ok)
             throw new Error(data.error || "Could not read the reports.");
@@ -4891,7 +4871,7 @@
         src.addEventListener("search", (e) => {
           const { v } = JSON.parse(e.data);
           if (v > latestRevs.q) latestRevs.q = v;
-          if (!parked() && v > revs.q) loadSearch(false);
+          if (!parked() && v > revs.q) loadSearch();
         });
         src.addEventListener("people", (e) => {
           const { v } = JSON.parse(e.data);
@@ -4939,7 +4919,7 @@
           else if (latestRevs.t > revs.t) loadAllTops();
         } else if (tab === "search") {
           if (latestRevs.q > revs.q || Date.now() - searchAt > 5 * 60e3)
-            loadSearch(false);
+            loadSearch();
         } else if (tab === "people") {
           if (latestRevs.p > revs.p || Date.now() - P.at > 60e3)
             loadPeople(false, true);
@@ -5988,6 +5968,12 @@
           );
         return parts.join(" · ");
       }
+      /** "first to last", or one bar's own label. */
+      function spanLabel(first, last, z) {
+        const from = barLabel(first, z);
+        if (first === last) return from;
+        return `${from.split(" – ")[0]} to ${barLabel(last, z).split(" – ").pop()}`;
+      }
       function drawHead() {
         const m = metric(),
           r = range(),
@@ -6013,12 +5999,7 @@
           const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];
           const part = U.list.slice(a, b + 1);
           const vals = part.map((x) => (cumulative() ? x.inc : x.v));
-          const from = barLabel(part[0], z),
-            to = barLabel(part[part.length - 1], z);
-          const span =
-            part.length === 1
-              ? from
-              : `${from.split(" – ")[0]} to ${to.split(" – ").pop()}`;
+          const span = spanLabel(part[0], part[part.length - 1], z);
           if (m.uniq) {
             const got = vals.filter((v) => v !== null && v !== undefined);
             const avg = got.length ? sum(got) / got.length : null;
@@ -6172,13 +6153,8 @@
         cmpBtn.setAttribute("aria-pressed", String(!!U.cmp));
         $("#u-cmp-label").textContent =
           "Compare with " + (GHOST[U.r] || "before");
-        const SRC = {
-          videos: "videos",
-          revenue: "stripe",
-          stars: "stars",
-          mcp: "mcp",
-        };
-        const at = U.d.readAt?.[SRC[metric().k] || "posthog"] || U.d.now;
+        const at =
+          U.d.readAt?.[metricSource[metric().k] || "posthog"] || U.d.now;
         const err = Object.keys(U.d.errors || {});
         const touch = matchMedia("(hover: none)").matches;
         const how = touch ? "hold & drag" : "drag across bars";
@@ -6645,6 +6621,12 @@
         drawUsage();
       });
       // ---- the metric menu ----
+      function setMetric(k) {
+        U.m = k;
+        U.sel = null;
+        saveUsage();
+        drawUsage();
+      }
       function openMenu() {
         const menu = $("#u-menu");
         const r = range();
@@ -6681,10 +6663,7 @@
         if (!b) return;
         closeMenu(true);
         if (b.dataset.m === U.m) return;
-        U.m = b.dataset.m;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(b.dataset.m);
       });
       $("#u-menu").addEventListener("keydown", (e) => {
         const items = [...$("#u-menu").children];
@@ -6708,18 +6687,12 @@
       });
       $("#u-name").addEventListener("change", (e) => {
         if (e.target.id !== "u-pick" || e.target.value === U.m) return;
-        U.m = e.target.value;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(e.target.value);
       });
       onPress($("#u-tiles"), (e) => {
         const b = e.target.closest("button[data-m]");
         if (!b || b.dataset.m === U.m) return;
-        U.m = b.dataset.m;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(b.dataset.m);
         const top = $("#use").getBoundingClientRect().top;
         if (top < 0)
           $("#use").scrollIntoView({
@@ -6806,16 +6779,7 @@
           // Exactly the picked time, inside the range (a first week may begin before it).
           const from = Math.max(U.list[a].a, rangeFrom(U.r)),
             to = Math.min(U.list[b].b, nowSec() + 60);
-          const l0 = barLabel(U.list[a], z),
-            l1 = barLabel(U.list[b], z);
-          U.topSpan = {
-            from,
-            to,
-            label:
-              a === b
-                ? l0
-                : l0.split(" – ")[0] + " to " + l1.split(" – ").pop(),
-          };
+          U.topSpan = { from, to, label: spanLabel(U.list[a], U.list[b], z) };
           loadTops(false);
         }
       };
@@ -7227,6 +7191,9 @@
         $("#p-meta").innerHTML = stars
           ? `<b>${num(d.starred)}</b> starred the repo · <b>${num(d.withEmail)}</b> show an email${pending}`
           : `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(d.withEmail)}</b> show an email${pending}${err}${d.signedInError ? " · could not refresh sign-ins" : ""}`;
+        $("#p-more").hidden = P.rows.length >= d.total;
+        $("#p-more").textContent =
+          `Show more (${num(d.total - P.rows.length)} left)`;
         if (byCompany) {
           $("#p-meta").innerHTML =
             `<b>${num(d.total)}</b> companies named by people who starred the repo · press one to see its people`;
@@ -7250,9 +7217,6 @@
             rows.join("") ||
               `<li><span class="z">${P.fetching ? "Searching…" : "No company matches."}</span></li>`,
           );
-          $("#p-more").hidden = P.rows.length >= d.total;
-          $("#p-more").textContent =
-            `Show more (${num(d.total - P.rows.length)} left)`;
           return;
         }
         const rows = P.rows.map((p) => {
@@ -7303,9 +7267,6 @@
           rows.join("") ||
             `<li><span class="z">${P.fetching ? "Searching…" : "Nobody matches."}</span></li>`,
         );
-        $("#p-more").hidden = P.rows.length >= d.total;
-        $("#p-more").textContent =
-          `Show more (${num(d.total - P.rows.length)} left)`;
       }
       onPress($("#p-view"), (e) => {
         const b = e.target.closest("button[data-v]");
