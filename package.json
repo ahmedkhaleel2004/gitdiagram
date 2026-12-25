@@ -140,11 +140,9 @@
       "scripts/cf-preview.mjs",
       "scripts/cf-staging.mjs",
       "scripts/cf-preview.mjs",
-      "scripts/cf-warm.mjs",
       "scripts/cf-container-image.mjs",
       "scripts/video-model-replay.mjs",
       "scripts/video-pipeline-test.mjs",
-      "scripts/compare-hosts.mjs",
       "scripts/cf-usage.mjs",
       "scripts/bench.mjs"
     ],

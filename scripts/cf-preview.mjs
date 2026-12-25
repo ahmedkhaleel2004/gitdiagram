@@ -242,7 +242,6 @@ if (action === "config") {
       CF_EDGE_CONFIG: edge,
       CF_EDGE_ROUTES: `--zone ${ZONE} ${HOST}/*`,
       CF_NO_CONTAINERS: "1",
-      CF_SKIP_WARM: "1",
     },
   );
   console.log(`deployed ${ORIGIN}`);
