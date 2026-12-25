@@ -80,21 +80,6 @@ function sign(token: string, payload: string): string {
   return createHmac("sha256", token).update(payload).digest("base64url");
 }
 
-/** A signature only the operator's server can make, or null without a token. */
-export function operatorSignature(payload: string): string | null {
-  const token = operatorToken();
-  return token ? sign(token, payload) : null;
-}
-
-/** Whether `signature` is the operator's signature of `payload`. */
-export function isOperatorSignature(
-  payload: string,
-  signature: string,
-): boolean {
-  const expected = operatorSignature(payload);
-  return expected !== null && sameText(signature, expected);
-}
-
 export async function createAdminSession(now = Date.now()): Promise<{
   value: string;
   maxAgeSeconds: number;
@@ -115,8 +100,7 @@ export async function createAdminSession(now = Date.now()): Promise<{
 
 /**
  * The generation a correctly signed, unexpired session cookie was issued in,
- * or null for anything else. Cookies from before generations existed (v1)
- * count as generation 0, so they last until the first sign-out everywhere.
+ * or null for anything else.
  */
 function generationOf(
   value: string | undefined | null,
@@ -127,10 +111,6 @@ function generationOf(
   const parts = value.split(".");
   const expires = Number(parts[1]);
   if (!Number.isSafeInteger(expires) || expires <= now) return null;
-  if (parts[0] === "v1" && parts.length === 3)
-    return sameText(parts[2]!, sign(token, `admin-session:v1:${expires}`))
-      ? 0
-      : null;
   if (parts[0] !== "v2" || parts.length !== 4) return null;
   const generation = Number(parts[2]);
   if (!/^\d{1,15}$/.test(parts[2]!) || !Number.isSafeInteger(generation))
