@@ -445,6 +445,37 @@ describe("normalizeShots with a layout", () => {
     expect(warnings).toHaveLength(3);
   });
 
+  it("lets a part come back once what replaced it has left", () => {
+    const box = (id: string, at = "") => ({ id, kind: "box", label: id, at });
+    const { plan } = normalizeShots(
+      script,
+      new Map<number, Record<string, unknown>>([
+        [
+          0,
+          {
+            layout: { row: [{ slot: ["a", "b"] }, "c"] },
+            elements: [box("a"), box("c")],
+          },
+        ],
+        [1, { elements: [box("b", "answer")] }],
+        [
+          2,
+          {
+            actions: [
+              { do: "exit", target: "b", at: "then" },
+              { do: "restore", target: "a", at: "over" },
+            ],
+          },
+        ],
+      ]),
+      facts,
+    );
+    expect(plan.beats[2]!.actions).toEqual([
+      { do: "exit", at: "then", target: ["b"] },
+      { do: "restore", at: "over", target: ["a"] },
+    ]);
+  });
+
   it("lays a scene out even when the designer sent no layout and no coordinates", () => {
     const bare = new Map(
       [...designed].map(([beat, shot]) => [

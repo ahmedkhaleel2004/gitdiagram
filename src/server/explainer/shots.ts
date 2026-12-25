@@ -681,7 +681,8 @@ function layOut(
       const leaving = groups[i - 1]!.ids.filter((id) => !exited.has(id));
       if (!leaving.length) continue;
       const at = beat.elements[next.at.order]!.at;
-      dropActionsOnDeparted(beats, next.at.beat, at, leaving, warnings);
+      const later = groups.slice(i).flatMap((group) => group.ids);
+      dropActionsOnDeparted(beats, next.at.beat, at, leaving, later, warnings);
       beat.actions.unshift({ do: "exit", at, target: leaving });
     }
   }
@@ -708,14 +709,16 @@ function layOut(
 
 /**
  * Drops what later words do to parts that have left their slot (and to the
- * arrows that left with them): the stage would draw them again, over the part
- * now standing there.
+ * arrows that left with them) while one of the parts that came after them
+ * (`later`) stands there: the stage would draw them again, over it. Once the
+ * slot is empty again, bringing one back is what the designer meant.
  */
 function dropActionsOnDeparted(
   beats: ShotBeat[],
   exitBeat: number,
   exitAt: string,
   leaving: string[],
+  later: string[],
   warnings: Warnings,
 ) {
   const departed = new Set(leaving);
@@ -726,21 +729,44 @@ function dropActionsOnDeparted(
         [element.from, element.to].some((end) => leaving.includes(String(end)))
       )
         departed.add(element.id);
-  beats.slice(exitBeat).forEach((beat, later) => {
-    const spoken = words(beat.narration);
-    // Uncued, a part enters as its beat starts and an action comes halfway.
-    const wordOf = (at: string, uncued: number) =>
-      at ? spoken.indexOf(at) : uncued;
-    const left = later ? -1 : wordOf(exitAt, 0);
+  const spoken = beats.map((beat) => words(beat.narration));
+  // Uncued, a part enters as its beat starts and an action comes halfway.
+  const enters = (beat: number, at: string) =>
+    at ? spoken[beat]!.indexOf(at) : 0;
+  const acts = (beat: number, at: string) =>
+    at ? spoken[beat]!.indexOf(at) : spoken[beat]!.length / 2;
+  const left = enters(exitBeat, exitAt);
+  const taken = (beat: number, word: number) =>
+    later.some((id) => {
+      const by = (b: number, w: number) =>
+        b < beat || (b === beat && w <= word);
+      const entered = beats.some((shot, b) =>
+        shot.elements.some((e) => e.id === id && by(b, enters(b, e.at))),
+      );
+      const exited = beats.some((shot, b) =>
+        shot.actions.some(
+          (a) =>
+            a.do === "exit" && a.target.includes(id) && by(b, acts(b, a.at)),
+        ),
+      );
+      return entered && !exited;
+    });
+  for (let index = exitBeat; index < beats.length; index++) {
+    const beat = beats[index]!;
     beat.actions = beat.actions.flatMap((action) => {
-      if (action.do === "exit" || wordOf(action.at, spoken.length / 2) < left)
+      const word = acts(index, action.at);
+      if (
+        action.do === "exit" ||
+        (index === exitBeat && word < left) ||
+        !taken(index, word)
+      )
         return [action];
       const target = action.target.filter((id) => !departed.has(id));
       if (target.length === action.target.length) return [action];
       warnings.push(`dropped ${action.do} on a part that left its slot`);
       return target.length ? [{ ...action, target }] : [];
     });
-  });
+  }
 }
 
 function warnOverlaps(
