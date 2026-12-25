@@ -75,3 +75,10 @@ Check in particular:
 - how much: "all", "every", "each", "only", "never", "always", and plain statements that mean them.
 - what follows: a consequence or purpose must be in the code or its comments.
 Leaving something out is not an error unless the claim becomes untrue by it.`;
+
+export const PLACE_PROMPT = `You check the links in a guide to a repository. Each numbered claim says that something is done, and links the place in the code where a reader will go to see it. Is it the right place? ${UNTRUSTED}
+
+You get code: whole definitions with the file and line they start at, under "USED AT" the lines that call them, and under "ALL THAT ... DEFINES" the other definitions of the same files. For each number, in this order:
+- quote: the line inside the linked definition that does what the claim says, copied exactly, at most 140 characters. Empty when it is not done there.
+- against: at most 25 words. Name the function that really does it, or a neighbour that fits the claim's words as well or better, such as the other of two handlers, or the synchronous and asynchronous version. "nothing" when the linked one is plainly the one.
+- holds: true when a reader who opens the link sees all of what the claim says being done there. false when the linked definition only calls the function that does it while the claim says it does it itself; when one of two things the claim says is done elsewhere; when a neighbour fits better; when the claim ties together two different things that happen to be in the same definition; or, for a claim marked "step", when the steps before it lead somewhere else or it runs earlier than the step above it. A claim that says one thing calls, starts or passes something to another is right where that call is written.`;

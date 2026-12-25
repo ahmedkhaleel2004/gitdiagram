@@ -63,8 +63,7 @@ function walkthroughMarkdown(
     "",
     `Written by AI from commit ${walkthrough.commit.slice(0, 7)} and checked against its code.`,
     "",
-    inline(walkthrough.opening),
-    "",
+    ...(walkthrough.opening ? [inline(walkthrough.opening), ""] : []),
   ];
   for (const { title, ordered, claims } of walkthroughSections(walkthrough)) {
     lines.push(`### ${inline(title)}`, "");

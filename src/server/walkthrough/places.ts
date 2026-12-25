@@ -5,6 +5,9 @@ const DEFINES =
   /^\s*(?:@\w+\s+)?(?:(?:export|default|public|private|protected|internal|static|final|abstract|async|override|virtual|inline|extern|unsafe|pub(?:\([^)]*\))?|open|suspend|sealed|partial|const|constexpr|declare|readonly)\s+)*(?:function\*?|func|fun|def|defp|defmodule|defmacro|class|struct|interface|type|enum|trait|impl|fn|module|namespace|protocol|extension|object|record|union|typedef|const|let|var|val|macro_rules!|#define|sub|local\s+function)\b/;
 // "int processCommand(client *c) {", "Foo::bar() {", "  handle(req) {"
 const C_LIKE = /^[\w$~*&<>:,[\]\s]*\b[\w$~]+\s*\([^;]*$/;
+// Not each "const x =" inside a body.
+const DEFINES_NAMED =
+  /\b(?:function|func|fun|def|class|struct|interface|enum|trait|impl|fn|protocol|object|record)\b|[({]\s*$/;
 const STATEMENT =
   /^\s*(?:if|for|while|switch|return|else|catch|await|throw|new|case|do|yield|elif|with)\b/;
 const COMMENT = /^\s*(?:\/\/|\/?\*|#(?!define|\[)|--|;;|"""|''')/;
@@ -76,6 +79,18 @@ function definitions(text: string, name: string) {
  */
 export function lineOf(text: string, name: string): number | null {
   return linesOf(text, name)[0] ?? null;
+}
+
+/** What a file defines, a line each, in order. */
+export function outlineOf(text: string, most: number): string[] {
+  return text
+    .split("\n")
+    .flatMap((line, index) =>
+      line.length < 300 && isDefinition(line) && DEFINES_NAMED.test(line)
+        ? [`${index + 1}: ${line.trim().slice(0, 100)}`]
+        : [],
+    )
+    .slice(0, most);
 }
 
 /** Whether a file defines a name, and does not only use it. */

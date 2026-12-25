@@ -101,7 +101,7 @@ function createChecker(source: Shown) {
     };
   };
 
-  return { problemWith, claimOf };
+  return claimOf;
 }
 
 /** The answer without what cannot be so, and what was left out and why. */
@@ -109,7 +109,7 @@ export function checkAnswer(
   answer: Answer,
   source: Shown,
 ): { draft: Draft; opening: WalkthroughClaim[]; dropped: string[] } {
-  const { claimOf, problemWith } = createChecker(source);
+  const claimOf = createChecker(source);
   const dropped: string[] = [];
   const claims = (section: Section) =>
     answer[section].flatMap((written) => {
@@ -137,9 +137,38 @@ export function checkAnswer(
   };
 }
 
+// "a_measure" and "measure", "readAsync" and "readSync": one path runs one.
+const twinless = (name: string) =>
+  (namesIn(name).at(-1) ?? "")
+    .replace(/^a_|^async_?|_?a?sync$/i, "")
+    .toLowerCase();
+
+/**
+ * A path without the steps that leave it for the other version of a function
+ * it already went through, and parts that do not say a step again.
+ */
+export function withoutStrays<Claims extends Pick<Draft, "flow" | "parts">>(
+  claims: Claims,
+): Claims {
+  const through = new Map<string, string>();
+  const flow = claims.flow.filter(({ at }) =>
+    at.every(({ path, name }) => {
+      const key = `${path}:${twinless(name)}`;
+      const known = through.get(key) ?? name;
+      through.set(key, known);
+      return known === name;
+    }),
+  );
+  const told = new Set(flow.map(({ text }) => text));
+  return {
+    ...claims,
+    flow,
+    parts: claims.parts.filter(({ text }) => !told.has(text)),
+  };
+}
+
 /** Why what is left explains too little, or null. */
 export function tooLittle(draft: Draft): string | null {
-  if (!draft.opening) return "no opening";
   if (!draft.flowTitle) return "no title for the flow";
   for (const section of ["flow", "parts"] as const)
     if (draft[section].length < LEAST[section])

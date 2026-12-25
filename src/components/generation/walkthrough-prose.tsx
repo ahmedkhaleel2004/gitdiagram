@@ -10,7 +10,7 @@ import styles from "./readout.module.css";
 /**
  * The longer explanation in the readout, in its own type and rows: every
  * claim with the places in the code that show it. A phone starts with the
- * opening, as it does with a long overview.
+ * opening (without one, the first section), as it does with a long overview.
  */
 export function WalkthroughProse({
   owner,
@@ -23,11 +23,16 @@ export function WalkthroughProse({
 }) {
   return (
     <ExpandableProse hasMore>
-      <p>{inlineText(walkthrough.opening)}</p>
-      {walkthroughSections(walkthrough).map((section) => {
+      {walkthrough.opening && <p>{inlineText(walkthrough.opening)}</p>}
+      {walkthroughSections(walkthrough).map((section, position) => {
         const List = section.ordered ? "ol" : "ul";
         return (
-          <div key={section.id} className={styles.more}>
+          <div
+            key={section.id}
+            className={
+              position || walkthrough.opening ? styles.more : undefined
+            }
+          >
             <h3 className={styles.heading}>{inlineText(section.title)}</h3>
             <List className={styles.rows}>
               {section.claims.map((claim, index) => (

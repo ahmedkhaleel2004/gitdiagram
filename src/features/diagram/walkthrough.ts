@@ -28,7 +28,8 @@ export const storedWalkthrough = z.object({
   commit: z.string().regex(/^[0-9a-f]{40}$/),
   writtenAt: z.string(),
   model: z.string(),
-  opening: z.string().min(1),
+  /** Empty when none of its sentences passed the checks. */
+  opening: z.string(),
   flowTitle: z.string().min(1),
   flow: z.array(claim).min(1),
   parts: z.array(claim).min(1),

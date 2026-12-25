@@ -5,7 +5,7 @@
  * got from Google and from AI assistants, then by stars. Reads the browse index
  * and two files; writes only the list.
  *
- *   bun scripts/page-depth/rank-repositories.ts --google FILE --ai FILE
+ *   bun run walkthroughs:rank --google FILE --ai FILE
  *     --out FILE [--top 1000]
  *
  * --google holds {"owner/repo": [clicks, impressions]}, --ai {"owner/repo":

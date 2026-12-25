@@ -9,13 +9,14 @@ import type {
   WalkthroughClaim,
 } from "~/features/diagram/walkthrough";
 import { toTaggedMessage } from "~/server/generate/format";
-import { checkAnswer, tooLittle, type Shown } from "./check";
+import { checkAnswer, tooLittle, withoutStrays, type Shown } from "./check";
 import { evidenceFor } from "./evidence";
 import { excerptAround } from "./places";
 import {
   answerSchema,
   AUDIT_PROMPT,
   auditSchema,
+  PLACE_PROMPT,
   PLAN_PROMPT,
   planSchema,
   WALKTHROUGH_VERSION,
@@ -204,6 +205,7 @@ export async function writeWalkthroughOf(params: {
   const shownPaths = files.map(({ path }) => path);
   const audit = async (
     role: "auditor" | "second",
+    system: string,
     claims: readonly WalkthroughClaim[],
     isFlow: boolean,
   ): Promise<WalkthroughClaim[]> => {
@@ -211,7 +213,7 @@ export async function writeWalkthroughOf(params: {
     const evidence = evidenceFor(claims, source.texts, shownPaths);
     const { verdicts } = await ask({
       role,
-      system: AUDIT_PROMPT,
+      system,
       user: toTaggedMessage({
         code: evidence,
         claims: claims
@@ -240,15 +242,22 @@ export async function writeWalkthroughOf(params: {
       return !problem;
     });
   };
-  const audited = async (claims: readonly WalkthroughClaim[], isFlow = false) =>
-    audit("second", await audit("auditor", claims, isFlow), isFlow);
+  const audited = async (
+    claims: readonly WalkthroughClaim[],
+    isFlow = false,
+  ) => {
+    const exact = await audit("auditor", AUDIT_PROMPT, claims, isFlow);
+    const agreed = await audit("second", AUDIT_PROMPT, exact, isFlow);
+    // Last, whether each link is the place to go to.
+    return audit("auditor", PLACE_PROMPT, agreed, isFlow);
+  };
   const [openingLeft, flow, parts, start] = await Promise.all([
     audited(opening),
     audited(draft.flow, true),
     audited(draft.parts),
     audited(draft.start),
   ]);
-  const final = {
+  const final = withoutStrays({
     opening: openingLeft
       .slice(0, 3)
       .map(({ text }) => text)
@@ -257,7 +266,7 @@ export async function writeWalkthroughOf(params: {
     flow,
     parts,
     start,
-  };
+  });
   const left = tooLittle(final);
   if (left)
     throw new Error(

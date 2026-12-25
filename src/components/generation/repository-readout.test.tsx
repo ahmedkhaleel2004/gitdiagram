@@ -48,6 +48,14 @@ describe("RepositoryReadout", () => {
     expect(shown.querySelectorAll("ol")).toHaveLength(2);
   });
 
+  it("starts with the path when no opening passed the checks", () => {
+    const shown = page({ ...walkthroughFixture, opening: "" });
+    expect(shown.querySelectorAll("p")).toHaveLength(1);
+    const [flow, parts] = [...shown.querySelectorAll("h3")];
+    expect(flow?.parentElement?.className).toBe("");
+    expect(parts?.parentElement?.className).not.toBe("");
+  });
+
   it("links every claim to its line at the commit it was written from", () => {
     const links = [...page(walkthroughFixture).querySelectorAll("li a")];
     expect(links).toHaveLength(4);

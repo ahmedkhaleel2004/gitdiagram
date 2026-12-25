@@ -26,6 +26,7 @@
     "browse:backfill-languages": "bun scripts/backfill-browse-languages.ts",
     "names:backfill": "bun scripts/backfill-repository-names.ts",
     "layouts:backfill": "bun scripts/backfill-diagram-layouts.ts",
+    "walkthroughs:rank": "bun scripts/page-depth/rank-repositories.ts",
     "walkthroughs:backfill": "bun --conditions=react-server scripts/page-depth/backfill-walkthroughs.ts",
     "diagrams:redraw-old": "bun --conditions=react-server scripts/page-depth/redraw-old-diagrams.ts",
     "home:layouts": "node scripts/home-layouts.mjs",

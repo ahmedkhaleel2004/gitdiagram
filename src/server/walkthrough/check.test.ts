@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAnswer, tooLittle, type Shown } from "./check";
+import { checkAnswer, tooLittle, withoutStrays, type Shown } from "./check";
 import type { Answer } from "./prompts";
 
 const whole = [
@@ -97,4 +97,28 @@ it("calls it too little when the path or the parts are mostly gone", () => {
       parts: [part, part, part],
     }),
   ).toBeNull();
+});
+
+it("drops a step in the twin of a function on the path, and what is said twice", () => {
+  const at = (name: string) => [{ path: "g.py", name, line: 1 }];
+  const step = (text: string, name: string) => ({
+    title: "T",
+    text,
+    at: at(name),
+  });
+  const { flow, parts } = withoutStrays({
+    flow: [
+      step("Checks.", "GEval.measure"),
+      step("Scores.", "GEval.measure"),
+      step("Stores.", "GEval.a_measure"),
+      step("Shows.", "render"),
+    ],
+    parts: [step("Shows.", "render"), step("Keeps.", "Cache")],
+  });
+  expect(flow.map(({ text }) => text)).toEqual([
+    "Checks.",
+    "Scores.",
+    "Shows.",
+  ]);
+  expect(parts.map(({ text }) => text)).toEqual(["Keeps."]);
 });

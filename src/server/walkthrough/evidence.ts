@@ -1,5 +1,11 @@
 import type { WalkthroughClaim } from "~/features/diagram/walkthrough";
-import { defines, linesOf, namesIn, wholeDefinition } from "./places";
+import {
+  defines,
+  linesOf,
+  namesIn,
+  outlineOf,
+  wholeDefinition,
+} from "./places";
 
 // What a claim is judged by: every function it cites or names, whole, and the
 // lines that call them. A long file cut to its start and a few windows hid the
@@ -10,6 +16,7 @@ const DEFINITION_CHARACTERS = 16_000;
 const CALLS_PER_NAME = 8;
 const NAMES_PER_CLAIM = 8;
 const OVERLOADS = 4;
+const OUTLINE_LINES = 80;
 
 /** A file's text on both sides of being searched many times. */
 interface Searched {
@@ -89,6 +96,15 @@ export function evidenceFor(
     );
     const calls = callsOf(namesIn(name).at(-1)!, files, path);
     const part = `FILE ${path}, from line ${line}\n${text}${calls.length ? `\nUSED AT\n${calls.join("\n")}` : ""}`;
+    if (part.length > left) break;
+    left -= part.length;
+    parts.push(part);
+  }
+  // So that a neighbour that fits a claim better can be seen.
+  for (const path of new Set(
+    [...wanted.values()].map((definition) => definition.path),
+  )) {
+    const part = `ALL THAT ${path} DEFINES\n${outlineOf(texts.get(path)!, OUTLINE_LINES).join("\n")}`;
     if (part.length > left) break;
     left -= part.length;
     parts.push(part);
