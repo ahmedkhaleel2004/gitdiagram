@@ -1,8 +1,9 @@
 # gitdiagram-presence
 
-The Cloudflare Worker behind gitdiagram.com/admin: live presence (one hibernating
-WebSocket per open tab, held by a single Durable Object) and the operator's live
-event feed. See the "Operator dashboard" section of the repo's `CLAUDE.md`.
+The Cloudflare Worker behind the operator dashboard (`workers/admin`, at
+vps.ahmedkhaleel.com/gitdiagram/): live presence (one hibernating WebSocket per
+open tab, held by a single Durable Object) and the operator's live event feed.
+See "ai visibility, admin, mcp" in `docs/operations/agent-guide.md`.
 
 ```bash
 bun install

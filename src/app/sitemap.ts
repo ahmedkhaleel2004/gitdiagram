@@ -217,7 +217,8 @@ function getStaticRoutes(latestBrowseUpdate: Date): MetadataRoute.Sitemap {
 }
 
 // Only a count is needed here, and robots.txt calls this on the placed
-// server, which must never hold the whole index (CLAUDE.md, the 128 MB rule).
+// server, which must never hold the whole JSON index (the 128 MB rule in
+// docs/operations/agent-guide.md).
 export async function generateSitemaps() {
   const browseTotal = await readForSitemap(
     "browse total",

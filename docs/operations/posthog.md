@@ -105,19 +105,23 @@ sampled; sampling them would also change the paid campaign reports.
 
 The /advertise page reads its figures through the query API, not ingestion. The
 30-day query is bounded to its window and refreshes hourly; the lifetime query
-scans all history and refreshes daily. Both use `refresh: "blocking"` on rounded
-cutoffs so PostHog can reuse cached results, and a failed refresh keeps serving
-the last success (or the dated snapshot in `src/server/sponsor-stats.ts`).
+scans all history and refreshes daily. Both use `refresh: "async"` and poll for
+the answer, on rounded cutoffs so PostHog can reuse cached results. A failed
+refresh keeps serving the last success; with none, the page says the figures
+could not be loaded (`src/server/sponsor-stats.ts`).
 
 ## Recording boundaries
 
 - Analytics starts only after legacy credentials have been migrated out of browser
   storage, preserving the existing fail-closed migration gate.
-- Only the secret input in each credential dialog has `ph-no-capture`, excluding
-  it from replay and autocapture while keeping the instructions, buttons, and
-  dialog layout visible. Blocking the entire dialog produces an empty box in
-  playback; older recordings cannot recover those omitted contents. All other
-  inputs remain masked; hidden/file inputs are blocked.
+- `ph-no-capture` keeps an element out of replay and autocapture. In each
+  credential dialog only the secret input has it, so the instructions, buttons,
+  and dialog layout stay visible. It is also on the Edit in Mermaid link (which
+  holds the whole diagram), the repository name box on the diagram page and the
+  account name in the private repositories dialog. Blocking an entire dialog
+  produces an empty box in playback; older recordings cannot recover those
+  omitted contents. All other inputs remain masked; hidden/file inputs are
+  blocked.
 - Console recording, request headers/bodies, and network capture are disabled.
 - The network redaction callback preserves PostHog's URL-only page metadata,
   stripping query strings and fragments. Returning `null` for every callback also

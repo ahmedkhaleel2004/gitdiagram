@@ -128,7 +128,7 @@ bun run start
 bun run gate
 ```
 
-The gate runs every check CI runs, side by side, in about 30 s: lint (fails on any warning), formatting, knip (unused files, exports and dependencies), the dependency audit (`scripts/audit.sh`), the tests, the build, and typecheck, typecheck and test for `workers/presence` and `workers/render`. After the build it runs the TypeScript 7 type check (with the route types the build writes), `check:video-tracing` (video routes trace ffmpeg, never the Chromium launcher where it is not needed, within size ceilings) and `perf:budget` (route, chunk and video engine size budgets). `bun run gate test lint` runs only the checks named. Each is also its own script (`bun run lint`, `bun run test` and so on).
+The gate runs every check CI runs, side by side, in about 30 s: lint (fails on any warning), formatting, knip (unused files, exports and dependencies), the dependency audit (`scripts/audit.sh`), the tests, the build, and typecheck and tests for `workers/presence`, `render`, `admin`, `state` and `browse-search` (typecheck only). After the build it runs the TypeScript 7 type check (with the route types the build writes), `check:video-tracing` (video routes trace ffmpeg, never the Chromium launcher where it is not needed, within size ceilings) and `perf:budget` (route, chunk and video engine size budgets). `bun run gate test lint` runs only the checks named. Each is also its own script (`bun run lint`, `bun run test` and so on).
 
 CI runs the same checks as parallel jobs (`.github/workflows/ci.yml`), plus a build of the `Dockerfile`.
 
@@ -141,6 +141,6 @@ The test suite includes real Mermaid parser contract tests for the deterministic
 
 ## Deploy
 
-Production is Cloudflare Workers, built with OpenNext. A push to `main` deploys it (`.github/workflows/cloudflare.yml`). "Hosting on Cloudflare" in [CLAUDE.md](../CLAUDE.md) covers deploying by hand, rolling back, secrets and staging.
+Production is Cloudflare Workers, built with OpenNext. A push to `main` deploys it (`.github/workflows/cloudflare.yml`). "hosting on cloudflare" in [the agent guide](operations/agent-guide.md) covers deploying by hand, rolling back, secrets and staging.
 
 The same source can be redeployed to Railway later through `Dockerfile` and `railway.json`. Those files are an offline recovery recipe, not a live standby. The container uses Next.js standalone output, listens on Railway's injected `PORT`, runs as a non-root user, and checks `/api/healthz` before promotion. `NEXT_PUBLIC_*` values are compiled in at build time, so they must be passed as build arguments (the `Dockerfile` declares them); MP4 renders there call the server on `http://127.0.0.1:$PORT` unless `VIDEO_INTERNAL_ORIGIN` is set. See [deployment-failover.md](deployment-failover.md) for the recovery procedure, including why the video gate and per-network limits must not be trusted on a host that does not write the request headers the Worker does.

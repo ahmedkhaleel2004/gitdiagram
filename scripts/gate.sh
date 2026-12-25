@@ -2,7 +2,7 @@
 # The gate: everything CI checks, run side by side (about 35 s instead of a
 # minute and a half one after another). Run it before every push to main.
 #
-#   bun run gate           every check, the two Workers' included
+#   bun run gate           every check, the Workers' included
 #   bun run gate test lint only the named checks (names below)
 #
 # Each check writes its own log; a failing one is printed whole, the rest as

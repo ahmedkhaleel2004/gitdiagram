@@ -1,9 +1,9 @@
 name: Cloudflare
 
 # Builds the site with OpenNext and deploys it to the Cloudflare Worker
-# `gitdiagram` (see "Cloudflare" in CLAUDE.md). The Worker's runtime secrets
-# live in Cloudflare and are untouched by a deploy; this job only needs the
-# values compiled into the build.
+# `gitdiagram` (see "hosting on cloudflare" in docs/operations/agent-guide.md).
+# The Worker's runtime secrets live in Cloudflare and are untouched by a
+# deploy; this job only needs the values compiled into the build.
 on:
   push:
     branches:
