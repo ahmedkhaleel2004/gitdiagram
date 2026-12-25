@@ -166,6 +166,23 @@ const config = {
         destination: "/advertise",
         permanent: true,
       },
+      // Two guides nobody found, merged into the one they repeated
+      // (MERGED_SITUATION_SLUGS). Their Markdown twins first.
+      ...[
+        "review-an-unfamiliar-pull-request",
+        "technical-interview-codebase-prep",
+      ].flatMap((slug) => [
+        ...[`/guides/${slug}.md`, `/guides/${slug}/llms.txt`].map((source) => ({
+          source,
+          destination: "/guides/understand-a-new-codebase.md",
+          permanent: true,
+        })),
+        {
+          source: `/guides/${slug}`,
+          destination: "/guides/understand-a-new-codebase",
+          permanent: true,
+        },
+      ]),
       // The video gallery moved from /watch to /videos.
       {
         source: "/:path(watch|video)",

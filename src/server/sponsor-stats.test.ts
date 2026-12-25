@@ -22,21 +22,22 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: cache }));
 vi.mock("~/server/github-auth", () => ({ getGitHubApiHeaders: headers }));
 
+import { OWN_FIRST_SEGMENTS } from "~/lib/site-sections";
 import { getSponsorStats } from "~/server/sponsor-stats";
 
 const trackedSince = Date.parse("2024-12-26T12:39:22Z") / 1000;
 const recentRow = [82000, 32000, 28000, 58000, 12000, 8500];
 const lifetimeRow = [900000, 380000, trackedSince];
-/** Browse's, then both search pages'. */
-const lettersRow = [3000, 5000];
+/** Browse's, then all. */
+const repeatsRow = [3000, 5000];
 const request = vi.fn<typeof fetch>();
 /** PostHog's row for a query, by its name. */
 const rowFor = (
   name: string,
-  { recent = recentRow, lifetime = lifetimeRow, letters = lettersRow } = {},
+  { recent = recentRow, lifetime = lifetimeRow, repeats = repeatsRow } = {},
 ) =>
-  name.endsWith("-letters")
-    ? letters
+  name.endsWith("-repeats")
+    ? repeats
     : name === "sponsor-stats-lifetime"
       ? lifetime
       : recent;
@@ -83,7 +84,7 @@ describe("sponsor stats", () => {
       asOf: "2026-09-17T23:00:00.000Z",
       trackedSince: "2024-12-26T12:39:22.000Z",
       monthlyVisitors: 32000,
-      // Less the views sent for letters typed in a search.
+      // Less the views sent more than once for one page.
       monthlyPageviews: 77000,
       lifetimeVisitors: 380000,
       lifetimePageviews: 895000,
@@ -94,8 +95,8 @@ describe("sponsor stats", () => {
       githubStars: 16200,
     });
     expect([...caches].map(([key, { options }]) => [key, options])).toEqual([
-      ["sponsor-stats-recent-v2", { revalidate: 3600 }],
-      ["sponsor-stats-lifetime-v2", { revalidate: 86400 }],
+      ["sponsor-stats-recent-v3", { revalidate: 3600 }],
+      ["sponsor-stats-lifetime-v3", { revalidate: 86400 }],
       ["sponsor-stats-stars-v1", { revalidate: 3600 }],
     ]);
     const recent = queryBody("sponsor-stats-30-days");
@@ -109,11 +110,11 @@ describe("sponsor stats", () => {
     expect(recent.query.query).toContain(
       "properties.$host IN ('gitdiagram.com', 'www.gitdiagram.com')",
     );
-    // The letters are counted over the same window.
-    expect(queryBody("sponsor-stats-30-days-letters").query.query).toContain(
+    // The repeats are counted over the same window.
+    expect(queryBody("sponsor-stats-30-days-repeats").query.query).toContain(
       "timestamp >= toDateTime(1789686000, 'UTC') - INTERVAL 30 DAY",
     );
-    expect(queryBody("sponsor-stats-lifetime-letters").query.query).toContain(
+    expect(queryBody("sponsor-stats-lifetime-repeats").query.query).toContain(
       "timestamp < toDateTime(1789603200, 'UTC')",
     );
     const lifetime = queryBody("sponsor-stats-lifetime");
@@ -124,6 +125,33 @@ describe("sponsor stats", () => {
     // No forced recomputation: PostHog may reuse its result for the same query.
     expect([recent.refresh, lifetime.refresh]).toEqual(["async", "async"]);
     expect(JSON.stringify(result)).not.toContain("test-query-key");
+  });
+
+  it("counts the site's own two-part pages in the totals, not as repositories", async () => {
+    await getSponsorStats();
+    const { query } = queryBody("sponsor-stats-30-days").query;
+    const [totals, filter] = query.split("FROM events");
+    for (const section of ["guides", "compare", "architecture-examples"]) {
+      expect(OWN_FIRST_SEGMENTS).toContain(section);
+      expect(totals).toContain(`'${section}'`);
+      expect(filter).not.toContain(section);
+    }
+    // Every one of them, so a new section is left out by itself.
+    for (const section of OWN_FIRST_SEGMENTS)
+      expect(totals!.split(`'${section}'`)).toHaveLength(3);
+  });
+
+  it("leaves known bots out of every figure", async () => {
+    await getSponsorStats();
+    for (const name of [
+      "sponsor-stats-30-days",
+      "sponsor-stats-30-days-repeats",
+      "sponsor-stats-lifetime",
+      "sponsor-stats-lifetime-repeats",
+    ])
+      expect(queryBody(name).query.query).toContain(
+        "AND NOT (properties.$virt_traffic_type IN ('Bot', 'AI Agent')",
+      );
   });
 
   it("returns no figures, and asks PostHog nothing, without credentials", async () => {
@@ -185,8 +213,8 @@ describe("sponsor stats", () => {
     expect(await getSponsorStats()).toBeNull();
     sources({ lifetime: [900000, 380000, 0] });
     expect(await getSponsorStats()).toBeNull();
-    // More letters than browse page views.
-    sources({ letters: [8501, 9000] });
+    // More repeats than browse page views.
+    sources({ repeats: [8501, 9000] });
     expect(await getSponsorStats()).toBeNull();
     sources({ stars: "unknown" });
     expect(await getSponsorStats()).toBeNull();

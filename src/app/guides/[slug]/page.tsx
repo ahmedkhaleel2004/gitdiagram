@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Fragment } from "react";
 import { CopyCode } from "~/components/e6/copy-code";
 import {
   Editorial,
@@ -10,7 +11,12 @@ import {
   editorial,
 } from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
-import { Questions, Sources, checkedDate } from "~/features/compare/compare-ui";
+import {
+  GuideTableView,
+  Questions,
+  Sources,
+  checkedDate,
+} from "~/features/compare/compare-ui";
 import { ROUNDUP_PATH } from "~/features/compare/content";
 import { compareJsonLd } from "~/features/compare/json-ld";
 import { ArticleDiagram } from "~/features/guide/article-diagram";
@@ -80,7 +86,7 @@ export default async function SituationPageView({ params }: Props) {
       repo={example.repo}
       caption={richText(
         example.diagramCaption ??
-          `The stored diagram of [${example.repo}](/${example.repo}).`,
+          `[${example.repo}](/${example.repo}) as it was when this guide was written. The live diagram may be newer.`,
       )}
     />
   );
@@ -147,8 +153,13 @@ export default async function SituationPageView({ params }: Props) {
             id={section.id}
             heading={section.heading}
           >
-            {section.paragraphs.map((paragraph) => (
-              <p key={paragraph}>{richText(paragraph)}</p>
+            {section.paragraphs.map((paragraph, index) => (
+              <Fragment key={paragraph}>
+                <p>{richText(paragraph)}</p>
+                {index === 0 && section.table && (
+                  <GuideTableView table={section.table} />
+                )}
+              </Fragment>
             ))}
           </EditorialSection>
         ))}

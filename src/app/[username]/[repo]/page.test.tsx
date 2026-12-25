@@ -204,6 +204,12 @@ describe("repository page", () => {
       });
       expect(metadata.robots).toEqual(hidden);
     }
+    // A renamed repository has its page under the current name.
+    getStoredDiagramState.mockResolvedValue(storedState);
+    const renamed = await generateMetadata({
+      params: Promise.resolve({ username: "facebook", repo: "react" }),
+    });
+    expect(renamed.robots).toEqual(hidden);
   });
 
   it("spells the repository as GitHub does when the stored diagram knows", async () => {

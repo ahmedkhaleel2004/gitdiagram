@@ -27,13 +27,48 @@ GitDiagram can now turn a repository into a narrated video of about a minute. Th
 - **Download an MP4** in landscape or vertical (9:16), with captions burned in.
 - **Making new videos is in early access.** Anyone can watch videos that already exist.
 
-## Features
+## What you get
 
-- **Watch a repository explained** in a narrated video, or press **Video** on any diagram page.
-- **Explore the architecture** with an AI-generated diagram and streamed explanation.
+- **One diagram of the whole repository**: its main parts (at most 34) in groups, with labeled connections.
 - **Jump to the code** by clicking any component's linked file or directory.
-- **Use private repositories** with a GitHub token via **Private Repos** in the header.
+- **A short written explanation** of how the parts work together, and for many repositories a narrated video.
+- **Use private repositories** via **Private Repos** in the header: sign in with GitHub and pick which ones it may read, or use a GitHub token.
 - **Export diagrams** as PNG or copy the Mermaid source.
+
+It's free. New diagrams share a daily limit, and after that you can use your own OpenAI API key.
+
+## How it works
+
+GitDiagram reads the repository's source files (up to 8 MB of them, the ones most worth reading first) and works out which files use which. From that map and the README, an AI model writes the explanation and draws the main parts. GitDiagram then checks the arrows against the code, checks every linked path against the real repository, and turns the result into a Mermaid flowchart. A new diagram usually takes about 10 seconds. After that it's stored, so the next person gets it right away.
+
+## What it's good and bad at
+
+Use it for a first look at a codebase you don't know: a new job, an open source project you want to contribute to, a library you might adopt. It also gives you a first draft of a README diagram, and gives a coding agent a map.
+
+- **It isn't a complete dependency graph.** It shows the main parts, so it leaves things out, and it can get a connection wrong. Check the code before you rely on an arrow.
+- **It draws whole repositories.** In a big monorepo you get the top level, not one package.
+- **It's a snapshot.** Press **Regenerate** after the code changes.
+- **It only reads GitHub**, not GitLab, Bitbucket or code on your computer.
+
+| If you want                                                        | Use                                                                                                             |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Every import in a JavaScript or TypeScript project, or rules in CI | [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) or [Madge](https://github.com/pahen/madge) |
+| Every import in a Python package                                   | [pydeps](https://github.com/thebjorn/pydeps)                                                                    |
+| A written wiki you can ask questions                               | [DeepWiki](https://deepwiki.com)                                                                                |
+| Exact search across many repositories                              | [Sourcegraph](https://sourcegraph.com)                                                                          |
+| An architecture model you write and maintain                       | [Structurizr](https://structurizr.com) or [Mermaid](https://mermaid.js.org)                                     |
+| One flow in code on your computer                                  | A coding agent, such as Claude Code or Codex                                                                    |
+
+There's a [longer comparison](https://gitdiagram.com/best-codebase-visualization-tools), and a [guide to visualizing a codebase](https://gitdiagram.com/visualize-codebase).
+
+## Add a diagram to your README
+
+1. Open `gitdiagram.com/owner/repo` for your repository.
+2. Choose **Export**, then **Copy Mermaid**.
+3. Paste it into your README between a line with ` ```mermaid ` and a line with ` ``` `. GitHub draws it.
+4. Cut it down to the parts a newcomer needs, and fix anything that's wrong.
+
+Or choose **README picture** in the same menu for an image that updates whenever the diagram is regenerated. [More on README diagrams](https://gitdiagram.com/guides/readme-architecture-diagram).
 
 ## Use GitDiagram from AI agents
 

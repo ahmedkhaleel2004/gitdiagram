@@ -6,6 +6,7 @@ import {
 } from "~/components/e6/editorial";
 import MainCard from "~/components/main-card";
 import { HUBS_PATH } from "~/features/architecture-hubs/hubs";
+import type { GuideTable } from "~/features/guide/content";
 import { richText } from "~/features/guide/rich-text";
 import { SITUATION_PAGES, situationPath } from "~/features/situations/content";
 import {
@@ -34,6 +35,37 @@ export function ArticleTable({
         {children}
       </table>
     </div>
+  );
+}
+
+/** A guide's table: the first column names each row. */
+export function GuideTableView({ table }: { table: GuideTable }) {
+  const [first, ...rest] = table.columns;
+  return (
+    <ArticleTable>
+      <thead>
+        <tr>
+          <th scope="col">{first}</th>
+          {rest.map((column) => (
+            <th key={column} scope="col">
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map(([name, ...cells]) => (
+          <tr key={name}>
+            <th scope="row">{richText(name!)}</th>
+            {cells.map((cell, index) => (
+              <td key={rest[index]} data-label={rest[index]}>
+                {richText(cell)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </ArticleTable>
   );
 }
 

@@ -380,6 +380,7 @@ export function hubCandidates(
     stargazerCount: number | null;
     language?: string;
     lastSuccessfulAt: string;
+    renamed?: true;
   }>,
 ): HubCandidate[] {
   const byLanguage = new Map<string, HubCandidate[]>();
@@ -388,7 +389,8 @@ export function hubCandidates(
     const language = entry.language?.trim();
     const stars = entry.stargazerCount ?? 0;
     // Only pages Google may show are listed.
-    if (!language || !isGoogleRepository(entry.repo, stars)) continue;
+    if (!language || entry.renamed) continue;
+    if (!isGoogleRepository(entry.repo, stars)) continue;
     const key = repositoryKey(entry.username, entry.repo);
     if (seen.has(key)) continue;
     seen.add(key);

@@ -138,7 +138,7 @@ async function renderDiagram(current: DiagramViewPayload) {
   if (!root) return;
   if (current.status === "missing" || !current.mermaid) {
     showMessage(
-      `GitDiagram has no diagram of ${current.repository} yet. Open it on GitDiagram to make one; it usually takes about a minute.`,
+      `GitDiagram has no diagram of ${current.repository} yet. Open it on GitDiagram to make one; it usually takes about 10 seconds.`,
       { label: "Make the diagram on GitDiagram", url: current.diagramUrl },
     );
     return;

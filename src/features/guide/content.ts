@@ -10,13 +10,21 @@ export const GUIDE_PATH = "/visualize-codebase";
 export const GUIDE_TITLE =
   "How to visualize a codebase: an architecture diagram of any GitHub repo";
 export const GUIDE_DESCRIPTION =
-  "Get an interactive architecture diagram of any GitHub repository in one step, see what it shows, use it from AI agents, and compare it honestly with DeepWiki, Sourcegraph, IDE graphs and Claude Code.";
-export const GUIDE_UPDATED = "2026-11-09";
+  "Get an architecture diagram of any GitHub repository in one step, then pick the right picture for your question: import graphs by language, C4 diagrams, sequence diagrams, service maps and hotspots.";
+export const GUIDE_UPDATED = "2026-12-25";
+
+/** A small table: the first column names the row. */
+export interface GuideTable {
+  columns: string[];
+  rows: string[][];
+}
 
 export interface GuideSection {
   id: string;
   heading: string;
   paragraphs: string[];
+  /** Follows the first paragraph. */
+  table?: GuideTable;
   /** Named entries, each with its text (the comparison list). */
   entries?: Array<{ name: string; text: string }>;
 }
@@ -45,22 +53,113 @@ export const GUIDE_TOOLS =
 export function guideSections({ videos }: { videos: boolean }): GuideSection[] {
   return [
     {
+      id: "which-picture",
+      heading: "Which picture answers your question",
+      paragraphs: [
+        "No single diagram shows a whole codebase. Start with one overview, then draw only the part you are about to change: a graph of every file in a large repository is unreadable.",
+        "Before you rely on any generated picture, pick two of its arrows and find them in the code. Import graphs are exact but can't see a call over a network or a queue. An AI-made overview shows the shape of the system and can be wrong about a detail.",
+      ],
+      table: {
+        columns: ["You want to see", "Draw", "Make it with"],
+        rows: [
+          [
+            "The main parts and how they connect",
+            "An architecture overview",
+            "GitDiagram: replace `hub` with `diagram` in the GitHub URL",
+          ],
+          [
+            "What runs, and what it stores and calls",
+            "A C4 container diagram",
+            "Your deployment files, written up in [Mermaid](/compare/mermaid) or [Structurizr](/compare/structurizr) ([how](/guides/system-design-diagram-from-code))",
+          ],
+          [
+            "Which module imports which",
+            "An import graph",
+            "A tool for your language ([list](/visualize-codebase#by-language))",
+          ],
+          [
+            "What happens in one request",
+            "A sequence diagram",
+            "A coding agent in your checkout, or [AppMap](https://appmap.io/docs/reference/guides/using-appmap-diagrams), which records the running code",
+          ],
+          [
+            "Which services call each other in production",
+            "A service map",
+            "Your tracing: [Grafana's service graph](https://grafana.com/docs/grafana/latest/datasources/tempo/service-graph/), or [Kiali](https://kiali.io/docs/features/topology/) on an Istio mesh",
+          ],
+          [
+            "Which files are large, complex and often changed",
+            "A hotspot map",
+            "[CodeCharta](https://codecharta.com/docs/overview/introduction/) or [CodeScene](https://codescene.com)",
+          ],
+        ],
+      },
+    },
+    {
       id: "one-step",
       heading: "Get a diagram in one step",
       paragraphs: [
         "Replace `hub` with `diagram` in the repository's GitHub URL: `https://github.com/fastapi/fastapi` becomes [gitdiagram.com/fastapi/fastapi](/fastapi/fastapi). You can also paste a GitHub URL, or just `owner/repo`, on the [home page](/). File, branch, issue and pull request URLs work too; they open the repository's diagram.",
-        "If the repository has been diagrammed before, the stored diagram opens at once. Otherwise GitDiagram makes one, usually in about a minute, and keeps it so the next person gets it instantly. Some to try: [FastAPI](/fastapi/fastapi), [Flask](/pallets/flask), [React](/facebook/react) and [Next.js](/vercel/next.js). [Browse](/browse) lists every stored diagram.",
+        "If the repository has been diagrammed before, the stored diagram opens at once. Otherwise GitDiagram makes one, usually in about 10 seconds, and keeps it so the next person gets it instantly. Some to try: [FastAPI](/fastapi/fastapi), [Flask](/pallets/flask), [React](/facebook/react) and [Next.js](/vercel/next.js). [Browse](/browse) lists every stored diagram.",
       ],
     },
     {
       id: "what-it-shows",
       heading: "What the diagram shows",
       paragraphs: [
-        "An AI model reads the repository's file tree, its README and up to 12 of its source files. It writes a short explanation of the architecture, then a graph of the main components (at most 34), grouped into areas, with labeled connections between them. Every file path in the graph is checked against the real repository before the graph is compiled into a [Mermaid](https://mermaid.js.org) flowchart.",
+        "GitDiagram reads the repository's source files and works out which use which. From that map and the README, an AI model writes a short explanation of the architecture, then a graph of the main components (at most 34), grouped into areas, with labeled connections between them. Every file path in the graph is checked against the real repository before the graph is compiled into a [Mermaid](https://mermaid.js.org) flowchart.",
         "Click a component to open its file or folder on GitHub. Drag to move around the diagram and zoom with the + and − keys, and Export downloads a PNG or copies the Mermaid code for your own docs. Below the diagram, each repository page explains how the repository works and lists its components and connections as text.",
         "It is a map of the important parts, not a complete dependency graph. It can simplify or leave things out, and it shows the repository as it was when the diagram was made; Regenerate makes a fresh one.",
         "For what 1,000 of these diagrams say about how the most-starred open-source repositories are built, see [the 2026 architecture report](/open-source-architecture-2026).",
       ],
+    },
+    {
+      id: "by-language",
+      heading: "Exact dependency graphs, by language",
+      paragraphs: [
+        "GitDiagram's overview works for a repository in any language. When you need every import instead, these tools read the code itself and run on your own machine.",
+        "In a monorepo, ask the build tool first: `nx graph`, `turbo run build --graph` or `bazel query` ([more on monorepos](/guides/understand-a-monorepo)).",
+      ],
+      table: {
+        columns: ["Language", "Tool", "What it draws"],
+        rows: [
+          [
+            "JavaScript, TypeScript",
+            "[dependency-cruiser](/compare/dependency-cruiser), [Madge](/compare/madge)",
+            "Module imports and cycles; dependency-cruiser also enforces rules in CI",
+          ],
+          [
+            "Python",
+            "[pydeps](https://github.com/thebjorn/pydeps), [Pyreverse](https://pylint.pycqa.org/en/latest/additional_tools/pyreverse/index.html)",
+            "pydeps draws module imports; Pyreverse draws classes and packages, as Mermaid too",
+          ],
+          [
+            "Java",
+            "[jdeps](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jdeps.html), [IntelliJ IDEA](https://www.jetbrains.com/help/idea/dependencies-analysis.html)",
+            "Package and class dependencies; jdeps comes with the JDK and writes DOT files",
+          ],
+          [
+            "C#, .NET",
+            "[Visual Studio code maps](https://learn.microsoft.com/en-us/visualstudio/modeling/map-dependencies-across-your-solutions)",
+            "Dependencies across a solution; making one needs the Enterprise edition",
+          ],
+          [
+            "C, C++",
+            "[Doxygen](https://www.doxygen.nl/manual/diagrams.html) with Graphviz",
+            "Includes, class inheritance, and calls between functions",
+          ],
+          [
+            "Go",
+            "[godepgraph](https://github.com/kisielk/godepgraph), `go mod graph`",
+            "Package imports; `go mod graph` lists module requirements as text",
+          ],
+          [
+            "Rust",
+            "[cargo tree](https://doc.rust-lang.org/cargo/commands/cargo-tree.html)",
+            "The crates a package depends on, as a text tree",
+          ],
+        ],
+      },
     },
     {
       id: "private-repositories",
@@ -120,14 +219,6 @@ export function guideSections({ videos }: { videos: boolean }): GuideSection[] {
           name: "Sourcegraph",
           text: "Code search and navigation across many repositories, with precise go-to-definition and find-references. Better when you need exact answers, such as every caller of a function. It does not draw an architecture overview ([GitDiagram vs Sourcegraph](/compare/sourcegraph)).",
         },
-        {
-          name: "IDE and language dependency graphs",
-          text: 'JetBrains IDEs, and tools such as [dependency-cruiser](/compare/dependency-cruiser) and [Madge](/compare/madge) for JavaScript or `pydeps` for Python, draw graphs straight from the imports. Better when you need an exact and complete module graph, or rules such as "no circular dependencies" checked in CI. They show every import rather than the parts that matter, so graphs of large projects get hard to read.',
-        },
-        {
-          name: "Drawing it yourself",
-          text: "Writing a [Mermaid](/compare/mermaid), PlantUML or draw.io diagram by hand gives full control, and GitHub renders Mermaid inside Markdown files; [Structurizr](/compare/structurizr) keeps a C4 architecture model as code. Better for a diagram you maintain in your own docs. Exporting GitDiagram's Mermaid code is a quick first draft to edit.",
-        },
       ],
     },
   ];
@@ -151,7 +242,12 @@ export const GUIDE_QUESTIONS: GuideQuestion[] = [
   {
     question: "How accurate is the diagram?",
     answer:
-      "It is made by AI from the file tree, the README and a sample of source files, and every linked path is checked against the real repository. Treat it as a reliable map of the main parts, and confirm details in the code.",
+      "It is made by AI from a map of the source files and which use which, and its arrows and linked paths are checked against the real repository. Treat it as a reliable map of the main parts, and confirm details in the code.",
+  },
+  {
+    question: "Does it work with GitLab, Bitbucket or code on my computer?",
+    answer:
+      "No, only with repositories on GitHub. For other code, use one of the import graph tools above in your checkout, or ask a coding agent to write a Mermaid diagram; GitLab renders Mermaid in Markdown too.",
   },
   {
     question: "Can I put the diagram in my README or docs?",
@@ -190,6 +286,13 @@ export function guideMarkdownText(text: string): string {
   );
 }
 
+/** A table as Markdown lines, with a blank line after it. */
+export function guideTableMarkdown({ columns, rows }: GuideTable): string[] {
+  const line = (cells: string[]) =>
+    `| ${cells.map((cell) => guideMarkdownText(cell).replace(/\|/g, "\\|")).join(" | ")} |`;
+  return [line(columns), line(columns.map(() => "---")), ...rows.map(line), ""];
+}
+
 /** The whole guide as Markdown (the body of /llms-full.txt). */
 export function guideMarkdown({ videos }: { videos: boolean }): string {
   const lines = [
@@ -206,8 +309,11 @@ export function guideMarkdown({ videos }: { videos: boolean }): string {
   ];
   for (const section of guideSections({ videos })) {
     lines.push(`### ${section.heading}`, "");
-    for (const paragraph of section.paragraphs)
+    for (const [index, paragraph] of section.paragraphs.entries()) {
       lines.push(guideMarkdownText(paragraph), "");
+      if (index === 0 && section.table)
+        lines.push(...guideTableMarkdown(section.table));
+    }
     for (const entry of section.entries ?? [])
       lines.push(`- **${entry.name}**: ${guideMarkdownText(entry.text)}`);
     if (section.entries?.length) lines.push("");

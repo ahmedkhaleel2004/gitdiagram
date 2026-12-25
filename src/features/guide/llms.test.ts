@@ -34,8 +34,13 @@ describe("llms.txt", () => {
   it("adds the whole guide, questions included, to llms-full.txt", () => {
     const full = llmsFullText({ videos: true });
     expect(full.startsWith(llmsText({ videos: true }).trimEnd())).toBe(true);
-    for (const section of guideSections({ videos: true }))
+    for (const section of guideSections({ videos: true })) {
       expect(full).toContain(`### ${section.heading}`);
+      if (!section.table) continue;
+      expect(full).toContain(`| ${section.table.columns.join(" | ")} |`);
+      for (const row of section.table.rows)
+        expect(row).toHaveLength(section.table.columns.length);
+    }
     for (const { question } of GUIDE_QUESTIONS)
       expect(full).toContain(`#### ${question}`);
     // Site links become absolute for readers outside the site.

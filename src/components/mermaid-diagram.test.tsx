@@ -643,7 +643,7 @@ describe("MermaidChart", () => {
       const onRenderComplete = vi.fn();
       const { container } = render(
         <MermaidChart
-          chart="flowchart TD\nA-->B"
+          chart={LINKED_CHART}
           zoomingEnabled={false}
           onRenderComplete={onRenderComplete}
         />,
@@ -662,12 +662,35 @@ describe("MermaidChart", () => {
       expect(container.querySelector(".mermaid svg")).toBeNull();
       const [svg, options] = extractLayoutMock.mock.calls[0]!;
       expect(svg).toBeInstanceOf(SVGSVGElement);
-      expect(options).toEqual({ source: String.raw`flowchart TD\nA-->B` });
+      expect(options).toEqual({ source: LINKED_CHART });
       // The carved look takes its colours from the page: Mermaid is always
       // laid out in its light theme.
       expect(initializeMock).toHaveBeenCalledWith(
         expect.objectContaining({ htmlLabels: false }),
       );
+    });
+
+    it("links a part laid out here by the diagram's own link, not Mermaid's decoded one", async () => {
+      extractLayoutMock.mockImplementation(() =>
+        carvedLayout([
+          {
+            id: "api",
+            title: "API",
+            href: "https://github.com/acme/demo/blob/main/c#/[id].ts",
+          },
+          { id: "db", title: "Database", href: null },
+        ]),
+      );
+      render(
+        <MermaidChart
+          chart={LINKED_CHART.replace("api.ts", "c%23/%5Bid%5D.ts")}
+        />,
+      );
+      expect(await screen.findByRole("link", { name: "API" })).toHaveAttribute(
+        "href",
+        "https://github.com/acme/demo/blob/main/c%23/%5Bid%5D.ts",
+      );
+      expect(screen.queryByRole("link", { name: "Database" })).toBeNull();
     });
 
     it("draws a diagram laid out before in this browser without Mermaid", async () => {
