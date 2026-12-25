@@ -1952,8 +1952,16 @@ describe("Workers KV deletes: only for keys that can hold a page", () => {
     staticRoutes: {},
     nonPrerenderedStatic: [],
     dynamicRoutes: [
-      { regex: "^/([^/]+?)/([^/]+?)/diagram\\.png(?:/)?$", prefix: null },
-      { regex: "^/([^/]+?)/([^/]+?)/opengraph\\-image(?:/)?$", prefix: null },
+      {
+        regex: "^/([^/]+?)/([^/]+?)/diagram\\.png(?:/)?$",
+        prefix: null,
+        handler: "/route-cache/APP_ROUTE/hash/$",
+      },
+      {
+        regex: "^/([^/]+?)/([^/]+?)/opengraph\\-image(?:/)?$",
+        prefix: null,
+        handler: "/route-cache/APP_ROUTE/hash/$",
+      },
       {
         regex: "^/([^/]+?)/([^/]+?)(?:/)?$",
         prefix: "/route-cache/APP_PAGE/repohash/$",
@@ -2096,11 +2104,12 @@ describe("Workers KV deletes: only for keys that can hold a page", () => {
     "a purge of %s leaves KV alone and still drops the copies",
     async (path) => {
       setRouteCache(manifest);
-      held.set(address(path), new Uint8Array());
+      const key = `/route-cache/APP_ROUTE/hash/$${path}`;
+      held.set(address(key), new Uint8Array());
       await purge(path);
       expect(kv.delete).not.toHaveBeenCalled();
-      expect(held.has(address(path))).toBe(false);
-      expect(dropped).toEqual([[path]]);
+      expect(held.has(address(key))).toBe(false);
+      expect(dropped).toEqual([[key, path]]);
     },
   );
 
