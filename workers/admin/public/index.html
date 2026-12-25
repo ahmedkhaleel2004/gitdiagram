@@ -1175,7 +1175,7 @@
       @media (hover: hover) {
         .btn.small.danger:hover {
           color: var(--red);
-          background: none;
+          background: var(--raise);
         }
       }
       .btn.small.danger.confirm {
@@ -2145,11 +2145,6 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-      }
-      @media (hover: hover) {
-        .btn.small.danger:hover {
-          background: var(--raise);
-        }
       }
       .staged-target {
         box-shadow: inset 0 0 0 2px var(--amber) !important;
@@ -4687,10 +4682,14 @@
           window.__stageTarget = t;
           stage(t.closest(".sw"), { [key]: value }, ask);
         } else if (t.dataset.apply) {
-          const patch = pending?.patch,
-            row = pending?.row;
+          const patch = pending?.patch;
           unstage();
-          if (patch) await change(patch, row);
+          // unstage() drew the switches again: find the row now on the page.
+          if (patch)
+            await change(
+              patch,
+              $(`#sw [data-key="${Object.keys(patch)[0]}"]`)?.closest(".sw"),
+            );
         } else if (t.dataset.unstage) {
           unstage();
         } else if (t.dataset.clear) {
@@ -4745,9 +4744,12 @@
         const sel = e.target.closest?.(".pick-opt");
         if (!sel) return;
         const label = sel.options[sel.selectedIndex].textContent,
-          proposed = sel.value;
+          proposed = sel.value,
+          saved = st?.view?.controls[sel.dataset.key];
+        // Back to what is saved: nothing left to apply.
+        if (proposed === saved) return unstage();
         const was = [...sel.options].find(
-          (o) => o.value === st?.view?.controls[sel.dataset.key],
+          (o) => o.value === saved,
         )?.textContent;
         window.__stageTarget = sel;
         stage(
@@ -5971,6 +5973,17 @@
             if (b.v !== null) b.v = run;
           }
         }
+        // New numbers can shift the bars: a pick stays on its own time, and is
+        // let go once part of it has left the graph.
+        const moved = (i) => list.findIndex((b) => b.a === U.list[i]?.a);
+        if (U.sel) {
+          U.sel = U.sel.map(moved);
+          if (U.sel.includes(-1)) U.sel = null;
+        }
+        if (U.drag) {
+          U.drag.start = moved(U.drag.start);
+          if (U.drag.start < 0) U.drag = null;
+        }
         U.list = list;
         const g = geometry();
         const plotH = g.H - g.top - g.bottom;
@@ -6374,6 +6387,7 @@
           drawTops();
         }
         const bad = !D.ready || Object.keys(D.errors || {}).length;
+        const focused = document.activeElement?.id === "u-pick-btn";
         put(
           "u-name",
           `${bad ? `<i class="off" title="${esc(D.ready ? "Some numbers couldn't be read just now" : "Still loading the history")}"></i>` : ""}` +
@@ -6382,6 +6396,7 @@
             `<select id="u-pick" aria-label="What the graph shows">${UM.map((x) => `<option value="${x.k}"${x.k === m.k ? " selected" : ""}>${esc(x.b)}</option>`).join("")}</select></label>` +
             `${D.here !== null && D.here !== undefined && m.k === "visitors" ? ` <em>${num(D.here)} on the site now</em>` : ""}`,
         );
+        if (focused) $("#u-pick-btn").focus({ preventScroll: true });
         const sub = $("#u-sub");
         if (U.sel) {
           const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];
@@ -7272,10 +7287,11 @@
       };
       const peopleKey = (view = P.view, sort = P.sort, q = P.q) =>
         [view, sort, q.trim().toLowerCase()].join("|");
-      function mergePool(view, sort, rows) {
+      function mergePool(view, sort, rows, more) {
         if (!Array.isArray(rows)) return;
         if (view === "stars" && sort === "orgs") {
-          if (!P.pool.companies.length || !P.q) P.pool.companies = rows;
+          if (!P.pool.companies.length || !P.q)
+            P.pool.companies = more ? P.rows.concat(rows) : rows;
           return;
         }
         const map = view === "stars" ? P.pool.stars : P.pool.people;
@@ -7507,7 +7523,7 @@
             if (!res.ok) throw new Error(body.error);
           }
           if (seq !== P.seq) return;
-          mergePool(view, sort, body.rows);
+          mergePool(view, sort, body.rows, more);
           const now = Date.now();
           if (!more) {
             if (q.trim()) {
