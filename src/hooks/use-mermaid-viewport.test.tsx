@@ -91,7 +91,6 @@ function setupInteractiveViewport(
     ({ renderVersion }: { renderVersion: number }) =>
       useMermaidViewport({
         fitPadding: 24,
-        fitToContainer: false,
         renderVersion,
         zoomingEnabled: true,
         openWhole,
@@ -150,7 +149,6 @@ describe("useMermaidViewport", () => {
       ({ renderVersion }) =>
         useMermaidViewport({
           fitPadding: 0,
-          fitToContainer: false,
           renderVersion,
           zoomingEnabled: false,
         }),

@@ -18,8 +18,6 @@ import {
 import MermaidChart from "~/components/mermaid-diagram";
 import type * as LayoutCheck from "~/features/diagram/layout-check";
 import {
-  getDefaultDiagramScale,
-  getDeskOpening,
   getPinchScaleFactor,
   getReadableScale,
   getZoomLimits,
@@ -542,22 +540,6 @@ describe("MermaidChart", () => {
     );
   });
 
-  it("keeps tall default diagrams readable instead of shrinking them to viewport height", () => {
-    expect(
-      getDefaultDiagramScale({
-        containerWidth: 1000,
-        contentWidth: 320,
-      }),
-    ).toBeCloseTo(1.25);
-
-    expect(
-      getDefaultDiagramScale({
-        containerWidth: 1000,
-        contentWidth: 1600,
-      }),
-    ).toBeCloseTo(0.625);
-  });
-
   it("steps the zoom keys back to where they started", () => {
     const limits = { min: 0.1, max: 4 };
     // From the opening zoom (an anchor) and back.
@@ -572,16 +554,6 @@ describe("MermaidChart", () => {
     // Between round stops, + and − retrace each other too.
     expect(nextZoomStop(0.67, 1, limits)).toBe(0.8);
     expect(nextZoomStop(0.8, -1, limits)).toBe(0.67);
-  });
-
-  it("opens the page's viewer whole when it reads, else at 100%", () => {
-    // Whole at 90%: whole.
-    expect(getDeskOpening(0.9)).toEqual({ scale: 0.9, whole: true });
-    // Small enough to fit whole, never past its own size.
-    expect(getDeskOpening(1.6)).toEqual({ scale: 1, whole: true });
-    // Whole would be 70%, too small to read: its own size, on its entry.
-    expect(getDeskOpening(0.7)).toEqual({ scale: 1, whole: false });
-    expect(getDeskOpening(0.3)).toEqual({ scale: 1, whole: false });
   });
 
   it("opens the viewer whole only when its text stays readable", () => {

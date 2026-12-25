@@ -256,17 +256,13 @@ export function chooseCompact(
   return best?.index ?? 0;
 }
 
-/** A key as the page lays it out, in whole pixels (offsetLeft and co.). */
-export interface CropKey {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** An entry key (depth 0): counts three times. */
-  entry: boolean;
-}
-
-/** The poster and live viewer use the same crop without measuring the DOM. */
+/**
+ * The window `w` by `h` (the canvas's own units) over the carved canvas
+ * that holds the most whole keys, counting an entry key (depth 0) three
+ * times; of equals, the highest, then the leftmost. Where a phone's room
+ * opens on a drawing too big for it: the poster (diagram-poster-drawing.tsx)
+ * and the live viewer (use-mermaid-viewport.ts) use the same crop.
+ */
 export function carvedCrop(geometry: CarvedGeometry, w: number, h: number) {
   const { width, height } = canvasSize(geometry);
   // As the page lays the keys out: offsetLeft and co., in whole pixels.
@@ -278,26 +274,9 @@ export function carvedCrop(geometry: CarvedGeometry, w: number, h: number) {
       y,
       w: Math.round(tile.x + tile.w) - x,
       h: Math.round(tile.y + tile.h) - y,
-      entry: tile.depth === 0,
+      worth: tile.depth === 0 ? 3 : 1,
     };
   });
-  return bestCropOf(keys, w, h, width, height);
-}
-
-/**
- * The window `w` by `h` (the canvas's own units) over the carved canvas
- * (`width` by `height`) that holds the most whole keys, counting an entry
- * key three times; of equals, the highest, then the leftmost. Where a
- * phone's room opens on a drawing too big for it (use-mermaid-viewport.ts).
- */
-export function bestCropOf(
-  given: readonly CropKey[],
-  w: number,
-  h: number,
-  width: number,
-  height: number,
-) {
-  const keys = given.map((key) => ({ ...key, worth: key.entry ? 3 : 1 }));
   const MARGIN = 16;
   // Clear of the room's faded sides and foot (mermaid-diagram.module.css).
   const CLEAR = 36;

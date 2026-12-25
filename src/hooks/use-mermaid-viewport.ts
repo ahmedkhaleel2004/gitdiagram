@@ -13,23 +13,19 @@ import {
 
 import {
   clampViewState,
-  getDefaultDiagramScale,
-  getDiagramFontSize,
   formatZoomPercent,
-  getDeskOpening,
-  getSvgDimensions,
-  getTopNodeCenterX,
   getViewerOpeningScale,
   getViewerZoomLimits,
   nextZoomStop,
   type ViewState,
 } from "~/components/mermaid-diagram-helpers";
 
+import type { CarvedGeometry } from "~/components/e6/carved-geometry";
 import {
   CANVAS_PAD,
   carvedGeometryOf,
 } from "~/components/mermaid-diagram-carved";
-import { bestCropOf, carvedCrop } from "~/components/mermaid-diagram-carving";
+import { carvedCrop } from "~/components/mermaid-diagram-carving";
 import { openingWindow } from "~/components/mermaid-diagram-layout";
 import { useDiagramPointerGestures } from "~/hooks/use-diagram-pointer-gestures";
 import { useDiagramWheelGestures } from "~/hooks/use-diagram-wheel-gestures";
@@ -43,7 +39,6 @@ const READABLE_TOP_GAP = 24;
 
 interface UseMermaidViewportOptions {
   fitPadding: number;
-  fitToContainer: boolean;
   onRenderComplete?: () => void;
   renderVersion: number;
   zoomingEnabled: boolean;
@@ -251,16 +246,15 @@ function markSideOverflow(
 }
 
 interface DiagramContent {
-  element: HTMLElement | SVGSVGElement;
-  /** Drawn by the carved renderer (a sized canvas), or Mermaid's own SVG. */
-  carved: boolean;
+  element: HTMLElement;
+  geometry: CarvedGeometry;
   width: number;
   height: number;
 }
 
 /**
  * What the viewer pans and zooms: the carved canvas
- * (mermaid-diagram-carved.tsx), which states its own size, or an SVG.
+ * (mermaid-diagram-carved.tsx), which states its own size.
  */
 function getDiagramContent(
   diagramElement: HTMLDivElement | null,
@@ -268,64 +262,12 @@ function getDiagramContent(
   const canvas = diagramElement?.querySelector<HTMLElement>(
     "[data-diagram-canvas]",
   );
-  if (canvas) {
-    const width = Number(canvas.dataset.width);
-    const height = Number(canvas.dataset.height);
-    if (!(width > 0 && height > 0)) return null;
-    return { element: canvas, carved: true, width, height };
-  }
-  const svgElement = diagramElement?.querySelector("svg");
-  if (!(svgElement instanceof SVGSVGElement)) return null;
-  return {
-    element: svgElement,
-    carved: false,
-    ...getSvgDimensions(svgElement),
-  };
-}
-
-/** The typical text size in the content's own units. */
-function getContentFontSize(content: DiagramContent) {
-  if (content.carved) {
-    const size = Number(
-      (content.element as HTMLElement).dataset.fontSize ?? Number.NaN,
-    );
-    if (size > 0) return size;
-  }
-  return getDiagramFontSize(content.element as SVGSVGElement);
-}
-
-/** Where the flow starts, horizontally, in the content's own units. */
-function getContentTopX(content: DiagramContent) {
-  if (content.carved) {
-    const x = Number((content.element as HTMLElement).dataset.topX);
-    return Number.isFinite(x) ? x : null;
-  }
-  return getTopNodeCenterX(content.element as SVGSVGElement, content.width);
-}
-
-/**
- * The phone's crop over the carved canvas (bestCrop in
- * mermaid-diagram-carving.ts), from the keys as the page lays them out.
- */
-function bestCrop(
-  canvas: HTMLElement,
-  w: number,
-  h: number,
-  width: number,
-  height: number,
-) {
-  const geometry = carvedGeometryOf(canvas);
-  if (geometry) return carvedCrop(geometry, w, h);
-  const keys = [...canvas.querySelectorAll<HTMLElement>("[data-depth]")].map(
-    (key) => ({
-      x: key.offsetLeft,
-      y: key.offsetTop,
-      w: key.offsetWidth,
-      h: key.offsetHeight,
-      entry: key.dataset.depth === "0",
-    }),
-  );
-  return bestCropOf(keys, w, h, width, height);
+  const geometry = canvas && carvedGeometryOf(canvas);
+  if (!geometry) return null;
+  const width = Number(canvas.dataset.width);
+  const height = Number(canvas.dataset.height);
+  if (!(width > 0 && height > 0)) return null;
+  return { element: canvas, geometry, width, height };
 }
 
 /** The smallest a phone shows the drawing in the page before it crops. */
@@ -337,16 +279,9 @@ function sizeForReading(
   content: DiagramContent,
   scale: number | null,
 ) {
-  if (!content.carved) {
-    const svg = content.element as SVGSVGElement;
-    const factor = scale ?? 1;
-    svg.style.width = `${content.width * factor}px`;
-    svg.style.height = `${content.height * factor}px`;
-    return;
-  }
   // The canvas keeps its own size (its keys and text are laid out for it);
   // reading scales it as a picture, and the wrapper takes the scaled room.
-  const canvas = content.element as HTMLElement;
+  const canvas = content.element;
   if (scale === null) {
     canvas.style.removeProperty("transform");
     canvas.style.removeProperty("transform-origin");
@@ -415,7 +350,6 @@ function getFitScale(
 
 export function useMermaidViewport({
   fitPadding,
-  fitToContainer,
   onRenderComplete,
   renderVersion,
   zoomingEnabled,
@@ -775,12 +709,11 @@ export function useMermaidViewport({
 
   /**
    * `whole` (the Fit button) shows the entire diagram, never past its own
-   * size. Otherwise the opening view. In the page (getDeskOpening): whole
-   * when it reads that way, else at its own size on its entry. Full screen
-   * on a touch screen: readable, a diagram whose text would be too small
-   * fitted whole opens at about its own size on the topmost node (where the
-   * flow starts), to pan around from there. `fixedScale` opens the same
-   * window on the entry at that zoom instead (the 100% key).
+   * size. Otherwise the opening view. With a mouse (`openWhole`): whole
+   * too. Full screen on a touch screen: readable, a diagram whose text
+   * would be too small fitted whole opens at about its own size on its
+   * entry (where the flow starts), to pan around from there. `fixedScale`
+   * opens the same window on the entry at that zoom instead (the 100% key).
    */
   const fitDiagram = useCallback(
     (animate = false, whole = false, fixedScale?: number) => {
@@ -799,82 +732,67 @@ export function useMermaidViewport({
         fitPadding,
         inset,
       );
-      const desk =
-        zoomingEnabled && inPage && !whole && !openWhole
-          ? getDeskOpening(fitScale)
-          : null;
-      const scale = !zoomingEnabled
-        ? fitScale
-        : fixedScale !== undefined
+      const scale =
+        fixedScale !== undefined
           ? fixedScale
-          : whole
+          : whole || openWhole
             ? Math.min(fitScale, 1)
-            : openWhole
-              ? Math.min(fitScale, 1)
-              : desk
-                ? desk.scale
-                : getViewerOpeningScale(
-                    fitScale,
-                    getContentFontSize(content),
-                    openingSize,
-                  );
-      if (zoomingEnabled && !whole && fixedScale === undefined)
-        openingScaleRef.current = scale;
-      // Whole in view: centred in the room the keys leave.
-      const top = inset.top + READABLE_TOP_GAP;
-      const geometry = content.carved
-        ? carvedGeometryOf(content.element)
-        : null;
-      // Readable instead: a window on the entry holding as many keys as
-      // it can (a drawing of its own, Mermaid's: the topmost node).
+            : getViewerOpeningScale(
+                fitScale,
+                Number(content.element.dataset.fontSize),
+                openingSize,
+              );
+      if (!whole && fixedScale === undefined) openingScaleRef.current = scale;
+      const { geometry } = content;
       const target = openingTileRef.current;
-      const tile = target && geometry?.tiles.find((part) => part.id === target);
+      const tile = target && geometry.tiles.find((part) => part.id === target);
       openingTileRef.current = null;
-      const opening =
-        geometry && !tile
-          ? openingWindow(
-              geometry,
-              CANVAS_PAD,
-              bounds.width / scale,
-              (bounds.height - top - inset.bottom) / scale,
-            )
-          : null;
-      const position =
-        tile && geometry
-          ? clampViewState({
-              containerHeight: bounds.height,
-              containerWidth: bounds.width,
-              contentHeight: height,
-              contentWidth: width,
-              nextScale: scale,
-              nextX:
-                bounds.width / 2 -
-                (tile.x - geometry.bounds.x0 + CANVAS_PAD + tile.w / 2) * scale,
-              nextY:
-                bounds.height / 2 -
-                (tile.y - geometry.bounds.y0 + CANVAS_PAD + tile.h / 2) * scale,
-            })
-          : scale * height <= bounds.height - inset.top - inset.bottom &&
-              scale * width <= bounds.width
-            ? {
-                x: (bounds.width - width * scale) / 2,
-                y:
-                  inset.top +
-                  (bounds.height - inset.top - inset.bottom - height * scale) /
-                    2,
-              }
-            : clampViewState({
-                containerHeight: bounds.height,
-                containerWidth: bounds.width,
-                contentHeight: height,
-                contentWidth: width,
-                nextScale: scale,
-                nextX: opening
-                  ? -opening.x * scale
-                  : bounds.width / 2 -
-                    (getContentTopX(content) ?? width / 2) * scale,
-                nextY: opening ? top - opening.y * scale : top,
-              });
+      let position: { x: number; y: number };
+      if (tile) {
+        position = clampViewState({
+          containerHeight: bounds.height,
+          containerWidth: bounds.width,
+          contentHeight: height,
+          contentWidth: width,
+          nextScale: scale,
+          nextX:
+            bounds.width / 2 -
+            (tile.x - geometry.bounds.x0 + CANVAS_PAD + tile.w / 2) * scale,
+          nextY:
+            bounds.height / 2 -
+            (tile.y - geometry.bounds.y0 + CANVAS_PAD + tile.h / 2) * scale,
+        });
+      } else if (
+        scale * height <= bounds.height - inset.top - inset.bottom &&
+        scale * width <= bounds.width
+      ) {
+        // Whole in view: centred in the room the keys leave.
+        position = {
+          x: (bounds.width - width * scale) / 2,
+          y:
+            inset.top +
+            (bounds.height - inset.top - inset.bottom - height * scale) / 2,
+        };
+      } else {
+        // Readable instead: a window on the entry holding as many keys as
+        // it can.
+        const top = inset.top + READABLE_TOP_GAP;
+        const opening = openingWindow(
+          geometry,
+          CANVAS_PAD,
+          bounds.width / scale,
+          (bounds.height - top - inset.bottom) / scale,
+        );
+        position = clampViewState({
+          containerHeight: bounds.height,
+          containerWidth: bounds.width,
+          contentHeight: height,
+          contentWidth: width,
+          nextScale: scale,
+          nextX: -opening.x * scale,
+          nextY: top - opening.y * scale,
+        });
+      }
 
       userInteractedRef.current = false;
       if (tile) markMoved();
@@ -890,14 +808,12 @@ export function useMermaidViewport({
       animateViewState,
       commitViewState,
       fitPadding,
-      inPage,
       insetBottom,
       insetTop,
       markMoved,
       openWhole,
       openingSize,
       readBounds,
-      zoomingEnabled,
     ],
   );
 
@@ -918,33 +834,26 @@ export function useMermaidViewport({
     const phoneRoom = containerElement.dataset.phoneRoom !== undefined;
     // The carved canvas is laid out for its own size: shrink it to fit,
     // never blow its text up past the size it was set in.
-    const scale = content.carved
-      ? phoneRoom
-        ? Math.min(
-            1,
-            Math.max(
-              PHONE_READING_SCALE,
-              Math.min(
-                containerWidth / content.width,
-                containerHeight / content.height,
-              ),
+    const scale = phoneRoom
+      ? Math.min(
+          1,
+          Math.max(
+            PHONE_READING_SCALE,
+            Math.min(
+              containerWidth / content.width,
+              containerHeight / content.height,
             ),
-          ) || 1
-        : Math.min(1, containerWidth / content.width) || 1
-      : getDefaultDiagramScale({
-          containerWidth,
-          contentWidth: content.width,
-        });
+          ),
+        ) || 1
+      : Math.min(1, containerWidth / content.width) || 1;
     sizeForReading(diagramElement, content, scale);
     // A phone's crop opens where it shows the most whole parts, the flow's
     // start among them when it can: never on empty runs of lines.
-    if (phoneRoom && content.carved) {
-      const best = bestCrop(
-        content.element as HTMLElement,
+    if (phoneRoom) {
+      const best = carvedCrop(
+        content.geometry,
         containerWidth / scale,
         containerHeight / scale,
-        content.width,
-        content.height,
       );
       containerElement.scrollLeft = best.x * scale;
       containerElement.scrollTop = best.y * scale;
@@ -1391,14 +1300,13 @@ export function useMermaidViewport({
     userInteractedRef.current = false;
     commitViewState(null);
 
-    if (!content.carved) content.element.style.maxWidth = "none";
-    sizeForReading(diagramElement, content, content.carved ? null : 1);
+    sizeForReading(diagramElement, content, null);
     // A phone's crop in the page scrolls the layer (scaleDiagramForReading):
     // the viewer places the drawing itself, from the layer's own corner.
     containerElement.scrollLeft = 0;
     containerElement.scrollTop = 0;
 
-    if (zoomingEnabled || fitToContainer) {
+    if (zoomingEnabled) {
       fitDiagram();
     } else {
       scaleDiagramForReading();
@@ -1444,7 +1352,7 @@ export function useMermaidViewport({
           commitViewState({ ...current, ...position, fitScale, scale });
           return;
         }
-        if (zoomingEnabled || fitToContainer) {
+        if (zoomingEnabled) {
           fitDiagram();
         } else {
           scaleDiagramForReading();
@@ -1471,7 +1379,6 @@ export function useMermaidViewport({
     disconnectResizeObserver,
     fitDiagram,
     fitPadding,
-    fitToContainer,
     insetBottom,
     insetTop,
     readBounds,

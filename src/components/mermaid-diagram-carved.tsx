@@ -31,14 +31,7 @@ export {
  * canvas the viewer pans and zooms (use-mermaid-viewport.ts).
  */
 
-/** Where the flow starts: the topmost key's centre, in canvas pixels. */
-function topKeyX(geometry: CarvedGeometry): number | null {
-  let top: CarvedGeometry["tiles"][number] | null = null;
-  for (const tile of geometry.tiles) if (!top || tile.y < top.y) top = tile;
-  return top ? top.x + top.w / 2 - geometry.bounds.x0 + CANVAS_PAD : null;
-}
-
-// The geometry each mounted canvas draws, for the PNG export.
+// The geometry each mounted canvas draws, for the viewer and the PNG export.
 const drawnGeometry = new WeakMap<Element, CarvedGeometry>();
 
 /** The geometry a carved canvas in the page is drawing, if it is one. */
@@ -76,7 +69,6 @@ export const CarvedCanvas = memo(function CarvedCanvas({
   tileStyle?: (tile: CarvedTile) => CSSProperties | undefined;
 }) {
   const { width, height } = canvasSize(geometry);
-  const topX = topKeyX(geometry);
   const place = useMemo(
     () => ({
       position: "absolute" as const,
@@ -96,10 +88,8 @@ export const CarvedCanvas = memo(function CarvedCanvas({
       ref={register}
       data-diagram-canvas=""
       data-width={width}
-      data-carve-scale={geometry.scale}
       data-height={height}
       data-font-size={TITLE_SIZE * (geometry.text ?? 1)}
-      data-top-x={topX ?? undefined}
       style={{ position: "relative", width, height }}
     >
       <CarvedDiagram
