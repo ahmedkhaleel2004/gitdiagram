@@ -29,7 +29,6 @@ import { shownBox, type FrameArea } from "~/features/home/frame";
 import { cn } from "~/lib/utils";
 
 import styles from "./home-hero.module.css";
-import { warmDiagramRenderer } from "~/components/generation/warm-diagram-renderer";
 
 const MemoMainCard = memo(MainCard);
 const MemoCarvedDiagram = memo(CarvedDiagram);
@@ -246,8 +245,6 @@ export function HomeHero({ videosEnabled }: { videosEnabled: boolean }) {
   // so the first paint is final but for the diagram itself.
   const [example, setExample] = useState<HomeExamplePath>("/fastapi/fastapi");
   const [measured, setMeasured] = useState<Measured | null>(null);
-  // The form and the examples open diagrams: have their code ready by then.
-  useEffect(() => warmDiagramRenderer(), []);
 
   // Phones show no diagram: the words, the form and the sponsor are the
   // whole slab there, and no pill is marked as on show.

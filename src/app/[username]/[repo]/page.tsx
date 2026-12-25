@@ -31,6 +31,7 @@ import {
   readArchitectureHubs,
 } from "~/server/storage/architecture-hubs-read";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
+import { CodeAhead } from "./code-ahead";
 import { PlaceholderRepo, placeholderRepoMetadata } from "./placeholder-repo";
 import RepoPageClient from "./repo-page-client";
 
@@ -163,7 +164,14 @@ export default async function Repo({ params }: RepoPageProps) {
   }
   // A copied example address (/user/repo): explain it, read nothing.
   if (isPlaceholderRepo(username, repo)) {
-    return <PlaceholderRepo username={username} repo={repo} />;
+    return (
+      <>
+        <PlaceholderRepo username={username} repo={repo} />
+        <CodeAhead>
+          <RepoPageClient username={username} repo={repo} />
+        </CodeAhead>
+      </>
+    );
   }
   // Without a stored state (none yet, or R2 failed) the client loads the
   // diagram itself, as it does for a new repo.
