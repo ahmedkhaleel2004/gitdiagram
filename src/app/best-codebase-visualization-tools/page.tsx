@@ -29,7 +29,6 @@ import { articleMetadata } from "~/features/guide/article-metadata";
 import { richText } from "~/features/guide/rich-text";
 
 // An honest roundup of codebase visualization tools, GitDiagram included.
-// Standalone: reached from search, the sitemap, the guide and /llms.txt.
 
 export const metadata = articleMetadata({
   path: ROUNDUP_PATH,
@@ -43,10 +42,6 @@ function toolId(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-}
-
-function ToolLink({ href, children }: { href: string; children: string }) {
-  return richText(`[${children}](${href})`);
 }
 
 export default function BestCodebaseVisualizationToolsPage() {
@@ -129,7 +124,7 @@ export default function BestCodebaseVisualizationToolsPage() {
                   GitDiagram vs {tool.name}
                 </Link>
               ) : tool.href.startsWith("http") ? (
-                <ToolLink href={tool.href}>Website</ToolLink>
+                richText(`[Website](${tool.href})`)
               ) : null}
             </p>
           </ArticleSection>
@@ -143,19 +138,7 @@ export default function BestCodebaseVisualizationToolsPage() {
 
         <Questions questions={ROUNDUP_QUESTIONS} />
 
-        <Sources
-          sources={[
-            ...ROUNDUP_SOURCES,
-            ...ROUNDUP_TOOLS.filter(
-              (tool) => tool.href.startsWith("http") && !tool.compare,
-            )
-              .filter(
-                (tool) =>
-                  !ROUNDUP_SOURCES.some((source) => source.url === tool.href),
-              )
-              .map((tool) => ({ label: tool.name, url: tool.href })),
-          ]}
-        />
+        <Sources sources={ROUNDUP_SOURCES} />
         <MoreComparisons />
         <MoreGuides />
       </article>
