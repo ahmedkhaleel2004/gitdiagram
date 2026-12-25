@@ -1,9 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { revalidatePath } = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
-vi.mock("next/cache", () => ({ revalidatePath, revalidateTag: vi.fn() }));
+const { revalidatePath, revalidateTag } = vi.hoisted(() => ({
+  revalidatePath: vi.fn(),
+  revalidateTag: vi.fn(),
+}));
+vi.mock("next/cache", () => ({ revalidatePath, revalidateTag }));
 
-import { refreshLayoutPages } from "./repo-page-refresh";
+import { proxyDecision } from "~/lib/proxy-rules";
+import {
+  scheduledSponsorCampaigns,
+  type SponsorCampaign,
+} from "~/lib/sponsor-campaign";
+import {
+  refreshDiagramPagesHere,
+  refreshLayoutPages,
+} from "./repo-page-refresh";
 
 describe("refreshLayoutPages", () => {
   const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
@@ -60,5 +71,58 @@ describe("refreshLayoutPages", () => {
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining("og.card_refresh_forward_failed"),
     );
+  });
+});
+
+describe("refreshDiagramPagesHere", () => {
+  const refreshed = () => {
+    revalidatePath.mockClear();
+    revalidateTag.mockClear();
+    refreshDiagramPagesHere("Vercel", "Next.js");
+    return revalidatePath.mock.calls.map(([path]) => path as string);
+  };
+
+  it("refreshes every cached answer that shows the diagram, by its own path", () => {
+    const paths = refreshed();
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        "/vercel/next.js",
+        "/Vercel/Next.js",
+        "/vercel/next.js/opengraph-image",
+        "/vercel/next.js.md",
+        "/vercel/next.js/llms.txt",
+        "/vercel/next.js/llms.txt/sentry-2026-12",
+        "/vercel/next.js/video",
+        "/vercel/next.js/diagram.png",
+      ]),
+    );
+    // A route pattern would refresh nothing, or every repository.
+    expect(paths.filter((path) => /[[\]]/.test(path))).toEqual([]);
+    // The README picture's cached read keeps its tag.
+    expect(revalidateTag).toHaveBeenCalledWith(
+      "public-diagram-state:vercel:next.js",
+      { expire: 0 },
+    );
+  });
+
+  it("covers wherever the proxy sends a Markdown request, on any campaign's days", () => {
+    const paths = refreshed();
+    const campaigns: readonly SponsorCampaign[] = scheduledSponsorCampaigns;
+    const days = campaigns.flatMap(({ startsAt, endsAt }) => [
+      Date.parse(startsAt) - 1,
+      Date.parse(startsAt),
+      Date.parse(endsAt),
+    ]);
+    const served = days.map((now) => {
+      const { decision } = proxyDecision(
+        "GET",
+        "/vercel/next.js.md",
+        new Headers(),
+        now,
+      );
+      return decision.action === "rewrite" ? decision.pathname : null;
+    });
+    expect(new Set(served).size).toBeGreaterThan(1);
+    for (const path of served) expect(paths).toContain(path);
   });
 });

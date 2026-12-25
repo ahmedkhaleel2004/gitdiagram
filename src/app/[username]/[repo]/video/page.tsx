@@ -85,7 +85,7 @@ const readSummary = cache((username: string, repo: string) => {
 
 /**
  * The repository as GitHub spells it, from its stored diagram (the same
- * cached read the repository page makes); the names given when it has none.
+ * read the repository page makes); the names given when it has none.
  */
 async function readName(
   username: string,

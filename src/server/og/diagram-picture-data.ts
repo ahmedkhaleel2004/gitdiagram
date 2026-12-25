@@ -39,7 +39,7 @@ async function readPictureData(
 
 /**
  * What the README picture draws for a public repository, or null. Cached
- * under the repository page's own tag, which a new diagram revalidates.
+ * under a tag of the repository's own, which a new diagram revalidates.
  */
 export async function getDiagramPictureData(
   username: string,
