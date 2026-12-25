@@ -169,12 +169,12 @@ describe("ExplainerVideo generation", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Make the video" }),
     );
-    act(() => send({ status: "planning", elapsedMs: 1, progress: {} }));
+    act(() => send({ status: "planning", progress: {} }));
     expect(screen.getByText("Writing the script")).toBeTruthy();
 
     // Closing the panel unmounts it; the run carries on.
     first.unmount();
-    act(() => send({ status: "designing", elapsedMs: 2, progress: {} }));
+    act(() => send({ status: "designing", progress: {} }));
     render(<ExplainerVideo username="acme" repo="closing" />);
     expect(
       await screen.findByText("Designing the scenes and recording the voice"),

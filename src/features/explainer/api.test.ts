@@ -34,7 +34,7 @@ describe("explainer video streams", () => {
       "fetch",
       vi.fn(async () =>
         sse(
-          'data: {"status":"reading","elapsedMs":1}\r\n\r\n',
+          'data: {"status":"reading"}\r\n\r\n',
           'data: {"status":"error","error":"Nope."}',
         ),
       ),
@@ -42,7 +42,7 @@ describe("explainer video streams", () => {
     const events: unknown[] = [];
     await streamExplainerVideo("acme", "tiny", (event) => events.push(event));
     expect(events).toEqual([
-      { status: "reading", elapsedMs: 1 },
+      { status: "reading" },
       { status: "error", error: "Nope." },
     ]);
   });
@@ -50,7 +50,7 @@ describe("explainer video streams", () => {
   it("rejects a stream that closes before a complete or error event", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => sse('data: {"status":"planning","elapsedMs":1}\n\n')),
+      vi.fn(async () => sse('data: {"status":"planning"}\n\n')),
     );
     await expect(
       streamExplainerVideo("acme", "tiny", () => undefined),
