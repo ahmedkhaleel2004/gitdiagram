@@ -65,7 +65,6 @@ function WaysOnward({
         title="View on GitHub"
       >
         <GitHubIcon width={16} height={16} aria-hidden="true" />
-        <span className={styles.githubWord}>GitHub</span>
       </a>
     </nav>
   );

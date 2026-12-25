@@ -28,8 +28,6 @@ import type { VideoCard, VideoPage } from "~/features/explainer/catalog-types";
 import { isAliasOf, isFeaturable } from "~/features/explainer/video-names";
 import styles from "~/components/browse-catalog.module.css";
 
-type VideoQuery = BrowseCatalogState;
-
 const SEARCH_DEBOUNCE_MS = 150;
 
 /** The gallery's default first page (it leaves out what is never featured). */
@@ -41,7 +39,7 @@ const featuredOnly = (state: BrowseCatalogState) =>
 const totalCountFormatter = new Intl.NumberFormat("en");
 
 /** The query's search parameters: its URL on /videos and the API alike. */
-const queryKey = (query: VideoQuery) =>
+const queryKey = (query: BrowseCatalogState) =>
   buildBrowseSearchParams({ ...query, q: query.q.trim() }).toString();
 
 const nameOf = (card: VideoCard) => ({ username: card.owner, repo: card.repo });
@@ -112,7 +110,7 @@ export function pageCards({
  * for from the server, so the browser never holds the whole catalog.
  */
 export function VideoCatalog({ initial }: { initial: VideoPage }) {
-  const [query, setQuery] = useState<VideoQuery>(() =>
+  const [query, setQuery] = useState<BrowseCatalogState>(() =>
     browseStateFromQuery({}),
   );
   const [loaded, setLoaded] = useState<{ key: string; page: VideoPage } | null>(
@@ -151,7 +149,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     [],
   );
 
-  const prefetchVideoQuery = (target: VideoQuery) => {
+  const prefetchVideoQuery = (target: BrowseCatalogState) => {
     const targetKey = queryKey(target);
     if (targetKey) void fetchCachedVideoPage(targetKey).catch(() => undefined);
   };
@@ -211,11 +209,11 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     !query.sortChosen && page.q && page.sort === DEFAULT_BROWSE_SORT
       ? rankByName(page.cards, page.q, nameOf)
       : page.cards;
-  const neighbour = (offset: number): VideoQuery => ({
+  const neighbour = (offset: number): BrowseCatalogState => ({
     ...query,
     page: query.page + offset,
   });
-  const cached = (state: VideoQuery) => {
+  const cached = (state: BrowseCatalogState) => {
     const stateKey = queryKey(state);
     return stateKey ? pageCache[stateKey] : initial;
   };
@@ -254,7 +252,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   if (!initial.total) return <VideoGrid cards={[]} />;
 
   const updateQuery = (
-    patch: Partial<VideoQuery>,
+    patch: Partial<BrowseCatalogState>,
     historyMode: "push" | "replace",
   ) => {
     const nextQuery = { ...query, ...patch };

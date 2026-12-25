@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as ExplainerApi from "./api";
 import { startVideoRun, useVideoRun } from "./runs";
-import { useStoredVideoModel } from "./stored-video";
+import { lookUpStoredVideo } from "./stored-video";
 import type { VideoArtifact } from "./types";
 
 const api = vi.hoisted(() => ({
@@ -19,8 +19,11 @@ vi.mock("./api", async (importOriginal) => ({
 const { VideoRequestError, VideoStreamEndedError } =
   await vi.importActual<typeof ExplainerApi>("./api");
 
-const video = (createdAt: string, model = "claude-opus-5-5") =>
-  ({ createdAt, stats: { model } }) as unknown as VideoArtifact;
+const video = (createdAt: string) =>
+  ({
+    createdAt,
+    stats: { model: "claude-opus-5-5" },
+  }) as unknown as VideoArtifact;
 
 const state = (extra: Partial<ExplainerApi.ExplainerVideoState> = {}) => ({
   video: null,
@@ -187,50 +190,17 @@ describe("finished runs", () => {
   });
 });
 
-describe("the stored video's model", () => {
-  it("is updated when a run finishes, even after its panel closed", async () => {
-    let finish: () => void = () => undefined;
-    api.streamExplainerVideo.mockImplementation(
-      (_user, _repo, onEvent: (event: unknown) => void) =>
-        new Promise<void>((resolve) => {
-          finish = () => {
-            onEvent({
-              status: "complete",
-              artifact: video("2026-09-25T03:00:00.000Z", "gpt-6-sol"),
-            });
-            resolve();
-          };
-        }),
-    );
-    const info = renderHook(() => useStoredVideoModel("acme", repo));
-    await waitFor(() => expect(info.result.current).toBe(null));
-    const panel = renderHook(() => useVideoRun("acme", repo));
-    act(() => startVideoRun("acme", repo));
-    panel.unmount();
-    await act(async () => finish());
-    expect(info.result.current).toBe("gpt-6-sol");
-  });
-
-  it("looks again on the next mount when there was no video", async () => {
-    const first = renderHook(() => useStoredVideoModel("acme", repo));
-    await waitFor(() => expect(first.result.current).toBe(null));
-    first.unmount();
-    api.fetchExplainerVideo.mockResolvedValue(
-      state({ video: video("2026-09-25T04:00:00.000Z", "claude-opus-5-5") }),
-    );
-    const second = renderHook(() => useStoredVideoModel("acme", repo));
-    await waitFor(() => expect(second.result.current).toBe("claude-opus-5-5"));
-    expect(api.fetchExplainerVideo).toHaveBeenCalledTimes(2);
-  });
-
-  it("shares one lookup between everything asking at once", async () => {
-    api.fetchExplainerVideo.mockResolvedValue(
-      state({ video: video("2026-09-25T05:00:00.000Z") }),
-    );
-    const a = renderHook(() => useStoredVideoModel("acme", repo));
-    const b = renderHook(() => useStoredVideoModel("acme", repo));
-    await waitFor(() => expect(a.result.current).toBe("claude-opus-5-5"));
-    expect(b.result.current).toBe("claude-opus-5-5");
+describe("looking up the stored video", () => {
+  it("shares one lookup between everything asking at once, then asks again", async () => {
+    const stored = state({ video: video("2026-09-25T05:00:00.000Z") });
+    api.fetchExplainerVideo.mockResolvedValue(stored);
+    const answers = await Promise.all([
+      lookUpStoredVideo("acme", repo),
+      lookUpStoredVideo("Acme", repo.toUpperCase()),
+    ]);
+    expect(answers).toEqual([stored, stored]);
     expect(api.fetchExplainerVideo).toHaveBeenCalledTimes(1);
+    await lookUpStoredVideo("acme", repo);
+    expect(api.fetchExplainerVideo).toHaveBeenCalledTimes(2);
   });
 });

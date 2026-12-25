@@ -1,10 +1,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields, SSE_HEADERS } from "~/server/generate/types";
 import { getClientIp } from "~/server/http/client-ip";
 import { errorText, logEvent } from "~/server/log";
 import {
@@ -58,11 +55,9 @@ import type { VideoRenderEvent } from "~/features/explainer/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
 
 const requestSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   // "poster" (re)makes the link-preview still; operator only.
   format: z.enum(["landscape", "vertical", "poster"]),
   // The version (createdAt) of the video the viewer has open. Optional so a
@@ -76,13 +71,6 @@ const requestSchema = z.strictObject({
 
 const STALE_MESSAGE =
   "This video was just updated. Reload the page to get the new one.";
-
-const EVENT_STREAM_HEADERS = {
-  "Content-Type": "text/event-stream; charset=utf-8",
-  "Cache-Control": "no-cache, no-transform",
-  "X-Accel-Buffering": "no",
-  "X-Content-Type-Options": "nosniff",
-};
 
 interface Watcher {
   send(event: VideoRenderEvent): void;
@@ -152,7 +140,7 @@ function follow(rendering: Rendering, own: boolean): Response {
       rendering.watchers.delete(watcher);
     },
   });
-  return new Response(stream, { headers: EVENT_STREAM_HEADERS });
+  return new Response(stream, { headers: SSE_HEADERS });
 }
 
 /**
@@ -292,7 +280,7 @@ async function render(request: Request, visitor: Visitor): Promise<Response> {
   }
 
   const origin = internalOrigin(request);
-  // One deadline for the whole render, storing included, inside maxDuration.
+  // One deadline for the whole render, storing included.
   const deadline = AbortSignal.timeout(RENDER_TOTAL_DEADLINE_MS);
   // Once a segment request has gone out, Chromium and ffmpeg are running on
   // our side. From then on a failure keeps its place in the budget, so a

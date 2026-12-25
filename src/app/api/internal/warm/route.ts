@@ -8,7 +8,6 @@ import { isVideoExplainerEnabled } from "~/server/explainer/config";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
 
 function errorSummary(reason: unknown): string {
   return reason instanceof Error ? reason.message.slice(0, 160) : "unknown";

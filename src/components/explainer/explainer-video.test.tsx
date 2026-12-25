@@ -117,7 +117,6 @@ describe("ExplainerVideo regenerate", () => {
       "tiny",
       expect.any(Function),
       undefined,
-      undefined,
     );
     expect((await screen.findByTestId("player")).textContent).toBe(
       "2026-09-25T00:00:00.000Z",
@@ -420,7 +419,6 @@ describe("ExplainerVideo purchase", () => {
       "acme",
       "paid",
       expect.any(Function),
-      undefined,
       session,
     );
     expect(api.fetchExplainerVideo).not.toHaveBeenCalled();

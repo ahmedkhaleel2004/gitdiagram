@@ -357,16 +357,11 @@ export async function videoUsageToday() {
     videos: {
       used: videos!,
       limit: limits.daily,
-      personLimit: limits.person,
-      priorityPersonLimit: limits.priorityPerson,
-      networkLimit: limits.network,
       defaults: defaultVideoLimits(),
     },
     renders: {
       used: renders!,
       limit: renderLimits().daily,
-      personLimit: renderLimits().person,
-      networkLimit: renderLimits().network,
     },
   };
 }

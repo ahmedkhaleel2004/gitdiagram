@@ -33,12 +33,9 @@ export interface LiveControls {
 interface DailyBudget {
   used: number;
   limit: number;
-  personLimit: number;
-  networkLimit: number;
 }
 
 interface VideoBudget extends DailyBudget {
-  priorityPersonLimit: number;
   /** The deployment's limits, in force wherever no live override is set. */
   defaults?: {
     daily: number;

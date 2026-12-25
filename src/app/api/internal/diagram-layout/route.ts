@@ -14,10 +14,7 @@ import {
 } from "~/server/diagram-layout/store";
 import { trackWork } from "~/server/drain";
 import { internalOrigin } from "~/server/explainer/render-origin";
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
 import { errorText, logEvent } from "~/server/log";
 import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
 import { refreshLayoutPages } from "~/server/storage/repo-page-refresh";
@@ -27,8 +24,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const bodySchema = z.object({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   /** The layout version the asker reads; another is not laid out. */
   version: z.string().max(64).optional(),
 });

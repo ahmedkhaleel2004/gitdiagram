@@ -31,6 +31,8 @@ import {
   captureVideoEvent,
   WatchTracker,
 } from "~/features/explainer/watch-analytics";
+import { readStored, writeStored } from "~/lib/browser-storage";
+import { formatClock } from "~/lib/format";
 import styles from "./explainer-video.module.css";
 import { preloadVideo } from "./preload-video";
 import { useVideoVolume, VolumeSlider } from "./video-volume";
@@ -56,11 +58,6 @@ const SEEK_STEP_SECONDS = 5;
 const COMPACT_HEIGHT = 520;
 const IDLE_MS = 2600;
 
-const formatTime = (seconds: number) => {
-  const whole = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-};
-
 /**
  * Makes everything on the page but `element` inert (no focus, no clicks,
  * hidden from assistive technology); returns the undo.
@@ -80,24 +77,6 @@ function inertAround(element: HTMLElement): () => void {
   return () => {
     for (const sibling of changed) sibling.removeAttribute("inert");
   };
-}
-
-// Preferences are best effort: storage can be blocked (private modes, strict
-// cookie settings), and the player works the same without it.
-function readCaptionsPreference(): boolean {
-  try {
-    return window.localStorage.getItem(CAPTIONS_KEY) !== "0";
-  } catch {
-    return true;
-  }
-}
-
-function saveCaptionsPreference(on: boolean) {
-  try {
-    window.localStorage.setItem(CAPTIONS_KEY, on ? "1" : "0");
-  } catch {
-    // Not remembered; this visit still uses the choice.
-  }
 }
 
 /**
@@ -152,7 +131,9 @@ export function ExplainerPlayer({
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Captions start on; only a visitor's own "off" choice is remembered.
-  const [captions, setCaptions] = useState(readCaptionsPreference);
+  const [captions, setCaptions] = useState(
+    () => readStored(CAPTIONS_KEY) !== "0",
+  );
   // iPhone Safari cannot put an element in fullscreen; fill the window instead.
   const [expanded, setExpanded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -178,22 +159,17 @@ export function ExplainerPlayer({
   const captionsRef = useRef(captions);
   const duration = artifact.timing.DURATION;
   const createdAt = artifact.createdAt;
-  const totalTime = formatTime(duration);
-  // How much of this video has been watched, for analytics; a new video
-  // starts over.
-  const tracker = useRef<{ createdAt: string; watch: WatchTracker } | null>(
-    null,
+  const totalTime = formatClock(duration);
+  // How much of this video has been watched, for analytics. A new video is a
+  // new player (the page keys it by createdAt), so it starts over.
+  const tracker = useRef<WatchTracker | null>(null);
+  const watch = useCallback(
+    () =>
+      (tracker.current ??= new WatchTracker(duration, (event, extra) =>
+        captureVideoEvent(event, artifact, extra),
+      )),
+    [artifact, duration],
   );
-  const watch = useCallback(() => {
-    if (tracker.current?.createdAt !== createdAt)
-      tracker.current = {
-        createdAt,
-        watch: new WatchTracker(duration, (event, extra) =>
-          captureVideoEvent(event, artifact, extra),
-        ),
-      };
-    return tracker.current.watch;
-  }, [artifact, createdAt, duration]);
 
   const seekStage = useCallback(
     (time: number) => {
@@ -208,12 +184,12 @@ export function ExplainerPlayer({
           duration > 0 ? Math.min(100, (time / duration) * 100) : 0;
         frameDial(scrubber.current, "--played", 0, 100, "%")(played);
         // On the element itself once a second, for the session's recording.
-        if (formatTime(time) !== shownTime.current)
+        if (formatClock(time) !== shownTime.current)
           scrubber.current.style.setProperty("--played", `${played}%`);
       }
       onTime?.(time);
       // Runs every frame; the clock text only changes once a second.
-      const shown = formatTime(time);
+      const shown = formatClock(time);
       if (clock.current && shown !== shownTime.current) {
         shownTime.current = shown;
         clock.current.textContent = shown;
@@ -428,7 +404,7 @@ export function ExplainerPlayer({
         // A call or an app switch stopped the sound: show the video paused.
         mixer.onInterrupted = () => {
           if (cancelled) return;
-          tracker.current?.watch.pause();
+          tracker.current?.pause();
           setPlaying(false);
         };
         wait("The narration took too long to load.");
@@ -662,7 +638,7 @@ export function ExplainerPlayer({
     const next = !captions;
     captionsRef.current = next;
     setCaptions(next);
-    saveCaptionsPreference(next);
+    writeStored(CAPTIONS_KEY, next ? "1" : "0");
     frame.current?.contentWindow?.postMessage(
       { type: "captions", on: next },
       window.location.origin,
@@ -893,15 +869,9 @@ export function ExplainerPlayer({
           type="button"
           className={`e6-key-quiet ${styles.controlButton}`}
           onClick={toggleFullscreen}
-          aria-label={
-            expanded || fullscreen ? "Exit full screen" : "Full screen"
-          }
+          aria-label={covered ? "Exit full screen" : "Full screen"}
         >
-          {expanded || fullscreen ? (
-            <Minimize size={17} />
-          ) : (
-            <Maximize size={17} />
-          )}
+          {covered ? <Minimize size={17} /> : <Maximize size={17} />}
         </button>
       </div>
     </div>
