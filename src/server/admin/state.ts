@@ -13,17 +13,13 @@ import { voiceExpiry } from "~/server/explainer/vertex-voice";
 import * as voice from "~/server/explainer/voice";
 import { readComplimentaryUsageToday } from "~/server/generate/complimentary-gate";
 import { getMcpUsage } from "~/server/mcp/usage";
-import { outliveRequest } from "~/server/shared-read";
 
-// The dashboard polls this every 5 s. The two balances come from outside
-// services (state worker, Anthropic) that can be slow, so each gets a short
-// deadline of its own and shows as unreadable past it, rather than holding up
-// the switches and budgets. A late answer is not wasted: both are cached, so
-// the next poll gets it.
+// The dashboard polls this every 5 s. Claude's balance comes from Anthropic,
+// which can be slow, so it gets a short deadline of its own and shows as
+// unreadable past it, rather than holding up the switches and budgets. A late
+// answer is not wasted: it is cached, so the next poll gets it.
 
 const BALANCE_DEADLINE_MS = 3_000;
-// The voice budget moves only as videos are voiced.
-const VOICE_CACHE_MS = 30_000;
 
 async function orNull<T>(promise: Promise<T>): Promise<T | null> {
   try {
@@ -40,18 +36,6 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
     timer = setTimeout(() => reject(new Error("Too slow.")), ms);
   });
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
-let voiceCache: { at: number; usd: Promise<number | null> } | null = null;
-
-/** The voice budget, read from the state worker at most every half minute. */
-function cachedVoiceCredit(now = Date.now()): Promise<number | null> {
-  if (!voiceCache || now - voiceCache.at > VOICE_CACHE_MS)
-    voiceCache = {
-      at: now,
-      usd: outliveRequest(voice.voiceCreditUsd().catch(() => null)),
-    };
-  return voiceCache.usd;
 }
 
 async function claudeCreditState(): Promise<AdminState["claudeCredit"]> {
@@ -108,7 +92,7 @@ export async function readAdminState(): Promise<AdminState> {
     orNull(videoUsageToday()),
     orNull(readVideoHealth()),
     orNull(voice.voicePausedUntil()),
-    orNull(within(cachedVoiceCredit(), BALANCE_DEADLINE_MS)),
+    orNull(voice.voiceCreditUsd()),
     claudeCreditState(),
     orNull(readComplimentaryUsageToday()),
     orNull(mcpUsage()),

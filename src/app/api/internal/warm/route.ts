@@ -6,13 +6,10 @@ import {
 import { warmVideoCatalogFromIndex } from "~/server/explainer/catalog";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { cronRefusal } from "~/server/http/shared-secret";
+import { errorText } from "~/server/log";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
-
-function errorSummary(reason: unknown): string {
-  return reason instanceof Error ? reason.message.slice(0, 160) : "unknown";
-}
 
 /**
  * Lightweight keep-warm endpoint hit every minute by Cloudflare cron on the
@@ -57,18 +54,18 @@ export async function GET(request: Request) {
       browse_has_relevant: Boolean(browse?.relevant?.length),
       browse_has_starred: Boolean(browse?.starred?.length),
       ...(browseResult.status === "rejected" && {
-        browse_error: errorSummary(browseResult.reason),
+        browse_error: errorText(browseResult.reason, 160),
       }),
       search_index_loaded:
         searchResult.status === "fulfilled" ? searchResult.value : false,
       ...(searchResult.status === "rejected" && {
-        search_index_error: errorSummary(searchResult.reason),
+        search_index_error: errorText(searchResult.reason, 160),
       }),
       video_ok: videoOk,
       video_ready: videos?.ready ?? (videoEnabled ? false : null),
       video_total: videos?.total ?? null,
       ...(videoResult.status === "rejected" && {
-        video_error: errorSummary(videoResult.reason),
+        video_error: errorText(videoResult.reason, 160),
       }),
     },
     {
