@@ -575,6 +575,42 @@ describe("BrowseCatalog", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("keeps a search being typed in focus when the first results arrive", async () => {
+    const first = createDeferred<BrowsePageResult | null>();
+    mockFetch(() => first.promise);
+    render(<BrowseCatalog initialQuery={{}} />);
+    const field = screen.getByRole("searchbox");
+    field.focus();
+    first.resolve(createBrowseResult([createEntry("next.js")]));
+    await screen.findByText(repoName("vercel/next.js"));
+    expect(screen.getByRole("searchbox")).toBe(field);
+    expect(field).toHaveFocus();
+  });
+
+  it("leaves focus in a search typed while the next page is on its way", async () => {
+    const nextPage = createDeferred<BrowsePageResult | null>();
+    mockFetch((url) =>
+      url.searchParams.get("page") === "2"
+        ? nextPage.promise
+        : createBrowseResult([createEntry("react")], { q: "react" }),
+    );
+    render(
+      <BrowseCatalog
+        initialQuery={{}}
+        initialResult={createBrowseResult([createEntry("next.js")], {
+          total: 40,
+          totalPages: 2,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Next" }));
+    const field = screen.getByRole("searchbox");
+    field.focus();
+    fireEvent.change(field, { target: { value: "react" } });
+    await screen.findByText(repoName("vercel/react"));
+    expect(field).toHaveFocus();
+  });
+
   it("prefers the live URL page over stale initial query state on mount", async () => {
     window.history.replaceState(
       null,

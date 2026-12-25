@@ -269,6 +269,9 @@ export function BrowseCatalog({
     // Unpicked, the order is the default, Relevance (a search then puts the
     // closest names first).
     if (!nextQuery.sortChosen) nextQuery.sort = DEFAULT_BROWSE_SORT;
+    // A search, sort or filter overtakes a page turn still on its way: its
+    // results leave the focus where it is.
+    pageTurnPendingRef.current = false;
     setQuery(nextQuery);
     syncBrowseUrl(
       {
@@ -319,8 +322,8 @@ export function BrowseCatalog({
   };
 
   const handlePageChange = (nextPage: number) => {
-    pageTurnPendingRef.current = true;
     updateQuery({ page: nextPage }, "push");
+    pageTurnPendingRef.current = true;
   };
 
   const handlePrefetchPage = (nextPage: number) => {
@@ -412,18 +415,12 @@ export function BrowseCatalog({
 
   if (result === null) {
     return (
-      <>
-        <BrowseAddressWatcher onChange={syncFromAddress} />
-        <BrowseCatalogLoadingState
-          minStars={minStars}
-          onMinStarsChange={handleMinStarsChange}
-          onSearchChange={handleSearchChange}
-          onSortChange={handleSortChange}
-          searchInput={searchInput}
-          sort={sort}
-          sortChosen={sortChosen}
-        />
-      </>
+      // The listings' own frame here too: a search typed while the first
+      // results load keeps its focus when they arrive.
+      <div aria-busy="true" aria-live="polite">
+        {controls}
+        <BrowseCatalogLoadingState />
+      </div>
     );
   }
 
