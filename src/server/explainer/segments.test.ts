@@ -35,6 +35,7 @@ import {
   encodeSegmentEvent,
   isStaleRender,
   RENDER_DEADLINE_MS,
+  remakePosterRemotely,
   renderMp4InSegments,
   SEGMENT_BUSY_HEADER,
   segmentJobSchema,
@@ -493,6 +494,35 @@ describe("rendering in segments", () => {
     );
     await expect(settle(render())).resolves.toEqual(Buffer.from("XX"));
     expect(busy).toBe(5);
+  });
+});
+
+describe("a poster remade on a render instance", () => {
+  const video = {
+    repository: "Owner/Repo",
+    meta: { owner: "Owner", repo: "Repo" },
+    createdAt: "2026-09-24T08:06:45.297Z",
+  } as unknown as VideoArtifact;
+
+  it.each([
+    [() => new Response("{}", { status: 403 }), "403"],
+    [() => Response.json({ stored: false }), "could not store"],
+  ])("logs why it was not stored (%#)", async (response, reason) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response()),
+    );
+    await expect(
+      settle(remakePosterRemotely(video, "https://render.example")),
+    ).resolves.toBe(false);
+    expect(logged).toHaveBeenCalledOnce();
+    const line = JSON.parse(String(logged.mock.calls[0]![0]));
+    expect(line).toMatchObject({
+      event: "video.poster.remote_failed",
+      repository: "Owner/Repo",
+    });
+    expect(line.error).toContain(reason);
   });
 });
 

@@ -528,7 +528,6 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     }
     if (await remakePosterRemotely(artifact, posterOrigin, { timeoutMs: left }))
       await refreshVideoPages(username, repo);
-    else logEvent("error", "video.poster.remote_failed", { repository });
     await refreshed;
   }
 
