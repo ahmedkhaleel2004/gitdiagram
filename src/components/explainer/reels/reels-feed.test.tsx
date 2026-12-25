@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -112,6 +118,31 @@ describe("ReelsFeed", () => {
         name: "acme/rocket on GitHub, 12,300 stars",
       }),
     ).toBeTruthy();
+  });
+
+  it("says Copied for the whole time after a second press", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", {
+      ...window.navigator,
+      share: undefined,
+      clipboard: { writeText: () => Promise.resolve() },
+    });
+    render(<ReelsFeed initial={page([card("acme", "rocket")])} />);
+    const key = screen.getByRole("button", { name: /Share/ });
+    const press = () =>
+      act(async () => {
+        fireEvent.click(key);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    await press();
+    await act(() => vi.advanceTimersByTimeAsync(1200));
+    await press();
+    await act(() => vi.advanceTimersByTimeAsync(1200));
+    expect(key.textContent).toBe("Copied");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(key.textContent).toBe("Share");
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("plays silently at once; the first tap brings the sound, then taps pause", () => {
