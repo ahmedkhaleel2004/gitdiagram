@@ -12,6 +12,7 @@ production is cloudflare workers (opennext). vercel no longer builds or serves i
 - no real stripe charges while testing (staging has a test key). keep paid model, voice and video calls small. cloudflare has no hard spending cap, and i want no spend alerts on it.
 - never delete production R2 objects, state records, redis keys or workers without my say-so. `bun run diagram:delete owner/repo` is for an owner's request only (dry run without `--apply`).
 - **sponsor campaigns** (`src/lib/sponsor-campaign.ts`, `sponsor-creative.ts`) are paid bookings with fixed dates. change them only when i say. `docs/operations/sponsor-clicks.md` records each booking.
+- **numbers on `/advertise`** are honest and real: every real person on every page counts, guides and examples included. no bots, test traffic, double counting or wrong labels.
 - **the live switches in the dashboard** change what visitors get. flip them only when asked, and read them live (`HGETALL admin:v1:controls`), never from a note.
 - private repos: public reads use only the public R2 namespace. a visitor's github token travels per request and is never stored. private diagrams from a sign-in are stored under a key made with `CACHE_KEY_SECRET` (`githubConnectionStorageKey`), never a readable `github-user:<id>`.
 - what a video cost never reaches the browser (`publicVideoArtifact` strips it).
@@ -32,7 +33,7 @@ bun run gate           # everything ci checks, side by side, about 30 s
 bun run shots <origin> <out-dir> --paths /,/browse --themes light,dark   # screenshots, about 1 s each
 ```
 
-the gate is `bun run gate`: lint, format, knip, audit, tests, build, both workers, then typecheck, video tracing and perf budgets. it prints one line per check and the full log of any that failed. run it in the foreground; `bun run gate test lint` runs only those.
+the gate is `bun run gate`: lint, format, knip, audit, tests, build, all five workers, then typecheck, video tracing and perf budgets. it prints one line per check and the full log of any that failed. run it in the foreground; `bun run gate test lint` runs only those.
 
 environment: copy `.env.example` to `.env` (`docs/dev-setup.md`). path alias `~` is `src/`. `experiments/` is left out of typecheck and lint.
 

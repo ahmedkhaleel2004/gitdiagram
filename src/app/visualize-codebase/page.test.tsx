@@ -53,14 +53,21 @@ describe("/visualize-codebase", () => {
       "DeepWiki",
       "Claude Code, Codex or another coding agent",
       "Sourcegraph",
-      "IDE and language dependency graphs",
-      "Drawing it yourself",
     ])
       expect(within(alternatives).getByText(name)).toBeInTheDocument();
     // Each alternative says plainly what it does better.
     const entries = alternatives.querySelectorAll("dd");
-    expect(entries).toHaveLength(5);
+    expect(entries).toHaveLength(3);
     for (const entry of entries) expect(entry.textContent).toMatch(/Better /);
+    // Import graphs and diagrams you write are in the tables.
+    for (const [region, tool] of [
+      ["Which picture answers your question", "Structurizr"],
+      ["Exact dependency graphs, by language", "dependency-cruiser"],
+    ] as const) {
+      const table = within(screen.getByRole("region", { name: region }));
+      expect(table.getByRole("table")).toBeInTheDocument();
+      expect(table.getByRole("link", { name: tool })).toBeInTheDocument();
+    }
   });
 
   it("marks up exactly the visible questions as a FAQPage", () => {

@@ -65,6 +65,60 @@ describe("Money", () => {
     expect((await money.read(now)).today).toEqual({ videos: 2, voiceUsd: 1 });
   });
 
+  it("adds up the video charges on every page of Stripe's list", async () => {
+    const redis = globalThis.fetch;
+    const asked: string[] = [];
+    const charge = (id: string, more: object = {}) => ({
+      id,
+      paid: true,
+      status: "succeeded",
+      amount: 300,
+      amount_refunded: 0,
+      created: now / 1000 - 3 * 86_400,
+      currency: "usd",
+      description: "Explainer video",
+      ...more,
+    });
+    globalThis.fetch = (async (input: string, init: RequestInit) => {
+      if (!input.startsWith("https://api.stripe.com/"))
+        return redis(input, init);
+      asked.push(input);
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer key");
+      const second = new URL(input).searchParams.has("starting_after");
+      return Response.json(
+        second
+          ? {
+              data: [
+                charge("c", { created: now / 1000 - 60 }),
+                charge("d", { description: "Sponsor", amount: 90_000 }),
+                charge("e", { status: "failed", paid: false }),
+              ],
+              has_more: false,
+            }
+          : {
+              data: [charge("a"), charge("b", { amount_refunded: 300 })],
+              has_more: true,
+            },
+      );
+    }) as unknown as typeof fetch;
+    (
+      money as unknown as { secrets: { STRIPE_SECRET_KEY?: string } }
+    ).secrets.STRIPE_SECRET_KEY = "key";
+
+    expect((await money.read(now)).sales).toEqual({
+      paid: 3,
+      grossUsd: 9,
+      refunded: 1,
+      refundedUsd: 3,
+      today: 1,
+    });
+    const since = now / 1000 - 30 * 86_400;
+    expect(asked).toEqual([
+      `https://api.stripe.com/v1/charges?limit=100&created%5Bgte%5D=${since}`,
+      `https://api.stripe.com/v1/charges?limit=100&created%5Bgte%5D=${since}&starting_after=b`,
+    ]);
+  });
+
   it("counts the rest when a video's artifact is gone", async () => {
     fails = { "b/two": "NoSuchKey" };
     expect((await money.read(now)).today).toEqual({ videos: 1, voiceUsd: 0.5 });

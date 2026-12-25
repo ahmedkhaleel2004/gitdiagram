@@ -51,7 +51,6 @@ describe("the live view", () => {
     expect(view.looking).toBe(1);
     expect(view.phones).toBe(1);
     expect(view.priority).toBe(1);
-    expect(view.tabs).toBe(4);
     expect(view.countries.map((c) => c.code).sort()).toEqual(["IN", "US"]);
   });
 
@@ -116,7 +115,6 @@ describe("the state view", () => {
     const view = stateView(state);
     expect(JSON.stringify(view)).not.toContain("secret");
     expect(view.claude).toMatchObject({ leftUsd: 195 });
-    expect(view.presence).toBe(true);
   });
 });
 

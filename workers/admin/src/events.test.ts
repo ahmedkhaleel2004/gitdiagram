@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { describeEvent, eventTopic, movesCounters } from "./events";
+import { describeEvent, movesCounters } from "./events";
 import { tally } from "../../../src/features/admin/format";
 
 const event = (kind: string, details: Record<string, unknown> = {}) => ({
@@ -112,16 +112,6 @@ describe("the live feed's words", () => {
       describeEvent(event("admin.sign_in_failed", { via: "bearer" })).detail,
     ).toBe("API token");
     expect(describeEvent(event("admin.sign_in_failed")).detail).toBe("");
-  });
-
-  it("sorts events into the diagram and video filters", () => {
-    expect(eventTopic("diagram.started")).toBe("diagrams");
-    expect(eventTopic("diagram.finished")).toBe("diagrams");
-    expect(eventTopic("video.gated")).toBe("videos");
-    expect(eventTopic("render.finished")).toBe("videos");
-    expect(eventTopic("limits.reset")).toBe("videos");
-    expect(eventTopic("control.changed")).toBeNull();
-    expect(eventTopic("admin.signed_in")).toBeNull();
   });
 });
 

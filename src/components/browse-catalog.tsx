@@ -458,7 +458,7 @@ export function BrowseCatalog({
                 No diagram of {wantedRepo.username}/{wantedRepo.repo} yet
               </h2>
               <p className={styles.noticeText}>
-                Open its page to make one. It takes about a minute.
+                Open its page to make one. It takes about 10 seconds.
               </p>
               <IntentLink
                 href={`/${encodeURIComponent(wantedRepo.username)}/${encodeURIComponent(wantedRepo.repo)}`}

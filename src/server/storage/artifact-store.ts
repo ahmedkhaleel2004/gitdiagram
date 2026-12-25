@@ -86,6 +86,9 @@ function toDiagramStateResponse(
     lastSuccessfulAt: artifact.lastSuccessfulAt,
     visibility: artifact.visibility,
     ...(artifact.githubName ? { githubName: artifact.githubName } : {}),
+    ...(typeof artifact.stargazerCount === "number"
+      ? { stargazerCount: artifact.stargazerCount }
+      : {}),
   };
 }
 

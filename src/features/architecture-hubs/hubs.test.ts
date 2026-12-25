@@ -67,12 +67,12 @@ describe("languageSlug", () => {
 describe("hubCandidates", () => {
   it("keeps repositories with a language and enough stars, most stars first", () => {
     const list = hubCandidates([
-      entry("a", 50, "Go"),
-      entry("b", 5, "Go"),
-      entry("c", 500, "Go"),
+      entry("a", 600, "Go"),
+      entry("b", 499, "Go"),
+      entry("c", 5000, "Go"),
       entry("d", 900),
       entry("e", null, "Go"),
-      entry("C", 400, "Go"),
+      entry("C", 4000, "Go"),
     ]);
     expect(list.map((item) => item.owner)).toEqual(["c", "a"]);
   });

@@ -190,9 +190,9 @@ export function createSponsorContent(
       detail: "Across GitDiagram",
     },
     {
-      label: "Repo page visitors",
+      label: "Repo and guide visitors",
       value: format(stats.repoVisitors),
-      detail: "Unique visitors to repository pages",
+      detail: "Unique, on repo, guide, comparison and example pages",
     },
   ];
   const lifetime: SponsorMetric[] = [
@@ -230,9 +230,9 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
   return [
     {
       name: "Repo diagram pages",
-      metric: metric(stats?.repoPageviews, "pageviews"),
+      metric: metric(stats?.repoPageviews, "repo, guide and example pageviews"),
       description:
-        "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site.",
+        "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site. It shows on repo pages once the diagram is drawn. Guide, comparison and example pages are in the figure but don’t carry the ad.",
       preview: {
         src: "/sponsor-previews/diagram.webp",
         darkSrc: "/sponsor-previews/diagram-dark.webp",

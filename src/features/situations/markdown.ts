@@ -1,5 +1,8 @@
 import { codeBlock } from "~/features/diagram/markdown";
-import { guideMarkdownText as markdownText } from "~/features/guide/content";
+import {
+  guideMarkdownText as markdownText,
+  guideTableMarkdown,
+} from "~/features/guide/content";
 import { SITE_URL } from "~/lib/site";
 import {
   SITUATIONS_CHECKED,
@@ -39,8 +42,11 @@ export function situationMarkdown(page: SituationPage, level = 1): string {
   if (example.code) lines.push(...codeBlock(example.code));
   for (const section of page.sections) {
     lines.push(`${h(2)} ${section.heading}`, "");
-    for (const paragraph of section.paragraphs)
+    for (const [index, paragraph] of section.paragraphs.entries()) {
       lines.push(markdownText(paragraph), "");
+      if (index === 0 && section.table)
+        lines.push(...guideTableMarkdown(section.table));
+    }
   }
   if (page.questions.length) {
     lines.push(`${h(2)} Questions`, "");

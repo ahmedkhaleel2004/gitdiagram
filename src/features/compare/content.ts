@@ -8,7 +8,7 @@ import type { GuideQuestion } from "~/features/guide/content";
 // /llms-full.txt) and as Article + FAQPage JSON-LD.
 
 /** When every fact on these pages was last checked. Change only after rechecking. */
-export const COMPARE_CHECKED = "2026-11-09";
+export const COMPARE_CHECKED = "2026-12-25";
 export const ROUNDUP_PATH = "/best-codebase-visualization-tools";
 
 export interface CompareSource {
@@ -63,7 +63,7 @@ const GD = {
   setup:
     "None. Replace `hub` with `diagram` in a GitHub URL, or paste the URL on the [home page](/).",
   readsCode:
-    "Yes. An AI model reads the file tree, the README and up to 12 source files; every linked path is checked against the real repository.",
+    "Yes. It reads the source files, works out which use which, and an AI model draws the main parts from that map; arrows and linked paths are checked against the repository.",
   private:
     "Yes. Continue with GitHub for read-only access to only the repositories you pick, or use a fine-grained GitHub token instead. Neither is saved on GitDiagram's servers.",
   price:
@@ -108,7 +108,7 @@ export const COMPARE_PAGES: ComparePage[] = [
         heading: "The same repository in both",
         diagram: "expressjs/express",
         paragraphs: [
-          "For Express ([expressjs/express](https://github.com/expressjs/express)), [DeepWiki's wiki](https://deepwiki.com/expressjs/express) has 33 pages in 9 sections, about 40,000 words, with 151 Mermaid diagrams (flowcharts, sequence diagrams and class diagrams). We counted them on 2026-11-09 through DeepWiki's own MCP server (`read_wiki_structure` and `read_wiki_contents`). Its FastAPI wiki has 56 pages.",
+          "For Express ([expressjs/express](https://github.com/expressjs/express)), [DeepWiki's wiki](https://deepwiki.com/expressjs/express) has 33 pages in 9 sections, about 40,000 words, with 151 Mermaid diagrams (flowcharts, sequence diagrams and class diagrams). We counted them on 2026-12-25 through DeepWiki's own MCP server (`read_wiki_structure` and `read_wiki_contents`). Its FastAPI wiki has 56 pages.",
           '[GitDiagram\'s Express diagram](/expressjs/express) is one picture: 12 components, 9 of them in 4 groups (Public entry, Application runtime, HTTP helpers, View rendering), with 18 labeled connections, such as Application to Router, "dispatches request". A one-paragraph overview sits below it, and the page lists every component and connection as text.',
           'So DeepWiki answers "how does each part work?", and GitDiagram answers "what are the parts and how do they connect?".',
         ],
@@ -126,7 +126,7 @@ export const COMPARE_PAGES: ComparePage[] = [
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "Replace `hub` with `diagram` in a GitHub URL. A stored diagram opens at once; otherwise one is made in about a minute and kept for the next visitor. You can pan and zoom, read the overview, export a PNG or copy the Mermaid code.",
+          "Replace `hub` with `diagram` in a GitHub URL. A stored diagram opens at once; otherwise one is made, usually in about 10 seconds, and kept for the next visitor. You can pan and zoom, read the overview, export a PNG or copy the Mermaid code.",
           GD_LIMITS,
         ],
       },
@@ -153,7 +153,7 @@ export const COMPARE_PAGES: ComparePage[] = [
         label: "Price",
         gitdiagram: GD.price,
         other:
-          "Free for public repositories. Devin plans are listed at $0 (Free), $20 a month (Pro), $200 a month (Max) and $80 a month plus $40 per seat (Teams).",
+          "Free for public repositories. Devin plans are listed at $0 (Free), $20 a month (Pro), $200 a month (Max) and $80 a month for up to 100 members (Teams).",
       },
       {
         label: "Open source",
@@ -231,7 +231,7 @@ export const COMPARE_PAGES: ComparePage[] = [
         heading: "The same repository in both",
         paragraphs: [
           "Open FastAPI on [Sourcegraph](https://sourcegraph.com/r/github.com/fastapi/fastapi) and you get its files with search and code navigation, free and without signing in. Search such as `repo:fastapi/fastapi Depends(` lists every match with its line.",
-          "Open [FastAPI on GitDiagram](/fastapi/fastapi) and you get one diagram of 20 components in 4 groups with 22 labeled connections, each component linked to its file or folder on GitHub.",
+          "Open [FastAPI on GitDiagram](/fastapi/fastapi) and you get one diagram, each component linked to its file or folder on GitHub.",
           "The two fit together: the diagram shows where things live, and code search finds every place a thing is used.",
         ],
       },
@@ -378,15 +378,15 @@ end`,
         id: "mermaid",
         heading: "What Mermaid does",
         paragraphs: [
-          "Mermaid is open source (MIT) and turns text into diagrams: flowcharts, sequence, class, state, entity-relationship, Gantt, pie, C4, mindmap, timeline, Sankey, XY chart, block, kanban and more, with several newer types in beta. Write it in the [Mermaid Live Editor](https://mermaid.live), with the JavaScript library on your own site, or in Markdown on GitHub, which renders Mermaid blocks in issues, pull requests, discussions, wikis and files.",
-          "Mermaid does not read code: every diagram is written by hand (or by a tool such as GitDiagram). By default it caps a diagram at 50,000 characters of text and 500 connections. GitHub runs a fixed Mermaid version of its own, so the newest syntax may not render there yet. The company behind Mermaid also sells an editor with AI features (mermaid.ai, formerly Mermaid Chart): a free Basic plan, then $10 or $20 per user per month, billed yearly.",
+          "Mermaid is open source (MIT) and turns text into diagrams: flowcharts, sequence, class, state, entity-relationship, Gantt, pie, C4, mindmap, timeline, Sankey, XY chart, block, kanban and more. Write it in the [Mermaid Live Editor](https://mermaid.live), with the JavaScript library on your own site, or in Markdown on GitHub, which renders Mermaid blocks in issues, pull requests, discussions, wikis and files.",
+          "Mermaid does not read code: every diagram is written by hand (or by a tool such as GitDiagram). By default it caps a diagram at 50,000 characters of text and 5,000 connections. GitHub runs a fixed Mermaid version of its own, so the newest syntax may not render there yet. The company behind Mermaid also sells an editor with AI features (mermaid.ai, formerly Mermaid Chart): a free Basic plan, then $10 or $20 per user per month, billed yearly.",
         ],
       },
       {
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "An AI model reads the repository's file tree, README and up to 12 source files and returns a graph of the main components; GitDiagram checks every linked path against the repository and compiles the graph to Mermaid. On the page, each component opens its file or folder on GitHub.",
+          "GitDiagram reads the repository's source files and works out which use which; from that map and the README, an AI model returns a graph of the main components. GitDiagram checks its arrows and every linked path against the repository and compiles the graph to Mermaid. On the page, each component opens its file or folder on GitHub.",
           GD_LIMITS,
         ],
       },
@@ -521,14 +521,14 @@ end
         heading: "What dependency-cruiser does",
         paragraphs: [
           "dependency-cruiser validates and visualizes dependencies for JavaScript, TypeScript, LiveScript and CoffeeScript (ES modules, CommonJS and AMD), including `.jsx`, `.tsx`, `.vue` and `.svelte` files, using the compilers already in your project. Install it with `npm install --save-dev dependency-cruiser` and run `npx depcruise --init` to get a configuration with sensible rules (no circular dependencies, no orphans, nothing missing from package.json).",
-          "Its rules are `forbidden` patterns with a severity; with the `err` reporter the exit code is the number of errors, so CI fails when a rule breaks. It reports in many formats, among them dot (Graphviz), Mermaid, D2, HTML, JSON, CSV and Markdown; images need Graphviz installed. It is MIT licensed and actively released (18.7.2 on 2026-11-02). It cannot follow imports built from variables (`require(someVariable)`), and its own FAQ warns that graphs of large projects get huge.",
+          "Its rules are `forbidden` patterns with a severity; with the `err` reporter the exit code is the number of errors, so CI fails when a rule breaks. It reports in many formats, among them dot (Graphviz), Mermaid, D2, HTML, JSON, CSV and Markdown; images need Graphviz installed. It is MIT licensed and actively released (18.9.1 on 2026-12-08). It cannot follow imports built from variables (`require(someVariable)`), and its own FAQ warns that graphs of large projects get huge.",
         ],
       },
       {
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "Replace `hub` with `diagram` in a GitHub URL. An AI model reads the file tree, README and up to 12 source files and draws the main components; you can export the result as Mermaid.",
+          "Replace `hub` with `diagram` in a GitHub URL. It reads the source files and works out which use which, and an AI model draws the main components; you can export the result as Mermaid.",
           GD_LIMITS,
         ],
       },
@@ -664,7 +664,7 @@ end
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "Replace `hub` with `diagram` in a GitHub URL. An AI model reads the file tree, README and up to 12 source files and draws the main components, each linked to its code.",
+          "Replace `hub` with `diagram` in a GitHub URL. It reads the source files and works out which use which, and an AI model draws the main components, each linked to its code.",
           GD_LIMITS,
         ],
       },
@@ -707,7 +707,7 @@ end
       {
         question: "Is Madge still maintained?",
         answer:
-          "Its latest release on npm is 8.0.0, from 2024-08-05, which is also the last commit on its main branch as of 2026-11-09. It still works for many projects; dependency-cruiser is the actively released alternative.",
+          "Its latest release on npm is 8.0.0, from 2024-08-05, which is also the last commit on its main branch as of 2026-12-25. It still works for many projects; dependency-cruiser is the actively released alternative.",
       },
     ],
     sources: [
@@ -779,14 +779,14 @@ end
         heading: "What Structurizr does",
         paragraphs: [
           "Structurizr was built by Simon Brown, who created the C4 model. From one workspace it renders system landscape, system context, container, component and code views, plus dynamic and deployment views, and it exports to PlantUML, C4-PlantUML, Mermaid, WebSequenceDiagrams, PNG, SVG or a static site. Its Java component finder can build a component view from Java code, using rules you write.",
-          "The hosted cloud service has reached end of life with no replacement. Structurizr now ships as one tool (a Docker image or a `.war` file) with `local` (formerly Lite) to view a workspace on your machine, `server` (formerly on-premises) for a team, a browser Playground and an MCP server. Everything is free except the prebuilt `server`, which is licensed per installation by number of users, from £300 a month for up to 20.",
+          "The hosted cloud service has reached end of life with no replacement. Structurizr now ships as one tool (a Docker image or a `.war` file) with `local` (formerly Lite) to view a workspace on your machine, `server` (formerly on-premises) for a team, a browser Playground and an MCP server. Everything is free except the prebuilt `server` (you can build it from source for free), which is licensed per installation by number of users, from £300 a month for up to 20.",
         ],
       },
       {
         id: "gitdiagram",
         heading: "What GitDiagram does",
         paragraphs: [
-          "Replace `hub` with `diagram` in a GitHub URL. An AI model reads the file tree, README and up to 12 source files and draws the main components in groups, each linked to its code; you can export the result as Mermaid.",
+          "Replace `hub` with `diagram` in a GitHub URL. It reads the source files and works out which use which, and an AI model draws the main components in groups, each linked to its code; you can export the result as Mermaid.",
           GD_LIMITS,
         ],
       },
@@ -836,8 +836,8 @@ end
     sources: [
       { label: "Structurizr docs", url: "https://docs.structurizr.com/" },
       {
-        label: "Structurizr: end of life changes",
-        url: "https://docs.structurizr.com/eol",
+        label: "Structurizr cloud service (end of life notice)",
+        url: "https://docs.structurizr.com/cloud",
       },
       {
         label: "Structurizr server pricing",
@@ -875,20 +875,20 @@ export const ROUNDUP_TITLE =
   "Codebase visualization tools compared: the best one for each job";
 export const ROUNDUP_META_TITLE = "Best Codebase Visualization Tools (2026)";
 export const ROUNDUP_DESCRIPTION =
-  "An honest roundup of codebase visualization tools: GitDiagram, DeepWiki, Sourcegraph, dependency-cruiser, Madge, pydeps, Mermaid, PlantUML, Structurizr and coding agents, with what each is best for.";
+  "Fifteen codebase visualization tools by the question they answer: architecture overviews, import graphs, runtime recordings, hotspot maps and diagrams you write, with prices and limits.";
 
 export const ROUNDUP_VERDICT =
-  "There is no single best codebase visualization tool, because they answer different questions. For one architecture diagram of a whole GitHub repository with nothing to install, use GitDiagram (we make it). For a written wiki and a chat about a repository, DeepWiki. For exact JavaScript or TypeScript dependency graphs and rules checked in CI, dependency-cruiser, or Madge for a quick circular-import check; for Python imports, pydeps. For diagrams you write and maintain in your docs, Mermaid or PlantUML, and Structurizr for a C4 architecture model. For searching code across many repositories, Sourcegraph. For a focused diagram of one flow in code on your own machine, ask a coding agent such as Claude Code or Codex.";
+  "The best tool depends on what you want to see. For the main parts of a GitHub repository and how they connect, in the browser with nothing to install, GitDiagram (we make it). For a written wiki you can ask questions, DeepWiki or Google's Code Wiki. For exact imports, dependency-cruiser or Madge (JavaScript and TypeScript), pydeps (Python) or Doxygen (C and C++). For what happens when the code runs, AppMap. For which files are large, complex and often changed, CodeCharta or CodeScene. For diagrams you write and keep in your docs, Mermaid, PlantUML or Structurizr. For finding code across many repositories, Sourcegraph. For one flow in code on your own machine, a coding agent.";
 
 export const ROUNDUP_DISCLOSURE =
-  "GitDiagram wrote this page, so weigh what it says about GitDiagram accordingly. We included the tools developers and AI assistants name most when asked how to visualize a codebase, checked each one against its own site and docs on 2026-11-09, and link the sources. Nothing here is paid placement.";
+  "GitDiagram wrote this page, so weigh what it says about GitDiagram accordingly. We included the tools developers and AI assistants name most when asked how to visualize a codebase, checked each one against its own site and docs on 2026-12-25, and link the sources. Nothing here is paid placement.";
 
 export const ROUNDUP_TOOLS: RoundupTool[] = [
   {
     name: "GitDiagram",
     bestFor: "One interactive architecture diagram of any GitHub repository",
-    text: "Replace `hub` with `diagram` in a GitHub URL and get the repository's main components (up to 34) in groups, with labeled connections, each linked to its code, plus a written overview. Exports Mermaid and PNG; private repositories work with a GitHub token kept in your browser. It is an AI-made map of the main parts, not a complete dependency graph.",
-    readsCode: "Yes (AI, from the file tree, README and up to 12 files)",
+    text: "Replace `hub` with `diagram` in a GitHub URL and get the repository's main components (up to 34) in groups, with labeled connections, each linked to its code, plus a written overview. Exports Mermaid and PNG; private repositories work with read-only GitHub access. It is an AI-made map of the main parts, not a complete dependency graph, so check a connection in the code before you rely on it. GitHub repositories only.",
+    readsCode: "Yes (a map of which files use which, drawn by AI)",
     price: "Free, open source (MIT)",
     href: "/visualize-codebase",
   },
@@ -900,6 +900,14 @@ export const ROUNDUP_TOOLS: RoundupTool[] = [
     price: "Free for public repositories; Devin plans from $20 a month",
     href: "https://deepwiki.com",
     compare: "deepwiki",
+  },
+  {
+    name: "Google Code Wiki",
+    bestFor: "Another AI-written wiki of a public repository, from Google",
+    text: "Google's hosted wiki for public repositories, in public preview. Google says it scans the whole codebase and regenerates the pages after each change, with architecture, class and sequence diagrams and a Gemini chat that links to the code. A version for private repositories was announced with a waitlist; we found no release of it.",
+    readsCode: "Yes (AI)",
+    price: "Free public preview",
+    href: "https://codewiki.google",
   },
   {
     name: "Sourcegraph",
@@ -938,6 +946,39 @@ export const ROUNDUP_TOOLS: RoundupTool[] = [
     href: "https://github.com/thebjorn/pydeps",
   },
   {
+    name: "Doxygen",
+    bestFor: "Include, call and class graphs of C and C++ code",
+    text: "A documentation generator that, with Graphviz installed, also draws class inheritance, which header includes which, directory dependencies and, when you turn on `CALL_GRAPH` and `CALLER_GRAPH`, which function calls which. The graphs sit inside the generated documentation, and large ones are cut to fit.",
+    readsCode: "Yes (static analysis)",
+    price: "Free, GPL-2.0",
+    href: "https://www.doxygen.nl/manual/diagrams.html",
+  },
+  {
+    name: "AppMap",
+    bestFor: "What happens when the code runs",
+    text: "Records your app while a test or a request runs, then shows the functions, web services and database queries as interactive diagrams, sequence diagrams included, in your code editor. It has agents for Ruby, Python, Java and Node.js. It shows only what ran during the recording, so it needs an app you can run.",
+    readsCode: "Yes (records running code)",
+    price: "Free for personal projects; Pro $15 per developer per month",
+    href: "https://appmap.io/docs/reference/guides/using-appmap-diagrams",
+  },
+  {
+    name: "CodeCharta",
+    bestFor: "A 3D map of file size, complexity and change",
+    text: "Turns a codebase into a city where every file is a building and every folder a district; you choose what area, height and color mean, such as lines, complexity or number of commits. It also has a dependencies view that marks cycles. It runs on your machine and uploads nothing.",
+    readsCode: "Yes (metrics from the code and its history)",
+    price: "Free, BSD-3-Clause",
+    href: "https://codecharta.com/docs/overview/introduction/",
+  },
+  {
+    name: "CodeScene",
+    bestFor: "Hotspots: complex code that changes often",
+    text: "Combines git history with a code health score to show which files are worked on most and which of those are hardest to change. Useful for planning a refactor, not for learning how the parts of a system connect.",
+    readsCode: "Yes (code and git history)",
+    price:
+      "From €18 a month per active author, billed yearly; free for open source",
+    href: "https://codescene.com/pricing",
+  },
+  {
     name: "Mermaid",
     bestFor: "Diagrams you write and keep in Markdown",
     text: "A text language for flowcharts, sequence, class, state and many other diagrams. GitHub renders it in Markdown. It does not read code; tools such as GitDiagram and dependency-cruiser can write it for you.",
@@ -974,8 +1015,9 @@ export const ROUNDUP_TOOLS: RoundupTool[] = [
 ];
 
 export const ROUNDUP_NOTES: string[] = [
-  "CodeSee, once a popular tool for code maps, is no longer available: it was acquired by GitKraken in 2024, and its codesee.io site no longer resolves (checked 2026-11-09).",
-  "Some IDEs, including JetBrains IDEs, can also draw dependency or class diagrams of the project you have open, which is handy if you already use one.",
+  "How much to trust each kind of picture: a parsed import graph is exact, but it can't see calls over a network or a queue. A recording is exact too, but only for what ran. An AI-made overview is the quickest to read and can be wrong or leave things out. A hand-written diagram shows what someone meant, and goes stale unless it changes with the code.",
+  "Two tools that older lists still name: CodeSee was acquired by GitKraken in 2024 and its codesee.io site no longer resolves (checked 2026-12-25), and GitHub Next's repo-visualizer Action is archived.",
+  "Some editors draw these pictures of the project you have open: IntelliJ IDEA analyzes dependencies between modules, packages and classes, and Visual Studio Enterprise makes code maps of .NET solutions.",
 ];
 
 export const ROUNDUP_QUESTIONS: GuideQuestion[] = [
@@ -987,7 +1029,12 @@ export const ROUNDUP_QUESTIONS: GuideQuestion[] = [
   {
     question: "Can I generate an architecture diagram from code automatically?",
     answer:
-      "Yes. GitDiagram and DeepWiki generate diagrams from a GitHub repository with AI; dependency-cruiser, Madge and pydeps generate exact import graphs from the code. Mermaid, PlantUML and Structurizr draw diagrams you write.",
+      "Yes. GitDiagram, DeepWiki and Code Wiki generate diagrams from a GitHub repository with AI; dependency-cruiser, Madge and pydeps generate exact import graphs from the code. Mermaid, PlantUML and Structurizr draw diagrams you write. [How to make a system design diagram from code](/guides/system-design-diagram-from-code) covers what each source can and can't tell you.",
+  },
+  {
+    question: "What works for a GitLab or Bitbucket repository?",
+    answer:
+      "Not GitDiagram, which reads GitHub repositories only. Clone the repository and use a tool that runs on your machine: dependency-cruiser, Madge, pydeps, Doxygen or CodeCharta, or ask a coding agent to write a Mermaid diagram, which GitLab also renders in Markdown.",
   },
   {
     question: "Is CodeSee still available?",
@@ -1009,6 +1056,40 @@ export const ROUNDUP_SOURCES: CompareSource[] = [
   {
     label: "PlantUML on GitHub",
     url: "https://github.com/plantuml/plantuml",
+  },
+  {
+    label: "Google: introducing Code Wiki",
+    url: "https://developers.googleblog.com/en/introducing-code-wiki-accelerating-your-code-understanding/",
+  },
+  {
+    label: "Doxygen: graphs and diagrams",
+    url: "https://www.doxygen.nl/manual/diagrams.html",
+  },
+  {
+    label: "AppMap: using AppMap diagrams",
+    url: "https://appmap.io/docs/reference/guides/using-appmap-diagrams",
+  },
+  { label: "AppMap pricing", url: "https://appmap.io/pricing" },
+  {
+    label: "CodeCharta: introduction",
+    url: "https://codecharta.com/docs/overview/introduction/",
+  },
+  { label: "CodeScene pricing", url: "https://codescene.com/pricing" },
+  {
+    label: "IntelliJ IDEA: dependencies analysis",
+    url: "https://www.jetbrains.com/help/idea/dependencies-analysis.html",
+  },
+  {
+    label: "Visual Studio: code maps",
+    url: "https://learn.microsoft.com/en-us/visualstudio/modeling/map-dependencies-across-your-solutions",
+  },
+  {
+    label: "GitLab: Mermaid in Markdown",
+    url: "https://docs.gitlab.com/user/markdown/",
+  },
+  {
+    label: "githubocto/repo-visualizer (archived)",
+    url: "https://github.com/githubocto/repo-visualizer",
   },
   {
     label: "GitKraken acquires CodeSee",

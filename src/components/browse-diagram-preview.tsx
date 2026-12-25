@@ -20,7 +20,7 @@ import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import { computeCarvedLayout } from "~/features/diagram/compute-layout";
 import { loadDiagramEngine } from "~/components/generation/load-diagram-renderer";
 import { keepLayout, readLayout } from "~/features/diagram/layout-cache";
-import { checkLayout } from "~/features/diagram/layout-check";
+import { checkLayout, withDiagramLinks } from "~/features/diagram/layout-check";
 import styles from "./browse-catalog.module.css";
 
 /*
@@ -124,8 +124,9 @@ function carvePreview(diagram: PreviewDiagram): Promise<CarvedGeometry> {
     if (!computed) throw new Error("The layout was cancelled.");
     // A layout measured in this device's fonts (the site's did not load)
     // is drawn, never kept.
-    if (computed.inLayoutFont) keepLayout(chart, computed.layout);
-    return remember(chart, carveLayout(computed.layout, { scale: 1, measure }));
+    const layout = withDiagramLinks(computed.layout, chart);
+    if (computed.inLayoutFont) keepLayout(chart, layout);
+    return remember(chart, carveLayout(layout, { scale: 1, measure }));
   })();
   // A layout that never finishes must not leave the card waiting for ever.
   let timer: number | undefined;

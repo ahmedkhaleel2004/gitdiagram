@@ -225,11 +225,20 @@ if [[ -n "$browse_config" ]]; then
 fi
 
 # 2. The edge Worker, with this build's static files (and the last builds').
-#    It goes first: until the front below is live it passes pages of the old
-#    build through, whose files it still has; the other way round, the new
-#    front's pages would ask an old edge for files it never had. Then the
+#    A deploy takes up to about 25 seconds to reach every machine, and the
+#    new edge answers with this build's pages at once: a visitor can get such
+#    a page from one machine and ask the next, still on the old Workers, for
+#    its files. So the files go to Workers KV first, where an edge Worker of
+#    any version looks for one it does not have (src/lib/static-files.ts).
+#    If that fails the deploy stops: nothing has gone live yet.
+#    The edge still goes before the front: until the front below is live it
+#    passes pages of the old build through, whose files it has. Then the
 #    site's routes are pointed at it (a no-op once they are).
 if [[ -n "$edge_config" ]]; then
+  node scripts/cf-static-files.mjs "$edge_config" "$history/$build_id" || {
+    echo "Nothing went live." >&2
+    exit 1
+  }
   bunx wrangler deploy -c "$edge_config" \
     --var "GIT_COMMIT_SHA:$commit" \
     --var "SERVER_VERSION_OVERRIDE:$overrides"

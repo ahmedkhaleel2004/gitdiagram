@@ -13,7 +13,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildDirectory, type Directory } from "./people-directory";
-import { saveStateFile } from "./state-file";
+import { redis, type RedisSecrets } from "./redis";
+import { saveStateFile, tryStateFile } from "./state-file";
 
 const APP_ID = 5127019;
 const HOUR = 60 * 60_000;
@@ -38,23 +39,13 @@ export interface Person {
   type: string;
   signedIn: boolean;
   installed: boolean;
-  /** First and last sign-in (ms), and how many times. */
-  first: number | null;
+  /** Last sign-in (ms). */
   last: number | null;
-  n: number;
   /** When they starred the GitDiagram repo (ms), if they did. */
   starredAt: number | null;
 }
 
-type Secrets = {
-  UPSTASH_REDIS_REST_URL: string;
-  UPSTASH_REDIS_REST_TOKEN: string;
-};
-
-type Profile = Omit<
-  Person,
-  "signedIn" | "installed" | "first" | "last" | "n" | "starredAt"
->;
+type Profile = Omit<Person, "signedIn" | "installed" | "last" | "starredAt">;
 
 /** Stargazers grouped by the company on their profile. */
 export interface CompanyRow {
@@ -131,7 +122,7 @@ export class People {
   pending = 0;
 
   constructor(
-    private readonly secrets: Secrets,
+    private readonly secrets: RedisSecrets,
     stateDir: string,
     /** login -> when they starred the repo (seconds), from the Usage tab's record. */
     private readonly stargazers: () => Record<string, number> = () => ({}),
@@ -188,7 +179,7 @@ export class People {
       let changed = this.starsRevision !== this.stargazers();
       try {
         this.snapshot = await readHashSnapshot(
-          this.redis.bind(this),
+          (command) => redis(this.secrets, command),
           "people:v1",
           this.snapshot,
         );
@@ -211,9 +202,7 @@ export class People {
               type: "User",
               signedIn: true,
               installed: false,
-              first: p.first ?? null,
               last: p.last ?? null,
-              n: p.n ?? 1,
               starredAt: null,
             });
           } catch {
@@ -228,11 +217,7 @@ export class People {
         this.signedInError = null;
         if (nextJson !== prevJson) {
           changed = true;
-          try {
-            saveStateFile(this.signedInFile, nextJson);
-          } catch {
-            // Only a head start for the next restart.
-          }
+          tryStateFile(this.signedInFile, nextJson);
         }
       } catch (error) {
         changed ||= this.signedInError === null;
@@ -301,9 +286,7 @@ export class People {
         type: account.type,
         signedIn: false,
         installed: true,
-        first: null,
         last: null,
-        n: 0,
         starredAt: null,
       });
     }
@@ -342,9 +325,7 @@ export class People {
           type: cached?.type ?? "User",
           signedIn: false,
           installed: false,
-          first: null,
           last: null,
-          n: 0,
           starredAt: t * 1000,
         };
       })
@@ -365,21 +346,6 @@ export class People {
   }
 
   private snapshot?: HashSnapshot;
-
-  private async redis<T>(command: unknown[]): Promise<T> {
-    const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.secrets.UPSTASH_REDIS_REST_TOKEN}`,
-      },
-      body: JSON.stringify(command),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const body = (await response.json()) as { result?: T; error?: string };
-    if (!response.ok || body.error)
-      throw new Error(body.error ?? `Redis ${response.status}`);
-    return body.result as T;
-  }
 
   /**
    * Brings the list of accounts that installed the GitHub App up to date.
@@ -493,10 +459,7 @@ export class People {
    */
   private fill(): Promise<void> {
     if (this.filling) return this.filling;
-    // Cleared on the next tick, never synchronously: with nothing to look up
-    // the body finishes at once, before this assignment would land.
     this.filling = (async () => {
-      await Promise.resolve();
       try {
         const stale = (key: string) =>
           !this.profiles[key] || Date.now() - this.profiles[key]!.at > WEEK;
@@ -606,13 +569,11 @@ export class People {
   }
 
   private saveProfiles() {
-    try {
-      saveStateFile(this.cacheFile, JSON.stringify(this.profiles));
-    } catch (error) {
-      console.error(
-        JSON.stringify({ event: "people_cache_failed", error: String(error) }),
-      );
-    }
+    tryStateFile(
+      this.cacheFile,
+      JSON.stringify(this.profiles),
+      "people_cache_failed",
+    );
   }
 }
 
