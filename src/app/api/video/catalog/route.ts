@@ -27,8 +27,6 @@ export async function GET(request: Request): Promise<Response> {
         // New videos show up within a few minutes, like on /videos itself.
         "Cache-Control": "public, max-age=60",
         "CDN-Cache-Control": "public, max-age=60, stale-while-revalidate=600",
-        "Vercel-CDN-Cache-Control":
-          "public, max-age=60, stale-while-revalidate=600",
       },
     });
   } catch (error) {

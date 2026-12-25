@@ -167,15 +167,8 @@ export async function GET(request: Request): Promise<Response> {
           "no-store"
         : !current
           ? FALLBACK_CACHE
-          : latest
-            ? // Whichever video is current; a new one purges the CDN's copy.
-              "public, max-age=3600, s-maxage=86400"
-            : p
-              ? // The URL names the video version and when the poster was
-                // made, so its bytes never change.
-                "public, max-age=31536000, s-maxage=31536000, immutable"
-              : // Without a stamp a remade poster would reuse this URL.
-                "public, max-age=3600, s-maxage=86400",
+          : // Whichever video is current; a new one purges the CDN's copy.
+            "public, max-age=3600, s-maxage=86400",
       ...(latest
         ? { "Vercel-Cache-Tag": videoResponseTag(username, repo) }
         : {}),
