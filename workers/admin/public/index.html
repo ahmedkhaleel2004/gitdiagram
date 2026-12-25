@@ -60,7 +60,7 @@
         font: 16px/1.45 var(--sans);
         font-feature-settings: "tnum" 1;
         -webkit-font-smoothing: antialiased;
-        padding: 10px 16px max(72px, env(safe-area-inset-bottom));
+        padding: 0 16px max(72px, env(safe-area-inset-bottom));
       }
       main {
         max-width: 1040px;
@@ -148,21 +148,6 @@
       }
       #status.bad i {
         background: var(--red);
-      }
-      #bar {
-        position: sticky;
-        top: 0;
-        z-index: 5;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px 14px;
-        padding: max(10px, env(safe-area-inset-top)) 16px 12px;
-        margin: 0 -16px 14px;
-        background: rgba(15, 15, 16, 0.88);
-        -webkit-backdrop-filter: blur(12px);
-        backdrop-filter: blur(12px);
-        border-bottom: 1px solid var(--line);
       }
       #bar h1 {
         font-size: 17px;
@@ -518,7 +503,7 @@
         list-style: none;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: 9px;
+        gap: 4px;
       }
       .bars li {
         position: relative;
@@ -527,7 +512,9 @@
         justify-content: space-between;
         gap: 10px;
         font-size: 14px;
-        padding-bottom: 7px;
+        /* Over the padding an empty list's own row sets inline. */
+        padding: 5px 8px !important;
+        border-radius: 7px;
         min-width: 0;
       }
       .bars li::after {
@@ -535,40 +522,18 @@
         position: absolute;
         left: 0;
         right: 0;
+        top: 0;
         bottom: 0;
-        height: 3px;
-        border-radius: 3px;
-        background: var(--accent);
-        opacity: 0.55;
+        border-radius: 7px;
+        background: rgba(111, 155, 255, 0.14);
         transform: scaleX(var(--w));
         transform-origin: left;
       }
-      .bars li::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: 3px;
-        border-radius: 3px;
-        background: var(--bar0);
-      }
-      .bars .other {
-        padding-bottom: 0;
-      }
-      .bars .other::before,
       .bars .other::after {
         display: none;
       }
-      .bars.flat li {
-        padding-bottom: 0;
-      }
-      .bars.flat li::before,
       .bars.flat li::after {
         display: none;
-      }
-      .bars.flat {
-        gap: 7px;
       }
       .bars .k {
         min-width: 0;
@@ -583,9 +548,6 @@
         flex: none;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
-      }
-      .bars .other .k {
-        color: var(--faint);
       }
 
       /* Running */
@@ -1695,14 +1657,6 @@
           padding-left: 14px;
           padding-right: 14px;
         }
-        #bar {
-          margin: 0 -14px 14px;
-          padding: max(8px, env(safe-area-inset-top)) 14px 10px;
-          gap: 8px 10px;
-        }
-        #bar h1 {
-          font-size: 15px;
-        }
         #tabs button {
           min-height: 40px;
         }
@@ -1722,10 +1676,6 @@
           order: 3;
           width: 100%;
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
-        }
-        #tabs button {
-          padding: 0;
         }
         .card {
           padding: 16px;
@@ -1791,19 +1741,9 @@
         }
       }
       /* ---- refinements ---- */
-      body {
-        padding-top: 0;
-      }
-      #bar {
-        display: block;
-      }
       #bar .in {
         max-width: 1040px;
         margin: 0 auto;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px 14px;
       }
       a,
       summary {
@@ -1959,9 +1899,6 @@
       @media (max-width: 860px) {
       }
       @media (max-width: 560px) {
-        #bar .in {
-          gap: 8px 10px;
-        }
         .limits {
           grid-template-rows: repeat(6, auto);
         }
@@ -2015,30 +1952,9 @@
           margin: 0;
         }
       }
-      .bars li {
-        padding: 5px 8px !important;
-        border-radius: 7px;
-      }
-      .bars li::before {
-        display: none !important;
-      }
-      .bars li::after {
-        top: 0;
-        bottom: 0;
-        height: auto !important;
-        border-radius: 7px;
-        opacity: 1 !important;
-        background: rgba(111, 155, 255, 0.14) !important;
-      }
       .bars li > * {
         position: relative;
         z-index: 1;
-      }
-      .bars.flat li::after {
-        display: none;
-      }
-      .bars {
-        gap: 4px !important;
       }
       .result > b {
         display: block;
@@ -2137,9 +2053,6 @@
       .faint {
         color: var(--faint);
       }
-      .bars li.other {
-        padding-left: 8px !important;
-      }
       /* ---- v9b ---- */
       .btn {
         display: inline-flex;
@@ -2232,13 +2145,8 @@
          own line at the top left of a 1040px column, then the title (and its
          status) at one size, then the page. No bar, no line. */
       #bar {
-        position: static;
         margin: 0 0 18px;
         padding: max(22px, env(safe-area-inset-top)) 0 0;
-        background: none;
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-        border: 0;
       }
       #bar .in {
         display: grid;
