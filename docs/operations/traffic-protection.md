@@ -3,7 +3,8 @@
 Repository browsing must not regenerate unchanged pages and social images for
 every crawler visit. Repository pages are cached for six hours and social
 images for one day. Successful public generations immediately invalidate the
-page, data tag, and image route for normalized and requested URL casing. Both
+page and image route for normalized and requested URL casing, the README
+picture, the Markdown twin and the watch page. Both
 social metadata fields use the same Open Graph image; old Twitter image URLs
 redirect without rendering a second image. Mixed-case repository and image URLs
 redirect to lowercase cache entries. Browse links only load a repository page
