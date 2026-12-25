@@ -1,3 +1,5 @@
+Read `CLAUDE.md` before working here. It covers production deploys, sponsor bookings, privacy and the required gate.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
