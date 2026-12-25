@@ -122,20 +122,11 @@ const generatedAtFormatter = new Intl.DateTimeFormat(undefined, {
 const generatedDateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
 });
-const utcMonthNames = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+const generatedAtUtcFormatter = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
 
 export const HOVER_PREVIEW_MEDIA_QUERY =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
@@ -222,15 +213,9 @@ export function formatGeneratedAgo(value: string, now = Date.now()) {
 
 export function formatGeneratedAtUtc(value: string) {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) {
-    return "Unknown";
-  }
-
-  const hour = date.getUTCHours();
-  const hour12 = hour % 12 || 12;
-  const minute = date.getUTCMinutes().toString().padStart(2, "0");
-
-  return `${utcMonthNames[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}, ${hour12}:${minute} ${hour < 12 ? "AM" : "PM"} UTC`;
+  return Number.isFinite(date.getTime())
+    ? `${generatedAtUtcFormatter.format(date)} UTC`
+    : "Unknown";
 }
 
 export function syncBrowseUrl(
