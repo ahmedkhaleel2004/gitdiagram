@@ -4,7 +4,6 @@ import {
   browseSearchKey,
   compareNullableStars,
   normalizeBrowseQuery,
-  parseTimestampMs,
   RELEVANCE_ROTATION_POOL,
   rotateRelevance,
   toRepoKey,
@@ -49,7 +48,7 @@ export interface CompactBrowseIndex {
    * they were one string; `count + 1` long.
    */
   offsets: Uint32Array;
-  /** `parseTimestampMs(lastSuccessfulAt)`. */
+  /** `Date.parse(lastSuccessfulAt)`. */
   timestamps: Float64Array;
   /** The star count, NaN when unknown (null). */
   stars: Float64Array;
@@ -312,7 +311,7 @@ export function buildCompactBrowseIndex(
     runIndex[i] = runStarts.length - 1;
     offsets[i] = length;
     length += key.length + 1;
-    const timestamp = parseTimestampMs(entry.lastSuccessfulAt);
+    const timestamp = Date.parse(entry.lastSuccessfulAt);
     timestamps[i] = timestamp;
     stars[i] =
       typeof entry.stargazerCount === "number" ? entry.stargazerCount : NaN;
@@ -1070,8 +1069,7 @@ export function browseIndexListing(
     count: entries.length,
     entryAt: (position) => entries[position]!,
     nameAt: (position) => entries[position]!,
-    timestampAt: (position) =>
-      parseTimestampMs(entries[position]!.lastSuccessfulAt),
+    timestampAt: (position) => Date.parse(entries[position]!.lastSuccessfulAt),
     entriesWithStars: (minimum) =>
       entries.filter((entry) => (entry.stargazerCount ?? -1) >= minimum),
   };
