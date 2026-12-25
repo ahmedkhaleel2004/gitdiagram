@@ -120,11 +120,7 @@
     border-color 150ms ease;
 }
 
-:global(.dark) .meta time {
-  white-space: nowrap;
-}
-
-.meta a {
+:global(.dark) .meta a {
   border-bottom-color: rgba(255, 255, 255, 0.2);
 }
 
