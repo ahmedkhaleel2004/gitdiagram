@@ -1642,15 +1642,15 @@ export function withColoPurge(inner: NextModeTagCache): NextModeTagCache {
           .map((tag) => (typeof tag === "string" ? tag : tag.tag))
           .filter((tag) => tag.startsWith(`${SOFT_TAG_PREFIX}/`))
           .map((tag) => tag.slice(SOFT_TAG_PREFIX.length))
-          .flatMap((path) => {
-            const legacy = path === "/" ? "/index" : path;
-            const resolved = compiled
-              ? (resolveRouteCacheEntry(path, compiled.manifest)?.key ??
-                routeAnswerKey(path, compiled))
-              : undefined;
-            return resolved && resolved !== legacy
-              ? [resolved, legacy]
-              : [legacy];
+          .map((path) => {
+            // Without a manifest the plain path is the page's key.
+            const plain = path === "/" ? "/index" : path;
+            if (!compiled) return plain;
+            return (
+              resolveRouteCacheEntry(path, compiled.manifest)?.key ??
+              routeAnswerKey(path, compiled) ??
+              plain
+            );
           }),
       ),
     ];
@@ -1658,7 +1658,6 @@ export function withColoPurge(inner: NextModeTagCache): NextModeTagCache {
       const kv = currentKv();
       // With a manifest KV holds pages under their scoped keys only: a plain
       // path is not a key there (deleteKvPages leaves out route handlers').
-      // Without one the plain path is the page's key.
       const kvKeys = compiled
         ? keys.filter((key) => key.startsWith("/route-cache/"))
         : keys;

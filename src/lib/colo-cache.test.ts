@@ -2218,7 +2218,7 @@ describe("Workers KV deletes: only for keys that can hold a page", () => {
       await purge(path);
       expect(kv.delete).not.toHaveBeenCalled();
       expect(held.has(address(key))).toBe(false);
-      expect(dropped).toEqual([[key, path]]);
+      expect(dropped).toEqual([[key]]);
     },
   );
 
@@ -2231,7 +2231,7 @@ describe("Workers KV deletes: only for keys that can hold a page", () => {
     expect(kv.store.size).toBe(0);
     expect(kv.delete.mock.calls).toEqual([[await kvPageKey(PAGE_KEY)]]);
     expect(held.has(address(PAGE_KEY))).toBe(false);
-    expect(dropped).toEqual([[PAGE_KEY, "/acme/demo"]]);
+    expect(dropped).toEqual([[PAGE_KEY]]);
   });
 
   it("without a manifest the plain path is the page's key and is deleted", async () => {
