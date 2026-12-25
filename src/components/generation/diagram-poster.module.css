@@ -178,8 +178,9 @@
    as the viewer sets it when it draws. The slab is the viewer's width,
    starts 76px above it (the repository's keys) and ends 108px below it
    (the sponsor's place): keep in step with workspace.module.css. --kx,
-   --ky: the key's centre in its plane, as the viewer reads it. */
-.deskDrawing [data-depth] {
+   --ky: the key's centre in its plane, as the viewer reads it. Set on the
+   key's .face, as the viewer does. */
+.deskDrawing [data-depth] > i {
   --poster-dx: calc(
     var(--poster-tx) + var(--plane-x) * var(--poster-s) + var(--kx) - 0.25 *
       var(--poster-wl)

@@ -127,9 +127,14 @@ interface CarvedDiagramProps {
   /**
    * Let shadows fall away from the pointer, as if a lamp were moved over
    * the slab. Positions are taken relative to this element (default: the
-   * diagram); it also gets --e6-lamp-x/-y (percent) for glows.
+   * diagram).
    */
   lamp?: boolean | RefObject<HTMLElement | null>;
+  /**
+   * The surface whose own glow follows the lamp: it gets --e6-lamp-x (how
+   * far across the lamp's element it stands, in percent).
+   */
+  glow?: RefObject<HTMLElement | null>;
   /**
    * Drawn for reading (the repository page): channels cut wider and
    * darker, and the small mono text (files, labels) in a darker ink.
@@ -181,6 +186,7 @@ export function CarvedDiagram({
   hidden,
   rise = true,
   lamp = false,
+  glow,
   reading = false,
   still = false,
   only,
@@ -350,10 +356,14 @@ export function CarvedDiagram({
     // The keys stay put for this carving. Never interleave style writes
     // with forced layout reads on every frame of pointer movement.
     const centers = keys.map((key) => ({
-      key,
+      face: key.querySelector<HTMLElement>(`.${styles.face}`)!,
       x: key.offsetLeft + key.offsetWidth / 2,
       y: key.offsetTop + key.offsetHeight / 2,
+      // The light it is drawn in now.
+      lx: "",
+      ly: "",
     }));
+    let glowX = "";
     const state = lampRef.current;
     let raf = 0;
     const update = () => {
@@ -361,22 +371,26 @@ export function CarvedDiagram({
       const lx = box.left + state.x * box.width;
       const ly = box.top + state.y * box.height;
       const planeBox = plane.getBoundingClientRect();
-      for (const { key, x, y } of centers) {
-        const cx = planeBox.left + x;
-        const cy = planeBox.top + y;
+      for (const center of centers) {
+        const cx = planeBox.left + center.x;
+        const cy = planeBox.top + center.y;
         const length = Math.hypot(cx - lx, cy - ly) || 1;
-        let ux = (cx - lx) / length;
+        const ux = (cx - lx) / length;
         // The lamp stays above the slab: shadows always fall downward.
-        let uy = Math.max((cy - ly) / length, 0.35);
+        const uy = Math.max((cy - ly) / length, 0.35);
         const m = Math.hypot(ux, uy);
-        ux /= m;
-        uy /= m;
-        key.style.setProperty("--lx", (ux * 1.1).toFixed(3));
-        key.style.setProperty("--ly", (uy * 1.1).toFixed(3));
+        const nextLx = ((ux / m) * 1.1).toFixed(3);
+        const nextLy = ((uy / m) * 1.1).toFixed(3);
+        if (nextLx === center.lx && nextLy === center.ly) continue;
+        center.lx = nextLx;
+        center.ly = nextLy;
+        center.face.style.setProperty("--lx", nextLx);
+        center.face.style.setProperty("--ly", nextLy);
       }
-      const target = frame();
-      target.style.setProperty("--e6-lamp-x", `${(state.x * 100).toFixed(1)}%`);
-      target.style.setProperty("--e6-lamp-y", `${(state.y * 100).toFixed(1)}%`);
+      const nextGlowX = `${(state.x * 100).toFixed(1)}%`;
+      if (nextGlowX === glowX) return;
+      glowX = nextGlowX;
+      glow?.current?.style.setProperty("--e6-lamp-x", glowX);
     };
     const tick = () => {
       state.x += (state.tx - state.x) * 0.08;
@@ -410,7 +424,7 @@ export function CarvedDiagram({
       cancelAnimationFrame(raf);
       settle?.disconnect();
     };
-  }, [geometry, lamp]);
+  }, [geometry, glow, lamp]);
 
   const isHidden = (id: string) => hidden?.has(id) ?? false;
   // What is drawn: all of it, or what lies in `only`.
@@ -654,6 +668,7 @@ export function CarvedDiagram({
         };
         const body = (
           <>
+            <i className={styles.face} />
             <b>{tile.title}</b>
             {tile.file && (
               <small>
