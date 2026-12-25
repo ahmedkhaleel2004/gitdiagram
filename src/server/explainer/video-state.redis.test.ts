@@ -248,6 +248,7 @@ describe("a lock held as a lease (Redis)", () => {
   it("is renewed while its holder lives, free soon after it dies, and given up at its longest hold", async () => {
     const { tryLeasedLock } = await import("~/server/storage/distributed-lock");
     const key = "video:v1:lock:lease-test";
+    const releaseFailureEvent = "test.release_failed";
     const held = () => redis.current!.command<number>(["EXISTS", key]);
     // Never let go by its holder. Taken before the spy, so it keeps renewing.
     const maxKey = "video:v1:lock:lease-max";
@@ -256,6 +257,7 @@ describe("a lock held as a lease (Redis)", () => {
       key: maxKey,
       leaseMs: 1_200,
       maxMs: 2_000,
+      releaseFailureEvent,
     });
     // The holder's renewals, so the test can stop them as a kill would.
     const timers: Array<ReturnType<typeof setInterval>> = [];
@@ -272,10 +274,16 @@ describe("a lock held as a lease (Redis)", () => {
         key,
         leaseMs: 1_500,
         maxMs: 60_000,
+        releaseFailureEvent,
       });
       expect(release).not.toBeNull();
       expect(
-        await tryLeasedLock({ key, leaseMs: 1_500, maxMs: 60_000 }),
+        await tryLeasedLock({
+          key,
+          leaseMs: 1_500,
+          maxMs: 60_000,
+          releaseFailureEvent,
+        }),
       ).toBeNull();
       // Past its first lease: still held, because it was renewed.
       await delay(1_500);
@@ -291,7 +299,12 @@ describe("a lock held as a lease (Redis)", () => {
       await delay(1_800);
       expect(await held()).toBe(0);
       // The dead holder's release, were it ever to run, frees nobody else's.
-      const next = await tryLeasedLock({ key, leaseMs: 1_500, maxMs: 60_000 });
+      const next = await tryLeasedLock({
+        key,
+        leaseMs: 1_500,
+        maxMs: 60_000,
+        releaseFailureEvent,
+      });
       await release!();
       expect(await held()).toBe(1);
       await next!();

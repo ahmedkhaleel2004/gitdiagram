@@ -130,8 +130,8 @@ export async function persistGenerationResult(params: {
               stargazerCount: successfulDiagramState.stargazerCount,
               language: successfulDiagramState.language ?? undefined,
             });
-            // Null when only queued, as on a Worker: the index in storage is the one this
-            // isolate already holds, so there is nothing newer to read.
+            // Null when only queued, as on a Worker: the index in storage is
+            // the one this isolate already holds, nothing newer to read.
             if (written) revalidateBrowseIndexCache();
           } catch (error) {
             console.error(

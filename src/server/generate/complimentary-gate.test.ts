@@ -141,10 +141,7 @@ describe("complimentary gate", () => {
   });
 
   it("counts a run without limiting it", async () => {
-    reserveQuotaInUpstash.mockResolvedValue({
-      admitted: true,
-      usage: { usedTokens: 0 },
-    });
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: true });
     await admitComplimentaryQuota({
       model: "gpt-6-luna",
       requestedTokens: 1,
@@ -157,10 +154,7 @@ describe("complimentary gate", () => {
   });
 
   it("returns a denial payload with the next UTC reset time", async () => {
-    reserveQuotaInUpstash.mockResolvedValue({
-      admitted: false,
-      usage: { usedTokens: 9_000_000 },
-    });
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: false });
 
     const result = await admitComplimentaryQuota({
       model: "gpt-5.6-luna",
@@ -184,13 +178,8 @@ describe("complimentary gate", () => {
   });
 
   it("routes quota operations through Upstash", async () => {
-    reserveQuotaInUpstash.mockResolvedValue({
-      admitted: true,
-      usage: { usedTokens: 1_000 },
-    });
-    commitQuotaUsageInUpstash.mockResolvedValue({
-      usedTokens: 1_345,
-    });
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: true });
+    commitQuotaUsageInUpstash.mockResolvedValue(undefined);
 
     const reservation = await admitComplimentaryQuota({
       model: "gpt-5.6-luna",
@@ -230,7 +219,7 @@ describe("complimentary gate", () => {
   it("safely retries an ambiguous finalization once", async () => {
     commitQuotaUsageInUpstash
       .mockRejectedValueOnce(new Error("request timed out"))
-      .mockResolvedValueOnce({ usedTokens: 345 });
+      .mockResolvedValueOnce(undefined);
 
     await finalizeComplimentaryQuota({
       reservation: {
