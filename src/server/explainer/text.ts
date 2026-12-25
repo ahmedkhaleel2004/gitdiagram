@@ -46,6 +46,20 @@ export function normalizeWord(word: string): string {
     .replace(/^\.{2,}|\.+$/g, "");
 }
 
+/**
+ * The one id rule for element ids, layouts, arrow ends and action
+ * targets: lowercase snake_case, at most 32 characters. Names every object
+ * inherits (such as "constructor") get a trailing underscore, so no id can
+ * reach a prototype.
+ */
+export function normalizeShotId(value: unknown): string {
+  const id = plainText(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "_")
+    .slice(0, 32);
+  return id in Object.prototype ? `${id}_` : id;
+}
+
 export interface PlanRepositoryFacts {
   name: string;
   /** Every path in the repository tree. */

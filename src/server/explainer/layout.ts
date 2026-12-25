@@ -1,4 +1,5 @@
 import type { ShotAction, ShotElement } from "~/features/explainer/types";
+import { normalizeShotId } from "./text";
 
 // Where a scene's elements sit. The designer says how they are arranged (rows
 // and columns, a browser window around some of them, a slot two of them take
@@ -51,7 +52,7 @@ export function parseLayout(raw: unknown, depth = 0): LayoutNode | null {
       } catch {
         return null;
       }
-    return text ? { id: text } : null;
+    return text ? { id: normalizeShotId(text) } : null;
   }
   if (!raw || typeof raw !== "object" || depth > MAX_DEPTH) return null;
   if (Array.isArray(raw)) return parseLayout({ row: raw }, depth);
@@ -69,7 +70,8 @@ export function parseLayout(raw: unknown, depth = 0): LayoutNode | null {
   }
   if (typeof node.id !== "string" || !node.id.trim()) return null;
   const inner = node.in === undefined ? null : parseLayout(node.in, depth + 1);
-  return inner ? { id: node.id, in: inner } : { id: node.id };
+  const id = normalizeShotId(node.id);
+  return inner ? { id, in: inner } : { id };
 }
 
 const longest = (lines: unknown): number =>

@@ -14,8 +14,8 @@ import {
 import { normalizeScript, scriptWordCount } from "./script";
 import { SHOT_SYSTEM, repositoryContext } from "./shot-prompt";
 import { SHOTS_TOOL } from "./shot-tools";
-import { normalizeShotId, normalizeShots } from "./shots";
-import { clip, normalizeWord } from "./text";
+import { normalizeShots } from "./shots";
+import { clip, normalizeShotId, normalizeWord } from "./text";
 
 const facts = {
   name: "demo",

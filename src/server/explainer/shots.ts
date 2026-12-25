@@ -16,6 +16,7 @@ import { parseLayout, solveLayout } from "./layout";
 import type { Script } from "./script";
 import {
   clip,
+  normalizeShotId,
   normalizeWord,
   plainText as text,
   records as list,
@@ -86,19 +87,6 @@ const MIN_SIZE: Record<Exclude<ShotKind, "arrow">, [number, number]> = {
 // The canvas an element may occupy: the top band (y < 0.95) belongs to the
 // repository label.
 const CANVAS = { left: 0.6, right: 15.4, top: 0.95, bottom: 8.6 };
-
-/**
- * The one id rule for element ids, arrow ends and action targets: lowercase
- * snake_case, at most 32 characters. Names every object inherits (such as
- * "constructor") get a trailing underscore, so no id can reach a prototype.
- */
-export function normalizeShotId(value: unknown): string {
-  const id = text(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9_]/g, "_")
-    .slice(0, 32);
-  return id in Object.prototype ? `${id}_` : id;
-}
 
 /** The one cue rule: the first word, normalized, if this beat speaks it. */
 function cueWord(value: unknown, narration: string): string | null {

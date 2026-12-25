@@ -363,6 +363,37 @@ describe("normalizeShots with a layout", () => {
     expect(again.y + again.h / 2).toBeCloseTo(4.25, 0);
   });
 
+  it("finds elements whatever way the layout spells their ids", () => {
+    const written = (one: string, two: string) =>
+      normalizeShots(
+        script,
+        new Map<number, Record<string, unknown>>([
+          [
+            0,
+            {
+              layout: { row: [{ slot: [one, { id: two }] }, "api"] },
+              elements: [
+                { id: one, kind: "box", label: "User" },
+                { id: "api", kind: "box", label: "API" },
+              ],
+            },
+          ],
+          [
+            1,
+            {
+              elements: [{ id: two, kind: "box", label: "Bot", at: "answer" }],
+            },
+          ],
+        ]),
+        facts,
+      ).plan;
+    const plan = written("user-box", "replyBox");
+    expect(plan).toEqual(written("user_box", "replybox"));
+    expect(plan.beats[1]!.actions).toEqual([
+      { do: "exit", at: "answer", target: ["user_box"] },
+    ]);
+  });
+
   it("lays a scene out even when the designer sent no layout and no coordinates", () => {
     const bare = new Map(
       [...designed].map(([beat, shot]) => [
