@@ -2,6 +2,8 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { z } from "zod";
+import { PLACEHOLDER_OWNERS, PLACEHOLDER_REPOS } from "~/lib/placeholder-repo";
+import { GITHUB_SECTIONS, OWN_FIRST_SEGMENTS } from "~/lib/site-sections";
 import { SEARCH_SETTLED_MS, TYPED_SEARCH_PATHS } from "~/lib/typed-search";
 import { getGitHubApiHeaders } from "~/server/github-auth";
 
@@ -38,31 +40,63 @@ export type SponsorStats = {
   githubStars: number;
 };
 
-const pageviews = `event = '$pageview'
-      AND properties.$host IN ('gitdiagram.com', 'www.gitdiagram.com')`;
+const list = (values: Iterable<string>) =>
+  [...values].map((value) => `'${value}'`).join(", ");
 
-// Until December 2026 every letter typed in the searches on browse and videos
-// sent a page view (src/app/providers.tsx). Those recorded are left out by the
-// rule used since: a search counts only when the visit's next one on that page
-// comes after it has rested. Browse's, then both pages'.
-const letterByLetterViews = (window: string) => `SELECT
-    countIf(next < ${SEARCH_SETTLED_MS} AND path = '/browse'),
-    countIf(next < ${SEARCH_SETTLED_MS})
+// Every page of the live site, less the crawlers, AI fetchers and page testers
+// PostHog knows by name (`Bot`, `AI Agent`). It files Claude's desktop app with
+// them, where a person reads. Its `Automation` type is a guess from an odd user
+// agent and holds people too (KakaoTalk's browser), so those stay in.
+const pageviews = `event = '$pageview'
+      AND properties.$host IN ('gitdiagram.com', 'www.gitdiagram.com')
+      AND NOT (properties.$virt_traffic_type IN ('Bot', 'AI Agent')
+        AND properties.$virt_bot_name != 'Claude Desktop')`;
+
+// `/{owner}/{repo}`: the pages with the diagram placement
+// (repository-workspace.tsx). Not the site's own two-part pages (guides,
+// comparisons, examples), GitHub's (/topics/react) or a copied /user/repo.
+const segment = (index: number) =>
+  `lower(splitByChar('/', assumeNotNull(toString(properties.$pathname)))[${index}])`;
+const repositoryPage = `(match(properties.$pathname, '^/[^/]+/[^/]+/?$')
+      AND ${segment(2)} NOT IN (${list([...OWN_FIRST_SEGMENTS, ...GITHUB_SECTIONS])})
+      AND NOT (${segment(2)} IN (${list(PLACEHOLDER_OWNERS)})
+        AND ${segment(3)} IN (${list(PLACEHOLDER_REPOS)})))`;
+
+// Page views recorded more than once for one page. Browse's, then all.
+// - Until December 2026 every letter typed in the searches on browse and videos
+//   sent one (src/app/providers.tsx). They are left out by the rule used since:
+//   a search counts only when the visit's next one on that page comes after it
+//   has rested.
+// - /reels puts the first reel in its own address as it opens, which sends a
+//   second one.
+const REEL_NAMED_MS = 10_000;
+const repeatedViews = (window: string) => `SELECT
+    countIf(letter AND path = '/browse'),
+    countIf(letter OR reel)
     FROM (
-      SELECT properties.$pathname AS path,
-        dateDiff('millisecond', timestamp,
-          leadInFrame(toNullable(timestamp)) OVER (
-            PARTITION BY properties.$session_id, properties.$pathname
-            ORDER BY timestamp
-            ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING
-          )) AS next
-      FROM events
-      WHERE ${pageviews}
-        AND properties.$pathname IN (${TYPED_SEARCH_PATHS.map((path) => `'${path}'`).join(", ")})
-        AND match(properties.$current_url, '[?&]q=')
-        AND ${window}
+      SELECT path,
+        path != '/reels' AND next < ${SEARCH_SETTLED_MS} AS letter,
+        path = '/reels' AND NOT named AND nextNamed AND next < ${REEL_NAMED_MS} AS reel
+      FROM (
+        SELECT properties.$pathname AS path,
+          match(properties.$current_url, '[?&]v=') AS named,
+          leadInFrame(match(properties.$current_url, '[?&]v=')) OVER later AS nextNamed,
+          dateDiff('millisecond', timestamp,
+            leadInFrame(toNullable(timestamp)) OVER later) AS next
+        FROM events
+        WHERE ${pageviews}
+          AND (properties.$pathname = '/reels'
+            OR (properties.$pathname IN (${list(TYPED_SEARCH_PATHS)})
+              AND match(properties.$current_url, '[?&]q=')))
+          AND ${window}
+        WINDOW later AS (
+          PARTITION BY properties.$session_id, properties.$pathname
+          ORDER BY timestamp
+          ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING
+        )
+      )
     )`;
-const lettersResponse = z.object({
+const repeatsResponse = z.object({
   results: z.array(z.tuple([count, count])).length(1),
 });
 
@@ -152,22 +186,20 @@ async function refreshRecentStats() {
   const end = `toDateTime(${cutoff}, 'UTC')`;
   const window = `timestamp >= ${end} - INTERVAL 30 DAY
       AND timestamp < ${end}`;
-  const repo =
-    "match(properties.$pathname, '^/[^/]+/[^/]+/?$') AND NOT match(properties.$pathname, '^/(api|dev|auth|browse)/')";
   const query = `SELECT
     count(),
     uniqExact(distinct_id),
-    uniqExactIf(distinct_id, ${repo}),
-    countIf(${repo}),
+    uniqExactIf(distinct_id, ${repositoryPage}),
+    countIf(${repositoryPage}),
     countIf(properties.$pathname = '/'),
     countIf(properties.$pathname = '/browse')
     FROM events
     WHERE ${pageviews}
       AND ${window}`;
 
-  const [recent, letters] = await Promise.all([
+  const [recent, repeats] = await Promise.all([
     queryPostHog("sponsor-stats-30-days", query),
-    queryPostHog("sponsor-stats-30-days-letters", letterByLetterViews(window)),
+    queryPostHog("sponsor-stats-30-days-repeats", repeatedViews(window)),
   ]);
   const [
     allPageviews,
@@ -177,9 +209,10 @@ async function refreshRecentStats() {
     homePageviews,
     allBrowsePageviews,
   ] = recentResponse.parse(recent).results[0]!;
-  const [typedInBrowse, typed] = lettersResponse.parse(letters).results[0]!;
-  const monthlyPageviews = allPageviews - typed;
-  const browsePageviews = allBrowsePageviews - typedInBrowse;
+  const [repeatedInBrowse, repeated] =
+    repeatsResponse.parse(repeats).results[0]!;
+  const monthlyPageviews = allPageviews - repeated;
+  const browsePageviews = allBrowsePageviews - repeatedInBrowse;
 
   if (
     browsePageviews < 0 ||
@@ -226,14 +259,14 @@ async function refreshLifetimeStats() {
     FROM events
     WHERE ${pageviews}
       AND ${window}`;
-  const [lifetime, letters] = await Promise.all([
+  const [lifetime, repeats] = await Promise.all([
     queryPostHog("sponsor-stats-lifetime", query),
-    queryPostHog("sponsor-stats-lifetime-letters", letterByLetterViews(window)),
+    queryPostHog("sponsor-stats-lifetime-repeats", repeatedViews(window)),
   ]);
   const [allPageviews, lifetimeVisitors, firstEvent] =
     lifetimeResponse.parse(lifetime).results[0]!;
-  const [, typed] = lettersResponse.parse(letters).results[0]!;
-  const lifetimePageviews = allPageviews - typed;
+  const [, repeated] = repeatsResponse.parse(repeats).results[0]!;
+  const lifetimePageviews = allPageviews - repeated;
 
   if (
     lifetimeVisitors > lifetimePageviews ||
@@ -253,12 +286,12 @@ async function refreshLifetimeStats() {
 // Throw inside the cache callbacks on failure so Next keeps the last success.
 const readRecentStats = unstable_cache(
   refreshRecentStats,
-  ["sponsor-stats-recent-v2"],
+  ["sponsor-stats-recent-v3"],
   { revalidate: RECENT_CACHE_SECONDS },
 );
 const readLifetimeStats = unstable_cache(
   refreshLifetimeStats,
-  ["sponsor-stats-lifetime-v2"],
+  ["sponsor-stats-lifetime-v3"],
   { revalidate: LIFETIME_CACHE_SECONDS },
 );
 // Stars have their own cache, so a GitHub error or rate limit never discards

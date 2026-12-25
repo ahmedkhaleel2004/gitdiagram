@@ -47,16 +47,48 @@ const layout = () => ({
 });
 
 describe("links and parts the diagram does not have", () => {
-  it("drops a link that isn't the part's own click line", () => {
-    const other = layout();
-    other.nodes[0]!.href = "https://github.com/attacker/repo";
-    expect(checkLayout(other, chart).layout!.nodes[0]!.href).toBeNull();
+  const own = "https://github.com/acme/demo/blob/main/api.ts";
+
+  it.each([
+    "https://github.com/attacker/repo",
+    "https://github.com/acme/demo/blob/main/%2e%2e/%2e%2e/%2e%2e/%2e%2e/attacker/repo",
+    "https://github.com.evil.example/acme/demo/blob/main/api.ts",
+    "http://github.com/acme/demo/blob/main/api.ts",
+    "javascript:alert(1)",
+    "java%73cript:alert(1)",
+    'https://github.com/"><script>alert(1)</script>',
+    // As layouts were stored when the link had escapes Mermaid decoded.
+    null,
+  ])("uses the part's own click line, never the layout's link: %s", (href) => {
+    const other = layout() as { nodes: { href: string | null }[] };
+    other.nodes[0]!.href = href;
+    // A part without a click line has no link, whatever the layout says.
+    other.nodes[1]!.href = href;
+    const { nodes } = checkLayout(other, chart).layout!;
+    expect(nodes.map((node) => node.href)).toEqual([own, null]);
+  });
+
+  it("gives a part no link another part's click line has", () => {
     const db = layout();
-    db.nodes[1]!.href = "https://github.com/acme/demo/blob/main/api.ts";
+    db.nodes[1]!.href = own;
     expect(checkLayout(db, chart).layout!.nodes[1]!.href).toBeNull();
-    expect(checkLayout(layout(), chart).layout!.nodes[0]!.href).toBe(
-      "https://github.com/acme/demo/blob/main/api.ts",
-    );
+  });
+
+  it("takes no link from a click line that isn't a plain GitHub one", () => {
+    for (const line of [
+      'click api "https://evil.example/api.ts"',
+      'click api "https://github.com.evil.example/api.ts"',
+      'click api "https://github.com@evil.example/api.ts"',
+      'click api "http://github.com/acme/demo"',
+      'click api "javascript:alert(1)"',
+      'click api "https://github.com/acme/demo" "x" _self',
+      'click api href "https://github.com/acme/demo"',
+      "click api call alert()",
+    ]) {
+      const bad = chart.replace(/ {2}click api .*/, `  ${line}`);
+      expect(bad).toContain(line);
+      expect(checkLayout(layout(), bad).layout!.nodes[0]!.href).toBeNull();
+    }
   });
 
   it("refuses a part the diagram doesn't name, a negative size and an endless number", () => {
@@ -85,14 +117,6 @@ describe("checkLayout", () => {
     const checked = checkLayout(extra, chart).layout!;
     expect(checked).not.toHaveProperty("script");
     expect(checked.nodes[0]).not.toHaveProperty("onclick");
-  });
-
-  it("keeps GitHub links only", () => {
-    const bad = layout();
-    bad.nodes[0]!.href = "javascript:alert(1)";
-    expect(checkLayout(bad, chart).layout!.nodes[0]!.href).toBeNull();
-    bad.nodes[0]!.href = "http://github.com/acme/demo";
-    expect(checkLayout(bad, chart).layout!.nodes[0]!.href).toBeNull();
   });
 
   it("refuses a layout of another diagram", () => {

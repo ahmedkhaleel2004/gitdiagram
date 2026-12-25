@@ -232,7 +232,7 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
       name: "Repo diagram pages",
       metric: metric(stats?.repoPageviews, "pageviews"),
       description:
-        "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site.",
+        "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site. The figure counts every view of a repository’s page; the ad shows once its diagram is drawn.",
       preview: {
         src: "/sponsor-previews/diagram.webp",
         darkSrc: "/sponsor-previews/diagram-dark.webp",

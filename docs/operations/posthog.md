@@ -12,9 +12,10 @@ duplicate collection and making the metrics available in PostHog's built-in view
 filters included. The searches on `/browse` and `/videos` rewrite the address
 with every letter, so there a search counts once it has rested for two seconds
 (`src/lib/typed-search.ts`). Until December 2026 every letter counted.
-The figures on /advertise leave those out by the same rule (`letterByLetterViews`
-in `src/server/sponsor-stats.ts`); the dashboard's Usage tab and PostHog itself
-still show them.
+The figures on /advertise leave those out by the same rule, and the second view
+`/reels` sends when it puts the first reel in its address (`repeatedViews` in
+`src/server/sponsor-stats.ts`); the dashboard's Usage tab and PostHog itself
+still show both.
 
 ## How long a new diagram takes
 
@@ -112,6 +113,21 @@ and browse pages: about 77,000 in the 30 days to September 17, 2026 (an estimate
 from the /advertise snapshot, during the traffic surge). Clicks add a few
 hundred. That is well under the analytics allowance, so sponsor events are not
 sampled; sampling them would also change the paid campaign reports.
+
+What the /advertise figures count (audited December 25, 2026):
+
+- Every page of gitdiagram.com, guides, comparisons and examples included.
+  Previews, staging and localhost have other hosts, so they are never in it.
+- Not the bots PostHog names (`$virt_traffic_type` `Bot` and `AI Agent`). Its
+  `Automation` type is a guess that also catches people, so those count.
+- "Repo" figures count `/{owner}/{repo}` only. The site's own sections come from
+  `src/lib/site-sections.ts`; a test fails when a new one is missing there.
+  About a fifth of those views never draw a diagram (a private or missing
+  repository, a failed run), so they never show the ad.
+- A visitor is a browser. PostHog can't join one person's devices, cleared
+  cookies or private windows, can't see visitors who block it, and can't tell a
+  bot that acts like an ordinary Chrome. It has no data from November 30, 2025
+  to February 1, 2026, so the lifetime totals leave that time out.
 
 The /advertise page reads its figures through the query API, not ingestion. The
 30-day query is bounded to its window and refreshes hourly; the lifetime query
