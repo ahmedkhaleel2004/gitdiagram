@@ -67,8 +67,8 @@ export function RepositoryReadout({
   /** The language's architecture-examples page, when it has one. */
   hubPath?: string;
   /**
-   * The longer explanation, for the well-known repositories that have one. It
-   * stands in for the overview, its notes and the entry points.
+   * The path through the code, for the well-known repositories that have one.
+   * Its reading order stands in for the entry points.
    */
   walkthrough?: Walkthrough | null;
 }) {
@@ -94,10 +94,7 @@ export function RepositoryReadout({
         How {shown.owner}/<wbr />
         {shown.repo} works
       </h2>
-      {walkthrough && (
-        <WalkthroughProse owner={owner} repo={repo} walkthrough={walkthrough} />
-      )}
-      {!walkthrough && outline.blocks.length > 0 && (
+      {outline.blocks.length > 0 && (
         <ExpandableProse hasMore={collapseFrom !== null}>
           <ProseBlocks
             blocks={outline.blocks}
@@ -106,7 +103,7 @@ export function RepositoryReadout({
           />
         </ExpandableProse>
       )}
-      {!walkthrough && outline.notes.length > 0 && (
+      {outline.notes.length > 0 && (
         <details className={styles.notes}>
           <summary>
             Notes on accuracy
@@ -121,7 +118,10 @@ export function RepositoryReadout({
           </div>
         </details>
       )}
-      {!walkthrough && readout.entryPoints.length > 0 && (
+      {walkthrough && (
+        <WalkthroughProse owner={owner} repo={repo} walkthrough={walkthrough} />
+      )}
+      {!walkthrough?.start.length && readout.entryPoints.length > 0 && (
         <div className={styles.entryPoints}>
           <h3 className={styles.label}>Main entry points</h3>
           <ul>
@@ -257,7 +257,7 @@ export function RepositoryReadout({
         from the repository&apos;s file tree, README and source files.{" "}
         {walkthrough && (
           <>
-            The explanation was written by AI from commit{" "}
+            The steps through the code were written by AI from commit{" "}
             <a
               href={`https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${walkthrough.commit}`}
               target="_blank"
@@ -265,7 +265,7 @@ export function RepositoryReadout({
             >
               {walkthrough.commit.slice(0, 7)}
             </a>{" "}
-            and checked against its code.{" "}
+            and checked against it.{" "}
           </>
         )}
         <a href={markdownPath} type="text/markdown">

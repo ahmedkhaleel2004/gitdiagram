@@ -59,13 +59,12 @@ function walkthroughMarkdown(
   walkthrough: Walkthrough,
 ): string[] {
   const lines = [
-    "## How it is built",
+    "## Through the code",
     "",
     `Written by AI from commit ${walkthrough.commit.slice(0, 7)} and checked against its code.`,
     "",
-    ...(walkthrough.opening ? [inline(walkthrough.opening), ""] : []),
   ];
-  for (const { title, ordered, claims } of walkthroughSections(walkthrough)) {
+  for (const { title, claims } of walkthroughSections(walkthrough)) {
     lines.push(`### ${inline(title)}`, "");
     claims.forEach((claim, index) => {
       const places = claim.at
@@ -75,7 +74,7 @@ function walkthroughMarkdown(
         )
         .join(", ");
       lines.push(
-        `${ordered ? `${index + 1}.` : "-"} **${inline(claim.title)}**: ${inline(claim.text)} ${places}`,
+        `${index + 1}. **${inline(claim.title)}**: ${inline(claim.text)} ${places}`,
       );
     });
     lines.push("");
@@ -92,7 +91,7 @@ export function repositoryMarkdown(params: {
   videoUrl?: string | null;
   /** The sponsor with the Markdown placement now, labelled as one. */
   sponsor?: MarkdownSponsor | null;
-  /** Stands in for the overview and the entry points, when there is one. */
+  /** Follows the overview; its reading order stands in for the entry points. */
   walkthrough?: Walkthrough | null;
 }): string {
   const { owner, repo, diagram, readout, videoUrl, sponsor, walkthrough } =
@@ -117,9 +116,7 @@ export function repositoryMarkdown(params: {
       : []),
   ];
 
-  if (walkthrough) {
-    lines.push(...walkthroughMarkdown(owner, repo, walkthrough));
-  } else if (readout.explanation) {
+  if (readout.explanation) {
     // Its own headings nest under "Overview".
     const overview = readout.explanation
       .trim()
@@ -130,7 +127,10 @@ export function repositoryMarkdown(params: {
     lines.push("## Overview", "", overview, "");
   }
 
-  if (!walkthrough && readout.entryPoints.length) {
+  if (walkthrough) {
+    lines.push(...walkthroughMarkdown(owner, repo, walkthrough));
+  }
+  if (!walkthrough?.start.length && readout.entryPoints.length) {
     lines.push(
       `Main entry points: ${readout.entryPoints
         .map(

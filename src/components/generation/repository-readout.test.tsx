@@ -33,32 +33,32 @@ describe("RepositoryReadout", () => {
     expect(page().textContent).toContain("Main entry points");
   });
 
-  it("shows the longer explanation in the HTML, in place of the overview", () => {
+  it("follows the overview with the path and where to start reading", () => {
     const shown = page(walkthroughFixture);
     expect(
       [...shown.querySelectorAll("h3")].map((heading) => heading.textContent),
-    ).toEqual([
-      "From a call to a result",
-      "What each part does",
-      "Where to start reading",
-    ]);
-    expect(shown.textContent).toContain("One server owns a queue.");
-    expect(shown.textContent).not.toContain("The old overview");
-    expect(shown.textContent).not.toContain("Main entry points");
-    expect(shown.querySelectorAll("ol")).toHaveLength(2);
+    ).toEqual(["From a call to a result", "Where to start reading"]);
+    const text = shown.textContent ?? "";
+    // What the project is comes first, as on every other page.
+    expect(text.indexOf("The old overview")).toBeGreaterThan(-1);
+    expect(text.indexOf("The old overview")).toBeLessThan(
+      text.indexOf("From a call to a result"),
+    );
+    expect(text).not.toContain("Main entry points");
+    // Stored, not shown: the overview and the components list say it.
+    expect(text).not.toContain("One server owns a queue.");
+    expect(text).not.toContain("Holds the jobs in order.");
   });
 
-  it("starts with the path when no opening passed the checks", () => {
-    const shown = page({ ...walkthroughFixture, opening: "" });
-    expect(shown.querySelectorAll("p")).toHaveLength(1);
-    const [flow, parts] = [...shown.querySelectorAll("h3")];
-    expect(flow?.parentElement?.className).toBe("");
-    expect(parts?.parentElement?.className).not.toBe("");
+  it("keeps the entry points when there is no reading order", () => {
+    const shown = page({ ...walkthroughFixture, start: [] });
+    expect(shown.textContent).toContain("From a call to a result");
+    expect(shown.textContent).toContain("Main entry points");
   });
 
   it("links every claim to its line at the commit it was written from", () => {
     const links = [...page(walkthroughFixture).querySelectorAll("li a")];
-    expect(links).toHaveLength(4);
+    expect(links).toHaveLength(3);
     expect(links[0]?.getAttribute("href")).toBe(
       "https://github.com/acme/demo/blob/0123456789abcdef0123456789abcdef01234567/src/a%20b/main.ts#L12",
     );

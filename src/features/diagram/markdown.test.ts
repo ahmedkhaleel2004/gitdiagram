@@ -52,7 +52,7 @@ const readout: DiagramReadout = {
 };
 
 describe("repositoryMarkdown", () => {
-  it("gives the longer explanation in place of the overview", () => {
+  it("follows the overview with the path through the code", () => {
     const params = {
       owner: "acme",
       repo: "demo",
@@ -66,7 +66,10 @@ describe("repositoryMarkdown", () => {
     expect(markdown).toContain(
       "### From a call to a result\n\n1. **Accept the call**: `start` accepts it. [`src/a b/main.ts:12`](https://github.com/acme/demo/blob/0123456789abcdef0123456789abcdef01234567/src/a%20b/main.ts#L12) (`Server.start`)",
     );
-    expect(markdown).not.toContain("Demo serves an API.");
+    expect(markdown.indexOf("Demo serves an API.")).toBeGreaterThan(-1);
+    expect(markdown.indexOf("Demo serves an API.")).toBeLessThan(
+      markdown.indexOf("## Through the code"),
+    );
     expect(markdown).not.toContain("Main entry points");
     expect(markdown).toContain("## Components");
     expect(repositoryMarkdown({ ...params, walkthrough: null })).toBe(

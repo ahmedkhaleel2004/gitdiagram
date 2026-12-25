@@ -160,7 +160,8 @@ describe("repository page", () => {
       params: Promise.resolve({ username: "acme", repo: "demo" }),
     });
     const html = renderToStaticMarkup(<>{parts(page).client.props.readout}</>);
-    expect(html).toContain(walkthroughFixture.opening);
+    expect(html).toContain("Demo is a small service");
+    expect(html).toContain(walkthroughFixture.flowTitle);
     expect(cachedReads.map(({ key }) => key)).not.toContain(
       "repo-page-storage-failure",
     );

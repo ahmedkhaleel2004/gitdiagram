@@ -201,7 +201,11 @@ ol.list > li::marker {
   font-weight: 600;
 }
 
-/* The longer explanation's rows: a step's number, and under each text the
+/* The path through the code, after the overview. */
+.walkthrough {
+  margin-top: 36px;
+}
+/* Its rows: a step's number, and under each text the
    places in the code that show it, each opening its line. */
 .step {
   margin-right: 10px;
