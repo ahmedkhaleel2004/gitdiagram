@@ -163,6 +163,11 @@
       "binding": "NEXT_INC_CACHE_R2_BUCKET",
       "bucket_name": "gitdiagram-next-cache",
     },
+    // Read by BrowseSearch: the browse index lives in the public bucket.
+    {
+      "binding": "BROWSE_INDEX",
+      "bucket_name": "gitdiagram-public-cache-8a4f309f",
+    },
   ],
   // Global second-tier page cache (src/lib/colo-cache.ts,
   // cloudflare/edge-answers.ts), bound by all four Workers. Create it once
@@ -192,6 +197,10 @@
       // Model API calls for visitors in countries OpenAI refuses
       // (cloudflare/us-relay.ts).
       { "name": "US_RELAY", "class_name": "UsRelay" },
+      // Answers browse searches for every server isolate
+      // (cloudflare/browse-search.ts). The servers reach it through
+      // WORKER_SELF_REFERENCE, not a binding of their own.
+      { "name": "BROWSE_SEARCH", "class_name": "BrowseSearch" },
     ],
   },
   "migrations": [
@@ -204,5 +213,6 @@
       "new_sqlite_classes": ["RenderContainer", "GenerateContainer"],
     },
     { "tag": "v3", "new_sqlite_classes": ["UsRelay"] },
+    { "tag": "v4", "new_sqlite_classes": ["BrowseSearch"] },
   ],
 }

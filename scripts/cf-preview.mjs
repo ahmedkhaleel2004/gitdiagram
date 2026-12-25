@@ -87,7 +87,10 @@ function previewConfig(file, { kvId } = {}) {
     config.r2_buckets = base.r2_buckets.map((bucket) =>
       bucket.binding === "NEXT_INC_CACHE_R2_BUCKET"
         ? { ...bucket, bucket_name: CACHE_BUCKET }
-        : bucket,
+        : bucket.binding === "BROWSE_INDEX"
+          ? // As BROWSE_INDEX_BUCKET below.
+            { ...bucket, bucket_name: LAYOUT_BUCKET }
+          : bucket,
     );
   if (base.kv_namespaces)
     config.kv_namespaces = base.kv_namespaces.map((namespace) =>

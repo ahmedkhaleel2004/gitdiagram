@@ -28,6 +28,7 @@ import {
   sponsorAnswer,
 } from "../src/lib/sponsor-campaign";
 import {
+  BROWSE_SEARCH_PATH,
   CRON_ROUTES,
   WARM_SECRET_HEADER,
   asksToRunLocal,
@@ -74,6 +75,7 @@ import {
   type RenderEnv,
 } from "../workers/render/src/container";
 
+import { browseSearch, type BrowseSearchEnv } from "./browse-search";
 import { withEdgeAnswers } from "./edge-answers";
 import "./outgoing-fetch";
 
@@ -93,6 +95,8 @@ export { DOQueueHandler } from "../.open-next/.build/durable-objects/queue.js";
 export { DOShardedTagCache } from "../.open-next/.build/durable-objects/sharded-tag-cache.js";
 // Model API calls sent as the server's own (wrangler.jsonc: US_RELAY).
 export { UsRelay } from "./us-relay";
+// The loaded copy of the browse index that answers searches.
+export { BrowseSearch } from "./browse-search";
 // The render containers' Durable Object classes (wrangler.jsonc binds them).
 export {
   GenerateContainer,
@@ -110,7 +114,7 @@ interface RateLimit {
 type RateLimits = { [Name in EdgeRateLimit]?: RateLimit };
 
 // RenderEnv: the render containers' bindings (RENDER, GENERATE) and settings.
-interface Env extends RateLimits, RenderEnv {
+interface Env extends RateLimits, RenderEnv, BrowseSearchEnv {
   WORKER_SELF_REFERENCE: Fetcher;
   /** The Next.js server (cloudflare/server.ts, Worker `gitdiagram-server`). */
   SERVER: Fetcher;
@@ -132,7 +136,6 @@ interface Env extends RateLimits, RenderEnv {
   RUNTIME_STATE?: StateNamespace;
   UPSTASH_REDIS_REST_URL?: string;
   UPSTASH_REDIS_REST_TOKEN?: string;
-  CRON_SECRET?: string;
   SITE_ORIGIN?: string;
   WARM_UNTIL?: string;
   /** "1" on the branch preview: no diagram or video is made there. */
@@ -783,6 +786,7 @@ let isolateHasServed = false;
 const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === BROWSE_SEARCH_PATH) return browseSearch(request, env);
     // The branch preview reads live storage: making a diagram or a video
     // there would write live data (the browse index, artifacts) with code
     // that isn't live yet (scripts/cf-preview.mjs).

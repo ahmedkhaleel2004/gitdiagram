@@ -6,6 +6,7 @@ import {
   toRepoKey,
 } from "~/features/browse/catalog";
 import {
+  BROWSE_MANIFEST_KEY,
   buildCompactBrowseIndex,
   compactEntries,
   compactTopEntries,
@@ -43,8 +44,6 @@ import {
 const LEGACY_PUBLIC_BROWSE_INDEX_KEY = "public/v1/_meta/browse-index.json";
 const PUBLIC_BROWSE_INDEX_KEY = "public/v2/_meta/browse-index.json.gz";
 const PUBLIC_RECENT_BROWSE_INDEX_KEY = "public/v2/_meta/browse-recent.json.gz";
-const PUBLIC_BROWSE_MANIFEST_KEY =
-  "public/v3/_meta/browse-index-manifest.json.gz";
 const PUBLIC_BROWSE_SNAPSHOT_PREFIX = "public/v3/_meta/browse-index-snapshot-";
 // The same snapshot in columns (features/browse/compact-index.ts), which the
 // server that answers searches reads instead: parsed, the JSON snapshot no
@@ -120,7 +119,7 @@ type ReadJsonObjectWithEtagFn = <T>(
 export class BrowseIndexNotFoundError extends Error {
   constructor() {
     super(
-      `Browse index missing at ${PUBLIC_BROWSE_MANIFEST_KEY} and legacy fallbacks.`,
+      `Browse index missing at ${BROWSE_MANIFEST_KEY} and legacy fallbacks.`,
     );
     this.name = "BrowseIndexNotFoundError";
   }
@@ -415,7 +414,7 @@ export async function readBrowseIndexEntries(): Promise<
 export async function readRecentBrowseIndex(): Promise<RecentBrowseIndex | null> {
   const manifest = await getGzipJsonObject<BrowseIndexManifestPayload>(
     getPublicBucket(),
-    PUBLIC_BROWSE_MANIFEST_KEY,
+    BROWSE_MANIFEST_KEY,
   );
   if (
     manifest?.version === 3 &&
@@ -477,7 +476,7 @@ async function readStoredBrowseIndexWith(
 ): Promise<StoredBrowseIndex | null> {
   const manifestResult = await getManifestFn<BrowseIndexManifestPayload>(
     getPublicBucket(),
-    PUBLIC_BROWSE_MANIFEST_KEY,
+    BROWSE_MANIFEST_KEY,
   );
   const manifest = manifestResult?.value ?? null;
   if (
@@ -611,7 +610,7 @@ async function writeBrowseIndex(
     : { ifNoneMatch: true };
   await putGzipJsonObjectFn(
     getPublicBucket(),
-    PUBLIC_BROWSE_MANIFEST_KEY,
+    BROWSE_MANIFEST_KEY,
     {
       version: 3,
       generation,

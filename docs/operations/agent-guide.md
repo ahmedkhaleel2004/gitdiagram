@@ -31,6 +31,7 @@ on this server wrangler needs `CLOUDFLARE_API_TOKEN=$(cat ~/.config/gitdiagram/c
 - `workers/state` owns live counters, locks, payments, controls and sign-in and video indexes. the four site workers call its one SQLite durable object directly. the dashboard, containers and scripts use its authenticated HTTP endpoint under the old `UPSTASH_REDIS_REST_*` names. ship it by hand before a site change that needs it. see `workers/state/README.md`.
 - `workers/presence` and `workers/errors` deploy by hand (`bunx wrangler deploy` in the folder), before a site deploy that needs them. bump `PRESENCE_PROTOCOL` with any protocol change, worker first.
 - roll back all four, servers first: `bunx wrangler rollback -c wrangler.server.jsonc`, `-c wrangler.server-local.jsonc`, plain, then `-c wrangler.edge.jsonc`.
+- the site's worker (`gitdiagram`) can't be rolled back past a deploy that added a durable object class (`BrowseSearch`, migration `v4`, is the newest), and a plain revert of the class and its migration won't deploy. to switch the shared browse search off, roll back the two servers or revert only `src/server/browse-index-cache.ts`: they then read the index themselves.
 - vercel is not a rollback any more.
 
 ### secrets
