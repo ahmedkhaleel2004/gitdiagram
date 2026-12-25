@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEdgeHandler } from "../../cloudflare/edge-handler";
+import { agentFamily } from "./agent-families";
 import { WARM_SECRET_HEADER, nextRscCacheBuster } from "./cloudflare-edge";
 import { kvPageKey, type KvNamespace } from "./colo-cache";
 import { isNoindexRepositoryPath } from "./noindex-repos";
@@ -471,6 +472,61 @@ describe("cloudflare/edge Worker end-to-end", () => {
     expect(limit).toHaveBeenCalledTimes(2);
     const onward = siteFetch.mock.calls[0]![0];
     expect(onward.headers.get(WARM_SECRET_HEADER)).toBe("warm-secret-xyz");
+  });
+
+  it("renders a stale page again without counting the crawler who asked for it twice", async () => {
+    vi.stubGlobal("caches", createFakeCaches().caches);
+    const counts = vi.fn(async () => new Response("[]"));
+    vi.stubGlobal("fetch", counts);
+    const kv = createFakeKv();
+    const key = await kvPageKey("/route-cache/APP_PAGE/repohash/$/old/page", {
+      prefix: "incremental-cache",
+      build: TEST_BUILD.buildId,
+    });
+    const sevenHours = 7 * 3600_000;
+    await kv.put(
+      key,
+      gzipSync("<!doctype html><html><body>old</body></html>"),
+      {
+        metadata: {
+          v: 2,
+          enc: "gzip",
+          lm: Date.now() - sevenHours,
+          wa: Date.now() - sevenHours,
+          rv: "21600",
+          et: '"old"',
+        },
+      },
+    );
+    const siteFetch = vi.fn(async (_request: Request) => new Response("site"));
+    const limit = vi.fn(async () => ({ success: true }));
+    const response = await loadEdgeWorker().fetch(
+      new Request("https://gitdiagram.com/old/page", {
+        headers: {
+          "user-agent": "Mozilla/5.0; compatible; GPTBot/1.2",
+          "accept-encoding": "gzip",
+        },
+      }),
+      {
+        SITE: { fetch: siteFetch },
+        PAGE_CACHE_KV: kv,
+        CRON_SECRET: "warm-secret-xyz",
+        LIMIT_REPO_PAGE: { limit },
+        UPSTASH_REDIS_REST_URL: "https://state.example",
+        UPSTASH_REDIS_REST_TOKEN: "token",
+      },
+      { waitUntil: () => undefined },
+    );
+    expect(response.headers.get("x-opennext-cache")).toBe("STALE");
+    expect(counts).toHaveBeenCalledTimes(1);
+    expect(limit).toHaveBeenCalledTimes(1);
+
+    // The site's Worker counts by the user agent, and lets the secret through.
+    expect(siteFetch).toHaveBeenCalledTimes(1);
+    const refresh = siteFetch.mock.calls[0]![0];
+    expect(refresh.url).toBe("https://gitdiagram.com/old/page");
+    expect(agentFamily(refresh.headers.get("user-agent"))).toBeNull();
+    expect(refresh.headers.get(WARM_SECRET_HEADER)).toBe("warm-secret-xyz");
   });
 
   it("never answers a /browse RSC request whose `_rsc` Next would redirect from a kept copy", async () => {
