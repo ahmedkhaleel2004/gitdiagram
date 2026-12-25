@@ -105,7 +105,7 @@ export const CarvedCanvas = memo(function CarvedCanvas({
       <CarvedDiagram
         geometry={geometry}
         rise={rise}
-        lamp={lamp ?? false}
+        lamp={lamp}
         glow={glow}
         hidden={hidden}
         reading={reading}

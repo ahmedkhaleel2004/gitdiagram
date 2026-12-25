@@ -28,7 +28,6 @@ const tile = (
   file: `${id}.ts`,
   href: null,
   tone: "toneBlue",
-  shape: "rect",
   round: false,
   wrap: false,
   depth,

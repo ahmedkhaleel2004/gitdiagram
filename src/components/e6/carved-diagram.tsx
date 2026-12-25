@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 
@@ -99,10 +100,9 @@ interface CarvedDiagramProps {
   rise?: boolean;
   /**
    * Let shadows fall away from the pointer, as if a lamp were moved over
-   * the slab. Positions are taken relative to this element (default: the
-   * diagram).
+   * the slab. Positions are taken relative to this element.
    */
-  lamp?: boolean | RefObject<HTMLElement | null>;
+  lamp?: RefObject<HTMLElement | null>;
   /**
    * The surface whose own glow follows the lamp: it gets --e6-lamp-x (how
    * far across the lamp's element it stands, in percent).
@@ -158,7 +158,7 @@ export function CarvedDiagram({
   geometry,
   hidden,
   rise = true,
-  lamp = false,
+  lamp,
   glow,
   reading = false,
   still = false,
@@ -323,8 +323,7 @@ export function CarvedDiagram({
     const fine = matches("(hover: hover) and (pointer: fine)");
     const still = matches("(prefers-reduced-motion: reduce)");
     if (!fine || still) return;
-    const frame = () =>
-      (typeof lamp === "object" ? lamp.current : null) ?? plane;
+    const frame = () => lamp.current ?? plane;
     const keys = [...plane.querySelectorAll<HTMLElement>(`.${styles.tile}`)];
     // The keys stay put for this carving. Never interleave style writes
     // with forced layout reads on every frame of pointer movement.
@@ -660,24 +659,23 @@ export function CarvedDiagram({
             )}
           </>
         );
+        const shared = {
+          className: classes,
+          style: box,
+          "data-depth": tile.depth,
+          "data-tone": tile.tone,
+          "data-file-wrap": tile.fileWrap || undefined,
+          "data-ghost": ghost || undefined,
+          onPointerEnter: (event: ReactPointerEvent) => {
+            if (event.pointerType !== "touch") light(tile.id, true);
+          },
+          onPointerLeave: (event: ReactPointerEvent) => {
+            if (event.pointerType !== "touch") light(tile.id, false);
+          },
+        };
         if (!tile.href) {
           return (
-            <div
-              key={tile.id}
-              className={classes}
-              style={box}
-              data-depth={tile.depth}
-              data-shape={tile.shape}
-              data-tone={tile.tone}
-              data-file-wrap={tile.fileWrap || undefined}
-              data-ghost={ghost || undefined}
-              onPointerEnter={(event) => {
-                if (event.pointerType !== "touch") light(tile.id, true);
-              }}
-              onPointerLeave={(event) => {
-                if (event.pointerType !== "touch") light(tile.id, false);
-              }}
-            >
+            <div key={tile.id} {...shared}>
               {body}
             </div>
           );
@@ -688,13 +686,7 @@ export function CarvedDiagram({
             href={tile.href}
             target="_blank"
             rel="noopener noreferrer"
-            className={classes}
-            style={box}
-            data-depth={tile.depth}
-            data-shape={tile.shape}
-            data-tone={tile.tone}
-            data-file-wrap={tile.fileWrap || undefined}
-            data-ghost={ghost || undefined}
+            {...shared}
             tabIndex={ghost ? -1 : undefined}
             aria-hidden={ghost || undefined}
             aria-label={
@@ -702,12 +694,6 @@ export function CarvedDiagram({
                 ? `${tile.title}, open ${tile.file} on GitHub`
                 : `${tile.title}, open on GitHub`
             }
-            onPointerEnter={(event) => {
-              if (event.pointerType !== "touch") light(tile.id, true);
-            }}
-            onPointerLeave={(event) => {
-              if (event.pointerType !== "touch") light(tile.id, false);
-            }}
             onFocus={() => light(tile.id, true)}
             onBlur={() => light(tile.id, false)}
           >

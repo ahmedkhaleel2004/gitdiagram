@@ -2,7 +2,6 @@ import {
   pathCorners,
   type CarvedLayout,
   type CarvedNode,
-  type CarvedShape,
   type CarvedTone,
   type Point,
 } from "~/features/diagram/carved-layout";
@@ -41,7 +40,6 @@ export interface CarvedTile extends Rect {
   file: string | null;
   href: string | null;
   tone: CarvedTone;
-  shape: CarvedShape;
   /** A circle (the diagram's entry point, usually). */
   round: boolean;
   /** A long name with no file line, folded onto two lines. */
@@ -585,7 +583,6 @@ function tileFor(
     file: node.file,
     href: node.href,
     tone: node.tone,
-    shape: node.shape,
     round,
     wrap,
     x: cx - w / 2,
