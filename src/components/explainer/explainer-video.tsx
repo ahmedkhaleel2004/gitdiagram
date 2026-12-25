@@ -441,7 +441,7 @@ export function ExplainerVideo({
 
   if (state.kind === "generating")
     return (
-      <div className={`${styles.feedback} ${styles.enter}`}>
+      <div className={`e6-pocket ${styles.feedback} ${styles.enter}`}>
         <div className={styles.statusLine}>
           <ActivityMark />
           <h2
@@ -467,7 +467,7 @@ export function ExplainerVideo({
 
   if (state.kind === "waiting")
     return (
-      <div className={`${styles.feedback} ${styles.enter}`}>
+      <div className={`e6-pocket ${styles.feedback} ${styles.enter}`}>
         <div className={styles.statusLine}>
           <ActivityMark />
           <h2 className={`${styles.statusTitle} ${styles.shimmer}`}>
@@ -483,7 +483,7 @@ export function ExplainerVideo({
 
   if (state.kind === "lookupError")
     return (
-      <div className={`${styles.feedback} ${styles.enter}`}>
+      <div className={`e6-pocket ${styles.feedback} ${styles.enter}`}>
         <div className={styles.statusLine}>
           <CircleAlert size={17} aria-hidden="true" />
           <div role="alert">
@@ -507,7 +507,9 @@ export function ExplainerVideo({
   const paused = !failed && !state.canGenerate;
   const price = paused && state.kind === "empty" ? state.priceCents : null;
   return (
-    <div className={`${styles.feedback} ${styles.notice} ${styles.enter}`}>
+    <div
+      className={`e6-pocket ${styles.feedback} ${styles.notice} ${styles.enter}`}
+    >
       <div className={styles.noticeText}>
         <div className={styles.statusLine}>
           {failed ? (
