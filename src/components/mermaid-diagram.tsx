@@ -69,6 +69,7 @@ import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
 import { useScrollLock } from "~/components/ui/scroll-lock";
 import { carveForViewer } from "~/components/mermaid-diagram-layout";
 import { DiagramOverview } from "~/components/mermaid-diagram-overview";
+import { realLayout } from "~/components/real-layout";
 import { cn } from "~/lib/utils";
 
 import styles from "./mermaid-diagram.module.css";
@@ -1086,6 +1087,7 @@ const MermaidChart = ({
             );
           }
           // Lay it out here: Mermaid and ELK, out of sight.
+          realLayout.begun = true;
           const computed = await computeCarvedLayout(safeChart, {
             cancelled: () => cancelled,
           });

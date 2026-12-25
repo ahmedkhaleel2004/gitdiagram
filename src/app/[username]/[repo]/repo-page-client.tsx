@@ -7,7 +7,10 @@ import { toast } from "sonner";
 import type { DiagramStateResponse } from "~/features/diagram/types";
 import type { FirstDrawing } from "~/features/diagram/first-drawing";
 import { RepositoryWorkspace } from "~/components/generation/repository-workspace";
-import { loadDiagramRenderer } from "~/components/generation/load-diagram-renderer";
+import {
+  loadDiagramRenderer,
+  warmDiagramEngine,
+} from "~/components/generation/load-diagram-renderer";
 import { useDiagram } from "~/hooks/useDiagram";
 import { useGitHubConnectResult } from "~/hooks/use-github-connect-result";
 import { useStarReminder } from "~/hooks/useStarReminder";
@@ -154,6 +157,12 @@ export default function RepoPageClient({
     if (hasDiagram || loading)
       void loadDiagramRenderer(publicLayout, Boolean(publicDrawing));
   }, [hasDiagram, loading, publicDrawing, publicLayout]);
+  // A run has started (not just the look for a stored diagram) and its
+  // diagram is not here yet.
+  const writing = loading && state.startedAt !== undefined && !hasDiagram;
+  useEffect(() => {
+    if (writing) return warmDiagramEngine();
+  }, [writing]);
   // Back from "Continue with GitHub": the page load already retries the
   // diagram with the new sign-in; a sign-in that did not finish reopens the
   // dialog with the reason.
