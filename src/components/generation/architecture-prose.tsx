@@ -4,7 +4,7 @@ import type { OutlineBlock } from "./explanation-outline";
 // A small, safe Markdown subset: no HTML, remote assets or syntax highlighter.
 // Source offsets identify append-only text without remounting on each token.
 // Shared by the live notes (client) and the repository readout (server).
-function inlineText(text: string): ReactNode[] {
+export function inlineText(text: string): ReactNode[] {
   return Array.from(
     text.matchAll(/`[^`]+`|\*\*[^*]+\*\*|[^`*]+|[`*]/g),
     (match) => {

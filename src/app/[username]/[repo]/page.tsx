@@ -24,12 +24,16 @@ import {
   readStoredLayout,
 } from "~/server/diagram-layout/store";
 import { errorText, logEvent } from "~/server/log";
-import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
+import {
+  keepOnlyBriefly,
+  readPublicDiagramState,
+} from "~/server/storage/public-diagram-state";
 import { readRelatedDiagrams } from "~/server/storage/related-diagrams-read";
 import {
   languageHubFromIndex,
   readArchitectureHubs,
 } from "~/server/storage/architecture-hubs-read";
+import { readWalkthrough } from "~/server/walkthrough/store";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 import { CodeAhead } from "./code-ahead";
 import { PlaceholderRepo, placeholderRepoMetadata } from "./placeholder-repo";
@@ -188,12 +192,15 @@ export default async function Repo({ params }: RepoPageProps) {
     });
     return null;
   });
+  // The longer explanation, which only some well-known repositories have.
+  const walkthroughRead = readWalkthrough(username, repo);
   const { state } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
   const name = repositoryName(username, repo, state?.githubName);
-  const [related, hubIndex] = readout
-    ? await Promise.all([relatedRead, hubsRead])
-    : [null, null];
+  const [related, hubIndex, explained] = readout
+    ? await Promise.all([relatedRead, hubsRead, walkthroughRead])
+    : [null, null, null];
+  if (explained?.error) await keepOnlyBriefly(explained.error);
   const hub = related ? languageHubFromIndex(related.language, hubIndex) : null;
   // The stored diagram, drawn into the page from its stored layout
   // (diagram-poster.tsx), so it shows at first paint.
@@ -256,6 +263,7 @@ export default async function Repo({ params }: RepoPageProps) {
               markdownPath={repositoryMarkdownPath(username, repo)}
               related={related}
               hubPath={hub?.path}
+              walkthrough={explained?.walkthrough}
             />
           ) : undefined
         }

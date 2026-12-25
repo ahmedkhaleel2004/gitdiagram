@@ -2,7 +2,8 @@
  * Deletes a repository's stored public diagram (an owner asked for it):
  * the artifact, its preview sidecar, its stored layouts (every layout
  * version; src/server/diagram-layout/keys.ts), its drawn README pictures
- * (src/server/og/picture-keys.ts), its failure status and its
+ * (src/server/og/picture-keys.ts), its longer explanation
+ * (src/server/walkthrough/keys.ts), its failure status and its
  * browse index entry. Shared caches may keep a layout a day more, but the
  * layout route itself stops answering it at once. Dry run unless --apply.
  * Needs the R2 and Upstash settings in the environment; afterwards POST { diagram: { username, repo } } to
@@ -19,6 +20,7 @@ import {
 } from "../src/server/storage/cache-key";
 import { deleteObject, hasObject, listObjects } from "../src/server/storage/r2";
 import { upstashCommand } from "../src/server/storage/upstash";
+import { walkthroughKey } from "../src/server/walkthrough/keys";
 
 const [target, ...flags] = process.argv.slice(2);
 const [username, repo] = (target ?? "").toLowerCase().split("/");
@@ -29,7 +31,11 @@ if (!username || !repo) {
 const apply = flags.includes("--apply");
 
 const location = getPublicLocation(username, repo);
-const keys = [location.artifactKey, getPublicPreviewKey(username, repo)];
+const keys = [
+  location.artifactKey,
+  getPublicPreviewKey(username, repo),
+  walkthroughKey(username, repo),
+];
 for (const key of keys) {
   const exists = await hasObject(location.bucket, key);
   console.log(`${exists ? "found  " : "missing"} ${key}`);

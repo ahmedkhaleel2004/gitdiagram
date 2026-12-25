@@ -119,6 +119,8 @@ interface ReadingParams {
   isSource: (path: string) => boolean;
   githubPat?: string;
   signal?: AbortSignal;
+  /** Nobody is waiting for this one: how long both ways may take instead. */
+  patienceMs?: number;
 }
 
 export async function readRepositoryFiles(
@@ -126,6 +128,8 @@ export async function readRepositoryFiles(
 ): Promise<{ texts: Map<string, string>; unavailableCount: number }> {
   const { githubData, isSource } = params;
   const { archive, sourceBlobs } = githubData;
+  const archiveLimit = params.patienceMs ?? ARCHIVE_LIMIT_MS;
+  const packLimit = params.patienceMs ?? PACK_LIMIT_MS;
   if (!archive) {
     const { files, missed } = await readOneByOne({ ...params, has: new Map() });
     return { texts: files, unavailableCount: missed };
@@ -154,7 +158,7 @@ export async function readRepositoryFiles(
       done ? archive.files : null,
     );
     const either = firstFound(everything, chosen);
-    let found = await within(either, ARCHIVE_LIMIT_MS, null);
+    let found = await within(either, archiveLimit, null);
     let few: Awaited<ReturnType<typeof readOneByOne>> | null = null;
     if (!found) {
       // Started beside it, so that a slow answer costs no time.
@@ -163,7 +167,7 @@ export async function readRepositoryFiles(
         signal,
         has: archive.files,
       }).catch(() => null);
-      found = await within(either, PACK_LIMIT_MS - ARCHIVE_LIMIT_MS, null);
+      found = await within(either, packLimit - archiveLimit, null);
       few = found ? null : await reading;
     }
     params.signal?.throwIfAborted();

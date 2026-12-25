@@ -18,6 +18,7 @@ import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { hasIndexedVideo } from "~/server/explainer/video-index";
 import { errorText, logEvent } from "~/server/log";
 import { readPublicDiagramStateForRequest } from "~/server/storage/public-diagram-state";
+import { readWalkthrough } from "~/server/walkthrough/store";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
 
 // The repository page as Markdown, for agents: the answer of the two
@@ -109,9 +110,11 @@ export async function repositoryMarkdownResponse(params: {
     });
   }
 
-  const [{ state, failed }, video] = await Promise.all([
+  const [{ state, failed }, video, { walkthrough }] = await Promise.all([
     readPublicDiagramStateForRequest(owner, name),
     hasVideo(owner, name).catch((error: unknown) => ({ error })),
+    // A failed read is logged there; the answer goes out without it.
+    readWalkthrough(owner, name),
   ]);
   if (failed) {
     return markdownResponse(
@@ -146,6 +149,7 @@ export async function repositoryMarkdownResponse(params: {
       readout,
       videoUrl: video === true ? `${canonical}/video` : null,
       sponsor,
+      walkthrough,
     }),
     200,
     canonical,

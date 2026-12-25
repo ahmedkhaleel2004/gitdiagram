@@ -1,6 +1,11 @@
 import { repositoryPath } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import type { DiagramReadout } from "~/features/diagram/readout";
+import {
+  placeHref,
+  walkthroughSections,
+  type Walkthrough,
+} from "~/features/diagram/walkthrough";
 
 // The Markdown twin of /{owner}/{repo} that agents read: served at
 // /{owner}/{repo}.md, and at the page URL itself for `Accept: text/markdown`.
@@ -47,6 +52,38 @@ export type MarkdownSponsor = {
   url: string;
 };
 
+/** The longer explanation, each claim with links to the lines that show it. */
+function walkthroughMarkdown(
+  owner: string,
+  repo: string,
+  walkthrough: Walkthrough,
+): string[] {
+  const lines = [
+    "## How it is built",
+    "",
+    `Written by AI from commit ${walkthrough.commit.slice(0, 7)} and checked against its code.`,
+    "",
+    inline(walkthrough.opening),
+    "",
+  ];
+  for (const { title, ordered, claims } of walkthroughSections(walkthrough)) {
+    lines.push(`### ${inline(title)}`, "");
+    claims.forEach((claim, index) => {
+      const places = claim.at
+        .map(
+          (place) =>
+            `[\`${place.path}:${place.line}\`](${placeHref(owner, repo, walkthrough.commit, place)}) (\`${place.name}\`)`,
+        )
+        .join(", ");
+      lines.push(
+        `${ordered ? `${index + 1}.` : "-"} **${inline(claim.title)}**: ${inline(claim.text)} ${places}`,
+      );
+    });
+    lines.push("");
+  }
+  return lines;
+}
+
 export function repositoryMarkdown(params: {
   owner: string;
   repo: string;
@@ -56,8 +93,11 @@ export function repositoryMarkdown(params: {
   videoUrl?: string | null;
   /** The sponsor with the Markdown placement now, labelled as one. */
   sponsor?: MarkdownSponsor | null;
+  /** Stands in for the overview and the entry points, when there is one. */
+  walkthrough?: Walkthrough | null;
 }): string {
-  const { owner, repo, diagram, readout, videoUrl, sponsor } = params;
+  const { owner, repo, diagram, readout, videoUrl, sponsor, walkthrough } =
+    params;
   const name = `${owner}/${repo}`;
   const urls = repositoryUrls(owner, repo);
   const day = formatDay(readout.lastSuccessfulAt);
@@ -78,7 +118,9 @@ export function repositoryMarkdown(params: {
       : []),
   ];
 
-  if (readout.explanation) {
+  if (walkthrough) {
+    lines.push(...walkthroughMarkdown(owner, repo, walkthrough));
+  } else if (readout.explanation) {
     // Its own headings nest under "Overview".
     const overview = readout.explanation
       .trim()
@@ -89,7 +131,7 @@ export function repositoryMarkdown(params: {
     lines.push("## Overview", "", overview, "");
   }
 
-  if (readout.entryPoints.length) {
+  if (!walkthrough && readout.entryPoints.length) {
     lines.push(
       `Main entry points: ${readout.entryPoints
         .map(

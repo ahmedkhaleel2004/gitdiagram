@@ -31,7 +31,9 @@ const {
   permanentRedirect,
   readHubIndex,
   readRelatedShard,
+  readWalkthrough,
 } = vi.hoisted(() => ({
+  readWalkthrough: vi.fn(async (): Promise<unknown> => ({ walkthrough: null })),
   cachedReads: [] as Array<{ key: string; revalidate: number }>,
   getStoredDiagramState: vi.fn(),
   readHubIndex: vi.fn(async (): Promise<unknown> => null),
@@ -69,9 +71,11 @@ vi.mock("~/server/storage/architecture-hubs", () => ({
   readHubIndex,
   readHubPage: vi.fn(),
 }));
+vi.mock("~/server/walkthrough/store", () => ({ readWalkthrough }));
 vi.mock("./repo-page-client", () => ({ default: () => null }));
 
 import { JsonLd } from "~/components/json-ld";
+import { walkthroughFixture } from "~/features/diagram/walkthrough.fixture";
 import RepoPageClient from "./repo-page-client";
 import Repo, { generateMetadata } from "./page";
 import { CodeAhead } from "./code-ahead";
@@ -146,6 +150,36 @@ describe("repository page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     cachedReads.length = 0;
+  });
+
+  it("shows the longer explanation when the repository has one", async () => {
+    getStoredDiagramState.mockResolvedValue(storedState);
+    readWalkthrough.mockResolvedValueOnce({ walkthrough: walkthroughFixture });
+    const page = await Repo({
+      params: Promise.resolve({ username: "acme", repo: "demo" }),
+    });
+    const html = renderToStaticMarkup(<>{parts(page).client.props.readout}</>);
+    expect(html).toContain(walkthroughFixture.opening);
+    expect(cachedReads.map(({ key }) => key)).not.toContain(
+      "repo-page-storage-failure",
+    );
+  });
+
+  it("keeps a page without it only briefly when the read failed", async () => {
+    getStoredDiagramState.mockResolvedValue(storedState);
+    readWalkthrough.mockResolvedValueOnce({
+      walkthrough: null,
+      error: new Error("R2"),
+    });
+    const page = await Repo({
+      params: Promise.resolve({ username: "acme", repo: "demo" }),
+    });
+    const html = renderToStaticMarkup(<>{parts(page).client.props.readout}</>);
+    expect(html).toContain("Demo is a small service");
+    expect(cachedReads).toContainEqual({
+      key: "repo-page-storage-failure",
+      revalidate: 60,
+    });
   });
 
   it("uses the same lowercase image URL for both social platforms", async () => {

@@ -201,6 +201,30 @@ ol.list > li::marker {
   font-weight: 600;
 }
 
+/* The longer explanation's rows: a step's number, and under each text the
+   places in the code that show it, each opening its line. */
+.step {
+  margin-right: 10px;
+  font-family: var(--e6-mono);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--e6-muted);
+}
+.places {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.places .rowPath {
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+.placeName {
+  color: var(--e6-muted);
+}
+
 /* Phones: a long overview starts with its opening paragraphs. */
 .readMore {
   display: none;
@@ -536,6 +560,7 @@ ol.list > li::marker {
   .details summary:hover svg {
     color: var(--e6-ink);
   }
+  .places .rowPath:hover,
   .related a:hover,
   .meta a:hover,
   .linkButton:hover,
