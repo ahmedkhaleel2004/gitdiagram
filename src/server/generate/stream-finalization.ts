@@ -160,6 +160,8 @@ export function logGenerationFinished(params: {
   /** Set when a backup model took over from the first one. */
   fallback: GenerationFallback | null;
   freeTokens: FreeTokensFirst;
+  /** Set when an early read said "used_up", so no hold was asked for. */
+  freeTokensHoldSkipped: boolean;
   graphValidationCategoryCounts: Partial<
     Record<GraphValidationCategory, number>
   >;
@@ -194,6 +196,7 @@ export function logGenerationFinished(params: {
       fallback_reason: params.fallback?.reason ?? null,
       fallback_status: params.fallback?.status ?? null,
       free_tokens_first: params.freeTokens,
+      free_tokens_hold_skipped: params.freeTokensHoldSkipped,
       source_file_count: params.audit.sourcePaths?.length ?? 0,
       unavailable_source_count: params.audit.unavailableSourceCount ?? 0,
       cost_usd: params.audit.finalCost?.amountUsd,

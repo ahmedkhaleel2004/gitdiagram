@@ -14,6 +14,7 @@ import type { VideoArtifact } from "~/features/explainer/types";
 
 const api = vi.hoisted(() => ({
   streamExplainerRender: vi.fn(),
+  isRenderStored: vi.fn(async () => false),
   capture: vi.fn(),
 }));
 vi.mock("~/lib/analytics-client", () => ({
@@ -22,6 +23,7 @@ vi.mock("~/lib/analytics-client", () => ({
 vi.mock("~/features/explainer/api", async (importOriginal) => ({
   ...(await importOriginal<typeof ExplainerApi>()),
   streamExplainerRender: api.streamExplainerRender,
+  isRenderStored: api.isRenderStored,
 }));
 
 const video = {
@@ -51,6 +53,24 @@ afterEach(() => {
 });
 
 describe("ExplainerShare MP4 downloads", () => {
+  it("downloads a stored MP4 at once, without asking for a render", async () => {
+    let answer: (stored: boolean) => void = () => undefined;
+    api.isRenderStored.mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    render(<ExplainerShare video={video} />);
+    fireEvent.click(screen.getByRole("button", { name: "Download MP4" }));
+    const asking = screen.getByRole("button", { name: "Getting MP4…" });
+    expect(asking).toBeDisabled();
+    expect(screen.queryByText(/about a minute/)).toBeNull();
+    await act(async () => answer(true));
+    expect(clicked).toEqual([
+      "/api/video/file?username=acme&repo=tiny&format=landscape&v=2026-09-24T00%3A00%3A00.000Z",
+    ]);
+    expect(api.streamExplainerRender).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Download MP4" })).toBeEnabled();
+  });
+
   it("asks for the version on screen, then downloads it", async () => {
     api.streamExplainerRender.mockImplementation(
       async (_o, _r, _f, _v, onEvent: (event: unknown) => void) => {
@@ -111,7 +131,9 @@ describe("ExplainerShare MP4 downloads", () => {
       },
     );
     const view = render(<ExplainerShare video={video} />);
-    fireEvent.click(screen.getByRole("button", { name: "Download MP4" }));
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Download MP4" })),
+    );
     expect(screen.getByRole("status")).toHaveTextContent(
       "Starting the renderer",
     );

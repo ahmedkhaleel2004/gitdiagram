@@ -25,6 +25,7 @@ export function RepositorySource({
     return (
       <form
         className={styles.source}
+        data-glide
         onSubmit={(event) => {
           event.preventDefault();
           const input = event.currentTarget.elements.namedItem(
@@ -70,7 +71,7 @@ export function RepositorySource({
   }
   const [owner, name] = repository.split("/");
   return (
-    <div className={styles.source}>
+    <div className={styles.source} data-glide>
       <div className={styles.repositoryControl}>
         <GitBranch size={18} aria-hidden="true" />
         <a

@@ -25,6 +25,7 @@ import {
 import { ExplainerAudio, type SfxCue } from "~/features/explainer/audio-mixer";
 import { ActivityMark } from "~/components/generation/activity-mark";
 import { STAGE_PATH } from "~/features/explainer/engine";
+import { frameDial } from "~/lib/frame-style";
 import type { VideoArtifact } from "~/features/explainer/types";
 import {
   captureVideoEvent,
@@ -203,10 +204,12 @@ export function ExplainerPlayer({
       if (scrubber.current) {
         scrubber.current.value = String(time);
         // The groove's purple fill runs up to now.
-        scrubber.current.style.setProperty(
-          "--played",
-          `${duration > 0 ? Math.min(100, (time / duration) * 100) : 0}%`,
-        );
+        const played =
+          duration > 0 ? Math.min(100, (time / duration) * 100) : 0;
+        frameDial(scrubber.current, "--played", 0, 100, "%")(played);
+        // On the element itself once a second, for the session's recording.
+        if (formatTime(time) !== shownTime.current)
+          scrubber.current.style.setProperty("--played", `${played}%`);
       }
       onTime?.(time);
       // Runs every frame; the clock text only changes once a second.

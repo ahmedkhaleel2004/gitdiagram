@@ -38,7 +38,8 @@ const RECORD_TTL_SECONDS = 3_600;
 const HEALTH_TTL_SECONDS = 35 * 86_400;
 
 type RunKind = "generate" | "render";
-type RunOutcome = "complete" | "error";
+/** "stopped": an MP4 nobody asked for gave way (render-ahead.ts). */
+type RunOutcome = "complete" | "error" | "stopped";
 
 interface RunRecord {
   kind: RunKind;
@@ -244,23 +245,48 @@ export async function reapOrphanedRuns(now = Date.now()): Promise<number> {
   return reaped;
 }
 
+/** MP4s being made right now, across every instance. Throws without Redis. */
+export async function rendersRunning(now = Date.now()): Promise<number> {
+  const ids = await upstashCommand<string[]>([
+    "ZRANGEBYSCORE",
+    RUNS_KEY,
+    now - ORPHAN_MS,
+    "+inf",
+  ]);
+  if (!ids?.length) return 0;
+  const records = await upstashCommand<Array<string | null>>([
+    "MGET",
+    ...ids.map(recordKey),
+  ]);
+  return records.filter(
+    (stored) => stored && (JSON.parse(stored) as RunRecord).kind === "render",
+  ).length;
+}
+
 export type VideoHealth = Record<
   RunKind,
-  { started: number; complete: number; error: number; lost: number }
+  {
+    started: number;
+    complete: number;
+    error: number;
+    lost: number;
+    /** MP4s made ahead that gave way to a visitor's. */
+    stopped: number;
+  }
 >;
 
 /**
  * How the pipeline did over the last `days` UTC days (today
- * included): runs started, completed, failed and lost. Started minus the
- * other three are still running, or were lost and not noticed yet.
+ * included): runs started, completed, failed, lost and stopped. Started minus
+ * the others are still running, or were lost and not noticed yet.
  */
 export async function readVideoHealth(
   days = 2,
   now = Date.now(),
 ): Promise<VideoHealth> {
   const health: VideoHealth = {
-    generate: { started: 0, complete: 0, error: 0, lost: 0 },
-    render: { started: 0, complete: 0, error: 0, lost: 0 },
+    generate: { started: 0, complete: 0, error: 0, lost: 0, stopped: 0 },
+    render: { started: 0, complete: 0, error: 0, lost: 0, stopped: 0 },
   };
   for (let back = 0; back < days; back++) {
     // Redis answers a hash as a flat list of names and values (Upstash's

@@ -13,6 +13,7 @@ import {
   MessageSquareHeart,
 } from "lucide-react";
 import {
+  isRenderStored,
   renderFileUrl,
   streamExplainerRender,
   VideoRequestError,
@@ -71,6 +72,8 @@ export function ExplainerShare({
     progress: number;
     step: VideoRenderStep;
   } | null>(null);
+  // Asking whether the MP4 is stored, before one is made.
+  const [asking, setAsking] = useState<RenderFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The video was replaced after this page loaded; its MP4 is no longer made.
   const [stale, setStale] = useState(false);
@@ -100,9 +103,18 @@ export function ExplainerShare({
     const controller = new AbortController();
     render.current = controller;
     setError(null);
-    setJob({ format, progress: 0, step: "starting" });
+    setAsking(format);
+    const file = renderFileUrl(video, format);
     let finished = false;
     try {
+      const stored = await isRenderStored(file, controller.signal);
+      if (controller.signal.aborted) return;
+      if (stored) {
+        triggerDownload(file);
+        return;
+      }
+      setAsking(null);
+      setJob({ format, progress: 0, step: "starting" });
       await streamExplainerRender(
         owner,
         repo,
@@ -121,14 +133,16 @@ export function ExplainerShare({
         controller.signal,
       );
       if (!finished) throw new Error(RENDER_FAILED);
-      if (!controller.signal.aborted)
-        triggerDownload(renderFileUrl(video, format));
+      if (!controller.signal.aborted) triggerDownload(file);
     } catch (caught) {
       if (controller.signal.aborted) return;
       if (caught instanceof VideoRequestError && caught.stale) setStale(true);
       else setError(caught instanceof Error ? caught.message : RENDER_FAILED);
     } finally {
-      if (!controller.signal.aborted) setJob(null);
+      if (!controller.signal.aborted) {
+        setAsking(null);
+        setJob(null);
+      }
       if (render.current === controller) render.current = null;
     }
   };
@@ -152,7 +166,12 @@ export function ExplainerShare({
   const poster = `${SITE_URL}/api/video/file?${new URLSearchParams({ username: owner, repo, format: "poster" }).toString()}`;
   const picture = `[![${owner}/${repo}, explained in a one-minute video](${poster})](${url})`;
   const label = (format: RenderFormat, idle: string) =>
-    job?.format === format ? "Making MP4…" : idle;
+    asking === format
+      ? "Getting MP4…"
+      : job?.format === format
+        ? "Making MP4…"
+        : idle;
+  const downloading = asking !== null || job !== null;
 
   return (
     <div className={styles.share}>
@@ -162,7 +181,7 @@ export function ExplainerShare({
           type="button"
           className={`e6-key-quiet ${styles.key}`}
           onClick={() => void download("landscape")}
-          disabled={job !== null || stale}
+          disabled={downloading || stale}
         >
           <Download size={15} aria-hidden="true" />
           {label("landscape", "Download MP4")}
@@ -223,7 +242,7 @@ export function ExplainerShare({
             type="button"
             className={`e6-key-quiet ${styles.key}`}
             onClick={() => void download("vertical")}
-            disabled={job !== null || stale}
+            disabled={downloading || stale}
             title="9:16 for Shorts, Reels and TikTok"
           >
             <Smartphone size={15} aria-hidden="true" />
@@ -280,7 +299,7 @@ export function ExplainerShare({
       )}
       {/* Announces each step once; the percentage beside it is not read out. */}
       <span className="sr-only" role="status">
-        {job ? jobLabel(job.format, job.step) : ""}
+        {asking ? "Getting the MP4" : job ? jobLabel(job.format, job.step) : ""}
       </span>
       {job && (
         <div className={styles.shareJob}>
@@ -289,7 +308,7 @@ export function ExplainerShare({
             fraction={job.progress}
           />
           <div className={styles.shareNote}>
-            The first download takes about a minute; after that it is instant
+            The first download can take about a minute; after that it is instant
             for everyone.
           </div>
         </div>

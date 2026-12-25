@@ -281,6 +281,42 @@ export function renderFileUrl(
   );
 }
 
+/** Past this, asking whether a file is stored has cost more than it can save. */
+const STORED_CHECK_MS = 4_000;
+
+/**
+ * Whether the file behind a renderFileUrl of an MP4 is stored: the site then
+ * redirects to it. This never wakes a render container, which
+ * streamExplainerRender does even for a file that is already there. False
+ * when the site cannot say in time; the render route then answers.
+ */
+export async function isRenderStored(
+  url: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  // One controller with a timer: AbortSignal.any needs Safari 17.4+.
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, STORED_CHECK_MS);
+  signal?.addEventListener("abort", stop);
+  try {
+    const response = await fetch(url, {
+      redirect: "manual",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    // Local storage sends the file itself instead of a redirect.
+    return response.type === "opaqueredirect" || response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+    // Drops the body, if there is one.
+    stop();
+  }
+}
+
 /** The shareable watch page for a repository's video. */
 export function watchPath(username: string, repo: string): string {
   return `/${username.toLowerCase()}/${repo.toLowerCase()}/video`;

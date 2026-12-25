@@ -33,10 +33,12 @@ import {
 } from "./ffmpeg";
 import {
   encodeSegmentEvent,
+  gaveWay,
   isStaleRender,
   RENDER_DEADLINE_MS,
   remakePosterRemotely,
   renderMp4InSegments,
+  SEGMENT_AHEAD_HEADER,
   SEGMENT_BUSY_HEADER,
   segmentJobSchema,
   SegmentFailure,
@@ -568,5 +570,92 @@ describe("segment retries", () => {
       ),
     ).rejects.toThrow("403");
     expect(final).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an MP4 nobody is waiting for", () => {
+  const artifact = {
+    meta: { owner: "Owner", repo: "Repo" },
+    createdAt: "2026-09-24T08:06:45.297Z",
+  } as unknown as VideoArtifact;
+  const busy = () =>
+    new Response(null, {
+      status: 503,
+      headers: { [SEGMENT_BUSY_HEADER]: "1" },
+    });
+  const lines = (...events: SegmentEvent[]) =>
+    new Response(events.map(encodeSegmentEvent).join(""));
+  const made = () =>
+    lines(
+      { type: "ready", sfx: [] },
+      { type: "done", mp4: Buffer.from("x").toString("base64") },
+    );
+  const render = (ahead: () => boolean) =>
+    renderMp4InSegments({
+      artifact,
+      format: "landscape",
+      origin: "https://example.com",
+      ahead,
+    });
+
+  it("says so with every segment, until a viewer waits for it", async () => {
+    let ahead = true;
+    const marks: Array<string | null> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        marks.push(new Headers(init.headers).get(SEGMENT_AHEAD_HEADER));
+        ahead = false;
+        return made();
+      }),
+    );
+    await settle(render(() => ahead));
+    expect(marks).toEqual(["1", null]);
+  });
+
+  it("stops everything when another film takes one of its places", async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        signals.push(init.signal!);
+        return signals.length === 1
+          ? lines({ type: "yielded", to: "film" })
+          : new Promise<Response>((_, reject) =>
+              init.signal!.addEventListener("abort", () =>
+                reject(init.signal!.reason as Error),
+              ),
+            );
+      }),
+    );
+    const error = await settle(render(() => true)).catch((e: unknown) => e);
+    expect(gaveWay(error)).toBe(true);
+    expect(signals).toHaveLength(2);
+    expect(signals[1]!.aborted).toBe(true);
+  });
+
+  it("waits for its place back after a poster, or once a viewer waits for it", async () => {
+    for (const [to, ahead] of [
+      ["poster", true],
+      ["film", false],
+    ] as const) {
+      const fetch = vi
+        .fn(async () => made())
+        .mockResolvedValueOnce(lines({ type: "yielded", to }));
+      vi.stubGlobal("fetch", fetch);
+      await settle(render(() => ahead));
+      expect(fetch).toHaveBeenCalledTimes(3);
+    }
+  });
+
+  it("gives up on a full pool after a few seconds", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => busy()),
+    );
+    const started = Date.now();
+    const error = await settle(render(() => true)).catch((e: unknown) => e);
+    expect(gaveWay(error)).toBe(true);
+    expect(Date.now() - started).toBeLessThan(12_000);
   });
 });

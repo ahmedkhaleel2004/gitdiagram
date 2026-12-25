@@ -43,6 +43,13 @@ export const SEGMENT_BUSY_HEADER = "X-Video-Segment-Busy";
  */
 export const SEGMENT_WAITED_HEADER = "X-Video-Segment-Waited";
 
+/**
+ * Marks a segment of an MP4 nobody is waiting for (SEGMENT_AHEAD_HEADER in
+ * src/server/explainer/segments.ts): it takes a free place in the pool or
+ * none, and never wakes overflow.
+ */
+export const SEGMENT_AHEAD_HEADER = "X-Video-Segment-Ahead";
+
 /** Frames per segment (RENDER_FPS × 5 in src/server/explainer/ffmpeg.ts). */
 const SEGMENT_FRAMES = 150;
 

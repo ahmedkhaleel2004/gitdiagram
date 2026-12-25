@@ -7,6 +7,7 @@ import {
   DIAGRAM_PICTURE_CACHE_HEADERS,
   createDiagramPicture,
 } from "~/server/og/diagram-picture";
+import { drawPictureOf } from "~/server/og/emoji";
 import { pictureGraphHash, storedPictureKey } from "~/server/og/picture-keys";
 import { getBinaryObject, putBinaryObject } from "~/server/storage/r2";
 
@@ -30,11 +31,13 @@ async function drawPicture(data: {
   username: string;
   repo: string;
   graph: DiagramGraph;
-}): Promise<Buffer> {
+}): Promise<{ png: Buffer; whole: boolean }> {
   try {
-    const response = await createDiagramPicture(data);
-    // Satori and resvg run while the body is read: a failure shows here.
-    return Buffer.from(await response.arrayBuffer());
+    return await drawPictureOf(
+      data,
+      createDiagramPicture,
+      `${data.username}/${data.repo}`,
+    );
   } catch (error) {
     log("diagram_picture.draw_failed", {
       repo: `${data.username}/${data.repo}`,
@@ -74,8 +77,10 @@ export async function diagramPictureResponse(data: {
     }
   }
   if (!png) {
-    png = await drawPicture(data);
-    if (key) {
+    const drawn = await drawPicture(data);
+    png = drawn.png;
+    // One without its emoji is not kept: the next ask tries for them again.
+    if (key && drawn.whole) {
       try {
         await putBinaryObject(layoutBucket(), key, png, "image/png");
       } catch (error) {

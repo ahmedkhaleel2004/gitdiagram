@@ -734,3 +734,128 @@ describe("repository generation workspace", () => {
     ).toHaveAccessibleDescription("Uses one run to draw the latest code.");
   });
 });
+
+describe("the page holding still around a run", () => {
+  const run = (rest: Partial<DiagramStreamState> = {}): DiagramStreamState => ({
+    status: "explanation_chunk",
+    startedAt: 1,
+    explanation: "An API calls a database.",
+    ...rest,
+  });
+  const done = run({ status: "complete", diagram: "new" });
+  const animate = vi.fn((..._args: unknown[]) => ({
+    cancel: vi.fn(),
+    pause: vi.fn(),
+    play: vi.fn(),
+  }));
+  // jsdom lays nothing out: `landing` says where the diagram is.
+  beforeEach(() => {
+    animate.mockClear();
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      value: animate,
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, "animate");
+  });
+  const view = (state: DiagramStreamState, loading = false) => (
+    <RepositoryWorkspace {...props} state={state} loading={loading} />
+  );
+  // The layout changes with the commit that `change` makes.
+  const landing = (from: number, to: number, change: () => void) => {
+    let reads = 0;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const top = this.hasAttribute("data-fullscreen")
+          ? reads++ === 0
+            ? from
+            : to
+          : 0;
+        return new DOMRect(0, top, 100, 100);
+      },
+    );
+    change();
+  };
+
+  it("has the run's slab in place before the run starts, and no other", () => {
+    const { container, rerender } = render(view({ status: "idle" }, true));
+    const slab = container.querySelector("[data-run-slab]")!;
+    expect(slab).toHaveAttribute("data-run-slab", "true");
+    expect(container.querySelectorAll(".e6-slab")).toHaveLength(1);
+    rerender(view(run({ status: "started" }), true));
+    expect(slab).toHaveAttribute("data-run-slab", "true");
+    expect(container.querySelectorAll(".e6-slab")).toHaveLength(1);
+  });
+
+  it("leaves a finished run's panel looking as it did while it fades", () => {
+    const { rerender } = render(view(run(), true));
+    rerender(view(done));
+    finish("new");
+    expect(
+      screen.getByLabelText("Stop generation", { selector: "button" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("keeps the previous diagram's label on the panel as it leaves", () => {
+    const { rerender } = render(view(cached));
+    finish("old");
+    rerender(view(run(), true));
+    expect(screen.getByText("Showing previous diagram")).toBeInTheDocument();
+    rerender(view(done));
+    finish("new");
+    expect(screen.getByText("Showing previous diagram")).toBeInTheDocument();
+  });
+
+  it("puts the first diagram in its place without moving it there", () => {
+    const { rerender } = render(view(run(), true));
+    rerender(view(done));
+    landing(700, 150, () => finish("new"));
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it("glides a diagram already on screen to where the new one belongs", () => {
+    const { rerender } = render(view(cached));
+    finish("old");
+    rerender(view(run(), true));
+    rerender(view(done));
+    landing(700, 150, () => finish("new"));
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.calls[0]?.[0]).toEqual({
+      transform: ["translateY(550px)", "none"],
+    });
+  });
+
+  it("starts from where things are when a glide is cut short", () => {
+    const { rerender } = render(view(cached));
+    finish("old");
+    landing(150, 400, () => rerender(view(run({ status: "started" }), true)));
+    const first = animate.mock.results[0]?.value as { cancel: () => void };
+    // Stopped a third of the way down.
+    landing(230, 150, () =>
+      rerender(
+        view(run({ status: "error", errorCode: "GENERATION_CANCELLED" })),
+      ),
+    );
+    expect(first.cancel).toHaveBeenCalled();
+    expect(animate.mock.calls.at(-1)?.[0]).toEqual({
+      transform: ["translateY(80px)", "none"],
+    });
+  });
+
+  it("moves nothing for a visitor who asked for less motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { rerender } = render(view(cached));
+    finish("old");
+    rerender(view(run(), true));
+    rerender(view(done));
+    landing(700, 150, () => finish("new"));
+    expect(animate).not.toHaveBeenCalled();
+  });
+});

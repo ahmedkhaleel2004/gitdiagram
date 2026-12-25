@@ -46,6 +46,12 @@ export interface ComplimentaryAdmissionEstimate {
   graphRepairStaticInputTokens: number;
 }
 
+/** The tokens settled so far on one UTC day, as an early read found them. */
+export interface SettledFreeTokens {
+  quotaDateUtc: string;
+  tokens: number;
+}
+
 export type ComplimentaryGenerationStage =
   { stage: "explanation" } | { stage: "graph"; attempt: number };
 
@@ -246,6 +252,25 @@ export async function readComplimentaryUsageToday(): Promise<{
   };
 }
 
+/**
+ * Today's settled tokens, without the ones still held: those come back when a
+ * run uses less than it held, so they cannot say that a later hold is refused.
+ * Writes nothing. Undefined when the store's answer is not a plain count.
+ */
+export async function readSettledFreeTokens(): Promise<
+  SettledFreeTokens | undefined
+> {
+  const quotaDateUtc = getComplimentaryQuotaDateUtc();
+  const used = await upstashCommand<unknown>([
+    "HGET",
+    buildQuotaKey(quotaDateUtc, getComplimentaryQuotaBucket()),
+    "used_tokens",
+  ]);
+  return typeof used === "string" && /^\d{1,15}$/.test(used)
+    ? { quotaDateUtc, tokens: Number(used) }
+    : undefined;
+}
+
 export function getComplimentaryDenialMessage(): string {
   return DEFAULT_DENIAL_MESSAGE;
 }
@@ -263,23 +288,48 @@ export async function admitComplimentaryQuota(params: {
   requestedTokens: number;
   /** Defaults to the daily limit. Infinity counts the run without limiting it. */
   tokenLimit?: number;
+  /** An early read. When it already rules the hold out, no trip is made. */
+  settledEarlier?: SettledFreeTokens;
   now?: Date;
 }): Promise<
   | { admitted: true; reservation: ComplimentaryQuotaReservation }
-  | { admitted: false; quotaResetAt: string; message: string }
+  | {
+      admitted: false;
+      quotaResetAt: string;
+      message: string;
+      /** Refused on the early read alone. */
+      holdSkipped?: true;
+    }
 > {
   const now = params.now ?? new Date();
   const quotaDateUtc = getComplimentaryQuotaDateUtc(now);
   const quotaResetAt = getComplimentaryQuotaResetAt(now);
   const quotaBucket = getComplimentaryQuotaBucket();
+  const tokenLimit = Math.min(
+    params.tokenLimit ?? getComplimentaryDailyLimitTokens(),
+    Number.MAX_SAFE_INTEGER,
+  );
+  // The store refuses when settled + held + requested tokens pass the limit.
+  // Within a day the settled ones only grow, so when they and this request
+  // alone are past it, the answer is known. The one exception, a run settled
+  // after its six-minute lease was charged whole, can only send a diagram to
+  // Sarvam that Luna had room for. Another day's count says nothing.
+  if (
+    params.settledEarlier?.quotaDateUtc === quotaDateUtc &&
+    params.settledEarlier.tokens + params.requestedTokens > tokenLimit
+  ) {
+    return {
+      admitted: false,
+      quotaResetAt,
+      message: getComplimentaryDenialMessage(),
+      holdSkipped: true,
+    };
+  }
   const reservationId = randomUUID();
   const result = await reserveQuotaInUpstash({
     quotaDateUtc,
     quotaBucket,
-    tokenLimit: Math.min(
-      params.tokenLimit ?? getComplimentaryDailyLimitTokens(),
-      Number.MAX_SAFE_INTEGER,
-    ),
+    tokenLimit,
     requestedTokens: params.requestedTokens,
     reservationId,
   });

@@ -407,6 +407,13 @@
   }
 }
 
+/* How much of the groove is filled; its track, a part of its own, has it
+   handed down. */
+@property --played {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
 .slider {
   --played: 0%;
   min-width: 0;

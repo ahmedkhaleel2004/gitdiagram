@@ -51,6 +51,7 @@ import {
 } from "~/server/explainer/payments";
 import { choosePlanner } from "~/server/explainer/planner";
 import { VideoInputError } from "~/server/explainer/repository";
+import { askForRenderAhead } from "~/server/explainer/render-ahead";
 import { segmentOrigin } from "~/server/explainer/render-origin";
 import { remakePosterRemotely } from "~/server/explainer/segments";
 import {
@@ -526,8 +527,16 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
       logEvent("warn", "video.poster.skipped", { repository, leftMs: left });
       return refreshed;
     }
-    if (await remakePosterRemotely(artifact, posterOrigin, { timeoutMs: left }))
-      await refreshVideoPages(username, repo);
+    if (
+      await remakePosterRemotely(artifact, posterOrigin, { timeoutMs: left })
+    ) {
+      // Then the MP4 most people download, unless the operator (or a local
+      // run) made the video. The render route does it, or decides not to.
+      await Promise.all([
+        refreshVideoPages(username, repo),
+        trusted ? undefined : askForRenderAhead(artifact, posterOrigin),
+      ]);
+    }
     await refreshed;
   }
 

@@ -511,6 +511,21 @@ export function takeCheckout(clientIp: string | null) {
   return countInWindow("checkout", clientIp, 20, 3600);
 }
 
+/**
+ * One more MP4 made before anyone asked for it today (render-ahead.ts), up
+ * to VIDEO_RENDER_AHEAD_DAILY_LIMIT (default 40, about $0.44). Never given
+ * back, so failing or stopped ones cannot spend more. Throws when Redis fails.
+ */
+export async function takeRenderAhead(): Promise<boolean> {
+  const { ok } = await countInWindow(
+    "render-ahead",
+    null,
+    readIntEnv("VIDEO_RENDER_AHEAD_DAILY_LIMIT", 40),
+    DAY_SECONDS,
+  );
+  return ok;
+}
+
 /** GitHub lookups for the dashboard feed per connection every ten minutes. */
 const GATE_LOOKUPS = { limit: 5, windowSeconds: 600 };
 
@@ -575,19 +590,26 @@ const LOCK_LEASE_MS = 45_000;
 /**
  * One holder at a time across every server instance, or null if someone else
  * holds it. The holder keeps it for at most ttlMs; if its process dies, the
- * lock is free again within LOCK_LEASE_MS.
+ * lock is free again within leaseMs.
  */
 export function tryVideoLock(
   name: string,
   ttlMs: number,
+  leaseMs = LOCK_LEASE_MS,
 ): Promise<(() => Promise<void>) | null> {
   return tryLeasedLock({
     key: videoLockKey(name),
-    leaseMs: LOCK_LEASE_MS,
+    leaseMs,
     maxMs: ttlMs,
     releaseFailureEvent: "video.lock.release_failed",
   });
 }
+
+/** The lock one MP4 of one version of a video is made under. */
+export const renderLockName = (
+  artifact: { repository: string; createdAt: string },
+  format: "landscape" | "vertical",
+) => `render:${artifact.repository}:${artifact.createdAt}:${format}`;
 
 /** The lock a repository's video generation holds while it runs. */
 export const generationLockName = (username: string, repo: string) =>

@@ -26,9 +26,11 @@ import {
   mayUseFreeTokensFirst,
   modelMatchesComplimentaryFamily,
   readComplimentaryMode,
+  readSettledFreeTokens,
   shouldApplyComplimentaryGate,
   type ComplimentaryAdmissionEstimate,
   type ComplimentaryQuotaReservation,
+  type SettledFreeTokens,
 } from "~/server/generate/complimentary-gate";
 import {
   estimateGenerationCost,
@@ -285,6 +287,7 @@ export async function POST(request: Request) {
         } = { estimate: null, reservation: null };
         let fallback: GenerationFallback | null = null;
         let freeTokens: FreeTokensFirst = null;
+        let freeTokensHoldSkipped = false;
         const accounting: GenerationUsageAccounting = {
           actualUsages: [],
           hasCompleteMeasuredUsage: true,
@@ -415,6 +418,23 @@ export async function POST(request: Request) {
           if (complimentaryOnly && !apiKey && provider !== "sarvam")
             assertFreeModel();
 
+          // Once the day's free tokens are gone, a hold is a trip that only
+          // answers no, so the count is read while GitHub is. Nobody waits for
+          // it: late or failed, the hold is asked for as usual. It says nothing
+          // about the repository, and a private one never uses it.
+          const early: { settled?: SettledFreeTokens } = {};
+          if (
+            !apiKey &&
+            !complimentaryOnly &&
+            mayUseFreeTokensFirst({ provider, isPrivate: false })
+          )
+            void readSettledFreeTokens().then(
+              (settled) => {
+                early.settled = settled;
+              },
+              () => undefined,
+            );
+
           const githubData = await githubRead;
           repositoryVerified = true;
           recordTiming("github", githubStartedAt);
@@ -478,7 +498,11 @@ export async function POST(request: Request) {
           // GitDiagram's key goes through here, so that number stays true.
           const holdTokens = async (
             current: GenerationEstimateResult,
-            options: { tokenLimit?: number; oneRequest?: boolean } = {},
+            options: {
+              tokenLimit?: number;
+              oneRequest?: boolean;
+              settledEarlier?: SettledFreeTokens;
+            } = {},
           ) => {
             if (current.graphRepairStaticInputTokens === null) {
               throw new Error(
@@ -499,6 +523,7 @@ export async function POST(request: Request) {
                   })
                 : buildComplimentaryAdmissionTokens(held),
               tokenLimit: options.tokenLimit,
+              settledEarlier: options.settledEarlier,
             });
             if (admission.admitted) {
               quota.estimate = held;
@@ -561,8 +586,11 @@ export async function POST(request: Request) {
               const admission = await holdTokens(estimate, {
                 tokenLimit: getFreeFirstLimitTokens(),
                 oneRequest: true,
+                settledEarlier: early.settled,
               });
               freeTokens = admission.admitted ? "used" : "used_up";
+              freeTokensHoldSkipped =
+                !admission.admitted && Boolean(admission.holdSkipped);
             } catch (error) {
               freeTokens = "unreachable";
               console.warn(
@@ -1231,6 +1259,7 @@ export async function POST(request: Request) {
             audit,
             fallback,
             freeTokens,
+            freeTokensHoldSkipped,
             graphValidationCategoryCounts,
             invocationStartedAt,
             stageTimingsMs,

@@ -23,6 +23,7 @@ import { DiagramPoster } from "./diagram-poster";
 import { GenerationActivity } from "./generation-activity";
 import { CONNECTIONS_ID } from "./readout-ids";
 import { InfoFacts } from "./diagram-metadata";
+import { Glide } from "./glide";
 import { GenerationFeedback } from "./generation-feedback";
 import { RepositorySource } from "./repository-source";
 import { RepositoryToolbar } from "./repository-toolbar";
@@ -176,7 +177,15 @@ export function RepositoryWorkspace({
     state.startedAt === undefined ||
     (viewingPrevious && presented?.state.startedAt === undefined && !active);
   const storedOverviewBelow = overviewBelow && showStoredReadout;
-  const runSlab = !presented && hasGeneration;
+  // Nothing is stored here, as far as the page knows: a run is next, and
+  // its slab is there from the start instead of taking the place of another.
+  const beforeRun = waiting && !toolbarVisible;
+  const runSlab = !presented && (hasGeneration || beforeRun);
+  const workOpen = workVisible || beforeRun;
+  // The run's panel leaves looking as it did, over the finished page: it
+  // keeps the slab it was on.
+  const [workOnSlab, setWorkOnSlab] = useState(runSlab);
+  if (workOpen && workOnSlab !== runSlab) setWorkOnSlab(runSlab);
   // The stored diagram's connections are listed under the workspace: Info
   // points there (opening that list) instead of repeating it.
   const seeConnections = useCallback(() => {
@@ -264,6 +273,10 @@ export function RepositoryWorkspace({
       data-opening={waiting}
       data-live-run={!showStoredReadout}
     >
+      <Glide
+        step={`${toolbarVisible} ${workOpen} ${state.status} ${expanded}`}
+        within={workspace}
+      />
       {/* A run with nothing to carve yet sits on a lit slab. Otherwise the
           name and keys sit on the page, and the diagram, across the page,
           is the slab (.chart; .diagram while a stored one is drawn). */}
@@ -274,47 +287,45 @@ export function RepositoryWorkspace({
         data-run-slab={runSlab}
       >
         <div
-          className={`${styles.fold} ${styles.toolbarFold}`}
+          className={styles.toolbarPanel}
           data-open={toolbarVisible}
           aria-hidden={!toolbarVisible}
           inert={!toolbarVisible}
         >
-          <div className={styles.foldClip}>
-            <RepositoryToolbar
-              repository={repository}
-              diagram={result.diagram}
-              historyId={historyId}
-              historyVisible={historyVisible}
-              toggleHistory={() => {
-                setShowVideo(false);
-                setShowHistory((value) => !value);
-              }}
-              closeHistory={() => setShowHistory(false)}
-              infoPanel={infoPanel}
-              versions={versions}
-              selectedVersion={presented?.number}
-              onSelectVersion={selectVersion}
-              onRegenerate={regenerateDiagram}
-              regenerateDisabled={regenerateDisabled}
-              regenerateRef={regenerate}
-              getDiagram={getDiagram}
-              pending={!presented}
-              readme={viewingPrevious ? undefined : readme}
-              video={
-                video
-                  ? {
-                      id: videoId,
-                      open: videoVisible,
-                      preload: preloadVideoPlayer,
-                      toggle: () => {
-                        setShowHistory(false);
-                        setShowVideo((value) => !value);
-                      },
-                    }
-                  : undefined
-              }
-            />
-          </div>
+          <RepositoryToolbar
+            repository={repository}
+            diagram={result.diagram}
+            historyId={historyId}
+            historyVisible={historyVisible}
+            toggleHistory={() => {
+              setShowVideo(false);
+              setShowHistory((value) => !value);
+            }}
+            closeHistory={() => setShowHistory(false)}
+            infoPanel={infoPanel}
+            versions={versions}
+            selectedVersion={presented?.number}
+            onSelectVersion={selectVersion}
+            onRegenerate={regenerateDiagram}
+            regenerateDisabled={regenerateDisabled}
+            regenerateRef={regenerate}
+            getDiagram={getDiagram}
+            pending={!presented}
+            readme={viewingPrevious ? undefined : readme}
+            video={
+              video
+                ? {
+                    id: videoId,
+                    open: videoVisible,
+                    preload: preloadVideoPlayer,
+                    toggle: () => {
+                      setShowHistory(false);
+                      setShowVideo((value) => !value);
+                    },
+                  }
+                : undefined
+            }
+          />
         </div>
         {video && (
           <div
@@ -333,36 +344,43 @@ export function RepositoryWorkspace({
         )}
         <div
           ref={work}
-          className={styles.fold}
-          data-open={workVisible}
+          className={styles.workPanel}
+          data-open={workOpen}
+          data-on-slab={workOnSlab}
           aria-hidden={!workVisible}
           inert={!workVisible}
         >
-          <div className={styles.foldClip}>
-            {hasGeneration && (
-              <div className={styles.work}>
-                {(!toolbarVisible || ready) && (
-                  <RepositorySource
-                    repository={repository}
+          {workOnSlab && !workOpen && (
+            <div className={cn("e6-slab", styles.leavingSlab)} />
+          )}
+          {(hasGeneration || workOpen) && (
+            <div className={styles.work} data-failed={failed}>
+              {hasGeneration && (
+                <>
+                  {(!toolbarVisible || ready) && (
+                    <RepositorySource
+                      repository={repository}
+                      // Leaving, it still shows the run's own Stop.
+                      active={active || ready}
+                      stopRef={stop}
+                      onCancel={cancelGeneration}
+                      onRetry={engineFailed ? drawAgain : regenerateDiagram}
+                      editable={state.errorCode === "REPOSITORY_NOT_FOUND"}
+                    />
+                  )}
+                  <GenerationFeedback
+                    key={state.startedAt ?? "stored"}
+                    state={state}
                     active={active}
-                    stopRef={stop}
-                    onCancel={cancelGeneration}
-                    onRetry={engineFailed ? drawAgain : regenerateDiagram}
-                    editable={state.errorCode === "REPOSITORY_NOT_FOUND"}
+                    renderFailed={renderFailed}
+                    engineFailed={engineFailed}
+                    hasPrevious={!workOnSlab}
+                    recovery={recovery}
                   />
-                )}
-                <GenerationFeedback
-                  key={state.startedAt ?? "stored"}
-                  state={state}
-                  active={active}
-                  renderFailed={renderFailed}
-                  engineFailed={engineFailed}
-                  hasPrevious={Boolean(presented && !ready)}
-                  recovery={recovery}
-                />
-              </div>
-            )}
-          </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
         <span className="sr-only" role="status">
           {ready && versions.length > 1
@@ -370,9 +388,13 @@ export function RepositoryWorkspace({
             : announcement}
         </span>
         <div
-          className={cn(styles.diagram, waiting && "e6-slab")}
+          className={cn(styles.diagram, waiting && !beforeRun && "e6-slab")}
+          // The first diagram has not been seen anywhere else: it appears in
+          // its place. Full screen it is fixed to the window, which a moving
+          // parent would undo.
+          data-glide={(presented && !expanded) || undefined}
           data-fullscreen={expanded}
-          data-opening={waiting}
+          data-opening={waiting && !beforeRun}
           aria-busy={(active || waiting) && !presented}
         >
           {posterShown && firstDrawing && (

@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
+import { frameDial } from "~/lib/frame-style";
 import { cn } from "~/lib/utils";
 
 import {
@@ -177,6 +178,8 @@ const LABEL_HALO = 2;
 
 const RISE_STEP_MS = 55;
 const RISE_START_MS = 40;
+/** How far the light leans (--lx, --ly: a direction of this length). */
+const LIGHT = 1.1;
 
 const toneClass = (tone: string | undefined) =>
   tone ? styles[tone] : undefined;
@@ -355,14 +358,18 @@ export function CarvedDiagram({
     const keys = [...plane.querySelectorAll<HTMLElement>(`.${styles.tile}`)];
     // The keys stay put for this carving. Never interleave style writes
     // with forced layout reads on every frame of pointer movement.
-    const centers = keys.map((key) => ({
-      face: key.querySelector<HTMLElement>(`.${styles.face}`)!,
-      x: key.offsetLeft + key.offsetWidth / 2,
-      y: key.offsetTop + key.offsetHeight / 2,
-      // The light it is drawn in now.
-      lx: "",
-      ly: "",
-    }));
+    const centers = keys.map((key) => {
+      const face = key.querySelector<HTMLElement>(`.${styles.face}`)!;
+      return {
+        x: key.offsetLeft + key.offsetWidth / 2,
+        y: key.offsetTop + key.offsetHeight / 2,
+        turnX: frameDial(face, "--lx", -LIGHT, LIGHT),
+        turnY: frameDial(face, "--ly", 0, LIGHT),
+        // The light it is drawn in now.
+        lx: "",
+        ly: "",
+      };
+    });
     let glowX = "";
     const state = lampRef.current;
     let raf = 0;
@@ -379,18 +386,20 @@ export function CarvedDiagram({
         // The lamp stays above the slab: shadows always fall downward.
         const uy = Math.max((cy - ly) / length, 0.35);
         const m = Math.hypot(ux, uy);
-        const nextLx = ((ux / m) * 1.1).toFixed(3);
-        const nextLy = ((uy / m) * 1.1).toFixed(3);
+        const nextLx = ((ux / m) * LIGHT).toFixed(3);
+        const nextLy = ((uy / m) * LIGHT).toFixed(3);
         if (nextLx === center.lx && nextLy === center.ly) continue;
         center.lx = nextLx;
         center.ly = nextLy;
-        center.face.style.setProperty("--lx", nextLx);
-        center.face.style.setProperty("--ly", nextLy);
+        center.turnX(nextLx);
+        center.turnY(nextLy);
       }
-      const nextGlowX = `${(state.x * 100).toFixed(1)}%`;
+      const nextGlowX = (state.x * 100).toFixed(1);
       if (nextGlowX === glowX) return;
       glowX = nextGlowX;
-      glow?.current?.style.setProperty("--e6-lamp-x", glowX);
+      // Far past both edges: the mouse may be anywhere in the window.
+      if (glow?.current)
+        frameDial(glow.current, "--e6-lamp-x", -1000, 1000, "%")(glowX);
     };
     const tick = () => {
       state.x += (state.tx - state.x) * 0.08;
