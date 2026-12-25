@@ -111,7 +111,10 @@ describe("BrowseCatalog", () => {
   let fetchSpy: ReturnType<typeof vi.spyOn> | undefined;
   let previewFetches = 0;
   let previewRequestInits: Array<RequestInit | undefined> = [];
-  /** The preview API's next answers' statuses (200 once they run out). */
+  /**
+   * The preview API's next answers' statuses (200 once they run out); 0 is
+   * an answer whose connection drops in the middle of its body.
+   */
   let previewStatuses: number[] = [];
 
   const createMatchMediaResult = (matches: boolean): MediaQueryList =>
@@ -142,6 +145,14 @@ describe("BrowseCatalog", () => {
         previewFetches += 1;
         previewRequestInits.push(init);
         const status = previewStatuses.shift() ?? 200;
+        if (status === 0)
+          return Promise.resolve(
+            new Response(
+              new ReadableStream({
+                start: (body) => body.error(new TypeError("network error")),
+              }),
+            ),
+          );
         return Promise.resolve(
           status === 200
             ? new Response(JSON.stringify({ diagram: "flowchart TD\nA-->B" }), {
@@ -761,6 +772,70 @@ describe("BrowseCatalog", () => {
       "data-status",
       "ready",
     );
+    warn.mockRestore();
+  });
+
+  it("tries a preview again when its answer breaks off", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    // Fetched ahead, then again as the card opens.
+    previewStatuses = [0, 0];
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "loading",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "ready",
+    );
+    warn.mockRestore();
+  });
+
+  it("still tries again after the pointer slips to another row and back", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() =>
+      createBrowseResult([createEntry("next.js"), createEntry("swr")]),
+    );
+    previewStatuses = [429, 429];
+    render(<BrowseCatalog initialQuery={{}} />);
+    const first = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    const second = screen.getByText(repoName("vercel/swr")).closest("tr")!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(first);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    await act(async () => {
+      fireEvent.mouseLeave(first);
+      fireEvent.mouseEnter(second);
+      await vi.advanceTimersByTimeAsync(20);
+      fireEvent.mouseLeave(second);
+      fireEvent.mouseEnter(first);
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    const preview = screen.getByTestId("mermaid-preview");
+    expect(preview).toHaveTextContent("vercel/next.js");
+    expect(preview).toHaveAttribute("data-status", "ready");
     warn.mockRestore();
   });
 
