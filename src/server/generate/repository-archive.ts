@@ -260,8 +260,6 @@ async function unpackTar(
 export function startRepositoryArchive(params: {
   username: string;
   repo: string;
-  /** A commit, branch or "refs/pull/1/head"; the default branch without it. */
-  ref?: string;
   /** The caller's own GitHub credentials, for a private repository. */
   headers?: HeadersInit;
   worthOf: ArchiveWorth;
@@ -275,17 +273,14 @@ export function startRepositoryArchive(params: {
   const files = new Map<string, Uint8Array>();
   const leftOut: LeftOut = { longPaths: 0, deepPaths: 0 };
   let commit: string | null = null;
-  const ref = params.ref
-    ? params.ref.split("/").map(encodeURIComponent).join("/")
-    : null;
   const name = `${encodeURIComponent(params.username)}/${encodeURIComponent(params.repo)}`;
   const get = (url: string, headers?: HeadersInit) =>
     fetch(url, { signal, cache: "no-store", redirect: "manual", headers });
   const read = async (): Promise<boolean> => {
-    let url = `${PUBLIC_HOST}/${name}/tar.gz/${ref ?? "HEAD"}`;
+    let url = `${PUBLIC_HOST}/${name}/tar.gz/HEAD`;
     if (params.headers) {
       const answer = await get(
-        `https://api.github.com/repos/${name}/tarball${ref ? `/${ref}` : ""}`,
+        `https://api.github.com/repos/${name}/tarball`,
         params.headers,
       );
       await answer.body?.cancel();

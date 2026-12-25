@@ -68,15 +68,11 @@ export interface ReadingRules {
   readmeCharacters: number;
 }
 
-/** How much of a repository is shown, in characters. */
-export interface ReadingLimits {
-  sourceCharacters: number;
-  readmeCharacters: number;
-  treeCharacters: number;
-}
-
-/** For the video writers, who quote real code on screen. */
-export const VIDEO_READING_LIMITS: ReadingLimits = {
+/**
+ * How much of a repository is shown, in characters, to the video writers, who
+ * quote real code on screen.
+ */
+export const VIDEO_READING_LIMITS = {
   sourceCharacters: 48_000,
   readmeCharacters: 8_500,
   treeCharacters: 24_000,
@@ -462,14 +458,11 @@ function groupPathsByFolder(
 }
 
 /** What the video writers read of a repository beside its code. */
-export function prepareRepositoryContext(
-  data: GithubData,
-  limits: ReadingLimits,
-) {
+export function prepareRepositoryContext(data: GithubData) {
   const selectedPaths = rankSourcePaths(data, MAX_SOURCE_FILES);
   const allPaths = data.fileTree.split("\n");
   const { isSource } = readingRules(data.pathTypes);
-  const { readmeCharacters } = limits;
+  const { readmeCharacters, treeCharacters } = VIDEO_READING_LIMITS;
   const runtimePaths = allPaths.filter(isSource);
   // Large code repositories do not need test/asset inventories in the model
   // prompt. Keep the original tree for small or primarily non-code projects.
@@ -513,7 +506,7 @@ export function prepareRepositoryContext(
     const cost =
       (folder === path ? 0 : path.length - folder.length) +
       (opened.has(folder) ? 0 : folder.length + 3);
-    if (characters + cost > limits.treeCharacters) continue;
+    if (characters + cost > treeCharacters) continue;
     paths.push(path);
     opened.add(folder);
     characters += cost;
