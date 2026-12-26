@@ -121,6 +121,13 @@ What the /advertise figures count (audited December 25, 2026):
 - Not the bots PostHog names (`$virt_traffic_type` `Bot` and `AI Agent`, about
   550 views in 30 days), except Claude's desktop app, where a person reads. Its
   `Automation` type is a guess that also catches people, so those count.
+- **A known crawler is still in the figures**, from November 30 to December 11,
+  2026: Windows Chrome in the US that opens the homepage, then at most one
+  repository page, and never clicks. On December 8 it was 17,425 visitors (10,347
+  of them matched to HostRoyale and Vultr addresses, the rest by the same
+  behaviour); on the other days it is likely, not proven. Ahmed chose on December
+  25, 2026 to leave it in. Don't remove it without asking, and don't describe the
+  figures as free of bots anywhere.
 - The "repo" figures count `/{owner}/{repo}` and the guide, comparison and
   example pages, and their labels say so. A test ties the sections to
   `src/lib/site-sections.ts`, so a new one can't join unnoticed. GitHub's own
