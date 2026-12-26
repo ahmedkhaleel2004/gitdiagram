@@ -2,19 +2,14 @@
    then the carved diagram across the page on a lit slab of its own. The
    generation states sit on a slab while there is nothing to carve yet.
 
-   .workspace and .controlsTheme also give older panels (the video, the
-   credential dialogs) the names they read: --ink, --muted, --surface... */
+   .workspace and .controlsTheme also give the panels inside them (the
+   overview, the connections, the versions) the names they read. */
 .workspace,
 .controlsTheme {
-  --paper: var(--e6-slab);
-  --surface: var(--e6-tile-top);
-  --wash: var(--e6-well);
   --ink: var(--e6-ink);
   --muted: var(--e6-muted);
   --line: rgba(var(--e6-shade), 0.14);
   --info-paper: #fff;
-  --edge: var(--e6-edge);
-  --hard-shadow: transparent;
   --accent: var(--e6-accent);
   color: var(--ink);
 }
@@ -33,17 +28,25 @@
 }
 .slab {
   padding: 26px 32px 30px;
-  --e6-glow-x: var(--e6-lamp-x, 22%);
 }
 .slab[data-run-slab="false"] {
+  position: relative;
   padding: 14px 0 0;
 }
+/* How far across the diagram's slab the lamp stands (.chart; CarvedDiagram
+   moves it with the pointer). Never handed down: set every frame, it would
+   make each of the drawing's hundreds of parts work its style out again. */
+@property --e6-lamp-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 30%;
+}
+
 /* Where the lamp starts, with a mouse (CarvedDiagram sets the same once it
    draws): the server's drawing of the diagram is lit as it will be. */
 @media (hover: hover) and (pointer: fine) {
-  .slab:has([data-diagram-poster]) {
+  .slab:has([data-diagram-poster]) .chart {
     --e6-lamp-x: 25%;
-    --e6-lamp-y: -40%;
   }
 }
 
@@ -71,8 +74,44 @@
   padding-bottom: 2px;
   margin-bottom: -2px;
 }
-.toolbarFold[data-open="true"] > .foldClip {
-  overflow: visible;
+
+/* ───── the keys and the run's panel, which take each other's place ─────
+   Whichever leaves is lifted off the page where it was and fades over what
+   comes; the page takes its next layout in one step (what is left to move
+   glides there: glide.tsx). Opened and closed like the folds above, they
+   moved the whole diagram on every frame. */
+.toolbarPanel,
+.workPanel {
+  transition:
+    opacity 180ms ease,
+    display 180ms allow-discrete;
+}
+.toolbarPanel[data-open="false"],
+.workPanel[data-open="false"] {
+  display: none;
+  position: absolute;
+  inset: 14px 0 auto;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Only once a run has started: a stored diagram's page opens with its keys
+   in place. */
+@starting-style {
+  .workspace[data-live-run="true"] .toolbarPanel[data-open="true"],
+  .workspace[data-live-run="true"] .workPanel[data-open="true"] {
+    opacity: 0;
+  }
+}
+.workPanel[data-open="false"][data-on-slab="true"] {
+  inset: 26px 32px auto;
+  isolation: isolate;
+}
+/* The slab it was on goes with it: as far around it as .slab's padding, and
+   under it the empty diagram's margin. */
+.leavingSlab:global(.e6-slab) {
+  position: absolute;
+  z-index: -1;
+  inset: -26px -32px -52px;
 }
 
 /* ───── the repository and its keys ───── */
@@ -84,11 +123,9 @@
   gap: 18px 32px;
   width: 100%;
 }
-.identity {
+.repositoryTitle {
   min-width: 0;
   max-width: 100%;
-}
-.repositoryTitle {
   margin: 0;
   font-size: 30px;
   font-weight: 640;
@@ -149,13 +186,13 @@
     transform 200ms var(--ease-out),
     color 150ms ease;
 }
-.repositoryTitle a:focus-visible {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: 4px;
-}
 .repositoryTitle a:focus-visible .titleArrow {
   opacity: 1;
   transform: none;
+}
+.identity {
+  min-width: 0;
+  max-width: 100%;
 }
 /* The stored diagram's age, kept quiet under the repository name. The
    reserved line avoids moving the toolbar when the local label appears. */
@@ -181,8 +218,7 @@
   gap: 10px;
 }
 
-/* A quiet key (E6's raised tile); .primary is the purple key. Also used by
-   the video panel and the credential dialogs. */
+/* A quiet key (E6's raised tile); .primary is the purple key. */
 .actionButton {
   position: relative;
   display: inline-flex;
@@ -217,8 +253,7 @@
 .actionButton > svg {
   flex-shrink: 0;
 }
-.actionButton[aria-expanded="true"],
-.actionButton[aria-pressed="true"] {
+.actionButton[aria-expanded="true"] {
   color: var(--e6-ink);
   transform: translateY(1.5px);
   box-shadow:
@@ -250,8 +285,7 @@
     0 4px 2px rgba(var(--e6-shade), 0.16),
     0 8px 14px -4px rgba(var(--e6-key-shade), 0.42);
 }
-.actionButton.primary[aria-expanded="true"],
-.actionButton.primary[aria-pressed="true"] {
+.actionButton.primary[aria-expanded="true"] {
   color: var(--e6-key-ink);
   transform: translateY(2.5px);
   box-shadow:
@@ -263,7 +297,6 @@
     0 1px 1px rgba(var(--e6-shade), 0.2);
 }
 .workspace button:disabled,
-.actionButton:disabled,
 .actionButton[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.5;
@@ -362,7 +395,6 @@
   gap: 9px;
   width: 100%;
   min-height: 44px;
-  margin-top: 8px;
   padding: 0 2px;
   border: 0;
   border-top: 1px solid var(--line);
@@ -372,12 +404,6 @@
   font-weight: 560;
   text-align: left;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
-}
-/* On Info's sheet of paper: one hairline, like the rows above it. */
-.infoPanel .seeConnections {
-  margin-top: 0;
-  box-shadow: none;
 }
 .seeConnections > svg {
   flex-shrink: 0;
@@ -415,11 +441,8 @@
   color: var(--e6-ink);
 }
 .infoCounts .generatedTime {
-  min-width: 0;
-  color: var(--e6-muted);
-}
-.generatedTime[data-date-only] {
   min-width: 11ch;
+  color: var(--e6-muted);
 }
 /* What made it and what it cost: a plain spec sheet, one fact a row, its
    name on the left and its value on the right, ruled by hairlines. */
@@ -493,43 +516,12 @@
 }
 .excerpt {
   margin-top: 14px;
-  font-size: 15.5px;
   line-height: 1.7;
   color: var(--e6-ink-2);
   overflow-wrap: anywhere;
 }
-.excerpt > p {
-  max-width: 78ch;
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 .excerpt > div {
   margin-top: 16px;
-}
-.resultMetadata {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 18px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
-  font-family: var(--e6-mono);
-  font-size: 11.5px;
-  line-height: 1.6;
-  letter-spacing: -0.01em;
-  color: var(--e6-muted);
-  font-variant-numeric: tabular-nums;
-}
-/* The cost is kept, but it is the quietest line in Info. */
-.resultMetadata > span:not(:first-child),
-.infoPanel .resultMetadata {
-  color: var(--e6-faint);
-}
-.generatedTime {
-  min-width: 29ch;
 }
 .generatedTime[data-hydrated="false"] {
   visibility: hidden;
@@ -699,13 +691,8 @@
   flex-shrink: 0;
   color: var(--e6-accent);
 }
-.menuRow:active:not([aria-disabled="true"]),
-.menuRow[aria-expanded="true"] {
+.menuRow:active:not([aria-disabled="true"]) {
   background: rgba(var(--e6-shade), 0.06);
-}
-.menuRow:focus-visible {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: -2px;
 }
 /* Off, but readable: its reason is the point. */
 .menuRow[aria-disabled="true"] {
@@ -818,11 +805,17 @@
 .work {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   min-height: min(56vh, 520px);
   padding: 36px 0 28px;
+  /* A phone's full-width keys end their shadows at the column's edge. */
+  overflow-x: clip;
 }
-.slab[data-run-slab="false"] .work {
+/* Centred only once it has failed: a run's overview fills the panel, and
+   centring it moved the repository and the status up line by line. */
+.work[data-failed="true"] {
+  justify-content: center;
+}
+.workPanel[data-on-slab="false"] .work {
   min-height: 0;
   padding: 26px 0 6px;
 }
@@ -1151,9 +1144,6 @@
   border-left: 1px solid var(--line);
   box-shadow: inset 1px 0 0 var(--e6-lip-soft);
 }
-.detailBody .excerpt {
-  font-size: 14.5px;
-}
 .diagnostics {
   width: min(100%, 600px);
   margin: 26px auto 0;
@@ -1162,9 +1152,7 @@
 
 .workspace button:focus-visible,
 .workspace a:focus-visible,
-.workspace summary:focus-visible,
-.actionButton:focus-visible,
-.primary:focus-visible {
+.workspace summary:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
 }
@@ -1331,17 +1319,22 @@
     padding: 20px 14px 22px;
     border-radius: 24px;
   }
+  .workPanel[data-open="false"][data-on-slab="true"] {
+    inset: 20px 14px auto;
+  }
+  .leavingSlab:global(.e6-slab) {
+    inset: -20px -14px -40px;
+    border-radius: 24px;
+  }
   /* Info sits beside the title. Keep two equally wide keys per row,
      with room for full-size labels even before the fonts load. */
   .resultToolbar {
     position: relative;
     gap: 10px;
   }
-  .identity {
+  .repositoryTitle {
     max-width: calc(100% - 82px);
     padding: 7px 0 7px 4px;
-  }
-  .repositoryTitle {
     font-size: 24px;
   }
   .titleArrow {
@@ -1352,7 +1345,6 @@
     width: 100%;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
   }
   .resultToolbar[data-video="false"] .editInMermaid {
     grid-column: 1 / -1;
@@ -1440,10 +1432,6 @@
   }
   .exportActionButton {
     min-height: 48px;
-    font-size: 13.5px;
-  }
-  .excerpt {
-    font-size: 15px;
   }
   .diagram {
     margin-top: 18px;
@@ -1519,10 +1507,8 @@
     align-items: center;
     gap: 14px;
   }
-  .identity {
-    flex: 1;
-  }
   .repositoryTitle {
+    flex: 1;
     overflow: hidden;
     font-size: 23px;
     white-space: nowrap;
@@ -1567,8 +1553,7 @@
     transition: none !important;
   }
   .actionButton:active:not(:disabled),
-  .actionButton[aria-expanded="true"],
-  .actionButton[aria-pressed="true"] {
+  .actionButton[aria-expanded="true"] {
     transform: none !important;
   }
   .activityMark i {

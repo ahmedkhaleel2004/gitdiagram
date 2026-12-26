@@ -105,31 +105,6 @@ export function RepositoryToolbar({
       Video
     </button>
   );
-  const keys = (
-    <>
-      {infoKey}
-      <DiagramExport
-        repository={repository}
-        diagram={diagram}
-        getDiagram={getDiagram}
-        disabled={pending}
-        readme={readme}
-      />
-      <EditInMermaid
-        isPublic={Boolean(readme)}
-        repository={repository}
-        diagram={diagram}
-        disabled={pending}
-      />
-      {videoKey}
-      <RegenerateMenu
-        triggerRef={regenerateRef}
-        disabled={pending}
-        onRegenerate={onRegenerate}
-        regenerateDisabled={regenerateDisabled}
-      />
-    </>
-  );
   return (
     <div className={styles.resultToolbar} data-video={Boolean(video)}>
       <div className={styles.identity}>
@@ -154,7 +129,27 @@ export function RepositoryToolbar({
         <DiagramAge date={lastGenerated} />
       </div>
       <div className={styles.actions}>
-        {keys}
+        {infoKey}
+        <DiagramExport
+          repository={repository}
+          diagram={diagram}
+          getDiagram={getDiagram}
+          disabled={pending}
+          readme={readme}
+        />
+        <EditInMermaid
+          isPublic={Boolean(readme)}
+          repository={repository}
+          diagram={diagram}
+          disabled={pending}
+        />
+        {videoKey}
+        <RegenerateMenu
+          triggerRef={regenerateRef}
+          disabled={pending}
+          onRegenerate={onRegenerate}
+          regenerateDisabled={regenerateDisabled}
+        />
         <InfoPanel
           id={historyId}
           open={historyVisible}
