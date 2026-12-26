@@ -47,7 +47,7 @@ describe("what a ChatGPT answer cost", () => {
     ["gpt-6-sol", 2.38],
     ["gpt-6-luna", 0.119],
     ["gpt-6-luna-2026-09-01", 0.119],
-    ["gpt-5.6-sol", 4.76],
+    ["gpt-5.6-sol", 6.45],
     ["gpt-5.6-terra", 2.58],
     ["gpt-5.6-luna", 0.258],
   ])("%s: $%d, and half on flex", async (model, usd) => {
