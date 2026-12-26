@@ -119,6 +119,73 @@ describe("accents in display text", () => {
 });
 
 describe("explainer shots", () => {
+  it("labels a panel when even one line is invented, including later typing", () => {
+    const code = {
+      kind: "code",
+      title: "src/app.ts",
+      lines: ["export function createApp() {", "  return new Router();", "}"],
+    };
+    const { plan, warnings } = normalizeShots(
+      script,
+      new Map([
+        [
+          0,
+          {
+            elements: [
+              { ...code, id: "mixed", lines: [...code.lines, "fake()"] },
+              { ...code, id: "typed" },
+              {
+                kind: "terminal",
+                id: "terminal",
+                title: "Shell",
+                lines: ["$ bun"],
+              },
+            ],
+          },
+        ],
+        [
+          1,
+          {
+            actions: [
+              { do: "type", target: "typed", line: "startServer();" },
+              { do: "type", target: "terminal", line: "$ bun run dev" },
+            ],
+          },
+        ],
+        [
+          2,
+          {
+            elements: [
+              {
+                ...code,
+                id: "typed",
+                lines: ["export function createApp() {", "…"],
+              },
+            ],
+          },
+        ],
+        [
+          3,
+          {
+            actions: [
+              { do: "type", target: "typed", line: "return new Router();" },
+            ],
+          },
+        ],
+      ]),
+      facts,
+    );
+    expect(plan.beats[0]!.elements.map((e) => e.title)).toEqual([
+      "src/app.ts · simplified",
+      "src/app.ts · simplified",
+      "Shell",
+    ]);
+    expect(plan.beats[2]!.elements[0]!.title).toBe("src/app.ts");
+    expect(
+      warnings.filter((w) => w.includes("code not verbatim")),
+    ).toHaveLength(2);
+  });
+
   it("clips on-screen text at a word boundary", () => {
     expect(clip("One tree: validate, inject, document", 30)).toBe(
       "One tree: validate, inject…",
@@ -720,6 +787,58 @@ describe("limits on what a designer sends", () => {
     );
     expect(warnings).toHaveLength(51);
     expect(warnings.at(-1)).toBe("…and 110 more warnings");
+  });
+
+  it("preserves real zeroes and never invents missing values or success statuses", () => {
+    const elements = [
+      { id: "n", kind: "number", value: 0 },
+      ...[undefined, null, "", false, "none"].map((value, k) => ({
+        id: "bad" + k,
+        kind: "number",
+        value,
+      })),
+      {
+        id: "chart",
+        kind: "bars",
+        items: [{ label: "known", value: "0" }, { label: "unknown" }],
+      },
+      { id: "req", kind: "request", url: "/items", status: "ok" },
+    ];
+    const actions = [
+      { do: "count", target: "n" },
+      { do: "count", target: "n", value: 0 },
+    ];
+    const { plan } = normalizeShots(
+      one,
+      new Map([[0, { elements, actions }]]),
+      facts,
+    );
+    expect(plan.beats[0]!.elements).toMatchObject([
+      { value: 0 },
+      { items: [{ label: "known", value: 0 }] },
+      { status: null },
+    ]);
+    expect(plan.beats[0]!.actions).toMatchObject([{ do: "count", value: 0 }]);
+  });
+
+  it("checks the address on later typed lines and replacement labels too", () => {
+    const elements = [
+      { id: "t", kind: "terminal", lines: ["$ run"] },
+      { id: "label", kind: "chip", text: "ready" },
+    ];
+    const actions = [
+      { do: "type", target: "t", line: "try spam.net" },
+      { do: "replace", target: "label", text: "spam.net" },
+      { do: "type", target: "t", line: "gitdiagram.com" },
+    ];
+    const { plan } = normalizeShots(
+      one,
+      new Map([[0, { elements, actions }]]),
+      { ...facts, material: "gitdiagram.com" },
+    );
+    expect(plan.beats[0]!.actions).toMatchObject([
+      { do: "type", line: "gitdiagram.com" },
+    ]);
   });
 
   it("keeps web addresses off the screen unless the repository names them", () => {

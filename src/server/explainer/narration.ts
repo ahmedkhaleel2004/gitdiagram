@@ -8,6 +8,7 @@ import { normalizeWord } from "./text";
 
 const LEAD_IN_SECONDS = 0.4;
 const TAIL_SECONDS = 3.6;
+const CONTINUES_SENTENCE = /[,;:—]$/;
 
 export interface Narration {
   clips: Buffer[];
@@ -40,8 +41,8 @@ const seconds = (value: number) => Number(value.toFixed(3));
  * Voice the whole script as one continuous take, so the delivery carries from
  * scene to scene the way a storyteller's does (separate takes per scene each
  * restarted the voice's tone and joined with a gap), then split the take back
- * into beats with the word timestamps. A scene starts on a new paragraph,
- * which the voice reads as a slightly longer breath.
+ * into beats with the word timestamps. A paragraph gives the voice a longer
+ * breath when a scene cut coincides with the end of a sentence.
  *
  * A VoiceUnavailableError (the voice's balance ran out) is passed on as it
  * is, so the caller can tell it apart.
@@ -55,19 +56,16 @@ export async function narrateBeats(
   const spans = beats.map((beat, index) => {
     const said = beat.narration;
     const last = index === beats.length - 1;
-    // A beat may end mid-sentence now that the take runs on, but a scene or
-    // the film always ends on a full stop.
-    const sceneEnds = last || beats[index + 1]?.scene !== beat.scene;
-    const line =
-      sceneEnds && !/[.!?…]$/.test(said)
-        ? `${said.replace(/[,;:]$/, "")}.`
-        : said;
-    if (text)
-      text +=
-        index > 0 && beats[index - 1]!.scene !== beat.scene ? "\n\n" : " ";
+    const sceneEnds = beats[index + 1]?.scene !== beat.scene;
+    const paragraphEnds = last || (sceneEnds && !CONTINUES_SENTENCE.test(said));
     const from = text.length;
-    text += line;
-    return { from, to: text.length };
+    text +=
+      paragraphEnds && !/[.!?…]$/.test(said)
+        ? `${said.replace(CONTINUES_SENTENCE, "").trimEnd()}.`
+        : said;
+    const to = text.length;
+    if (!last) text += paragraphEnds ? "\n\n" : " ";
+    return { from, to };
   });
 
   const take = await speak(text, say, signal);

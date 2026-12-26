@@ -48,6 +48,7 @@ import {
 import { VideoCreditError } from "./claude-credit-pause";
 import type { RepositoryContextInput } from "./repository";
 import type { Script } from "./script";
+import { normalizeShots } from "./shots";
 
 const input: RepositoryContextInput = {
   owner: "acme",
@@ -63,13 +64,13 @@ const input: RepositoryContextInput = {
   sourceText: "",
 };
 
-const OPUS: Planner = { model: "claude-opus-5-5", effort: "low" };
+const OPUS: Planner = { model: "claude-opus-5-6", effort: "low" };
 const SOL: Planner = { model: "gpt-6.1-sol", effort: "medium" };
 const STANDARD: Planner = { ...OPUS, designer: SOL };
 const PREMIUM: Planner = { ...OPUS, fallback: SOL };
-const HAIKU: Planner = { model: "claude-haiku-5-5", effort: "medium" };
-// Opus writes, Haiku designs, Sol stands behind both.
-const ALL_CLAUDE: Planner = { ...OPUS, designer: HAIKU, fallback: SOL };
+const SONNET: Planner = { model: "claude-sonnet-5-6", effort: "medium" };
+// Opus writes, Sonnet designs, Sol stands behind both.
+const ALL_CLAUDE: Planner = { ...OPUS, designer: SONNET, fallback: SOL };
 const PICTURE = {
   id: "img1",
   mediaType: "image/webp" as const,
@@ -132,6 +133,23 @@ const failing = (error: Error) => ({
   },
 });
 
+const sceneReply = (shots: unknown[]) =>
+  reply({
+    stop_reason: "tool_use",
+    content: [{ type: "tool_use", name: "write_shots", input: { shots } }],
+  });
+
+const exhaustedCredit = () =>
+  failing(
+    new Anthropic.APIError(
+      400,
+      undefined,
+      "Your credit balance is too low to access the Anthropic API.",
+      new Headers(),
+      "invalid_request_error",
+    ),
+  );
+
 /** An OpenAI response calling write_script with a script of `words` words. */
 function openAIScriptReply(words: number, status = "completed") {
   return {
@@ -167,7 +185,7 @@ function openAIShotsReply(request: { input: Array<{ content: unknown }> }) {
         arguments: JSON.stringify({
           shots: beats.map((beat) => ({
             beat: Number(beat),
-            elements: [],
+            elements: [{ kind: "heading", text: "Demo" }],
             actions: [],
           })),
         }),
@@ -189,7 +207,10 @@ function claudeShotsReply(request: {
         type: "tool_use",
         name: "write_shots",
         input: {
-          shots: beats.map((beat) => ({ beat: Number(beat), elements: [] })),
+          shots: beats.map((beat) => ({
+            beat: Number(beat),
+            elements: [{ kind: "heading", text: "Demo" }],
+          })),
         },
       },
     ],
@@ -235,6 +256,38 @@ beforeEach(() => {
 });
 
 describe("the director", () => {
+  it("rejects a retired model in any role before making a request", () => {
+    const retired = { ...SONNET, model: "anthropic/claude-haiku-5-5" };
+    for (const planner of [
+      retired,
+      { ...SONNET, designer: retired },
+      { ...SONNET, fallback: retired },
+    ])
+      expect(() => createFilmWriters(input, planner)).toThrow(/retired/);
+    expect(stream).not.toHaveBeenCalled();
+    expect(claudeCreate).not.toHaveBeenCalled();
+  });
+
+  it.each(["claude-sonnet-5-6", "claude-opus-5-6"])(
+    "shares the director cache with every %s designer",
+    async (model) => {
+      stream
+        .mockReturnValueOnce(scriptReply(120))
+        .mockImplementation(claudeShotsReply);
+      const writers = createFilmWriters(input, { model, effort: "medium" });
+      const script = await writers.direct();
+      await writers.design(script);
+      expect(claudeCreate).not.toHaveBeenCalled();
+      expect(stream).toHaveBeenCalledTimes(1 + designGroups(script).length);
+      for (const [request] of stream.mock.calls) {
+        expect(request.model).toBe(model);
+        expect(request.messages[0].content.at(-2).cache_control).toEqual({
+          type: "ephemeral",
+        });
+      }
+      expect(writers.model).toBe(model);
+    },
+  );
   it("writes with GPT-6.1 Sol through the Responses API", async () => {
     create.mockResolvedValueOnce(openAIScriptReply(120));
     const writers = createFilmWriters(input, SOL);
@@ -287,7 +340,7 @@ describe("the director", () => {
       isPrewarm(request) ? PREWARM_REPLY : openAIShotsReply(request),
     );
     const writers = createFilmWriters(input, STANDARD);
-    expect(writers.model).toBe("claude-opus-5-5+gpt-6.1-sol");
+    expect(writers.model).toBe("claude-opus-5-6+gpt-6.1-sol");
     const script = await writers.direct();
     // The prewarm was the only OpenAI call while Opus directed.
     expect(openAIRequests().map(isPrewarm)).toEqual([true]);
@@ -357,7 +410,7 @@ describe("the director", () => {
     });
     const writers = createFilmWriters(input, PREMIUM);
     await writers.direct();
-    // Opus 5.5 input is $4 per million: 2 × $4 for the hour, 1.25 × $4 for five minutes.
+    // Opus 5.6 input is $4 per million: 2 × $4 for the hour, 1.25 × $4 for five minutes.
     expect(writers.usage.costUsd).toBeCloseTo(8 + 5);
   });
 
@@ -387,7 +440,7 @@ describe("the director", () => {
         : openAIShotsReply(request),
     );
     const writers = createFilmWriters(input, PREMIUM);
-    expect(writers.model).toBe("claude-opus-5-5");
+    expect(writers.model).toBe("claude-opus-5-6");
     const script = await writers.direct();
     expect(writers.model).toBe("gpt-6.1-sol");
     const designed = await writers.design(script);
@@ -399,20 +452,14 @@ describe("the director", () => {
   });
 
   it("says the Claude credit ran out, in the script or in the scenes, and calls nobody else", async () => {
-    const outOfCredit = new Anthropic.APIError(
-      400,
-      undefined,
-      "Your credit balance is too low to access the Anthropic API.",
-      new Headers(),
-      "invalid_request_error",
-    );
-    stream.mockReturnValue(failing(outOfCredit));
-    const writers = createFilmWriters(input, { ...OPUS, designer: HAIKU });
+    stream.mockReturnValue(exhaustedCredit());
+    const writers = createFilmWriters(input, { ...OPUS, designer: SONNET });
     await expect(writers.direct()).rejects.toBeInstanceOf(VideoCreditError);
     expect(stream).toHaveBeenCalledTimes(1);
     await expect(writers.design(scriptOf(30))).rejects.toBeInstanceOf(
       VideoCreditError,
     );
+    expect(stream).toHaveBeenCalledTimes(5);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -523,6 +570,20 @@ describe("the director", () => {
     expect(script.beats[0]!.narration.split(" ")).toHaveLength(67);
   });
 
+  it.each([
+    [reply({ stop_reason: "refusal" }), VideoRefusalError],
+    [exhaustedCredit(), VideoCreditError],
+  ] as const)(
+    "propagates a terminal shortening error even if the draft fits the hard limit (%#)",
+    async (failure, expected) => {
+      stream.mockReturnValueOnce(scriptReply(268)).mockReturnValueOnce(failure);
+      await expect(
+        createFilmWriters(input, SONNET).direct(),
+      ).rejects.toBeInstanceOf(expected);
+      expect(stream).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("sends a script with too many beats back to be shortened", async () => {
     stream
       .mockReturnValueOnce(scriptReply(144, "tool_use", 36))
@@ -551,6 +612,158 @@ describe("the director", () => {
 describe("the designers", () => {
   const script = scriptOf(3, (i) => `s${i}`, 6);
 
+  it("retries just the scene that opens on a nonexistent file, using the full tree", async () => {
+    const facts = { paths: ["deep/src/main.ts"], sourceText: "" };
+    const file = (path: string) => ({ id: "file", kind: "file", path });
+    stream
+      .mockReturnValueOnce(
+        sceneReply([
+          { beat: 0, elements: [file("made-up.ts")] },
+          { beat: 1, elements: [{ kind: "chip", text: "later" }] },
+        ]),
+      )
+      .mockReturnValueOnce(
+        sceneReply([
+          { beat: 2, elements: [file("deep/src/main.ts")] },
+          { beat: 3, actions: [{ do: "pulse", target: "file" }] },
+        ]),
+      )
+      .mockReturnValueOnce(
+        sceneReply([
+          { beat: 0, elements: [file("main.ts")] },
+          { beat: 1, actions: [{ do: "pulse", target: "file" }] },
+        ]),
+      );
+    const writers = createFilmWriters(input, SONNET, { facts });
+    const twoScenes = scriptOf(3, (i) => (i < 2 ? "a" : "b"));
+    const progress = vi.fn();
+    const shots = await writers.design(twoScenes, undefined, progress);
+    expect(progress).toHaveBeenCalledTimes(2);
+    expect(writers.usage.calls).toBe(3);
+    const { plan } = normalizeShots(twoScenes, shots, facts);
+    expect(plan.beats.map((b) => b.elements[0]?.path)).toEqual([
+      "deep/src/main.ts",
+      undefined,
+      "deep/src/main.ts",
+      undefined,
+    ]);
+    expect(plan.beats[1]!.actions[0]!.do).toBe("pulse");
+  });
+
+  it("keeps the later subject and its actions when the retry is worse", async () => {
+    const scene = scriptOf(3, () => "a", 3);
+    stream
+      .mockReturnValueOnce(
+        sceneReply([
+          { beat: 0, elements: [] },
+          {
+            beat: 1,
+            elements: [
+              { id: "repo", kind: "heading", text: "Demo", at: "word" },
+            ],
+          },
+          { beat: 2, actions: [{ do: "pulse", target: "repo" }] },
+        ]),
+      )
+      .mockReturnValueOnce(
+        sceneReply([
+          { beat: 0, elements: [{ kind: "heading", text: "Only a heading" }] },
+        ]),
+      );
+    const shots = await createFilmWriters(input, PREMIUM).design(scene);
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(create).not.toHaveBeenCalled();
+    const { plan, warnings } = normalizeShots(scene, shots, {
+      paths: [],
+      sourceText: "",
+    });
+    expect(plan.beats[0]!.elements[0]).toMatchObject({
+      id: "repo",
+      at: "",
+      text: "Demo",
+    });
+    expect(plan.beats[1]!.elements).toEqual([]);
+    expect(plan.beats[2]!.actions[0]!.target).toEqual(["repo"]);
+    expect(warnings).toContain("advanced repo to open scene 0");
+  });
+
+  it("retries each concurrent picture rejection once with just text", async () => {
+    const writers = createFilmWriters(input, SONNET, { images: [PICTURE] });
+    stream.mockImplementation(
+      (request: Parameters<typeof claudeShotsReply>[0]) =>
+        request.messages[0]!.content.length > 2
+          ? failing(Object.assign(new Error("Invalid image"), { status: 400 }))
+          : claudeShotsReply(request),
+    );
+    const shots = await writers.design(script);
+    expect(writers.pictureIds).toEqual([]);
+    expect(shots.size).toBe(script.beats.length);
+    expect(stream).toHaveBeenCalledTimes(2 * designGroups(script).length);
+  });
+
+  it("forgets a picture that a parallel request later rejects", async () => {
+    const writers = createFilmWriters(input, SONNET, { images: [PICTURE] });
+    stream
+      .mockReturnValueOnce(
+        sceneReply([{ beat: 0, elements: [{ kind: "image", src: "img1" }] }]),
+      )
+      .mockReturnValueOnce({
+        finalMessage: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          throw Object.assign(new Error("Invalid image"), { status: 400 });
+        },
+      })
+      .mockImplementation(claudeShotsReply);
+    const shots = await writers.design(script);
+    expect(writers.pictureIds).toEqual([]);
+    expect(shots.has(0)).toBe(false);
+    expect(shots.size).toBe(5);
+  });
+
+  it("reports exhausted credit even when a previous scene was refused", async () => {
+    stream
+      .mockReturnValueOnce(reply({ stop_reason: "refusal" }))
+      .mockReturnValueOnce(exhaustedCredit())
+      .mockImplementation(claudeShotsReply);
+    await expect(
+      createFilmWriters(input, SONNET).design(script),
+    ).rejects.toBeInstanceOf(VideoCreditError);
+    expect(stream).toHaveBeenCalledTimes(6);
+  });
+
+  it("counts empty replies against the same retry budget as broken tool calls", async () => {
+    stream
+      .mockReturnValueOnce(reply({ stop_reason: "max_tokens" }))
+      .mockReturnValueOnce(
+        sceneReply([
+          null,
+          {
+            beat: 0,
+            elements: [{ kind: "image", src: "img1" }, { kind: "arrow" }],
+          },
+          { beat: 1, elements: [{ kind: "heading", text: "Visit spam.net" }] },
+          { beat: 2, elements: [{ kind: "browser", url: "/demo" }] },
+          { beat: 3, actions: [{ do: "reset" }] },
+        ]),
+      );
+    await expect(
+      createFilmWriters(input, PREMIUM).design(scriptOf(3, () => "a")),
+    ).rejects.toThrow("4 of 4 beats have no shot");
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("propagates even one scene refusal without handing it to another model", async () => {
+    stream
+      .mockReturnValueOnce(reply({ stop_reason: "refusal" }))
+      .mockImplementation(claudeShotsReply);
+    await expect(
+      createFilmWriters(input, PREMIUM).design(script),
+    ).rejects.toBeInstanceOf(VideoRefusalError);
+    expect(stream).toHaveBeenCalledTimes(6);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("retries a failed scene once on the director's model", async () => {
     create.mockImplementation(async (request: OpenAIRequest) => {
       if (JSON.stringify(request.input).includes("scene s2"))
@@ -566,7 +779,7 @@ describe("the designers", () => {
       model: string;
       messages: Array<{ content: Array<{ cache_control?: unknown }> }>;
     };
-    expect(retry.model).toBe("claude-opus-5-5");
+    expect(retry.model).toBe("claude-opus-5-6");
     // A lone call writes no cache.
     expect(retry.messages[0]!.content.some((b) => b.cache_control)).toBe(false);
   });
@@ -589,18 +802,18 @@ describe("the designers", () => {
       max_tokens: number;
       messages: Array<{ content: Array<{ cache_control?: unknown }> }>;
     };
-    expect(warm.model).toBe("claude-haiku-5-5");
+    expect(warm.model).toBe("claude-sonnet-5-6");
     expect(warm.max_tokens).toBe(1);
     expect(warm.messages[0]!.content.at(-2)!.cache_control).toBeTruthy();
-    // Opus read 1M and wrote 1M tokens ($4.20); Haiku wrote 1M for five
-    // minutes at the long-prompt rate (5 × $0.125) and one token out.
-    expect(writers.usage.costUsd).toBeCloseTo(4.2 + 0.625);
+    // Opus read 1M and wrote 1M tokens ($4.20); Sonnet wrote 1M for five
+    // minutes at 1.25 × $2 and one token out.
+    expect(writers.usage.costUsd).toBeCloseTo(4.2 + 2.5 + 0.00001, 6);
     expect(create).not.toHaveBeenCalled();
   });
 
   it("hands a scene a Claude designer failed to the other provider, not to Opus", async () => {
     stream.mockImplementation((request: { model: string }) => {
-      if (request.model === "claude-haiku-5-5")
+      if (request.model === "claude-sonnet-5-6")
         return failing(new Error("credit balance is too low"));
       throw new Error("Opus must not be asked");
     });
@@ -620,7 +833,10 @@ describe("the designers", () => {
         const task = request.messages[0]!.content.at(-1)!.text!;
         const beats = /beats ([\d, ]+) and submit/.exec(task)![1]!.split(", ");
         const shots = JSON.stringify(
-          beats.map((beat) => ({ beat: Number(beat), elements: [] })),
+          beats.map((beat) => ({
+            beat: Number(beat),
+            elements: [{ kind: "heading", text: "Demo" }],
+          })),
         );
         return reply({
           stop_reason: "tool_use",
@@ -634,7 +850,7 @@ describe("the designers", () => {
         });
       },
     );
-    const designed = await createFilmWriters(input, HAIKU).design(script);
+    const designed = await createFilmWriters(input, SONNET).design(script);
     expect(designed.size).toBe(6);
   });
 

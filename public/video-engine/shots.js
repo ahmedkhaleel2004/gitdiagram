@@ -77,9 +77,9 @@ function build() {
     else scenes.push({ id: b.scene, beats: [i], transition: b.transition });
   });
   var CYCLE = ["slide", "push", "zoom", "slide", "cut", "push", "zoom"];
-  // How long a scene may stand empty after its cut, and how late in a beat
-  // an element may arrive before the camera frames the beat without it first.
-  var ANCHOR_WAIT = 0.5;
+  // Overlap at a scene change, delay before framing a late arrival, and
+  // the time a new subject needs to be seen before the scene leaves.
+  var CROSSFADE = 0.18;
   var LATE_FRAME = 1.5;
   var MIN_SHOWN = 1.1;
   var endAt = Math.min(DUR - 2.4, T.SPEECH_END + 0.5);
@@ -96,15 +96,15 @@ function build() {
   });
 
   function transitionIn(el, kind, t) {
-    if (kind === "slide") tl.fromTo(el, { x: 180, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, t);
-    else if (kind === "push") tl.fromTo(el, { y: 140, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, t);
-    else if (kind === "zoom") tl.fromTo(el, { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: "power3.out" }, t);
+    if (kind === "slide") tl.fromTo(el, { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, t);
+    else if (kind === "push") tl.fromTo(el, { y: 64, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, t);
+    else if (kind === "zoom") tl.fromTo(el, { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: "power3.out" }, t);
     else tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.06 }, t);
   }
   function transitionOut(el, kind, t) {
-    if (kind === "slide") tl.to(el, { x: -180, opacity: 0, duration: 0.3, ease: "power2.in" }, t - 0.3);
-    else if (kind === "push") tl.to(el, { y: -140, opacity: 0, duration: 0.3, ease: "power2.in" }, t - 0.3);
-    else if (kind === "zoom") tl.to(el, { scale: 1.12, opacity: 0, duration: 0.32, ease: "power2.in" }, t - 0.32);
+    if (kind === "slide") tl.to(el, { x: -80, opacity: 0, duration: 0.3, ease: "power2.in" }, t - 0.3);
+    else if (kind === "push") tl.to(el, { y: -64, opacity: 0, duration: 0.3, ease: "power2.in" }, t - 0.3);
+    else if (kind === "zoom") tl.to(el, { scale: 1.05, opacity: 0, duration: 0.32, ease: "power2.in" }, t - 0.32);
     else tl.to(el, { opacity: 0, duration: 0.05 }, t - 0.05);
   }
 
@@ -142,7 +142,7 @@ function build() {
   }
   function popIn(el, t, o) {
     o = o || {};
-    tl.fromTo(el, { opacity: 0, scale: o.from || 0.7 }, { opacity: 1, scale: 1, duration: o.d || 0.36, ease: o.ease || "back.out(1.7)" }, t);
+    tl.fromTo(el, { opacity: 0, scale: o.from || 0.9 }, { opacity: 1, scale: 1, duration: o.d || 0.36, ease: o.ease || "back.out(1.15)" }, t);
   }
   function riseIn(el, t, o) {
     o = o || {};
@@ -156,6 +156,23 @@ function build() {
   var MONO_FONT = "'Martian Mono'";
   var DISPLAY = function (s) { return "640 " + s + 'px "Archivo Display"'; };
 
+  // Match the server's subject check, including older plans that still
+  // contain empty text after their repository checks.
+  function isSubject(e) {
+    function text(value) { return typeof value === "string" && value.trim().length > 0; }
+    function lines(values) { return Array.isArray(values) && values.some(text); }
+    switch (e.kind) {
+      case "arrow": case "browser": return false;
+      case "heading": case "text": case "chip": case "stamp": return text(e.text);
+      case "box": return text(e.label) || text(e.sub);
+      case "terminal": case "code": return lines(e.lines);
+      case "request": return text(e.url) || lines(e.lines);
+      case "list": return lines(e.items);
+      case "bars": return (e.items || []).some(function (bar) { return text(bar.label); });
+      case "table": return lines(e.columns) || (e.rows || []).some(lines);
+      default: return Boolean(B[e.kind]);
+    }
+  }
   var B = dict();
   B.heading = function (e, layer) {
     var W = e.w * U;
@@ -297,12 +314,12 @@ function build() {
     if (ic) h("span", "", "display:flex;flex-shrink:0;color:" + TONE_ICON[tn], el, icon(e.icon, ic));
     var col = h("div", "", "position:relative;flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:center", el);
     var tw = W - 48 - (ic ? ic + 16 : 0);
-    var ls = fitSize(e.label, function (s) { return "620 " + s + "px Archivo"; }, tw, (e.sub ? H * 0.5 : H * 0.72), 1.12, 40, 16);
+    var ls = fitSize(e.label, function (s) { return "620 " + s + "px Archivo"; }, tw, (e.sub ? H * 0.5 : H * 0.72), 1.12, 46, 16);
     var label = h("div", "", "font:620 " + ls + "px/1.12 Archivo;color:" + TONE_INK[tn] + ";letter-spacing:-0.015em", col, esc(e.label));
     var sub = null;
     if (e.sub) {
-      var ss = Math.max(14, Math.min(21, Math.floor(tw / (e.sub.length * MONO)), Math.floor(H * 0.22)));
-      var subInk = tn === "accent" ? "rgba(18,8,29,0.62)" : tn === "ok" || tn === "bad" ? TONE_INK[tn] : "var(--muted)";
+      var ss = Math.max(14, Math.min(24, Math.floor(tw / (e.sub.length * MONO)), Math.floor(H * 0.22)));
+      var subInk = tn === "accent" ? "rgba(18,8,29,0.76)" : tn === "ok" || tn === "bad" ? TONE_INK[tn] : "var(--muted)";
       sub = h("div", "mono", "margin-top:7px;font:450 " + ss + "px/1.2 " + MONO_FONT + ";letter-spacing:-0.01em;color:" + subInk + ";opacity:" + (tn === "ok" || tn === "bad" ? 0.75 : 1) + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis", col, esc(e.sub));
     }
     fitText(label, H - (sub ? sub.offsetHeight + 7 : 0) - 8, 13);
@@ -319,7 +336,7 @@ function build() {
     // Room above and below the words: clipped to a 1em line, descenders were cut.
     var label = h("span", "", "display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;max-width:100%;overflow:hidden;line-height:1.35", el, face(e.text));
     fitText(label, null, 12);
-    return { el: el, label: label, labelHost: el, face: face, enter: function (t) { popIn(el, t, { from: 0.6 }); } };
+    return { el: el, label: label, labelHost: el, face: face, enter: function (t) { popIn(el, t); } };
   };
   B.file = function (e, layer) {
     var H = e.h * U;
@@ -684,6 +701,18 @@ function build() {
     lip.setAttribute("transform", "translate(0 1.75)");
     var p = line("cut", GROOVE, "1");
     var cut = [lip, p];
+    // One short purple stroke travels just behind the packet. Its length
+    // follows the route, so even a right-angle turn keeps the trail on it.
+    var trail;
+    function flowTrail() {
+      if (!trail) {
+        trail = line("trail", "#9333ea", "0.92");
+        trail.style.strokeDasharray = "0.14 2";
+        trail.style.opacity = 0;
+        trail.setAttribute("stroke-width", "7");
+      }
+      return trail;
+    }
     function headAt(q) {
       var end = q[q.length - 1];
       var prev = q[q.length - 2];
@@ -733,6 +762,7 @@ function build() {
     nodes.push(packets);
     var home = pts[0];
     var packet = h("div", "", "position:absolute;left:" + (home[0] - 11) + "px;top:" + (home[1] - 11) + "px;width:22px;height:22px;border-radius:50%;background:#a855f7;box-shadow:0 0 0 3px rgba(255,255,255,0.92),0 0 0 4.5px rgba(91,33,182,0.35),0 0 20px 6px rgba(168,85,247,0.5);opacity:0", packets);
+    packet.dataset.packet = e.id;
     // The route's bounds (padded to the label's height), for actions that
     // frame or mark the arrow.
     function boxOf(q) {
@@ -752,7 +782,9 @@ function build() {
         legs.push(len);
         total += len;
       }
+      if (!total || until <= t) return;
       var trip = Math.max(0.5, Math.min(1.1, total / 700));
+      var streak = flowTrail();
       var runs = Math.max(1, Math.min(4, Math.floor((until - t) / (trip + 0.2))));
       for (var r = 0; r < runs; r++) {
         var t0 = t + r * (trip + 0.2);
@@ -763,7 +795,10 @@ function build() {
           trip: trip,
           until: until,
           tweens: [
-            tl.fromTo(packet, { x: pts[0][0] - home[0], y: pts[0][1] - home[1], opacity: 1 }, { keyframes: keys, immediateRender: false }, t0).recent(),
+            tl.set([packet, streak], { opacity: 1 }, t0).recent(),
+            tl.fromTo(streak, { strokeDashoffset: 0.14 }, { strokeDashoffset: -0.86, duration: trip, ease: "none", immediateRender: false }, t0).recent(),
+            tl.to(streak, { opacity: 0, duration: 0.1 }, t0 + trip).recent(),
+            tl.fromTo(packet, { x: pts[0][0] - home[0], y: pts[0][1] - home[1] }, { keyframes: keys, immediateRender: false }, t0).recent(),
             tl.to(packet, { opacity: 0, duration: 0.1 }, t0 + trip).recent(),
           ],
         });
@@ -813,7 +848,7 @@ function build() {
           var was = steps[s];
           var now = steps[s + 1];
           var when = t + s * step;
-          tl.fromTo(cut, { attr: { d: was.d } }, { attr: { d: now.d }, duration: step, ease: "none", immediateRender: false }, when);
+          tl.fromTo(trail ? cut.concat(trail) : cut, { attr: { d: was.d } }, { attr: { d: now.d }, duration: step, ease: "none", immediateRender: false }, when);
           tl.fromTo(head, { attr: { transform: was.head } }, { attr: { transform: now.head }, duration: step, ease: "none", immediateRender: false }, when);
           if (label) tl.fromTo(label, { left: was.label.left, top: was.label.top }, { left: now.label.left, top: now.label.top, duration: step, ease: "none", immediateRender: false }, when);
         }
@@ -829,7 +864,7 @@ function build() {
           return false;
         });
         // A packet under way when the ends start moving leaves the old route.
-        if (flying) tl.to(packet, { opacity: 0, duration: 0.1 }, t);
+        if (flying) tl.to([packet, trail], { opacity: 0, duration: 0.1 }, t);
         if (until != null && until > t + d) flow(t + d, until);
         return boxOf(pts);
       },
@@ -854,9 +889,37 @@ function build() {
     sfx("pop", t, -16);
   }
   function camTo(sc, v, t, d) {
-    if (t == null) tl.set(sc.cam, { scale: v.s, x: v.x, y: v.y }, sc.tIn);
-    else tl.to(sc.cam, { scale: v.s, x: v.x, y: v.y, duration: d || 0.9, ease: "power2.inOut" }, t);
+    if (t == null) sc.initialView = v;
+    else sc.moves.push({ t: Math.max(sc.tIn, t), view: v, duration: d || 0.9 });
     sc.view = v;
+  }
+  // Compile a single camera track once the next cue is known. Overlapping
+  // GSAP tweens would disagree on position after a seek or at an MP4 seam.
+  function frameScene(sc) {
+    var current = sc.initialView;
+    tl.set(sc.cam, { scale: current.s, x: current.x, y: current.y }, sc.tIn);
+    var moves = sc.moves.sort(function (a, b) { return a.t - b.t; });
+    moves.forEach(function (move, i) {
+      var end = moves[i + 1] ? moves[i + 1].t : sc.tOut;
+      var duration = Math.min(move.duration, end - move.t);
+      // Skip a fleeting intermediate framing. Use the time for the next
+      // destination instead of whipping the camera through both.
+      if (duration < 0.42 && moves[i + 1]) {
+        moves[i + 1].t = move.t;
+        return;
+      }
+      var v = move.view;
+      if (duration <= 0 || (v.x === current.x && v.y === current.y && v.s === current.s)) return;
+      tl.fromTo(sc.cam, { scale: current.s, x: current.x, y: current.y },
+        { scale: v.s, x: v.x, y: v.y, duration: duration, ease: "power2.inOut", immediateRender: false }, move.t);
+      current = v;
+    });
+  }
+  // An arrival already emphasizes the card. A second scale tween here
+  // would capture a mid-bounce size that depends on the seek direction.
+  function emphasize(it, t, scale) {
+    if (t < it.t + 0.36) return;
+    tl.fromTo(it.el, { scale: 1 }, { scale: scale, duration: 0.15, yoyo: true, repeat: 1, ease: "power2.out", immediateRender: false }, t);
   }
   function applyAction(a, t, sc) {
     var items = sc.items;
@@ -872,13 +935,13 @@ function build() {
           a.rows.forEach(function (n) { var b = first.built.rowBar(n); if (b) tl.fromTo(b, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power3.out" }, t); });
         } else if (first.built.dark) {
           tl.fromTo(first.el, { boxShadow: TERM_REST }, { boxShadow: TERM_LIT, duration: 0.25, immediateRender: false }, t);
-          tl.to(first.el, { scale: 1.03, duration: 0.14, yoyo: true, repeat: 1, ease: "power2.out" }, t);
+          emphasize(first, t, 1.03);
         } else {
           // A part lights up in its own tone; anything else gets a lit plate.
           var tone = first.el.dataset.tone;
           if (!tone) tl.set(first.el, { borderRadius: 16 }, t);
           tl.to(first.el, { backgroundColor: TONE_LIT[tone] || "rgba(233,213,255,0.9)", duration: 0.25 }, t);
-          tl.to(first.el, { scale: 1.05, duration: 0.14, yoyo: true, repeat: 1, ease: "power2.out" }, t);
+          emphasize(first, t, 1.05);
         }
         sfx("tick", t, -17);
         break;
@@ -893,6 +956,8 @@ function build() {
         break;
       case "exit":
         targets.forEach(function (it) {
+          // A slot replacement may already have sent this card out.
+          if (it.gone && it.goneAt <= t) return;
           tl.to(nodesOf(it), { opacity: 0, duration: 0.25, ease: "power2.in" }, t);
           // An arrow spans the canvas; shrinking it would slide it sideways.
           if (!it.arrow) tl.to(it.el, { scale: 0.9, duration: 0.25, ease: "power2.in" }, t);
@@ -922,7 +987,7 @@ function build() {
       case "pulse":
         targets.forEach(function (it) {
           if (it.built.pulse) it.built.pulse(t);
-          else tl.to(it.el, { scale: 1.07, duration: 0.15, yoyo: true, repeat: 1, ease: "power2.out" }, t);
+          else emphasize(it, t, 1.07);
         });
         sfx("tick", t, -17);
         break;
@@ -970,7 +1035,8 @@ function build() {
         if (!first || !first.built.pending || !first.built.pending.length) return;
         var n = first.built.pending.shift();
         tl.set(n.lineNumber ? [n, n.lineNumber] : n, { opacity: 1 }, t);
-        typeIn(n, t, Math.min(0.6, 0.05 + (n.textContent || "").length * 0.015));
+        var typing = Math.min(0.6, 0.05 + (n.textContent || "").length * 0.015, sc.tOut - t - 0.45);
+        if (typing > 0.12) typeIn(n, t, typing);
         sfx("tick", t, -18);
         break;
       case "flow":
@@ -990,8 +1056,7 @@ function build() {
         var view = focusView(targets, sc);
         // A push-in that would barely zoom past the framing is skipped.
         if (!view || view.s < sc.view.s * 1.08) break;
-        tl.to(sc.cam, { scale: view.s, x: F.fx - view.s * view.cx, y: F.fy - view.s * view.cy, duration: 0.75, ease: "power3.inOut" }, t);
-        sc.view = { s: view.s, x: F.fx - view.s * view.cx, y: F.fy - view.s * view.cy };
+        camTo(sc, { s: view.s, x: F.fx - view.s * view.cx, y: F.fy - view.s * view.cy }, t, 0.75);
         sc.focused = true;
         break;
       case "reset":
@@ -1007,7 +1072,6 @@ function build() {
   // every frame; they are near invisible after compression, so renders hold them.
   var RENDER = document.documentElement.classList.contains("render");
   if (!RENDER) {
-    tl.fromTo("#bg-grid", { x: 0, y: 0 }, { x: -40, y: -40, duration: DUR, ease: "none" }, 0);
     tl.fromTo("#bg-glow", { scale: 1, opacity: 0.85 }, { scale: 1.12, opacity: 1, duration: 5, ease: "sine.inOut", yoyo: true, repeat: Math.max(0, Math.floor(DUR / 5) - 1) }, 0);
   }
 
@@ -1020,12 +1084,17 @@ function build() {
     cam.setAttribute("data-camera", "");
     sc.cam = cam;
     sc.items = dict();
-    sc.view = { s: 1, x: 0, y: 0 };
+    sc.view = sc.initialView = { s: 1, x: 0, y: 0 };
+    sc.moves = [];
     tl.set(sec, { visibility: "visible" }, sc.tIn);
     transitionIn(inner, sc.transition, sc.tIn);
     if (!RENDER) tl.fromTo(drift, { scale: 1 }, { scale: 1.015, duration: Math.max(0.5, sc.tOut - sc.tIn), ease: "none" }, sc.tIn);
-    transitionOut(inner, (scenes[k + 1] && scenes[k + 1].transition) || "zoom", sc.tOut);
-    tl.set(sec, { visibility: "hidden" }, sc.tOut);
+    // The next subject starts on the cut. Keep the outgoing one visible
+    // through its first frames, including the handoff to the closing line.
+    var next = scenes[k + 1];
+    var exit = sc.tOut + (next && next.transition === "cut" ? 0.09 : CROSSFADE);
+    transitionOut(inner, next ? next.transition : "zoom", exit);
+    tl.set(sec, { visibility: "hidden" }, exit);
     sound.scene(k);
     if (k > 0) sfx("whoosh", sc.tIn - 0.04, -17, 1, true);
 
@@ -1058,7 +1127,7 @@ function build() {
       });
     });
 
-    var empty = true;
+    var empty = true, needsSubject = true;
     sc.beats.forEach(function (bi, j) {
       var beat = beats[bi];
       var floor = j === 0 ? sc.tIn + 0.3 : TB[bi].start - 0.05;
@@ -1074,12 +1143,20 @@ function build() {
         // Nothing arrives too late to be seen before its scene leaves.
         return { e: e, t: Math.max(floor, Math.min(at, sc.tOut - MIN_SHOWN)) };
       });
-      // A scene never opens on an empty slab: when its first element is cued
-      // well after the cut, it is there from the cut.
-      if (j === 0 && !opening) {
+      // Some older plans lost their opening shot during validation. Bring
+      // their first real subject forward, keeping the other cues intact.
+      var firstSubject = needsSubject;
+      if (needsSubject) {
         var anchor = null;
-        timed.forEach(function (x) { if (x.e.kind !== "arrow" && (!anchor || x.t < anchor.t)) anchor = x; });
-        if (anchor && anchor.t > floor + ANCHOR_WAIT) anchor.t = floor;
+        timed.forEach(function (x) {
+          if (isSubject(x.e) && (!anchor || x.t < anchor.t)) anchor = x;
+        });
+        if (anchor) {
+          needsSubject = false;
+          anchor.t = sc.tIn;
+        }
+        // The window and the subject inside it appear together.
+        timed.forEach(function (x) { if (x.e.kind === "browser") x.t = sc.tIn; });
       }
       var arrowsLast = timed.filter(function (x) { return x.e.kind !== "arrow"; }).concat(timed.filter(function (x) { return x.e.kind === "arrow"; }));
       arrowsLast.forEach(function (x) {
@@ -1158,23 +1235,28 @@ function build() {
       // until then the camera holds what is on screen, not the empty room
       // it will take (unless the beat moves the camera itself).
       if (!(j > 0 && sc.focused && !beat.elements.length)) {
-        var shown = j === 0 ? sc.tIn : TB[bi].start;
+        var shown = firstSubject ? sc.tIn : TB[bi].start;
         var late = null;
         beat.elements.forEach(function (e) {
           var it = sc.items[e.id];
           if (it && !it.arrow && it.t > shown + LATE_FRAME && (late == null || it.t < late)) late = it.t;
         });
         if (late != null && !beat.actions.some(function (a) { return a.do === "focus" || a.do === "reset"; })) {
-          camTo(sc, autoView(sc, late - 0.31), j === 0 ? null : TB[bi].start - 0.3);
+          camTo(sc, autoView(sc, late - 0.31), firstSubject ? null : TB[bi].start - 0.3);
           camTo(sc, autoView(sc), late - 0.3, 0.8);
-        } else camTo(sc, autoView(sc), j === 0 ? null : TB[bi].start - 0.3);
+        } else camTo(sc, autoView(sc), firstSubject ? null : TB[bi].start - 0.3);
         sc.focused = false;
       }
       var left = null;
       beat.actions.forEach(function (a) {
         var cued = cueTime(bi, a.at);
         var t = Math.max(floor + 0.35, cued == null ? (TB[bi].start + TB[bi].end) / 2 : cued - 0.03);
-        t = Math.min(t, sc.tOut - 0.35);
+        // Finish a typed line while there is still time to read it, including
+        // the shorter last scene of a feed cut. Never type into a hidden panel.
+        if (a.do === "type") {
+          var panel = sc.items[a.target[0]];
+          if (panel) t = Math.max(panel.t, Math.min(t, sc.tOut - 1.1));
+        } else t = Math.min(t, sc.tOut - 0.35);
         applyAction(a, t, sc);
         if (a.do === "exit") left = left == null ? t : Math.max(left, t);
         else if (a.do === "focus" || a.do === "reset") left = null;
@@ -1184,12 +1266,13 @@ function build() {
       if (left != null && !sc.focused && left + 0.9 < sc.tOut) camTo(sc, autoView(sc), left + 0.1, 0.7);
     });
 
+    frameScene(sc);
     // A scene the designer never delivered still says its line on screen.
     if (empty) {
       var fallback = sc.beats.map(function (bi) { return beats[bi].narration; }).join(" ");
       var spot = F.h > F.w ? { x: F.L / U, y: F.TOP / U + 0.4, w: (F.R - F.L) / U, h: Math.min(6, (F.BOT - F.TOP) / U - 0.8) } : { x: 1, y: 2.2, w: 14, h: 4.5 };
       var built = B.heading(Object.assign({ text: fallback }, spot), cam);
-      built.enter(sc.tIn + 0.3);
+      built.enter(sc.tIn);
     }
   });
 
@@ -1198,7 +1281,7 @@ function build() {
   label.innerHTML = K.glyph(38) +
     '<span style="font:650 25px/1 Archivo;letter-spacing:-0.02em;color:var(--ink)">GitDiagram</span>' +
     '<i style="width:1.5px;height:24px;background:rgba(66,34,110,0.18);box-shadow:1.5px 0 0 rgba(255,255,255,0.85)"></i>' +
-    '<span class="mono" style="font:500 21px/1 \'Martian Mono\';letter-spacing:-0.01em;color:var(--ink-2)">' + esc(M.owner + "/" + M.repo) + "</span>";
+    '<span class="mono" style="overflow:hidden;text-overflow:ellipsis;font:500 21px/1 \'Martian Mono\';letter-spacing:-0.01em;color:var(--ink-2)">' + esc(M.owner + "/" + M.repo) + "</span>";
   riseIn(label, 0.2, { y: -14, d: 0.5 });
   tl.to(label, { opacity: 0, duration: 0.3 }, endAt - 0.1);
 
@@ -1210,8 +1293,9 @@ function build() {
   // A tall frame keeps the end card inside the area its captions leave free.
   var tall = F.h > F.w;
   var endPad = tall ? F.L + 20 : 150;
-  var endW = F.w - 2 * endPad;
-  var endInner = h("div", "inner", "display:flex;flex-direction:column;justify-content:center;padding:0 " + endPad + "px" + (tall ? ";top:" + F.TOP + "px;bottom:" + (F.h - F.BOT) + "px" : ""), end);
+  var endRight = tall ? F.w - F.R + 20 : endPad;
+  var endW = F.w - endPad - endRight;
+  var endInner = h("div", "inner", "display:flex;flex-direction:column;justify-content:center;padding:0 " + endRight + "px 0 " + endPad + "px" + (tall ? ";top:" + F.TOP + "px;bottom:" + (F.h - F.BOT) + "px" : ""), end);
   var outro = S.outro || S.title;
   var os = fitSize(outro.replace(/\*/g, ""), DISPLAY, endW, tall ? 620 : 420, 1.04, tall ? 120 : 136, tall ? 52 : 60);
   var line = h("div", "disp", "font-size:" + os + "px;line-height:1.04;max-width:" + endW + "px", endInner);
@@ -1220,12 +1304,12 @@ function build() {
     line.appendChild(document.createTextNode(" "));
     return sp;
   });
-  // A feed cut signs off with where to see this diagram, big enough to read on a phone.
-  var sign = FEED
-    ? h("div", "", "margin-top:60px;display:flex;align-items:center;gap:22px;transform-origin:0 50%", endInner, K.glyph(64) + '<span class="mono" style="font:500 40px/1.15 \'Martian Mono\';letter-spacing:-0.02em;color:var(--accent);word-break:break-all">gitdiagram.com/' + esc(M.owner + "/" + M.repo) + "</span>")
-    : h("div", "plate", "margin-top:64px", endInner, K.glyph(46) + '<span class="mono" style="font:500 26px/1 \'Martian Mono\';letter-spacing:-0.01em;color:var(--ink)">github.com/' + esc(M.owner + "/" + M.repo) + '</span><i style="width:1.5px;height:28px;background:rgba(66,34,110,0.18);box-shadow:1.5px 0 0 rgba(255,255,255,0.85)"></i><span style="font:500 24px/1 Archivo;color:var(--muted)">made with GitDiagram</span>');
+  // Tall cuts keep the address in full, wrapped inside the control rail.
+  var sign = tall
+    ? h("div", "", "margin-top:60px;display:flex;align-items:center;gap:22px;transform-origin:0 50%", endInner, K.glyph(64) + '<span class="mono" style="font:500 40px/1.15 \'Martian Mono\';letter-spacing:-0.02em;color:var(--accent);min-width:0;overflow-wrap:anywhere">' + (FEED ? "gitdiagram.com/" : "github.com/") + esc(M.owner) + "/<wbr>" + esc(M.repo) + "</span>")
+    : h("div", "plate", "margin-top:64px", endInner, K.glyph(46) + '<span class="mono" style="overflow:hidden;text-overflow:ellipsis;font:500 26px/1 \'Martian Mono\';letter-spacing:-0.01em;color:var(--ink)">github.com/' + esc(M.owner + "/" + M.repo) + '</span><i style="width:1.5px;height:28px;background:rgba(66,34,110,0.18);box-shadow:1.5px 0 0 rgba(255,255,255,0.85)"></i><span style="font:500 24px/1 Archivo;color:var(--muted)">made with GitDiagram</span>');
   tl.set(end, { visibility: "visible" }, endAt);
-  words.forEach(function (sp, k) { tl.fromTo(sp, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, endAt + 0.1 + k * 0.06); });
+  words.forEach(function (sp, k) { tl.fromTo(sp, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, endAt + k * 0.06); });
   riseIn(sign, endAt + 0.5, { y: 20, d: 0.5 });
 
   sound.mix();

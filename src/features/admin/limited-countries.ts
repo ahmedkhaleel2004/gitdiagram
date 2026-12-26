@@ -4,7 +4,7 @@
 // video already made. The operator picks how limited from the dashboard:
 // - "blocked": no new videos from these countries.
 // - "some": each day, a random share of connections (10% unless the operator
-//   sets another) may make one video, always on the standard models.
+//   sets another) may make one video. The repo star threshold still applies.
 // - "open": the same rules as everywhere else.
 //
 // Shared by the server's rule and the dashboard, which names them.

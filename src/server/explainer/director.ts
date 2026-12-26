@@ -30,6 +30,8 @@ import {
   trimTask,
 } from "./shot-prompt";
 import { SCRIPT_TOOL, SHOTS_TOOL } from "./shot-tools";
+import { hasSceneSubject } from "./shots";
+import { records, type PlanRepositoryFacts } from "./text";
 
 // The model-calling layer: the director writes the script, one designer per
 // scene turns it into shots. planner.ts decides which models play each role.
@@ -404,10 +406,8 @@ async function withRetry<T>(
 }
 
 /**
- * The shots of a designer's reply. Claude Haiku 5.5 sends the array as a JSON
- * string in about one reply in five, usually with a stray character after the
- * closing bracket (experiments/video-haiku-designer), so a string is parsed,
- * whole or up to its last bracket. Anything else is no shots.
+ * Some designers send a JSON string, occasionally with a stray character
+ * after the closing bracket. Keep reading those replies too.
  */
 export function shotList(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
@@ -463,10 +463,20 @@ export function createFilmWriters(
   planner: Planner,
   options: {
     images?: FilmImage[];
+    /** The full tree can contain paths omitted from the prompt. */
+    facts?: PlanRepositoryFacts;
     /** A different system prompt, for experiments. */
     system?: string;
   } = {},
 ) {
+  // Internal callers (including old experiment scripts) can supply their
+  // own planner. Reject retired roles before starting even a cache prewarm.
+  if (
+    [planner, planner.designer, planner.fallback].some(
+      (role) => role && /haiku/i.test(role.model),
+    )
+  )
+    throw new Error("This video model has been retired. Use Sonnet or Opus.");
   let director: Role = { model: planner.model, effort: planner.effort };
   let designer: Role = planner.designer ?? director;
   // A separate designer stands in for a failed director by default.
@@ -513,17 +523,22 @@ export function createFilmWriters(
         ? callOpenAITool({ ...request, client })
         : callClaudeTool({ ...request, client });
     };
+    // Several designers can reject the same picture concurrently. Each
+    // request that actually sent it gets one retry without it.
+    const sentPictures = images.length > 0;
     try {
       return await once();
     } catch (error) {
       params.signal?.throwIfAborted();
-      if (!images.length || !isPictureRejection(error)) throw error;
-      logEvent("warn", "video.pictures.rejected", {
-        model: params.model,
-        error: errorText(error),
-      });
-      images = [];
-      context = repositoryContext(input, images);
+      if (!sentPictures || !isPictureRejection(error)) throw error;
+      if (images.length) {
+        logEvent("warn", "video.pictures.rejected", {
+          model: params.model,
+          error: errorText(error),
+        });
+        images = [];
+        context = repositoryContext(input, images);
+      }
       return once();
     }
   }
@@ -625,6 +640,11 @@ export function createFilmWriters(
         );
       } catch (error) {
         signal?.throwIfAborted();
+        if (
+          error instanceof VideoCreditError ||
+          error instanceof VideoRefusalError
+        )
+          throw error;
         logEvent("warn", "video.script.trim_failed", {
           error: errorText(error),
         });
@@ -694,12 +714,9 @@ export function createFilmWriters(
     },
 
     /**
-     * One designer per scene, all at once. A scene whose designer fails is
-     * tried once more on another model (the director's or the fallback,
-     * whichever is on the other provider);
-     * a beat still without a shot is drawn as plain type. When more than a
-     * third of the beats have no shot, the film is not worth storing and this
-     * throws.
+     * Design scenes in parallel. An empty opening spends the same retry
+     * as a broken reply. Keep the best usable take for each scene and
+     * reject the film if more than a third of its beats have no shot.
      */
     async design(
       script: Script,
@@ -719,74 +736,124 @@ export function createFilmWriters(
         others.find(
           (role) => isOpenAIModel(role.model) !== isOpenAIModel(primary.model),
         ) ?? others[0];
-      const designWith = async (
-        group: { scene: string; beats: number[] },
-        role: Role,
-        cache: boolean,
-      ) => {
-        const raw = await withRetry(
-          () =>
-            call({
+      const facts = options.facts ?? {
+        paths: input.fileTree.split("\n"),
+        sourceText: input.sourceText,
+        material: context,
+      };
+      // Only the first beat needs a new subject. Later beats can change
+      // what's already on screen with actions alone.
+      const initialImages = images;
+      const keepUsableShots = (beats: number[], shots: Map<number, Json>) => {
+        const seen = { ...facts, images: images.map((image) => image.id) };
+        const first = beats.find((beat) =>
+          hasSceneSubject(shots.get(beat), script.beats[beat]!.narration, seen),
+        );
+        for (const beat of shots.keys())
+          if (first === undefined || beat < first) shots.delete(beat);
+        return first === beats[0];
+      };
+      const designScene = async (group: (typeof scenes)[number]) => {
+        const task = designerTask({
+          script: outline,
+          scenes: [group.scene],
+          beats: group.beats,
+        });
+        let best = new Map<number, Json>();
+        let repair = false;
+        const designWith = (role: Role, cache: boolean) =>
+          withRetry(async () => {
+            const raw = await call({
               ...role,
-              task: designerTask({
-                script: outline,
-                scenes: [group.scene],
-                beats: group.beats,
-              }),
+              task: repair
+                ? task +
+                  "\nThe previous opening was empty. Put a visible subject from the repository in the first beat, with no cue."
+                : task,
               tool: SHOTS_TOOL.name,
               cache,
               signal,
-            }),
-          signal,
-        );
-        const shots = shotList(raw.shots);
-        for (const shot of shots) {
-          const beat = Number((shot as Json).beat);
-          // The scene's layout rides on each of its shots (see normalizeShots).
-          if (group.beats.includes(beat))
-            designed.set(beat, { ...(shot as Json), layout: raw.layout });
-        }
-      };
-      let outOfCredit: VideoCreditError | null = null;
-      // Settled, not raced: once aborted, no designer is still running (and
-      // billing) when this returns.
-      await Promise.allSettled(
-        scenes.map(async (group) => {
-          try {
-            try {
-              await designWith(group, primary, true);
-            } catch (error) {
-              signal?.throwIfAborted();
-              if (!second) throw error;
-              logEvent("warn", "video.designer.retry", {
-                scene: group.scene,
-                from: primary.model,
-                to: second.model,
-                error: errorText(error),
-              });
-              // A lone call: nothing would read a cache it wrote.
-              await designWith(group, second, false);
+            });
+            const shots = new Map<number, Json>();
+            for (const shot of records(shotList(raw?.shots))) {
+              if (
+                typeof shot.beat !== "number" &&
+                (typeof shot.beat !== "string" || !shot.beat.trim())
+              )
+                continue;
+              const beat = Number(shot.beat);
+              if (group.beats.includes(beat))
+                shots.set(beat, { ...shot, layout: raw.layout });
             }
+            const opens = keepUsableShots(group.beats, shots);
+            // Keep the usable part of a reply in case the retry is worse.
+            // Never mix ids or layouts from two designs of the same scene.
+            if (shots.size >= best.size) best = shots;
+            if (opens) return;
+            repair = true;
+            throw new UnusableReplyError(
+              `No opening subject for scene ${group.scene}.`,
+            );
+          }, signal);
+        try {
+          try {
+            await designWith(primary, true);
           } catch (error) {
             signal?.throwIfAborted();
-            if (error instanceof VideoCreditError) outOfCredit = error;
-            logEvent("warn", "video.designer.failed", {
+            if (
+              repair ||
+              !second ||
+              error instanceof VideoRefusalError ||
+              (error instanceof VideoCreditError &&
+                !isOpenAIModel(second.model))
+            )
+              throw error;
+            logEvent("warn", "video.designer.retry", {
               scene: group.scene,
+              from: primary.model,
+              to: second.model,
               error: errorText(error),
             });
-          } finally {
-            onDesigned?.();
+            await designWith(second, false);
           }
-        }),
-      );
+        } catch (error) {
+          signal?.throwIfAborted();
+          if (
+            error instanceof VideoCreditError ||
+            error instanceof VideoRefusalError
+          )
+            throw error;
+          logEvent("warn", "video.designer.failed", {
+            scene: group.scene,
+            error: errorText(error),
+          });
+        } finally {
+          onDesigned?.();
+        }
+        return best;
+      };
+      // Settle every designer before propagating a refusal, credit error or
+      // cancellation, so no model call outlives the run.
+      const results = await Promise.allSettled(scenes.map(designScene));
       signal?.throwIfAborted();
+      // An exhausted credit must pause new runs even if a different scene
+      // was refused first.
+      for (const result of results)
+        if (
+          result.status === "rejected" &&
+          result.reason instanceof VideoCreditError
+        )
+          throw result.reason;
+      for (const [index, result] of results.entries()) {
+        if (result.status === "rejected") throw result.reason;
+        // A parallel call can have dropped pictures since this reply arrived.
+        if (images !== initialImages)
+          keepUsableShots(scenes[index]!.beats, result.value);
+        for (const [beat, shot] of result.value) designed.set(beat, shot);
+      }
       const missing = script.beats.filter((_, beat) => !designed.has(beat));
       if (missing.length > script.beats.length * MAX_UNDESIGNED_SHARE)
-        throw (
-          (outOfCredit as VideoCreditError | null) ??
-          new Error(
-            `The scenes could not be designed (${missing.length} of ${script.beats.length} beats have no shot).`,
-          )
+        throw new Error(
+          `The scenes could not be designed (${missing.length} of ${script.beats.length} beats have no shot).`,
         );
       return designed;
     },

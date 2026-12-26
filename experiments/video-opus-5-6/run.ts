@@ -1,6 +1,6 @@
 /**
  * Opus 5.6 as the director: each repository is read once, then every setup
- * writes its script through production's createFilmWriters, Haiku 5.5 designs
+ * writes its script through production's createFilmWriters, the same model designs
  * the first run's films, and two judges rank the scripts blind.
  *
  *   . experiments/video-haiku-designer/env.sh
@@ -25,7 +25,6 @@ const REPOS = [
   "ainoya/cloudflare-dom-distiller",
   "s-t-e-f-a-n/BillCollector",
 ];
-const HAIKU = { model: "claude-haiku-5-5", effort: "medium" } as const;
 const SETUPS = {
   "5.5-low": { model: "claude-opus-5-5", effort: "low" },
   "5.6-low": { model: "claude-opus-5-6", effort: "low" },
@@ -75,11 +74,10 @@ async function film(
   setup: Setup,
   run: number,
 ) {
-  const writers = createFilmWriters(
-    repository.prompt,
-    { ...SETUPS[setup], designer: HAIKU },
-    { images: repository.pictures },
-  );
+  const writers = createFilmWriters(repository.prompt, SETUPS[setup], {
+    images: repository.pictures,
+    facts: repository.facts,
+  });
   const started = Date.now();
   try {
     const script = await writers.direct(AbortSignal.timeout(240_000));

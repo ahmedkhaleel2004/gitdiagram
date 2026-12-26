@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
+import { claudeCostUsd, claudePrice } from "~/server/anthropic-pricing";
 import {
   createCostSummary,
   normalizeGenerationUsage,
@@ -78,15 +79,6 @@ export function withScope<T>(store: Scope, run: () => Promise<T>) {
   return scope.run(store, run);
 }
 
-// USD per million tokens. Haiku 5.5: the task brief's prices (2026-10-07);
-// the higher band applies when the whole prompt is over 100,000 tokens.
-// 1-hour cache writes are not in the brief: taken as 2x input, as for every
-// other Claude model in src/server/anthropic-pricing.ts.
-const HAIKU = {
-  small: { input: 0.1, output: 0.5, read: 0.01, write5m: 0.125, write1h: 0.2 },
-  large: { input: 0.5, output: 2.5, read: 0.05, write5m: 0.625, write1h: 1.0 },
-};
-const OPUS = { input: 4, output: 20, read: 0.2, write5m: 5, write1h: 8 };
 export const LONG_PROMPT = 100_000;
 
 export function claudeCost(
@@ -101,22 +93,8 @@ export function claudeCost(
     | "output"
   >,
 ): number | null {
-  const p = model.startsWith("claude-haiku-5-5")
-    ? t.promptTokens > LONG_PROMPT
-      ? HAIKU.large
-      : HAIKU.small
-    : model.startsWith("claude-opus-5-5")
-      ? OPUS
-      : null;
-  if (!p) return null;
-  return (
-    (t.fresh * p.input +
-      t.cacheWrite5m * p.write5m +
-      t.cacheWrite1h * p.write1h +
-      t.cacheRead * p.read +
-      t.output * p.output) /
-    1e6
-  );
+  const price = claudePrice(model);
+  return price ? claudeCostUsd(price, { ...t, input: t.fresh }) : null;
 }
 
 const zero = {

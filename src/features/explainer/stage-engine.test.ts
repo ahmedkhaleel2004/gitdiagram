@@ -288,6 +288,101 @@ describe("video engine", () => {
     expect(stage.captions()).toBe(artifact.plan.beats[2]!.narration);
   });
 
+  it("gives the camera, packet and trail the same position after a seek", async () => {
+    const { plan: spec, timing } = fixture as unknown as {
+      plan: ShotPlan;
+      timing: VideoTiming;
+    };
+    const stage = await openStage(spec, timing, {
+      load: {
+        layout: "reel",
+        feed: true,
+        height: 1920,
+        insets: { top: 140, bottom: 320, right: 150 },
+      },
+    });
+    const cam = stage.node("server").parentElement!;
+    const read = () =>
+      ["x", "y", "scale"].map((prop) =>
+        Number(stage.window.gsap.getProperty(cam, prop)),
+      );
+    stage.seek(17.6);
+    const forward = read();
+    stage.seek(20);
+    stage.seek(17.6);
+    expect(read()).toEqual(forward);
+    const wire = stage.node("a4");
+    const trail = wire.querySelector("path.trail")!;
+    const packet =
+      wire.parentElement!.querySelector<HTMLElement>('[data-packet="a4"]')!;
+    const replay = () => {
+      stage.seek(13.4);
+      stage.seek(13.8);
+      expect(stage.opacity(trail)).toBe(1);
+      expect(stage.opacity(packet)).toBe(1);
+      return [
+        stage.window.gsap.getProperty(packet, "x"),
+        stage.window.gsap.getProperty(packet, "y"),
+        stage.window.gsap.getProperty(trail, "strokeDashoffset"),
+      ];
+    };
+    const first = replay();
+    stage.seek(14.23);
+    expect(replay()).toEqual(first);
+  });
+
+  it("keeps a visible subject through each scene transition, even if a stored opening shot is missing", async () => {
+    for (const transition of ["slide", "push", "zoom", "cut"]) {
+      const lines = [
+        "Here is the request.",
+        "It enters the server.",
+        "Then the reply arrives.",
+      ];
+      const timing = timingFor(lines);
+      const stage = await openStage(
+        plan([
+          { narration: lines[0]!, elements: [box("from", 1, 3)] },
+          { narration: lines[1]!, scene: "two", transition },
+          { narration: lines[2]!, scene: "two", elements: [box("to", 5, 2)] },
+        ]),
+        timing,
+      );
+      const visible = (node: HTMLElement) => {
+        const scene = node.closest("section")!;
+        if (scene.style.visibility === "hidden") return 0;
+        return (
+          stage.opacity(node) * stage.opacity(scene.querySelector(".inner")!)
+        );
+      };
+      const start = timing.beats[1]!.start;
+      for (let frame = -12; frame <= 12; frame++) {
+        stage.seek(start + frame / 30);
+        expect(
+          Math.max(visible(stage.node("from")), visible(stage.node("to"))),
+        ).toBeGreaterThan(0.1);
+      }
+    }
+  });
+
+  it("splits a long wide caption into readable phrases and restores each phrase on rewind", async () => {
+    const narration =
+      "The scheduler reads every job from the queue and sorts them by deadline, then hands each one to a worker that can run it right away.";
+    const timing = timingFor([narration]);
+    const stage = await openStage(plan([{ narration }]), timing);
+    const parts = new Set<string>();
+    for (const word of timing.beats[0]!.words) {
+      stage.seek(word.s + 0.01);
+      parts.add(stage.captions());
+      expect(
+        stage.window.document.querySelectorAll("#captions .now"),
+      ).toHaveLength(1);
+    }
+    expect(parts.size).toBeGreaterThan(1);
+    expect([...parts].join(" ")).toBe(narration);
+    stage.seek(timing.beats[0]!.start);
+    expect(stage.captions()).toBe([...parts][0]);
+  });
+
   it("draws every element kind and runs every action", async () => {
     const narration = "every kind appears and then every action runs here";
     const elements: ShotElement[] = [
@@ -440,6 +535,59 @@ describe("video engine", () => {
     expect(visibleText(4.3)).toBe("3mslatency");
     expect(visibleText(1)).toBe("0mslatency");
     expect(visibleText(2.5)).toBe("1,234.5mslatency");
+  });
+
+  it.each(["pulse", "highlight"] as const)(
+    "keeps a card's size stable on replay when it enters on its %s",
+    async (action) => {
+      const narration = "a request reaches the router and returns a response";
+      const timing = timingFor([narration]);
+      const stage = await openStage(
+        plan([
+          {
+            narration,
+            elements: [box("api", 1, 2), box("router", 8, 2, { at: "router" })],
+            actions: [{ do: action, target: ["router"], at: "router" }],
+          },
+        ]),
+        timing,
+      );
+      const width = () =>
+        Number(stage.window.gsap.getProperty(stage.node("router"), "scale"));
+      const cue = timing.beats[0]!.words[4]!.s;
+      for (let i = -4; i <= 0; i++) stage.seek(cue + i / 60);
+      const entering = width();
+      stage.seek(cue + 1);
+      expect(width()).toBeCloseTo(1, 4);
+      stage.seek(cue);
+      expect(width()).toBeCloseTo(entering, 4);
+    },
+  );
+
+  it("opens on the content of a browser even after an empty title", async () => {
+    const narration = "a request reaches the router";
+    const stage = await openStage(
+      plan([
+        {
+          narration,
+          elements: [
+            { ...box("title", 1, 1), kind: "heading", text: "" },
+            {
+              ...box("window", 2, 2),
+              kind: "browser",
+              url: "/demo",
+              w: 10,
+              h: 5,
+            },
+            box("router", 4, 4, { at: "router" }),
+          ],
+        },
+      ]),
+      timingFor([narration]),
+    );
+    stage.seek(0.5);
+    for (const id of ["window", "router"])
+      expect(stage.opacity(stage.node(id))).toBeGreaterThan(0.8);
   });
 
   it("accepts ids that name object prototype members", async () => {
@@ -1439,9 +1587,27 @@ describe("feed cut (the vertical MP4)", () => {
     expect(document.getElementById("feed-headline")?.textContent).toBe("Demo");
     // The scene is laid out below the header.
     const kit = (
-      stage.window as unknown as { ShotKit: { frame: { TOP: number } } }
+      stage.window as unknown as {
+        ShotKit: { frame: { TOP: number; R: number } };
+      }
     ).ShotKit;
     expect(kit.frame.TOP).toBe(140 + 44 + 18 + 200 + 34);
+    expect(kit.frame.R).toBeLessThanOrEqual(1080 - INSETS.right);
+  });
+
+  it("finishes late terminal output before the feed cuts away", async () => {
+    const { plan: spec, timing } = fixture as unknown as {
+      plan: ShotPlan;
+      timing: VideoTiming;
+    };
+    const stage = await openStage(spec, timing, { load: FEED });
+    stage.seek(timing.SPEECH_END - 1.25);
+    const typed = stage
+      .node("term")
+      .querySelector<HTMLElement>("div:last-child > div:last-child")!;
+    expect(typed.textContent).toContain("Generation streams");
+    expect(stage.opacity(typed)).toBe(1);
+    expect(typed.style.clipPath).toBe("none");
   });
 
   it("stands the closing line in for a title that was cut short", async () => {

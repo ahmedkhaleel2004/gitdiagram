@@ -160,6 +160,15 @@ describe("explainer video limits", () => {
     expect(upstashEval).not.toHaveBeenCalled();
   });
 
+  it("skips both Redis requests when personal upgrades are off", async () => {
+    process.env.VIDEO_PREMIUM_PERSON_DAILY_LIMIT = "0";
+    expect(
+      await takePremiumVideo({ visitorId: "alice", clientIp: null }),
+    ).toBeNull();
+    expect(upstashCommand).not.toHaveBeenCalled();
+    expect(upstashEval).not.toHaveBeenCalled();
+  });
+
   it("takes one premium video per person and a few per connection a day, and gives them back", async () => {
     process.env.VIDEO_PREMIUM_PERSON_DAILY_LIMIT = "1";
     const alice = { visitorId: "alice", clientIp: "2001:db8:1:2:3:4:5:6" };

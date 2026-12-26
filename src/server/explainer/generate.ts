@@ -58,6 +58,7 @@ export async function generateExplainerVideo({
   // while the narration is recorded, since the voice only needs the words.
   const writers = createFilmWriters(repository.prompt, planner, {
     images: repository.pictures,
+    facts: repository.facts,
   });
   onEvent({
     status: "planning",

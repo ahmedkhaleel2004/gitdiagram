@@ -1,46 +1,37 @@
-/* The film, in GitDiagram's E6 look: one lit lavender slab, parts raised
-   from it as keys, groups milled into it as pockets, connections engraved
-   as channels, Archivo for words and Martian Mono for paths and code.
-   Drawn at 1920 × 1080 and shown at about half that, so every edge, lip and
-   shadow is the site's, doubled. */
+/* E6 at 1920×1080. Edges and shadows are twice the site sizes. */
 
-/* One variable file per family. A face's fixed font-stretch pins the width
-   axis, so the canvas measures (kit.js) and the page draw the same cut. */
+/* Pin font width so canvas measurements match the DOM. */
 @font-face {
   font-family: "Archivo";
-  src: url("assets/fonts/Archivo-Variable.woff2?v=29") format("woff2");
+  src: url("assets/fonts/Archivo-Variable.woff2?v=30") format("woff2");
   font-weight: 100 900;
   font-stretch: 100%;
 }
 @font-face {
   font-family: "Archivo Display";
-  src: url("assets/fonts/Archivo-Variable.woff2?v=29") format("woff2");
+  src: url("assets/fonts/Archivo-Variable.woff2?v=30") format("woff2");
   font-weight: 100 900;
   font-stretch: 108%;
 }
 @font-face {
   font-family: "Martian Mono";
-  src: url("assets/fonts/MartianMono-Variable.woff2?v=29") format("woff2");
+  src: url("assets/fonts/MartianMono-Variable.woff2?v=30") format("woff2");
   font-weight: 100 800;
   font-stretch: 87.5%;
 }
 
 :root {
-  /* the slab and what is milled into it */
   --slab: #f3e9fe;
-  --slab-hi: #f8f2ff;
-  --slab-lo: #ece1fc;
+  --slab-hi: #fdfaff;
+  --slab-lo: #e9ddfb;
   --pocket: #ebe0fa;
   --well: #e8dcf8;
-  /* ink */
   --ink: #16101e;
   --ink-2: #463d53;
-  --muted: #7b6f8a;
+  --muted: #675978;
   --faint: #a597b6;
-  /* light and shade */
   --edge: rgba(58, 26, 100, 0.15);
   --lip: rgba(255, 255, 255, 0.95);
-  /* the purple key and its light */
   --key: #c084fc;
   --key-top: #d6b0fe;
   --key-ink: #12081d;
@@ -52,16 +43,13 @@
   --led-off: #d4c8e3;
   --green: #0f7a48;
   --red: #b4232f;
-  /* engraved channels */
   --groove: rgb(66, 34, 110);
 
-  /* Milled into the slab. */
   --sunk:
     inset 1.5px 5px 6px rgba(52, 22, 94, 0.1), inset 4px 16px 26px -8px rgba(52, 22, 94, 0.13),
     inset 0 0 0 1.5px rgba(52, 22, 94, 0.07), 0 2px 0 var(--lip);
   --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 72%);
 
-  /* The names the shot engine reads. */
   --paper: var(--slab);
   --paper-2: var(--pocket);
   --card: #fdfbff;
@@ -72,21 +60,18 @@
   --red-soft: #fbe2e5;
 }
 
-/* Declared on the parts themselves, so each reads its own --side. */
+/* Keep --side local to each part. */
 .tile,
 .pill,
 #poster-tag {
-  /* A raised part standing on the slab (the site's .e6-card, doubled). */
   --raise:
     inset 0 2px 0 var(--lip), 0 0 0 1.5px var(--edge), 0 5px 0 0 var(--side, #dad1e6),
     0 5px 0 1.5px var(--edge), 0 8px 6px rgba(52, 22, 94, 0.1),
     0 22px 30px -12px rgba(52, 22, 94, 0.2);
-  /* A low one (pills, badges). */
   --raise-low:
     inset 0 2px 0 var(--lip), 0 0 0 1.5px var(--edge), 0 4px 0 0 var(--side, #dad1e6),
     0 4px 0 1.5px var(--edge), 0 6px 4px rgba(52, 22, 94, 0.1),
     0 14px 20px -8px rgba(52, 22, 94, 0.18);
-  /* The purple key. */
   --raise-key:
     inset 0 2px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 0 rgba(70, 22, 140, 0.14),
     0 0 0 1.5px var(--key-rim), 0 6px 0 0 var(--key-side), 0 6px 0 1.5px var(--key-rim),
@@ -135,7 +120,6 @@ body {
 .mono {
   font-family: "Martian Mono", monospace;
 }
-/* Display type: Archivo's wide cut, set tight, engraved with a lit lip. */
 .disp {
   font-family: "Archivo Display", sans-serif;
   font-weight: 640;
@@ -143,7 +127,6 @@ body {
   color: var(--ink);
   text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85);
 }
-/* An *accented* word: the site's purple, upright. */
 .it {
   color: var(--accent);
   font-style: normal;
@@ -157,9 +140,10 @@ svg.wires {
   overflow: visible;
 }
 
-/* background: the slab's light, and a purple glow that breathes */
 #bg-grid {
-  display: none;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgba(81, 44, 133, 0.12) 1.5px, transparent 2px) center / 40px 40px;
 }
 #bg-glow {
   position: absolute;
@@ -179,19 +163,16 @@ svg.wires {
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
 }
-/* A pre-rendered noise tile (feTurbulence, baseFrequency 0.85, 3 octaves):
-   a live filter re-runs over the whole frame whenever the page zooms. */
+/* Use baked noise to avoid a full-frame filter on zoom. */
 #grain {
   position: absolute;
   inset: 0;
   opacity: 0.07;
   mix-blend-mode: multiply;
-  background: url("assets/grain.png?v=29") 0 0 / 128px 128px;
+  background: url("assets/grain.png?v=30") 0 0 / 128px 128px;
 }
 
-/* ───── parts ───── */
-/* A raised part. Its colour is its tone; the sheen above it is the light,
-   so a highlight that changes the colour keeps the light. */
+/* Keep the sheen separate so highlights change only the colour. */
 .tile {
   border-radius: 22px;
   background-color: #f3edfb;
@@ -220,7 +201,6 @@ svg.wires {
   --side: #e6c8cd;
   color: var(--red);
 }
-/* A ghost is a slot milled into the slab, waiting for a part. */
 .tile.t-ghost {
   background-color: var(--pocket);
   background-image: none;
@@ -245,7 +225,6 @@ svg.wires {
     0 14px 20px -8px rgba(70, 22, 140, 0.38);
 }
 
-/* An LED: off, or lit in its part's colour. */
 .led {
   display: block;
   flex-shrink: 0;
@@ -282,7 +261,6 @@ svg.wires {
   box-shadow: inset 0 1.5px 1.5px rgba(0, 0, 0, 0.5);
 }
 
-/* A panel's head: a strip engraved off the body below it. */
 .panel-head {
   height: 60px;
   display: flex;
@@ -302,7 +280,6 @@ svg.wires {
   display: flex;
   gap: 10px;
 }
-/* A line lit inside a panel: a lavender wash, inlaid at its edge. */
 .hl {
   position: absolute;
   border-radius: 8px;
@@ -357,18 +334,15 @@ svg.wires {
   line-height: 1;
 }
 
-/* ───── chrome ───── */
-/* The mark (src/components/e6/brand-mark.tsx): a small dark keycap. */
 .glyph {
   display: block;
   flex-shrink: 0;
 }
-/* A plate: the film's own label (the repo at the top, the address at the
-   end), a quiet key like the site's header pills. */
 #brand {
   position: absolute;
   left: 120px;
   top: 48px;
+  max-width: calc(100% - 240px);
 }
 #brand,
 .plate {
@@ -389,20 +363,17 @@ svg.wires {
   z-index: 20;
 }
 .plate {
+  max-width: 100%;
   align-self: flex-start;
   gap: 18px;
   padding: 12px 30px 12px 14px;
 }
 
-/* offline renders: no full-frame noise (see stage.js) */
 html.render #grain {
   display: none;
 }
 
-/* live player: the frame is only as big as the player, and the 1920×1080
-   stage scales down inside it (see stage.js). A full-size frame shrunk by the
-   page instead is still painted at full size, times the screen's pixel
-   density, which exhausts a phone's memory as soon as the page zooms. */
+/* Scale inside the iframe to limit GPU memory on iOS. */
 html.fit,
 html.fit body {
   width: 100%;
@@ -415,7 +386,6 @@ html.fit #root {
   transform-origin: 0 0;
 }
 
-/* captions: the spoken beat, words lit as they are said, on a dark keycap */
 #captions {
   position: absolute;
   left: 50%;
@@ -431,7 +401,8 @@ html.fit #root {
     0 0 0 1.5px rgba(10, 4, 18, 0.85),
     0 14px 30px -12px rgba(30, 10, 60, 0.55);
   color: #f5effc;
-  font: 600 40px/1.3 "Archivo", sans-serif;
+  font: 600 48px/1.17 "Archivo", sans-serif;
+  overflow-wrap: anywhere;
   letter-spacing: -0.01em;
   text-align: center;
   z-index: 30;
@@ -439,13 +410,16 @@ html.fit #root {
   pointer-events: none;
 }
 #captions span {
-  opacity: 0.45;
+  opacity: 0.68;
 }
 #captions span.on {
   opacity: 1;
 }
+html:not(.vertical):not(.reel) #captions span.now {
+  color: #debaff;
+}
 
-/* vertical 9:16 frame: title on top, the stage in the middle, big captions below */
+/* Vertical player */
 html.vertical,
 html.vertical body {
   width: 1080px;
@@ -546,9 +520,7 @@ html.vertical #captions span.on {
   color: var(--ink-2);
 }
 
-/* reel: a tall canvas (1080 wide, as tall as the phone screen is in
-   proportion; see stage.js) that the page overlays with its own buttons.
-   The repo label and progress line live in the page instead. */
+/* The reel page supplies the label, buttons and progress. */
 html.reel,
 html.reel body {
   width: var(--cw);
@@ -572,8 +544,6 @@ html.reel #brand,
 html.reel #rail {
   display: none;
 }
-/* At rest (the poster, the player before it plays) the frame is a picture:
-   no progress line. */
 html.resting #rail {
   visibility: hidden;
 }
@@ -605,7 +575,7 @@ html.reel #captions {
   text-shadow: 0 2px 0 rgba(255, 255, 255, 0.7);
 }
 html.reel #captions span {
-  opacity: 0.3;
+  opacity: 0.52;
 }
 html.reel #captions span.on {
   opacity: 1;
@@ -614,9 +584,7 @@ html.reel #captions span.now {
   color: var(--accent);
 }
 
-/* feed cut (the vertical MP4): its own header under the platform's top bar,
-   the film's address and a wrapped headline, over a fade so a scene the
-   camera pushes past never runs into the words */
+/* Feed MP4 header below the platform controls. */
 #feed-head {
   position: absolute;
   left: 0;
@@ -659,9 +627,7 @@ html.reel #captions span.now {
   text-wrap: balance;
 }
 
-/* poster: a still with a play key, used for link previews. The key and its
-   words stand in the band the captions use, below everything a scene draws
-   (camera.js BOT), so nothing in the picture is covered. */
+/* Poster controls use the caption space. */
 #poster {
   position: absolute;
   left: 0;
