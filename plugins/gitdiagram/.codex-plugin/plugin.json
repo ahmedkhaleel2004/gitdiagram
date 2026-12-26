@@ -1,0 +1,45 @@
+{
+  "name": "gitdiagram",
+  "version": "1.0.0",
+  "description": "Architecture diagrams, explanations and Mermaid source for any public GitHub repository, from gitdiagram.com.",
+  "author": {
+    "name": "GitDiagram",
+    "email": "ahmed@gitdiagram.com",
+    "url": "https://gitdiagram.com"
+  },
+  "homepage": "https://gitdiagram.com",
+  "websiteURL": "https://gitdiagram.com",
+  "repository": "https://github.com/ahmedkhaleel2004/gitdiagram",
+  "license": "MIT",
+  "keywords": [
+    "architecture",
+    "diagram",
+    "mermaid",
+    "github",
+    "codebase",
+    "visualization",
+    "mcp",
+    "onboarding"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "GitDiagram",
+    "shortDescription": "Architecture diagrams of repos",
+    "longDescription": "GitDiagram shows how a public GitHub repository is built. Ask about a repository, for example \"Show me the architecture of fastapi/fastapi\", and you get its architecture diagram: an interactive map of the main components and how they connect, which you can pan, zoom and open full screen, and where every component opens its source code on GitHub.\n\nWith the diagram, the agent also receives GitDiagram's written explanation of how the codebase is organized, the list of components with the paths they live in, how they connect, and the Mermaid source, so it can answer follow-up questions about the code and point you to the right files.\n\nYou can also search GitDiagram's library of diagrams by owner or repository name, get a repository's narrated explainer video and its transcript when one exists, or read the same diagram as Markdown at gitdiagram.com/owner/repo.md.\n\nIt's for anyone getting to know an unfamiliar codebase: onboarding to a project, evaluating an open-source dependency, preparing a first contribution, or explaining how a project works.\n\nLimitations: GitDiagram covers public GitHub repositories only. The plugin reads diagrams GitDiagram has already made; when a repository has none yet, it gives you a link to gitdiagram.com, where the diagram is made in about a minute, and after that the plugin can read it. Diagrams are AI-generated from the repository's files and can miss details, so check anything important against the code. The plugin is read-only, never changes anything on GitHub or elsewhere, and needs no account.",
+    "developerName": "GitDiagram",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive architecture diagrams",
+      "Codebase explanations",
+      "Diagram search",
+      "Explainer videos",
+      "Markdown diagram twin"
+    ],
+    "websiteURL": "https://gitdiagram.com",
+    "logo": "./assets/logo.png",
+    "composerIcon": "./assets/logo.png",
+    "brandColor": "#9333EA",
+    "brandColorDark": "#C084FC"
+  }
+}

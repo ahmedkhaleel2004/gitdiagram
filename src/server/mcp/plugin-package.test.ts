@@ -74,9 +74,13 @@ describe("the OpenAI plugin package", () => {
   it("includes every file it references", () => {
     for (const key of ["logo", "composerIcon"])
       expect(existsSync(join(root, listing[key] as string))).toBe(true);
-    expect(existsSync(join(root, "skills/repo-architecture/SKILL.md"))).toBe(
-      true,
-    );
+    for (const skill of [
+      "gitdiagram",
+      "repo-architecture",
+      "explainer-video",
+      "diagram-markdown",
+    ])
+      expect(existsSync(join(root, `skills/${skill}/SKILL.md`))).toBe(true);
   });
 
   it("has the five positive and three negative review cases", () => {
@@ -93,5 +97,57 @@ describe("the OpenAI plugin package", () => {
       for (const tool of testCase.tools_triggered!.split(/,\s*/))
         expect(tools.has(tool)).toBe(true);
     }
+  });
+});
+
+describe("the agent-skills marketplace package", () => {
+  const agentsMarketplace = join(
+    process.cwd(),
+    ".agents/plugins/marketplace.json",
+  );
+  const codex = read(".codex-plugin/plugin.json") as unknown as {
+    name: string;
+    version: string;
+    skills: string;
+    mcpServers: string;
+    interface: {
+      displayName: string;
+      shortDescription: string;
+      longDescription: string;
+      logo: string;
+      composerIcon: string;
+    };
+  };
+  const claude = read(".claude-plugin/plugin.json") as unknown as {
+    name: string;
+    mcpServers: string;
+  };
+
+  it("lists the plugin from the generic .agents marketplace", () => {
+    const marketplace = JSON.parse(readFileSync(agentsMarketplace, "utf8")) as {
+      name: string;
+      plugins: Array<{ name: string; source: { path: string } }>;
+    };
+    expect(marketplace.name).toBe("gitdiagram");
+    expect(marketplace.plugins).toEqual([
+      expect.objectContaining({
+        name: "gitdiagram",
+        source: { source: "local", path: "./plugins/gitdiagram" },
+      }),
+    ]);
+  });
+
+  it("keeps Codex and Claude plugin names aligned with the marketplace", () => {
+    expect(codex.name).toBe("gitdiagram");
+    expect(claude.name).toBe("gitdiagram");
+    expect(codex.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(codex.skills).toBe("./skills/");
+    expect(codex.mcpServers).toBe("./.mcp.json");
+    expect(claude.mcpServers).toBe("./.mcp.json");
+    expect(existsSync(join(root, codex.mcpServers))).toBe(true);
+    expect(existsSync(join(root, codex.interface.logo))).toBe(true);
+    expect(existsSync(join(root, codex.interface.composerIcon))).toBe(true);
+    expect(codex.interface.shortDescription.length).toBeLessThanOrEqual(30);
+    expect(codex.interface.longDescription).not.toMatch(/\bfree\b|\$\d|price/i);
   });
 });
