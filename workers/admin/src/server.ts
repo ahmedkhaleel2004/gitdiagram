@@ -20,6 +20,7 @@ import type { VisibilityReport } from "../../../src/features/admin/visibility";
 import { Avatars } from "./avatars";
 import { movesCounters } from "./events";
 import { LiveLink } from "./live";
+import { Costs, type CostsView } from "./costs";
 import { Money, type MoneyView } from "./money";
 import { Worker } from "node:worker_threads";
 import { directoryPage, type Directory } from "./people-directory";
@@ -388,8 +389,15 @@ const secrets = JSON.parse(readFileSync(SECRETS_FILE, "utf8"));
 const money = new Money(secrets, STATE_DIR);
 let moneyView: MoneyView | null = previous?.money ?? null;
 let moneyError: string | null = null;
+const costs = new Costs(secrets, STATE_DIR);
+let costsView: CostsView | null = costs.latest;
 function moneyMessage() {
-  return { rev: moneyRev, view: moneyView, error: moneyError };
+  return {
+    rev: moneyRev,
+    view: moneyView,
+    error: moneyError,
+    costs: costsView,
+  };
 }
 async function refreshMoney() {
   try {
@@ -405,6 +413,15 @@ async function refreshMoney() {
 }
 void refreshMoney();
 setInterval(() => void refreshMoney(), MONEY_MS).unref();
+
+/** Reads what diagrams cost. A part that can't be read is named in the view. */
+async function refreshCosts() {
+  costsView = await costs.read();
+  moneyRev++;
+  broadcast("money", moneyMessage());
+}
+void refreshCosts();
+setInterval(() => void refreshCosts(), MONEY_MS).unref();
 
 // Usage starts before People so People's synchronous startup index immediately
 // sees every stargazer loaded from usage.json.
@@ -672,6 +689,14 @@ async function action(request: Request, path: string): Promise<Response> {
       case "claude-credit":
         response = await site.forward(`/api/admin/${path}`, body);
         break;
+      case "sarvam-balance": {
+        const rupees = (body as { rupees?: unknown } | undefined)?.rupees;
+        if (typeof rupees !== "number" || !(rupees >= 0 && rupees < 1e8))
+          return json({ error: "Enter the balance in rupees." }, 400);
+        await costs.setSarvamBalance(rupees);
+        await refreshCosts();
+        return json({ ok: true });
+      }
       case "operator": {
         const ticket = await site.json<{ ticket: string }>(
           "/api/admin/session/ticket",
