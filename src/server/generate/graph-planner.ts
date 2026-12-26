@@ -7,6 +7,7 @@ import {
   type GraphAttemptAudit,
 } from "~/features/diagram/graph";
 import type { DiagramStreamMessage } from "~/features/diagram/types";
+import { logEvent } from "~/server/log";
 import type { ComplimentaryAdmissionEstimate } from "./complimentary-gate";
 import { buildComplimentaryStageTokenEstimate } from "./complimentary-gate";
 import {
@@ -31,7 +32,7 @@ import {
   withGraph,
   withGraphAttempt,
   withStageUsage,
-  withTimelineEvent,
+  withStage,
 } from "./session-audit";
 
 export interface GenerationUsageAccounting {
@@ -40,6 +41,11 @@ export interface GenerationUsageAccounting {
   hasCompleteMeasuredUsage: boolean;
   completedUnmeasuredTokenEstimate: number;
   pendingModelRequestTokenEstimate: number;
+  /**
+   * What the first provider used before a backup took over: logged, but never
+   * counted against OpenAI's free daily tokens.
+   */
+  replacedUsages: GenerationTokenUsage[];
 }
 
 type StreamSend = (payload: DiagramStreamMessage) => Promise<boolean>;
@@ -50,14 +56,18 @@ interface GenerateValidatedGraphParams {
   apiKey?: string;
   sessionId: string;
   explanation: string;
+  /** The first attempt, its arrows already checked (edge-choice.ts). */
   initialGraph?: DiagramGraph;
-  fileTree: string;
+  /** The repository map's text, for a repair. */
+  map: string;
   fileTreeLookup: Set<string>;
   /** The files the model was shown, to check and fill edge citations. */
   evidence?: EdgeEvidenceContext;
   signal: AbortSignal;
   audit: GenerationSessionAudit;
   complimentaryEstimate: ComplimentaryAdmissionEstimate | null;
+  /** Model calls allowed before the graph counts as failed. */
+  maxAttempts?: number;
   accounting: GenerationUsageAccounting;
   validationCategoryCounts: Partial<Record<GraphValidationCategory, number>>;
   recordTiming: (stage: string, startedAt: number) => void;
@@ -79,6 +89,7 @@ export type ValidatedGraphResult =
 export async function generateValidatedGraph(
   params: GenerateValidatedGraphParams,
 ): Promise<ValidatedGraphResult> {
+  const maxAttempts = params.maxAttempts ?? MAX_GRAPH_ATTEMPTS;
   let audit = params.audit;
   let validationFeedback: string | undefined;
   let previousGraphRaw: string | undefined;
@@ -91,16 +102,16 @@ export async function generateValidatedGraph(
       : `Sending graph planning request to ${params.model}...`,
   });
 
-  for (let attempt = 1; attempt <= MAX_GRAPH_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const initialGraph = attempt === 1 ? params.initialGraph : undefined;
     params.signal.throwIfAborted();
     const status = attempt === 1 ? "graph" : "graph_retry";
     const message =
       attempt === 1
         ? "Planning repository graph..."
-        : `Retrying graph planning (${attempt}/${MAX_GRAPH_ATTEMPTS})...`;
+        : `Retrying graph planning (${attempt}/${maxAttempts})...`;
 
-    audit = withTimelineEvent(audit, status, message);
+    audit = withStage(audit, status);
     void params.send({
       status,
       session_id: params.sessionId,
@@ -136,7 +147,7 @@ export async function generateValidatedGraph(
               ? { explanation: params.explanation }
               : {
                   explanation: params.explanation,
-                  file_tree: params.fileTree,
+                  map: params.map,
                   previous_graph: previousGraphRaw,
                   validation_feedback: validationFeedback,
                 },
@@ -208,7 +219,7 @@ export async function generateValidatedGraph(
       : { graph, strippedPathCount: 0, strippedEvidenceCount: 0 };
     const accepted = graphValidation.valid || repairableWithoutRetry;
     const cited =
-      accepted && params.evidence
+      accepted && params.evidence && !initialGraph
         ? applyEdgeEvidence(
             stripped.graph,
             params.evidence,
@@ -241,16 +252,15 @@ export async function generateValidatedGraph(
     audit = withGraphAttempt(audit, attemptAudit);
 
     if (accepted) {
-      if (strippedPathCount || strippedEvidenceCount) {
-        console.info(
-          JSON.stringify({
-            event: "generate.graph.paths_stripped",
-            session_id: params.sessionId,
-            attempt,
-            stripped_path_count: strippedPathCount,
-            stripped_evidence_count: strippedEvidenceCount,
-          }),
-        );
+      const contradictedEdgeCount = cited?.contradictedEdgeCount ?? 0;
+      if (strippedPathCount || strippedEvidenceCount || contradictedEdgeCount) {
+        logEvent("info", "generate.graph.paths_stripped", {
+          session_id: params.sessionId,
+          attempt,
+          stripped_path_count: strippedPathCount,
+          stripped_evidence_count: strippedEvidenceCount,
+          contradicted_edge_count: contradictedEdgeCount,
+        });
       }
       return {
         ok: true,
@@ -261,15 +271,11 @@ export async function generateValidatedGraph(
 
     validationFeedback = formatGraphValidationFeedback(graphValidation.issues);
     previousGraphRaw = rawText;
-    audit = withTimelineEvent(
-      audit,
-      "graph_validating",
-      `Graph validation failed on attempt ${attempt}/${MAX_GRAPH_ATTEMPTS}.`,
-    );
+    audit = withStage(audit, "graph_validating");
     void params.send({
       status: "graph_validating",
       session_id: params.sessionId,
-      message: `Graph validation failed on attempt ${attempt}/${MAX_GRAPH_ATTEMPTS}.`,
+      message: `Graph validation failed on attempt ${attempt}/${maxAttempts}.`,
       validation_error: validationFeedback,
       graph_attempts: audit.graphAttempts,
     });

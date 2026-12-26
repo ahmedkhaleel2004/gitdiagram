@@ -42,13 +42,15 @@ function page(repos: string[]): BrowsePageResult {
 function results(result: BrowsePageResult) {
   return (
     <BrowseCatalogResults
-      closeHoverPreview={() => {}}
       desktopHoverEnabled={false}
       handlePageChange={() => {}}
+      handleRepoHoverEnd={() => {}}
       handleRepoHoverStart={() => {}}
       hoverPreview={null}
       hoverPreviewDiagram={null}
-      hoverPreviewStatus="idle"
+      hoverPreviewStatus="loading"
+      hrefForPage={(page) => `/browse?page=${page}`}
+      onPrefetchPage={() => {}}
       result={result}
     />
   );

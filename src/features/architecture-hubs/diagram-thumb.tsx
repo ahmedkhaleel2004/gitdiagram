@@ -5,11 +5,7 @@ import { useMemo, useRef, type CSSProperties } from "react";
 import { useTextMeasure } from "~/components/e6/carved-diagram";
 import { CarvedCanvas } from "~/components/mermaid-diagram-carved";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
-import {
-  edgeFade,
-  frameDiagram,
-  useInnerWidth,
-} from "~/features/guide/diagram-frame";
+import { frameDiagram, useInnerWidth } from "~/features/guide/diagram-frame";
 
 import styles from "./diagram-thumb.module.css";
 
@@ -47,7 +43,6 @@ export function DiagramThumb({ layout }: { layout: CarvedLayout }) {
         : null,
     [still, measure, width],
   );
-  const mask = view ? edgeFade(view.cut, 28) : undefined;
   return (
     <span
       ref={ref}
@@ -57,10 +52,7 @@ export function DiagramThumb({ layout }: { layout: CarvedLayout }) {
       inert
     >
       {view && (
-        <span
-          className={styles.window}
-          style={{ maskImage: mask, WebkitMaskImage: mask }}
-        >
+        <span className={styles.window}>
           <span
             className={styles.plane}
             style={{

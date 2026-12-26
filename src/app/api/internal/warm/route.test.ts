@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 const mocks = vi.hoisted(() => ({
   getCachedRecentBrowseIndex: vi.fn(),
   warmVideoCatalogFromIndex: vi.fn(),
@@ -33,7 +35,6 @@ describe("GET /api/internal/warm", () => {
       starred: [{}],
     });
     mocks.warmVideoCatalogFromIndex.mockResolvedValue({
-      warmed: true,
       ready: true,
       total: 42,
     });
@@ -77,6 +78,28 @@ describe("GET /api/internal/warm", () => {
     expect(mocks.warmVideoCatalogFromIndex).toHaveBeenCalledOnce();
   });
 
+  it("provides only the first page of public names for the production warmer", async () => {
+    mocks.getCachedRecentBrowseIndex.mockResolvedValueOnce({
+      entries: Array.from({ length: 25 }, (_, i) => ({
+        username: "owner",
+        repo: String(i),
+        stargazerCount: 10,
+      })),
+      total: 25,
+    });
+    const response = await GET(
+      new Request("https://gitdiagram.com/api/internal/warm?latest=1", {
+        headers: { authorization: "Bearer test-cron-secret" },
+      }),
+    );
+    expect(mocks.getCachedRecentBrowseIndex).toHaveBeenCalledWith({
+      refresh: true,
+    });
+    const data = (await response.json()) as { recent: unknown[] };
+    expect(data.recent).toHaveLength(20);
+    expect(data.recent[0]).toEqual({ username: "owner", repo: "0" });
+  });
+
   it("reports ok: false and 503 when video catalog warming fails or is not ready", async () => {
     mocks.warmVideoCatalogFromIndex.mockRejectedValueOnce(
       new Error("Redis unavailable"),
@@ -96,7 +119,6 @@ describe("GET /api/internal/warm", () => {
     });
 
     mocks.warmVideoCatalogFromIndex.mockResolvedValueOnce({
-      warmed: false,
       ready: false,
       total: 3,
     });

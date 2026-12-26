@@ -9,7 +9,7 @@ import type { SponsorStats } from "~/server/sponsor-stats";
 
 export const SPONSOR_EMAIL_ADDRESS = "ahmed@gitdiagram.com";
 export const SPONSOR_EMAIL = `mailto:${SPONSOR_EMAIL_ADDRESS}?subject=Advertising%20on%20GitDiagram`;
-export const SPONSOR_PRICE = "$999";
+export const SPONSOR_PRICE = "$1,499";
 export const SPONSOR_EXCLUSIVE_PRICE = "$3,499";
 export const sponsorFits = [
   "AI coding tools and repo agents",
@@ -24,13 +24,11 @@ export const advertisers = [
     scheduledSponsorCampaigns.flatMap(({ id, sponsor, destination }) => {
       const { logo, advertiserRow } = sponsorCreatives[id];
       if (advertiserRow === false) return [];
-      // One ink for the whole wall: a logo whose light version is in
-      // colour shows its own white monochrome mark, drawn dark on a light
-      // page (inverted) and as it is on a dark one.
-      const mono = !advertiserRow && Boolean(logo.colorDarkSrc && logo.darkSrc);
+      // One ink for the whole wall: a logo in colour needs an ink copy in
+      // its creative's advertiserRow.
       const row = advertiserRow ?? {
-        src: mono ? logo.darkSrc! : logo.src,
-        darkSrc: mono ? undefined : logo.darkSrc,
+        src: logo.src,
+        darkSrc: logo.darkSrc,
         scale: 1,
       };
       // Same area for every logo, so wide wordmarks don't dominate.
@@ -45,7 +43,6 @@ export const advertisers = [
             href: destination,
             src: row.src,
             darkSrc: row.darkSrc,
-            mono,
             width,
             height: Math.round((width * logo.height) / logo.width),
           },
@@ -97,17 +94,9 @@ const shortDayFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   timeZone: "America/Toronto",
 });
-const shortDateFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "America/Toronto",
-});
 const bookingDateFormatter = new Intl.DateTimeFormat("en-US", {
+  ...dateOptions,
   month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "America/Toronto",
 });
 const format = (value: number) => numberFormatter.format(value);
 const date = (value: string, includeTime = false) =>
@@ -168,7 +157,7 @@ export function createSponsorBooking(
     bookedBy: {
       // The paid run's first and last days ("Jan 18 – Feb 16, 2027"): a run
       // ends at the start of its `endsAt` day in Toronto.
-      label: `${shortDayFormatter.format(new Date(bookedFrom))} – ${shortDateFormatter.format(
+      label: `${shortDayFormatter.format(new Date(bookedFrom))} – ${dateFormatter.format(
         new Date(Date.parse(campaign.endsAt) - 1),
       )} booked by`,
       name: creative.name,
@@ -201,9 +190,9 @@ export function createSponsorContent(
       detail: "Across GitDiagram",
     },
     {
-      label: "Repo page visitors",
+      label: "Repo and guide visitors",
       value: format(stats.repoVisitors),
-      detail: "Unique visitors to repository pages",
+      detail: "Unique, on repo, guide, comparison and example pages",
     },
   ];
   const lifetime: SponsorMetric[] = [
@@ -241,9 +230,9 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
   return [
     {
       name: "Repo diagram pages",
-      metric: metric(stats?.repoPageviews, "pageviews"),
+      metric: metric(stats?.repoPageviews, "repo, guide and example pageviews"),
       description:
-        "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site.",
+        "An ad placement beneath generated architecture diagrams, with your logo, product description, and a link to your site. It shows on repo pages once the diagram is drawn. Guide, comparison and example pages are in the figure but don’t carry the ad.",
       preview: {
         src: "/sponsor-previews/diagram.webp",
         darkSrc: "/sponsor-previews/diagram-dark.webp",
@@ -253,13 +242,13 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         },
         width: 2880,
         height: 1800,
-        highlight: { x: 36, y: 1460, width: 2808, height: 232 },
+        highlight: { x: 36, y: 1508, width: 2808, height: 184 },
         phone: {
           src: "/sponsor-previews/diagram-phone.webp",
           darkSrc: "/sponsor-previews/diagram-phone-dark.webp",
           width: 804,
-          height: 734,
-          highlight: { x: 12, y: 207, width: 780, height: 318 },
+          height: 644,
+          highlight: { x: 12, y: 209, width: 780, height: 226 },
         },
         alt: "The FastAPI architecture diagram with the full-width ad space directly beneath it.",
         caption: "A full-width placement beneath the generated diagram.",
@@ -279,13 +268,13 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         },
         width: 2880,
         height: 1800,
-        highlight: { x: 164, y: 1303, width: 1176, height: 272 },
+        highlight: { x: 164, y: 1303, width: 1176, height: 171 },
         phone: {
           src: "/sponsor-previews/home-phone.webp",
           darkSrc: "/sponsor-previews/home-phone-dark.webp",
           width: 804,
-          height: 668,
-          highlight: { x: 48, y: 208, width: 708, height: 252 },
+          height: 676,
+          highlight: { x: 48, y: 209, width: 708, height: 259 },
         },
         alt: "GitDiagram’s homepage with the ad space below the repository input and example repositories.",
         caption: "A tile under the repository field and the examples.",
@@ -305,13 +294,13 @@ function sponsorSurfaces(stats: SponsorStats | null): SponsorSurface[] {
         },
         width: 2880,
         height: 1800,
-        highlight: { x: 280, y: 828, width: 2320, height: 154 },
+        highlight: { x: 280, y: 1178, width: 2320, height: 154 },
         phone: {
           src: "/sponsor-previews/browse-phone.webp",
           darkSrc: "/sponsor-previews/browse-phone-dark.webp",
           width: 804,
-          height: 636,
-          highlight: { x: 60, y: 208, width: 684, height: 220 },
+          height: 584,
+          highlight: { x: 60, y: 209, width: 684, height: 168 },
         },
         alt: "GitDiagram’s browse catalog with a dedicated ad row between the first two repository listings.",
         caption: "A dedicated row immediately after the first repository.",

@@ -2,19 +2,14 @@
    then the carved diagram across the page on a lit slab of its own. The
    generation states sit on a slab while there is nothing to carve yet.
 
-   .workspace and .controlsTheme also give older panels (the video, the
-   credential dialogs) the names they read: --ink, --muted, --surface... */
+   .workspace and .controlsTheme also give the panels inside them (the
+   overview, the connections, the versions) the names they read. */
 .workspace,
 .controlsTheme {
-  --paper: var(--e6-slab);
-  --surface: var(--e6-tile-top);
-  --wash: var(--e6-well);
   --ink: var(--e6-ink);
   --muted: var(--e6-muted);
   --line: rgba(var(--e6-shade), 0.14);
   --info-paper: #fff;
-  --edge: var(--e6-edge);
-  --hard-shadow: transparent;
   --accent: var(--e6-accent);
   color: var(--ink);
 }
@@ -33,17 +28,25 @@
 }
 .slab {
   padding: 26px 32px 30px;
-  --e6-glow-x: var(--e6-lamp-x, 22%);
 }
 .slab[data-run-slab="false"] {
+  position: relative;
   padding: 14px 0 0;
 }
+/* How far across the diagram's slab the lamp stands (.chart; CarvedDiagram
+   moves it with the pointer). Never handed down: set every frame, it would
+   make each of the drawing's hundreds of parts work its style out again. */
+@property --e6-lamp-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 30%;
+}
+
 /* Where the lamp starts, with a mouse (CarvedDiagram sets the same once it
    draws): the server's drawing of the diagram is lit as it will be. */
 @media (hover: hover) and (pointer: fine) {
-  .slab:has([data-diagram-poster]) {
+  .slab:has([data-diagram-poster]) .chart {
     --e6-lamp-x: 25%;
-    --e6-lamp-y: -40%;
   }
 }
 
@@ -61,13 +64,54 @@
   grid-template-rows: 1fr;
   opacity: 1;
 }
+/* The clip leaves 2px of room under its panel (taken back by the margin), so
+   a pocket's white lip, drawn 1px below it, shows along the whole bottom edge
+   instead of being cut off and surviving only at the round corners. */
 .foldClip {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  padding-bottom: 2px;
+  margin-bottom: -2px;
 }
-.toolbarFold[data-open="true"] > .foldClip {
-  overflow: visible;
+
+/* ───── the keys and the run's panel, which take each other's place ─────
+   Whichever leaves is lifted off the page where it was and fades over what
+   comes; the page takes its next layout in one step (what is left to move
+   glides there: glide.tsx). Opened and closed like the folds above, they
+   moved the whole diagram on every frame. */
+.toolbarPanel,
+.workPanel {
+  transition:
+    opacity 180ms ease,
+    display 180ms allow-discrete;
+}
+.toolbarPanel[data-open="false"],
+.workPanel[data-open="false"] {
+  display: none;
+  position: absolute;
+  inset: 14px 0 auto;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Only once a run has started: a stored diagram's page opens with its keys
+   in place. */
+@starting-style {
+  .workspace[data-live-run="true"] .toolbarPanel[data-open="true"],
+  .workspace[data-live-run="true"] .workPanel[data-open="true"] {
+    opacity: 0;
+  }
+}
+.workPanel[data-open="false"][data-on-slab="true"] {
+  inset: 26px 32px auto;
+  isolation: isolate;
+}
+/* The slab it was on goes with it: as far around it as .slab's padding, and
+   under it the empty diagram's margin. */
+.leavingSlab:global(.e6-slab) {
+  position: absolute;
+  z-index: -1;
+  inset: -26px -32px -52px;
 }
 
 /* ───── the repository and its keys ───── */
@@ -79,11 +123,9 @@
   gap: 18px 32px;
   width: 100%;
 }
-.identity {
+.repositoryTitle {
   min-width: 0;
   max-width: 100%;
-}
-.repositoryTitle {
   margin: 0;
   font-size: 30px;
   font-weight: 640;
@@ -91,9 +133,6 @@
   letter-spacing: -0.03em;
   font-variation-settings: "wdth" 106;
   color: var(--e6-ink);
-  text-shadow:
-    0 1px 0 var(--e6-lip),
-    0 -1px 0 rgba(var(--e6-shade), 0.06);
   overflow-wrap: break-word;
 }
 .repositoryTitle a {
@@ -101,12 +140,39 @@
   text-decoration: none;
   color: inherit;
 }
-/* As on the watch page: the owner and its slash muted, the name in ink. */
-.owner {
-  color: var(--e6-muted);
+/* One lockup, as on the watch page: the owner quiet, light and a touch
+   narrow (tinted toward the accent), a tall hairline slash, the name wide and
+   bold in ink. No engraved edge: at this size it read as an outline. */
+.owner,
+.slash {
+  color: color-mix(in oklab, var(--e6-muted), var(--e6-accent) 16%);
 }
+.owner {
+  font-weight: 380;
+  letter-spacing: -0.008em;
+  font-variation-settings: "wdth" 96;
+}
+.slash {
+  margin: 0 0.14em 0 0.1em;
+  font-size: 1.16em;
+  font-weight: 100;
+  line-height: 0;
+  font-variation-settings: "wdth" 62;
+  vertical-align: -0.05em;
+}
+/* inline-block: a long name drops whole under the owner, never mid-word. */
 .name {
+  display: inline-block;
+  max-width: 100%;
   color: var(--e6-ink);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variation-settings: "wdth" 116;
+}
+@media (max-width: 640px) {
+  .name {
+    letter-spacing: -0.03em;
+  }
 }
 .titleArrow {
   display: inline-block;
@@ -119,10 +185,6 @@
     opacity 150ms ease,
     transform 200ms var(--ease-out),
     color 150ms ease;
-}
-.repositoryTitle a:focus-visible {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: 4px;
 }
 .repositoryTitle a:focus-visible .titleArrow {
   opacity: 1;
@@ -137,8 +199,7 @@
   gap: 10px;
 }
 
-/* A quiet key (E6's raised tile); .primary is the purple key. Also used by
-   the video panel and the credential dialogs. */
+/* A quiet key (E6's raised tile); .primary is the purple key. */
 .actionButton {
   position: relative;
   display: inline-flex;
@@ -173,8 +234,7 @@
 .actionButton > svg {
   flex-shrink: 0;
 }
-.actionButton[aria-expanded="true"],
-.actionButton[aria-pressed="true"] {
+.actionButton[aria-expanded="true"] {
   color: var(--e6-ink);
   transform: translateY(1.5px);
   box-shadow:
@@ -206,8 +266,7 @@
     0 4px 2px rgba(var(--e6-shade), 0.16),
     0 8px 14px -4px rgba(var(--e6-key-shade), 0.42);
 }
-.actionButton.primary[aria-expanded="true"],
-.actionButton.primary[aria-pressed="true"] {
+.actionButton.primary[aria-expanded="true"] {
   color: var(--e6-key-ink);
   transform: translateY(2.5px);
   box-shadow:
@@ -219,7 +278,6 @@
     0 1px 1px rgba(var(--e6-shade), 0.2);
 }
 .workspace button:disabled,
-.actionButton:disabled,
 .actionButton[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.5;
@@ -261,15 +319,11 @@
   fill: currentColor;
   transform: translateX(0.6px);
 }
-/* More (desktop): a square key holding Regenerate, which costs a run. */
-.deskMore {
+.regenerateControl {
   position: relative;
+  display: grid;
 }
-.moreKey {
-  width: 40px;
-  padding: 0;
-}
-.deskMenu {
+.exportMenu.regenerateMenu {
   width: 300px;
   padding: 6px;
 }
@@ -322,7 +376,6 @@
   gap: 9px;
   width: 100%;
   min-height: 44px;
-  margin-top: 8px;
   padding: 0 2px;
   border: 0;
   border-top: 1px solid var(--line);
@@ -332,12 +385,6 @@
   font-weight: 560;
   text-align: left;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
-}
-/* On Info's sheet of paper: one hairline, like the rows above it. */
-.infoPanel .seeConnections {
-  margin-top: 0;
-  box-shadow: none;
 }
 .seeConnections > svg {
   flex-shrink: 0;
@@ -375,11 +422,8 @@
   color: var(--e6-ink);
 }
 .infoCounts .generatedTime {
-  min-width: 0;
-  color: var(--e6-muted);
-}
-.generatedTime[data-date-only] {
   min-width: 11ch;
+  color: var(--e6-muted);
 }
 /* What made it and what it cost: a plain spec sheet, one fact a row, its
    name on the left and its value on the right, ruled by hairlines. */
@@ -453,43 +497,12 @@
 }
 .excerpt {
   margin-top: 14px;
-  font-size: 15.5px;
   line-height: 1.7;
   color: var(--e6-ink-2);
   overflow-wrap: anywhere;
 }
-.excerpt > p {
-  max-width: 78ch;
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 .excerpt > div {
   margin-top: 16px;
-}
-.resultMetadata {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 18px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 var(--e6-lip-soft);
-  font-family: var(--e6-mono);
-  font-size: 11.5px;
-  line-height: 1.6;
-  letter-spacing: -0.01em;
-  color: var(--e6-muted);
-  font-variant-numeric: tabular-nums;
-}
-/* The cost is kept, but it is the quietest line in Info. */
-.resultMetadata > span:not(:first-child),
-.infoPanel .resultMetadata {
-  color: var(--e6-faint);
-}
-.generatedTime {
-  min-width: 29ch;
 }
 .generatedTime[data-hydrated="false"] {
   visibility: hidden;
@@ -636,24 +649,6 @@
     box-shadow 140ms var(--ease-out);
 }
 
-/* ───── the phone's More: Info, the exports, Mermaid, Regenerate ───── */
-.moreControl {
-  position: static;
-  display: grid;
-}
-.menuLabel {
-  margin: 10px 8px 7px;
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  line-height: 13px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--e6-muted);
-}
-.menuRows {
-  display: grid;
-  margin-top: 6px;
-}
 .menuRow {
   display: flex;
   align-items: center;
@@ -677,13 +672,8 @@
   flex-shrink: 0;
   color: var(--e6-accent);
 }
-.menuRow:active:not([aria-disabled="true"]),
-.menuRow[aria-expanded="true"] {
+.menuRow:active:not([aria-disabled="true"]) {
   background: rgba(var(--e6-shade), 0.06);
-}
-.menuRow:focus-visible {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: -2px;
 }
 /* Off, but readable: its reason is the point. */
 .menuRow[aria-disabled="true"] {
@@ -697,40 +687,6 @@
   color: var(--e6-ink-2);
 }
 
-/* ───── the phone's More, as a sheet (more-sheet.tsx) ───── */
-.moreSheet {
-  font-size: 14px;
-  line-height: 1.5;
-}
-.moreSheetHead {
-  display: grid;
-  gap: 3px;
-  padding: 0 40px 0 6px;
-}
-.moreSheetHead .moreSheetTitle {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-}
-.moreSheetHead .moreSheetRepo {
-  margin: 0;
-  overflow: hidden;
-  font-family: var(--e6-mono);
-  font-size: 12px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--e6-muted);
-}
-.moreSheetBody {
-  display: grid;
-  margin: -6px -6px 0;
-}
-.moreSheetBody > .menuLabel {
-  margin-top: 6px;
-}
 .menuRowText {
   display: grid;
   gap: 1px;
@@ -743,14 +699,9 @@
   line-height: 1.35;
   color: var(--e6-muted);
 }
-.menuRowEnd {
-  color: var(--e6-muted);
-}
-.menuRows .menuRow + .menuRow {
-  box-shadow: 0 -1px 0 rgba(var(--e6-shade), 0.08);
-}
-:global(.dark) .menuRows .menuRow + .menuRow {
-  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06);
+.graphLayer[data-instant][data-diagram-visible="false"] {
+  overflow: clip;
+  max-height: 100%;
 }
 
 /* ───── the diagram ───── */
@@ -835,11 +786,17 @@
 .work {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   min-height: min(56vh, 520px);
   padding: 36px 0 28px;
+  /* A phone's full-width keys end their shadows at the column's edge. */
+  overflow-x: clip;
 }
-.slab[data-run-slab="false"] .work {
+/* Centred only once it has failed: a run's overview fills the panel, and
+   centring it moved the repository and the status up line by line. */
+.work[data-failed="true"] {
+  justify-content: center;
+}
+.workPanel[data-on-slab="false"] .work {
   min-height: 0;
   padding: 26px 0 6px;
 }
@@ -889,6 +846,62 @@
   outline-offset: 3px;
   border-radius: 4px;
 }
+.repositoryName[data-editable] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.repositoryControl input.repositoryName {
+  font-size: 16px;
+  min-height: 44px;
+  background: transparent;
+}
+.accessActions {
+  max-width: 440px;
+  min-width: 0;
+}
+.accessActions > a {
+  min-height: 46px;
+  white-space: normal;
+  text-align: center;
+}
+.accessLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  margin-block: 5px;
+}
+.accessLinks > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--e6-ink-2);
+}
+.accessLinks > *:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .accessActions > a {
+    width: 100%;
+  }
+  .accessLinks {
+    justify-content: center;
+  }
+}
+.accessNote {
+  color: var(--e6-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.accessNote a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Try again (purple) and Stop (a quiet square) inside the well. */
 .repositoryControl .primary,
 .stop {
@@ -1112,9 +1125,6 @@
   border-left: 1px solid var(--line);
   box-shadow: inset 1px 0 0 var(--e6-lip-soft);
 }
-.detailBody .excerpt {
-  font-size: 14.5px;
-}
 .diagnostics {
   width: min(100%, 600px);
   margin: 26px auto 0;
@@ -1123,9 +1133,7 @@
 
 .workspace button:focus-visible,
 .workspace a:focus-visible,
-.workspace summary:focus-visible,
-.actionButton:focus-visible,
-.primary:focus-visible {
+.workspace summary:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
 }
@@ -1263,6 +1271,26 @@
   .actions {
     justify-content: flex-start;
   }
+  /* Fit all five labels on the narrowest tablets without wrapping
+     Regenerate onto a line by itself, where the menu would be clipped. */
+  @media (min-width: 641px) and (max-width: 729px) {
+    .actions .actionButton {
+      padding-inline: 9px;
+      gap: 4px;
+    }
+    .regenerateControl .actionButton > svg:first-child {
+      display: none;
+    }
+  }
+  /* In a stacked toolbar the export key is near the left edge. */
+  .exportControl {
+    position: static;
+  }
+  .exportControl .exportMenu {
+    right: auto;
+    left: 0;
+    transform-origin: 140px top;
+  }
 }
 @media (max-width: 640px) {
   .workspace {
@@ -1272,49 +1300,94 @@
     padding: 20px 14px 22px;
     border-radius: 24px;
   }
+  .workPanel[data-open="false"][data-on-slab="true"] {
+    inset: 20px 14px auto;
+  }
+  .leavingSlab:global(.e6-slab) {
+    inset: -20px -14px -40px;
+    border-radius: 24px;
+  }
+  /* Info sits beside the title. Keep two equally wide keys per row,
+     with room for full-size labels even before the fonts load. */
   .resultToolbar {
-    gap: 16px;
-  }
-  .identity {
-    padding-inline: 4px;
-  }
-  .repositoryTitle {
-    font-size: 24px;
-  }
-  /* Video (or Info) and More, a thumb's height each. More opens as a sheet
-     the width of the keys. */
-  .actions {
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.62fr);
+    position: relative;
     gap: 10px;
   }
-  .resultToolbar[data-video="false"] .actions {
+  .repositoryTitle {
+    max-width: calc(100% - 82px);
+    padding: 7px 0 7px 4px;
+    font-size: 24px;
+  }
+  .titleArrow {
+    display: none;
+  }
+  .actions {
+    position: static;
+    width: 100%;
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .exportControl {
+  .resultToolbar[data-video="false"] .editInMermaid {
+    grid-column: 1 / -1;
+  }
+  .actions .videoKey {
+    order: -1;
+  }
+  .actions .editInMermaid {
+    order: 1;
+  }
+  .actions .actionButton.infoKey {
+    position: absolute;
+    right: 0;
+    top: -2px;
+    width: 72px;
+    background: transparent;
+    box-shadow: none;
+  }
+  .regenerateControl {
     position: static;
+  }
+  .exportMenu.regenerateMenu {
+    left: 0;
+    right: auto;
+    width: min(300px, 100%);
+    transform-origin: 30% top;
+  }
+  .resultToolbar[data-video="false"] .regenerateMenu {
+    left: auto;
+    right: 0;
+    transform-origin: 70% top;
+  }
+  .exportControl {
     display: grid;
   }
-  /* Archivo's width axis keeps every label on one line in a third of a
-     phone. */
   .actions .actionButton {
     width: 100%;
     min-height: 46px;
-    padding: 0 6px;
-    gap: 6px;
-    font-size: 14.5px;
-    font-variation-settings: "wdth" 90;
+    padding: 0 4px;
+    gap: 7px;
+    font-size: 16px;
+    font-variation-settings: "wdth" 100;
+    white-space: normal;
+    text-align: center;
+    touch-action: manipulation;
   }
-  .actions .primary {
-    font-variation-settings: "wdth" 96;
+  .actions .playDisc {
+    width: 19px;
+    height: 19px;
   }
-  .exportMenu {
+  .actions .editInMermaid > svg:first-child {
+    display: none;
+  }
+  .exportControl .exportMenu {
     left: 0;
     right: 0;
     width: auto;
     top: calc(100% + 10px);
-    transform-origin: 50% top;
+    transform-origin: 75% top;
+  }
+  .resultToolbar[data-video="false"] .exportControl .exportMenu {
+    transform-origin: 25% top;
   }
   /* A phone opens Info in the page, between the keys and the diagram:
      nothing is covered, the page scrolls under the finger as usual. */
@@ -1323,6 +1396,7 @@
     top: auto;
     left: auto;
     grid-column: 1 / -1;
+    order: 2;
     width: auto;
     max-height: none;
     /* The keys' own gap and this: as far under them as the diagram is
@@ -1339,10 +1413,6 @@
   }
   .exportActionButton {
     min-height: 48px;
-    font-size: 13.5px;
-  }
-  .excerpt {
-    font-size: 15px;
   }
   .diagram {
     margin-top: 18px;
@@ -1387,121 +1457,71 @@
   }
 }
 
-/* A phone on its side: the name, Video and More in one tight row, so the
-   diagram starts on the first screen; More opens two columns wide. */
-@media (min-width: 641px) {
-  .workspace:has(.resultToolbar[data-narrow="true"]) {
-    padding: 0 max(16px, env(safe-area-inset-right)) 24px
-      max(16px, env(safe-area-inset-left));
+@media (max-width: 359px) {
+  .regenerateControl .actionButton > svg:first-child {
+    display: none;
   }
-  .workspace:has(.resultToolbar[data-narrow="true"]) .slab {
-    padding: 16px 20px 20px;
-    border-radius: 24px;
+  .actions .external {
+    display: none;
   }
-  .workspace:has(.resultToolbar[data-narrow="true"]) .diagram {
-    margin-top: 14px;
+  .exportActionButton {
+    padding: 0 3px;
+    font-size: 12.5px;
   }
-  .resultToolbar[data-narrow="true"] {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 20px;
-  }
-  .resultToolbar[data-narrow="true"] .identity {
-    flex: 1;
-  }
-  .resultToolbar[data-narrow="true"] .repositoryTitle {
-    overflow: hidden;
-    font-size: 23px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .resultToolbar[data-narrow="true"] .actions {
-    flex-shrink: 0;
-    flex-wrap: nowrap;
-  }
-  .resultToolbar[data-narrow="true"] .actionButton {
-    min-height: 44px;
-  }
-  .resultToolbar[data-narrow="true"] .infoPanel {
-    left: auto;
-    right: 0;
-    width: min(460px, calc(100vw - 72px));
-    max-height: calc(100dvh - 120px);
-    transform-origin: calc(100% - 50px) top;
+  .exportButtonState {
+    gap: 3px;
   }
 }
 
-/* The same before the page knows it is on a phone (its first paint, from
-   the server's HTML: RepositoryToolbar's narrow is null), by the window
-   (NARROW_LAYOUT). */
+/* A phone on its side: leave room for the diagram below the controls. */
 @media (min-width: 641px) and (max-height: 500px) and (pointer: coarse) {
-  .workspace:has(.resultToolbar[data-narrow="auto"]) {
+  .workspace {
     padding: 0 max(16px, env(safe-area-inset-right)) 24px
       max(16px, env(safe-area-inset-left));
   }
-  .workspace:has(.resultToolbar[data-narrow="auto"]) .slab {
-    padding: 16px 20px 20px;
-    border-radius: 24px;
-  }
-  .workspace:has(.resultToolbar[data-narrow="auto"]) .diagram {
+  .diagram {
     margin-top: 14px;
   }
-  .resultToolbar[data-narrow="auto"] {
+  .resultToolbar {
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 20px;
+    gap: 14px;
   }
-  .resultToolbar[data-narrow="auto"] .identity {
+  .repositoryTitle {
     flex: 1;
-  }
-  .resultToolbar[data-narrow="auto"] .repositoryTitle {
     overflow: hidden;
     font-size: 23px;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .resultToolbar[data-narrow="auto"] .actions {
+  @media (max-width: 760px) {
+    .actions .editInMermaid > svg,
+    .regenerateControl .actionButton > svg:first-child,
+    .exportControl .actionButton > svg:first-child {
+      display: none;
+    }
+  }
+  .actions {
     flex-shrink: 0;
     flex-wrap: nowrap;
+    gap: 8px;
   }
-  .resultToolbar[data-narrow="auto"] .actionButton {
+  .actions .actionButton {
     min-height: 44px;
+    padding: 0 9px;
+    gap: 4px;
   }
-  .resultToolbar[data-narrow="auto"] .infoPanel {
+  .exportMenu,
+  .infoPanel {
+    max-height: calc(100dvh - 130px);
+    overflow-y: auto;
+  }
+  .infoPanel {
     left: auto;
     right: 0;
     width: min(460px, calc(100vw - 72px));
-    max-height: calc(100dvh - 120px);
     transform-origin: calc(100% - 50px) top;
-  }
-}
-
-/* Both sets of keys, before the page knows which it needs: the one that
-   fits the window (NARROW_LAYOUT) is shown. */
-.narrowKeys {
-  display: none;
-}
-.wideKeys {
-  display: contents;
-}
-@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  .narrowKeys {
-    display: contents;
-  }
-  .wideKeys {
-    display: none;
-  }
-}
-
-@media (max-width: 400px) {
-  .actions .actionButton {
-    font-size: 14px;
-    font-variation-settings: "wdth" 84;
-  }
-  .editInMermaid > svg {
-    display: none;
   }
 }
 
@@ -1514,8 +1534,7 @@
     transition: none !important;
   }
   .actionButton:active:not(:disabled),
-  .actionButton[aria-expanded="true"],
-  .actionButton[aria-pressed="true"] {
+  .actionButton[aria-expanded="true"] {
     transform: none !important;
   }
   .activityMark i {

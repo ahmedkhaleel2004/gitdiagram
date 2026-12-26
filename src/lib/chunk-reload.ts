@@ -11,8 +11,11 @@
 function installChunkReload(win: Window) {
   const key = "gitdiagram:chunk-reload-at";
   const minimumGapMs = 10 * 60 * 1000;
+  // The last three: the script of a worker, which says so in each browser's
+  // own words, and the layout engine's (elk-guarded.ts), which has asked for
+  // it again by then.
   const pattern =
-    /Failed to load chunk|Loading (CSS )?chunk [^ ]+ failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i;
+    /Failed to load chunk|Loading (CSS )?chunk [^ ]+ failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|importScripts|NetworkError: Load failed|its script is missing/i;
 
   function isChunkError(reason: unknown) {
     if (!reason) return false;
@@ -40,6 +43,11 @@ function installChunkReload(win: Window) {
     win.location.reload();
   }
 
+  // The viewer catches a failed import to display an error. It never
+  // reaches unhandledrejection, so include it in the same loop guard.
+  win.addEventListener("gitdiagram:stored-render-error", (event) => {
+    reloadOnce((event as CustomEvent<unknown>).detail);
+  });
   win.addEventListener("error", (event) => {
     reloadOnce((event as ErrorEvent).error ?? (event as ErrorEvent).message);
   });

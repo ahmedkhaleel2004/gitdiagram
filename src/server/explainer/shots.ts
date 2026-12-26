@@ -1,24 +1,23 @@
 import {
-  SHOT_ACTIONS,
+  DESIGNER_ACTIONS,
+  DESIGNER_KINDS,
   SHOT_ICONS,
-  SHOT_KINDS,
   SHOT_TONES,
   SHOT_TRANSITIONS,
-  SVG_PAINT,
-  SVG_SHAPES,
   type ShotAction,
   type ShotBeat,
   type ShotElement,
-  type ShotKind,
   type ShotPlan,
 } from "~/features/explainer/types";
 import { parseLayout, solveLayout } from "./layout";
 import type { Script } from "./script";
 import {
   clip,
+  normalizeShotId,
   normalizeWord,
   plainText as text,
   records as list,
+  wholeWordAccents,
   withoutStrangeAddresses,
   type PlanRepositoryFacts,
 } from "./text";
@@ -35,8 +34,6 @@ const number = (value: unknown, fallback: number) => {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 };
-const clamp = (n: number, lo: number, hi: number) =>
-  Math.min(hi, Math.max(lo, n));
 const words = (sentence: string) =>
   sentence.split(/\s+/).map(normalizeWord).filter(Boolean);
 
@@ -50,11 +47,8 @@ const MAX_WARNINGS = 50;
 class Warnings {
   readonly list: string[] = [];
   private dropped = 0;
-  get full() {
-    return this.list.length >= MAX_WARNINGS;
-  }
   push(warning: string) {
-    if (this.full) this.dropped++;
+    if (this.list.length >= MAX_WARNINGS) this.dropped++;
     else this.list.push(warning);
   }
   done(): string[] {
@@ -63,42 +57,6 @@ class Warnings {
       : this.list;
   }
 }
-const MIN_SIZE: Record<Exclude<ShotKind, "arrow">, [number, number]> = {
-  heading: [2, 0.8],
-  text: [1.5, 0.4],
-  code: [5, 2.2],
-  terminal: [4.5, 1.8],
-  box: [2.2, 0.8],
-  chip: [1.2, 0.5],
-  file: [3, 0.8],
-  tree: [4, 1.8],
-  table: [4.5, 1.8],
-  bars: [4, 1.8],
-  number: [2.4, 1.6],
-  stamp: [2.2, 0.8],
-  browser: [5, 3],
-  request: [5, 1.1],
-  list: [3, 1.2],
-  svg: [1.5, 1.5],
-  image: [3, 2],
-};
-
-// The canvas an element may occupy: the top band (y < 0.95) belongs to the
-// repository label.
-const CANVAS = { left: 0.6, right: 15.4, top: 0.95, bottom: 8.6 };
-
-/**
- * The one id rule for element ids, arrow ends and action targets: lowercase
- * snake_case, at most 32 characters. Names every object inherits (such as
- * "constructor") get a trailing underscore, so no id can reach a prototype.
- */
-export function normalizeShotId(value: unknown): string {
-  const id = text(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9_]/g, "_")
-    .slice(0, 32);
-  return id in Object.prototype ? `${id}_` : id;
-}
 
 /** The one cue rule: the first word, normalized, if this beat speaks it. */
 function cueWord(value: unknown, narration: string): string | null {
@@ -106,9 +64,6 @@ function cueWord(value: unknown, narration: string): string | null {
   if (!word) return "";
   return words(narration).includes(word) ? word : null;
 }
-
-// Elements whose designer wrote coordinates (films designed before layouts).
-const placedByDesigner = new WeakSet<ShotElement>();
 
 // A designer numbers tree rows before unknown paths are dropped; this maps each
 // original row (1-based) to the row it became, so highlights land on the right one.
@@ -128,41 +83,35 @@ function normalizeElement(
   warnings: Warnings,
   where: string,
 ): ShotElement | null {
-  const kind = text(raw.kind) as ShotKind;
-  if (!SHOT_KINDS.includes(kind)) return null;
+  const kind = text(raw.kind) as (typeof DESIGNER_KINDS)[number];
+  if (!DESIGNER_KINDS.includes(kind)) return null;
   const id = normalizeShotId(raw.id) || kind;
   const at = cueWord(raw.at, narration);
   if (at === null)
     warnings.push(`cue "${text(raw.at)}" not in narration (${where})`);
-  const base = { id, kind, at: at ?? "" };
+  // Placed by the scene's layout (see layOut); the engine routes arrows.
+  const element: ShotElement = {
+    id,
+    kind,
+    at: at ?? "",
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 0,
+  };
   if (kind === "arrow")
     return {
-      ...base,
-      x: 0,
-      y: 0,
-      w: 0,
-      h: 0,
+      ...element,
       from: normalizeShotId(raw.from),
       to: normalizeShotId(raw.to),
       label: clip(raw.label, 18),
       dashed: Boolean(raw.dashed),
       flow: Boolean(raw.flow),
     };
-  const [minW, minH] = MIN_SIZE[kind];
-  const w = clamp(number(raw.w, minW), minW, CANVAS.right - CANVAS.left);
-  const h = clamp(number(raw.h, minH), minH, CANVAS.bottom - CANVAS.top);
-  const x = clamp(number(raw.x, 0.8), CANVAS.left, CANVAS.right - w);
-  const y = clamp(number(raw.y, 1), CANVAS.top, CANVAS.bottom - h);
-  const element: ShotElement = { ...base, x, y, w, h };
-  if (
-    Number.isFinite(Number(raw.x ?? NaN)) &&
-    Number.isFinite(Number(raw.y ?? NaN))
-  )
-    placedByDesigner.add(element);
   const tone = SHOT_TONES.includes(text(raw.tone)) ? text(raw.tone) : "plain";
   switch (kind) {
     case "heading":
-      element.text = clip(raw.text, 60);
+      element.text = wholeWordAccents(clip(raw.text, 60));
       break;
     case "text":
       element.text = clip(raw.text, 120);
@@ -307,12 +256,6 @@ function normalizeElement(
       element.src = text(raw.src);
       element.fit = text(raw.fit) === "cover" ? "cover" : "contain";
       break;
-    case "svg":
-      element.viewBox = /^[\d.\s-]+$/.test(text(raw.viewBox))
-        ? text(raw.viewBox)
-        : "0 0 100 100";
-      element.shapes = sanitizeShapes(raw.shapes);
-      break;
   }
   withoutStrangeAddressesOnScreen(
     element,
@@ -418,52 +361,14 @@ function displayPath(path: string): string {
     : `…${tail.slice(-(PATH_DISPLAY_LIMIT - 1))}`;
 }
 
-const GEOMETRY = [
-  "x",
-  "y",
-  "width",
-  "height",
-  "r",
-  "cx",
-  "cy",
-  "x1",
-  "y1",
-  "x2",
-  "y2",
-  "rx",
-];
-/** Only plain geometry survives: no text, no links, no scripts, no styles. */
-function sanitizeShapes(value: unknown) {
-  return list(value)
-    .slice(0, 24)
-    .filter((shape) => SVG_SHAPES.includes(text(shape.shape)))
-    .map((shape) => {
-      const clean: Json = { shape: text(shape.shape) };
-      for (const key of GEOMETRY)
-        if (Number.isFinite(Number(shape[key])))
-          clean[key] = Number(shape[key]);
-      if (/^[MmLlHhVvCcSsQqTtAaZz\d.,\s-]+$/.test(text(shape.d)))
-        clean.d = text(shape.d).slice(0, 600);
-      if (/^[\d.,\s-]+$/.test(text(shape.points)))
-        clean.points = text(shape.points).slice(0, 400);
-      clean.fill = SVG_PAINT.includes(text(shape.fill))
-        ? text(shape.fill)
-        : "none";
-      clean.stroke = ["ink", "accent", "none"].includes(text(shape.stroke))
-        ? text(shape.stroke)
-        : "ink";
-      return clean;
-    });
-}
-
 function normalizeAction(
   raw: Json,
   narration: string,
   warnings: Warnings,
   where: string,
 ): ShotAction | null {
-  const kind = text(raw.do) as ShotAction["do"];
-  if (!SHOT_ACTIONS.includes(kind)) return null;
+  const kind = text(raw.do) as (typeof DESIGNER_ACTIONS)[number];
+  if (!DESIGNER_ACTIONS.includes(kind)) return null;
   const at = cueWord(raw.at, narration);
   if (at === null)
     warnings.push(`action cue "${text(raw.at)}" not in narration (${where})`);
@@ -479,10 +384,6 @@ function normalizeAction(
   if (Array.isArray(raw.rows)) action.rows = numbers(raw.rows, 99);
   if (kind === "replace") action.text = clip(raw.text, 60);
   if (kind === "count") action.value = number(raw.value, 0);
-  if (kind === "move") {
-    action.x = clamp(number(raw.x, 1), 0.6, 15);
-    action.y = clamp(number(raw.y, 1), 0.95, 8.2);
-  }
   if (kind === "type") action.line = clip(raw.line, 72);
   return action;
 }
@@ -501,8 +402,7 @@ export function normalizeShots(
   // A designer who reuses an id in a scene means the newest element by it, so
   // later arrows and actions naming it land there (it is stored as `id_2`).
   let aliases = new Map<string, string>();
-  // Scenes as runs of beats, and whether each is laid out here (the designer
-  // sent a layout, or no coordinates at all) or keeps the designer's own.
+  // Scenes as runs of beats, each with the first layout its designer sent.
   const sceneOf: number[] = [];
   const sceneLayouts: unknown[] = [];
   script.beats.forEach((beat, index) => {
@@ -511,7 +411,6 @@ export function normalizeShots(
     sceneOf.push(sceneLayouts.length - 1);
     sceneLayouts[sceneLayouts.length - 1] ??= designed.get(index)?.layout;
   });
-  const solved = sceneLayouts.map(() => true);
   script.beats.forEach((beat, index) => {
     const where = `beat ${index}`;
     const first = index === 0 || script.beats[index - 1]!.scene !== beat.scene;
@@ -543,18 +442,6 @@ export function normalizeShots(
         where,
       );
       if (!element) continue;
-      if (
-        placedByDesigner.has(element) &&
-        sceneLayouts[sceneOf[index]!] == null
-      )
-        solved[sceneOf[index]!] = false;
-      // Hand-drawn shapes belong to films whose designer placed everything.
-      if (element.kind === "svg" && sceneLayouts[sceneOf[index]!] != null) {
-        warnings.push(
-          `dropped svg ${element.id} from a laid-out scene (${where})`,
-        );
-        continue;
-      }
       let id = element.id;
       for (let n = 2; sceneIds.has(id); n++) id = `${element.id}_${n}`;
       aliases.set(element.id, id);
@@ -589,12 +476,9 @@ export function normalizeShots(
     for (const raw of rawActions.slice(0, MAX_ACTIONS_PER_BEAT)) {
       const action = normalizeAction(raw, beat.narration, warnings, where);
       if (!action) continue;
-      const targets = (action.target as string[]).map(resolve).filter(
-        (target) =>
-          present.has(target) &&
-          // Arrows are routed between their ends; they cannot be moved.
-          !(action.do === "move" && present.get(target)!.kind === "arrow"),
-      );
+      const targets = (action.target as string[])
+        .map(resolve)
+        .filter((target) => present.has(target));
       if (action.do !== "reset" && !targets.length) {
         warnings.push(`dropped ${action.do} on a missing target (${where})`);
         continue;
@@ -603,25 +487,10 @@ export function normalizeShots(
       const rowMap = rowMaps.get(targets[0] ?? "");
       if (rowMap && Array.isArray(action.rows))
         action.rows = remapRows(action.rows as number[], rowMap);
-      // A layout decides where things sit; the designer knows no coordinates.
-      if (action.do === "move" && solved[sceneOf[index]!]) continue;
-      if (action.do === "move") {
-        const moved = present.get(targets[0]!)!;
-        // The whole element stays on the canvas where it lands.
-        action.x = clamp(Number(action.x), CANVAS.left, CANVAS.right - moved.w);
-        action.y = clamp(Number(action.y), CANVAS.top, CANVAS.bottom - moved.h);
-        present.set(moved.id, {
-          ...moved,
-          x: Number(action.x),
-          y: Number(action.y),
-        });
-      }
       actions.push(action);
       if (action.do === "exit")
         for (const target of targets) present.delete(target);
     }
-    if (!solved[sceneOf[index]!])
-      warnOverlaps([...present.values()], warnings, where);
     beats.push({
       scene: beat.scene,
       narration: beat.narration,
@@ -634,12 +503,12 @@ export function normalizeShots(
     });
   });
   sceneLayouts.forEach((layout, scene) => {
-    if (solved[scene])
-      layOut(
-        beats.filter((_, index) => sceneOf[index] === scene),
-        layout,
-        facts,
-      );
+    layOut(
+      beats.filter((_, index) => sceneOf[index] === scene),
+      layout,
+      facts,
+      warnings,
+    );
   });
   return {
     plan: { title: script.title, outro: script.outro, beats },
@@ -655,6 +524,7 @@ function layOut(
   beats: ShotBeat[],
   layout: unknown,
   facts: PlanRepositoryFacts,
+  warnings: Warnings,
 ) {
   const parsed = parseLayout(layout);
   const solve = (all: ShotElement[]) =>
@@ -688,12 +558,11 @@ function layOut(
           .flatMap((action) => action.target),
       );
       const leaving = groups[i - 1]!.ids.filter((id) => !exited.has(id));
-      if (leaving.length)
-        beat.actions.unshift({
-          do: "exit",
-          at: beat.elements[next.at.order]!.at,
-          target: leaving,
-        });
+      if (!leaving.length) continue;
+      const at = beat.elements[next.at.order]!.at;
+      const later = groups.slice(i).flatMap((group) => group.ids);
+      dropActionsOnDeparted(beats, next.at.beat, at, leaving, later, warnings);
+      beat.actions.unshift({ do: "exit", at, target: leaving });
     }
   }
   // A beat that clears the screen starts afresh: what comes after it is laid
@@ -717,31 +586,64 @@ function layOut(
   if (phases.length > 1) for (const phase of phases) solve(phase);
 }
 
-function warnOverlaps(
-  elements: ShotElement[],
+/**
+ * Drops what later words do to parts that have left their slot (and to the
+ * arrows that left with them) while one of the parts that came after them
+ * (`later`) stands there: the stage would draw them again, over it. Once the
+ * slot is empty again, bringing one back is what the designer meant.
+ */
+function dropActionsOnDeparted(
+  beats: ShotBeat[],
+  exitBeat: number,
+  exitAt: string,
+  leaving: string[],
+  later: string[],
   warnings: Warnings,
-  where: string,
 ) {
-  // Pairs grow with the square of what is on screen; once the warnings are
-  // full, nothing more would be kept.
-  if (warnings.full) return;
-  const boxes = elements.filter(
-    (element) => element.kind !== "arrow" && element.kind !== "browser",
-  );
-  for (let i = 0; i < boxes.length; i++)
-    for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i]!;
-      const b = boxes[j]!;
-      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-      const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-      const inside = (p: ShotElement, q: ShotElement) =>
-        p.x >= q.x &&
-        p.y >= q.y &&
-        p.x + p.w <= q.x + q.w &&
-        p.y + p.h <= q.y + q.h;
-      // Nesting (a layer inside a layer) is a deliberate composition, not a collision.
-      if (inside(a, b) || inside(b, a)) continue;
-      if (w > 0.05 && h > 0.05 && w * h > 0.15 * Math.min(a.w * a.h, b.w * b.h))
-        warnings.push(`overlap ${a.id}/${b.id} (${where})`);
-    }
+  const departed = new Set(leaving);
+  for (const beat of beats.slice(0, exitBeat + 1))
+    for (const element of beat.elements)
+      if (
+        element.kind === "arrow" &&
+        [element.from, element.to].some((end) => leaving.includes(String(end)))
+      )
+        departed.add(element.id);
+  const spoken = beats.map((beat) => words(beat.narration));
+  // Uncued, a part enters as its beat starts and an action comes halfway.
+  const enters = (beat: number, at: string) =>
+    at ? spoken[beat]!.indexOf(at) : 0;
+  const acts = (beat: number, at: string) =>
+    at ? spoken[beat]!.indexOf(at) : spoken[beat]!.length / 2;
+  const left = enters(exitBeat, exitAt);
+  const taken = (beat: number, word: number) =>
+    later.some((id) => {
+      const by = (b: number, w: number) =>
+        b < beat || (b === beat && w <= word);
+      const entered = beats.some((shot, b) =>
+        shot.elements.some((e) => e.id === id && by(b, enters(b, e.at))),
+      );
+      const exited = beats.some((shot, b) =>
+        shot.actions.some(
+          (a) =>
+            a.do === "exit" && a.target.includes(id) && by(b, acts(b, a.at)),
+        ),
+      );
+      return entered && !exited;
+    });
+  for (let index = exitBeat; index < beats.length; index++) {
+    const beat = beats[index]!;
+    beat.actions = beat.actions.flatMap((action) => {
+      const word = acts(index, action.at);
+      if (
+        action.do === "exit" ||
+        (index === exitBeat && word < left) ||
+        !taken(index, word)
+      )
+        return [action];
+      const target = action.target.filter((id) => !departed.has(id));
+      if (target.length === action.target.length) return [action];
+      warnings.push(`dropped ${action.do} on a part that left its slot`);
+      return target.length ? [{ ...action, target }] : [];
+    });
+  }
 }

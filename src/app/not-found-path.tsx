@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { Mono } from "~/components/address-card";
 import { useHydrated } from "~/hooks/use-hydrated";
+import { safeDecode } from "~/lib/safe-decode";
 
 /** First path segments that are GitDiagram's own pages, never an owner. */
 const SITE_SECTIONS = new Set([
@@ -97,15 +98,17 @@ export function likelyRepository(pathname: string): string | null {
 export function NotFoundPath() {
   const hydrated = useHydrated();
   const pathname = usePathname() ?? "";
-  const path = hydrated ? decodeSafely(pathname) || "/" : null;
+  const path = hydrated ? safeDecode(pathname) || "/" : null;
   const meant = path === null ? null : likelyRepository(pathname);
   return (
     <>
       <p>
-        Nothing lives at {path === null ? "this address" : <Mono>{path}</Mono>}.
+        Nothing lives at{" "}
+        {path === null ? <span>this address</span> : <Mono>{path}</Mono>}
+        <span>.</span>
       </p>
       {meant ? (
-        <p>
+        <p key="meant">
           Did you mean{" "}
           <Link href={`/${meant}`} className="e6-link font-mono text-[0.84em]">
             gitdiagram.com/{meant}
@@ -113,19 +116,11 @@ export function NotFoundPath() {
           ?
         </p>
       ) : (
-        <p>
+        <p key="format">
           GitDiagram addresses are a repository&rsquo;s owner and name, as on
           GitHub: <Mono>gitdiagram.com/owner/repo</Mono>.
         </p>
       )}
     </>
   );
-}
-
-function decodeSafely(path: string) {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
 }

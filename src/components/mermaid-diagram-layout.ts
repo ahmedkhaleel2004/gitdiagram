@@ -2,6 +2,11 @@ import {
   carveChannels,
   carveKeys,
   carveLayout,
+  FILE_LINE,
+  LABEL_H,
+  LABEL_PAD,
+  overlaps as overlapsWithin,
+  POCKET_PAD,
   roundedPath,
   type CarvedGeometry,
   type Measure,
@@ -17,69 +22,32 @@ import {
   type Segment,
 } from "~/features/diagram/carved-layout";
 
+import { clearGroupNames, crosses } from "./e6/group-names";
+
 /*
  * Small corrections to a diagram's layout for the repository page's viewer
  * (mermaid-diagram.tsx). Pure, so they are tested on their own.
  */
 
-const crosses = (segment: Segment, box: Rect) => {
-  const x0 = Math.min(segment.a[0], segment.b[0]);
-  const x1 = Math.max(segment.a[0], segment.b[0]);
-  const y0 = Math.min(segment.a[1], segment.b[1]);
-  const y1 = Math.max(segment.a[1], segment.b[1]);
-  return x1 > box.x && x0 < box.x + box.w && y1 > box.y && y0 < box.y + box.h;
-};
+/** One box inside another, give or take a pixel. */
+const boxHolds = (outer: Rect, inner: Rect) =>
+  inner.x >= outer.x - 1 &&
+  inner.y >= outer.y - 1 &&
+  inner.x + inner.w <= outer.x + outer.w + 1 &&
+  inner.y + inner.h <= outer.y + outer.h + 1;
 
-const overlaps = (a: Rect, b: Rect) =>
-  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-// Room kept between a group's name and a channel beside it.
-const NAME_CLEARANCE = 6;
-// How far in from its group's edges a name may sit, and how far along.
-const NAME_INSET = 10;
-const NAME_REACH = 220;
-
-/**
- * Moves a group's engraved name along the group's top edge, off any channel
- * that runs into the group through it (its cut would otherwise stop around
- * the name, leaving the channel broken). The leftmost clear place wins; a
- * name with none stays where it was.
- */
-export function clearGroupNames(geometry: CarvedGeometry): CarvedGeometry {
-  const runs = geometry.grooves.flatMap((groove) => segmentsOf(groove.d));
-  let moved = false;
-  const pockets = geometry.pockets.map((pocket) => {
-    const { labelBox } = pocket;
-    const blocked = (x: number) => {
-      const box = {
-        x: x - NAME_CLEARANCE,
-        y: labelBox.y,
-        w: labelBox.w + NAME_CLEARANCE * 2,
-        h: labelBox.h,
-      };
-      return (
-        runs.some((run) => crosses(run, box)) ||
-        geometry.labels.some((label) => overlaps(label, box)) ||
-        geometry.pockets.some(
-          (other) => other !== pocket && overlaps(other.labelBox, box),
-        )
-      );
-    };
-    if (!blocked(labelBox.x)) return pocket;
-    // Near the group's corner, where a name is looked for: past that it
-    // reads as a stray label, so it stays put (its channel cut around it).
-    const last = Math.min(
-      pocket.x + pocket.w - NAME_INSET - labelBox.w,
-      pocket.x + NAME_INSET + Math.max(NAME_REACH, labelBox.w),
-    );
-    for (let x = pocket.x + NAME_INSET; x <= last; x += 2) {
-      if (blocked(x)) continue;
-      moved = true;
-      return { ...pocket, labelBox: { ...labelBox, x } };
-    }
-    return pocket;
-  });
-  return moved ? { ...geometry, pockets } : geometry;
+/** The keys a channel meets on a side, not from above or below. */
+function keysMetOnSide(grooves: CarvedGeometry["grooves"]): Set<string> {
+  const keys = new Set<string>();
+  const level = (a?: Point, b?: Point) =>
+    a && b && Math.abs(a[1] - b[1]) < 0.5 && Math.abs(a[0] - b[0]) > 0.5;
+  for (const groove of grooves) {
+    const points = pathCorners(groove.d);
+    if (level(points[points.length - 2], points[points.length - 1]))
+      keys.add(groove.to);
+    if (level(points[0], points[1])) keys.add(groove.from);
+  }
+  return keys;
 }
 
 // Room kept around the keys the opening window frames.
@@ -191,23 +159,11 @@ export function openingWindow(
   return { x: best, y };
 }
 
-// Keep in step with carved-geometry.ts (a label's padding and height, at
-// the standard text size: both grow with the text).
-const LABEL_PAD = 14;
-const LABEL_H = 17;
 // A stamped label keeps this far from its channel's ends.
 const LABEL_END_ROOM = 12;
 const LABEL_STEP = 6;
 const LABEL_REACH = 72;
 const LABEL_TRUNK_REACH = 18;
-
-const overlapsWithin = (a: Rect, b: Rect, margin = 2) =>
-  !(
-    a.x + a.w < b.x - margin ||
-    a.x > b.x + b.w + margin ||
-    a.y + a.h < b.y - margin ||
-    a.y > b.y + b.h + margin
-  );
 
 /**
  * The carving leaves out a connection's label where its spot (Mermaid's)
@@ -406,8 +362,6 @@ function insertGap(
   };
 }
 
-type Box = { x: number; y: number; w: number; h: number };
-
 // A key's file needs, past the name itself: its sides and the ↗ beside a
 // linked one (as wrapFiles counts them), and room kept from what is
 // beside it.
@@ -421,15 +375,7 @@ function roomForFiles(
 ): { at: number; by: number }[] {
   const lines = new Map<number, number>();
   const text = measure.size ?? 1;
-  const sideways = new Set<string>();
-  for (const groove of carved.grooves) {
-    const points = pathCorners(groove.d);
-    const level = (a?: Point, b?: Point) =>
-      a && b && Math.abs(a[1] - b[1]) < 0.5 && Math.abs(a[0] - b[0]) > 0.5;
-    if (level(points[points.length - 2], points[points.length - 1]))
-      sideways.add(groove.to);
-    if (level(points[0], points[1])) sideways.add(groove.from);
-  }
+  const sideways = keysMetOnSide(carved.grooves);
   for (const [k, tile] of carved.tiles.entries()) {
     if (tile.round || !tile.file || sideways.has(tile.id)) continue;
     const icon = tile.href && !tile.wrap ? FILE_ICON * text : 0;
@@ -439,7 +385,6 @@ function roomForFiles(
       measure(tile.file, "file"),
       twoLineRoom(tile.file, measure),
     );
-    if (!(need < Infinity)) continue;
     if (need <= room + 0.5) continue;
     const half = (need - room + 1) / 2;
     const node = layout.nodes[k]!;
@@ -499,10 +444,10 @@ function roomForFiles(
  * layout too.
  */
 function gapBetween(
-  a: Box,
-  b: Box,
-  pa: Box,
-  pb: Box,
+  a: Rect,
+  b: Rect,
+  pa: Rect,
+  pb: Rect,
   scale: number,
 ): { axis: 0 | 1; at: number; by: number } | null {
   const options: { axis: 0 | 1; at: number; by: number }[] = [];
@@ -533,6 +478,13 @@ function gapBetween(
   );
 }
 
+/** Two boxes that meet, or sit closer than GROUP_GAP. */
+const tooClose = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w + GROUP_GAP &&
+  b.x < a.x + a.w + GROUP_GAP &&
+  a.y < b.y + b.h + GROUP_GAP &&
+  b.y < a.y + a.h + GROUP_GAP;
+
 /**
  * Keys keep their text's size at any spacing, so carved tight, groups that
  * sit side by side (or one over the other) can grow into each other, and
@@ -546,11 +498,6 @@ function spreadGroups(
   measure: Measure,
 ): CarvedLayout {
   let current = layout;
-  const nested = (outer: CarvedLayout["groups"][number], inner: typeof outer) =>
-    inner.x >= outer.x - 1 &&
-    inner.y >= outer.y - 1 &&
-    inner.x + inner.w <= outer.x + outer.w + 1 &&
-    inner.y + inner.h <= outer.y + outer.h + 1;
   for (let round = 0; round < SPREAD_ROUNDS; round++) {
     // One carving of the keys per round serves every check below (it is
     // pure); only the file check needs the channels too.
@@ -562,15 +509,10 @@ function spreadGroups(
         if (i === j) continue;
         const a = current.groups[i]!;
         const b = current.groups[j]!;
-        if (nested(a, b) || nested(b, a)) continue;
+        if (boxHolds(a, b) || boxHolds(b, a)) continue;
         const pa: Rect = pockets[i]!;
         const pb: Rect = pockets[j]!;
-        const meets =
-          pa.x < pb.x + pb.w + GROUP_GAP &&
-          pb.x < pa.x + pa.w + GROUP_GAP &&
-          pa.y < pb.y + pb.h + GROUP_GAP &&
-          pb.y < pa.y + pa.h + GROUP_GAP;
-        if (!meets) continue;
+        if (!tooClose(pa, pb)) continue;
         fix = gapBetween(a, b, pa, pb, scale);
       }
     }
@@ -584,13 +526,7 @@ function spreadGroups(
           const tile = carved.tiles[k]!;
           if (pocket.members.includes(tile.id)) continue;
           const node = current.nodes[k]!;
-          if (!(
-            tile.x < pocket.x + pocket.w + GROUP_GAP &&
-            pocket.x < tile.x + tile.w + GROUP_GAP &&
-            tile.y < pocket.y + pocket.h + GROUP_GAP &&
-            pocket.y < tile.y + tile.h + GROUP_GAP
-          ))
-            continue;
+          if (!tooClose(pocket, tile)) continue;
           fix = gapBetween(group, node, pocket, tile, scale);
         }
       }
@@ -609,7 +545,6 @@ function spreadGroups(
         current = insertGap(current, 0, line.at, line.by);
       continue;
     }
-    if (!(fix.by > 0)) return current;
     current = insertGap(current, fix.axis, fix.at, fix.by);
   }
   return current;
@@ -796,12 +731,10 @@ function sameLine(p: Segment, q: Segment) {
 }
 
 // A key's sides (12px each) and the ↗ beside a linked file (9px + 5px
-// gap); a file line is 13px tall: at the standard text size, growing with
-// it. Keep in step with carved-diagram.module.css.
+// gap): at the standard text size, growing with it. Keep in step with
+// carved-diagram.module.css.
 const KEY_SIDES = 24;
 const FILE_ICON = 14;
-const FILE_LINE = 13;
-const POCKET_PAD = 14;
 // A widened key keeps this far from the keys beside it.
 const NEIGHBOUR_ROOM = 12;
 
@@ -873,15 +806,7 @@ export function wrapFiles(
     ...geometry.pockets.map((pocket) => pocket.labelBox),
   ];
   // Keys a channel meets on a side: widening them would leave it short.
-  const sideways = new Set<string>();
-  for (const groove of geometry.grooves) {
-    const points = pathCorners(groove.d);
-    const level = (a?: Point, b?: Point) =>
-      a && b && Math.abs(a[1] - b[1]) < 0.5 && Math.abs(a[0] - b[0]) > 0.5;
-    if (level(points[points.length - 2], points[points.length - 1]))
-      sideways.add(groove.to);
-    if (level(points[0], points[1])) sideways.add(groove.from);
-  }
+  const sideways = keysMetOnSide(geometry.grooves);
   const free = (box: Rect, self: Rect) =>
     !tiles.some((other) => other !== self && overlapsWithin(box, other, gap)) &&
     !others.some((other) => overlapsWithin(box, other, 2)) &&
@@ -985,16 +910,11 @@ export function wrapFiles(
  * stray name over empty slab: it is left out.
  */
 function dropEmptyGroups(geometry: CarvedGeometry): CarvedGeometry {
-  const holds = (outer: Rect, inner: Rect) =>
-    inner.x >= outer.x - 1 &&
-    inner.y >= outer.y - 1 &&
-    inner.x + inner.w <= outer.x + outer.w + 1 &&
-    inner.y + inner.h <= outer.y + outer.h + 1;
   const pockets = geometry.pockets.filter(
     (pocket) =>
       pocket.members.length > 0 ||
       geometry.pockets.some(
-        (other) => other !== pocket && holds(pocket, other),
+        (other) => other !== pocket && boxHolds(pocket, other),
       ),
   );
   return pockets.length === geometry.pockets.length

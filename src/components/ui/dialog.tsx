@@ -11,23 +11,6 @@ import styles from "./dialog.module.css";
 
 const Dialog = DialogPrimitive.Root;
 
-const DialogPortal = DialogPrimitive.Portal;
-
-const DialogOverlay = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Overlay
-    ref={ref}
-    // Lets the page behind the browser's own bars take the scrim's tint
-    // (globals.css) while a dialog is open.
-    data-e6-scrim="dialog"
-    className={cn(styles.overlay, className)}
-    {...props}
-  />
-));
-DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
-
 // How much less than the layout viewport the visible area must be for a
 // keyboard to be up (toolbars that come and go take far less).
 const KEYBOARD_MIN = 150;
@@ -231,19 +214,6 @@ function useSheetDrag(
   };
 }
 
-/**
- * Pins an in-page sheet (or its dim) to the part of the page on screen:
- * the page cannot scroll while a dialog is open, so it stays there.
- */
-function placeInPage(element: HTMLElement | null) {
-  if (!element) return;
-  const viewport = window.visualViewport;
-  const top = window.scrollY + (viewport?.offsetTop ?? 0);
-  const height = viewport?.height ?? window.innerHeight;
-  element.style.setProperty("--page-top", `${Math.round(top)}px`);
-  element.style.setProperty("--page-bottom", `${Math.round(top + height)}px`);
-}
-
 /** Marks the dialog scrolled (off its top) and with more below. */
 function markScroll(element: HTMLElement | null, body: HTMLElement) {
   if (!element) return;
@@ -255,185 +225,135 @@ function markScroll(element: HTMLElement | null, body: HTMLElement) {
     element.toggleAttribute("data-more", more);
 }
 
-const DialogContent = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
-    /**
-     * On a phone, the sheet and its dim sit in the page where it is on
-     * screen instead of being fixed to the screen: Safari then shows them
-     * under its bars as they are (the sheet's texture runs on under its
-     * toolbar), where a fixed one gets a flat band of colour there. For a
-     * sheet with no text fields (the keyboard would move the page).
-     */
-    inPage?: boolean;
-  }
->(
-  (
-    {
-      className,
-      children,
-      onOpenAutoFocus,
-      onCloseAutoFocus,
-      inPage = false,
-      ...props
-    },
-    ref,
-  ) => {
-    const contentRef = React.useRef<HTMLDivElement | null>(null);
-    const overlayRef = React.useRef<HTMLDivElement | null>(null);
-    const probeRef = React.useRef<HTMLSpanElement | null>(null);
-    const closeRef = React.useRef<HTMLButtonElement | null>(null);
-    // Where the page was and what had focus when the dialog opened.
-    const opened = React.useRef<{
-      scrollX: number;
-      scrollY: number;
-      focus: Element | null;
-    } | null>(null);
+function DialogContent({
+  className,
+  children,
+  onOpenAutoFocus,
+  ...props
+}: Omit<
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>,
+  "onCloseAutoFocus"
+>) {
+  const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const overlayRef = React.useRef<HTMLDivElement | null>(null);
+  const probeRef = React.useRef<HTMLSpanElement | null>(null);
+  const closeRef = React.useRef<HTMLButtonElement | null>(null);
+  // Where the page was and what had focus when the dialog opened.
+  const opened = React.useRef<{
+    scrollX: number;
+    scrollY: number;
+    focus: Element | null;
+  } | null>(null);
 
-    const setContentRef = React.useCallback(
-      (node: HTMLDivElement | null) => {
-        contentRef.current = node;
-        if (inPage) placeInPage(node);
-        if (typeof ref === "function") ref(node);
-        else if (ref) ref.current = node;
-      },
-      [inPage, ref],
-    );
-    const setOverlayRef = React.useCallback(
-      (node: HTMLDivElement | null) => {
-        overlayRef.current = node;
-        if (inPage) placeInPage(node);
-      },
-      [inPage],
-    );
-    // Still on screen if the page moves under it after all (focus landing
-    // in the sheet, the phone turned, the status bar tapped).
-    React.useEffect(() => {
-      if (!inPage) return;
-      const place = () => {
-        placeInPage(contentRef.current);
-        placeInPage(overlayRef.current);
-      };
-      window.addEventListener("resize", place);
-      window.addEventListener("scroll", place, { passive: true });
-      return () => {
-        window.removeEventListener("resize", place);
-        window.removeEventListener("scroll", place);
-      };
-    }, [inPage]);
-
-    useVisibleViewport(contentRef, probeRef);
-    const scrimKey = useScrimKey();
-    // Whether there is more below (a fade over the keys pinned at the
-    // foot says so): checked as the body scrolls and as its contents
-    // change (a section opened, a field revealed).
-    const bodyRef = React.useRef<HTMLDivElement | null>(null);
-    React.useEffect(() => {
-      const body = bodyRef.current;
-      if (!body || typeof ResizeObserver === "undefined") return;
-      const update = () => markScroll(contentRef.current, body);
-      const observer = new ResizeObserver(update);
-      observer.observe(body);
+  useVisibleViewport(contentRef, probeRef);
+  const scrimKey = useScrimKey();
+  // Whether there is more below (a fade over the keys pinned at the
+  // foot says so): checked as the body scrolls and as its contents
+  // change (a section opened, a field revealed). A ref, not an effect:
+  // the portal draws the body a render after this component's effects ran.
+  const watchBody = React.useCallback((body: HTMLDivElement | null) => {
+    if (!body || typeof ResizeObserver === "undefined") return;
+    const update = () => markScroll(contentRef.current, body);
+    const observer = new ResizeObserver(update);
+    observer.observe(body);
+    for (const child of body.children) observer.observe(child);
+    const mutations = new MutationObserver(() => {
       for (const child of body.children) observer.observe(child);
-      const mutations = new MutationObserver(() => {
-        for (const child of body.children) observer.observe(child);
-        update();
-      });
-      mutations.observe(body, { childList: true, subtree: true });
       update();
-      return () => {
-        observer.disconnect();
-        mutations.disconnect();
-      };
-    }, []);
-    const dragHandlers = useSheetDrag(contentRef, overlayRef, () =>
-      closeRef.current?.click(),
-    );
+    });
+    mutations.observe(body, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+    };
+  }, []);
+  const dragHandlers = useSheetDrag(contentRef, overlayRef, () =>
+    closeRef.current?.click(),
+  );
 
-    return (
-      <DialogPortal>
-        {/* A theme flip draws a fresh scrim, so Safari re-reads its colour. */}
-        <DialogOverlay
-          key={scrimKey}
-          ref={setOverlayRef}
-          data-in-page={inPage || undefined}
-        />
-        <span ref={probeRef} className={styles.probe} aria-hidden="true" />
-        {/* The phone sheet's colour on the bottom edge from the first frame,
+  return (
+    <DialogPrimitive.Portal>
+      {/* A theme flip draws a fresh scrim, so Safari re-reads its colour. */}
+      <DialogPrimitive.Overlay
+        key={scrimKey}
+        ref={overlayRef}
+        // Lets the page behind the browser's own bars take the scrim's tint
+        // (globals.css) while a dialog is open.
+        data-e6-scrim="dialog"
+        className={styles.overlay}
+      />
+      <span ref={probeRef} className={styles.probe} aria-hidden="true" />
+      {/* The phone sheet's colour on the bottom edge from the first frame,
             while the sheet itself is still rising: Safari on iPhone reads
             that edge once for the bar under its toolbar. */}
-        {!inPage && <span className={styles.foot} aria-hidden="true" />}
-        <DialogPrimitive.Content
-          ref={setContentRef}
-          className={cn(styles.content, className)}
-          data-in-page={inPage || undefined}
-          onOpenAutoFocus={(event) => {
-            // Runs before focus moves in, so this is still the opener.
-            opened.current = {
-              scrollX: window.scrollX,
-              scrollY: window.scrollY,
-              focus: document.activeElement,
-            };
-            onOpenAutoFocus?.(event);
-          }}
-          onCloseAutoFocus={(event) => {
-            onCloseAutoFocus?.(event);
-            const state = opened.current;
-            opened.current = null;
-            if (!state) return;
-            // On a touch screen, focus goes back to what opened the dialog,
-            // but never to a text field: that would pop its keyboard up for
-            // no reason, so then it rests on the page instead.
-            if (
-              !event.defaultPrevented &&
-              window.matchMedia?.("(pointer: coarse)").matches
-            ) {
-              event.preventDefault();
-              const opener = state.focus as HTMLElement | null;
-              if (opener?.isConnected && !isTextEntry(opener)) {
-                opener.focus({ preventScroll: true });
-              } else {
-                (document.activeElement as HTMLElement | null)?.blur?.();
-              }
+      <span className={styles.foot} aria-hidden="true" />
+      <DialogPrimitive.Content
+        ref={contentRef}
+        className={cn(styles.content, className)}
+        onOpenAutoFocus={(event) => {
+          // Runs before focus moves in, so this is still the opener.
+          opened.current = {
+            scrollX: window.scrollX,
+            scrollY: window.scrollY,
+            focus: document.activeElement,
+          };
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          const state = opened.current;
+          opened.current = null;
+          if (!state) return;
+          // On a touch screen, focus goes back to what opened the dialog,
+          // but never to a text field: that would pop its keyboard up for
+          // no reason, so then it rests on the page instead.
+          if (
+            !event.defaultPrevented &&
+            window.matchMedia?.("(pointer: coarse)").matches
+          ) {
+            event.preventDefault();
+            const opener = state.focus as HTMLElement | null;
+            if (opener?.isConnected && !isTextEntry(opener)) {
+              opener.focus({ preventScroll: true });
+            } else {
+              (document.activeElement as HTMLElement | null)?.blur?.();
             }
-            // A keyboard inside the sheet can scroll the page underneath; put
-            // it back where it was.
-            if (
-              Math.abs(window.scrollY - state.scrollY) > 1 ||
-              Math.abs(window.scrollX - state.scrollX) > 1
-            ) {
-              window.scrollTo({
-                left: state.scrollX,
-                top: state.scrollY,
-                behavior: "instant",
-              });
-            }
-          }}
-          {...props}
+          }
+          // A keyboard inside the sheet can scroll the page underneath; put
+          // it back where it was.
+          if (
+            Math.abs(window.scrollY - state.scrollY) > 1 ||
+            Math.abs(window.scrollX - state.scrollX) > 1
+          ) {
+            window.scrollTo({
+              left: state.scrollX,
+              top: state.scrollY,
+              behavior: "instant",
+            });
+          }
+        }}
+        {...props}
+      >
+        {/* The phone sheet's grip: drag it down to close. */}
+        <span className={styles.grip} aria-hidden="true" {...dragHandlers}>
+          <span className={styles.gripBar} />
+        </span>
+        <div
+          ref={watchBody}
+          className={styles.body}
+          onScroll={(event) =>
+            markScroll(contentRef.current, event.currentTarget)
+          }
         >
-          {/* The phone sheet's grip: drag it down to close. */}
-          <span className={styles.grip} aria-hidden="true" {...dragHandlers}>
-            <span className={styles.gripBar} />
-          </span>
-          <div
-            ref={bodyRef}
-            className={styles.body}
-            onScroll={(event) =>
-              markScroll(contentRef.current, event.currentTarget)
-            }
-          >
-            {children}
-          </div>
-          <DialogPrimitive.Close ref={closeRef} className={styles.close}>
-            <X aria-hidden="true" />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        </DialogPrimitive.Content>
-      </DialogPortal>
-    );
-  },
-);
-DialogContent.displayName = DialogPrimitive.Content.displayName;
+          {children}
+        </div>
+        <DialogPrimitive.Close ref={closeRef} className={styles.close}>
+          <X aria-hidden="true" />
+          <span className="sr-only">Close</span>
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  );
+}
 
 const DialogHeader = ({
   className,
@@ -443,28 +363,25 @@ const DialogHeader = ({
 );
 DialogHeader.displayName = "DialogHeader";
 
-const DialogTitle = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Title>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title
-    ref={ref}
-    className={cn(styles.title, className)}
-    {...props}
-  />
-));
-DialogTitle.displayName = DialogPrimitive.Title.displayName;
+function DialogTitle({
+  className,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Title>) {
+  return (
+    <DialogPrimitive.Title className={cn(styles.title, className)} {...props} />
+  );
+}
 
-const DialogDescription = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Description>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Description
-    ref={ref}
-    className={cn(styles.description, className)}
-    {...props}
-  />
-));
-DialogDescription.displayName = DialogPrimitive.Description.displayName;
+function DialogDescription({
+  className,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Description>) {
+  return (
+    <DialogPrimitive.Description
+      className={cn(styles.description, className)}
+      {...props}
+    />
+  );
+}
 
 export { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle };

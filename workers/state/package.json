@@ -1,0 +1,16 @@
+{
+  "name": "gitdiagram-state",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "typescript": "7.1.2"
+  }
+}

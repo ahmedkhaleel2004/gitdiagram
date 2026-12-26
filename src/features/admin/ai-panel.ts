@@ -67,7 +67,6 @@ export interface PromptGap {
   fix: string;
   /** URLs the engines cited instead, most cited first. */
   citedInstead: Array<[url: string, engines: number]>;
-  competitors: string[];
 }
 
 export interface PanelEngineStats {
@@ -82,7 +81,6 @@ export interface PanelEngineStats {
 export interface PanelReport {
   /** The Monday (UTC) the week's run belongs to. */
   week: string;
-  startedAt: string;
   /** Null while questions are still being asked. */
   finishedAt: string | null;
   costUsd: number;
@@ -96,7 +94,6 @@ export interface PanelReport {
   topCited: Array<[url: string, misses: number]>;
   /** External sites (hosts) cited across all misses. */
   topHosts: Array<[host: string, misses: number]>;
-  competitors: Array<[name: string, answers: number]>;
 }
 
 export interface PanelWeek {

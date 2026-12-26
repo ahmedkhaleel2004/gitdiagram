@@ -1,6 +1,6 @@
 # GitDiagram plugin
 
-[GitDiagram](https://gitdiagram.com) turns any public GitHub repository into an interactive architecture diagram. This plugin connects your agent to GitDiagram's remote MCP server (`https://gitdiagram.com/mcp`, no key or sign-in) and adds skills so you can ask for a repository's architecture explanation, main components and their source paths, how they connect, its Mermaid source, its Markdown twin, or an explainer video — or search the diagrams GitDiagram has already made.
+[GitDiagram](https://gitdiagram.com) turns any public GitHub repository into an interactive architecture diagram. This plugin connects your agent to GitDiagram's remote MCP server (`https://gitdiagram.com/mcp`, no key or sign-in) and adds four skills (`gitdiagram`, `repo-architecture`, `explainer-video` and `diagram-markdown`) so you can ask for a repository's architecture explanation, main components and their source paths, how they connect, its Mermaid source, its Markdown twin, or an explainer video, or search the diagrams GitDiagram has already made.
 
 ## Install
 

@@ -12,7 +12,7 @@
     <title>GitDiagram</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23171715'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='6' width='8' height='8' rx='2'/%3E%3Crect x='18' y='18' width='8' height='8' rx='2'/%3E%3Cpath d='M10 14v4a4 4 0 0 0 4 4h4'/%3E%3C/g%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%222 2 60 60%22%3E%3Cstyle%3E.r%7Bstroke:%23a98bd6;stroke-width:3%7D%3C/style%3E%3Cdefs%3E%3CclipPath id=%22c%22%3E%3Cpath d=%22M29.23 5.6Q32 4 34.77 5.6L53.48 16.4Q56.25 18 56.25 21.2L56.25 42.8Q56.25 46 53.48 47.6L34.77 58.4Q32 60 29.23 58.4L10.52 47.6Q7.75 46 7.75 42.8L7.75 21.2Q7.75 18 10.52 16.4Z%22/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path=%22url(%23c)%22 stroke-width=%221.6%22 stroke-linejoin=%22round%22%3E%3Cpolygon points=%2232,4 56.25,18 32,32 7.75,18%22 fill=%22%23c99bff%22 stroke=%22%23c99bff%22/%3E%3Cpolygon points=%227.75,18 32,32 32,60 7.75,46%22 fill=%22%238d44ec%22 stroke=%22%238d44ec%22/%3E%3Cpolygon points=%2232,32 56.25,18 56.25,46 32,60%22 fill=%22%235116a8%22 stroke=%22%235116a8%22/%3E%3Cpolygon points=%2219.39,24.72 32,17.44 32,32 19.39,39.28%22 fill=%22%23d9bffc%22 stroke=%22%23d9bffc%22/%3E%3Cpolygon points=%2244.61,24.72 32,17.44 32,32 44.61,39.28%22 fill=%22%23f6eeff%22 stroke=%22%23f6eeff%22/%3E%3Cpolygon points=%2232,46.56 19.39,39.28 32,32 44.61,39.28%22 fill=%22%23ffffff%22 stroke=%22%23ffffff%22/%3E%3Cpath d=%22M7.75 18L32 4L56.25 18%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.85%22 stroke-width=%221.1%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M44.61 24.72L32 17.44L19.39 24.72%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.6%22 stroke-width=%221.3%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cpath class=%22r%22 d=%22M29.23 5.6Q32 4 34.77 5.6L53.48 16.4Q56.25 18 56.25 21.2L56.25 42.8Q56.25 46 53.48 47.6L34.77 58.4Q32 60 29.23 58.4L10.52 47.6Q7.75 46 7.75 42.8L7.75 21.2Q7.75 18 10.52 16.4Z%22 fill=%22none%22 stroke-width=%223.6%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"
     />
     <style>
       :root {
@@ -60,7 +60,7 @@
         font: 16px/1.45 var(--sans);
         font-feature-settings: "tnum" 1;
         -webkit-font-smoothing: antialiased;
-        padding: 10px 16px max(72px, env(safe-area-inset-bottom));
+        padding: 0 16px max(72px, env(safe-area-inset-bottom));
       }
       main {
         max-width: 1040px;
@@ -148,21 +148,6 @@
       }
       #status.bad i {
         background: var(--red);
-      }
-      #bar {
-        position: sticky;
-        top: 0;
-        z-index: 5;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px 14px;
-        padding: max(10px, env(safe-area-inset-top)) 16px 12px;
-        margin: 0 -16px 14px;
-        background: rgba(15, 15, 16, 0.88);
-        -webkit-backdrop-filter: blur(12px);
-        backdrop-filter: blur(12px);
-        border-bottom: 1px solid var(--line);
       }
       #bar h1 {
         font-size: 17px;
@@ -496,21 +481,11 @@
       .col > * {
         margin: 0;
       }
-      .tiles.side {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        margin: 0;
-      }
       @media (min-width: 861px) {
         .col:last-child {
           position: sticky;
           top: 76px;
         }
-      }
-      .tiles.side .tile {
-        padding: 14px 16px;
-      }
-      .tiles.side .tile b {
-        font-size: 24px;
       }
 
       /* Bar lists */
@@ -518,7 +493,7 @@
         list-style: none;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: 9px;
+        gap: 4px;
       }
       .bars li {
         position: relative;
@@ -527,7 +502,9 @@
         justify-content: space-between;
         gap: 10px;
         font-size: 14px;
-        padding-bottom: 7px;
+        /* Over the padding an empty list's own row sets inline. */
+        padding: 5px 8px !important;
+        border-radius: 7px;
         min-width: 0;
       }
       .bars li::after {
@@ -535,40 +512,18 @@
         position: absolute;
         left: 0;
         right: 0;
+        top: 0;
         bottom: 0;
-        height: 3px;
-        border-radius: 3px;
-        background: var(--accent);
-        opacity: 0.55;
+        border-radius: 7px;
+        background: rgba(111, 155, 255, 0.14);
         transform: scaleX(var(--w));
         transform-origin: left;
       }
-      .bars li::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: 3px;
-        border-radius: 3px;
-        background: var(--bar0);
-      }
-      .bars .other {
-        padding-bottom: 0;
-      }
-      .bars .other::before,
       .bars .other::after {
         display: none;
       }
-      .bars.flat li {
-        padding-bottom: 0;
-      }
-      .bars.flat li::before,
       .bars.flat li::after {
         display: none;
-      }
-      .bars.flat {
-        gap: 7px;
       }
       .bars .k {
         min-width: 0;
@@ -583,9 +538,6 @@
         flex: none;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
-      }
-      .bars .other .k {
-        color: var(--faint);
       }
 
       /* Running */
@@ -748,12 +700,6 @@
       .t-bad b {
         color: var(--red) !important;
       }
-      .t-warn .d {
-        background: var(--amber);
-      }
-      .t-warn b {
-        color: var(--amber) !important;
-      }
       .t-blocked .d {
         background: var(--amber);
       }
@@ -795,17 +741,6 @@
       .big3.pair {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .big3 p.second {
-        font-size: 13px;
-        color: var(--mute);
-      }
-      .big3 p.second b {
-        display: inline;
-        font-size: 18px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-        margin-right: 4px;
-      }
       .pending {
         display: flex;
         align-items: center;
@@ -836,34 +771,6 @@
         font-weight: 600;
         color: var(--faint);
         padding: 8px 0 6px;
-      }
-      .result .row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 6px 0;
-        border-bottom: 1px solid var(--line);
-      }
-      .result .row span {
-        font-size: 14px;
-        color: var(--mute);
-        margin: 0;
-      }
-      .result .row b {
-        font-size: 22px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-      }
-      .result .row b {
-        font-size: 26px !important;
-        white-space: nowrap;
-      }
-      .result .row span {
-        flex: 1;
-      }
-      .result .row:last-of-type {
-        border-bottom: 0;
       }
       .result p {
         margin-top: 4px;
@@ -896,19 +803,6 @@
       #balances .tile > :last-child:is(.btn, form) {
         margin-top: auto;
       }
-      .link {
-        display: inline-block;
-        margin-top: 12px;
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--blue);
-        text-decoration: none;
-      }
-      @media (hover: hover) {
-        .link:hover {
-          text-decoration: underline;
-        }
-      }
 
       /* Controls */
       .sw {
@@ -939,9 +833,6 @@
         color: var(--mute);
         margin-top: 2px;
       }
-      .sw p.ask {
-        color: var(--amber);
-      }
       .sw details.inline {
         display: inline;
       }
@@ -953,9 +844,6 @@
         list-style: none;
       }
       .sw details.inline summary::-webkit-details-marker {
-        display: none;
-      }
-      .sw details.inline[open] summary {
         display: none;
       }
       .rule {
@@ -1000,11 +888,6 @@
         transform: translateX(18px);
         background: #fff;
       }
-      .toggle.confirm {
-        box-shadow:
-          0 0 0 2px var(--bg),
-          0 0 0 4px var(--amber);
-      }
       .toggle:active {
         transform: scale(0.96);
       }
@@ -1044,7 +927,6 @@
         color: #c9d8ff;
         box-shadow: inset 0 0 0 1px rgba(111, 155, 255, 0.45);
       }
-      .opts button.confirm,
       .btn.confirm {
         background: var(--amber);
         color: #1a1205;
@@ -1061,8 +943,6 @@
         gap: 14px;
       }
       .limit {
-        display: flex;
-        flex-direction: column;
         justify-content: flex-end;
         min-width: 0;
       }
@@ -1093,7 +973,6 @@
         border-color: var(--accent);
       }
       .limit input::placeholder {
-        color: var(--mute);
         font-weight: 500;
       }
       .limit.dirty input {
@@ -1128,7 +1007,6 @@
         color: var(--blue);
         font-size: 12px;
         cursor: pointer;
-        padding: 0;
       }
       .capline {
         font-size: 13px;
@@ -1175,7 +1053,7 @@
       @media (hover: hover) {
         .btn.small.danger:hover {
           color: var(--red);
-          background: none;
+          background: var(--raise);
         }
       }
       .btn.small.danger.confirm {
@@ -1422,23 +1300,8 @@
         border-bottom: 0;
         padding-bottom: 0;
       }
-      .gaps .fix {
-        overflow-wrap: anywhere;
-      }
-      .gaps .fix a {
-        color: var(--blue);
-        text-decoration: none;
-      }
       .gaps .fix b {
         font-weight: 600;
-      }
-      .gaps details {
-        margin: 0;
-      }
-      .gaps .q {
-        font-size: 13px;
-        color: var(--mute);
-        margin-top: 6px;
       }
       .gaps summary {
         display: flex;
@@ -1642,25 +1505,8 @@
         .tiles {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .cols {
-          display: flex;
-          flex-direction: column;
-          align-items: stretch;
-        }
         .col {
           display: contents;
-        }
-        #running {
-          order: 1;
-        }
-        #feedCard {
-          order: 2;
-        }
-        #whereCard {
-          order: 3;
-        }
-        #today {
-          order: 4;
         }
         #jobs li {
           grid-template-columns: minmax(0, 1fr);
@@ -1675,9 +1521,6 @@
           text-align: left;
           padding-left: 16px;
           font-size: 13px;
-        }
-        .tiles.side {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .vis {
           grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -1695,19 +1538,10 @@
           padding-left: 14px;
           padding-right: 14px;
         }
-        #bar {
-          margin: 0 -14px 14px;
-          padding: max(8px, env(safe-area-inset-top)) 14px 10px;
-          gap: 8px 10px;
-        }
-        #bar h1 {
-          font-size: 15px;
-        }
         #tabs button {
           min-height: 40px;
         }
         .chip {
-          min-height: 36px;
           padding: 8px 13px;
         }
         .gaps summary {
@@ -1722,10 +1556,6 @@
           order: 3;
           width: 100%;
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
-        }
-        #tabs button {
-          padding: 0;
         }
         .card {
           padding: 16px;
@@ -1749,30 +1579,11 @@
         .sw.tog {
           grid-template-columns: minmax(0, 1fr) auto;
         }
-        .opts {
-          display: flex;
-          width: 100%;
-        }
-        .opts button {
-          flex: 1 1 0;
-          min-width: 0;
-          min-height: 44px;
-          padding: 6px 4px;
-          white-space: normal;
-          line-height: 1.2;
-          font-size: 13px;
-        }
-        .seg button {
-          min-height: 34px;
-        }
         .btn.small {
           min-height: 38px;
         }
         .big3.pair {
           grid-template-columns: minmax(0, 1fr);
-        }
-        .vis .lab {
-          min-height: 2.9em;
         }
         #feed li {
           grid-template-columns: 7px minmax(0, 1fr) auto;
@@ -1790,20 +1601,9 @@
           animation: none !important;
         }
       }
-      /* ---- refinements ---- */
-      body {
-        padding-top: 0;
-      }
-      #bar {
-        display: block;
-      }
       #bar .in {
         max-width: 1040px;
         margin: 0 auto;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px 14px;
       }
       a,
       summary {
@@ -1829,35 +1629,11 @@
       .limit label {
         min-height: 1.45em;
       }
-      .sw details.inline[open] summary {
-        display: inline;
-      }
       .sw details.inline summary {
         padding: 6px 0;
       }
       .sw details.inline[open] summary::after {
         content: " (hide)";
-      }
-      .sw .again {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--amber);
-        white-space: nowrap;
-      }
-      .sw.tog.arming {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-      }
-      .tile.go {
-        position: relative;
-      }
-      .tile.go::after {
-        content: "›";
-        position: absolute;
-        top: 12px;
-        right: 14px;
-        font-size: 18px;
-        line-height: 1;
-        color: var(--faint);
       }
       .tile.go {
         cursor: pointer;
@@ -1918,9 +1694,6 @@
         color: var(--blue);
         text-decoration: none;
       }
-      .gaps summary .fix b {
-        color: var(--fg);
-      }
       .gaps summary .fix {
         min-width: 0;
         overflow: hidden;
@@ -1939,9 +1712,6 @@
       .spark i.on {
         background: var(--fg) !important;
       }
-      #weekly b {
-        display: inline-block;
-      }
       .numrow {
         display: flex;
         align-items: center;
@@ -1956,12 +1726,7 @@
         font-size: 12px;
         margin-left: 6px;
       }
-      @media (max-width: 860px) {
-      }
       @media (max-width: 560px) {
-        #bar .in {
-          gap: 8px 10px;
-        }
         .limits {
           grid-template-rows: repeat(6, auto);
         }
@@ -1978,16 +1743,12 @@
         .chip {
           min-height: 40px;
         }
-        .vis .lab {
-          min-height: 0;
-        }
         .big3:not(.pair) > div + div,
         .big3.pair > div + div {
           border-top: 1px solid var(--line);
           padding-top: 16px;
         }
       }
-      /* ---- v9 ---- */
       #feed .rest.lead::before {
         content: "· ";
       }
@@ -2004,54 +1765,9 @@
           height: 64px;
         }
       }
-      #today {
-        margin-bottom: 12px;
-      }
-      .tile.go::after {
-        content: none;
-      }
-      @media (max-width: 560px) {
-        #today {
-          margin: 0;
-        }
-      }
-      .bars li {
-        padding: 5px 8px !important;
-        border-radius: 7px;
-      }
-      .bars li::before {
-        display: none !important;
-      }
-      .bars li::after {
-        top: 0;
-        bottom: 0;
-        height: auto !important;
-        border-radius: 7px;
-        opacity: 1 !important;
-        background: rgba(111, 155, 255, 0.14) !important;
-      }
       .bars li > * {
         position: relative;
         z-index: 1;
-      }
-      .bars.flat li::after {
-        display: none;
-      }
-      .bars {
-        gap: 4px !important;
-      }
-      .result > b {
-        display: block;
-        font-size: 34px;
-        font-weight: 650;
-        letter-spacing: -0.02em;
-        line-height: 1.05;
-      }
-      .result > span {
-        display: block;
-        font-size: 13px;
-        color: var(--mute);
-        margin-top: 4px;
       }
       .result p.sum {
         color: var(--mute);
@@ -2071,18 +1787,6 @@
       }
       #balances .tile.dead > :last-child {
         margin-top: 8px;
-      }
-      @media (max-width: 440px) {
-        .opts {
-          flex-direction: column;
-        }
-        .opts button {
-          flex: none;
-          width: 100%;
-          text-align: left;
-          padding: 11px 14px;
-          white-space: normal;
-        }
       }
       .limit input::placeholder {
         font-style: italic;
@@ -2137,19 +1841,10 @@
       .faint {
         color: var(--faint);
       }
-      .bars li.other {
-        padding-left: 8px !important;
-      }
-      /* ---- v9b ---- */
       .btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-      }
-      @media (hover: hover) {
-        .btn.small.danger:hover {
-          background: var(--raise);
-        }
       }
       .staged-target {
         box-shadow: inset 0 0 0 2px var(--amber) !important;
@@ -2171,7 +1866,6 @@
       .spark {
         border-bottom: 1px solid var(--line);
       }
-      /* ---- v10 ---- */
       @media (max-width: 860px) {
         #tab-live:not([hidden]) {
           display: flex;
@@ -2184,9 +1878,6 @@
         }
         #tab-live .cols {
           display: contents;
-        }
-        #hero {
-          order: 0;
         }
         #running {
           order: 1;
@@ -2237,13 +1928,8 @@
          own line at the top left of a 1040px column, then the title (and its
          status) at one size, then the page. No bar, no line. */
       #bar {
-        position: static;
         margin: 0 0 18px;
         padding: max(22px, env(safe-area-inset-top)) 0 0;
-        background: none;
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-        border: 0;
       }
       #bar .in {
         display: grid;
@@ -2490,9 +2176,6 @@
       #u-sub .flat {
         color: var(--mute);
       }
-      #u-sub .faint {
-        color: var(--faint);
-      }
       #u-sub button {
         border: 0;
         background: var(--tint);
@@ -2539,10 +2222,6 @@
       #u-svg .grid line.base {
         stroke: #3a3a3e;
       }
-      #u-svg .grid line.tk {
-        stroke: var(--line);
-        opacity: 0.7;
-      }
       #u-svg text {
         fill: var(--faint);
         font-size: 11px;
@@ -2562,9 +2241,6 @@
       /* Still counting: striped, never mistaken for a dimmed bar. */
       #u-svg .bars path.p {
         fill: url(#u-live);
-      }
-      #u-svg .ghost path {
-        fill: rgba(143, 176, 255, 0.07);
       }
       /* One colour for the "before" marks, over a bar or over the background. */
       #u-svg .caps path {
@@ -2975,9 +2651,6 @@
         font-weight: 650;
       }
       /* People: who signed in with GitHub or installed the app (src/people.ts). */
-      #people-card {
-        margin-top: 0;
-      }
       #p-sort .sm {
         display: none;
       }
@@ -3168,12 +2841,6 @@
         padding: 1px 7px;
         margin-left: 4px;
       }
-      .u-note {
-        font-size: 12px;
-        color: var(--faint);
-        margin: 14px 2px 0;
-        line-height: 1.5;
-      }
       @media (max-width: 860px) {
         .u-tiles {
           grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3182,17 +2849,7 @@
           grid-template-columns: minmax(0, 1fr);
         }
       }
-      @media (max-width: 560px) {
-        #use {
-          padding: 16px 14px 12px;
-        }
-        #tabs {
-          grid-template-columns: repeat(6, minmax(0, 1fr));
-        }
-        #tabs button {
-          font-size: 12.5px;
-          padding: 0;
-        }
+      @media (max-width: 760px) {
         #u-range {
           order: 3;
           width: 100%;
@@ -3207,14 +2864,31 @@
         #u-range .lg {
           display: none;
         }
+        #u-range .sm {
+          display: inline;
+        }
+      }
+      @media (max-width: 350px) {
+        #u-range button {
+          font-size: 11px;
+          padding-inline: 1px;
+        }
+      }
+      @media (max-width: 560px) {
+        #use {
+          padding: 16px 14px 12px;
+        }
+        #tabs {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+        #tabs button {
+          font-size: 12.5px;
+          padding: 0;
+        }
         #u-size .seg button,
         #t-kind button {
           min-height: 32px;
         }
-        #u-range .sm {
-          display: inline;
-        }
-
         #u-num {
           font-size: 38px;
         }
@@ -3240,18 +2914,6 @@
         }
         .u-tile b {
           font-size: 22px;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #u-svg .grid,
-        #u-svg .bars,
-        #u-tip,
-        .u-tile,
-        .u-tog i,
-        .u-tog i::after,
-        .seg button {
-          animation: none;
-          transition: none;
         }
       }
     </style>
@@ -3627,7 +3289,6 @@
         s.textContent = `@font-face{font-family:"Flags";src:url("%BASE%/flags.woff2") format("woff2");unicode-range:U+1F1E6-1F1FF;font-display:swap}:root{--sans:"Flags",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"Flags",ui-monospace,SFMono-Regular,Menlo,monospace}`;
         document.head.append(s);
       })();
-      ("use strict");
       const BASE = "%BASE%";
       const $ = (s) => document.querySelector(s);
       const esc = (v) =>
@@ -4217,18 +3878,20 @@
         const c = st?.view?.claude;
         return c && "leftUsd" in c ? c.leftUsd : null;
       }
+      const voiceEndOf = (v) =>
+        v.voiceEndsAt ? G.mdy.format(new Date(v.voiceEndsAt)) : null;
       function drawToday() {
         const v = st?.view;
         if (!v) return;
         const m = money?.view;
         const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
-        const voiceDays = m ? runway(v.voiceUsd, m.month.voiceUsd) : null;
+        const voiceEnd = voiceEndOf(v);
         put(
           "today",
           [
             `<div class="tile go" data-go="money" role="button" tabindex="0"><b>${m ? usd(m.today.voiceUsd) : "–"}</b><span>voice spend today (${esc(dayStart())})</span><p>${m ? (m.today.videos ? `${num(m.today.videos)} videos, ${usd(m.today.voiceUsd / m.today.videos)} each` : "None made yet.") : "Adding it up…"}</p></div>`,
             `<div class="tile go" data-go="money" role="button" tabindex="0">${claudeLeft() === null ? `<b class="na">–</b>` : `<b>${usd(claudeLeft())}</b>`}<span>Claude credit left</span><p>${claudeDays !== null ? `~${num(claudeDays)} days left` : "&nbsp;"}</p></div>`,
-            `<div class="tile go" data-go="money" role="button" tabindex="0"><b class="${v.voiceUsd !== null && v.voiceUsd < 3 ? "warn" : ""}">${v.voiceUsd === null ? "–" : usd(v.voiceUsd)}</b><span>voice balance left</span><p>${voiceDays !== null ? `~${num(voiceDays)} days left` : "&nbsp;"}</p></div>`,
+            `<div class="tile go" data-go="money" role="button" tabindex="0"><b class="${v.voiceUsd !== null && v.voiceUsd < 3 ? "warn" : ""}">${v.voiceUsd === null ? "–" : usd(v.voiceUsd)}</b><span>voice budget left</span><p>${voiceEnd ? `Ends ${voiceEnd}` : "&nbsp;"}</p></div>`,
             v.agents
               ? `<div class="tile"><b>${num(v.agents.today)}</b><span>MCP calls ${esc(dayStart())}</span><p>${num(v.agents.week)} in the last 7 days</p></div>`
               : "",
@@ -4246,7 +3909,12 @@
         if (m) {
           const s = m.sales;
           const kept = s ? s.grossUsd - s.refundedUsd : null;
-          put("money-meta", `updated ${esc(time(m.at))}`);
+          put(
+            "money-meta",
+            (money.error
+              ? `<span class="warn">Couldn't read the costs just now</span> · `
+              : "") + `updated ${esc(time(m.at))}`,
+          );
           // Rounded once, from cents, so the rows add up on screen.
           const cents = (x) => Math.round(x * 100) / 100;
           const afterVoice = s
@@ -4258,14 +3926,12 @@
               s
                 ? `<div><b>${usd(kept)}</b><span>sales after refunds, ${num(s.paid - s.refunded)} paid videos</span><p>${s.refunded ? `${num(s.refunded)} more were refunded (${usd(s.refundedUsd)}).` : "None refunded."}</p></div>`
                 : `<div><b class="z">–</b><span>sales</span><p>Stripe could not be read.</p></div>`,
-              `<div><b>${usd(m.month.voiceUsd)}</b><span>voice for ${num(m.month.videos)} finished videos</span><p>${usd(m.month.voiceUsd / (m.month.videos || 1))} a video. Claude's ${usd(m.month.modelUsd)} is free on the plan credit.</p></div>`,
+              `<div><b>${usd(m.month.voiceUsd)}</b><span>voice for ${num(m.month.videos)} finished videos</span><p>${usd(m.month.voiceUsd / (m.month.videos || 1))} a video. New narration uses Google Cloud credit. Claude's ${usd(m.month.modelUsd)} is free on the plan credit.</p></div>`,
               s
-                ? `<div class="result"><b class="${afterVoice < 0 ? "down" : "up"}">${usd(afterVoice)}</b><span>kept after voice · before Stripe fees</span><p class="sum">${usd(cents(kept))} sales − ${usd(cents(m.month.voiceUsd))} voice</p></div>`
+                ? `<div class="result"><b class="${afterVoice < 0 ? "down" : "up"}">${usd(afterVoice)}</b><span>after voice at list price · before Stripe fees</span><p class="sum">${usd(cents(kept))} sales − ${usd(cents(m.month.voiceUsd))} voice</p></div>`
                 : "",
             ].join(""),
           );
-          const midnight = new Date();
-          midnight.setUTCHours(0, 0, 0, 0);
           put(
             "money-today",
             `<span class="faint">Finished videos only.</span> ${esc(dayStart()[0].toUpperCase() + dayStart().slice(1))} (today on the site): <b>${num(m.today.videos)}</b> made, <b>${usd(m.today.voiceUsd)}</b> of voice${s ? `, <b>${num(s.today)}</b> paid` : ""}.`,
@@ -4274,7 +3940,7 @@
         if (!v) return;
         const c = v.claude;
         const claudeDays = m ? runway(claudeLeft(), m.month.modelUsd) : null;
-        const voiceDays = m ? runway(v.voiceUsd, m.month.voiceUsd) : null;
+        const voiceEnd = voiceEndOf(v);
         const claude =
           "leftUsd" in c
             ? `<b>${usd(c.leftUsd)}</b><span>Claude credit left</span><p>${claudeDays !== null ? `About ${num(claudeDays)} days at the last 30 days' video pace. ` : ""}${c.spentUsd > 0.005 ? `${usd(c.spentUsd)} used since` : "Nothing used yet since"} you entered ${usd(c.setUsd)} ${new Date(c.setAt).toDateString() === new Date().toDateString() ? "at " + esc(time(c.setAt)) : "on " + esc(day(c.setAt))}. The weekly AI check uses it too.</p>`
@@ -4290,13 +3956,13 @@
         const paused =
           v.voicePausedUntil && v.voicePausedUntil > Date.now()
             ? `Paused until ${esc(time(v.voicePausedUntil))}.`
-            : `${voiceDays !== null ? `About ${num(voiceDays)} days at this pace. ` : ""}New videos pause when it runs out.`;
+            : `${voiceEnd ? `Ends ${voiceEnd} UTC. ` : ""}Google Cloud credits are shared across projects.`;
         const keep =
           creditOpen && document.activeElement?.closest?.("#credit-form");
         if (!keep)
           put(
             "balances",
-            `<div class="tile">${voice}<span>voice balance left</span><p>${paused}</p><a class="btn small" style="text-decoration:none" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener noreferrer"><span class="ext">Top up on OpenRouter</span></a></div><div class="tile${"leftUsd" in c ? "" : " dead"}">${claude}${form}</div>`,
+            `<div class="tile">${voice}<span>voice budget left</span><p>${paused}</p><a class="btn small" style="text-decoration:none" href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Google Cloud billing</span></a></div><div class="tile${"leftUsd" in c ? "" : " dead"}">${claude}${form}</div>`,
           );
         if (creditOpen && !keep) $("#credit-form input")?.focus();
         const h = v.health;
@@ -4323,11 +3989,6 @@
       }
 
       // ---- controls --------------------------------------------------------------
-      const AUDIENCE = {
-        priority: "Any device, in the priority places only.",
-        desktop: "Any device in the priority places, plus desktops anywhere.",
-        everyone: "Every device, anywhere.",
-      };
       const PLACES = {
         cities:
           "California, Washington, New York, Ontario, BC, London and Paris.",
@@ -4357,6 +4018,18 @@
             [
               `<div class="sw tog"><div><h3>Free videos</h3><p>${c.videosPaused ? `Paused for everyone. Watching and downloading still work${c.paidVideos ? ", and so does buying" : ""}.` : "On, for the people chosen below."}</p></div><button class="toggle" role="switch" data-key="videosPaused" data-invert="1" aria-checked="${String(!c.videosPaused)}" aria-label="Free videos"></button></div>`,
               `<div class="sw tog"><div><h3>Sell videos for $3</h3><p>${c.paidVideos ? "Anyone held back can pay for one. A failed one is refunded." : "Off. Nobody is offered a paid video."}</p></div><button class="toggle" role="switch" data-key="paidVideos" aria-checked="${String(c.paidVideos)}" aria-label="Sell videos"></button></div>`,
+              `<div class="sw tog"><div><h3>Free diagrams only</h3><p>${c.freeDiagramsOnly ? "On. Diagrams drawn with OpenAI stop for the day when its free tokens run out, and start again at midnight UTC. Sarvam's and saved ones carry on." : "Off. Diagrams drawn with OpenAI spend its credit after the free tokens. Turns on by itself when the credit runs low."}</p></div><button class="toggle" role="switch" data-key="freeDiagramsOnly" aria-checked="${String(c.freeDiagramsOnly)}" aria-label="Free diagrams only"></button></div>`,
+              // A site from before this switch does not send it, and refuses it.
+              ...(c.sarvamDiagrams === undefined
+                ? []
+                : [
+                    `<div class="sw tog"><div><h3>Draw on Sarvam</h3><p>${c.sarvamDiagrams ? "On. GPT-6 Luna draws public repos while OpenAI's free tokens last each day. DeepSeek V4.1 Flash draws the rest, and every private repo, on the Sarvam credit. If one can't, the other does." : "Off. GPT-6 Luna draws every new diagram."}</p></div><button class="toggle" role="switch" data-key="sarvamDiagrams" aria-checked="${String(c.sarvamDiagrams)}" aria-label="Draw on Sarvam"></button></div>`,
+                  ]),
+              ...(c.mp4sAhead === undefined
+                ? []
+                : [
+                    `<div class="sw tog"><div><h3>Make MP4s ahead</h3><p>${c.mp4sAhead ? "On. A new video's landscape MP4 is made right away when the machines are free, so Download is instant. About $0.01 each." : "Off. An MP4 is made when someone presses Download."}</p></div><button class="toggle" role="switch" data-key="mp4sAhead" aria-checked="${String(c.mp4sAhead)}" aria-label="Make MP4s ahead"></button></div>`,
+                  ]),
               `<div class="sw${dim}"><div><h3>Who gets them free</h3></div>${opts(
                 "videoAudience",
                 c.videoAudience,
@@ -4518,18 +4191,9 @@
         const was = armed;
         armed = null;
         was.classList.remove("confirm");
-        if (was.dataset.label !== undefined) {
-          was.textContent = was.dataset.label;
-          was.style.minWidth = "";
-          delete was.dataset.label;
-        }
-        was.closest(".sw")?.classList.remove("arming");
-        was.closest(".sw")?.querySelector(".again")?.remove();
-        const ask = was.closest(".sw")?.querySelector("p.ask");
-        if (ask) {
-          ask.textContent = ask.dataset.orig;
-          ask.classList.remove("ask");
-        }
+        was.textContent = was.dataset.label;
+        was.style.minWidth = "";
+        delete was.dataset.label;
       }
       function arm(btn, text, run) {
         if (armed === btn) {
@@ -4541,23 +4205,21 @@
         disarm();
         armed = btn;
         btn.classList.add("confirm");
-        if (text) {
-          btn.style.minWidth = btn.offsetWidth + "px";
-          btn.dataset.label = btn.textContent;
-          btn.textContent = text;
-        }
+        btn.style.minWidth = btn.offsetWidth + "px";
+        btn.dataset.label = btn.textContent;
+        btn.textContent = text;
         clearTimeout(armTimer);
         armTimer = setTimeout(disarm, 4000);
       }
 
       // A change to the live site waits for Apply, named in plain words, and stays put until then.
       let pending = null;
-      function stage(row, patch, ask) {
+      function stage(control, patch, ask) {
         unstage(true);
+        const row = control.closest(".sw");
         pending = { row, patch };
         row.classList.add("staged");
-        const target = window.__stageTarget;
-        if (target) target.classList.add("staged-target");
+        control.classList.add("staged-target");
         row.insertAdjacentHTML(
           "afterend",
           `<div class="pending" role="alertdialog" aria-label="Confirm the change"><span>${esc(ask)}</span><span class="actions"><button class="btn primary" data-apply="1">Apply</button><button class="btn" data-unstage="1">Cancel</button></span></div>`,
@@ -4629,9 +4291,21 @@
                 ? on
                   ? "Offer a $3 video to anyone held back?"
                   : "Stop offering paid videos?"
-                : on
-                  ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`
-                  : "Pause free videos for everyone? Watching and downloading keep working.";
+                : key === "freeDiagramsOnly"
+                  ? on
+                    ? "Stop diagrams drawn with OpenAI each day once its free tokens are used up?"
+                    : "Let new diagrams spend OpenAI credit again?"
+                  : key === "sarvamDiagrams"
+                    ? on
+                      ? "Draw new diagrams on Sarvam once the day's free tokens are used?"
+                      : "Stop using Sarvam? GPT-6 Luna draws every new diagram."
+                  : key === "mp4sAhead"
+                    ? on
+                      ? "Make each new video's MP4 before anyone asks for it?"
+                      : "Stop making MP4s ahead? The first download of a new video takes about 40 seconds."
+                    : on
+                      ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`
+                      : "Pause free videos for everyone? Watching and downloading keep working.";
           } else {
             key = t.closest(".opts").dataset.key;
             value = t.dataset.v;
@@ -4643,13 +4317,16 @@
               ? `Change from “${was}” to “${t.textContent.trim()}”?`
               : `Switch to “${t.textContent.trim()}”?`;
           }
-          window.__stageTarget = t;
-          stage(t.closest(".sw"), { [key]: value }, ask);
+          stage(t, { [key]: value }, ask);
         } else if (t.dataset.apply) {
-          const patch = pending?.patch,
-            row = pending?.row;
+          const patch = pending?.patch;
           unstage();
-          if (patch) await change(patch, row);
+          // unstage() drew the switches again: find the row now on the page.
+          if (patch)
+            await change(
+              patch,
+              $(`#sw [data-key="${Object.keys(patch)[0]}"]`)?.closest(".sw"),
+            );
         } else if (t.dataset.unstage) {
           unstage();
         } else if (t.dataset.clear) {
@@ -4704,13 +4381,15 @@
         const sel = e.target.closest?.(".pick-opt");
         if (!sel) return;
         const label = sel.options[sel.selectedIndex].textContent,
-          proposed = sel.value;
+          proposed = sel.value,
+          saved = st?.view?.controls[sel.dataset.key];
+        // Back to what is saved: nothing left to apply.
+        if (proposed === saved) return unstage();
         const was = [...sel.options].find(
-          (o) => o.value === st?.view?.controls[sel.dataset.key],
+          (o) => o.value === saved,
         )?.textContent;
-        window.__stageTarget = sel;
         stage(
-          sel.closest(".sw"),
+          sel,
           { [sel.dataset.key]: proposed },
           was ? `Change from “${was}” to “${label}”?` : `Switch to “${label}”?`,
         );
@@ -4792,25 +4471,19 @@
           latestRevs.q > revs.q ||
           Date.now() - searchAt >= 5 * 60e3
         )
-          loadSearch(false);
+          loadSearch();
       }
-      async function loadSearch(fresh) {
+      async function loadSearch() {
         if (parked()) return;
         hydrateSearch();
         if (
           searchBusy ||
-          (!fresh &&
-            search &&
-            latestRevs.q <= revs.q &&
-            Date.now() - searchAt < 5 * 60e3)
+          (search && latestRevs.q <= revs.q && Date.now() - searchAt < 5 * 60e3)
         )
           return;
         searchBusy = true;
         try {
-          const r = await fetch(
-            BASE + "/api/search" + (fresh ? "?fresh=1" : ""),
-            { cache: "no-store" },
-          );
+          const r = await fetch(BASE + "/api/search", { cache: "no-store" });
           const data = await r.json();
           if (!r.ok)
             throw new Error(data.error || "Could not read the reports.");
@@ -4830,12 +4503,6 @@
         if (now === null || before === null) return "";
         const d = Math.round((now - before) * 100);
         return `<span class="dchip ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" title="vs the previous 7 days">${d ? `${d > 0 ? "+" : "−"}${Math.abs(d)} pts` : "no change"}</span>`;
-      }
-      function delta(now, before, label) {
-        if (now === null || before === null) return "";
-        const d = Math.round((now - before) * 100);
-        if (d === 0) return ` · <span class="nw">flat ${label}</span>`;
-        return ` · <span class="nw"><span class="${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)} ${Math.abs(d) === 1 ? "pt" : "pts"}</span> ${label}</span>`;
       }
       function sparkEnds(values, latest) {
         const days = small() ? values.slice(-14) : values;
@@ -4890,6 +4557,9 @@
         ["Claude", "with web"],
         ["Claude", "no web"],
       ];
+      /** Why a report is empty: it failed, or it has not run. */
+      const noRuns = (report) =>
+        `<p class="empty">${search.unread?.includes(report) ? "Could not be read." : report === "daily" ? "No daily runs yet." : "No weekly run yet."}</p>`;
       function drawQuestions(d) {
         const qs = d?.questions ?? [];
         const runs = qs[0]?.variants[0]?.days.length ?? 0;
@@ -4898,7 +4568,7 @@
           qs.length ? `last ${runs} ${runs === 1 ? "day" : "days"}` : "",
         );
         if (!qs.length) {
-          put("qs", `<p class="empty">No daily runs yet.</p>`);
+          put("qs", noRuns("daily"));
           return;
         }
         const dots = (days) =>
@@ -4944,10 +4614,6 @@
               ? ` · last checked ${esc(clock(searchAt))}`
               : ""),
         );
-        const label = (l) =>
-          l
-            .replace("· search", "· with web search")
-            .replace("· memory", "· no web search");
         const top = d
           ? Math.max(
               0.01,
@@ -4956,7 +4622,7 @@
           : 1;
         const cell = (v) =>
           v
-            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">Latest day · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}${sparkEnds(v.trend, d.date)}<div class="pick"></div></td>`
+            ? `<td><b>${pct(v.week)}</b>${chip(v.week, v.weekBefore)}<div class="sub">Latest run · ${v.answered ? `${num(Math.round((v.named ?? 0) * v.answered))} of ${num(v.answered)}` : "no answers"}</div>${spark(v.trend, top, d.date)}${sparkEnds(v.trend, d.date)}<div class="pick"></div></td>`
             : "<td></td>";
         const find = (who, web) =>
           d?.variants.find(
@@ -4967,8 +4633,8 @@
         put(
           "daily",
           d
-            ? `<p class="why" style="margin:0 0 10px">7-day mention rate · change from the previous 7 days · 12 questions a day.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
-            : `<p class="empty">No daily runs yet.</p>`,
+            ? `<p class="why" style="margin:0 0 10px">7-day mention rate · change from the previous 7 days · 12 questions a day, ChatGPT with web search on Mondays and Thursdays only.</p><table class="grid2"><thead><tr><th></th><th>With web search</th><th>Without web search</th></tr></thead><tbody>${["ChatGPT", "Claude"].map((who) => `<tr><th>${who}</th>${cell(find(who, true))}${cell(find(who, false))}</tr>`).join("")}</tbody></table>`
+            : noRuns("daily"),
         );
         drawQuestions(d);
         const w = s.weekly;
@@ -4985,10 +4651,10 @@
                 .filter((e) => e.answered)
                 .map(
                   (e) =>
-                    `<div><div class="lab">${esc(e.label)}</div><div class="numrow"><b>${pct(e.named)}</b>${chip(e.named, e.lastWeek)}</div><div class="sub">named it on ${num(Math.round((e.named ?? 0) * e.answered))} of ${num(e.answered)} · change vs last week</div></div>`,
+                    `<div><div class="lab">${esc(e.label)}</div><div class="numrow"><b>${pct(e.named)}</b>${chip(e.named, e.lastWeek)}</div><div class="sub">named it on ${num(Math.round((e.named ?? 0) * e.answered))} of ${num(e.answered)} · ${e.week === w.week ? "change vs the run before" : `week of ${esc(isoDay(e.week))}, asked monthly`}</div></div>`,
                 )
                 .join("")
-            : `<p class="empty">No weekly run yet.</p>`,
+            : noRuns("weekly"),
         );
         $("#weekly").style.gridTemplateColumns = w
           ? `repeat(${Math.max(1, w.engines.filter((e) => e.answered).length)}, minmax(0, 1fr))`
@@ -5010,7 +4676,7 @@
         cov.hidden = !w;
         if (w) {
           const answering = w.engines
-            .filter((e) => e.answered)
+            .filter((e) => e.answered && e.week === w.week)
             .map((e) => e.label);
           const who =
             answering.length > 2
@@ -5043,9 +4709,6 @@
             shown
               .map((g) => {
                 const n = g.questions.length;
-                const head = pageOnly(g)
-                  ? `<b>${linked("https://gitdiagram.com" + (g.page.startsWith("/") ? g.page : "/" + g.page))}</b>`
-                  : linked(g.fix);
                 const plain = pageOnly(g)
                   ? `<b>${esc(g.page === "/" ? "/ (home page)" : g.page)}</b>`
                   : esc(g.fix);
@@ -5217,7 +4880,7 @@
         src.addEventListener("search", (e) => {
           const { v } = JSON.parse(e.data);
           if (v > latestRevs.q) latestRevs.q = v;
-          if (!parked() && v > revs.q) loadSearch(false);
+          if (!parked() && v > revs.q) loadSearch();
         });
         src.addEventListener("people", (e) => {
           const { v } = JSON.parse(e.data);
@@ -5265,7 +4928,7 @@
           else if (latestRevs.t > revs.t) loadAllTops();
         } else if (tab === "search") {
           if (latestRevs.q > revs.q || Date.now() - searchAt > 5 * 60e3)
-            loadSearch(false);
+            loadSearch();
         } else if (tab === "people") {
           if (latestRevs.p > revs.p || Date.now() - P.at > 60e3)
             loadPeople(false, true);
@@ -5372,6 +5035,15 @@
           prev: "the 7 days before",
         },
         {
+          k: "d14",
+          sm: "14d",
+          b: "14 days",
+          sizes: ["hour", "day", "week"],
+          def: "day",
+          days: 14,
+          prev: "the 14 days before",
+        },
+        {
           k: "d30",
           sm: "30d",
           b: "30 days",
@@ -5412,6 +5084,7 @@
         today: "yesterday",
         h24: "the day before",
         d7: "the week before",
+        d14: "the 14 days before",
         d30: "30 days before",
         d90: "90 days before",
       };
@@ -5427,6 +5100,7 @@
         today: "today, since midnight",
         h24: "in the last 24 hours",
         d7: "in the last 7 days",
+        d14: "in the last 14 days",
         d30: "in the last 30 days",
         d90: "in the last 90 days",
         y1: "in the last year",
@@ -5495,7 +5169,6 @@
         hm: tf({ hour: "numeric", minute: "2-digit" }),
         h23: tf({ hour: "numeric", hourCycle: "h23" }),
         wdh: tf({ weekday: "short", hour: "numeric" }),
-        mdh: tf({ month: "short", day: "numeric", hour: "numeric" }),
       };
       const FU = (o) =>
         new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: "UTC" }, o));
@@ -5649,7 +5322,7 @@
             to = hourNow + 3600;
           }
           const shift =
-            r === "d7" ? 7 * 86400 : r === "d30" || r === "d90" ? 0 : 86400;
+            r === "d30" || r === "d90" ? 0 : (range().days || 1) * 86400;
           for (let h = from; h < to; h += 3600) {
             const fut = h > hourNow;
             out.push({
@@ -5676,10 +5349,7 @@
               v: dayVal(k, d),
               cur: d === today,
               date: d,
-              pv:
-                R.days === 7 || R.days === 30 || R.days === 90
-                  ? dayVal(k, addD(d, -R.days))
-                  : undefined,
+              pv: GHOST[r] ? dayVal(k, addD(d, -R.days)) : undefined,
             });
           return out;
         }
@@ -5748,7 +5418,6 @@
         S().since?.[k] > S().days.start ? S().since[k] : S().days.start;
 
       // ---- drawing ----
-      const NS = "http://www.w3.org/2000/svg";
       function niceMax(v, whole) {
         if (!(v > 0)) return 4;
         if (whole && v <= 4) return v <= 2 ? 2 : 4;
@@ -5816,7 +5485,7 @@
             text = lower(F.hour.format(t));
           } else if (
             z === "hour" ||
-            (z === "day" && (U.r === "d7" || U.r === "d30")) ||
+            (z === "day" && (U.r === "d7" || U.r === "d14" || U.r === "d30")) ||
             (z === "week" && list.length <= 16)
           ) {
             const date = (bar.part && bar.first) || bar.date || tDate(bar.a);
@@ -5919,6 +5588,17 @@
             if (b.v !== null) b.v = run;
           }
         }
+        // New numbers can shift the bars: a pick stays on its own time, and is
+        // let go once part of it has left the graph.
+        const moved = (i) => list.findIndex((b) => b.a === U.list[i]?.a);
+        if (U.sel) {
+          U.sel = U.sel.map(moved);
+          if (U.sel.includes(-1)) U.sel = null;
+        }
+        if (U.drag) {
+          U.drag.start = moved(U.drag.start);
+          if (U.drag.start < 0) U.drag = null;
+        }
         U.list = list;
         const g = geometry();
         const plotH = g.H - g.top - g.bottom;
@@ -6000,7 +5680,7 @@
             const anchor = x < 24 ? "start" : x > g.W - 24 ? "end" : "middle";
             s += `<text x="${x}" y="${g.H - 4}" text-anchor="${anchor}">${esc(text)}</text>`;
           }
-          s += `</g><g class="none"></g><g class="ghost"></g><g class="nubs"></g><g class="bars"></g><g class="area"></g><g class="caps"></g><g class="lit"></g><g class="ov"></g></g>`;
+          s += `</g><g class="none"></g><g class="nubs"></g><g class="bars"></g><g class="area"></g><g class="caps"></g><g class="lit"></g><g class="ov"></g></g>`;
           s += `<g class="yl"><text x="${U.gl - 8}" y="${y(max) + 4}" text-anchor="end">${lab(max)}</text><text x="${U.gl - 8}" y="${y(mid) + 4}" text-anchor="end">${lab(mid)}</text><text x="${U.gl - 8}" y="${g.top + plotH + 4}" text-anchor="end">${lo ? lab(lo) : "0"}</text></g>`;
           svg.innerHTML = s;
         }
@@ -6009,7 +5689,6 @@
             pp = "",
             np = "",
             nn = "",
-            gp = "",
             cp = "";
           const base = g.top + plotH;
           if (cum) {
@@ -6051,7 +5730,7 @@
                 : "";
             svg.querySelector(".area").innerHTML =
               `<path class="f" d="${fill}"/><path class="l" d="${line}"/>${lone}`;
-            for (const k of [".bars", ".nubs", ".ghost", ".caps"])
+            for (const k of [".bars", ".nubs", ".caps"])
               svg.querySelector(k).innerHTML = "";
             svg.querySelector(".none").innerHTML = nn
               ? `<path d="${nn}"/>`
@@ -6095,19 +5774,16 @@
           svg.querySelector(".bars").innerHTML =
             `<path d="${bp}"/><path class="p" d="${pp}"/>`;
           svg.querySelector(".nubs").innerHTML = `<path d="${np}"/>`;
-          svg.querySelector(".ghost").innerHTML = gp ? `<path d="${gp}"/>` : "";
           svg.querySelector(".caps").innerHTML = cp ? `<path d="${cp}"/>` : "";
           svg.querySelector(".none").innerHTML = nn ? `<path d="${nn}"/>` : "";
         };
         paint(target, gTarget);
         U.geo = {
           bw,
-          gap,
           plotH,
           top: g.top,
           max,
           lo,
-          n,
           ghosts,
           w0,
           xOf,
@@ -6156,7 +5832,6 @@
         if (bar && (!bar.fut || U.geo.ghosts)) {
           const cx = i * bw + bw / 2;
           s += `<line class="hair" x1="${Math.round(cx) + 0.5}" x2="${Math.round(cx) + 0.5}" y1="${top}" y2="${top + plotH}"/>`;
-          // The lit bar is drawn at its final height (a morph lasts only 240 ms).
           const h = U.target?.[i] || 0;
           if (U.geo.cum && !bar.fut && bar.v !== null)
             l = `<circle class="dot" cx="${cx}" cy="${top + plotH - h}" r="4"/>`;
@@ -6253,8 +5928,7 @@
           `<div class="h">${part.length} ${z === "min" ? "minutes" : z + "s"}</div>` +
           `<div class="v">${esc(fmtV(m, v === null ? null : Math.round(v)))} <small>${esc(m.uniq ? "on average" : "in all")}</small></div>`;
         const { bw, top } = U.geo;
-        const tw = tip.offsetWidth,
-          th = tip.offsetHeight;
+        const tw = tip.offsetWidth;
         const cx = U.gl + ((a + b + 1) / 2) * bw;
         const x = Math.max(0, Math.min(U.full - tw, cx - tw / 2));
         tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(-6, top - 4))}px)`;
@@ -6273,14 +5947,7 @@
         const p = (cur - prev) / prev;
         const r = Math.round(p * 100);
         // Money moves in lumps (a sponsor pays a month at once): its change stays grey.
-        const cls =
-          m.money || Math.abs(r) < 3
-            ? "flat"
-            : r > 0
-              ? "up"
-              : r < 0
-                ? "down"
-                : "flat";
+        const cls = m.money || Math.abs(r) < 3 ? "flat" : r > 0 ? "up" : "down";
         const arrow = r > 0 ? "↑" : r < 0 ? "↓" : "";
         return ` · <span class="${cls}">${arrow}${Math.abs(r)}%</span> vs ${esc(range().prev)} <span class="faint">(${esc(fmtV(m, prev))}${m.money ? "; sponsors pay a month at once" : ""})</span>`;
       }
@@ -6292,18 +5959,16 @@
         const made = totals("diagrams", r).cur,
           broke = totals("failed", r).cur;
         if (!made && !broke) return "";
-        const rate =
-          made + (broke || 0) ? (made / (made + (broke || 0))) * 100 : null;
+        const rate = (made / (made + (broke || 0))) * 100;
         const med = U.d.medians?.[r];
         const priv = totals("private", r).cur;
         const parts = [];
         if (made && priv !== null)
           parts.push(Math.round((priv / made) * 100) + "% private");
-        if (rate !== null)
-          parts.push(
-            (rate >= 99.5 && rate < 100 ? rate.toFixed(1) : Math.round(rate)) +
-              "% worked",
-          );
+        parts.push(
+          (rate >= 99.5 && rate < 100 ? rate.toFixed(1) : Math.round(rate)) +
+            "% worked",
+        );
         if (med)
           parts.push(
             (med / 1000).toFixed(med < 10000 ? 1 : 0) +
@@ -6311,6 +5976,12 @@
               (long ? " to make one" : ""),
           );
         return parts.join(" · ");
+      }
+      /** "first to last", or one bar's own label. */
+      function spanLabel(first, last, z) {
+        const from = barLabel(first, z);
+        if (first === last) return from;
+        return `${from.split(" – ")[0]} to ${barLabel(last, z).split(" – ").pop()}`;
       }
       function drawHead() {
         const m = metric(),
@@ -6322,6 +5993,7 @@
           drawTops();
         }
         const bad = !D.ready || Object.keys(D.errors || {}).length;
+        const focused = document.activeElement?.id === "u-pick-btn";
         put(
           "u-name",
           `${bad ? `<i class="off" title="${esc(D.ready ? "Some numbers couldn't be read just now" : "Still loading the history")}"></i>` : ""}` +
@@ -6330,17 +6002,13 @@
             `<select id="u-pick" aria-label="What the graph shows">${UM.map((x) => `<option value="${x.k}"${x.k === m.k ? " selected" : ""}>${esc(x.b)}</option>`).join("")}</select></label>` +
             `${D.here !== null && D.here !== undefined && m.k === "visitors" ? ` <em>${num(D.here)} on the site now</em>` : ""}`,
         );
+        if (focused) $("#u-pick-btn").focus({ preventScroll: true });
         const sub = $("#u-sub");
         if (U.sel) {
           const [a, b] = [Math.min(...U.sel), Math.max(...U.sel)];
           const part = U.list.slice(a, b + 1);
           const vals = part.map((x) => (cumulative() ? x.inc : x.v));
-          const from = barLabel(part[0], z),
-            to = barLabel(part[part.length - 1], z);
-          const span =
-            part.length === 1
-              ? from
-              : `${from.split(" – ")[0]} to ${to.split(" – ").pop()}`;
+          const span = spanLabel(part[0], part[part.length - 1], z);
           if (m.uniq) {
             const got = vals.filter((v) => v !== null && v !== undefined);
             const avg = got.length ? sum(got) / got.length : null;
@@ -6494,13 +6162,8 @@
         cmpBtn.setAttribute("aria-pressed", String(!!U.cmp));
         $("#u-cmp-label").textContent =
           "Compare with " + (GHOST[U.r] || "before");
-        const SRC = {
-          videos: "videos",
-          revenue: "stripe",
-          stars: "stars",
-          mcp: "mcp",
-        };
-        const at = U.d.readAt?.[SRC[metric().k] || "posthog"] || U.d.now;
+        const at =
+          U.d.readAt?.[metricSource[metric().k] || "posthog"] || U.d.now;
         const err = Object.keys(U.d.errors || {});
         const touch = matchMedia("(hover: none)").matches;
         const how = touch ? "hold & drag" : "drag across bars";
@@ -6758,7 +6421,6 @@
             : `<span class="k mono">${esc(a)}</span>`,
         );
         const tools = t?.tools || [];
-        const calls = tools.reduce((a, x) => a + x[1], 0);
         const span = t?.agentDays;
         put("t-tools", span || "");
         put(
@@ -6968,6 +6630,12 @@
         drawUsage();
       });
       // ---- the metric menu ----
+      function setMetric(k) {
+        U.m = k;
+        U.sel = null;
+        saveUsage();
+        drawUsage();
+      }
       function openMenu() {
         const menu = $("#u-menu");
         const r = range();
@@ -7004,10 +6672,7 @@
         if (!b) return;
         closeMenu(true);
         if (b.dataset.m === U.m) return;
-        U.m = b.dataset.m;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(b.dataset.m);
       });
       $("#u-menu").addEventListener("keydown", (e) => {
         const items = [...$("#u-menu").children];
@@ -7031,18 +6696,12 @@
       });
       $("#u-name").addEventListener("change", (e) => {
         if (e.target.id !== "u-pick" || e.target.value === U.m) return;
-        U.m = e.target.value;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(e.target.value);
       });
       onPress($("#u-tiles"), (e) => {
         const b = e.target.closest("button[data-m]");
         if (!b || b.dataset.m === U.m) return;
-        U.m = b.dataset.m;
-        U.sel = null;
-        saveUsage();
-        drawUsage();
+        setMetric(b.dataset.m);
         const top = $("#use").getBoundingClientRect().top;
         if (top < 0)
           $("#use").scrollIntoView({
@@ -7129,16 +6788,7 @@
           // Exactly the picked time, inside the range (a first week may begin before it).
           const from = Math.max(U.list[a].a, rangeFrom(U.r)),
             to = Math.min(U.list[b].b, nowSec() + 60);
-          const l0 = barLabel(U.list[a], z),
-            l1 = barLabel(U.list[b], z);
-          U.topSpan = {
-            from,
-            to,
-            label:
-              a === b
-                ? l0
-                : l0.split(" – ")[0] + " to " + l1.split(" – ").pop(),
-          };
+          U.topSpan = { from, to, label: spanLabel(U.list[a], U.list[b], z) };
           loadTops(false);
         }
       };
@@ -7220,10 +6870,11 @@
       };
       const peopleKey = (view = P.view, sort = P.sort, q = P.q) =>
         [view, sort, q.trim().toLowerCase()].join("|");
-      function mergePool(view, sort, rows) {
+      function mergePool(view, sort, rows, more) {
         if (!Array.isArray(rows)) return;
         if (view === "stars" && sort === "orgs") {
-          if (!P.pool.companies.length || !P.q) P.pool.companies = rows;
+          if (!P.pool.companies.length || !P.q)
+            P.pool.companies = more ? P.rows.concat(rows) : rows;
           return;
         }
         const map = view === "stars" ? P.pool.stars : P.pool.people;
@@ -7455,7 +7106,7 @@
             if (!res.ok) throw new Error(body.error);
           }
           if (seq !== P.seq) return;
-          mergePool(view, sort, body.rows);
+          mergePool(view, sort, body.rows, more);
           const now = Date.now();
           if (!more) {
             if (q.trim()) {
@@ -7549,6 +7200,9 @@
         $("#p-meta").innerHTML = stars
           ? `<b>${num(d.starred)}</b> starred the repo · <b>${num(d.withEmail)}</b> show an email${pending}`
           : `<b>${num(d.installed)}</b> installed the GitHub app · <b>${num(d.signedIn)}</b> signed in since Dec 3 · <b>${num(d.withEmail)}</b> show an email${pending}${err}${d.signedInError ? " · could not refresh sign-ins" : ""}`;
+        $("#p-more").hidden = P.rows.length >= d.total;
+        $("#p-more").textContent =
+          `Show more (${num(d.total - P.rows.length)} left)`;
         if (byCompany) {
           $("#p-meta").innerHTML =
             `<b>${num(d.total)}</b> companies named by people who starred the repo · press one to see its people`;
@@ -7572,9 +7226,6 @@
             rows.join("") ||
               `<li><span class="z">${P.fetching ? "Searching…" : "No company matches."}</span></li>`,
           );
-          $("#p-more").hidden = P.rows.length >= d.total;
-          $("#p-more").textContent =
-            `Show more (${num(d.total - P.rows.length)} left)`;
           return;
         }
         const rows = P.rows.map((p) => {
@@ -7625,9 +7276,6 @@
           rows.join("") ||
             `<li><span class="z">${P.fetching ? "Searching…" : "Nobody matches."}</span></li>`,
         );
-        $("#p-more").hidden = P.rows.length >= d.total;
-        $("#p-more").textContent =
-          `Show more (${num(d.total - P.rows.length)} left)`;
       }
       onPress($("#p-view"), (e) => {
         const b = e.target.closest("button[data-v]");

@@ -209,8 +209,9 @@ describe("the limited countries", () => {
 
   it("draws per connection, so a new browser does not draw again", () => {
     // Same /64: one connection.
-    expect(rule("IN", "some", 50, "2001:db8:1:2::1")).toBe(
-      rule("IN", "some", 50, "2001:db8:1:2::ffff"),
+    // 70 splits these two if each address drew for itself (55 and 85).
+    expect(rule("IN", "some", 70, "2001:db8:1:2::1")).toBe(
+      rule("IN", "some", 70, "2001:db8:1:2::ffff"),
     );
   });
 });

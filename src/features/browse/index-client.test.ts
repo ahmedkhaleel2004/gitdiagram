@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -49,6 +50,27 @@ describe("browse page client cache", () => {
       credentials: "omit",
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it("starts a fresh read when a cancelled search is repeated immediately", async () => {
+    const get = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(
+        (_, init) =>
+          new Promise((_, reject) => {
+            init!.signal!.addEventListener("abort", () =>
+              reject(init!.signal!.reason),
+            );
+          }),
+      )
+      .mockResolvedValueOnce(Response.json(result));
+    const controller = new AbortController();
+    const first = loadBrowsePage({ q: "vercel" }, controller.signal);
+    controller.abort();
+    const again = loadBrowsePage({ q: "vercel" });
+    await expect(first).rejects.toMatchObject({ name: "AbortError" });
+    await expect(again).resolves.toEqual(result);
+    expect(get).toHaveBeenCalledTimes(2);
   });
 
   it("bounds completed browse query results", async () => {

@@ -232,6 +232,10 @@
   pointer-events: none;
   animation: hold-in 160ms var(--ease-out) both;
 }
+/* Waiting for more narration: said only once it is long enough to notice. */
+.holdSign[data-waiting] {
+  animation-delay: 400ms;
+}
 .holdSign svg {
   color: var(--purple-deep);
 }
@@ -272,8 +276,6 @@
     0 4px 0 1px rgba(91, 33, 182, 0.42),
     0 6px 3px rgba(52, 22, 94, 0.16),
     0 16px 26px -8px rgba(70, 22, 140, 0.5);
-}
-.pausedIcon {
   width: 64px;
   height: 64px;
   padding-left: 4px;
@@ -332,6 +334,7 @@
 }
 
 .topBar {
+  container-type: inline-size;
   position: absolute;
   inset: 0 0 auto;
   z-index: 3;
@@ -760,6 +763,18 @@
   }
   .topBar {
     padding-left: 16px;
+  }
+}
+
+/* On short desktops, leave room for the slider beside the wordmark. */
+@media (min-width: 641px) and (pointer: fine) {
+  @container (min-width: 190px) and (max-width: 260px) {
+    .wordmark {
+      font-size: 20px;
+    }
+    .brand {
+      display: none;
+    }
   }
 }
 

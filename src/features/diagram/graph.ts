@@ -5,8 +5,8 @@ import type {
 } from "~/features/diagram/cost";
 import { normalizeDiagramText } from "~/features/diagram/diagram-text";
 
-const MAX_GRAPH_GROUPS = 10;
-const MAX_GRAPH_NODES = 34;
+export const MAX_GRAPH_GROUPS = 10;
+export const MAX_GRAPH_NODES = 34;
 const MAX_GRAPH_EDGES = 48;
 const MAX_GRAPH_LABEL_LENGTH = 72;
 const MAX_GRAPH_TYPE_LENGTH = 72;
@@ -118,12 +118,6 @@ export interface GraphAttemptAudit {
   createdAt: string;
 }
 
-interface GenerationTimelineEvent {
-  stage: string;
-  message?: string;
-  createdAt: string;
-}
-
 type DiagramSessionStatus = "idle" | "running" | "succeeded" | "failed";
 
 export interface GenerationSessionAudit {
@@ -142,16 +136,13 @@ export interface GenerationSessionAudit {
   quotaResetAt?: string;
   estimatedCost?: GenerationCostSummary;
   finalCost?: GenerationCostSummary;
-  explanation?: string;
   graph: DiagramGraph | null;
   graphAttempts: GraphAttemptAudit[];
   stageUsages: GenerationStageUsage[];
-  compiledDiagram?: string;
   validationError?: string;
   failureStage?: string;
   compilerError?: string;
   renderError?: string;
-  timeline: GenerationTimelineEvent[];
   createdAt: string;
   updatedAt: string;
 }

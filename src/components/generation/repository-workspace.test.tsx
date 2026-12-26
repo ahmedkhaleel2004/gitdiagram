@@ -5,7 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiagramStreamState } from "~/features/diagram/types";
 import { RepositoryWorkspace } from "./repository-workspace";
 
@@ -42,6 +42,15 @@ vi.mock("~/components/mermaid-diagram", () => ({
     );
   },
 }));
+// jsdom answers media queries as a desktop with a mouse. These tests start
+// from a touch screen; the one about a mouse stubs its own.
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
 afterEach(() => {
   cleanup();
   renders.clear();
@@ -55,6 +64,7 @@ const props = {
   onRegenerate: vi.fn(),
   onCancel: vi.fn(),
   onRenderError: vi.fn(),
+  onDrawAgain: vi.fn(),
 };
 const cached: DiagramStreamState = {
   status: "complete",
@@ -70,6 +80,29 @@ const visible = (chart: string) =>
     "true",
   );
 
+const openVersions = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Info" }));
+  const trigger = screen.getByRole("button", { name: /^Version \d/ });
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(trigger);
+  return trigger;
+};
+const selectVersion = (number: number) => {
+  openVersions();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^Version ${number}`),
+      pressed: false,
+    }),
+  );
+  expect(screen.getByRole("button", { name: "Info" })).toHaveFocus();
+  expect(screen.queryByRole("region", { name: "Info" })).toBeNull();
+};
+const expectNoVersions = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Info" }));
+  expect(screen.queryByRole("button", { name: /^Version / })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Info" }));
+};
 describe("repository generation workspace", () => {
   it("tells the readout below when the stored diagram is drawn and when a run starts", () => {
     const { container, rerender } = render(
@@ -114,11 +147,7 @@ describe("repository generation workspace", () => {
     expect(
       document.getElementById(activity.getAttribute("aria-controls")!),
     ).toHaveTextContent("Source files12");
-    // No hidden zoom mode: a touch screen reads the diagram in the page and
-    // explores it full screen.
-    expect(
-      screen.queryByRole("button", { name: /zoom/i }),
-    ).not.toBeInTheDocument();
+    // A touch screen reads the diagram in the page and explores it full screen.
     expect(renders.get("old")?.expanded).toBe(false);
     act(() => renders.get("old")?.onExpand?.());
     expect(renders.get("old")?.expanded).toBe(true);
@@ -135,54 +164,37 @@ describe("repository generation workspace", () => {
     finish("old");
     expect(renders.get("old")?.zoomingEnabled).toBe(true);
   });
-  it("folds everything but Video into More on a phone", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("max-width"),
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
+  it("opens one toolbar panel at a time and returns focus on Escape", async () => {
     render(
       <RepositoryWorkspace
         {...props}
-        regenerateDisabled
         state={cached}
         video={<p>explainer panel</p>}
       />,
     );
     finish("old");
-    expect(
-      screen.queryByRole("button", { name: "Export" }),
-    ).not.toBeInTheDocument();
-    const more = screen.getByRole("button", { name: "More" });
-    fireEvent.click(more);
-    expect(more).toHaveAttribute("aria-expanded", "true");
-    // A sheet from the bottom edge, loaded with the first press.
-    expect(
-      await screen.findByRole("dialog", { name: "More" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Download PNG" }),
-    ).toBeInTheDocument();
-    // A link once its address is ready.
+    const info = screen.getByRole("button", { name: "Info" });
+    const video = screen.getByRole("button", { name: "Video" });
+    const exportKey = screen.getByRole("button", { name: "Export" });
     expect(
       await screen.findByRole("link", { name: "Edit in Mermaid" }),
     ).toHaveAccessibleDescription(/may ask you to sign in/);
-    // Example diagrams keep Regenerate in its place, off, saying why.
-    expect(screen.getByRole("button", { name: "Regenerate" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(
-      screen.getByRole("button", { name: "Regenerate" }),
-    ).toHaveAccessibleDescription("Featured examples stay as they are.");
-    fireEvent.click(screen.getByRole("button", { name: /^Info/ }));
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    // More's row opens Info in the page.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.getByRole("region", { name: "Info" })).toHaveAttribute(
-      "data-open",
-      "true",
-    );
+    fireEvent.click(video);
+    expect(screen.getByText("explainer panel")).toBeVisible();
+    fireEvent.click(info);
+    expect(screen.queryByText("explainer panel")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Info" })).toBeVisible();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(info).toHaveFocus();
+    fireEvent.click(exportKey);
+    expect(screen.getByRole("button", { name: "Download PNG" })).toBeVisible();
+    const trigger = screen.getByRole("button", { name: "Regenerate" });
+    fireEvent.focusIn(trigger);
+    expect(exportKey).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(trigger).toHaveFocus();
   });
   it("keeps saved generation time and cost in Info, including after a cancelled replacement", () => {
     const savedAt = new Date("2026-09-18T08:32:40Z");
@@ -244,16 +256,13 @@ describe("repository generation workspace", () => {
       screen.queryByRole("button", { name: "Info" }),
     ).not.toBeInTheDocument();
   });
-  it("presents the repository as a direct link without an edit control", () => {
+  it("links the repository name to GitHub", () => {
     render(<RepositoryWorkspace {...props} state={cached} />);
     finish("old");
     expect(screen.getByRole("link", { name: "acme/demo" })).toHaveAttribute(
       "href",
       "https://github.com/acme/demo",
     );
-    expect(
-      screen.queryByRole("button", { name: "Change repository" }),
-    ).not.toBeInTheDocument();
     visible("old");
   });
   it("keeps the previous result through streaming and waits for the replacement render", () => {
@@ -261,10 +270,10 @@ describe("repository generation workspace", () => {
       <RepositoryWorkspace {...props} state={cached} />,
     );
     finish("old");
-    // Regenerate is a row under More, on a desktop as on a phone.
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    screen.getByRole("button", { name: "Regenerate" }).focus();
+    // Regenerate asks before using a run, on a desktop as on a phone.
     fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    screen.getByRole("button", { name: "Regenerate now" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate now" }));
     expect(props.onRegenerate).toHaveBeenCalledOnce();
     rerender(
       <RepositoryWorkspace
@@ -295,8 +304,167 @@ describe("repository generation workspace", () => {
     );
     finish("new");
     visible("new");
-    expect(screen.getByRole("button", { name: "More" })).toHaveFocus();
-    expect(screen.queryByTestId("chart-old")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Regenerate" })).toHaveFocus();
+    expect(screen.getByTestId("chart-old").parentElement).toHaveAttribute(
+      "inert",
+    );
+    expect(screen.queryByRole("button", { name: /^Version / })).toBeNull();
+    const trigger = openVersions();
+    expect(
+      screen.getByRole("button", { name: /Version 2 · Latest/, pressed: true }),
+    ).toBeVisible();
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Version 1", pressed: false }),
+    );
+    visible("old");
+    expect(screen.getByTestId("chart-new").parentElement).toHaveAttribute(
+      "inert",
+    );
+    selectVersion(2);
+    visible("new");
+    expect(props.onRegenerate).toHaveBeenCalledTimes(1);
+  });
+  it("shows a compiled diagram as soon as it is drawn, and Info the run's end once it is saved", () => {
+    const run = { startedAt: 10, diagram: "new" };
+    const { rerender } = render(
+      <RepositoryWorkspace
+        {...props}
+        loading
+        state={{ ...run, status: "diagram_compiling" }}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Stop generation" }),
+    ).toBeInTheDocument();
+    finish("new");
+    visible("new");
+    expect(
+      screen.queryByRole("button", { name: "Stop generation" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export" })).toBeEnabled();
+    rerender(
+      <RepositoryWorkspace
+        {...props}
+        state={{ ...run, status: "complete", sourceFileCount: 7 }}
+      />,
+    );
+    visible("new");
+    fireEvent.click(screen.getByRole("button", { name: "Info" }));
+    expect(screen.getByRole("region", { name: "Info" })).toHaveTextContent(
+      "Source files7",
+    );
+    expect(screen.queryByRole("button", { name: /^Version / })).toBeNull();
+  });
+  it("adds a version when a regenerated diagram is drawn, before it is saved", () => {
+    const { rerender } = render(
+      <RepositoryWorkspace {...props} state={cached} />,
+    );
+    finish("old");
+    const run = { startedAt: 10, diagram: "new" };
+    rerender(
+      <RepositoryWorkspace
+        {...props}
+        loading
+        state={{ ...run, status: "diagram_compiling" }}
+      />,
+    );
+    visible("old");
+    finish("new");
+    visible("new");
+    rerender(
+      <RepositoryWorkspace {...props} state={{ ...run, status: "complete" }} />,
+    );
+    selectVersion(1);
+    visible("old");
+  });
+  it("shows a diagram drawn before its run broke off", () => {
+    const run = { startedAt: 10, diagram: "new" };
+    const { rerender } = render(
+      <RepositoryWorkspace
+        {...props}
+        loading
+        state={{ ...run, status: "diagram_compiling" }}
+      />,
+    );
+    finish("new");
+    rerender(
+      <RepositoryWorkspace
+        {...props}
+        state={{ ...run, status: "error", error: "Generation timed out." }}
+      />,
+    );
+    visible("new");
+  });
+  it("keeps the selected version on failure and through bounded history", () => {
+    const readme = { owner: "acme", repo: "demo" };
+    const view = (state: DiagramStreamState) => (
+      <RepositoryWorkspace
+        {...props}
+        overviewBelow
+        readme={readme}
+        state={state}
+      />
+    );
+    const { rerender, container } = render(view(cached));
+    finish("old");
+    expectNoVersions();
+    rerender(view({ ...cached, startedAt: 10, diagram: "new" }));
+    finish("new");
+    selectVersion(1);
+    visible("old");
+    expect(container.querySelector("[data-live-run]")).toHaveAttribute(
+      "data-live-run",
+      "false",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(screen.queryByText("README picture")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    rerender(
+      view({
+        status: "error",
+        startedAt: 20,
+        errorCode: "GENERATION_CANCELLED",
+        diagram: "partial",
+      }),
+    );
+    visible("old");
+    expect(screen.queryByTestId("chart-partial")).toBeNull();
+    selectVersion(2);
+    visible("new");
+    selectVersion(1);
+    rerender(view({ ...cached, startedAt: 30, diagram: "third" }));
+    finish("third");
+    visible("third");
+    selectVersion(2);
+    visible("new");
+    selectVersion(1);
+    rerender(view({ ...cached, startedAt: 40, diagram: "fourth" }));
+    finish("fourth");
+    visible("fourth");
+    expect(screen.queryByTestId("chart-new")).toBeNull();
+    expect(screen.getAllByTestId(/^chart-/)).toHaveLength(3);
+    selectVersion(1);
+    visible("old");
+    expect(props.onRegenerate).not.toHaveBeenCalled();
+  });
+  it("does not create versions from background updates", () => {
+    const { rerender } = render(
+      <RepositoryWorkspace {...props} state={cached} />,
+    );
+    finish("old");
+    rerender(
+      <RepositoryWorkspace
+        {...props}
+        state={{ ...cached, diagram: "synced" }}
+      />,
+    );
+    finish("synced");
+    visible("synced");
+    expectNoVersions();
   });
   it("requires a fresh render for identical output from another run", () => {
     const { rerender } = render(
@@ -312,6 +480,7 @@ describe("repository generation workspace", () => {
     expect(screen.getAllByTestId("chart-old")).toHaveLength(2);
     finish("old");
     expect(screen.getAllByTestId("chart-old")).toHaveLength(1);
+    expectNoVersions();
     expect(screen.getByRole("status")).toHaveTextContent("Diagram ready");
   });
   it.each(["GENERATION_CANCELLED", "STREAM_FAILED"])(
@@ -345,9 +514,9 @@ describe("repository generation workspace", () => {
       expect(
         screen.getByRole("button", { name: "Export" }),
       ).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "More" }));
+      fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
       expect(
-        screen.getByRole("button", { name: "Regenerate" }),
+        screen.getByRole("button", { name: "Regenerate now" }),
       ).toBeInTheDocument();
     },
   );
@@ -369,6 +538,66 @@ describe("repository generation workspace", () => {
       "Couldn’t display the diagram",
     );
     expect(props.onRenderError).toHaveBeenCalledWith("Invalid graph");
+  });
+  it.each([
+    ["a press of Try again", true, "Try again won’t start a new run"],
+    ["the phone coming back online", false, "You’re offline"],
+  ])(
+    "draws a finished diagram again on %s, without a new run",
+    (_, onLine, words) => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(onLine);
+      const state = {
+        status: "diagram_compiling",
+        startedAt: 20,
+        diagram: "new",
+      } as const;
+      const { rerender } = render(
+        <RepositoryWorkspace {...props} loading state={state} />,
+      );
+      act(() =>
+        renders
+          .get("new")
+          ?.onRenderError?.(
+            "Mermaid render failed: The layout engine did not load: offline",
+          ),
+      );
+      // The run ends as usual meanwhile: the message stays.
+      rerender(
+        <RepositoryWorkspace
+          {...props}
+          state={{ ...state, status: "complete" }}
+        />,
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Couldn’t display the diagram",
+      );
+      expect(screen.getByText(words, { exact: false })).toBeVisible();
+      expect(screen.queryByTestId("chart-new")).not.toBeInTheDocument();
+      if (onLine)
+        fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+      else act(() => void window.dispatchEvent(new Event("online")));
+      expect(props.onDrawAgain).toHaveBeenCalledOnce();
+      expect(props.onRegenerate).not.toHaveBeenCalled();
+      finish("new");
+      visible("new");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      // Drawn: another drop in the connection draws nothing again.
+      act(() => void window.dispatchEvent(new Event("online")));
+      expect(props.onDrawAgain).toHaveBeenCalledOnce();
+      vi.restoreAllMocks();
+    },
+  );
+  it("still starts a new run for a diagram that cannot be drawn", () => {
+    render(
+      <RepositoryWorkspace
+        {...props}
+        state={{ status: "complete", startedAt: 20, diagram: "broken" }}
+      />,
+    );
+    act(() => renders.get("broken")?.onRenderError?.("Invalid graph"));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(props.onRegenerate).toHaveBeenCalledOnce();
+    expect(props.onDrawAgain).not.toHaveBeenCalled();
   });
   it("distinguishes a healthy long wait from a connection without updates", () => {
     vi.useFakeTimers();
@@ -430,14 +659,20 @@ describe("repository generation workspace", () => {
     expect(
       screen.queryByRole("button", { name: /^Video/ }),
     ).not.toBeInTheDocument();
+    const preload = vi.fn();
     rerender(
       <RepositoryWorkspace
         {...props}
         state={cached}
         video={<p>explainer panel</p>}
+        preloadVideoPlayer={preload}
       />,
     );
     const toggle = screen.getByRole("button", { name: /^Video/ });
+    expect(preload).not.toHaveBeenCalled();
+    fireEvent.pointerEnter(toggle);
+    fireEvent.focus(toggle);
+    expect(preload).toHaveBeenCalledTimes(2);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("explainer panel")).not.toBeInTheDocument();
     visible("old");
@@ -478,22 +713,149 @@ describe("repository generation workspace", () => {
       <RepositoryWorkspace {...props} regenerateDisabled state={cached} />,
     );
     finish("old");
-    // An example diagram has More like any other, with Regenerate off
+    // An example diagram has the same trigger, with confirmation off
     // and the reason under it.
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    const off = screen.getByRole("button", { name: "Regenerate" });
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    const off = screen.getByRole("button", { name: "Regenerate now" });
     expect(off).toHaveAttribute("aria-disabled", "true");
     expect(off).toHaveAccessibleDescription(
       "Featured examples stay as they are.",
     );
     fireEvent.click(off);
     expect(props.onRegenerate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
     rerender(<RepositoryWorkspace {...props} state={cached} />);
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.getByRole("button", { name: "Regenerate" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
     expect(
-      screen.getByRole("button", { name: "Regenerate" }),
-    ).toHaveAccessibleDescription("Draws it again from the latest code.");
+      screen.getByRole("button", { name: "Regenerate now" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Regenerate now" }),
+    ).toHaveAccessibleDescription("Uses one run to draw the latest code.");
+  });
+});
+
+describe("the page holding still around a run", () => {
+  const run = (rest: Partial<DiagramStreamState> = {}): DiagramStreamState => ({
+    status: "explanation_chunk",
+    startedAt: 1,
+    explanation: "An API calls a database.",
+    ...rest,
+  });
+  const done = run({ status: "complete", diagram: "new" });
+  const animate = vi.fn((..._args: unknown[]) => ({
+    cancel: vi.fn(),
+    pause: vi.fn(),
+    play: vi.fn(),
+  }));
+  // jsdom lays nothing out: `landing` says where the diagram is.
+  beforeEach(() => {
+    animate.mockClear();
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      value: animate,
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, "animate");
+  });
+  const view = (state: DiagramStreamState, loading = false) => (
+    <RepositoryWorkspace {...props} state={state} loading={loading} />
+  );
+  // The layout changes with the commit that `change` makes.
+  const landing = (from: number, to: number, change: () => void) => {
+    let reads = 0;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const top = this.hasAttribute("data-fullscreen")
+          ? reads++ === 0
+            ? from
+            : to
+          : 0;
+        return new DOMRect(0, top, 100, 100);
+      },
+    );
+    change();
+  };
+
+  it("has the run's slab in place before the run starts, and no other", () => {
+    const { container, rerender } = render(view({ status: "idle" }, true));
+    const slab = container.querySelector("[data-run-slab]")!;
+    expect(slab).toHaveAttribute("data-run-slab", "true");
+    expect(container.querySelectorAll(".e6-slab")).toHaveLength(1);
+    rerender(view(run({ status: "started" }), true));
+    expect(slab).toHaveAttribute("data-run-slab", "true");
+    expect(container.querySelectorAll(".e6-slab")).toHaveLength(1);
+  });
+
+  it("leaves a finished run's panel looking as it did while it fades", () => {
+    const { rerender } = render(view(run(), true));
+    rerender(view(done));
+    finish("new");
+    expect(
+      screen.getByLabelText("Stop generation", { selector: "button" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("keeps the previous diagram's label on the panel as it leaves", () => {
+    const { rerender } = render(view(cached));
+    finish("old");
+    rerender(view(run(), true));
+    expect(screen.getByText("Showing previous diagram")).toBeInTheDocument();
+    rerender(view(done));
+    finish("new");
+    expect(screen.getByText("Showing previous diagram")).toBeInTheDocument();
+  });
+
+  it("puts the first diagram in its place without moving it there", () => {
+    const { rerender } = render(view(run(), true));
+    rerender(view(done));
+    landing(700, 150, () => finish("new"));
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it("glides a diagram already on screen to where the new one belongs", () => {
+    const { rerender } = render(view(cached));
+    finish("old");
+    rerender(view(run(), true));
+    rerender(view(done));
+    landing(700, 150, () => finish("new"));
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.calls[0]?.[0]).toEqual({
+      transform: ["translateY(550px)", "none"],
+    });
+  });
+
+  it("starts from where things are when a glide is cut short", () => {
+    const { rerender } = render(view(cached));
+    finish("old");
+    landing(150, 400, () => rerender(view(run({ status: "started" }), true)));
+    const first = animate.mock.results[0]?.value as { cancel: () => void };
+    // Stopped a third of the way down.
+    landing(230, 150, () =>
+      rerender(
+        view(run({ status: "error", errorCode: "GENERATION_CANCELLED" })),
+      ),
+    );
+    expect(first.cancel).toHaveBeenCalled();
+    expect(animate.mock.calls.at(-1)?.[0]).toEqual({
+      transform: ["translateY(80px)", "none"],
+    });
+  });
+
+  it("moves nothing for a visitor who asked for less motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { rerender } = render(view(cached));
+    finish("old");
+    rerender(view(run(), true));
+    rerender(view(done));
+    landing(700, 150, () => finish("new"));
+    expect(animate).not.toHaveBeenCalled();
   });
 });

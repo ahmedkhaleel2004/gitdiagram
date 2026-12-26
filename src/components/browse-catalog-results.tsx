@@ -7,7 +7,6 @@ import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { readyLazy } from "~/components/ready-lazy";
 import { IntentLink } from "~/components/intent-link";
 import {
-  buildBrowseHref,
   type BrowsePageResult,
   type BrowseIndexEntry,
 } from "~/features/browse/catalog";
@@ -18,8 +17,10 @@ import {
   formatGeneratedAt,
   formatGeneratedAtUtc,
   formatStarCount,
+  HOVER_PREVIEW_OPEN_DELAY_MS,
   type HoverPreviewState,
   type HoverPreviewStatus,
+  type PreviewDiagram,
 } from "~/components/browse-catalog-shared";
 import { RepoName } from "~/components/e6/repo-name";
 import { GitHubIcon } from "~/components/icons/github-icon";
@@ -36,11 +37,12 @@ const loadPreview = () =>
 const BrowseDiagramPreview = readyLazy(loadPreview, "BrowseDiagramPreview");
 
 interface BrowseCatalogResultsProps {
-  closeHoverPreview: () => void;
   /** Beside the count (the phone's quick order switch). */
   countAside?: ReactNode;
   desktopHoverEnabled: boolean;
   handlePageChange: (nextPage: number) => void;
+  /** The pointer left a row (the next row it enters keeps the card open). */
+  handleRepoHoverEnd: () => void;
   /** `nearby`: the listings above and below, made ready while it is open. */
   handleRepoHoverStart: (
     item: BrowseIndexEntry,
@@ -48,11 +50,11 @@ interface BrowseCatalogResultsProps {
     nearby?: BrowseIndexEntry[],
   ) => void;
   hoverPreview: HoverPreviewState | null;
-  hoverPreviewDiagram: string | null;
+  hoverPreviewDiagram: PreviewDiagram | null;
   hoverPreviewStatus: HoverPreviewStatus;
   /** Where Previous and Next point (the address keeps the visitor's order). */
-  hrefForPage?: (page: number) => string;
-  onPrefetchPage?: (page: number) => void;
+  hrefForPage: (page: number) => string;
+  onPrefetchPage: (page: number) => void;
   result: BrowsePageResult;
   /** The count line, where focus lands after Previous or Next. */
   resultsStartRef?: RefObject<HTMLParagraphElement | null>;
@@ -98,10 +100,10 @@ function GeneratedAtTime({ now, value }: { now: number; value: string }) {
 }
 
 export function BrowseCatalogResults({
-  closeHoverPreview,
   countAside,
   desktopHoverEnabled,
   handlePageChange,
+  handleRepoHoverEnd,
   handleRepoHoverStart,
   hoverPreview,
   hoverPreviewDiagram,
@@ -174,17 +176,17 @@ export function BrowseCatalogResults({
                         : []),
                     ])
                   }
-                  onMouseLeave={closeHoverPreview}
+                  onMouseLeave={handleRepoHoverEnd}
                 >
                   <td className={styles.nameCell}>
                     {/* The name is the row's link: the whole strip opens the diagram. */}
                     <IntentLink
                       href={diagramPath}
-                      title={
-                        formerly
-                          ? `${label} (formerly ${formerly.username}/${formerly.repo})`
-                          : label
-                      }
+                      // The preview's own pause: a sweep across the rows
+                      // fetches little (requests per address are limited).
+                      dwellMs={HOVER_PREVIEW_OPEN_DELAY_MS}
+                      // No title: the browser's own tooltip would cover the
+                      // preview, which already names the repository in full.
                       className={styles.nameLink}
                     >
                       <RepoName
@@ -259,9 +261,7 @@ export function BrowseCatalogResults({
       </div>
 
       <BrowseCatalogPagination
-        hrefForPage={
-          hrefForPage ?? ((page) => buildBrowseHref({ ...result, page }))
-        }
+        hrefForPage={hrefForPage}
         onPageChange={handlePageChange}
         onPrefetchPage={onPrefetchPage}
         page={result.page}
@@ -282,12 +282,10 @@ export function BrowseCatalogResults({
               }}
             >
               <BrowseDiagramPreview
-                chart={hoverPreviewDiagram}
+                diagram={hoverPreviewDiagram}
                 repoLabel={hoverPreview.repoLabel}
                 width={hoverPreview.width}
-                status={
-                  hoverPreviewStatus === "idle" ? "loading" : hoverPreviewStatus
-                }
+                status={hoverPreviewStatus}
               />
             </div>,
             document.body,

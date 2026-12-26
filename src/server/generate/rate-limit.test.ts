@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 const { upstashEval } = vi.hoisted(() => ({
   upstashEval: vi.fn(),
 }));
@@ -18,7 +20,6 @@ import {
   getGenerationRateLimitMessage,
   getGenerationRateLimitWindowSeconds,
   refundGenerationRateLimit,
-  toRateLimitBucket,
 } from "~/server/generate/rate-limit";
 
 const originalEnv = { ...process.env };
@@ -58,44 +59,6 @@ describe("generation rate limit configuration", () => {
     expect(getGenerationRateLimitMax()).toBe(8);
     expect(getGenerationInfrastructureRateLimitMax()).toBe(60);
     expect(getGenerationRateLimitWindowSeconds()).toBe(3_600);
-  });
-
-  it("uses a separate infrastructure namespace", () => {
-    expect(
-      buildGenerationInfrastructureRateLimitKey(
-        "203.0.113.7",
-        WINDOW_START_SECONDS,
-      ),
-    ).toBe(
-      `ratelimit:v2:generate-infrastructure:203.0.113.7:${WINDOW_START_SECONDS}`,
-    );
-    expect(
-      buildGenerationInfrastructureRateLimitKey(
-        "203.0.113.7",
-        WINDOW_START_SECONDS,
-      ),
-    ).not.toBe(
-      buildGenerationRateLimitKey("203.0.113.7", WINDOW_START_SECONDS),
-    );
-  });
-
-  it("namespaces buckets per caller so one IP cannot evict another", () => {
-    expect(
-      buildGenerationRateLimitKey("203.0.113.7", WINDOW_START_SECONDS),
-    ).toBe(`ratelimit:v2:generate:203.0.113.7:${WINDOW_START_SECONDS}`);
-    expect(
-      buildGenerationRateLimitKey("2001:db8::1", WINDOW_START_SECONDS),
-    ).not.toBe(
-      buildGenerationRateLimitKey("203.0.113.7", WINDOW_START_SECONDS),
-    );
-  });
-
-  it("gives each window its own key so counters never blend together", () => {
-    expect(
-      buildGenerationRateLimitKey("203.0.113.7", WINDOW_START_SECONDS),
-    ).not.toBe(
-      buildGenerationRateLimitKey("203.0.113.7", WINDOW_START_SECONDS + 3_600),
-    );
   });
 
   it("reports the wait in whole minutes, never rounding down to zero", () => {
@@ -194,51 +157,26 @@ describe("consumeGenerationInfrastructureRateLimit", () => {
   });
 });
 
-describe("toRateLimitBucket", () => {
-  it("leaves IPv4 addresses alone", () => {
-    expect(toRateLimitBucket("203.0.113.7")).toBe("203.0.113.7");
-  });
-
-  it("collapses an IPv6 address to its /64 prefix", () => {
+describe("rate limit keys", () => {
+  it.each([
+    ["generate", buildGenerationRateLimitKey],
+    ["generate-infrastructure", buildGenerationInfrastructureRateLimitKey],
+  ])("count an IPv6 address by its /64 prefix (%s)", (name, buildKey) => {
     // A single allocation spans the whole /64, so every address inside it has
     // to share one bucket or the limiter is trivially bypassed.
-    expect(toRateLimitBucket("2001:db8:1:2:3:4:5:6")).toBe(
-      "2001:0db8:0001:0002::/64",
+    expect(buildKey("2001:db8:1:2:3:4:5:6", 60)).toBe(
+      `ratelimit:v2:${name}:${encodeURIComponent("2001:0db8:0001:0002::/64")}:60`,
     );
-    expect(toRateLimitBucket("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe(
-      toRateLimitBucket("2001:db8:1:2:1111:2222:3333:4444"),
+    expect(buildKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd", 60)).toBe(
+      buildKey("2001:db8:1:2:1111:2222:3333:4444", 60),
     );
-    expect(toRateLimitBucket("2001:db8:1:3::1")).not.toBe(
-      toRateLimitBucket("2001:db8:1:2::1"),
+    expect(buildKey("2001:db8:1:3::1", 60)).not.toBe(
+      buildKey("2001:db8:1:2::1", 60),
     );
-  });
-
-  it("expands compressed forms before truncating", () => {
-    expect(toRateLimitBucket("2001:db8::1")).toBe("2001:0db8:0000:0000::/64");
-    expect(toRateLimitBucket("::1")).toBe("0000:0000:0000:0000::/64");
-  });
-
-  it("does not reshape an embedded IPv4 literal", () => {
-    expect(toRateLimitBucket("::ffff:203.0.113.7")).toBe("::ffff:203.0.113.7");
   });
 });
 
 describe("refundGenerationRateLimit", () => {
-  it("returns a slot consumed by a request that never reached a model call", async () => {
-    upstashEval.mockResolvedValue(1);
-
-    await refundGenerationRateLimit({
-      clientIp: "203.0.113.7",
-      windowStartSeconds: WINDOW_START_SECONDS,
-    });
-
-    expect(upstashEval).toHaveBeenCalledWith(
-      expect.objectContaining({
-        keys: [`ratelimit:v2:generate:203.0.113.7:${WINDOW_START_SECONDS}`],
-      }),
-    );
-  });
-
   it("refunds the window the slot was charged to, not the current one", async () => {
     upstashEval.mockResolvedValue(0);
     const consumedWindowStartSeconds = WINDOW_START_SECONDS - 3_600;

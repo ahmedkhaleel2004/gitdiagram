@@ -2,12 +2,11 @@
 // is "GPT-6 Luna", "muse-ember-1.1" is "Muse Ember 1.1". Only the recorded
 // id is named; anything that does not look like a model id is shown as is.
 
-const NAMES: Record<string, string> = {
-  gpt: "GPT",
-  claude: "Claude",
-  gemini: "Gemini",
-  muse: "Muse",
-  llama: "Llama",
+// Ids that don't read like a name: Amazon Bedrock's carry the maker and the
+// model's size, Sarvam's joins the version to the family.
+const WHOLE_NAMES: Record<string, string> = {
+  "deepseekv4.1-flash-1214": "DeepSeek V4.1 Flash",
+  "qwen.qwen3-coder-480b-a35b-instruct": "Qwen3 Coder",
 };
 
 const ID = /^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)*$/;
@@ -22,6 +21,7 @@ function word(part: string) {
 export function modelDisplayName(id: string): string {
   const raw = id.trim();
   const lower = raw.toLowerCase();
+  if (WHOLE_NAMES[lower]) return WHOLE_NAMES[lower];
   if (!ID.test(lower)) return raw;
   const parts = lower.replace(DATED, "").split("-");
   const [family, ...rest] = parts;
@@ -43,5 +43,5 @@ export function modelDisplayName(id: string): string {
     }
   }
   if (numbers.length) words.push(numbers.join("."));
-  return [NAMES[family] ?? word(family), ...words].join(" ");
+  return [family === "gpt" ? "GPT" : word(family), ...words].join(" ");
 }

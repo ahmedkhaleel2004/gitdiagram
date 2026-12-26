@@ -150,7 +150,6 @@ async function keepBrowsePage(
 ): Promise<void> {
   if (response.status !== 200 || response.headers.has("set-cookie")) return;
   const contentType = response.headers.get("content-type") ?? "";
-  if (!expectedBrowseContentType(variant, contentType)) return;
   const body = await response.text();
   if (!isValidBrowseBody(variant, body)) return;
   const now = Date.now();
@@ -326,50 +325,37 @@ async function matchBrowseKv(
     return null;
   }
   const remainingSeconds = Math.floor((meta.ea - now) / 1000);
+  const kept = new Headers({
+    "content-type": "application/octet-stream",
+    [STORED_CONTENT_TYPE]: meta.ct,
+    [STORED_ENCODING]: "gzip",
+    [VISITOR_CACHE_CONTROL]: meta.cc,
+    [STORED_AT]: String(meta.sa),
+    [FRESH_FOR]: String(meta.ff),
+    [EXPIRES_AT]: String(meta.ea),
+    "cache-control": `max-age=${remainingSeconds}`,
+  });
+  if (meta.vary) kept.set("vary", meta.vary);
+  if (meta.lk) kept.set("link", meta.lk);
   if (remainingSeconds > 0) {
-    const cacheHeaders = new Headers({
-      "content-type": "application/octet-stream",
-      [STORED_CONTENT_TYPE]: meta.ct,
-      [STORED_ENCODING]: "gzip",
-      [VISITOR_CACHE_CONTROL]: meta.cc,
-      [STORED_AT]: String(meta.sa),
-      [FRESH_FOR]: String(meta.ff),
-      [EXPIRES_AT]: String(meta.ea),
-      "cache-control": `max-age=${remainingSeconds}`,
-    });
-    if (meta.vary) cacheHeaders.set("vary", meta.vary);
-    if (meta.lk) cacheHeaders.set("link", meta.lk);
     ctx.waitUntil(
       answers()
         .then((cache) =>
-          cache.put(
-            key,
-            new Response(gzipped, { status: 200, headers: cacheHeaders }),
-          ),
+          cache.put(key, new Response(gzipped, { status: 200, headers: kept })),
         )
         .catch(() => undefined),
     );
   }
-  const age = Math.max(0, Math.floor((now - meta.sa) / 1000));
-  const stale = !(age <= meta.ff);
-  if (stale && !refreshing.has(key)) {
-    refreshing.add(key);
-    ctx.waitUntil(
-      onStale()
-        .catch(() => undefined)
-        .finally(() => refreshing.delete(key)),
-    );
-  }
-  options.onTier?.("kv", Date.now() - kvStart);
-  const headers = new Headers({
-    "content-type": meta.ct,
-    "cache-control": meta.cc,
-    age: String(age),
-    [EDGE_CACHE_HEADER]: stale ? "STALE" : "HIT",
-  });
-  if (meta.vary) headers.set("vary", meta.vary);
-  if (meta.lk) headers.set("link", meta.lk);
-  return responseFromGzip(request, gzipped, headers);
+  // Answered as this location's own copy of it will be.
+  const answered = answerFromHeld(
+    request,
+    key,
+    new Response(gzipped, { headers: kept }),
+    ctx,
+    onStale,
+  );
+  if (answered) options.onTier?.("kv", Date.now() - kvStart);
+  return answered;
 }
 
 async function browseVariantFor(
@@ -393,55 +379,6 @@ async function browseVariantFor(
   )
     return null;
   return variant;
-}
-
-/**
- * Checks this location's Cache API (and Workers KV for `/browse`) directly
- * (used by the tiny `gitdiagram-edge` Worker to answer cached API and `/browse`
- * hits without waking `gitdiagram`). Returns null on a miss so the caller can
- * forward to the server or site Worker.
- */
-export async function matchEdgeAnswer(
-  request: Request,
-  url: URL,
-  ctx: Context,
-  options: EdgeAnswerOptions,
-  refresh: () => Promise<Response>,
-): Promise<Response | null> {
-  const browseVariant = await browseVariantFor(request, url, options);
-  if (
-    !browseVariant &&
-    !isSharedCacheRequest(request.method, url.pathname, request.headers)
-  ) {
-    return null;
-  }
-  const key = browseVariant
-    ? browsePageEdgeKey(url, {
-        buildId: options.buildId,
-        variant: browseVariant,
-      })
-    : edgeAnswerKey(url);
-  const onStale = async () => {
-    const response = await refresh();
-    await response.body?.cancel();
-  };
-  let held: Response | undefined;
-  try {
-    held = await (await answers()).match(key);
-  } catch {
-    held = undefined;
-  }
-  if (held) {
-    const answered = answerFromHeld(request, key, held, ctx, onStale);
-    if (answered) {
-      if (browseVariant) options.onTier?.("colo", 0);
-      return answered;
-    }
-  }
-  if (browseVariant) {
-    return matchBrowseKv(request, key, browseVariant, ctx, options, onStale);
-  }
-  return null;
 }
 
 /**

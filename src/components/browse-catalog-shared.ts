@@ -27,7 +27,7 @@ export function browseStateFromQuery(query: BrowseQuery): BrowseCatalogState {
   };
 }
 
-export function browseStateFromSearchParams(
+function browseStateFromSearchParams(
   params: URLSearchParams,
 ): BrowseCatalogState {
   return browseStateFromQuery({
@@ -39,20 +39,32 @@ export function browseStateFromSearchParams(
 }
 
 /**
+ * The state the address asks for: `current` itself when that is what the
+ * address already says (a search keeps the space being typed at its end).
+ */
+export function followAddress(current: BrowseCatalogState): BrowseCatalogState {
+  const next = browseStateFromSearchParams(
+    new URLSearchParams(window.location.search),
+  );
+  return buildBrowseStateHref(next) === buildBrowseStateHref(current)
+    ? current
+    : next;
+}
+
+/**
  * The address for a state. The sort is written only when the visitor picked
  * it (and it is not the plain list's own Relevance), so a shared search
  * opens in the same order it was in ("Relevance" and "Best match" stay
  * apart).
  */
 export function buildBrowseStateHref(
-  state: Omit<BrowseCatalogState, "sortChosen"> & { sortChosen?: boolean },
+  state: BrowseCatalogState,
   pathname = "/browse",
 ) {
   const q = state.q.trim();
   const params = new URLSearchParams();
   if (q) params.set("q", q);
-  const chosen = state.sortChosen ?? state.sort !== DEFAULT_BROWSE_SORT;
-  if (chosen && (q || state.sort !== DEFAULT_BROWSE_SORT))
+  if (state.sortChosen && (q || state.sort !== DEFAULT_BROWSE_SORT))
     params.set("sort", state.sort);
   if (state.minStars > 0) params.set("minStars", String(state.minStars));
   if (state.page > 1) params.set("page", String(state.page));
@@ -60,7 +72,18 @@ export function buildBrowseStateHref(
   return queryString ? `${pathname}?${queryString}` : pathname;
 }
 
-export type HoverPreviewStatus = "idle" | "loading" | "ready" | "error";
+export type HoverPreviewStatus = "loading" | "ready" | "error";
+
+/** A listing's diagram, as its hover preview draws it. */
+export interface PreviewDiagram {
+  /** The Mermaid source. */
+  chart: string;
+  /**
+   * Its layout stored on the server (src/server/diagram-layout/), drawn
+   * without Mermaid once checked (layout-check.ts); absent when it has none.
+   */
+  layout?: unknown;
+}
 
 export interface HoverPreviewAnchor {
   left: number;
@@ -83,16 +106,12 @@ export interface PreviewRowBounds {
   sponsor?: boolean;
 }
 
-export interface HoverPreviewState {
+export interface HoverPreviewState extends HoverPreviewAnchor {
   /** The next row's preview, opened right after another: no entrance. */
   instant: boolean;
   /** One per row and generation, so a preview never shows another's diagram. */
   key: string;
   repoLabel: string;
-  top: number;
-  left: number;
-  width: number;
-  placement: HoverPreviewAnchor["placement"];
 }
 
 const starCountFormatter = new Intl.NumberFormat("en");
@@ -103,26 +122,16 @@ const generatedAtFormatter = new Intl.DateTimeFormat(undefined, {
 const generatedDateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
 });
-const utcMonthNames = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+const generatedAtUtcFormatter = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
 
-const BROWSE_SESSION_STORAGE_KEY = "gitdiagram:browse-query";
 export const HOVER_PREVIEW_MEDIA_QUERY =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
 export const HOVER_PREVIEW_WIDTH_PX = 460;
-/** Narrower than this the diagram turns to specks: no preview instead. */
+/** Narrower than this the diagram turns to specks: it goes elsewhere instead. */
 const HOVER_PREVIEW_MIN_WIDTH_PX = 300;
 /** The card's head (name, LED) and the tray's lip under its diagram. */
 const HOVER_PREVIEW_CHROME_PX = 46;
@@ -140,7 +149,7 @@ export const HOVER_PREVIEW_OPEN_DELAY_MS = 150;
 export const HOVER_PREVIEW_WARM_MS = 400;
 
 const MAX_CACHED_DIAGRAM_PREVIEWS = 60;
-const diagramPreviewCache = new Map<string, string>();
+const diagramPreviewCache = new Map<string, PreviewDiagram>();
 
 export function getCachedDiagramPreview(key: string) {
   const diagram = diagramPreviewCache.get(key);
@@ -153,7 +162,7 @@ export function getCachedDiagramPreview(key: string) {
   return diagram;
 }
 
-export function cacheDiagramPreview(key: string, diagram: string) {
+export function cacheDiagramPreview(key: string, diagram: PreviewDiagram) {
   diagramPreviewCache.delete(key);
   diagramPreviewCache.set(key, diagram);
 
@@ -204,15 +213,9 @@ export function formatGeneratedAgo(value: string, now = Date.now()) {
 
 export function formatGeneratedAtUtc(value: string) {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) {
-    return "Unknown";
-  }
-
-  const hour = date.getUTCHours();
-  const hour12 = hour % 12 || 12;
-  const minute = date.getUTCMinutes().toString().padStart(2, "0");
-
-  return `${utcMonthNames[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}, ${hour12}:${minute} ${hour < 12 ? "AM" : "PM"} UTC`;
+  return Number.isFinite(date.getTime())
+    ? `${generatedAtUtcFormatter.format(date)} UTC`
+    : "Unknown";
 }
 
 export function syncBrowseUrl(
@@ -226,53 +229,12 @@ export function syncBrowseUrl(
   historyMethod.call(window.history, null, "", nextHref);
 }
 
-export function persistBrowseState(state: BrowseCatalogState) {
-  try {
-    window.sessionStorage.setItem(
-      BROWSE_SESSION_STORAGE_KEY,
-      JSON.stringify(state),
-    );
-  } catch {
-    // Ignore session storage failures and keep URL-based state as the fallback.
-  }
-}
-
-export function readPersistedBrowseState() {
-  try {
-    const storedState = window.sessionStorage.getItem(
-      BROWSE_SESSION_STORAGE_KEY,
-    );
-    if (!storedState) {
-      return null;
-    }
-
-    const stored = JSON.parse(storedState) as BrowseQuery & {
-      sortChosen?: boolean;
-    };
-    const state = browseStateFromQuery(stored);
-    // Saved before the choice was recorded, a saved sort was a picked one.
-    return stored.sortChosen === false
-      ? { ...state, sort: DEFAULT_BROWSE_SORT, sortChosen: false }
-      : state;
-  } catch {
-    return null;
-  }
-}
-
-export function isHistoryTraversalNavigation() {
-  const [navigationEntry] = window.performance.getEntriesByType(
-    "navigation",
-  ) as PerformanceNavigationTiming[];
-
-  return navigationEntry?.type === "back_forward";
-}
-
 /** The diagram area's height in a card of this width. */
 export function hoverPreviewBodyHeight(width: number) {
   return Math.round((width - 16) * HOVER_PREVIEW_BODY_RATIO);
 }
 
-function hoverPreviewHeight(width: number) {
+export function hoverPreviewHeight(width: number) {
   return hoverPreviewBodyHeight(width) + HOVER_PREVIEW_CHROME_PX;
 }
 
@@ -281,8 +243,10 @@ function hoverPreviewHeight(width: number) {
  * row's name or any part of the ad row. Beside the hovered row when it fits
  * between the names and the facts column (narrower if it must); otherwise
  * just below the row (or above it, near the bottom of the window), where it
- * may cover other rows' facts but never the hovered row's. Never over the
- * search and filters; no preview when none of that fits.
+ * may cover other rows' facts but never the hovered row's. When neither has
+ * room (a short window, the rows just under the search), beside the row over
+ * the facts columns; failing that, over the search and filters too. A row
+ * the pointer rests on always gets its preview: there is always a place.
  */
 export function getHoverPreviewAnchor({
   guardBottom,
@@ -293,7 +257,7 @@ export function getHoverPreviewAnchor({
   viewportHeight,
   viewportWidth,
 }: {
-  /** The bottom of the search and filters: the preview stays below it. */
+  /** The bottom of the search and filters: the preview stays below it if it can. */
   guardBottom: number;
   hovered: PreviewRowBounds;
   /** Every listing in the tray (the hovered one included). */
@@ -302,7 +266,7 @@ export function getHoverPreviewAnchor({
   trayRight: number;
   viewportHeight: number;
   viewportWidth: number;
-}): HoverPreviewAnchor | null {
+}): HoverPreviewAnchor {
   const margin = 16;
   // A row that was never laid out (nothing to measure): the default place.
   if (hovered.bottom <= hovered.top) {
@@ -314,17 +278,23 @@ export function getHoverPreviewAnchor({
     };
   }
   const tallest = hoverPreviewHeight(HOVER_PREVIEW_WIDTH_PX);
-  const minTop = Math.max(margin, guardBottom + 12);
-  const maxTop = viewportHeight - tallest - margin;
-  // No room between the controls and the bottom of the window: no preview,
-  // rather than one over the search field or cut off.
-  if (maxTop < minTop) return null;
+  const guardedTop = Math.max(margin, guardBottom + 12);
+  const bottomLimit = viewportHeight - margin;
   const outerRight = Math.min(trayRight - 8, viewportWidth - margin);
+  const centre = (hovered.top + hovered.bottom) / 2;
 
-  /** The card's left edge and width at this height, clear of what it spans. */
-  const fit = (top: number, coverFacts: boolean) => {
+  /**
+   * The card's left edge and width over this band, clear of what it spans:
+   * never a name or the ad row; it may cover no row's facts (`none`), other
+   * rows' facts but not the hovered row's (`others`), or any row's (`all`).
+   */
+  const fit = (
+    top: number,
+    height: number,
+    facts: "none" | "others" | "all",
+  ) => {
     const spanned = [hovered, ...rows].filter(
-      (row) => row.bottom > top && row.top < top + tallest,
+      (row) => row.bottom > top && row.top < top + height,
     );
     const left = Math.max(
       trayLeft + 8,
@@ -334,35 +304,80 @@ export function getHoverPreviewAnchor({
       outerRight,
       ...spanned
         .filter((row) => row.rightStart !== undefined)
-        .filter((row) => !coverFacts || row.sponsor || row === hovered)
+        .filter(
+          (row) =>
+            row.sponsor ||
+            facts === "none" ||
+            (facts === "others" && row === hovered),
+        )
         .map((row) => row.rightStart! - HOVER_PREVIEW_FACTS_GAP_PX),
     );
     const width = Math.min(HOVER_PREVIEW_WIDTH_PX, Math.floor(right - left));
     return width >= HOVER_PREVIEW_MIN_WIDTH_PX ? { left, width } : null;
   };
 
-  const centre = (hovered.top + hovered.bottom) / 2;
-  const besideTop = Math.min(maxTop, Math.max(minTop, centre - tallest / 2));
-  const beside = fit(besideTop, false);
-  if (beside) {
-    // A narrower card is shorter: centre that one on the row.
-    const height = hoverPreviewHeight(beside.width);
-    const top = Math.min(
-      viewportHeight - height - margin,
-      Math.max(minTop, centre - height / 2),
-    );
-    return { ...beside, top: Math.round(top), placement: "beside" };
-  }
+  /** Centred on the row, between `minTop` and the bottom of the window. */
+  const besideRow = (
+    minTop: number,
+    facts: "none" | "all",
+  ): HoverPreviewAnchor | null => {
+    const room = bottomLimit - minTop;
+    if (room < hoverPreviewHeight(HOVER_PREVIEW_MIN_WIDTH_PX)) return null;
+    const topFor = (height: number) =>
+      Math.min(bottomLimit - height, Math.max(minTop, centre - height / 2));
+    const band = Math.min(tallest, room);
+    const place = fit(topFor(band), band, facts);
+    if (!place) return null;
+    // A narrower card is shorter: centre that one on the row. In a short
+    // window it narrows until it fits.
+    let width = place.width;
+    while (hoverPreviewHeight(width) > room) width -= 4;
+    if (width < HOVER_PREVIEW_MIN_WIDTH_PX) return null;
+    return {
+      left: place.left,
+      width,
+      top: Math.round(topFor(hoverPreviewHeight(width))),
+      placement: "beside",
+    };
+  };
+
+  const beside = besideRow(guardedTop, "none");
+  if (beside) return beside;
 
   const below = hovered.bottom + HOVER_PREVIEW_ROW_GAP_PX;
-  if (below <= maxTop) {
-    const place = fit(below, true);
+  if (below + tallest <= bottomLimit) {
+    const place = fit(below, tallest, "others");
     if (place) return { ...place, top: below, placement: "below" };
   }
   const above = hovered.top - HOVER_PREVIEW_ROW_GAP_PX - tallest;
-  if (above >= minTop) {
-    const place = fit(above, true);
+  if (above >= guardedTop) {
+    const place = fit(above, tallest, "others");
     if (place) return { ...place, top: above, placement: "above" };
   }
-  return null;
+
+  // Neither below nor above has room: beside the row over the facts, and
+  // over the search and filters if that is the only way.
+  const overFacts = besideRow(guardedTop, "all") ?? besideRow(margin, "all");
+  if (overFacts) return overFacts;
+
+  // Nowhere clear (a very small window): beside the name all the same.
+  const width = Math.max(
+    HOVER_PREVIEW_MIN_WIDTH_PX,
+    Math.min(HOVER_PREVIEW_WIDTH_PX, outerRight - trayLeft - 8),
+  );
+  const height = hoverPreviewHeight(width);
+  return {
+    left: Math.max(
+      margin,
+      Math.min(
+        hovered.leftEnd + HOVER_PREVIEW_GAP_PX,
+        viewportWidth - margin - width,
+      ),
+    ),
+    width,
+    top: Math.round(
+      Math.max(margin, Math.min(bottomLimit - height, centre - height / 2)),
+    ),
+    placement: "beside",
+  };
 }

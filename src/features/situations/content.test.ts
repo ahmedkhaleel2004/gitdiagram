@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
   COMPARE_PAGES,
@@ -6,9 +7,14 @@ import {
 } from "~/features/compare/content";
 import { guideSections } from "~/features/guide/content";
 import { llmsFullText, llmsText } from "~/features/guide/llms";
-import { SITUATION_PAGES, diagramPicturePath, situationPath } from "./content";
+import { SITUATION_PAGES, situationPath } from "./content";
 import { situationMarkdown } from "./markdown";
-import { SITUATION_SLUGS, isUnknownGuidePath } from "./slugs";
+import {
+  MERGED_SITUATION_SLUGS,
+  SITUATION_SLUGS,
+  isUnknownGuidePath,
+} from "./slugs";
+import nextConfig from "../../../next.config.js";
 
 const SITE_PAGES = new Set([
   "/",
@@ -26,7 +32,10 @@ function texts(page: (typeof SITUATION_PAGES)[number]): string[] {
     page.answer,
     ...page.steps.map((step) => step.text),
     ...page.example.paragraphs,
-    ...page.sections.flatMap((section) => section.paragraphs),
+    ...page.sections.flatMap((section) => [
+      ...section.paragraphs,
+      ...(section.table?.rows.flat() ?? []),
+    ]),
     ...page.questions.map((question) => question.answer),
   ];
 }
@@ -40,6 +49,36 @@ describe("situation guides", () => {
     expect(isUnknownGuidePath("/guides/legacy-codebase.md")).toBe(false);
     expect(isUnknownGuidePath("/guides/nope")).toBe(true);
     expect(isUnknownGuidePath("/compare/nope")).toBe(false);
+  });
+
+  it("send a merged guide, and its Markdown, to the guide that has it now", async () => {
+    const redirects = await nextConfig.redirects!();
+    for (const slug of MERGED_SITUATION_SLUGS) {
+      expect(SITUATION_SLUGS).not.toContain(slug);
+      expect(isUnknownGuidePath(`/guides/${slug}`)).toBe(false);
+      for (const [source, destination] of [
+        [`/guides/${slug}`, "/guides/understand-a-new-codebase"],
+        [`/guides/${slug}.md`, "/guides/understand-a-new-codebase.md"],
+        [`/guides/${slug}/llms.txt`, "/guides/understand-a-new-codebase.md"],
+      ])
+        expect(redirects).toContainEqual({
+          source,
+          destination,
+          permanent: true,
+        });
+    }
+  });
+
+  it("have tables whose rows fill every column, on the page's Markdown too", () => {
+    for (const page of SITUATION_PAGES)
+      for (const { table } of page.sections) {
+        if (!table) continue;
+        for (const row of table.rows)
+          expect(row).toHaveLength(table.columns.length);
+        expect(situationMarkdown(page)).toContain(
+          `| ${table.columns.join(" | ")} |`,
+        );
+      }
   });
 
   it("fit a search result, with unique titles", () => {
@@ -63,9 +102,6 @@ describe("situation guides", () => {
       expect(page.example.repo).toMatch(/^[a-z0-9._-]+\/[a-z0-9._-]+$/);
       expect(page.example.paragraphs.join(" ")).toContain(
         `](/${page.example.repo})`,
-      );
-      expect(diagramPicturePath(page.example.repo)).toBe(
-        `/${page.example.repo}/diagram.png`,
       );
     }
   });

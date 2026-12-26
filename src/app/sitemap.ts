@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { unstable_cache } from "next/cache";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import {
   getCachedBrowseIndex,
   getCachedBrowseIndexTotal,
@@ -20,6 +21,17 @@ import {
   REPORT_PUBLISHED,
 } from "~/features/architecture-report/content";
 import { POPULAR, POPULAR_PATH } from "~/features/popular-repos/content";
+import {
+  GOOGLE_MIN_STARS,
+  GOOGLE_RULE_SINCE,
+  isGoogleRepository,
+  STRUCTURED_SINCE,
+} from "~/features/seo/google-index";
+import {
+  isReviewedDiagram,
+  REVIEWED_DIAGRAMS,
+  REVIEWED_SINCE,
+} from "~/features/seo/reviewed-diagrams";
 import { GUIDE_UPDATED } from "~/features/guide/content";
 import {
   SITUATIONS_CHECKED,
@@ -33,11 +45,34 @@ import { SITE_URL } from "~/lib/site";
 import {
   getSitemapCount,
   mostStarredEntries,
-  POPULAR_SITEMAP_COUNT,
   SITEMAP_PAGE_SIZE,
 } from "~/lib/sitemaps";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import { listVideoCards } from "~/server/explainer/catalog";
+import { errorText, logEvent } from "~/server/log";
+
+/**
+ * A failed read throws, so a refresh keeps the last good sitemap instead of
+ * replacing it with one whose pages are missing. Only a build, which may have
+ * no storage to read, goes on without them (null).
+ */
+async function readForSitemap<T>(
+  source: string,
+  read: Promise<T>,
+): Promise<T | null> {
+  try {
+    return await read;
+  } catch (error) {
+    const building = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
+    logEvent(
+      building ? "warn" : "error",
+      building ? "sitemap.build_fallback" : "sitemap.read_failed",
+      { source, error: errorText(error) },
+    );
+    if (!building) throw error;
+    return null;
+  }
+}
 
 // Watch pages render their video client-side, so the sitemap is how search
 // engines find them. The list is small and changes slowly.
@@ -51,7 +86,11 @@ const getVideoRoutes = unstable_cache(
       .slice(0, MAX_VIDEO_ROUTES)
       .map((video) => ({
         url: `${SITE_URL}/${video.owner.toLowerCase()}/${video.repo.toLowerCase()}/video`,
-        lastModified: video.createdAt,
+        lastModified:
+          isGoogleRepository(video.repo, video.stars) ||
+          Date.parse(video.createdAt) > GOOGLE_RULE_SINCE.getTime()
+            ? video.createdAt
+            : GOOGLE_RULE_SINCE,
         changeFrequency: "monthly" as const,
         priority: 0.6,
       }));
@@ -61,9 +100,9 @@ const getVideoRoutes = unstable_cache(
 );
 
 // The architecture hubs and every one of their pages (a few hundred URLs, from
-// one small cached object). Left out while it cannot be read.
+// one small cached object).
 async function getHubRoutes(): Promise<MetadataRoute.Sitemap> {
-  const index = await readArchitectureHubs().catch(() => null);
+  const index = await readForSitemap("hubs", readArchitectureHubs());
   if (!index?.hubs.length) return [];
   const lastModified = new Date(index.updatedAt);
   return [
@@ -182,10 +221,14 @@ function getStaticRoutes(latestBrowseUpdate: Date): MetadataRoute.Sitemap {
 }
 
 // Only a count is needed here, and robots.txt calls this on the placed
-// server, which must never hold the whole index (CLAUDE.md, the 128 MB rule).
+// server, which must never hold the whole JSON index (the 128 MB rule in
+// docs/operations/agent-guide.md).
 export async function generateSitemaps() {
-  const browseTotal = await getCachedBrowseIndexTotal().catch(() => null);
-  const videoRoutes = await getVideoRoutes().catch(() => []);
+  const browseTotal = await readForSitemap(
+    "browse total",
+    getCachedBrowseIndexTotal(),
+  );
+  const videoRoutes = (await readForSitemap("videos", getVideoRoutes())) ?? [];
   const hubRoutes = await getHubRoutes();
   const sitemapCount = getSitemapCount(
     (browseTotal ?? 0) + videoRoutes.length + hubRoutes.length,
@@ -203,37 +246,48 @@ export default async function sitemap(props: {
   // The index a name at a time: in columns it is never all made into
   // entries (they took ~60 MB at 300k).
   const browseIndex = browseIndexListing(
-    (await getCachedBrowseIndex().catch(() => null)) ?? [],
+    (await readForSitemap("browse index", getCachedBrowseIndex())) ?? [],
   );
   const latestBrowseUpdate = getLatestBrowseUpdate(browseIndex);
-  const repoRoute = (entry: BrowseIndexEntry, priority: number) => ({
-    url: `${SITE_URL}/${entry.username}/${entry.repo}`,
-    lastModified: toValidDate(entry.lastSuccessfulAt) ?? latestBrowseUpdate,
-    changeFrequency: "monthly" as const,
-    priority,
-  });
+  const repoRoute = (entry: BrowseIndexEntry, priority: number) => {
+    const madeAt = toValidDate(entry.lastSuccessfulAt);
+    const since = isReviewedDiagram(entry.username, entry.repo)
+      ? REVIEWED_SINCE
+      : GOOGLE_RULE_SINCE;
+    return {
+      url: `${SITE_URL}/${entry.username}/${entry.repo}`.toLowerCase(),
+      lastModified: madeAt && madeAt > since ? madeAt : since,
+      changeFrequency: "monthly" as const,
+      priority,
+    };
+  };
 
   // The order of every listed page across all shards: the fixed routes, the
-  // most-starred repositories, the video watch pages, then every other
-  // repository in the index's order. Each shard is one slice of it.
+  // repositories Google may show (most stars first), the video watch pages and
+  // hubs, then every other repository in the index's order. Each shard is one
+  // slice of it. The others stay listed for Bing, and so that Google fetches
+  // them again and finds they are not for it (google-index.ts).
   // Owners' opt-outs (src/lib/noindex-repos.ts) are noindex, so never listed.
   const listed = (entry: Pick<BrowseIndexEntry, "username" | "repo">) =>
     !isNoindexRepository(entry.username, entry.repo);
-  // Only the entries that can be among them are made: those with 1,000+
-  // stars, or all with a known count when there are too few (the same
-  // candidates `mostStarredEntries` picks).
-  let starred = browseIndex.entriesWithStars(1_000);
-  if (starred.length < POPULAR_SITEMAP_COUNT) {
-    starred = browseIndex.entriesWithStars(0);
-  }
-  const popular = mostStarredEntries(starred, POPULAR_SITEMAP_COUNT);
-  const popularKeys = new Set(
-    popular.map((entry) => `${entry.username}/${entry.repo}`),
+  const shown = mostStarredEntries(
+    browseIndex
+      .entriesWithStars(GOOGLE_MIN_STARS, REVIEWED_DIAGRAMS)
+      .filter(
+        (entry) =>
+          !entry.renamed &&
+          (isGoogleRepository(entry.repo, entry.stargazerCount) ||
+            isReviewedDiagram(entry.username, entry.repo)) &&
+          Date.parse(entry.lastSuccessfulAt) >= STRUCTURED_SINCE,
+      ),
+  );
+  const shownKeys = new Set(
+    shown.map((entry) => `${entry.username}/${entry.repo}`),
   );
   const head: MetadataRoute.Sitemap = [
     ...getStaticRoutes(latestBrowseUpdate),
-    ...popular.filter(listed).map((entry) => repoRoute(entry, 0.7)),
-    ...(await getVideoRoutes().catch(() => [])),
+    ...shown.filter(listed).map((entry) => repoRoute(entry, 0.7)),
+    ...((await readForSitemap("videos", getVideoRoutes())) ?? []),
     ...(await getHubRoutes()),
   ];
   const start = sitemapId * SITEMAP_PAGE_SIZE;
@@ -244,7 +298,7 @@ export default async function sitemap(props: {
     let position = head.length;
     for (let index = 0; index < browseIndex.count; index++) {
       const name = browseIndex.nameAt(index);
-      if (popularKeys.has(`${name.username}/${name.repo}`)) continue;
+      if (shownKeys.has(`${name.username}/${name.repo}`)) continue;
       if (!listed(name)) continue;
       if (position >= end) break;
       if (position >= start) {

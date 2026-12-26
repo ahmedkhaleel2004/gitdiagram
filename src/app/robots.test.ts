@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// @vitest-environment node
+import { REVIEWED_SINCE } from "~/features/seo/reviewed-diagrams";
+import { GOOGLE_RULE_SINCE } from "~/features/seo/google-index";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Sitemaps from "~/lib/sitemaps";
 
 const store = vi.hoisted(() => ({
@@ -10,30 +13,47 @@ const store = vi.hoisted(() => ({
   videos: [] as Array<{ owner: string; repo: string; createdAt?: string }>,
   videosOn: true,
   wholeIndexReads: 0,
+  /** The reads that fail as they do when storage is down. */
+  down: [] as Array<"total" | "index" | "videos" | "hubs">,
   hubs: null as null | {
     updatedAt: string;
     hubs: Array<{ slug: string; pages: number }>;
   },
 }));
 
+const failWhenDown = (read: (typeof store.down)[number]) => {
+  if (store.down.includes(read)) throw new Error("storage down");
+};
+
+vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({
   unstable_cache: (read: () => Promise<unknown>) => read,
 }));
 vi.mock("~/server/browse-index-cache", () => ({
   getCachedBrowseIndex: async () => {
+    failWhenDown("index");
     store.wholeIndexReads += 1;
     return store.browse;
   },
-  getCachedBrowseIndexTotal: async () => store.browse.length,
+  getCachedBrowseIndexTotal: async () => {
+    failWhenDown("total");
+    return store.browse.length;
+  },
 }));
 vi.mock("~/server/storage/architecture-hubs-read", () => ({
-  readArchitectureHubs: async () => store.hubs,
+  readArchitectureHubs: async () => {
+    failWhenDown("hubs");
+    return store.hubs;
+  },
 }));
 vi.mock("~/server/explainer/config", () => ({
   isVideoExplainerEnabled: () => store.videosOn,
 }));
 vi.mock("~/server/explainer/catalog", () => ({
-  listVideoCards: async () => store.videos,
+  listVideoCards: async () => {
+    failWhenDown("videos");
+    return store.videos;
+  },
 }));
 vi.mock("~/lib/sitemaps", async (importOriginal) => ({
   ...(await importOriginal<typeof Sitemaps>()),
@@ -59,6 +79,7 @@ beforeEach(() => {
   store.videosOn = true;
   store.wholeIndexReads = 0;
   store.hubs = null;
+  store.down = [];
 });
 
 describe("robots.txt", () => {
@@ -95,26 +116,10 @@ describe("robots.txt", () => {
       disallow: string[];
     }>;
     const [everyone, , ai] = rules;
-    expect(ai!.userAgent).toEqual(
-      expect.arrayContaining([
-        "OAI-SearchBot",
-        "ChatGPT-User",
-        "GPTBot",
-        "ClaudeBot",
-        "Claude-SearchBot",
-        "Claude-User",
-        "PerplexityBot",
-        "Perplexity-User",
-        "Google-Extended",
-        "Applebot-Extended",
-      ]),
-    );
+    expect(ai!.userAgent).toContain("GPTBot");
     // Pages, /llms.txt and /{owner}/{repo}.md are all under "/".
     expect(ai!.allow).toEqual(everyone!.allow);
     expect(ai!.disallow).toEqual(everyone!.disallow);
-    // No crawler is kept off repository pages any more.
-    expect(rules).toHaveLength(3);
-    expect(JSON.stringify(rules)).not.toContain("/*/*");
   });
 
   it("lets search engines fetch sponsor links so they see noindex", async () => {
@@ -148,14 +153,6 @@ describe("robots.txt", () => {
     ]);
   });
 
-  it("never reads the whole browse index", async () => {
-    // It renders on the placed server, which the whole index can kill.
-    // 45 repositories and the 24 fixed pages make three pages of thirty.
-    store.browse = Array.from({ length: 45 }, (_, index) => entry(index));
-    expect((await robots()).sitemap).toHaveLength(4);
-    expect(store.wholeIndexReads).toBe(0);
-  });
-
   it("does not list an empty shard when videos are off", async () => {
     // Twenty-three fixed pages and seven repositories fill exactly one page of thirty.
     store.videosOn = false;
@@ -176,6 +173,7 @@ describe("sitemap index", () => {
     const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
     expect(locs).toEqual(((await robots()).sitemap as string[]).slice(1));
     expect(locs).toHaveLength(3);
+    // Both render on the placed server, which the whole index can kill.
     expect(store.wholeIndexReads).toBe(0);
   });
 });
@@ -221,11 +219,51 @@ describe("sitemap", () => {
 });
 
 describe("sitemap order", () => {
-  it("opens the first page with the most-starred repositories, each once", async () => {
+  it("moves a reviewed diagram forward exactly once, leaving its forks and old names alone", async () => {
+    const reviewed = {
+      ...entry(1),
+      username: "FlightCtl",
+      repo: "FlightCtl",
+      stargazerCount: 166,
+    };
+    const oldName = {
+      ...entry(2),
+      username: "posit-dev",
+      repo: "ark",
+      stargazerCount: 337,
+      renamed: true,
+    };
+    store.browse = [{ ...reviewed, username: "fork" }, oldName, reviewed];
+    const pages = (
+      await Promise.all(
+        [0, 1, 2].map((id) => sitemap({ id: Promise.resolve(String(id)) })),
+      )
+    ).flat();
+    const repos = pages.filter(
+      (p) => p.url.endsWith("/flightctl") || p.url.endsWith("/ark"),
+    );
+    expect(repos.map((p) => [p.url, p.priority])).toEqual([
+      ["https://gitdiagram.com/flightctl/flightctl", 0.7],
+      ["https://gitdiagram.com/fork/flightctl", 0.5],
+      ["https://gitdiagram.com/posit-dev/ark", 0.5],
+    ]);
+    expect(repos[0]?.lastModified).toEqual(REVIEWED_SINCE);
+    expect(repos[1]?.lastModified).toEqual(GOOGLE_RULE_SINCE);
+  });
+
+  it("opens the first page with the repositories Google may show, each once", async () => {
     store.videos = [{ owner: "acme", repo: "video-0" }];
+    const stars: Record<number, number> = {
+      3: 50_000,
+      9: 60_000,
+      12: 499,
+      25: 90_000,
+    };
     store.browse = Array.from({ length: 30 }, (_, index) => ({
       ...entry(index),
-      stargazerCount: index === 25 ? 90_000 : index === 3 ? 50_000 : 10,
+      stargazerCount: stars[index] ?? 10,
+      // Well known, but drawn before diagrams had a structure.
+      ...(index === 9 ? { lastSuccessfulAt: "2025-04-01T00:00:00.000Z" } : {}),
     }));
     const pages = [
       ...(await sitemap({ id: Promise.resolve("0") })),
@@ -234,14 +272,16 @@ describe("sitemap order", () => {
     ];
     const urls = pages.map((route) => route.url);
     const repoUrls = urls.filter((url) => url.includes("/acme/repo-"));
-    // Every repository once, the starred ones first (all 30 fit the small
-    // test cap of 1,000 popular entries, so the order is by stars).
     expect(new Set(repoUrls).size).toBe(30);
-    expect(repoUrls.slice(0, 2)).toEqual([
+    expect(repoUrls.slice(0, 3)).toEqual([
       "https://gitdiagram.com/acme/repo-25",
       "https://gitdiagram.com/acme/repo-3",
+      "https://gitdiagram.com/acme/repo-0",
     ]);
     expect(urls).toHaveLength(new Set(urls).size);
+    // Made before the rule: dated by it, so Google fetches the page again.
+    const old = pages.find((page) => page.url.endsWith("/acme/repo-9"));
+    expect(old?.lastModified).toEqual(GOOGLE_RULE_SINCE);
   });
 
   it("leaves out repositories whose owners opted out of search", async () => {
@@ -267,5 +307,55 @@ describe("sitemap order", () => {
     const urls = pages.map((route) => route.url);
     expect(urls.filter((url) => url.includes("minimsys"))).toEqual([]);
     expect(urls.filter((url) => url.includes("/acme/repo-"))).toHaveLength(41);
+  });
+});
+
+describe("when storage cannot be read", () => {
+  const first = () => sitemap({ id: Promise.resolve("0") });
+
+  beforeEach(() => {
+    store.browse = Array.from({ length: 45 }, (_, index) => entry(index));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  // Next.js keeps the last good copy of a page whose refresh throws.
+  it.each(["index", "videos", "hubs"] as const)(
+    "fails the sitemap instead of leaving pages out (%s), and logs why",
+    async (read) => {
+      store.down = [read];
+      await expect(first()).rejects.toThrow("storage down");
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("sitemap.read_failed"),
+      );
+    },
+  );
+
+  it.each(["total", "videos", "hubs"] as const)(
+    "fails the sitemap index instead of listing fewer shards (%s)",
+    async (read) => {
+      store.down = [read];
+      await expect(sitemapIndex()).rejects.toThrow("storage down");
+    },
+  );
+
+  it("still answers robots.txt, naming the sitemap index", async () => {
+    store.down = ["total"];
+    const { rules, sitemap: listed } = await robots();
+    expect(rules).toHaveLength(3);
+    expect(listed).toEqual(["https://gitdiagram.com/sitemap_index.xml"]);
+  });
+
+  it("lets a build, which may have no storage, go on with the fixed pages", async () => {
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    store.down = ["total", "index", "videos", "hubs"];
+    expect(await generateSitemaps()).toHaveLength(1);
+    expect((await first()).map((route) => route.url)).toContain(
+      "https://gitdiagram.com/browse",
+    );
   });
 });

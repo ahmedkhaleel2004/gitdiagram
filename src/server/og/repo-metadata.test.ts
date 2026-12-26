@@ -1,37 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getStoredDiagramArtifact } = vi.hoisted(() => ({
-  getStoredDiagramArtifact: vi.fn(),
+const { getPublicDiagramArtifact } = vi.hoisted(() => ({
+  getPublicDiagramArtifact: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("~/server/storage/artifact-store", () => ({
-  getStoredDiagramArtifact,
+  getPublicDiagramArtifact,
 }));
 
 import { getRepoSocialMetadata } from "~/server/og/repo-metadata";
 
 function storedArtifact(visibility: "public" | "private" = "public") {
   return {
-    artifact: {
-      version: 1,
-      visibility,
-      username: "owner",
-      repo: "repo",
-      stargazerCount: 42,
-    },
-    location: {
-      visibility,
-      bucket: "bucket",
-      artifactKey: "artifact",
-      statusKey: "status",
-    },
+    version: 1,
+    visibility,
+    username: "owner",
+    repo: "repo",
+    stargazerCount: 42,
+    diagram: "flowchart TD",
   };
 }
 
 describe("getRepoSocialMetadata", () => {
   beforeEach(() => {
-    getStoredDiagramArtifact.mockReset();
+    getPublicDiagramArtifact.mockReset();
   });
 
   afterEach(() => {
@@ -39,41 +32,48 @@ describe("getRepoSocialMetadata", () => {
   });
 
   it("uses only metadata already stored for a generated public diagram", async () => {
-    getStoredDiagramArtifact.mockResolvedValue(storedArtifact());
+    getPublicDiagramArtifact.mockResolvedValue(storedArtifact());
 
     await expect(getRepoSocialMetadata("owner", "repo")).resolves.toEqual({
-      defaultBranch: null,
-      isPrivate: false,
-      language: null,
       stargazerCount: 42,
+      githubName: null,
+      diagram: "flowchart TD",
     });
-    expect(getStoredDiagramArtifact).toHaveBeenCalledWith({
-      username: "owner",
-      repo: "repo",
+    expect(getPublicDiagramArtifact).toHaveBeenCalledWith("owner", "repo");
+  });
+
+  it("has no star count for a diagram stored before it was kept", async () => {
+    getPublicDiagramArtifact.mockResolvedValue({
+      ...storedArtifact(),
+      stargazerCount: undefined,
     });
+
+    await expect(getRepoSocialMetadata("owner", "repo")).resolves.toMatchObject(
+      { stargazerCount: null },
+    );
   });
 
   it("rejects malformed route segments before touching storage", async () => {
     await expect(
       getRepoSocialMetadata("owner name", "repo/name"),
     ).resolves.toBeNull();
-    expect(getStoredDiagramArtifact).not.toHaveBeenCalled();
+    expect(getPublicDiagramArtifact).not.toHaveBeenCalled();
   });
 
   it("returns no image metadata when a public artifact is missing", async () => {
-    getStoredDiagramArtifact.mockResolvedValue(null);
+    getPublicDiagramArtifact.mockResolvedValue(null);
 
     await expect(getRepoSocialMetadata("owner", "missing")).resolves.toBeNull();
   });
 
   it("does not expose private artifact metadata", async () => {
-    getStoredDiagramArtifact.mockResolvedValue(storedArtifact("private"));
+    getPublicDiagramArtifact.mockResolvedValue(storedArtifact("private"));
 
     await expect(getRepoSocialMetadata("owner", "private")).resolves.toBeNull();
   });
 
   it("records storage failures while returning no metadata", async () => {
-    getStoredDiagramArtifact.mockRejectedValue(new Error("R2 unavailable"));
+    getPublicDiagramArtifact.mockRejectedValue(new Error("R2 unavailable"));
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     await expect(getRepoSocialMetadata("owner", "repo")).resolves.toBeNull();

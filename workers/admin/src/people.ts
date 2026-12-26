@@ -4,23 +4,24 @@
 // "GitDiagram Private Repos" GitHub App (read from GitHub with the app's key,
 // each account's public profile looked up once a week).
 
-import { createPrivateKey, createSign } from "node:crypto";
 import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+  readHashSnapshot,
+  type HashSnapshot,
+} from "../../../src/server/storage/hash-snapshot";
+import { createPrivateKey, createSign } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildDirectory, type Directory } from "./people-directory";
+import { redis, type RedisSecrets } from "./redis";
+import { saveStateFile, tryStateFile } from "./state-file";
 
 const APP_ID = 5127019;
-const KEY_FILE =
-  process.env.GITHUB_CONNECT_APP_KEY ??
-  join(homedir(), ".config/gitdiagram/github-connect-app.pem");
-const WEEK = 7 * 24 * 60 * 60_000;
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+/** Installs are asked for again from this long before the last read. */
+const OVERLAP = 5 * 60_000;
 
 export interface Person {
   id: number;
@@ -38,23 +39,13 @@ export interface Person {
   type: string;
   signedIn: boolean;
   installed: boolean;
-  /** First and last sign-in (ms), and how many times. */
-  first: number | null;
+  /** Last sign-in (ms). */
   last: number | null;
-  n: number;
   /** When they starred the GitDiagram repo (ms), if they did. */
   starredAt: number | null;
 }
 
-type Secrets = {
-  UPSTASH_REDIS_REST_URL: string;
-  UPSTASH_REDIS_REST_TOKEN: string;
-};
-
-type Profile = Omit<
-  Person,
-  "signedIn" | "installed" | "first" | "last" | "n" | "starredAt"
->;
+type Profile = Omit<Person, "signedIn" | "installed" | "last" | "starredAt">;
 
 /** Stargazers grouped by the company on their profile. */
 export interface CompanyRow {
@@ -80,6 +71,23 @@ export interface PeoplePage {
   signedInError?: string | null;
 }
 
+/** An account that installed the GitHub App. */
+interface Account {
+  id: number;
+  login: string;
+  type: string;
+}
+
+/** How the saved install list was read, so a restart carries on from there. */
+interface InstallsRead {
+  /** When the last good read began (ms): the next asks for installs since. */
+  at: number;
+  /** When the last read of the whole list began (ms). */
+  fullAt: number;
+  /** GitHub's own count minus our list right after that. Rarely 0. */
+  gap: number;
+}
+
 /** An account to look up: installs by id, stargazers by "@login". */
 interface Lookup {
   key: string;
@@ -91,6 +99,7 @@ export class People {
   private profiles: Record<string, Profile & { at: number }> = {};
   private readonly cacheFile: string;
   private readonly accountsFile: string;
+  private readonly installsReadFile: string;
   private readonly signedInFile: string;
   private signedInRows: Person[] = [];
   private signedInAt = 0;
@@ -99,7 +108,8 @@ export class People {
   directory!: Directory;
   private refreshing: Promise<void> | null = null;
   private ghToken: string | null = null;
-  private accounts: Array<{ id: number; login: string; type: string }> = [];
+  private accounts: Account[] = [];
+  private installsRead: InstallsRead | null = null;
   private accountsAt = 0;
   private listing: Promise<void> | null = null;
   private listError: string | null = null;
@@ -112,7 +122,7 @@ export class People {
   pending = 0;
 
   constructor(
-    private readonly secrets: Secrets,
+    private readonly secrets: RedisSecrets,
     stateDir: string,
     /** login -> when they starred the repo (seconds), from the Usage tab's record. */
     private readonly stargazers: () => Record<string, number> = () => ({}),
@@ -121,17 +131,30 @@ export class People {
   ) {
     this.cacheFile = join(stateDir, "people-profiles.json");
     this.accountsFile = join(stateDir, "people-installs.json");
+    this.installsReadFile = join(stateDir, "people-installs-read.json");
     this.signedInFile = join(stateDir, "people-signedin.json");
     try {
       this.profiles = JSON.parse(readFileSync(this.cacheFile, "utf8"));
     } catch {
       this.profiles = {};
     }
-    // The last install list, so a restart shows it at once (then reads it again).
+    // The last install list, so a restart shows it at once and asks GitHub only
+    // for what is new. Without a good record of that read, all of it is read.
     try {
-      this.accounts = JSON.parse(readFileSync(this.accountsFile, "utf8"));
+      this.accounts = onePerAccount(
+        JSON.parse(readFileSync(this.accountsFile, "utf8")),
+      );
+      const read = JSON.parse(
+        readFileSync(this.installsReadFile, "utf8"),
+      ) as InstallsRead;
+      if (
+        this.accounts.length &&
+        [read.at, read.fullAt, read.gap].every(Number.isFinite) &&
+        Math.max(read.at, read.fullAt) <= Date.now()
+      )
+        this.installsRead = read;
     } catch {
-      this.accounts = [];
+      // No list yet, or one from before its reads were recorded.
     }
     try {
       this.signedInRows = JSON.parse(readFileSync(this.signedInFile, "utf8"));
@@ -155,11 +178,15 @@ export class People {
     this.refreshing ??= (async () => {
       let changed = this.starsRevision !== this.stargazers();
       try {
-        const raw = await this.redis<string[]>(["HGETALL", "people:v1"]);
+        this.snapshot = await readHashSnapshot(
+          (command) => redis(this.secrets, command),
+          "people:v1",
+          this.snapshot,
+        );
         const nextSignedIn: Person[] = [];
-        for (let i = 1; i < raw.length; i += 2) {
+        for (const value of Object.values(this.snapshot.rows)) {
           try {
-            const p = JSON.parse(raw[i]!) as Partial<Person> & { id: number };
+            const p = JSON.parse(value) as Partial<Person> & { id: number };
             nextSignedIn.push({
               id: p.id,
               login: p.login ?? "",
@@ -175,9 +202,7 @@ export class People {
               type: "User",
               signedIn: true,
               installed: false,
-              first: p.first ?? null,
               last: p.last ?? null,
-              n: p.n ?? 1,
               starredAt: null,
             });
           } catch {
@@ -192,12 +217,7 @@ export class People {
         this.signedInError = null;
         if (nextJson !== prevJson) {
           changed = true;
-          try {
-            mkdirSync(join(this.signedInFile, ".."), { recursive: true });
-            writeFileSync(this.signedInFile, nextJson);
-          } catch {
-            // Only a head start for the next restart.
-          }
+          tryStateFile(this.signedInFile, nextJson);
         }
       } catch (error) {
         changed ||= this.signedInError === null;
@@ -210,21 +230,12 @@ export class People {
         );
       }
 
-      // GitHub's install list (minutes to read: 134 slow pages), read in the
-      // background every 10 minutes; the card shows what it has meanwhile.
+      // GitHub's install list, read in the background every 10 minutes; the
+      // card shows what it has meanwhile.
       if (Date.now() - this.accountsAt > 10 * 60_000 && !this.listing) {
-        this.listing = this.installations()
-          .then((list) => {
-            this.accounts = list;
-            try {
-              mkdirSync(join(this.accountsFile, ".."), { recursive: true });
-              writeFileSync(this.accountsFile, JSON.stringify(list));
-            } catch {
-              // Only a head start for the next restart.
-            }
+        this.listing = this.readInstalls()
+          .then(() => {
             this.accountsAt = Date.now();
-            this.listError = null;
-            this.rebuildIndex(true);
           })
           .catch((error: unknown) => {
             this.listError =
@@ -275,9 +286,7 @@ export class People {
         type: account.type,
         signedIn: false,
         installed: true,
-        first: null,
         last: null,
-        n: 0,
         starredAt: null,
       });
     }
@@ -316,9 +325,7 @@ export class People {
           type: cached?.type ?? "User",
           signedIn: false,
           installed: false,
-          first: null,
           last: null,
-          n: 0,
           starredAt: t * 1000,
         };
       })
@@ -338,75 +345,112 @@ export class People {
     if (notify) this.onChange();
   }
 
-  private async redis<T>(command: unknown[]): Promise<T> {
-    const response = await fetch(this.secrets.UPSTASH_REDIS_REST_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.secrets.UPSTASH_REDIS_REST_TOKEN}`,
-      },
-      body: JSON.stringify(command),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const body = (await response.json()) as { result?: T; error?: string };
-    if (!response.ok || body.error)
-      throw new Error(body.error ?? `Redis ${response.status}`);
-    return body.result as T;
-  }
+  private snapshot?: HashSnapshot;
 
-  /** Every account the GitHub App is installed on. */
-  private async installations(): Promise<
-    Array<{ id: number; login: string; type: string }>
-  > {
-    if (!existsSync(KEY_FILE))
-      throw new Error("No key for the GitHub app yet.");
-    const now = Math.floor(Date.now() / 1000);
-    const b64 = (v: unknown) =>
-      Buffer.from(JSON.stringify(v)).toString("base64url");
-    const body = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iat: now - 60, exp: now + 540, iss: APP_ID })}`;
-    const signer = createSign("RSA-SHA256");
-    signer.update(body);
-    const jwt = `${body}.${signer.sign(createPrivateKey(readFileSync(KEY_FILE)), "base64url")}`;
-    const headers = {
-      Authorization: `Bearer ${jwt}`,
-      Accept: "application/vnd.github+json",
-      "User-Agent": "gitdiagram-dashboard",
-    };
-    const get = async (url: string): Promise<unknown> => {
-      // GitHub is slow on this list (about 5 s a page) and sometimes fails one.
-      for (let attempt = 0; ; attempt++) {
-        try {
-          const response = await fetch(url, {
-            headers,
-            signal: AbortSignal.timeout(60_000),
-          });
-          if (response.ok) return await response.json();
-          if (attempt >= 6 || response.status < 500)
-            throw new Error(`GitHub ${response.status}`);
-        } catch (error) {
-          if (attempt >= 6) throw error;
-        }
-        await new Promise((r) => setTimeout(r, 2_000 * (attempt + 1)));
-      }
-    };
-    const app = (await get("https://api.github.com/app")) as {
+  /**
+   * Brings the list of accounts that installed the GitHub App up to date.
+   *
+   * The whole list is hundreds of slow pages (minutes), so a normal read asks
+   * only for installs since the last one. GitHub documents `since` as "last
+   * updated after", but it goes by when the app was installed (measured Dec 24,
+   * 2026), so uninstalls and renames never show up in it. GitHub's count of
+   * installs gives uninstalls away, though it is always a little off the list
+   * itself: what matters is that the difference moved since the last whole
+   * read. Then the whole list is read again, at most every 6 hours (uninstalls
+   * come many times a day), and once a day whatever the count says.
+   */
+  private async readInstalls(): Promise<void> {
+    const at = Date.now();
+    const { installations_count: count } = (await this.askGitHub("app")) as {
       installations_count?: number;
     };
-    const pages = Math.ceil((app.installations_count ?? 100) / 100) + 1;
-    const out: Array<{ id: number; login: string; type: string }> = [];
+    if (typeof count !== "number")
+      throw new Error("GitHub gave no count of installs.");
+
+    const last = this.installsRead;
+    if (last) {
+      const since = new Date(last.at - OVERLAP)
+        .toISOString()
+        .replace(/\.\d+Z$/, "Z");
+      const fresh: Account[] = [];
+      for (let page = 1; ; page++) {
+        const rows = await this.installsPage(page, since);
+        for (const row of rows) if (row.account) fresh.push(row.account);
+        if (rows.length < 100) break;
+      }
+      // Newest first, like GitHub's list.
+      this.keepInstalls([...fresh, ...this.accounts], { ...last, at });
+      const age = at - last.fullAt;
+      const moved = count - this.accounts.length !== last.gap;
+      if (age < 6 * HOUR || (age < DAY && !moved)) return;
+    }
+
+    const pages = Math.ceil(count / 100) + 1;
+    const all: Account[] = [];
     for (let p = 1; p <= pages; p += 6) {
       const lists = await Promise.all(
         Array.from({ length: Math.min(6, pages - p + 1) }, (_, i) =>
-          get(
-            `https://api.github.com/app/installations?per_page=100&page=${p + i}`,
-          ),
+          this.installsPage(p + i),
         ),
       );
-      for (const list of lists as Array<
-        Array<{ account: { id: number; login: string; type: string } | null }>
-      >)
-        for (const i of list) if (i.account) out.push(i.account);
+      for (const row of lists.flat()) if (row.account) all.push(row.account);
     }
-    return out;
+    const list = onePerAccount(all);
+    // The two differ by a handful; far fewer is a broken answer, not uninstalls.
+    if (list.length < count * 0.95)
+      throw new Error(`GitHub listed ${list.length} of ${count} installs.`);
+    this.keepInstalls(list, { at, fullAt: at, gap: count - list.length });
+  }
+
+  /** Shows a good read of the install list and saves it for the next restart. */
+  private keepInstalls(list: Account[], read: InstallsRead) {
+    this.accounts = onePerAccount(list);
+    this.installsRead = read;
+    this.listError = null;
+    try {
+      // The list goes first: stopping in between only means asking for a few
+      // installs twice.
+      saveStateFile(this.accountsFile, JSON.stringify(this.accounts));
+      saveStateFile(this.installsReadFile, JSON.stringify(read));
+    } catch (error) {
+      console.error(
+        JSON.stringify({ event: "people_cache_failed", error: String(error) }),
+      );
+    }
+    this.rebuildIndex(true);
+  }
+
+  /** One page of 100 installs, newest first: all of them, or those since. */
+  private async installsPage(page: number, since?: string) {
+    return (await this.askGitHub(
+      `app/installations?per_page=100&page=${page}${since ? `&since=${since}` : ""}`,
+    )) as Array<{ account: Account | null }>;
+  }
+
+  /** A GET as the GitHub App, whose list is slow and sometimes fails a page. */
+  private async askGitHub(path: string): Promise<unknown> {
+    for (let attempt = 0; ; attempt++) {
+      // Signed per request: a token lasts 9 minutes, a long read can be longer.
+      const token = appToken();
+      let refused = false;
+      try {
+        const response = await fetch(`https://api.github.com/${path}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "User-Agent": "gitdiagram-dashboard",
+          },
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (response.ok) return await response.json();
+        // A 4xx (a wrong key, a rate limit) says the same if asked again.
+        refused = response.status < 500;
+        throw new Error(`GitHub ${response.status}`);
+      } catch (error) {
+        if (refused || attempt >= 6) throw error;
+      }
+      await new Promise((r) => setTimeout(r, 2_000 * (attempt + 1)));
+    }
   }
 
   /**
@@ -415,10 +459,7 @@ export class People {
    */
   private fill(): Promise<void> {
     if (this.filling) return this.filling;
-    // Cleared on the next tick, never synchronously: with nothing to look up
-    // the body finishes at once, before this assignment would land.
     this.filling = (async () => {
-      await Promise.resolve();
       try {
         const stale = (key: string) =>
           !this.profiles[key] || Date.now() - this.profiles[key]!.at > WEEK;
@@ -483,14 +524,24 @@ export class People {
       body: JSON.stringify({ query }),
       signal: AbortSignal.timeout(30_000),
     });
+    // Replaced or revoked: the next pass asks gh for the token it has now.
+    if (response.status === 401) this.ghToken = null;
     if (!response.ok) throw new Error(`GitHub GraphQL ${response.status}`);
     const body = (await response.json()) as {
-      data?: Record<string, Record<string, unknown> | null>;
+      data?: Record<string, Record<string, unknown> | null> | null;
+      errors?: Array<{ message?: string }>;
     };
+    // A rate limit comes as a 200 with only errors. (An account that is gone
+    // gives an error too, beside the others' data.)
+    if (!body.data)
+      throw new Error(
+        `GitHub GraphQL: ${body.errors?.[0]?.message ?? "no data"}`,
+      );
+    const { data } = body;
     const text = (v: unknown) =>
       typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null;
     batch.forEach((a, i) => {
-      const u = body.data?.[`a${i}`];
+      const u = data[`a${i}`];
       const count = (v: unknown) =>
         v &&
         typeof v === "object" &&
@@ -518,15 +569,35 @@ export class People {
   }
 
   private saveProfiles() {
-    try {
-      mkdirSync(join(this.cacheFile, ".."), { recursive: true });
-      writeFileSync(this.cacheFile, JSON.stringify(this.profiles));
-    } catch (error) {
-      console.error(
-        JSON.stringify({ event: "people_cache_failed", error: String(error) }),
-      );
-    }
+    tryStateFile(
+      this.cacheFile,
+      JSON.stringify(this.profiles),
+      "people_cache_failed",
+    );
   }
+}
+
+/** The accounts with only what is used of them, each once, the first one kept. */
+function onePerAccount(list: Account[]): Account[] {
+  const byId = new Map<number, Account>();
+  for (const { id, login, type } of list)
+    if (!byId.has(id)) byId.set(id, { id, login, type });
+  return [...byId.values()];
+}
+
+/** A short-lived token that signs a request in as the GitHub App. */
+function appToken(): string {
+  const file =
+    process.env.GITHUB_CONNECT_APP_KEY ??
+    join(homedir(), ".config/gitdiagram/github-connect-app.pem");
+  if (!existsSync(file)) throw new Error("No key for the GitHub app yet.");
+  const now = Math.floor(Date.now() / 1000);
+  const b64 = (v: unknown) =>
+    Buffer.from(JSON.stringify(v)).toString("base64url");
+  const body = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iat: now - 60, exp: now + 540, iss: APP_ID })}`;
+  const signer = createSign("RSA-SHA256");
+  signer.update(body);
+  return `${body}.${signer.sign(createPrivateKey(readFileSync(file)), "base64url")}`;
 }
 
 /** Words on a profile's company line that name no company. */

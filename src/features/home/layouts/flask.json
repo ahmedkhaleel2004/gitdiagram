@@ -1,37 +1,37 @@
 {
-  "viewBox": { "x": 4, "y": 4, "w": 2376.5, "h": 2169.1 },
+  "viewBox": { "x": 4, "y": 4, "w": 2724.6, "h": 2034.3 },
   "groups": [
     {
       "id": "group_state_cli",
       "label": "State and CLI",
-      "x": 50.9,
-      "y": 1847.9,
-      "w": 587.4,
-      "h": 317.2
+      "x": 1429.2,
+      "y": 1692.9,
+      "w": 610.9,
+      "h": 337.4
     },
     {
       "id": "group_request",
       "label": "Request and Rendering",
-      "x": 1158.6,
-      "y": 561.3,
-      "w": 896.7,
-      "h": 392.6
+      "x": 478.5,
+      "y": 510.5,
+      "w": 1088.5,
+      "h": 337.4
     },
     {
       "id": "group_core",
       "label": "Framework Core",
-      "x": 498.9,
-      "y": 1175.9,
-      "w": 802.8,
-      "h": 550
+      "x": 1485,
+      "y": 1028.9,
+      "w": 831.5,
+      "h": 543
     },
     {
       "id": "group_external",
       "label": "External Boundary",
-      "x": 252.5,
+      "x": 766.4,
       "y": 12,
-      "w": 1237.9,
-      "h": 327.3
+      "w": 1298,
+      "h": 337.5
     }
   ],
   "nodes": [
@@ -43,10 +43,10 @@
       "href": null,
       "tone": "toneBlue",
       "shape": "circle",
-      "x": 1321.6,
-      "y": 57,
-      "w": 109.5,
-      "h": 109.5
+      "x": 1632.9,
+      "y": 56,
+      "w": 118.3,
+      "h": 118.3
     },
     {
       "id": "node_wsgi_server",
@@ -56,10 +56,10 @@
       "href": null,
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 1286.4,
-      "y": 246.8,
+      "x": 1602,
+      "y": 252.1,
       "w": 180,
-      "h": 63.4
+      "h": 64.6
     },
     {
       "id": "node_user_app",
@@ -69,10 +69,10 @@
       "href": null,
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 764.6,
-      "y": 236.5,
-      "w": 227.8,
-      "h": 78.8
+      "x": 1307,
+      "y": 243.3,
+      "w": 245,
+      "h": 82.2
     },
     {
       "id": "node_werkzeug",
@@ -82,10 +82,10 @@
       "href": null,
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 520.6,
-      "y": 251.9,
-      "w": 194,
-      "h": 63.4
+      "x": 1832,
+      "y": 260.9,
+      "w": 208.3,
+      "h": 64.6
     },
     {
       "id": "node_jinja2",
@@ -95,10 +95,10 @@
       "href": null,
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 1042.3,
-      "y": 251.9,
-      "w": 194.1,
-      "h": 63.4
+      "x": 1048.7,
+      "y": 260.9,
+      "w": 208.3,
+      "h": 64.6
     },
     {
       "id": "node_itsdangerous",
@@ -108,10 +108,10 @@
       "href": null,
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 276.5,
-      "y": 251.9,
-      "w": 194.1,
-      "h": 63.4
+      "x": 790.4,
+      "y": 260.9,
+      "w": 208.3,
+      "h": 64.6
     },
     {
       "id": "node_public_api",
@@ -121,10 +121,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/__init__.py",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 941.3,
-      "y": 1220.9,
-      "w": 180,
-      "h": 63.4
+      "x": 1509,
+      "y": 1072.9,
+      "w": 189.9,
+      "h": 64.6
     },
     {
       "id": "node_flask_app",
@@ -134,10 +134,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/app.py",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 1068.9,
-      "y": 1394.2,
-      "w": 208.8,
-      "h": 63.4
+      "x": 1534.7,
+      "y": 1251.3,
+      "w": 227,
+      "h": 64.6
     },
     {
       "id": "node_sansio_app",
@@ -147,10 +147,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/sansio/app.py",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 653.8,
-      "y": 1623.1,
-      "w": 251.8,
-      "h": 78.8
+      "x": 1730.3,
+      "y": 1465.7,
+      "w": 258.4,
+      "h": 82.2
     },
     {
       "id": "node_scaffold",
@@ -160,10 +160,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/sansio/scaffold.py",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 522.9,
-      "y": 1390.3,
-      "w": 240.6,
-      "h": 78.8
+      "x": 1814.1,
+      "y": 1242.5,
+      "w": 207.5,
+      "h": 82.2
     },
     {
       "id": "node_blueprints",
@@ -173,10 +173,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/sansio/blueprints.py",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 813.5,
-      "y": 1398,
-      "w": 205.4,
-      "h": 63.4
+      "x": 2071.6,
+      "y": 1251.3,
+      "w": 220.9,
+      "h": 64.6
     },
     {
       "id": "node_wrappers",
@@ -186,10 +186,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/wrappers.py",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 1182.6,
-      "y": 666.3,
-      "w": 207.5,
-      "h": 78.8
+      "x": 1316.8,
+      "y": 554.5,
+      "w": 226.2,
+      "h": 82.2
     },
     {
       "id": "node_contexts",
@@ -199,10 +199,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/ctx.py",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 1304.7,
-      "y": 851.1,
-      "w": 216.5,
-      "h": 78.8
+      "x": 742.5,
+      "y": 741.7,
+      "w": 233.5,
+      "h": 82.2
     },
     {
       "id": "node_templating",
@@ -212,10 +212,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/templating.py",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 1440.1,
-      "y": 674,
-      "w": 193.9,
-      "h": 63.4
+      "x": 624,
+      "y": 563.3,
+      "w": 208.8,
+      "h": 64.6
     },
     {
       "id": "node_signals",
@@ -225,10 +225,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/signals.py",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 1571.1,
-      "y": 851.1,
-      "w": 180,
-      "h": 63.4
+      "x": 502.5,
+      "y": 741.7,
+      "w": 190,
+      "h": 64.6
     },
     {
       "id": "node_json_api",
@@ -238,10 +238,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/json/__init__.py",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 1811.5,
-      "y": 674,
-      "w": 209.4,
-      "h": 63.4
+      "x": 1036.1,
+      "y": 563.3,
+      "w": 230.6,
+      "h": 64.6
     },
     {
       "id": "node_json_provider",
@@ -251,10 +251,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/json/provider.py",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 1801.2,
-      "y": 858.8,
-      "w": 230.2,
-      "h": 63.4
+      "x": 1026,
+      "y": 750.5,
+      "w": 250.9,
+      "h": 64.6
     },
     {
       "id": "node_module_cli",
@@ -264,10 +264,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/__main__.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 349.5,
-      "y": 1900.6,
-      "w": 206.8,
-      "h": 63.4
+      "x": 1793.2,
+      "y": 1745.7,
+      "w": 222.8,
+      "h": 64.6
     },
     {
       "id": "node_cli_runtime",
@@ -277,10 +277,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/cli.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 407,
-      "y": 2077.7,
-      "w": 207.3,
-      "h": 63.4
+      "x": 1729,
+      "y": 1924.1,
+      "w": 226.9,
+      "h": 64.6
     },
     {
       "id": "node_sessions",
@@ -290,10 +290,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/sessions.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 92.9,
-      "y": 1892.9,
-      "w": 206.7,
-      "h": 78.8
+      "x": 1453.3,
+      "y": 1736.9,
+      "w": 225.5,
+      "h": 82.2
     },
     {
       "id": "node_session_tags",
@@ -303,10 +303,10 @@
       "href": "https://github.com/pallets/flask/blob/main/src/flask/json/tag.py",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 74.9,
-      "y": 2077.7,
-      "w": 242.6,
-      "h": 63.4
+      "x": 1453.2,
+      "y": 1924.1,
+      "w": 225.8,
+      "h": 82.2
     }
   ],
   "edges": [
@@ -314,175 +314,175 @@
       "id": "L_node_http_client_node_wsgi_server_0",
       "from": "node_http_client",
       "to": "node_wsgi_server",
-      "d": "M1376.4,166.5L1376.4,242.8",
+      "d": "M1692,174.3L1692,248.1",
       "dashed": false
     },
     {
       "id": "L_node_wsgi_server_node_flask_app_0",
       "from": "node_wsgi_server",
       "to": "node_flask_app",
-      "d": "M1350,310.2L1350,389.3L2148.8,389.3L2148.8,1065.9L1213.5,1065.9L1213.5,1390.2",
+      "d": "M1692,316.7L1692,399.5L2023,399.5L2023,877.9L1857.5,877.9L1857.5,938.9L1711,938.9L1711,1212.5L1648.1,1212.5L1648.1,1247.3",
       "dashed": false
     },
     {
       "id": "L_node_user_app_node_public_api_0",
       "from": "node_user_app",
       "to": "node_public_api",
-      "d": "M867.1,315.3L867.1,469.3L713,469.3L713,1085.9L1031.2,1085.9L1031.2,1216.9",
+      "d": "M1429.5,325.5L1429.5,419.5L289.8,419.5L289.8,480.5L217.7,480.5L217.7,958.9L1604,958.9L1604,1068.9",
       "dashed": false
     },
     {
       "id": "L_node_public_api_node_flask_app_0",
       "from": "node_public_api",
       "to": "node_flask_app",
-      "d": "M1031.2,1284.3L1031.2,1360.3L1106.5,1360.3L1106.5,1390.2",
+      "d": "M1604,1137.5L1604,1212.5L1648.1,1212.5L1648.1,1247.3",
       "dashed": false
     },
     {
       "id": "L_node_flask_app_node_sansio_app_0",
       "from": "node_flask_app",
       "to": "node_sansio_app",
-      "d": "M1142.2,1457.6L1142.2,1499.1L1136.3,1499.1L1136.3,1593.1L848.8,1593.1L848.8,1619.1",
+      "d": "M1648.1,1315.9L1648.1,1354.7L1698.3,1354.7L1698.3,1435.7L1859.4,1435.7L1859.4,1461.7",
       "dashed": false
     },
     {
       "id": "L_node_sansio_app_node_werkzeug_0",
       "from": "node_sansio_app",
       "to": "node_werkzeug",
-      "d": "M710.7,1623.1L710.7,1593.1L509.9,1593.1L509.9,1145.9L232.8,1145.9L232.8,389.3L617.6,389.3L617.6,319.3",
+      "d": "M1859.4,1465.7L1859.4,1435.7L1801.1,1435.7L1801.1,958.9L2174.3,958.9L2174.3,379.5L1936.2,379.5L1936.2,329.5",
       "dashed": false
     },
     {
       "id": "L_node_user_app_node_scaffold_0",
       "from": "node_user_app",
       "to": "node_scaffold",
-      "d": "M821.2,315.3L821.2,429.3L449.2,429.3L449.2,1125.9L643.2,1125.9L643.2,1386.3",
+      "d": "M1429.5,325.5L1429.5,419.5L2543.8,419.5L2543.8,480.5L2335.6,480.5L2335.6,978.9L1917.8,978.9L1917.8,1238.5",
       "dashed": false
     },
     {
       "id": "L_node_scaffold_node_sansio_app_0",
       "from": "node_scaffold",
       "to": "node_sansio_app",
-      "d": "M643.2,1469.1L643.2,1581.1L756.7,1581.1L756.7,1619.1",
+      "d": "M1917.8,1324.7L1917.8,1435.7L1859.4,1435.7L1859.4,1461.7",
       "dashed": false
     },
     {
       "id": "L_node_user_app_node_blueprints_0",
       "from": "node_user_app",
       "to": "node_blueprints",
-      "d": "M844.2,315.3L844.2,449.3L590.7,449.3L590.7,1105.9L916.2,1105.9L916.2,1394",
+      "d": "M1429.5,325.5L1429.5,419.5L2543.8,419.5L2543.8,998.9L2182,998.9L2182,1247.3",
       "dashed": false
     },
     {
       "id": "L_node_blueprints_node_sansio_app_0",
       "from": "node_blueprints",
       "to": "node_sansio_app",
-      "d": "M916.2,1461.4L916.2,1581.1L802.7,1581.1L802.7,1619.1",
+      "d": "M2182,1315.9L2182,1435.7L1859.4,1435.7L1859.4,1461.7",
       "dashed": false
     },
     {
       "id": "L_node_flask_app_node_user_app_0",
       "from": "node_flask_app",
       "to": "node_user_app",
-      "d": "M1133.2,1394.2L1133.2,1065.9L890,1065.9L890,319.3",
+      "d": "M1648.1,1251.3L1648.1,1212.5L1711,1212.5L1711,938.9L1857.5,938.9L1857.5,877.9L1870.9,877.9L1870.9,419.5L1429.5,419.5L1429.5,329.5",
       "dashed": false
     },
     {
       "id": "L_node_user_app_node_templating_0",
       "from": "node_user_app",
       "to": "node_templating",
-      "d": "M935.8,315.3L935.8,449.3L1468,449.3L1468,531.3L1508.3,531.3L1508.3,670",
+      "d": "M1429.5,325.5L1429.5,419.5L802.6,419.5L802.6,480.5L728.4,480.5L728.4,559.3",
       "dashed": false
     },
     {
       "id": "L_node_templating_node_contexts_0",
       "from": "node_templating",
       "to": "node_contexts",
-      "d": "M1508.3,737.4L1508.3,775.1L1412.9,775.1L1412.9,847.1",
+      "d": "M728.4,627.9L728.4,666.7L859.3,666.7L859.3,737.7",
       "dashed": false
     },
     {
       "id": "L_node_templating_node_jinja2_0",
       "from": "node_templating",
       "to": "node_jinja2",
-      "d": "M1565.8,674L1565.8,636.3L1928.2,636.3L1928.2,531.3L2040.7,531.3L2040.7,409.3L1139.4,409.3L1139.4,319.3",
+      "d": "M728.4,563.3L728.4,480.5L604.7,480.5L604.7,399.5L1152.9,399.5L1152.9,329.5",
       "dashed": false
     },
     {
       "id": "L_node_templating_node_signals_0",
       "from": "node_templating",
       "to": "node_signals",
-      "d": "M1565.8,737.4L1565.8,775.1L1661.2,775.1L1661.2,847.1",
+      "d": "M728.4,627.9L728.4,666.7L597.5,666.7L597.5,737.7",
       "dashed": false
     },
     {
       "id": "L_node_user_app_node_json_api_0",
       "from": "node_user_app",
       "to": "node_json_api",
-      "d": "M958.7,315.3L958.7,429.3L1878.5,429.3L1878.5,531.3L1916.2,531.3L1916.2,670",
+      "d": "M1429.5,325.5L1429.5,419.5L1217.6,419.5L1217.6,480.5L1151.5,480.5L1151.5,559.3",
       "dashed": false
     },
     {
       "id": "L_node_json_api_node_json_provider_0",
       "from": "node_json_api",
       "to": "node_json_provider",
-      "d": "M1916.2,737.4L1916.2,854.8",
+      "d": "M1151.5,627.9L1151.5,746.5",
       "dashed": false
     },
     {
       "id": "L_node_json_provider_node_flask_app_0",
       "from": "node_json_provider",
       "to": "node_flask_app",
-      "d": "M1916.2,922.2L1916.2,1045.9L1186.7,1045.9L1186.7,1390.2",
+      "d": "M1151.5,815.1L1151.5,938.9L1711,938.9L1711,1212.5L1648.1,1212.5L1648.1,1247.3",
       "dashed": false
     },
     {
       "id": "L_node_sessions_node_session_tags_0",
       "from": "node_sessions",
       "to": "node_session_tags",
-      "d": "M196.2,1971.7L196.2,2073.7",
+      "d": "M1566.1,1819.1L1566.1,1920.1",
       "dashed": false
     },
     {
       "id": "L_node_sessions_node_itsdangerous_0",
       "from": "node_sessions",
       "to": "node_itsdangerous",
-      "d": "M196.2,1892.9L196.2,1817.9L67,1817.9L67,369.3L373.5,369.3L373.5,319.3",
+      "d": "M1566.1,1736.9L1566.1,1662.9L72.5,1662.9L72.5,379.5L894.5,379.5L894.5,329.5",
       "dashed": false
     },
     {
       "id": "L_node_user_app_node_module_cli_0",
       "from": "node_user_app",
       "to": "node_module_cli",
-      "d": "M798.3,315.3L798.3,409.3L365.7,409.3L365.7,1045.9L294.2,1045.9L294.2,1817.9L452.9,1817.9L452.9,1896.6",
+      "d": "M1429.5,325.5L1429.5,419.5L2543.8,419.5L2543.8,480.5L2663.3,480.5L2663.3,1662.9L1904.7,1662.9L1904.7,1741.7",
       "dashed": false
     },
     {
       "id": "L_node_module_cli_node_cli_runtime_0",
       "from": "node_module_cli",
       "to": "node_cli_runtime",
-      "d": "M452.9,1964L452.9,2047.7L479.7,2047.7L479.7,2073.7",
+      "d": "M1904.7,1810.3L1904.7,1894.1L1842.5,1894.1L1842.5,1920.1",
       "dashed": false
     },
     {
       "id": "L_node_flask_app_node_cli_runtime_0",
       "from": "node_flask_app",
       "to": "node_cli_runtime",
-      "d": "M1204.6,1457.6L1204.6,1499.1L1210.4,1499.1L1210.4,1817.9L568.3,1817.9L568.3,2047.7L541.6,2047.7L541.6,2073.7",
+      "d": "M1648.1,1315.9L1648.1,1354.7L1616.8,1354.7L1616.8,1662.9L1780.2,1662.9L1780.2,1894.1L1842.5,1894.1L1842.5,1920.1",
       "dashed": false
     },
     {
       "id": "L_node_user_app_node_flask_app_0",
       "from": "node_user_app",
       "to": "node_flask_app",
-      "d": "M912.9,315.3L912.9,469.3L1047.8,469.3L1047.8,1045.9L1160,1045.9L1160,1390.2",
+      "d": "M1429.5,325.5L1429.5,419.5L289.8,419.5L289.8,480.5L361.8,480.5L361.8,938.9L1711,938.9L1711,1212.5L1648.1,1212.5L1648.1,1247.3",
       "dashed": false
     },
     {
       "id": "L_node_flask_app_node_wsgi_server_0",
       "from": "node_flask_app",
       "to": "node_wsgi_server",
-      "d": "M1240.2,1394.2L1240.2,1085.9L2297.2,1085.9L2297.2,369.3L1402.8,369.3L1402.8,314.2",
+      "d": "M1648.1,1251.3L1648.1,1212.5L1711,1212.5L1711,938.9L1857.5,938.9L1857.5,877.9L1692,877.9L1692,320.7",
       "dashed": false
     }
   ],
@@ -490,202 +490,202 @@
     {
       "id": "L_node_http_client_node_wsgi_server_0",
       "text": "sends request",
-      "x": 1326.8,
-      "y": 190.5,
-      "w": 100.2,
-      "h": 23.9
+      "x": 1639.5,
+      "y": 198.3,
+      "w": 104.4,
+      "h": 21
     },
     {
       "id": "L_node_wsgi_server_node_flask_app_0",
       "text": "invokes callable",
-      "x": 2093.1,
-      "y": 746.6,
-      "w": 110.7,
-      "h": 23.9
+      "x": 1964.5,
+      "y": 668.7,
+      "w": 116.3,
+      "h": 21
     },
     {
       "id": "L_node_user_app_node_public_api_0",
       "text": "imports APIs",
-      "x": 669.1,
-      "y": 746.6,
-      "w": 87.4,
-      "h": 23.9
+      "x": 169.7,
+      "y": 668.7,
+      "w": 95.1,
+      "h": 21
     },
     {
       "id": "L_node_public_api_node_flask_app_0",
       "text": "exposes Flask",
-      "x": 982.5,
-      "y": 1308.3,
-      "w": 104.6,
-      "h": 23.9
+      "x": 1550.5,
+      "y": 1161.5,
+      "w": 106.1,
+      "h": 21
     },
     {
       "id": "L_node_flask_app_node_sansio_app_0",
       "text": "initializes and uses",
-      "x": 1070.1,
-      "y": 1529.1,
-      "w": 132.6,
-      "h": 23.9
+      "x": 1629.8,
+      "y": 1384.7,
+      "w": 136.7,
+      "h": 21
     },
     {
       "id": "L_node_sansio_app_node_werkzeug_0",
       "text": "maintains URL rules",
-      "x": 163,
-      "y": 746.6,
-      "w": 139.6,
-      "h": 23.9
+      "x": 2100.8,
+      "y": 668.7,
+      "w": 146.8,
+      "h": 21
     },
     {
       "id": "L_node_user_app_node_scaffold_0",
       "text": "registers callbacks",
-      "x": 384.1,
-      "y": 746.6,
-      "w": 129.8,
-      "h": 23.9
+      "x": 2267.6,
+      "y": 668.7,
+      "w": 135.3,
+      "h": 21
     },
     {
       "id": "L_node_scaffold_node_sansio_app_0",
       "text": "forwards registration",
-      "x": 570.7,
-      "y": 1529.1,
-      "w": 144.8,
-      "h": 23.9
+      "x": 1843.3,
+      "y": 1384.7,
+      "w": 148.4,
+      "h": 21
     },
     {
       "id": "L_node_user_app_node_blueprints_0",
       "text": "defines blueprints",
-      "x": 528.1,
-      "y": 746.6,
-      "w": 125.5,
-      "h": 23.9
+      "x": 2478.8,
+      "y": 668.7,
+      "w": 129.6,
+      "h": 21
     },
     {
       "id": "L_node_blueprints_node_sansio_app_0",
       "text": "applies registrations",
-      "x": 845.1,
-      "y": 1529.1,
-      "w": 142,
-      "h": 23.9
+      "x": 2108.5,
+      "y": 1384.7,
+      "w": 146.2,
+      "h": 21
     },
     {
       "id": "L_node_flask_app_node_user_app_0",
       "text": "dispatches endpoint",
-      "x": 818.9,
-      "y": 746.6,
-      "w": 143.3,
-      "h": 23.9
+      "x": 1796.9,
+      "y": 668.7,
+      "w": 147.6,
+      "h": 21
     },
     {
       "id": "L_node_user_app_node_templating_0",
       "text": "renders template",
-      "x": 1407.4,
-      "y": 489.3,
-      "w": 120.1,
-      "h": 23.9
+      "x": 740.1,
+      "y": 439.5,
+      "w": 124,
+      "h": 21
     },
     {
       "id": "L_node_templating_node_contexts_0",
       "text": "reads active context",
-      "x": 1341.8,
-      "y": 805.1,
-      "w": 144.3,
-      "h": 23.9
+      "x": 786.3,
+      "y": 696.7,
+      "w": 145.8,
+      "h": 21
     },
     {
       "id": "L_node_templating_node_jinja2_0",
       "text": "renders templates",
-      "x": 1976.6,
-      "y": 489.3,
-      "w": 127.9,
-      "h": 23.9
+      "x": 538.7,
+      "y": 439.5,
+      "w": 132,
+      "h": 21
     },
     {
       "id": "L_node_templating_node_signals_0",
       "text": "emits render signals",
-      "x": 1589.9,
-      "y": 805.1,
-      "w": 142.2,
-      "h": 23.9
+      "x": 524.5,
+      "y": 696.7,
+      "w": 145.7,
+      "h": 21
     },
     {
       "id": "L_node_user_app_node_json_api_0",
       "text": "uses JSON helpers",
-      "x": 1815,
-      "y": 489.3,
-      "w": 127.1,
-      "h": 23.9
+      "x": 1146.6,
+      "y": 439.5,
+      "w": 141.6,
+      "h": 21
     },
     {
       "id": "L_node_json_api_node_json_provider_0",
       "text": "delegates JSON operations",
-      "x": 1823.4,
-      "y": 805.1,
-      "w": 185.7,
-      "h": 23.9
+      "x": 1051.5,
+      "y": 696.7,
+      "w": 199.8,
+      "h": 21
     },
     {
       "id": "L_node_json_provider_node_flask_app_0",
       "text": "creates response",
-      "x": 1856.7,
-      "y": 1003.9,
-      "w": 118.7,
-      "h": 23.9
+      "x": 1088,
+      "y": 897.9,
+      "w": 126.4,
+      "h": 21
     },
     {
       "id": "L_node_sessions_node_session_tags_0",
       "text": "serializes session",
-      "x": 135.8,
-      "y": 1995.7,
-      "w": 120.4,
-      "h": 23.9
+      "x": 1501.6,
+      "y": 1843.1,
+      "w": 128.7,
+      "h": 21
     },
     {
       "id": "L_node_sessions_node_itsdangerous_0",
       "text": "protects cookies",
-      "x": 10.1,
-      "y": 1003.9,
-      "w": 114.3,
-      "h": 23.9
+      "x": 12,
+      "y": 897.9,
+      "w": 120.7,
+      "h": 21
     },
     {
       "id": "L_node_user_app_node_module_cli_0",
       "text": "invokes module",
-      "x": 311,
-      "y": 1003.9,
-      "w": 109.2,
-      "h": 23.9
+      "x": 2605.3,
+      "y": 897.9,
+      "w": 115.2,
+      "h": 21
     },
     {
       "id": "L_node_module_cli_node_cli_runtime_0",
       "text": "calls CLI",
-      "x": 423.4,
-      "y": 1995.7,
-      "w": 61.4,
-      "h": 23.9
+      "x": 1872.2,
+      "y": 1843.1,
+      "w": 64.2,
+      "h": 21
     },
     {
       "id": "L_node_flask_app_node_cli_runtime_0",
       "text": "creates command group",
-      "x": 1125.2,
-      "y": 1775.9,
-      "w": 176.6,
-      "h": 23.9
+      "x": 1528.3,
+      "y": 1621.9,
+      "w": 176.3,
+      "h": 21
     },
     {
       "id": "L_node_user_app_node_flask_app_0",
       "text": "returns handler result",
-      "x": 972.1,
-      "y": 746.6,
-      "w": 153.2,
-      "h": 23.9
+      "x": 284.8,
+      "y": 668.7,
+      "w": 153.7,
+      "h": 21
     },
     {
       "id": "L_node_flask_app_node_wsgi_server_0",
       "text": "returns WSGI response",
-      "x": 2217.5,
-      "y": 746.6,
-      "w": 158.9,
-      "h": 23.9
+      "x": 1607,
+      "y": 668.7,
+      "w": 169.8,
+      "h": 21
     }
   ]
 }

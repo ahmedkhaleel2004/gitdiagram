@@ -38,6 +38,8 @@ const app = new App(
 let payload: DiagramViewPayload | null = null;
 let viewport: Viewport | null = null;
 let renderedTheme: string | null = null;
+/** Whether the view was last fitted to the full screen or the chat. */
+let fittedFullscreen = false;
 let renderCount = 0;
 let expandButton: HTMLButtonElement | null = null;
 let hint: HTMLParagraphElement | null = null;
@@ -136,7 +138,7 @@ async function renderDiagram(current: DiagramViewPayload) {
   if (!root) return;
   if (current.status === "missing" || !current.mermaid) {
     showMessage(
-      `GitDiagram has no diagram of ${current.repository} yet. Open it on GitDiagram to make one; it usually takes about a minute.`,
+      `GitDiagram has no diagram of ${current.repository} yet. Open it on GitDiagram to make one; it usually takes about 10 seconds.`,
       { label: "Make the diagram on GitDiagram", url: current.diagramUrl },
     );
     return;
@@ -218,7 +220,7 @@ async function renderDiagram(current: DiagramViewPayload) {
   renderedTheme = theme;
   viewport = createViewport(stage, canvas);
   applyTheme();
-  viewport.fit(isFullscreen() ? "readable" : "whole");
+  fitToDisplay();
 
   // Components link to their code on GitHub; the host opens them.
   stage.addEventListener(
@@ -236,12 +238,19 @@ async function renderDiagram(current: DiagramViewPayload) {
   );
 }
 
+function fitToDisplay() {
+  fittedFullscreen = isFullscreen();
+  viewport?.fit(fittedFullscreen ? "readable" : "whole");
+}
+
 function update() {
   applyTheme();
   if (!payload) return;
   const theme = isDark() ? "dark" : "light";
   if (!viewport || renderedTheme !== theme) void renderDiagram(payload);
-  else viewport.fit(isFullscreen() ? "readable" : "whole");
+  else if (fittedFullscreen !== isFullscreen()) fitToDisplay();
+  // Any other notice (a new size, new insets) keeps where the reader is.
+  else viewport.refit();
 }
 
 app.ontoolresult = (result) => {

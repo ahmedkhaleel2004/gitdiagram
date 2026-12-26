@@ -1,0 +1,606 @@
+{
+  "Graphene-Lab/AgentBridge": {
+    "description": "Autonomous Personal AI Assistant for office work, exposed as a Model Context Protocol (MCP) server and listed on the Official MCP Registry as io.github.Graphene-Lab/agentbridge. Local-first: drives tools, mail, documents and voice on your machine.",
+    "language": "C#",
+    "topics": [
+      "agent",
+      "ai",
+      "ai-office",
+      "assistant",
+      "automation",
+      "harness",
+      "mcp",
+      "mcp-server",
+      "personal",
+      "personal-assistant"
+    ]
+  },
+  "ShabbirHasan1/ProxyAuth": {
+    "description": "Proxy Authentication with Rust",
+    "language": "Rust",
+    "topics": []
+  },
+  "devgroves/bigjsontool": {
+    "description": "big jsons like > 1gb will be supported by this tool",
+    "language": "TypeScript",
+    "topics": []
+  },
+  "encode/httpx": {
+    "description": "A next generation HTTP client for Python. \ud83e\udd8b",
+    "language": "Python",
+    "topics": ["asyncio", "http", "python", "trio"]
+  },
+  "trpc/trpc": {
+    "description": "\ud83e\uddd9\u200d\u2640\ufe0f  Move Fast and Break Nothing. End-to-end typesafe APIs made easy. ",
+    "language": "TypeScript",
+    "topics": ["api", "next", "nextjs", "prisma", "react", "typescript"]
+  },
+  "sindresorhus/p-limit": {
+    "description": "Run multiple promise-returning & async functions with limited concurrency",
+    "language": "JavaScript",
+    "topics": []
+  },
+  "pallets/flask": {
+    "description": "The Python micro framework for building web applications.",
+    "language": "Python",
+    "topics": [
+      "flask",
+      "jinja",
+      "pallets",
+      "python",
+      "web-framework",
+      "werkzeug",
+      "wsgi"
+    ]
+  },
+  "django/django": {
+    "description": "The Web framework for perfectionists with deadlines.",
+    "language": "Python",
+    "topics": [
+      "apps",
+      "django",
+      "framework",
+      "models",
+      "orm",
+      "python",
+      "templates",
+      "views",
+      "web"
+    ]
+  },
+  "facebook/react": {
+    "description": "The library for web and native user interfaces.",
+    "language": "JavaScript",
+    "topics": [
+      "declarative",
+      "frontend",
+      "javascript",
+      "library",
+      "react",
+      "ui"
+    ]
+  },
+  "gin-gonic/gin": {
+    "description": "Gin is a high-performance HTTP web framework written in Go. It provides a Martini-like API but with significantly better performance\u2014up to 40 times faster\u2014thanks to httprouter. Gin is designed for building REST APIs, web applications, and microservices.",
+    "language": "Go",
+    "topics": [
+      "framework",
+      "gin",
+      "go",
+      "middleware",
+      "performance",
+      "router",
+      "server"
+    ]
+  },
+  "jqlang/jq": {
+    "description": "Command-line JSON processor",
+    "language": "C",
+    "topics": ["jq"]
+  },
+  "fastapi/full-stack-fastapi-template": {
+    "description": "Full-stack web application template with FastAPI, React, SQLModel, PostgreSQL, Vite, Tailwind CSS, shadcn/ui, FastAPI Cloud, and Docker Compose.",
+    "language": "TypeScript",
+    "topics": [
+      "docker",
+      "docker-compose",
+      "fastapi",
+      "fastapi-cloud",
+      "full-stack",
+      "github-actions",
+      "jwt",
+      "openapi",
+      "playwright",
+      "postgresql",
+      "pytest",
+      "python",
+      "react",
+      "shadcn-ui",
+      "sqlmodel",
+      "tailwindcss",
+      "tanstack-query",
+      "tanstack-router",
+      "typescript",
+      "vite"
+    ]
+  },
+  "spring-petclinic/spring-petclinic-microservices": {
+    "description": "Distributed version of Spring Petclinic built with Spring Cloud",
+    "language": "Java",
+    "topics": [
+      "chaos-monkey",
+      "docker",
+      "eureka",
+      "grafana",
+      "helm",
+      "kubernetes",
+      "micrometer",
+      "microservices",
+      "prometheus",
+      "resilience4j",
+      "spring-ai",
+      "spring-boot",
+      "spring-boot-admin",
+      "spring-cloud",
+      "vuejs",
+      "zipkin"
+    ]
+  },
+  "koel/koel": {
+    "description": "Music streaming solution that works.",
+    "language": "PHP",
+    "topics": [
+      "audio",
+      "hacktoberfest",
+      "laravel",
+      "music",
+      "music-player",
+      "streaming",
+      "vue"
+    ]
+  },
+  "BurntSushi/ripgrep": {
+    "description": "ripgrep recursively searches directories for a regex pattern while respecting your gitignore",
+    "language": "Rust",
+    "topics": [
+      "cli",
+      "command-line",
+      "command-line-tool",
+      "gitignore",
+      "grep",
+      "recursively-search",
+      "regex",
+      "ripgrep",
+      "rust",
+      "search"
+    ]
+  },
+  "sidekiq/sidekiq": {
+    "description": "Simple, efficient background processing for Ruby",
+    "language": "Ruby",
+    "topics": ["background-jobs", "jobs", "ruby", "sidekiq"]
+  },
+  "caddyserver/caddy": {
+    "description": "Fast and extensible multi-platform HTTP/1-2-3 web server with automatic HTTPS",
+    "language": "Go",
+    "topics": [
+      "acme",
+      "automatic-https",
+      "caddy",
+      "caddyfile",
+      "go",
+      "golang",
+      "http",
+      "http-server",
+      "http3",
+      "https",
+      "privacy",
+      "reverse-proxy",
+      "security",
+      "tls",
+      "web-server"
+    ]
+  },
+  "excalidraw/excalidraw": {
+    "description": "Virtual whiteboard for sketching hand-drawn like diagrams",
+    "language": "TypeScript",
+    "topics": [
+      "canvas",
+      "collaboration",
+      "diagrams",
+      "drawing",
+      "hacktoberfest",
+      "productivity",
+      "whiteboard"
+    ]
+  },
+  "ardalis/CleanArchitecture": {
+    "description": "Clean Architecture Solution Template: A proven Clean Architecture Template for ASP.NET Core 11",
+    "language": "C#",
+    "topics": [
+      "architecture",
+      "clean-architecture",
+      "csharp",
+      "ddd",
+      "domain-driven-design",
+      "dotnet",
+      "hacktoberfest"
+    ]
+  },
+  "Alamofire/Alamofire": {
+    "description": "Elegant HTTP Networking in Swift",
+    "language": "Swift",
+    "topics": [
+      "alamofire",
+      "carthage",
+      "certificate-pinning",
+      "cocoapods",
+      "httpurlresponse",
+      "networking",
+      "parameter-encoding",
+      "public-key-pinning",
+      "request",
+      "response",
+      "swift",
+      "swift-package-manager",
+      "urlrequest",
+      "urlsession",
+      "xcode"
+    ]
+  },
+  "vitejs/vite": {
+    "description": "Next generation frontend tooling. It's fast!",
+    "language": "TypeScript",
+    "topics": ["build-tool", "dev-server", "frontend", "hmr", "vite"]
+  },
+  "fatedier/frp": {
+    "description": "A fast reverse proxy to help you expose a local server behind a NAT or firewall to the internet.",
+    "language": "Go",
+    "topics": [
+      "expose",
+      "firewall",
+      "frp",
+      "go",
+      "http-proxy",
+      "nat",
+      "p2p",
+      "proxy",
+      "reverse-proxy",
+      "tunnel"
+    ]
+  },
+  "tokio-rs/axum": {
+    "description": "HTTP routing and request-handling library for Rust that focuses on ergonomics and modularity",
+    "language": "Rust",
+    "topics": ["http", "routing", "rust"]
+  },
+  "laravel/framework": {
+    "description": "Laravel is a web application framework with expressive, elegant syntax.",
+    "language": "PHP",
+    "topics": ["framework", "laravel", "php"]
+  },
+  "nestjs/nest": {
+    "description": "A progressive TypeScript framework for Node.js backends: from a small API in one file to efficient, scalable, enterprise-grade systems \ud83d\ude80",
+    "language": "TypeScript",
+    "topics": [
+      "framework",
+      "hacktoberfest",
+      "javascript",
+      "javascript-framework",
+      "microservices",
+      "nest",
+      "nestjs",
+      "node",
+      "nodejs",
+      "nodejs-framework",
+      "typescript",
+      "typescript-framework",
+      "websockets"
+    ]
+  },
+  "psf/requests": {
+    "description": "A simple, yet elegant, HTTP library.",
+    "language": "Python",
+    "topics": [
+      "client",
+      "cookies",
+      "forhumans",
+      "http",
+      "humans",
+      "python",
+      "python-requests",
+      "requests"
+    ]
+  },
+  "square/okhttp": {
+    "description": "A meticulous HTTP client for the JVM, Android, and GraalVM.",
+    "language": "Kotlin",
+    "topics": ["android", "graalvm", "java", "kotlin"]
+  },
+  "redis/redis": {
+    "description": "For developers, who are building real-time data-driven applications, Redis is the preferred, fastest, and most feature-rich cache, data structure server, and document and vector query engine.",
+    "language": "C",
+    "topics": [
+      "cache",
+      "caching",
+      "database",
+      "distributed-systems",
+      "in-memory",
+      "in-memory-database",
+      "json",
+      "key-value",
+      "key-value-store",
+      "message-broker",
+      "message-queue",
+      "no-sql",
+      "nosql",
+      "open-source",
+      "real-time",
+      "realtime",
+      "redis",
+      "time-series",
+      "vector-databases",
+      "vector-search"
+    ]
+  },
+  "dotnet/eShop": {
+    "description": "A reference .NET application implementing an eCommerce site",
+    "language": "C#",
+    "topics": []
+  },
+  "mastodon/mastodon": {
+    "description": "Your self-hosted, globally interconnected microblogging community",
+    "language": "Ruby",
+    "topics": [
+      "activity-stream",
+      "activitypub",
+      "docker",
+      "fediverse",
+      "mastodon",
+      "microblog",
+      "social-network",
+      "social-web",
+      "webfinger"
+    ]
+  },
+  "mariemmoradx-dev/Student-Management-System": {
+    "description": "The Student Management System is a Python application with a Tkinter GUI that allows users to manage student records, add new students, search by ID, delete entries, and store all data in an SQLite database for easy retrieval and management.",
+    "language": "Python",
+    "topics": []
+  },
+  "iadejimi-Him/Student-Management-System": {
+    "description": "Python and PostgreSQL Student Management System",
+    "language": "Python",
+    "topics": []
+  },
+  "script-rudra/student-data-management-system-pytho": {
+    "description": null,
+    "language": "Python",
+    "topics": []
+  },
+  "Criptoborg/Portfolio-Website": {
+    "description": " portfolio website - practice",
+    "language": "HTML",
+    "topics": []
+  },
+  "shiv349/portfolio_website": {
+    "description": null,
+    "language": "HTML",
+    "topics": []
+  },
+  "CompilHer/portfolio-website": {
+    "description": null,
+    "language": "HTML",
+    "topics": []
+  },
+  "Eray-Dilmen/git-and-github-notes": {
+    "description": "Notes and practical cheat sheet for Git and GitHub.",
+    "language": "Markdown",
+    "topics": []
+  },
+  "monijoker/fault-injection-notes": {
+    "description": "Personal notes on HTTP vs TCP fault injection and related tools",
+    "language": "Markdown",
+    "topics": []
+  },
+  "aludwigj/minimum-wage-analysis-project": {
+    "description": "This project is an analysis of data from A Case Study of the Fast-Food Industry in New Jersey and Pennsylvania regarding how an increase minimum wage effects employment",
+    "language": "Jupyter Notebook",
+    "topics": []
+  },
+  "nourhanshaaban233-hub/email-social-network-analysis": {
+    "description": "Social network analysis of the EU email network (265K nodes, 420K edges): centrality, Louvain communities, assortativity (igraph).",
+    "language": "Jupyter Notebook",
+    "topics": [
+      "graph-theory",
+      "network-analysis",
+      "networkx",
+      "python",
+      "social-network-analysis"
+    ]
+  },
+  "alen-7/student-performance-analysis": {
+    "description": null,
+    "language": "Jupyter Notebook",
+    "topics": []
+  },
+  "dorigoa/ai-start-scripts": {
+    "description": null,
+    "language": "Shell",
+    "topics": []
+  },
+  "bgortais/Script-conf-ssh": {
+    "description": null,
+    "language": "Shell",
+    "topics": []
+  },
+  "ekvworkbench/TicTacToe-Java": {
+    "description": "A simple, two-player command-line Tic-Tac-Toe game written in Java.",
+    "language": "Java",
+    "topics": []
+  },
+  "nayakprajwal18/tic-tac-toe-java": {
+    "description": "Beginner-friendly Tic-Tac-Toe console game in Java 17 using Maven",
+    "language": "Java",
+    "topics": []
+  },
+  "420cheatz/discord-bot": {
+    "description": null,
+    "language": "JavaScript",
+    "topics": []
+  },
+  "JaviChulvi/awesome-poppy": {
+    "description": "Awesome Poppy is a curated collection of open-source projects, SDKs, tools, demos, and developer resources for Poppy, the Personal Agent Protocol. Explore personal AI agent integrations and keep up with protocol updates.",
+    "language": null,
+    "topics": []
+  },
+  "TonyABV/RouterCalculator": {
+    "description": "C++ TCP calculator server for Linux and MIPS-based routers",
+    "language": "C++",
+    "topics": []
+  },
+  "avani1906-avv/todo-app": {
+    "description": "Responsive Todo App built with React, TypeScript and Tailwind CSS",
+    "language": "TypeScript",
+    "topics": []
+  },
+  "raghava92/pulsebench": {
+    "description": "16 desktop UI frameworks. One real-world application. An open-source benchmark comparing startup speed, CPU, RAM, GPU usage, rendering, responsiveness and UI quality to help developers choose the right framework for their next desktop application.",
+    "language": "Rust",
+    "topics": [
+      "avalonia",
+      "awaui",
+      "cross-platform",
+      "csharp",
+      "dioxus",
+      "dotnet",
+      "egui",
+      "ferroui",
+      "gpui",
+      "gui",
+      "iced-rs",
+      "native-ui",
+      "nsh",
+      "rune",
+      "rust",
+      "rust-gui",
+      "rustolonia",
+      "slint-ui",
+      "ui-framework",
+      "winui"
+    ]
+  },
+  "xionjames/xherd": {
+    "description": "Run a herd of AI agents on parallel jobs, each in its own sandbox, with approval gates that keep you in control.",
+    "language": "Rust",
+    "topics": []
+  },
+  "nothingworksinc/ticketbeast": {
+    "description": "Back to the lesson videos:",
+    "language": "PHP",
+    "topics": []
+  },
+  "seanluis/github-explorer": {
+    "description": "A modern open-source project explorer built with Nuxt 3, leveraging GitHub's API to discover and analyze trending repositories. Features real-time sorting by stars, comprehensive metadata visualization, and direct GitHub integration.",
+    "language": "Vue",
+    "topics": [
+      "contribution",
+      "developer-tools",
+      "free",
+      "github",
+      "github-api",
+      "nuxt3",
+      "open-source",
+      "opensource",
+      "project-discovery",
+      "repository-explorer",
+      "typescript",
+      "vue3"
+    ]
+  },
+  "vaxxron/clavis": {
+    "description": "\u0411\u044b\u0441\u0442\u0440\u044b\u0439, \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u044b\u0439 \u0438 \u043b\u043e\u043a\u0430\u043b\u044c\u043d\u044b\u0439 SSH, SFTP \u0438 Tunnel \u043a\u043b\u0438\u0435\u043d\u0442 \u0434\u043b\u044f Windows \u0438 Linux.",
+    "language": "Dart",
+    "topics": [
+      "aapanel",
+      "local-first",
+      "port-forwarding",
+      "sftp",
+      "ssh",
+      "ssh-client",
+      "terminal",
+      "windows"
+    ]
+  },
+  "defrancis-unix27/onlinejob.ph": {
+    "description": "OnlineJobs.ph is a specialized job board / marketplace that connects employers (often overseas, remote-based) with Filipino virtual workers (virtual assistants, developers, designers, etc.).",
+    "language": "TypeScript",
+    "topics": []
+  },
+  "copantl/cuberbox": {
+    "description": null,
+    "language": "TypeScript",
+    "topics": []
+  },
+  "manuelgilm/tubectl": {
+    "description": "Tube ctl is a cli tool that helps with Youtube Management",
+    "language": "Go",
+    "topics": []
+  },
+  "kunzisoft/keepassdx": {
+    "description": "Lightweight vault and password manager for Android, KeePassDX allows editing encrypted data in a single file in KeePass format and fill in the forms in a secure way.",
+    "language": "Kotlin",
+    "topics": [
+      "android",
+      "android-application",
+      "autofill",
+      "credential-manager",
+      "fingerprint",
+      "keepass",
+      "keepass-dx",
+      "keepassdx",
+      "material",
+      "material-design",
+      "passkey",
+      "passkeys",
+      "password-manager",
+      "prf",
+      "vault"
+    ]
+  },
+  "waywardskylark/tinydaw": {
+    "description": "A small timeline sequencer in C: generate, arrange, export, and play pads live from keyboards, controllers and MIDI. made with Claude Fable 5.2, Opus 5.5, and Deepseek v4.1 Flash. Coordinated using pingpong: https://github.com/WaywardSkylark/pingpong",
+    "language": "C",
+    "topics": []
+  },
+  "sachinms206/credit-derivatives-engine": {
+    "description": "ISDA CDS, CDX, options, tranches, CVA and AAD risk in Python, validated against Markit, QuantLib and real DTCC-reported CDX trades",
+    "language": "Python",
+    "topics": ["cds", "credit-derivatives", "python", "quant-finance"]
+  },
+  "limauwo/casefile": {
+    "description": "i make this website to untangle my mind",
+    "language": "Svelte",
+    "topics": []
+  },
+  "okarrojas/fabrica1": {
+    "description": null,
+    "language": "JavaScript",
+    "topics": []
+  },
+  "zimorok/papyfetch": {
+    "description": "Paste a novel URL, get an EPUB. Generic crawler, pure Rust.",
+    "language": "Rust",
+    "topics": []
+  },
+  "rohansugate/notchplayer": {
+    "description": null,
+    "language": "Swift",
+    "topics": []
+  },
+  "uckalyan/healthcarefrauddetection": {
+    "description": "HealthCareFraudDetection Focus is on Medicare Part D and Part B Merged",
+    "language": "Python",
+    "topics": []
+  }
+}

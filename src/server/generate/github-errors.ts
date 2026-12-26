@@ -28,7 +28,7 @@ export function classifyGitHubError(
   )
     return {
       message:
-        "This repository has no readable files yet. Push your code to GitHub, then try again.",
+        "The default branch has no readable files. Push code to it or set a branch with code as the default on GitHub, then try again.",
       errorCode: "REPOSITORY_EMPTY",
       status: 422,
     };

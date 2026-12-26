@@ -5,6 +5,18 @@
   "description": "Architecture diagrams, explanations and Mermaid source for public GitHub repositories.",
   "version": "1.0.0",
   "websiteUrl": "https://gitdiagram.com",
+  "icons": [
+    {
+      "src": "https://gitdiagram.com/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    },
+    {
+      "src": "https://gitdiagram.com/apple-icon.png",
+      "mimeType": "image/png",
+      "sizes": ["180x180"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/ahmedkhaleel2004/gitdiagram",
     "source": "github",

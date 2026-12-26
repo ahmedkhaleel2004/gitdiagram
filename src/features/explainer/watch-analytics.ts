@@ -35,27 +35,22 @@ export function captureVideoEvent(
 }
 
 /**
- * Counts the seconds of a film actually played and reports the first play and
+ * Counts the seconds of a film actually played and reports
  * each share watched, once per player load. A seek calls `pause` first (then
  * `play` from the new time), so the jump is not counted.
  */
-export class WatchTracker {
+class WatchProgress {
   private watched = 0;
   private last: number | null = null;
-  private started = false;
   private reached = 0;
 
   constructor(
     private readonly duration: number,
-    private readonly report: (event: string, extra?: Properties) => void,
+    private readonly milestone: (percent: number) => void,
   ) {}
 
-  /** Playback started (or resumed) at `time`. */
-  play(time: number) {
+  protected start(time: number) {
     this.last = time;
-    if (this.started) return;
-    this.started = true;
-    this.report("video_started");
   }
 
   /** Playback stopped; the next frame is not a continuation. */
@@ -76,7 +71,73 @@ export class WatchTracker {
       const needed = milestone === 100 ? COMPLETE_SHARE : milestone / 100;
       if (share < needed) break;
       this.reached = milestone;
-      this.report("video_progress", { percent: milestone });
+      this.milestone(milestone);
     }
+  }
+}
+
+type Report = (event: string, extra?: Properties) => void;
+
+export class WatchTracker extends WatchProgress {
+  private started = false;
+  constructor(
+    duration: number,
+    private readonly report: Report,
+  ) {
+    super(duration, (percent) => report("video_progress", { percent }));
+  }
+
+  play(time: number) {
+    this.start(time);
+    if (this.started) return;
+    this.started = true;
+    this.report("video_started");
+  }
+}
+
+/** A visible reel has its own series. Unlocking sound keeps the old
+ * video_started series intact and doesn't reset visible watch time. */
+export class ReelWatchTracker {
+  private progress: WatchProgress;
+  private last: { time: number; now: number } | null = null;
+  private seconds = 0;
+  private viewed = false;
+  private playback = "silent_autoplay";
+
+  constructor(
+    duration: number,
+    private readonly report: Report,
+  ) {
+    this.progress = new WatchProgress(duration, (percent) =>
+      report("reel_progress", { percent, playback: this.playback }),
+    );
+  }
+
+  pause() {
+    this.last = null;
+    this.progress.pause();
+  }
+
+  frame(time: number, now: number, soundClock: boolean) {
+    const previous = this.last;
+    this.last = { time, now };
+    this.playback = soundClock ? "sound_unlocked" : "silent_autoplay";
+    if (previous) {
+      const elapsed = (now - previous.now) / 1000;
+      const step = time - previous.time;
+      if (
+        elapsed > 0 &&
+        elapsed <= MAX_STEP_SECONDS &&
+        step > 0 &&
+        step <= MAX_STEP_SECONDS
+      ) {
+        this.seconds += elapsed;
+        if (!this.viewed && this.seconds >= 2) {
+          this.viewed = true;
+          this.report("reel_viewed", { playback: this.playback });
+        }
+      } else this.progress.pause();
+    }
+    this.progress.frame(time);
   }
 }

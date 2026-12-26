@@ -7,7 +7,20 @@ interface AssetFetcher {
 }
 
 interface CloudflareContext {
-  env: { ASSETS?: AssetFetcher } & Record<string, unknown>;
+  env: {
+    ASSETS?: AssetFetcher;
+    /** The site's own Worker (wrangler.server.jsonc). */
+    WORKER_SELF_REFERENCE?: { fetch(request: Request): Promise<Response> };
+    VIDEO_FEEDBACK_EMAIL?: {
+      send(message: {
+        from: { email: string; name: string };
+        to: string;
+        subject: string;
+        text: string;
+        replyTo?: string;
+      }): Promise<{ messageId: string }>;
+    };
+  } & Record<string, unknown>;
   ctx?: { waitUntil(promise: Promise<unknown>): void };
   cf?: { country?: string };
 }

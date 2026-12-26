@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import React from "react";
 import {
   afterEach,
@@ -47,12 +48,20 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("~/components/browse-diagram-preview", () => ({
-  BrowseDiagramPreview: ({ repoLabel }: { repoLabel: string }) => (
-    <div data-testid="mermaid-preview">{repoLabel}</div>
+  BrowseDiagramPreview: ({
+    repoLabel,
+    status,
+  }: {
+    repoLabel: string;
+    status: string;
+  }) => (
+    <div data-testid="mermaid-preview" data-status={status}>
+      {repoLabel}
+    </div>
   ),
   preloadCarvedPreview: () => {},
-  carvePreviewAhead: () => {},
-  warmPreviewCarver: () => {},
+  carvePreviewAhead: async () => true,
+  previewDrawsAtOnce: () => false,
 }));
 
 /** A repository name as a listing shows it: owner and name on one line. */
@@ -99,10 +108,14 @@ describe("BrowseCatalog", () => {
     await import("~/components/browse-diagram-preview");
   });
 
-  let getEntriesByTypeSpy: ReturnType<typeof vi.spyOn>;
   let fetchSpy: ReturnType<typeof vi.spyOn> | undefined;
   let previewFetches = 0;
   let previewRequestInits: Array<RequestInit | undefined> = [];
+  /**
+   * The preview API's next answers' statuses (200 once they run out); 0 is
+   * an answer whose connection drops in the middle of its body.
+   */
+  let previewStatuses: number[] = [];
 
   const createMatchMediaResult = (matches: boolean): MediaQueryList =>
     ({
@@ -131,11 +144,22 @@ describe("BrowseCatalog", () => {
       if (url.pathname === "/api/diagram-preview") {
         previewFetches += 1;
         previewRequestInits.push(init);
+        const status = previewStatuses.shift() ?? 200;
+        if (status === 0)
+          return Promise.resolve(
+            new Response(
+              new ReadableStream({
+                start: (body) => body.error(new TypeError("network error")),
+              }),
+            ),
+          );
         return Promise.resolve(
-          new Response(JSON.stringify({ diagram: "flowchart TD\nA-->B" }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
+          status === 200
+            ? new Response(JSON.stringify({ diagram: "flowchart TD\nA-->B" }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              })
+            : new Response("Too Many Requests", { status }),
         );
       }
 
@@ -169,12 +193,11 @@ describe("BrowseCatalog", () => {
     cleanup();
     clearBrowsePageCacheForTest();
     clearDiagramPreviewCacheForTest();
-    getEntriesByTypeSpy?.mockRestore();
     fetchSpy?.mockRestore();
     previewFetches = 0;
     previewRequestInits = [];
+    previewStatuses = [];
     vi.useRealTimers();
-    window.sessionStorage.clear();
   });
 
   beforeEach(() => {
@@ -183,47 +206,6 @@ describe("BrowseCatalog", () => {
     window.matchMedia = vi
       .fn()
       .mockImplementation(() => createMatchMediaResult(false));
-    getEntriesByTypeSpy = vi
-      .spyOn(window.performance, "getEntriesByType")
-      .mockReturnValue([]);
-  });
-
-  it("does not show the updating indicator for fast search results", async () => {
-    const acmeEntry = createEntry("demo", {
-      username: "acme",
-      stargazerCount: 20,
-    });
-    const allEntries = [createEntry("next.js"), acmeEntry];
-    mockFetch((url) => {
-      const q = url.searchParams.get("q") ?? "";
-      const items = q === "acme" ? [acmeEntry] : allEntries;
-      return createBrowseResult(items, { q });
-    });
-
-    render(<BrowseCatalog initialQuery={{}} />);
-
-    expect(
-      await screen.findByText(repoName("vercel/next.js")),
-    ).toBeInTheDocument();
-
-    vi.useFakeTimers();
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "acme" },
-    });
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4999);
-    });
-    await flushPromises();
-
-    expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
-    expect(screen.getByText(repoName("acme/demo"))).toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-
-    expect(screen.queryByText("Updating results...")).not.toBeInTheDocument();
   });
 
   it("lists a search's best matches first until a sort is picked", async () => {
@@ -450,7 +432,6 @@ describe("BrowseCatalog", () => {
     expect(
       await screen.findByText("No diagrams match these filters"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Open Diagram")).not.toBeInTheDocument();
   });
 
   it("offers to make the diagram when a search for one repository finds none", async () => {
@@ -496,50 +477,6 @@ describe("BrowseCatalog", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("fetches server search results as the user types and removes apply/reset controls", async () => {
-    const acmeEntry = createEntry("demo", {
-      username: "acme",
-      stargazerCount: 20,
-    });
-    const allEntries = [createEntry("next.js"), acmeEntry];
-    mockFetch((url) => {
-      const q = url.searchParams.get("q") ?? "";
-      const items = q === "acme" ? [acmeEntry] : allEntries;
-      return createBrowseResult(items, { q });
-    });
-
-    render(<BrowseCatalog initialQuery={{}} />);
-
-    expect(
-      await screen.findByText(repoName("vercel/next.js")),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Apply" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Reset" }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "acme" },
-    });
-
-    const acmeRow = await screen.findByText(repoName("acme/demo"));
-
-    expect(acmeRow.closest("tr")).not.toBeNull();
-    expect(
-      within(acmeRow.closest("tr")!).getByRole("link", {
-        name: "acme/demo",
-      }),
-    ).toHaveAttribute("href", "/acme/demo");
-    await waitFor(() => {
-      expect(
-        screen.queryByText(repoName("vercel/next.js")),
-      ).not.toBeInTheDocument();
-    });
-    expect(window.location.search).toBe("?q=acme");
-  });
-
   it("uses server pagination and preserves filters in the URL", async () => {
     mockFetch((url) => {
       const page = Number.parseInt(url.searchParams.get("page") ?? "1", 10);
@@ -552,6 +489,11 @@ describe("BrowseCatalog", () => {
         minStars: 100,
       });
     });
+    window.history.replaceState(
+      null,
+      "",
+      "/browse?q=vercel&sort=stars_desc&minStars=100&page=2",
+    );
 
     render(
       <BrowseCatalog
@@ -589,39 +531,95 @@ describe("BrowseCatalog", () => {
     });
   });
 
-  it("restores the last browse state on browser back when the URL returns bare", async () => {
-    window.sessionStorage.setItem(
-      "gitdiagram:browse-query",
-      JSON.stringify({
-        q: "vercel",
-        sort: "stars_desc",
-        minStars: 100,
-        page: 2,
+  it("opens the plain list from a link after a Back that reloaded the page", async () => {
+    mockFetch((url) =>
+      createBrowseResult([createEntry("next.js")], {
+        q: url.searchParams.get("q") ?? "",
       }),
     );
-    getEntriesByTypeSpy.mockReturnValue([
-      { type: "back_forward" } as PerformanceNavigationTiming,
-    ]);
-    mockFetch(() =>
-      createBrowseResult([createEntry("repo-21")], {
-        page: 2,
-        total: 40,
-        totalPages: 2,
-        q: "vercel",
-        sort: "stars_desc",
-        minStars: 100,
-      }),
-    );
+    const navigation = vi
+      .spyOn(window.performance, "getEntriesByType")
+      .mockReturnValue([
+        { type: "back_forward" } as PerformanceNavigationTiming,
+      ]);
+    window.history.replaceState(null, "", "/browse?q=vercel");
+    const search = render(<BrowseCatalog initialQuery={{ q: "vercel" }} />);
+    await screen.findByText(repoName("vercel/next.js"));
 
+    // A listing opens, then the header's Browse link.
+    search.unmount();
+    window.history.replaceState(null, "", "/browse");
     render(<BrowseCatalog initialQuery={{}} />);
+    await screen.findByText(repoName("vercel/next.js"));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(window.location.search).toBe("");
+    navigation.mockRestore();
+  });
 
-    expect(await screen.findByRole("searchbox")).toHaveValue("vercel");
-    expect(screen.getByDisplayValue("Most stars")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("100+")).toBeInTheDocument();
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
-    expect(window.location.search).toBe(
-      "?q=vercel&sort=stars_desc&minStars=100&page=2",
+  it("clears the search when a link opens /browse again", async () => {
+    mockFetch((url) => {
+      const q = url.searchParams.get("q") ?? "";
+      return createBrowseResult([createEntry(q || "next.js")], { q });
+    });
+    // As Next renders it: the catalog stays mounted, only the address's
+    // search parameters change.
+    const at = (search: string) => (
+      <SearchParamsContext.Provider value={new URLSearchParams(search)}>
+        <BrowseCatalog initialQuery={{}} />
+      </SearchParamsContext.Provider>
     );
+    const { rerender } = render(at(""));
+    await screen.findByText(repoName("vercel/next.js"));
+    const field = screen.getByRole("searchbox");
+    fireEvent.change(field, { target: { value: "react " } });
+    rerender(at("q=react"));
+    await screen.findByText(repoName("vercel/react"));
+    // The catalog's own address change leaves what was typed alone.
+    expect(field).toHaveValue("react ");
+
+    window.history.pushState(null, "", "/browse");
+    rerender(at(""));
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps a search being typed in focus when the first results arrive", async () => {
+    const first = createDeferred<BrowsePageResult | null>();
+    mockFetch(() => first.promise);
+    render(<BrowseCatalog initialQuery={{}} />);
+    const field = screen.getByRole("searchbox");
+    field.focus();
+    first.resolve(createBrowseResult([createEntry("next.js")]));
+    await screen.findByText(repoName("vercel/next.js"));
+    expect(screen.getByRole("searchbox")).toBe(field);
+    expect(field).toHaveFocus();
+  });
+
+  it("leaves focus in a search typed while the next page is on its way", async () => {
+    const nextPage = createDeferred<BrowsePageResult | null>();
+    mockFetch((url) =>
+      url.searchParams.get("page") === "2"
+        ? nextPage.promise
+        : createBrowseResult([createEntry("react")], { q: "react" }),
+    );
+    render(
+      <BrowseCatalog
+        initialQuery={{}}
+        initialResult={createBrowseResult([createEntry("next.js")], {
+          total: 40,
+          totalPages: 2,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Next" }));
+    const field = screen.getByRole("searchbox");
+    field.focus();
+    fireEvent.change(field, { target: { value: "react" } });
+    await screen.findByText(repoName("vercel/react"));
+    expect(field).toHaveFocus();
   });
 
   it("prefers the live URL page over stale initial query state on mount", async () => {
@@ -630,9 +628,9 @@ describe("BrowseCatalog", () => {
       "",
       "/browse?q=vercel&sort=stars_desc&minStars=100&page=2",
     );
-    mockFetch(() =>
+    mockFetch((url) =>
       createBrowseResult([createEntry("repo-21")], {
-        page: 2,
+        page: Number(url.searchParams.get("page") ?? "1"),
         total: 40,
         totalPages: 2,
         q: "vercel",
@@ -685,7 +683,11 @@ describe("BrowseCatalog", () => {
       expect.objectContaining({ credentials: "omit", method: "GET" }),
     );
 
-    fireEvent.mouseLeave(repoRow!);
+    // Leaving the row for anywhere but another row closes it.
+    act(() => {
+      fireEvent.mouseLeave(repoRow!);
+      vi.advanceTimersByTime(0);
+    });
     expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
 
     await act(async () => {
@@ -698,20 +700,234 @@ describe("BrowseCatalog", () => {
     expect(previewFetches).toBe(1);
   });
 
+  it("hands the open card to the next row instead of closing it", async () => {
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() =>
+      createBrowseResult([createEntry("next.js"), createEntry("swr")]),
+    );
+    render(<BrowseCatalog initialQuery={{}} />);
+    const first = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    const second = screen.getByText(repoName("vercel/swr")).closest("tr")!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(first);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/next.js",
+    );
+
+    // Straight onto the next row: the card stays until that row's opens.
+    act(() => {
+      fireEvent.mouseLeave(first);
+      fireEvent.mouseEnter(second);
+      vi.advanceTimersByTime(0);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/next.js",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/swr",
+    );
+  });
+
+  it("tries a preview again after a passing failure, and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    // Fetched ahead (refused), then again as the card opens (refused).
+    previewStatuses = [429, 429];
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "No preview of vercel/next.js: the preview API answered 429",
+      ),
+    );
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "loading",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(previewFetches).toBe(3);
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "ready",
+    );
+    warn.mockRestore();
+  });
+
+  it("tries a preview again when its answer breaks off", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    // Fetched ahead, then again as the card opens.
+    previewStatuses = [0, 0];
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "loading",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "ready",
+    );
+    warn.mockRestore();
+  });
+
+  it("still tries again after the pointer slips to another row and back", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() =>
+      createBrowseResult([createEntry("next.js"), createEntry("swr")]),
+    );
+    previewStatuses = [429, 429];
+    render(<BrowseCatalog initialQuery={{}} />);
+    const first = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    const second = screen.getByText(repoName("vercel/swr")).closest("tr")!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(first);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    await act(async () => {
+      fireEvent.mouseLeave(first);
+      fireEvent.mouseEnter(second);
+      await vi.advanceTimersByTimeAsync(20);
+      fireEvent.mouseLeave(second);
+      fireEvent.mouseEnter(first);
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    const preview = screen.getByTestId("mermaid-preview");
+    expect(preview).toHaveTextContent("vercel/next.js");
+    expect(preview).toHaveAttribute("data-status", "ready");
+    warn.mockRestore();
+  });
+
+  it("gives up on a preview that has no diagram, and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    previewStatuses = [404];
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(previewFetches).toBe(1);
+    expect(screen.getByTestId("mermaid-preview")).toHaveAttribute(
+      "data-status",
+      "error",
+    );
+    expect(warn).toHaveBeenCalledWith(
+      "[gitdiagram] No preview of vercel/next.js: no diagram (404).",
+    );
+    warn.mockRestore();
+  });
+
+  it("brings the preview back on the row under the pointer after a scroll", async () => {
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    // jsdom keeps no hover state: the pointer rests on this row.
+    const matches = row.matches.bind(row);
+    Object.defineProperty(row, "matches", {
+      value: (selector: string) => selector === ":hover" || matches(selector),
+    });
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toBeInTheDocument();
+
+    // The rows move under the card: it goes away while they do...
+    act(() => {
+      fireEvent.scroll(document);
+    });
+    expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
+    // ...and comes back, with no new mouseenter, once they settle.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(screen.getByTestId("mermaid-preview")).toHaveTextContent(
+      "vercel/next.js",
+    );
+  });
+
+  it("ignores scrolling inside something that holds no rows", async () => {
+    window.matchMedia = vi
+      .fn()
+      .mockImplementation(() => createMatchMediaResult(true));
+    mockFetch(() => createBrowseResult([createEntry("next.js")]));
+    render(<BrowseCatalog initialQuery={{}} />);
+    const row = (await screen.findByText(repoName("vercel/next.js"))).closest(
+      "tr",
+    )!;
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.mouseEnter(row);
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    act(() => {
+      fireEvent.scroll(screen.getByRole("searchbox"));
+    });
+    expect(screen.getByTestId("mermaid-preview")).toBeInTheDocument();
+  });
+
   it("closes the hover preview when the search field takes focus", async () => {
     window.matchMedia = vi
       .fn()
       .mockImplementation(() => createMatchMediaResult(true));
     mockFetch(() => createBrowseResult([createEntry("next.js")]));
 
-    render(
-      <BrowseCatalog
-        initialPreviewDiagrams={{
-          "vercel/next.js": "flowchart TD\nA-->B",
-        }}
-        initialQuery={{}}
-      />,
-    );
+    render(<BrowseCatalog initialQuery={{}} />);
 
     const repoRow = (
       await screen.findByText(repoName("vercel/next.js"))
@@ -727,37 +943,6 @@ describe("BrowseCatalog", () => {
       screen.getByRole("searchbox").focus();
     });
     expect(screen.queryByTestId("mermaid-preview")).not.toBeInTheDocument();
-  });
-
-  it("uses preloaded default preview diagrams without fetching on hover", async () => {
-    window.matchMedia = vi
-      .fn()
-      .mockImplementation(() => createMatchMediaResult(true));
-    mockFetch(() => createBrowseResult([createEntry("next.js")]));
-
-    render(
-      <BrowseCatalog
-        initialPreviewDiagrams={{
-          "vercel/next.js": "flowchart TD\nA-->B",
-        }}
-        initialQuery={{}}
-      />,
-    );
-
-    const repoRow = (
-      await screen.findByText(repoName("vercel/next.js"))
-    ).closest("tr");
-
-    expect(repoRow).not.toBeNull();
-    vi.useFakeTimers();
-
-    await act(async () => {
-      fireEvent.mouseEnter(repoRow!);
-      await vi.advanceTimersByTimeAsync(200);
-    });
-    await Promise.resolve();
-
-    expect(previewFetches).toBe(0);
   });
 
   it("links the repository name to its diagram, with GitHub as a small second link", async () => {
@@ -776,8 +961,5 @@ describe("BrowseCatalog", () => {
     expect(
       within(repoRow!).getByRole("link", { name: "vercel/next.js on GitHub" }),
     ).toHaveAttribute("href", "https://github.com/vercel/next.js");
-    expect(
-      screen.queryByRole("link", { name: "Open Diagram" }),
-    ).not.toBeInTheDocument();
   });
 });

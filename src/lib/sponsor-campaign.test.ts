@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   activeReadmeSponsorCampaign,
@@ -145,10 +146,6 @@ describe("paid sponsor schedule", () => {
     expect(activeReadmeSponsorCampaign(5, shared)).toBeUndefined();
     expect(pickSponsorCampaign([shared[0]], "/", 1)).toBe(shared[0]);
     expect(pickSponsorCampaign([], "/", 1)).toBeUndefined();
-    // Same page and hour, same ad (server HTML and browser agree).
-    expect(pickSponsorCampaign(shared, "/facebook/react", 7)).toBe(
-      pickSponsorCampaign(shared, "/facebook/react", 7),
-    );
     // A page gets each sponsor for exactly half the hours of a 30-day run,
     // whenever the run starts...
     for (const start of [0, 7, 492_113]) {

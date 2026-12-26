@@ -1,20 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const {
-  checkQuotaInUpstash,
-  commitQuotaUsageInUpstash,
-  markQuotaReservationStartedInUpstash,
-} = vi.hoisted(() => ({
-  checkQuotaInUpstash: vi.fn(),
-  commitQuotaUsageInUpstash: vi.fn(),
-  markQuotaReservationStartedInUpstash: vi.fn(),
-}));
+const { reserveQuotaInUpstash, commitQuotaUsageInUpstash, readControls } =
+  vi.hoisted(() => ({
+    reserveQuotaInUpstash: vi.fn(),
+    commitQuotaUsageInUpstash: vi.fn(),
+    readControls: vi.fn(),
+  }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("~/server/admin/controls", () => ({ readControls }));
 vi.mock("~/server/storage/quota-store", () => ({
-  checkQuotaInUpstash,
+  reserveQuotaInUpstash,
   commitQuotaUsageInUpstash,
-  markQuotaReservationStartedInUpstash,
 }));
 
 import {
@@ -23,8 +20,10 @@ import {
   buildComplimentaryStageTokenEstimate,
   finalizeComplimentaryQuota,
   getComplimentaryDailyLimitTokens,
-  markComplimentaryQuotaStarted,
+  getFreeFirstLimitTokens,
   modelMatchesComplimentaryFamily,
+  mayUseFreeTokensFirst,
+  readComplimentaryMode,
   shouldApplyComplimentaryGate,
 } from "~/server/generate/complimentary-gate";
 
@@ -47,30 +46,29 @@ describe("complimentary gate", () => {
   });
 
   it("applies only to the default OpenAI key when enabled", () => {
-    process.env.OPENAI_COMPLIMENTARY_GATE_ENABLED = "true";
-
+    const applies = (params: {
+      enabled: boolean;
+      provider: "openai" | "openrouter";
+      apiKey?: string;
+    }) => shouldApplyComplimentaryGate(params);
+    expect(applies({ enabled: true, provider: "openai" })).toBe(true);
     expect(
-      shouldApplyComplimentaryGate({
-        provider: "openai",
-      }),
-    ).toBe(true);
-    expect(
-      shouldApplyComplimentaryGate({
-        provider: "openai",
-        apiKey: "sk-user",
-      }),
+      applies({ enabled: true, provider: "openai", apiKey: "sk-user" }),
     ).toBe(false);
-    expect(
-      shouldApplyComplimentaryGate({
-        provider: "openrouter",
-      }),
-    ).toBe(false);
+    expect(applies({ enabled: true, provider: "openrouter" })).toBe(false);
+    expect(applies({ enabled: false, provider: "openai" })).toBe(false);
   });
 
-  it("does not apply the daily quota when explicitly disabled", () => {
-    process.env.OPENAI_COMPLIMENTARY_GATE_ENABLED = "false";
+  it("is on when the deployment or the live switch says so", async () => {
+    readControls.mockResolvedValue({ freeDiagramsOnly: false });
+    expect(await readComplimentaryMode()).toBe(false);
 
-    expect(shouldApplyComplimentaryGate({ provider: "openai" })).toBe(false);
+    readControls.mockResolvedValue({ freeDiagramsOnly: true });
+    expect(await readComplimentaryMode()).toBe(true);
+
+    readControls.mockResolvedValue({ freeDiagramsOnly: false });
+    process.env.OPENAI_COMPLIMENTARY_GATE_ENABLED = "true";
+    expect(await readComplimentaryMode()).toBe(true);
   });
 
   it("matches the complimentary family by resolved pricing model", () => {
@@ -121,25 +119,52 @@ describe("complimentary gate", () => {
     ).toBe(22_300);
   });
 
-  it("returns a denial payload with the next UTC reset time", async () => {
-    checkQuotaInUpstash.mockResolvedValue({
-      admitted: false,
-      usage: { usedTokens: 9_000_000 },
+  it("leaves 5% of the day's free tokens when Luna goes first", () => {
+    delete process.env.OPENAI_COMPLIMENTARY_DAILY_LIMIT_TOKENS;
+    expect(getFreeFirstLimitTokens()).toBe(9_500_000);
+  });
+
+  it("puts Luna first for public diagrams bound for Sarvam only", () => {
+    delete process.env.OPENAI_COMPLIMENTARY_MODEL_FAMILY;
+    process.env.OPENAI_API_KEY = "test-key";
+    const may = (provider: "sarvam" | "openai" | "meta", isPrivate = false) =>
+      mayUseFreeTokensFirst({ provider, isPrivate });
+    expect(may("sarvam")).toBe(true);
+    expect(may("sarvam", true)).toBe(false);
+    expect(may("openai")).toBe(false);
+    expect(may("meta")).toBe(false);
+    process.env.OPENAI_COMPLIMENTARY_MODEL_FAMILY = "gpt-5.6-terra";
+    expect(may("sarvam")).toBe(false);
+    delete process.env.OPENAI_COMPLIMENTARY_MODEL_FAMILY;
+    delete process.env.OPENAI_API_KEY;
+    expect(may("sarvam")).toBe(false);
+  });
+
+  it("counts a run without limiting it", async () => {
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: true });
+    await admitComplimentaryQuota({
+      requestedTokens: 1,
+      tokenLimit: Infinity,
     });
+    // Infinity would reach the store as null.
+    expect(reserveQuotaInUpstash).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tokenLimit: Number.MAX_SAFE_INTEGER }),
+    );
+  });
+
+  it("returns a denial payload with the next UTC reset time", async () => {
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: false });
 
     const result = await admitComplimentaryQuota({
-      model: "gpt-5.6-luna",
       requestedTokens: 82_700,
       now: new Date("2026-03-28T12:34:56.000Z"),
     });
 
     expect(result).toEqual({
       admitted: false,
-      message:
-        "GitDiagram's free daily OpenAI capacity is used up for now. I'm a solo student engineer running this free and open source, so please try again after 00:00 UTC or use your own OpenAI API key.",
       quotaResetAt: "2026-03-29T00:00:00.000Z",
     });
-    expect(checkQuotaInUpstash).toHaveBeenCalledWith({
+    expect(reserveQuotaInUpstash).toHaveBeenCalledWith({
       quotaDateUtc: "2026-03-28",
       quotaBucket: "openai-complimentary-small-models",
       requestedTokens: 82_700,
@@ -148,65 +173,16 @@ describe("complimentary gate", () => {
     });
   });
 
-  it("finalizes exact committed usage against Upstash", async () => {
-    commitQuotaUsageInUpstash.mockResolvedValue({
-      usedTokens: 345,
-    });
-
-    await finalizeComplimentaryQuota({
-      reservation: {
-        reservationId: "reservation-a",
-        quotaBucket: "openai-complimentary-small-models",
-        quotaDateUtc: "2026-03-28",
-        quotaResetAt: "2026-03-29T00:00:00.000Z",
-        reservedTokens: 1_000,
-      },
-      committedTokens: 345,
-    });
-
-    expect(commitQuotaUsageInUpstash).toHaveBeenCalledWith({
-      quotaDateUtc: "2026-03-28",
-      quotaBucket: "openai-complimentary-small-models",
-      committedTokens: 345,
-      reservationId: "reservation-a",
-    });
-  });
-
-  it("marks a reservation before the first provider request", async () => {
-    markQuotaReservationStartedInUpstash.mockResolvedValue(undefined);
-    const reservation = {
-      reservationId: "reservation-a",
-      quotaBucket: "openai-complimentary-small-models",
-      quotaDateUtc: "2026-03-28",
-      quotaResetAt: "2026-03-29T00:00:00.000Z",
-      reservedTokens: 1_000,
-    };
-
-    await markComplimentaryQuotaStarted(reservation);
-
-    expect(markQuotaReservationStartedInUpstash).toHaveBeenCalledWith({
-      quotaDateUtc: "2026-03-28",
-      quotaBucket: "openai-complimentary-small-models",
-      reservationId: "reservation-a",
-    });
-  });
-
   it("routes quota operations through Upstash", async () => {
-    checkQuotaInUpstash.mockResolvedValue({
-      admitted: true,
-      usage: { usedTokens: 1_000 },
-    });
-    commitQuotaUsageInUpstash.mockResolvedValue({
-      usedTokens: 1_345,
-    });
+    reserveQuotaInUpstash.mockResolvedValue({ admitted: true });
+    commitQuotaUsageInUpstash.mockResolvedValue(undefined);
 
     const reservation = await admitComplimentaryQuota({
-      model: "gpt-5.6-luna",
       requestedTokens: 1_000,
       now: new Date("2026-03-28T12:34:56.000Z"),
     });
 
-    expect(checkQuotaInUpstash).toHaveBeenCalledWith({
+    expect(reserveQuotaInUpstash).toHaveBeenCalledWith({
       quotaDateUtc: "2026-03-28",
       quotaBucket: "openai-complimentary-small-models",
       requestedTokens: 1_000,
@@ -238,7 +214,7 @@ describe("complimentary gate", () => {
   it("safely retries an ambiguous finalization once", async () => {
     commitQuotaUsageInUpstash
       .mockRejectedValueOnce(new Error("request timed out"))
-      .mockResolvedValueOnce({ usedTokens: 345 });
+      .mockResolvedValueOnce(undefined);
 
     await finalizeComplimentaryQuota({
       reservation: {

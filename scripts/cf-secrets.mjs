@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The Worker's production configuration, read from CF_ENV_FILE: a JSON object
-// of names to values, or a dotenv file. Default:
+// of names to values. Default:
 // ~/.config/gitdiagram/cloudflare/production.env.json (never in the repo).
 //
 //   node scripts/cf-secrets.mjs --names   names only
@@ -20,26 +20,12 @@ const file =
 // wrong thing) on Cloudflare.
 const VERCEL_ONLY = /^(VERCEL($|_)|TURBO_|NX_DAEMON$)/;
 
-function read() {
-  const text = readFileSync(file, "utf8");
-  if (file.endsWith(".json")) return JSON.parse(text);
-  const values = {};
-  for (const line of text.split("\n")) {
-    const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (!match) continue;
-    let value = match[2];
-    if (/^".*"$/s.test(value)) value = JSON.parse(value);
-    else if (/^'.*'$/s.test(value)) value = value.slice(1, -1);
-    values[match[1]] = value;
-  }
-  return values;
-}
-
 const secrets = Object.fromEntries(
-  Object.entries(read()).filter(
+  Object.entries(JSON.parse(readFileSync(file, "utf8"))).filter(
     ([name, value]) =>
       /^[A-Z0-9_]+$/.test(name) &&
       !VERCEL_ONLY.test(name) &&
+      !name.startsWith("RESEND_") &&
       typeof value === "string",
   ),
 );

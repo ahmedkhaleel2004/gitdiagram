@@ -31,6 +31,12 @@ printf 'export const production = {};\nexport const development = {};\nexport co
   > .open-next/cloudflare/next-env.mjs
 find .open-next -name '.env*' -type f -delete
 
+# Half the memory for the server's own script (17 MB in every isolate).
+node scripts/cf-plain-script.mjs
+
+# What keeps a new isolate quick to start is still in place.
+node scripts/cf-check-server.mjs
+
 # Pictures (next/og) read their fonts from the filesystem on Node; a Worker
 # has none, so they ship as static assets: public/og-fonts, which OpenNext
 # has copied to assets/og-fonts (src/server/og/e6.tsx).
@@ -43,3 +49,7 @@ cp .open-next/assets/og-fonts/* .open-next/server-assets/og-fonts/
 
 # next.config.js headers() for the files Workers Assets serves by itself.
 node scripts/cf-asset-headers.mjs
+
+# What this build's MCP server answers to handshakes and lists, for the edge
+# Worker to give without asking it (src/lib/mcp-edge.ts).
+node scripts/mcp-edge-answers.mjs

@@ -56,6 +56,29 @@ describe("chunk reload", () => {
     expect(reloaded.reload).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'https://gitdiagram.com/_next/static/chunks/abc.js' failed to load.",
+    "NetworkError: WorkerGlobalScope.importScripts: Failed to load worker script at https://gitdiagram.com/_next/static/chunks/abc.js (nsresult = 0x80530013)",
+    "NetworkError: Load failed",
+    "The layout engine did not load: its script is missing (404)",
+  ])(
+    "reloads when the layout engine's script did not arrive: %s",
+    (message) => {
+      const page = fakeWindow();
+      page.emit("error", { message });
+      expect(page.reload).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("leaves a page's own failed request alone", () => {
+    const page = fakeWindow();
+    page.emit("unhandledrejection", { reason: new TypeError("Load failed") });
+    page.emit("unhandledrejection", {
+      reason: new TypeError("NetworkError when attempting to fetch resource."),
+    });
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
   it("reloads again only after ten minutes", () => {
     fakeWindow().emit("error", { error: chunkError() });
     vi.advanceTimersByTime(10 * 60 * 1000 + 1);
@@ -66,6 +89,17 @@ describe("chunk reload", () => {
       ),
     });
     expect(later.reload).toHaveBeenCalledOnce();
+  });
+
+  it("shares the reload guard with caught failures drawing a saved diagram", () => {
+    const page = fakeWindow();
+    page.emit("gitdiagram:stored-render-error", { detail: "ELK failed" });
+    expect(page.reload).not.toHaveBeenCalled();
+    page.emit("gitdiagram:stored-render-error", {
+      detail: chunkError().message,
+    });
+    page.emit("unhandledrejection", { reason: chunkError() });
+    expect(page.reload).toHaveBeenCalledOnce();
   });
 
   it("ignores other errors", () => {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EMBER_RETRY } from "./generation-policy";
 import { withSlowRequestRetry } from "./slow-request-retry";
 
 afterEach(() => vi.useRealTimers());
@@ -56,6 +57,41 @@ describe("slow managed request recovery", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it.each([
+    { progressAt: [], switchAt: 25_000 },
+    { progressAt: [20_000], switchAt: 32_000 },
+    { progressAt: [15_000, 25_000, 35_000, 43_000], switchAt: 45_000 },
+  ])(
+    "switches at $switchAt ms for progress at $progressAt",
+    async ({ progressAt, switchAt }) => {
+      vi.useFakeTimers();
+      let progress: (() => void) | undefined;
+      const onRetry = vi.fn();
+      const promise = withSlowRequestRetry({
+        ...EMBER_RETRY,
+        signal: new AbortController().signal,
+        onRetry,
+        run: async (signal, attempt, reportProgress) => {
+          if (attempt === 2) return "Luna";
+          progress = reportProgress;
+          return untilAborted(signal);
+        },
+      });
+      let elapsed = 0;
+      for (const at of progressAt) {
+        await vi.advanceTimersByTimeAsync(at - elapsed);
+        progress!();
+        elapsed = at;
+      }
+      await vi.advanceTimersByTimeAsync(switchAt - elapsed - 1);
+      expect(onRetry).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(promise).resolves.toBe("Luna");
+      expect(onRetry).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it("never retries user cancellation, even when it races the slow timer", async () => {
     vi.useFakeTimers();
     const controller = new AbortController();
@@ -66,6 +102,7 @@ describe("slow managed request recovery", () => {
       retryAfterMs: 18_000,
       run,
       onRetry,
+      retryOnError: () => true,
     });
     const check = expect(promise).rejects.toMatchObject({ name: "AbortError" });
     controller.abort();

@@ -11,6 +11,7 @@ import styles from "./workspace.module.css";
 
 export function ExportAction({
   label,
+  busyLabel,
   successLabel,
   announcement,
   description,
@@ -19,6 +20,7 @@ export function ExportAction({
   onAction,
 }: {
   label: string;
+  busyLabel?: string;
   successLabel: string;
   announcement: string;
   description: string;
@@ -63,7 +65,8 @@ export function ExportAction({
                 await onAction();
                 setStatus("success");
                 reset.current = setTimeout(() => setStatus("idle"), 2000);
-              } catch {
+              } catch (error) {
+                console.error(`${label} failed`, error);
                 setStatus("error");
               }
             }}
@@ -71,7 +74,7 @@ export function ExportAction({
             <span className={styles.exportButtonContent} aria-hidden="true">
               <span className={styles.exportButtonState} data-active={!success}>
                 <Icon size={16} />
-                {label}
+                {status === "busy" && busyLabel ? busyLabel : label}
               </span>
               <span className={styles.exportButtonState} data-active={success}>
                 <Check size={16} />

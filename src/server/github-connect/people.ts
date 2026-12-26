@@ -29,6 +29,7 @@ row.first = tonumber(first)
 row.last = tonumber(ARGV[3])
 row.n = n + 1
 redis.call("HSET", KEYS[1], ARGV[1], cjson.encode(row))
+redis.call("ZADD", KEYS[3], redis.call("INCR", KEYS[2]), ARGV[1])
 return row.n
 `;
 
@@ -37,7 +38,7 @@ export async function recordSignIn(user: GitHubUser): Promise<void> {
   try {
     await upstashEval<number>({
       script: RECORD_SCRIPT,
-      keys: [PEOPLE_KEY],
+      keys: [PEOPLE_KEY, PEOPLE_KEY + ":revision", PEOPLE_KEY + ":changes"],
       args: [
         String(user.id),
         JSON.stringify({ id: user.id, login: user.login, ...user.profile }),

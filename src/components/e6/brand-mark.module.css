@@ -12,12 +12,14 @@
   overflow: visible;
 }
 
-/* The block's outline: ink on the light page, pale lavender on the dark one,
-   so the block reads as one solid piece on either (MARK_RIM in brand-mark.tsx). */
+/* The block's outline: ink on the light page, a soft lilac on the dark one
+   (a pale rim glowed on dark pages), so the block reads as one solid piece
+   on either (MARK_RIM in brand-mark-drawing.ts, src/app/icon.svg). */
 .rim {
   stroke: #2a0d57;
 }
 
 :global(.dark) .rim {
-  stroke: #d8b4fe;
+  stroke: #a98bd6;
+  stroke-width: 2.2;
 }

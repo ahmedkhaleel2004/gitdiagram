@@ -6,7 +6,9 @@ const routeBudgets = [
   {
     name: "home",
     route: "/",
-    maxGzipBytes: 210_000,
+    // +1 KB: its example diagrams are worked out in a worker, and still on
+    // the page until (or unless) that is up. Measured 210 KB.
+    maxGzipBytes: 211_000,
   },
   {
     name: "browse",
@@ -18,8 +20,10 @@ const routeBudgets = [
     route: "/[username]/[repo]",
     // The diagram viewer is in the page's own code (it was a chunk the page
     // preloaded anyway, so the same bytes reach the visitor): loaded apart,
-    // its first draw after a click waited ~300 ms. Measured 282 KB.
-    maxGzipBytes: 285_000,
+    // its first draw after a click waited ~300 ms. Measured 284.3 KB, and
+    // +1 KB for noticing a lost connection: that code cannot be fetched once
+    // it is needed.
+    maxGzipBytes: 286_000,
   },
   {
     name: "advertise",
@@ -59,7 +63,11 @@ const videoEngineBudgets = [
     extensions: [".js", ".css", ".html"],
     measure: "gzip",
     // The E6 look added ~2 KB of styles; its Latin-only fonts saved ~100 KB.
-    maxBytes: 72_000,
+    // Engine 25 added the site's exact mark and the resting moment (~0.8 KB).
+    // Engines 26 and 27 added scenes that open on their first part, two-step
+    // framing, bare address bars, an unfaded resting moment and slot swaps
+    // (~1.2 KB).
+    maxBytes: 75_000,
   },
   {
     name: "fonts",

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -17,15 +18,15 @@ describe("browse diagram preview cache", () => {
 
   it("bounds cached diagrams and keeps recently read entries", () => {
     for (let index = 0; index <= 60; index += 1) {
-      cacheDiagramPreview(`owner/repo-${index}`, `diagram-${index}`);
+      cacheDiagramPreview(`owner/repo-${index}`, { chart: `diagram-${index}` });
     }
 
     expect(getCachedDiagramPreview("owner/repo-0")).toBeUndefined();
-    expect(getCachedDiagramPreview("owner/repo-1")).toBe("diagram-1");
+    expect(getCachedDiagramPreview("owner/repo-1")?.chart).toBe("diagram-1");
 
-    cacheDiagramPreview("owner/repo-61", "diagram-61");
+    cacheDiagramPreview("owner/repo-61", { chart: "diagram-61" });
 
-    expect(getCachedDiagramPreview("owner/repo-1")).toBe("diagram-1");
+    expect(getCachedDiagramPreview("owner/repo-1")?.chart).toBe("diagram-1");
     expect(getCachedDiagramPreview("owner/repo-2")).toBeUndefined();
   });
 });
@@ -138,9 +139,57 @@ describe("browse hover preview placement", () => {
     ).toEqual({ left: 732, top: 468, width: 460, placement: "below" });
   });
 
-  it("shows none when there is no room below the controls", () => {
-    expect(
-      getHoverPreviewAnchor({ ...base, guardBottom: 600, viewportHeight: 800 }),
-    ).toBeNull();
+  it("sits over the facts when neither below nor above has room", () => {
+    // A 1080p window: the rows just under the search, names too long for
+    // the gap beside them, too low for below and too high for above.
+    const tight = rows.map((row) => ({ ...row, leftEnd: 700 }));
+    const anchor = getHoverPreviewAnchor({
+      ...base,
+      rows: tight,
+      hovered: tight[3]!,
+      viewportHeight: 820,
+    });
+    expect(anchor).toEqual({
+      left: 732,
+      top: Math.round(610 - 336 / 2),
+      width: 460,
+      placement: "beside",
+    });
+  });
+
+  it("goes over the search rather than show nothing", () => {
+    const anchor = getHoverPreviewAnchor({
+      ...base,
+      guardBottom: 600,
+      viewportHeight: 800,
+    });
+    expect(anchor.top).toBeGreaterThanOrEqual(16);
+    expect(anchor.top + 331).toBeLessThanOrEqual(800 - 16);
+    expect(anchor.width).toBeGreaterThanOrEqual(300);
+  });
+
+  it("narrows to fit a short window", () => {
+    const anchor = getHoverPreviewAnchor({
+      ...base,
+      rows: rows.map((row) => ({ ...row, leftEnd: 700 })),
+      hovered: { ...rows[3]!, leftEnd: 700 },
+      guardBottom: 0,
+      viewportHeight: 300,
+    });
+    expect(anchor.width).toBeGreaterThanOrEqual(300);
+    expect(anchor.width).toBeLessThan(460);
+  });
+
+  it("always finds a place, even in a tiny window", () => {
+    const row = { top: 80, bottom: 140, leftEnd: 500, rightStart: 1000 };
+    const anchor = getHoverPreviewAnchor({
+      ...base,
+      hovered: row,
+      rows: [row],
+      guardBottom: 0,
+      viewportHeight: 200,
+    });
+    expect(anchor).toMatchObject({ placement: "beside", left: 532 });
+    expect(anchor.width).toBeGreaterThanOrEqual(300);
   });
 });

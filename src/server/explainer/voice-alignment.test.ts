@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alignTake } from "./voice-alignment";
+import { alignTake, findPauses, snapToPauses } from "./voice-alignment";
 
 /** The time a script word got, as [start, end]. */
 function timeOf(
@@ -132,5 +132,54 @@ describe("voice alignment", () => {
     expect(alignment.words).toHaveLength(3);
     expect(timeOf(text, alignment, "🚀")).toEqual([0.5, 0.5]);
     expect(alignment.total).toBe(2);
+  });
+});
+
+describe("pauses", () => {
+  const RATE = 24_000;
+  /** Tone (true) or silence (false) for each number of seconds. */
+  const pcm = (...parts: Array<[loud: boolean, seconds: number]>) =>
+    Buffer.concat(
+      parts.map(([loud, seconds]) => {
+        const part = Buffer.alloc(Math.round(seconds * RATE) * 2);
+        if (loud)
+          for (let at = 0; at < part.length; at += 2)
+            part.writeInt16LE((at / 2) % 40 < 20 ? 9_000 : -9_000, at);
+        return part;
+      }),
+    );
+
+  it("are the silences of an eighth of a second or more", () => {
+    expect(
+      findPauses(
+        pcm([true, 1], [false, 0.5], [true, 1], [false, 0.05], [true, 0.5]),
+        RATE,
+      ),
+    ).toEqual([{ start: 1, end: 1.5 }]);
+  });
+
+  const text = "Lost? It helps.";
+  const words = [
+    { from: 0, to: 5, start: 0.1, end: 0.9 },
+    { from: 6, to: 8, start: 0.95, end: 1.7 },
+    { from: 9, to: 15, start: 1.7, end: 2.2 },
+  ];
+
+  it("put the words beside them where the audio says", () => {
+    // "It" was heard inside the pause that comes before it.
+    const snapped = snapToPauses(text, words, [{ start: 0.8, end: 1.4 }], 0.08);
+    expect(snapped[0]).toMatchObject({ end: 0.8 });
+    expect(snapped[0]!.start).toBeCloseTo(0.18);
+    expect(snapped[1]).toMatchObject({ start: 1.4, end: 1.7 });
+    expect(snapped[2]!.start).toBeCloseTo(1.78);
+  });
+
+  it("move nothing when no gap between words is near", () => {
+    expect(snapToPauses(text, words, [{ start: 5, end: 6 }])).toEqual(words);
+  });
+
+  it("hold the first word back until the voice starts", () => {
+    const [first] = snapToPauses(text, words, [{ start: 0, end: 0.3 }]);
+    expect(first!.start).toBe(0.3);
   });
 });

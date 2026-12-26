@@ -1,13 +1,13 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { IntentLink } from "~/components/intent-link";
 import { Play, Star } from "lucide-react";
 import { RepoName } from "~/components/e6/repo-name";
 import type { FoldedItem } from "~/features/browse/renames";
 import type { VideoCard } from "~/features/explainer/catalog-types";
-import { videoFileUrl } from "~/features/explainer/file-url";
-import { formatCompact } from "~/lib/format";
+import { videoFileUrl, watchPath } from "~/features/explainer/file-url";
+import { formatClock, formatCompact } from "~/lib/format";
 import styles from "./video-grid.module.css";
 
 /**
@@ -18,10 +18,6 @@ export function teaserText(opening: string) {
   const text = opening.trim().replace(/\s+/g, " ");
   if (!text || /[.!?…]["')\]]?$/.test(text)) return text;
   return `${text.replace(/[\s,;:–—-]+$/, "")}…`;
-}
-
-function formatDuration(seconds: number) {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 /** Share of a still's pixels that stand out from its paper (ink, keys). */
@@ -151,8 +147,8 @@ function Poster({ card, eager }: { card: VideoCard; eager: boolean }) {
           onError={() => setState("title")}
         />
       )}
-      {/* Under the pointer: a small play key in the corner, off the
-          frame's own words. */}
+      {/* A small play key in the corner: under the pointer or on focus with
+          a mouse, always there on a touch screen. */}
       <span className={styles.hoverPlay} aria-hidden="true">
         <Play fill="currentColor" />
       </span>
@@ -192,8 +188,8 @@ export function VideoGrid({
             style={{ animationDelay: `${Math.min(index, 9) * 35}ms` }}
             className={styles.item}
           >
-            <Link
-              href={`/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}/video`}
+            <IntentLink
+              href={watchPath(card.owner, card.repo)}
               className={`e6-card ${styles.card}`}
               title={
                 formerly
@@ -208,7 +204,6 @@ export function VideoGrid({
                   repo={card.repo}
                   title={false}
                   className={styles.repo}
-                  ownerClassName={styles.owner}
                   repoClassName={styles.repoName}
                 />
                 {formerly && (
@@ -226,7 +221,7 @@ export function VideoGrid({
                   <span className={styles.length}>
                     <Play aria-hidden="true" fill="currentColor" />
                     <span className="sr-only">Play, </span>
-                    {formatDuration(card.durationSeconds)}
+                    {formatClock(card.durationSeconds)}
                   </span>
                   {card.stars > 0 && (
                     <span>
@@ -239,7 +234,7 @@ export function VideoGrid({
                   )}
                 </div>
               </div>
-            </Link>
+            </IntentLink>
           </li>
         );
       })}

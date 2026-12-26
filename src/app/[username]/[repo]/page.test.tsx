@@ -1,14 +1,39 @@
+// @vitest-environment node
+import { JSDOM } from "jsdom";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// React's cache() keeps nothing outside a server render: inside
+// `inOneRequest` it does here what it does there, one call per arguments.
+const { inOneRequest, requestCache } = vi.hoisted(() => {
+  let held: Map<unknown, Map<string, unknown>> | null = null;
+  return {
+    inOneRequest: async (work: () => Promise<void>) => {
+      held = new Map();
+      await work().finally(() => (held = null));
+    },
+    requestCache:
+      <Args extends unknown[], Result>(read: (...args: Args) => Result) =>
+      (...args: Args): Result => {
+        if (!held) return read(...args);
+        const calls = held.get(read) ?? new Map<string, unknown>();
+        held.set(read, calls);
+        const key = JSON.stringify(args);
+        if (!calls.has(key)) calls.set(key, read(...args));
+        return calls.get(key) as Result;
+      },
+  };
+});
 const {
   cachedReads,
   getStoredDiagramState,
   permanentRedirect,
   readHubIndex,
   readRelatedShard,
+  readWalkthrough,
 } = vi.hoisted(() => ({
+  readWalkthrough: vi.fn(async (): Promise<unknown> => ({ walkthrough: null })),
   cachedReads: [] as Array<{ key: string; revalidate: number }>,
   getStoredDiagramState: vi.fn(),
   readHubIndex: vi.fn(async (): Promise<unknown> => null),
@@ -23,6 +48,10 @@ const {
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("react", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  cache: requestCache,
+}));
 vi.mock("next/cache", () => ({
   unstable_cache:
     (
@@ -42,16 +71,18 @@ vi.mock("~/server/storage/architecture-hubs", () => ({
   readHubIndex,
   readHubPage: vi.fn(),
 }));
+vi.mock("~/server/walkthrough/store", () => ({ readWalkthrough }));
 vi.mock("./repo-page-client", () => ({ default: () => null }));
 
 import { JsonLd } from "~/components/json-ld";
+import { walkthroughFixture } from "~/features/diagram/walkthrough.fixture";
 import RepoPageClient from "./repo-page-client";
 import Repo, { generateMetadata } from "./page";
+import { CodeAhead } from "./code-ahead";
 import { PlaceholderRepo } from "./placeholder-repo";
 
 type ClientProps = {
   initialState: unknown;
-  initialStateIsAuthoritative: boolean;
   readout?: ReactNode;
 };
 
@@ -65,7 +96,8 @@ function parts(page: ReactElement) {
   const jsonLd = children.find((child) => child.type === JsonLd) as
     | ReactElement<{ data: { "@graph": Array<Record<string, unknown>> } }>
     | undefined;
-  return { client: client!, jsonLd: jsonLd! };
+  const script = children.find((child) => child.type === "script");
+  return { client: client!, jsonLd: jsonLd!, script };
 }
 
 const storedState = {
@@ -112,12 +144,44 @@ const storedState = {
   },
   latestSessionAudit: null,
   lastSuccessfulAt: "2026-09-19T00:00:00Z",
+  stargazerCount: 1_200,
 };
 
 describe("repository page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     cachedReads.length = 0;
+  });
+
+  it("shows the longer explanation when the repository has one", async () => {
+    getStoredDiagramState.mockResolvedValue(storedState);
+    readWalkthrough.mockResolvedValueOnce({ walkthrough: walkthroughFixture });
+    const page = await Repo({
+      params: Promise.resolve({ username: "acme", repo: "demo" }),
+    });
+    const html = renderToStaticMarkup(<>{parts(page).client.props.readout}</>);
+    expect(html).toContain("Demo is a small service");
+    expect(html).toContain(walkthroughFixture.flowTitle);
+    expect(cachedReads.map(({ key }) => key)).not.toContain(
+      "repo-page-storage-failure",
+    );
+  });
+
+  it("keeps a page without it only briefly when the read failed", async () => {
+    getStoredDiagramState.mockResolvedValue(storedState);
+    readWalkthrough.mockResolvedValueOnce({
+      walkthrough: null,
+      error: new Error("R2"),
+    });
+    const page = await Repo({
+      params: Promise.resolve({ username: "acme", repo: "demo" }),
+    });
+    const html = renderToStaticMarkup(<>{parts(page).client.props.readout}</>);
+    expect(html).toContain("Demo is a small service");
+    expect(cachedReads).toContainEqual({
+      key: "repo-page-storage-failure",
+      revalidate: 60,
+    });
   });
 
   it("uses the same lowercase image URL for both social platforms", async () => {
@@ -144,7 +208,7 @@ describe("repository page", () => {
     });
 
     expect(metadata.title).toBe(
-      "demo architecture diagram: how acme/demo is structured",
+      "Demo architecture diagram: how acme/demo is structured",
     );
     expect(metadata.description).toBe(
       "Demo is a small service that stores notes. Requests enter the app and are written to the store.",
@@ -153,10 +217,100 @@ describe("repository page", () => {
       "text/markdown": "/acme/demo.md",
     });
     expect(metadata.robots).toBeUndefined();
-    // The page's own cached read: no second storage read.
-    expect(cachedReads).toEqual([
-      { key: "public-diagram-state", revalidate: 21600 },
+    // Read straight from storage: nothing copied into the data cache.
+    expect(cachedReads).toEqual([]);
+  });
+
+  it("lets a reviewed smaller diagram qualify only while it has useful source links and detail", async () => {
+    const params = Promise.resolve({
+      username: "FlightCtl",
+      repo: "FlightCtl",
+    });
+    const nodes = Array.from({ length: 5 }, (_, i) => ({
+      ...storedState.graph.nodes[0],
+      id: "part" + i,
+      path: "src/part" + i + ".go",
+    }));
+    const edges = nodes
+      .slice(1)
+      .map((n) => ({ ...storedState.graph.edges[0], from: "part0", to: n.id }));
+    const graph = { ...storedState.graph, nodes, edges };
+    const state = {
+      ...storedState,
+      stargazerCount: 166,
+      explanation: storedState.explanation.repeat(3),
+      graph,
+    };
+    getStoredDiagramState.mockResolvedValue(state);
+    expect((await generateMetadata({ params })).robots).toBeUndefined();
+    const hidden = { googleBot: { index: false, follow: true } };
+    expect(
+      (
+        await generateMetadata({
+          params: Promise.resolve({ username: "fork", repo: "flightctl" }),
+        })
+      ).robots,
+    ).toMatchObject(hidden);
+    for (const change of [
+      { graph: null },
+      { graph: { ...graph, edges: edges.slice(0, 3) } },
+      {
+        graph: {
+          ...graph,
+          nodes: nodes.map((n) => ({ ...n, path: "main.go" })),
+        },
+      },
+      { explanation: "A short stub." },
+    ]) {
+      getStoredDiagramState.mockResolvedValue({ ...state, ...change });
+      expect((await generateMetadata({ params })).robots).toMatchObject(hidden);
+    }
+  });
+
+  it("hides a thin page from Googlebot alone", async () => {
+    const hidden = {
+      index: true,
+      follow: true,
+      googleBot: { index: false, follow: true },
+    };
+    for (const state of [
+      { ...storedState, stargazerCount: 12 },
+      { ...storedState, stargazerCount: undefined },
+      // An old diagram: a picture and a paragraph, no components.
+      { ...storedState, graph: null },
+    ]) {
+      getStoredDiagramState.mockResolvedValue(state);
+      const metadata = await generateMetadata({
+        params: Promise.resolve({ username: "acme", repo: "demo" }),
+      });
+      expect(metadata.robots).toEqual(hidden);
+    }
+    // A renamed repository has its page under the current name.
+    getStoredDiagramState.mockResolvedValue(storedState);
+    const renamed = await generateMetadata({
+      params: Promise.resolve({ username: "facebook", repo: "react" }),
+    });
+    expect(renamed.robots).toEqual(hidden);
+  });
+
+  it("spells the repository as GitHub does when the stored diagram knows", async () => {
+    getStoredDiagramState.mockResolvedValue({
+      ...storedState,
+      githubName: "Acme/DemoKit",
+    });
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ username: "acme", repo: "demokit" }),
+    });
+    expect(metadata.title).toBe(
+      "DemoKit architecture diagram: how Acme/DemoKit is structured",
+    );
+    expect(metadata.openGraph?.title).toBe(metadata.title);
+    expect(metadata.twitter?.title).toBe(metadata.title);
+    expect(metadata.openGraph?.images).toEqual([
+      expect.objectContaining({ alt: "Acme/DemoKit architecture diagram" }),
     ]);
+    // The addresses stay lowercase.
+    expect(metadata.alternates?.canonical).toBe("/acme/demokit");
   });
 
   it("keeps a page with no diagram out of the index, but not after a failed read", async () => {
@@ -202,13 +356,11 @@ describe("repository page", () => {
 
     expect(permanentRedirect).not.toHaveBeenCalled();
     expect(client.props.initialState).toBe(storedState);
-    expect(client.props.initialStateIsAuthoritative).toBe(true);
     // A good page keeps the 6-hour lifetime. The three reads start
     // together, so a page nobody has opened waits on one round trip.
     expect(cachedReads).toEqual([
       { key: "related-shard-v1", revalidate: 21600 },
       { key: "architecture-hubs-index-v1", revalidate: 21600 },
-      { key: "public-diagram-state", revalidate: 21600 },
     ]);
   });
 
@@ -238,6 +390,42 @@ describe("repository page", () => {
     expect(html).not.toContain("diagrams:");
   });
 
+  it("distinguishes entry points with the same parent directory and filename", async () => {
+    const paths = ["packages/web/src/index.ts", "packages/api/src/index.ts"];
+    getStoredDiagramState.mockResolvedValue({
+      ...storedState,
+      diagram: "flowchart TD\n  node_app --> node_db",
+      graph: {
+        ...storedState.graph,
+        nodes: storedState.graph.nodes.map((node, i) => ({
+          ...node,
+          path: paths[i],
+        })),
+      },
+    });
+    const { client } = parts(
+      await Repo({
+        params: Promise.resolve({ username: "acme", repo: "demo" }),
+      }),
+    );
+    const html = renderToStaticMarkup(<>{client.props.readout}</>);
+    const doc = new JSDOM(html).window.document;
+    const files = Array.from(doc.querySelectorAll("a > code"), (file) => [
+      file.textContent,
+      file.closest("a")?.href,
+    ]);
+    expect(files).toEqual([
+      [
+        "web/src/index.ts",
+        "https://github.com/acme/demo/blob/HEAD/packages/web/src/index.ts",
+      ],
+      [
+        "api/src/index.ts",
+        "https://github.com/acme/demo/blob/HEAD/packages/api/src/index.ts",
+      ],
+    ]);
+  });
+
   it("caches a page briefly when the related shard cannot be read", async () => {
     getStoredDiagramState.mockResolvedValue(storedState);
     readRelatedShard.mockResolvedValueOnce(null);
@@ -250,7 +438,7 @@ describe("repository page", () => {
       "Main entry points",
     );
     expect(cachedReads).toContainEqual({
-      key: "repo-page-related-failure",
+      key: "repo-page-storage-failure",
       revalidate: 60,
     });
   });
@@ -294,7 +482,6 @@ describe("repository page", () => {
     readHubIndex.mockResolvedValueOnce({
       version: 1,
       updatedAt: "2026-11-09T00:00:00Z",
-      candidates: 100,
       hubs: [
         {
           slug: "typescript",
@@ -366,6 +553,21 @@ describe("repository page", () => {
     });
   });
 
+  it("asks for the visitor's own diagram from the page when none is stored", async () => {
+    const page = async () =>
+      parts(
+        await Repo({
+          params: Promise.resolve({ username: "acme", repo: "demo" }),
+        }),
+      ).script;
+    getStoredDiagramState.mockResolvedValue(null);
+    expect(renderToStaticMarkup((await page())!)).toContain(
+      "/api/diagram-state",
+    );
+    getStoredDiagramState.mockResolvedValue(storedState);
+    expect(await page()).toBeUndefined();
+  });
+
   it("falls back to loading on the client when storage fails, caching that page briefly", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     getStoredDiagramState.mockRejectedValue(new Error("R2 timed out"));
@@ -376,7 +578,6 @@ describe("repository page", () => {
     );
 
     expect(client.props.initialState).toBeNull();
-    expect(client.props.initialStateIsAuthoritative).toBe(false);
     expect(client.props.readout).toBeUndefined();
     expect(jsonLd.props.data["@graph"][0]!["@type"]).toBe("WebPage");
     // The shortest revalidate read during a render sets the page's lifetime
@@ -384,7 +585,6 @@ describe("repository page", () => {
     expect(cachedReads).toEqual([
       { key: "related-shard-v1", revalidate: 21600 },
       { key: "architecture-hubs-index-v1", revalidate: 21600 },
-      { key: "public-diagram-state", revalidate: 21600 },
       { key: "repo-page-storage-failure", revalidate: 60 },
     ]);
     expect(JSON.parse(vi.mocked(console.error).mock.calls[0]![0])).toEqual({
@@ -399,8 +599,14 @@ describe("repository page", () => {
       params: Promise.resolve({ username: "user", repo: "repo" }),
     });
 
-    expect(page.type).toBe(PlaceholderRepo);
-    expect(page.props).toEqual({ username: "user", repo: "repo" });
+    const [shown, ahead] = page.props.children;
+    expect(shown.type).toBe(PlaceholderRepo);
+    expect(shown.props).toEqual({ username: "user", repo: "repo" });
+    // Its answer names the repository page's own code (browse fetches it
+    // ahead for that), which is never drawn here.
+    expect(ahead.type).toBe(CodeAhead);
+    expect(ahead.props.children.type).toBe(RepoPageClient);
+    expect(renderToStaticMarkup(ahead)).toBe("");
     expect(getStoredDiagramState).not.toHaveBeenCalled();
     expect(cachedReads).toEqual([]);
   });
@@ -412,5 +618,52 @@ describe("repository page", () => {
 
     expect(metadata.robots).toEqual({ index: false, follow: true });
     expect(metadata.openGraph).toBeUndefined();
+  });
+});
+
+describe("the page's read of its stored diagram", () => {
+  const params = Promise.resolve({ username: "acme", repo: "demo" });
+  const background = globalThis as { __openNextAls?: unknown };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    cachedReads.length = 0;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    delete background.__openNextAls;
+  });
+
+  it("is one storage read for the page and its metadata, with no token", async () => {
+    getStoredDiagramState.mockResolvedValue(storedState);
+    await inOneRequest(async () => {
+      await generateMetadata({ params });
+      await Repo({ params });
+    });
+    expect(getStoredDiagramState.mock.calls).toEqual([
+      [{ username: "acme", repo: "demo" }],
+    ]);
+  });
+
+  it("keeps the good page when it fails while the page is remade in the background", async () => {
+    getStoredDiagramState.mockRejectedValue(new Error("R2 timed out"));
+    background.__openNextAls = {
+      getStore: () => ({ isISRRevalidation: true }),
+    };
+    await expect(Repo({ params })).rejects.toThrow("R2 timed out");
+    await expect(generateMetadata({ params })).rejects.toThrow("R2 timed out");
+  });
+
+  it("answers a waiting visitor without it when it fails, for a minute", async () => {
+    getStoredDiagramState.mockRejectedValue(new Error("R2 timed out"));
+    background.__openNextAls = {
+      getStore: () => ({ isISRRevalidation: false }),
+    };
+    const { client } = parts(await Repo({ params }));
+    expect(client.props.initialState).toBeNull();
+    expect(cachedReads).toContainEqual({
+      key: "repo-page-storage-failure",
+      revalidate: 60,
+    });
   });
 });

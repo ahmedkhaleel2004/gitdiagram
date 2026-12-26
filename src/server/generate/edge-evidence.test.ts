@@ -126,4 +126,92 @@ describe("edge evidence", () => {
     const input = graph([edge("sip", "voice", "SipBridge.cs")]);
     expect(applyEdgeEvidence(input, context, tree).graph).toBe(input);
   });
+
+  it("drops an arrow the caller's own file contradicts, never a node's last one", () => {
+    const result = applyEdgeEvidence(
+      graph([
+        edge("host", "sip", "Program.cs"),
+        edge("host", "updater", "Program.cs"),
+        edge("sip", "voice", "SipBridge.cs"),
+        // SipBridge.cs was read in full and never mentions the updater.
+        edge("sip", "updater", "SipBridge.cs"),
+        // The README may show what the code read does not.
+        edge("host", "voice", "README.md"),
+      ]),
+      context,
+      tree,
+    );
+    expect(result.graph.edges.map(({ from, to }) => `${from} ${to}`)).toEqual([
+      "host sip",
+      "host updater",
+      "sip voice",
+      "host voice",
+    ]);
+    expect(result.contradictedEdgeCount).toBe(1);
+    const alone = applyEdgeEvidence(
+      graph([edge("sip", "updater", "SipBridge.cs")]),
+      context,
+      tree,
+    );
+    expect(alone.graph.edges).toMatchObject([
+      { from: "sip", to: "updater", style: "dashed", evidencePath: null },
+    ]);
+  });
+
+  it.each(["server/index.ts", "server/mod.ts"])(
+    "keeps an arrow through the module file %s",
+    (module) => {
+      const input: DiagramGraph = {
+        groups: [],
+        nodes: [
+          node("main", "server/main.ts"),
+          node("auth", "server/auth.ts"),
+          node("db", "server/db.ts"),
+        ],
+        edges: [edge("main", "auth"), edge("main", "db"), edge("auth", "db")],
+      };
+      const files = ["server/main.ts", "server/auth.ts", "server/db.ts"];
+      const result = applyEdgeEvidence(
+        input,
+        {
+          readPaths: files,
+          references: {
+            "server/main.ts": [module],
+            "server/auth.ts": ["server/db.ts"],
+          },
+        },
+        new Set([...files, module]),
+      );
+      expect(result.contradictedEdgeCount).toBe(0);
+      expect(result.graph.edges).toHaveLength(3);
+    },
+  );
+
+  it("leaves alone parts that talk without importing each other", () => {
+    const files = [
+      "web/api.ts",
+      "server/app.ts",
+      "web/main.ts",
+      "go/a.go",
+      "go/b.go",
+      "go/c.go",
+    ];
+    const input: DiagramGraph = {
+      groups: [],
+      nodes: files.map((path) => node(path.replace(/\W/g, "_"), path)),
+      edges: [
+        edge("web_api_ts", "server_app_ts", "web/api.ts"),
+        edge("go_a_go", "go_c_go", "go/a.go"),
+      ],
+    };
+    const result = applyEdgeEvidence(
+      input,
+      {
+        readPaths: files,
+        references: { "web/api.ts": ["web/main.ts"], "go/a.go": ["go/b.go"] },
+      },
+      new Set(files),
+    );
+    expect(result.graph).toBe(input);
+  });
 });

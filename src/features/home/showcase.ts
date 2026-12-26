@@ -10,12 +10,20 @@ import {
   type Rect,
 } from "~/components/e6/carved-geometry";
 import {
+  clearGroupNames,
+  crosses as runThrough,
+} from "~/components/e6/group-names";
+import {
+  horizontal,
   pathCorners,
+  segmentsOf,
+  vertical,
   type CarvedLayout,
   type Point,
+  type Segment,
 } from "~/features/diagram/carved-layout";
 
-import { widenCutKeys } from "./frame";
+import { onRim, widenCutKeys } from "./frame";
 
 /**
  * The home page's carving of an example: a showcase, so it reads at a
@@ -25,12 +33,13 @@ import { widenCutKeys } from "./frame";
  * names. Pure, so it is tested without a browser.
  */
 
-type Segment = { a: Point; b: Point };
-
 /** A named channel's name keeps this much of its channel showing at each
  *  end of the run it sits on (more where the run ends in an arrowhead). */
 const END_ROOM = 9;
 const TIP_ROOM = 16;
+/** On a run across, a name between two bends keeps more of the line
+ *  showing: short stubs either side read as brackets, not a channel. */
+const ACROSS_ROOM = 24;
 /** And this far from keys, other names and group names. */
 const CLEARANCE = 4;
 const STEP = 3;
@@ -39,34 +48,21 @@ const BESIDE_GAP = 5;
 /** …and at least this far from any other line on either side. */
 const BESIDE_CLEAR = 18;
 
-const vertical = ({ a, b }: Segment) => Math.abs(a[0] - b[0]) < 0.5;
-const horizontal = ({ a, b }: Segment) => Math.abs(a[1] - b[1]) < 0.5;
+/** A channel's straight runs, down to half a pixel. */
+const segments = (d: string) => segmentsOf(d, 0.5);
 
-function segments(d: string): Segment[] {
-  const points = pathCorners(d);
-  const out: Segment[] = [];
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.5) out.push({ a, b });
-  }
-  return out;
-}
+/** How far a channel runs, corner to corner. */
+const runLength = (runs: Segment[]) =>
+  runs.reduce(
+    (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
+    0,
+  );
 
 const near = (a: Rect, b: Rect, margin: number) =>
   a.x < b.x + b.w + margin &&
   b.x < a.x + a.w + margin &&
   a.y < b.y + b.h + margin &&
   b.y < a.y + a.h + margin;
-
-/** Whether a straight run passes through a box. */
-const runThrough = ({ a, b }: Segment, box: Rect) => {
-  const x0 = Math.min(a[0], b[0]);
-  const x1 = Math.max(a[0], b[0]);
-  const y0 = Math.min(a[1], b[1]);
-  const y1 = Math.max(a[1], b[1]);
-  return x1 > box.x && x0 < box.x + box.w && y1 > box.y && y0 < box.y + box.h;
-};
 
 /** Two runs that cross (one across the other, not end to end, not along
  *  each other: channels that merge into one trunk don't cross). */
@@ -118,11 +114,7 @@ function dropClimbs(geometry: CarvedGeometry): CarvedGeometry {
   };
   const grooves = geometry.grooves.filter((groove) => {
     if (middle(groove.to) >= middle(groove.from) - 20) return true;
-    const length = segments(groove.d).reduce(
-      (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
-      0,
-    );
-    return length <= LONG_CLIMB;
+    return runLength(segments(groove.d)) <= LONG_CLIMB;
   });
   return grooves.length === geometry.grooves.length
     ? geometry
@@ -234,6 +226,9 @@ function placeNames(
   geometry: CarvedGeometry,
   layout: CarvedLayout,
   measure: Measure,
+  /** Only on the drop into the part it names, for a channel that ends in
+   *  one: the rows open for it before it settles anywhere else. */
+  dropsOnly = false,
 ): CarvedGeometry {
   const runsOf = new Map(
     geometry.grooves.map((groove) => [groove.id, segments(groove.d)]),
@@ -246,45 +241,65 @@ function placeNames(
   ];
   // A name set beside its line keeps well clear of every other line, so it
   // can't be read as naming that one.
-  const clear = (box: Rect, own: string, beside: boolean) =>
-    !fixed.some((other) => near(box, other, CLEARANCE)) &&
-    !placed.some((other) => near(box, other, CLEARANCE)) &&
-    !geometry.pockets.some((pocket) => onRim(box, pocket)) &&
-    ![...runsOf].some(
-      ([id, runs]) =>
-        id !== own &&
-        runs.some((run) =>
-          runThrough(
-            run,
-            beside
-              ? {
-                  ...grow(box, 2),
-                  x: box.x - BESIDE_CLEAR,
-                  w: box.w + 2 * BESIDE_CLEAR,
-                }
-              : grow(box, 2),
-          ),
-        ),
+  // Asked of tens of thousands of spots: each run's box is worked out once.
+  const runBoxes = [...runsOf].map(([id, runs]) => ({
+    id,
+    boxes: runs.map(({ a, b }) => ({
+      x0: Math.min(a[0], b[0]),
+      x1: Math.max(a[0], b[0]),
+      y0: Math.min(a[1], b[1]),
+      y1: Math.max(a[1], b[1]),
+    })),
+  }));
+  const clear = (box: Rect, own: string, beside: boolean) => {
+    for (const other of fixed) if (near(box, other, CLEARANCE)) return false;
+    for (const other of placed) if (near(box, other, CLEARANCE)) return false;
+    const { x, y, w, h } = grow(box, 2);
+    const x0 = beside ? box.x - BESIDE_CLEAR : x;
+    const x1 = x0 + (beside ? box.w + 2 * BESIDE_CLEAR : w);
+    for (const { id, boxes } of runBoxes) {
+      if (id === own) continue;
+      for (const run of boxes)
+        if (run.x1 > x0 && run.x0 < x1 && run.y1 > y && run.y0 < y + h)
+          return false;
+    }
+    return !geometry.pockets.some(
+      (pocket) => onRim(box, pocket) && !widened(geometry, pocket, box),
     );
+  };
 
   // Names the carving placed first (they sit where the diagram meant),
-  // then the rest, shortest channel first (they have the least room).
+  // then the rest; each lot shortest last run first (they have the least
+  // room, and the names of a fan line up with theirs).
+  const lastRun = (id: string) => {
+    const run = runsOf.get(id)!.at(-1);
+    return run
+      ? Math.abs(run.b[0] - run.a[0]) + Math.abs(run.b[1] - run.a[1])
+      : 0;
+  };
   const order = [...geometry.grooves].sort((p, q) => {
     const pp = geometry.labels.some((label) => label.id === p.id) ? 0 : 1;
     const qq = geometry.labels.some((label) => label.id === q.id) ? 0 : 1;
-    return pp - qq;
+    return pp - qq || lastRun(p.id) - lastRun(q.id);
   });
+  const fromOf = new Map(geometry.grooves.map((g) => [g.id, g.from]));
   for (const groove of order) {
     const text = textOf.get(groove.id);
     if (!text) continue;
     const w = measure(text, "label") + LABEL_PAD;
     const was = geometry.labels.find((label) => label.id === groove.id);
+    // The heights its fan's names already took.
+    const level = placed
+      .filter((other) => fromOf.get(other.id) === groove.from)
+      .map((other) => other.y + other.h / 2);
     const spot = findSpot(
       groove,
       runsOf.get(groove.id)!,
       w,
       was,
       (box, beside) => clear(box, groove.id, beside),
+      dropsOnly,
+      level,
     );
     if (spot) placed.push({ id: groove.id, text, ...spot });
   }
@@ -298,15 +313,84 @@ const grow = (box: Rect, by: number): Rect => ({
   h: box.h + by * 2,
 });
 
-/** Partly inside a group and partly out: it reads as a collision. */
-function onRim(box: Rect, group: Rect) {
-  const touches = near(box, group, 0);
-  const within =
-    box.x >= group.x &&
-    box.x + box.w <= group.x + group.w &&
-    box.y >= group.y &&
-    box.y + box.h <= group.y + group.h;
-  return touches && !within;
+/** A name may hang this far past a side of the group it sits in: the
+ *  group grows to hold it (and keeps this much room around it). */
+const RIM_REACH = 48;
+const RIM_PAD = 8;
+
+/**
+ * The group's pocket grown across to hold a name that hangs past one of
+ * its sides (a name on a channel near the group's edge, wider than the
+ * keys around it), or null when it can't: the name isn't level with the
+ * group's inside, hangs too far, or the grown group would reach another
+ * group or a key that isn't its own.
+ */
+function widened(
+  geometry: CarvedGeometry,
+  pocket: CarvedGeometry["pockets"][number],
+  box: Rect,
+): Rect | null {
+  const top = pocket.labelBox.y + pocket.labelBox.h;
+  if (box.y < top || box.y + box.h > pocket.y + pocket.h) return null;
+  const x0 = Math.min(pocket.x, box.x - RIM_PAD);
+  const x1 = Math.max(pocket.x + pocket.w, box.x + box.w + RIM_PAD);
+  if (pocket.x - x0 > RIM_REACH || x1 - (pocket.x + pocket.w) > RIM_REACH)
+    return null;
+  // Only the strips it gains need to be free.
+  const strips: Rect[] = [];
+  if (x0 < pocket.x)
+    strips.push({ x: x0, y: pocket.y, w: pocket.x - x0, h: pocket.h });
+  if (x1 > pocket.x + pocket.w)
+    strips.push({
+      x: pocket.x + pocket.w,
+      y: pocket.y,
+      w: x1 - (pocket.x + pocket.w),
+      h: pocket.h,
+    });
+  const inside = (other: Rect) =>
+    other.x >= pocket.x &&
+    other.y >= pocket.y &&
+    other.x + other.w <= pocket.x + pocket.w &&
+    other.y + other.h <= pocket.y + pocket.h;
+  const crowded = strips.some(
+    (strip) =>
+      geometry.pockets.some(
+        (other) =>
+          other.id !== pocket.id &&
+          !inside(other) &&
+          near(strip, other, POCKET_GAP),
+      ) ||
+      geometry.tiles.some(
+        (tile) => !pocket.members.includes(tile.id) && near(strip, tile, 8),
+      ),
+  );
+  const grown = { x: x0, y: pocket.y, w: x1 - x0, h: pocket.h };
+  return crowded ? null : grown;
+}
+
+/** Every group grown to hold the names that hang past its sides. */
+function holdNames(geometry: CarvedGeometry): CarvedGeometry {
+  let changed = false;
+  const pockets = geometry.pockets.map((pocket) => {
+    let grown: typeof pocket = pocket;
+    for (const label of geometry.labels) {
+      if (!onRim(label, grown)) continue;
+      const room = widened(geometry, grown, label);
+      if (!room) continue;
+      grown = {
+        ...grown,
+        x: room.x,
+        w: room.w,
+        labelBox: { ...grown.labelBox, x: room.x + 10 },
+      };
+    }
+    if (grown !== pocket) changed = true;
+    return grown;
+  });
+  if (!changed) return geometry;
+  const x0 = Math.min(geometry.bounds.x0, ...pockets.map((p) => p.x));
+  const x1 = Math.max(geometry.bounds.x1, ...pockets.map((p) => p.x + p.w));
+  return { ...geometry, pockets, bounds: { ...geometry.bounds, x0, x1 } };
 }
 
 function findSpot(
@@ -315,6 +399,9 @@ function findSpot(
   w: number,
   was: Rect | undefined,
   clear: (box: Rect, beside: boolean) => boolean,
+  dropsOnly: boolean,
+  /** Heights a name on a drop lines up with first (its fan's names). */
+  level: readonly number[] = [],
 ): Rect | null {
   const box = (cx: number, cy: number): Rect => ({
     x: cx - w / 2,
@@ -335,8 +422,9 @@ function findSpot(
       // Which end is the arrowhead's.
       const tipAtHi = last && run.b[along] > run.a[along];
       const tipAtLo = last && !tipAtHi;
-      const from = lo + half + (tipAtLo ? TIP_ROOM : END_ROOM);
-      const to = hi - half - (tipAtHi ? TIP_ROOM : END_ROOM);
+      const room = along === 0 ? ACROSS_ROOM : END_ROOM;
+      const from = lo + half + (tipAtLo ? TIP_ROOM : room);
+      const to = hi - half - (tipAtHi ? TIP_ROOM : room);
       const fixedAt = run.a[1 - along]!;
       const onIt =
         centre !== null &&
@@ -366,8 +454,10 @@ function findSpot(
     );
   // On the run first (the channel stops either side of the name); failing
   // that, beside a downward run, just clear of its line.
-  for (const beside of [0, 1, -1]) {
-    for (const run of options) {
+  const drops = options.filter((run) => run.drop);
+  const tries = dropsOnly && drops.length ? drops : options;
+  for (const beside of dropsOnly && drops.length ? [0] : [0, 1, -1]) {
+    for (const run of tries) {
       if (beside ? run.along !== 1 : run.from > run.to) continue;
       const middle =
         run.onIt && centre ? centre[run.along]! : (run.from + run.to) / 2;
@@ -377,6 +467,12 @@ function findSpot(
       const from = beside ? run.lo : run.from;
       const to = beside ? run.hi : run.to;
       const mid = beside ? (from + to) / 2 : middle;
+      if (!beside && run.drop)
+        for (const at of level) {
+          if (at < from || at > to) continue;
+          const spot = box(x, at);
+          if (clear(spot, false)) return spot;
+        }
       for (let step = 0; step <= to - from; step += STEP) {
         for (const at of step ? [mid + step, mid - step] : [mid]) {
           if (at < from || at > to) continue;
@@ -396,13 +492,7 @@ function findSpot(
 export function untangle(geometry: CarvedGeometry): CarvedGeometry {
   const named = new Set(geometry.labels.map((label) => label.id));
   const runs = new Map(geometry.grooves.map((g) => [g.id, segments(g.d)]));
-  const length = (id: string) =>
-    runs
-      .get(id)!
-      .reduce(
-        (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
-        0,
-      );
+  const length = (id: string) => runLength(runs.get(id)!);
   let grooves = geometry.grooves.filter((groove) => named.has(groove.id));
   for (;;) {
     const crossings = new Map(grooves.map((g) => [g.id, 0]));
@@ -546,9 +636,13 @@ export function carveShowcase(
     /** Only channels between these keys (the ones a crop shows): the
      *  rest can't crowd their names. */
     keys?: ReadonlySet<string>;
+    /** Names go on the drops into the parts they name first, the rows
+     *  opening for them, before anywhere else on their channels: tidier,
+     *  but taller. */
+    dropsFirst?: boolean;
   },
 ): CarvedGeometry {
-  const { scale, stretch, measure, keys } = options;
+  const { scale, stretch, measure, keys, dropsFirst = false } = options;
   let stretched = stretchRows(layout, stretch);
   const carve = () =>
     widenCutKeys(carveLayout(stretched, { scale, measure }), measure);
@@ -569,7 +663,7 @@ export function carveShowcase(
         (groove) => keys.has(groove.from) && keys.has(groove.to),
       ),
     };
-  let named = placeNames(routed, stretched, measure);
+  let named = placeNames(routed, stretched, measure, dropsFirst);
   // Where a name found no room, open the rows around its channel a little
   // and try again: only the gaps that need it grow.
   const tried = new Map<string, number>();
@@ -586,8 +680,11 @@ export function carveShowcase(
       if (opened) break;
     }
     if (!opened) break;
-    named = placeNames(opened, stretched, measure);
+    named = placeNames(opened, stretched, measure, dropsFirst);
   }
+  // Names that found no room on their drops settle beside them, or on
+  // another run of their channel.
+  if (dropsFirst) named = placeNames(named, stretched, measure);
   // Channels still unnamed are left out; without them in the way, names
   // that found no room may now: place again until nothing changes.
   for (let round = 0; round < 3; round++) {
@@ -602,7 +699,57 @@ export function carveShowcase(
       measure,
     );
   }
-  return dropStranded(levelKeys(untangle(named)));
+  return holdNames(dropStranded(alignFans(levelKeys(untangle(named)))));
+}
+
+/**
+ * A fan's names on one line. Once the keys are level, a name on the drop
+ * into its part that sits off the height most of its fan's names share
+ * (a straight drop is longer, so its middle is higher) moves to that
+ * height, where its drop reaches and the spot is clear.
+ */
+export function alignFans(geometry: CarvedGeometry): CarvedGeometry {
+  const grooves = new Map(geometry.grooves.map((g) => [g.id, g]));
+  const drop = (name: Rect & { id: string }) => {
+    const groove = grooves.get(name.id);
+    const run = groove && segments(groove.d).at(-1);
+    if (!run || !vertical(run)) return null;
+    if (Math.abs(name.x + name.w / 2 - run.a[0]) > 1) return null;
+    return { from: groove.from, run };
+  };
+  const middle = (name: Rect) => Math.round((name.y + name.h / 2) * 2) / 2;
+  const labels = [...geometry.labels];
+  let changed = false;
+  for (let i = 0; i < labels.length; i++) {
+    const name = labels[i]!;
+    const mine = drop(name);
+    if (!mine) continue;
+    const counts = new Map<number, number>();
+    for (const other of labels)
+      if (other !== name && drop(other)?.from === mine.from)
+        counts.set(middle(other), (counts.get(middle(other)) ?? 0) + 1);
+    const [at, count] = [...counts].sort((p, q) => q[1] - p[1])[0] ?? [0, 0];
+    if (count < 2 || Math.abs(at - middle(name)) < 1) continue;
+    const lo = Math.min(mine.run.a[1], mine.run.b[1]);
+    const hi = Math.max(mine.run.a[1], mine.run.b[1]);
+    if (at < lo + name.h / 2 + END_ROOM || at > hi - name.h / 2 - TIP_ROOM)
+      continue;
+    const moved = { ...name, y: at - name.h / 2 };
+    const clear =
+      !geometry.tiles.some((tile) => near(moved, tile, CLEARANCE)) &&
+      !labels.some(
+        (other) => other !== name && near(moved, other, CLEARANCE),
+      ) &&
+      !geometry.grooves.some(
+        (groove) =>
+          groove.id !== name.id &&
+          segments(groove.d).some((run) => runThrough(run, grow(moved, 2))),
+      );
+    if (!clear) continue;
+    labels[i] = moved;
+    changed = true;
+  }
+  return changed ? { ...geometry, labels } : geometry;
 }
 
 /** A part in no group whose channels were all left out would float on its
@@ -785,10 +932,20 @@ function openGap(
         ? Math.ceil(NAMED_RUN + STAGGER - length)
         : 0;
   if (delta <= 0) return null;
-  const cut = (run.a[1] + run.b[1]) / 2;
-  if (geometry.tiles.some((tile) => tile.y < cut && tile.y + tile.h > cut))
-    return null;
-  const down = (y: number) => (y > cut ? y + delta : y);
+  // Through the run's middle, or the free line nearest it: a taller key
+  // in the row below can reach up past the middle of a short run.
+  const top = Math.min(run.a[1], run.b[1]);
+  const bottom = Math.max(run.a[1], run.b[1]);
+  const free = (y: number) =>
+    !geometry.tiles.some((tile) => tile.y < y && tile.y + tile.h > y);
+  const middle = (top + bottom) / 2;
+  let cut: number | null = null;
+  for (let step = 0; step <= (bottom - top) / 2 - 1 && cut === null; step++)
+    for (const y of step ? [middle - step, middle + step] : [middle])
+      if (cut === null && free(y)) cut = y;
+  if (cut === null) return null;
+  const at = cut;
+  const down = (y: number) => (y > at ? y + delta : y);
   const shiftPath = (d: string) =>
     d.replace(
       /(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g,
@@ -801,9 +958,7 @@ function openGap(
       ...pocket,
       y: down(pocket.y),
       h:
-        pocket.y < cut && pocket.y + pocket.h > cut
-          ? pocket.h + delta
-          : pocket.h,
+        pocket.y < at && pocket.y + pocket.h > at ? pocket.h + delta : pocket.h,
       labelBox: { ...pocket.labelBox, y: down(pocket.labelBox.y) },
     })),
     grooves: geometry.grooves.map((each) => ({
@@ -818,4 +973,23 @@ function openGap(
     })),
     bounds: { ...geometry.bounds, y1: geometry.bounds.y1 + delta },
   };
+}
+
+/**
+ * Each group's name moved along its top edge off any channel on show that
+ * runs in through it, as on the repository page (channels out of view
+ * don't count: they would push a name off its corner for nothing).
+ */
+export function clearShownGroupNames(
+  geometry: CarvedGeometry,
+  hidden: ReadonlySet<string>,
+): CarvedGeometry {
+  const cleared = clearGroupNames({
+    ...geometry,
+    grooves: geometry.grooves.filter((groove) => !hidden.has(groove.id)),
+    labels: geometry.labels.filter((label) => !hidden.has(label.id)),
+  });
+  return cleared.pockets === geometry.pockets
+    ? geometry
+    : { ...geometry, pockets: cleared.pockets };
 }

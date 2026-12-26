@@ -1,10 +1,12 @@
 import { z } from "zod";
 
+import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
 import {
   computeDiagramLayout,
   DiagramLayoutError,
 } from "~/server/diagram-layout/compute";
 import {
+  currentCarvingVersion,
   currentLayoutVersion,
   diagramChartHash,
   readStoredLayout,
@@ -12,20 +14,16 @@ import {
 } from "~/server/diagram-layout/store";
 import { trackWork } from "~/server/drain";
 import { internalOrigin } from "~/server/explainer/render-origin";
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields } from "~/server/generate/types";
+import { cronRefusal } from "~/server/http/shared-secret";
 import { errorText, logEvent } from "~/server/log";
 import { getPublicDiagramArtifact } from "~/server/storage/artifact-store";
+import { refreshLayoutPages } from "~/server/storage/repo-page-refresh";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
 
 const bodySchema = z.object({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   /** The layout version the asker reads; another is not laid out. */
   version: z.string().max(64).optional(),
 });
@@ -43,9 +41,8 @@ const answer = (status: number, body: Record<string, unknown>) =>
  * does not check out, or takes too long); 409: another layout version.
  */
 export async function POST(request: Request) {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`)
-    return answer(401, { ok: false, error: "Unauthorized." });
+  const refused = cronRefusal(request);
+  if (refused) return refused;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return answer(400, { ok: false, error: "Invalid username or repo." });
@@ -71,13 +68,30 @@ export async function POST(request: Request) {
     const { layout, text } = await trackWork(
       computeDiagramLayout(artifact.diagram, internalOrigin(request)),
     );
+    // Weighed here once, as the page would, so no visitor waits for it.
+    const first = prepareFirstDrawing({ layout, text }, artifact.diagram);
+    if (!first.drawing)
+      logEvent("warn", "diagram_layout.first_drawing_failed", {
+        repository,
+        reason: first.problem,
+      });
     await writeStoredLayout(username, repo, {
       version,
       chartHash,
       layout,
       text,
+      ...(first.drawing
+        ? {
+            carvings: {
+              version: currentCarvingVersion(),
+              candidates: first.drawing.candidates,
+            },
+          }
+        : {}),
       laidOutAt: new Date().toISOString(),
     });
+    // The page and share card may have been cached before this layout existed.
+    await refreshLayoutPages(username, repo);
     const elapsed = Date.now() - startedAt;
     logEvent("info", "diagram_layout.stored", {
       repository,

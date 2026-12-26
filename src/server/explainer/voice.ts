@@ -1,26 +1,32 @@
 import "server-only";
 
-import OpenAI, { toFile } from "openai";
-import { runProcess } from "~/server/child-process";
+import { wait } from "~/lib/abort";
+import { ffmpegPath, runProcess } from "~/server/child-process";
 import { logEvent } from "~/server/log";
 import { upstashCommand } from "~/server/storage/upstash";
-import { alignTake, type TimedWord } from "./voice-alignment";
+import type { Pronunciation } from "./script";
+import { hearWords } from "./voice-words";
+import {
+  alignTake,
+  findPauses,
+  snapToPauses,
+  type TimedWord,
+} from "./voice-alignment";
 
-// The narrator: OpenRouter's text-to-speech with Gemini 3.8 Flash TTS and
-// the Charon voice, chosen by ear in a blind bake-off (experiments/voices).
-// OpenRouter bills per use from a prepaid balance. The audio comes back
-// without timings, so whisper-1 transcribes the take with word times, which
-// are matched back onto the script (voice-alignment.ts).
-//
-// One style directs the whole take; punctuation in the script paces it.
-//
-// There is no other voice. When the OpenRouter balance runs out, new videos
-// pause (see voicePausedUntil) instead of paying for scripts no one can voice.
+import {
+  reserveVoice,
+  voiceConnection,
+  voiceExpiry,
+  voiceCreditUsd,
+  voiceResult,
+  VoiceUnavailableError,
+} from "./vertex-voice";
+export { voiceCreditUsd, VoiceUnavailableError };
 
-// VIDEO_VOICE_API_BASE points the voice at another server: the load test's
-// stand-in for the model APIs (scripts/video-model-replay.mjs).
-const speechApi = () =>
-  `${(process.env.VIDEO_VOICE_API_BASE?.trim() || "https://openrouter.ai/api/v1").replace(/\/$/, "")}/audio/speech`;
+// Keep Charon, the voice chosen in experiments/voices, and the same 24 kHz
+// raw PCM for timing and encoding. Vertex reads the whole script in one go.
+// Names it would misread are spelled out in the style, so the script, its
+// captions and its timings keep the real spelling (experiments/video-ending).
 const VOICE_MODEL = "google/gemini-3.8-flash-tts";
 const VOICE_NAME = "Charon";
 const STYLE =
@@ -31,22 +37,23 @@ const PAUSE_KEY = "video:v1:voice:paused-until";
 // How long new videos wait after the balance ran out before trying again.
 const OUT_OF_CREDIT_PAUSE_MS = 10 * 60_000;
 // The take's format: 24 kHz, mono, 16-bit.
-const PCM_BYTES_PER_SECOND = 24_000 * 2;
+const PCM_SAMPLE_RATE = 24_000;
+const PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE * 2;
 // Encoding a minute of speech takes ffmpeg well under a second.
 const ENCODE_TIMEOUT_MS = 30_000;
 
-/** The voice cannot be paid for right now; new videos are paused. */
-export class VoiceUnavailableError extends Error {}
-
 export function isVoiceConfigured(): boolean {
   return Boolean(
-    process.env.OPENROUTER_API_KEY?.trim() &&
+    process.env.VIDEO_VERTEX_CREDENTIALS?.trim() &&
+    Date.now() < voiceExpiry() &&
     process.env.OPENAI_API_KEY?.trim(),
   );
 }
 
 /** When paused new videos may start again (ms), or null when they may now. */
 export async function voicePausedUntil(): Promise<number | null> {
+  const left = await voiceCreditUsd();
+  if (left !== null && left < 1) return Date.now() + OUT_OF_CREDIT_PAUSE_MS;
   const until = Number(await upstashCommand<string | null>(["GET", PAUSE_KEY]));
   return until > Date.now() ? until : null;
 }
@@ -62,69 +69,41 @@ async function pauseVoice(ms: number, reason: string) {
   );
 }
 
-/** The OpenRouter balance left in USD, for the dashboard; null when unreadable. */
-export async function voiceCreditUsd(): Promise<number | null> {
-  const response = await fetch("https://openrouter.ai/api/v1/credits", {
-    headers: {
-      authorization: `Bearer ${process.env.OPENROUTER_API_KEY?.trim() ?? ""}`,
-    },
-    signal: AbortSignal.timeout(5_000),
-  });
-  if (!response.ok) return null;
-  const body = (await response.json()) as {
-    data?: { total_credits?: number; total_usage?: number };
-  };
-  const { total_credits: credits, total_usage: usage } = body.data ?? {};
-  return typeof credits === "number" && typeof usage === "number"
-    ? credits - usage
-    : null;
-}
-
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason as Error);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal!.reason as Error);
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-/** The take as raw 24 kHz mono 16-bit PCM, the only format this model returns. */
-async function requestTake(
-  text: string,
-  signal?: AbortSignal,
-): Promise<Buffer> {
+/** Ask for raw 24 kHz mono 16-bit PCM so no WAV header reaches the encoder. */
+async function requestTake(text: string, style: string, signal?: AbortSignal) {
+  const { url, token } = await voiceConnection(signal);
   for (let attempt = 0; ; attempt++) {
     const timeout = AbortSignal.timeout(TAKE_TIMEOUT_MS);
-    const response = await fetch(speechApi(), {
+    const settle = await reserveVoice();
+    const started = Date.now();
+    const response = await fetch(url, {
       method: "POST",
+      redirect: "error",
       headers: {
-        authorization: `Bearer ${process.env.OPENROUTER_API_KEY?.trim() ?? ""}`,
+        authorization: `Bearer ${token}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        model: VOICE_MODEL,
-        input: text,
-        voice: VOICE_NAME,
-        response_format: "pcm",
-        provider: {
-          options: {
-            "google-ai-studio": { speech_metadata: { style: STYLE } },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text, speech_metadata: { style } }],
           },
+        ],
+        generationConfig: {
+          speechConfig: { voiceConfig: { voice: VOICE_NAME } },
+          responseFormat: [
+            { audio: { mimeType: "AUDIO_L16", sampleRate: 24000 } },
+          ],
         },
       }),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    if (response.status === 402) {
+    if (!response.ok) await settle(0);
+    if ([401, 402, 403].includes(response.status)) {
       await response.body?.cancel().catch(() => undefined);
       await pauseVoice(OUT_OF_CREDIT_PAUSE_MS, "credit");
-      throw new VoiceUnavailableError("The voice balance has run out.");
+      throw new VoiceUnavailableError("Google voice access is unavailable.");
     }
     // Busy upstream or a server error: tried again, a little later each time.
     // The unread body is let go first, so it does not hold the connection.
@@ -133,23 +112,20 @@ async function requestTake(
       await wait(1_500 * 2 ** attempt, signal);
       continue;
     }
-    if (!response.ok)
-      throw new Error(
-        `The voice failed (${response.status}): ${(await response.text()).slice(0, 200)}`,
-      );
-    const audio = Buffer.from(await response.arrayBuffer());
-    if (!audio.length) throw new Error("The voice returned no audio.");
-    return audio;
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(`The voice failed (${response.status}).`);
+    }
+    const take = voiceResult(await response.json(), started);
+    await settle(take.costUsd);
+    return take;
   }
 }
 
 /** The PCM take as the 44.1 kHz, 128 kbps MP3 every stored take uses. */
 async function toMp3(pcm: Buffer, signal?: AbortSignal): Promise<Buffer> {
-  const ffmpeg = (await import("ffmpeg-static")).default as unknown as
-    string | null;
-  if (!ffmpeg) throw new Error("No ffmpeg binary for this platform.");
   return runProcess(
-    ffmpeg,
+    await ffmpegPath(),
     [
       "-loglevel",
       "error",
@@ -181,41 +157,9 @@ async function toMp3(pcm: Buffer, signal?: AbortSignal): Promise<Buffer> {
   );
 }
 
-// What voicing costs, estimated from list prices (OpenRouter's speech
-// endpoint returns only audio, no usage): Gemini 3.8 Flash TTS bills $0.50
-// per million text tokens in and $9 per million audio tokens out, at 25 audio
-// tokens a second; whisper-1 bills $0.006 a minute of audio.
-const TEXT_TOKEN_USD = 0.5 / 1e6;
-const AUDIO_TOKEN_USD = 9 / 1e6;
-const AUDIO_TOKENS_PER_SECOND = 25;
-const TRANSCRIPTION_USD_PER_MINUTE = 0.006;
-
-/** One take and its transcription; text is about four characters a token. */
-const voicingCostUsd = (text: string, seconds: number) =>
-  (text.length / 4) * TEXT_TOKEN_USD +
-  seconds * AUDIO_TOKENS_PER_SECOND * AUDIO_TOKEN_USD +
-  (seconds / 60) * TRANSCRIPTION_USD_PER_MINUTE;
-
 // Share of script words the transcription must hear exactly for its times to
 // be trusted; a clean take scores above 0.9 (names like "Zustand" can differ).
 const MIN_MATCHED = 0.75;
-
-/**
- * Words heard in the take, with times. No prompt: given the script as one,
- * whisper-1 often hallucinated or dropped half the take.
- */
-async function heardWords(mp3: Buffer, signal?: AbortSignal) {
-  const transcription = await new OpenAI().audio.transcriptions.create(
-    {
-      model: "whisper-1",
-      file: await toFile(mp3, "take.mp3", { type: "audio/mpeg" }),
-      response_format: "verbose_json",
-      timestamp_granularities: ["word"],
-    },
-    { signal },
-  );
-  return transcription.words ?? [];
-}
 
 export interface Take {
   /** The whole take as MP3. */
@@ -238,17 +182,38 @@ export interface Take {
  * heard cleanly). If that one is not heard well either, its words are spread
  * over the take by length rather than failing a run already paid for.
  */
-export async function speak(text: string, signal?: AbortSignal): Promise<Take> {
+export async function speak(
+  text: string,
+  say: Pronunciation[] = [],
+  signal?: AbortSignal,
+): Promise<Take> {
+  const style = [
+    STYLE,
+    ...say.map(
+      ({ name, sounds }) => `The name "${name}" is pronounced "${sounds}"`,
+    ),
+  ].join(". ");
   let costUsd = 0;
   for (let attempt = 0; ; attempt++) {
-    const pcm = await requestTake(text, signal);
+    const { pcm, costUsd: price } = await requestTake(text, style, signal);
     const seconds = pcm.length / PCM_BYTES_PER_SECOND;
-    costUsd += voicingCostUsd(text, seconds);
+    costUsd += price;
     const audio = await toMp3(pcm, signal);
-    const alignment = alignTake(text, await heardWords(audio, signal), seconds);
+    const heard = await hearWords(audio, seconds, signal);
+    costUsd += heard.costUsd;
+    const alignment = alignTake(text, heard.words, seconds);
     const take = { audio, seconds, voice: `${VOICE_MODEL}:${VOICE_NAME}` };
     if (alignment.total && alignment.matched / alignment.total >= MIN_MATCHED)
-      return { ...take, words: alignment.words, costUsd };
+      return {
+        ...take,
+        words: snapToPauses(
+          text,
+          alignment.words,
+          findPauses(pcm, PCM_SAMPLE_RATE),
+          heard.startsEarlyBy,
+        ),
+        costUsd,
+      };
     if (attempt >= 1) {
       logEvent("warn", "video.voice.untimed", {
         matched: alignment.matched,

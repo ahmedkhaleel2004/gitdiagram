@@ -1,10 +1,10 @@
 import {
   buildBrowseSearchParams,
   normalizeBrowseQuery,
-  type BrowseSort,
 } from "../features/browse/catalog";
 import { isUnknownComparePath } from "../features/compare/slugs";
 import { isUnknownGuidePath } from "../features/situations/slugs";
+import { OWN_FIRST_SEGMENTS } from "./site-sections";
 import { sponsorRotationSlot } from "./sponsor-campaign";
 
 // Pure helpers for the Cloudflare Worker entry (cloudflare/worker.ts). They
@@ -18,7 +18,16 @@ export interface CloudflareGeo {
   city?: unknown;
   latitude?: unknown;
   longitude?: unknown;
+  /** The number of the network the caller is on (its AS number). */
+  asn?: unknown;
 }
+
+/**
+ * The number of the caller's network, for the server. Cloudflare's bot score
+ * is not in `request.cf` on this plan (checked December 25, 2026), only in the
+ * zone's analytics.
+ */
+export const NETWORK_NUMBER_HEADER = "x-gitdiagram-network";
 
 // Headers the platform owns. A caller's own copies are always dropped, so
 // nobody can claim a place or an address.
@@ -39,6 +48,7 @@ const PLATFORM_HEADERS = [
   "x-forwarded-proto",
   "x-real-ip",
   "x-gitdiagram-warm",
+  NETWORK_NUMBER_HEADER,
 ];
 
 const text = (value: unknown, pattern: RegExp): string =>
@@ -59,6 +69,11 @@ export function platformHeaders(
   // The same-origin guard reads these; they are the platform's to state.
   headers.set("x-forwarded-host", url.host);
   headers.set("x-forwarded-proto", url.protocol.replace(/:$/, ""));
+  // A request the site makes to itself (the warm-ups, over a service binding)
+  // has no Host header. OpenNext takes the address of a background refresh
+  // from it: without one it asks for "undefined/videos", fails six times and
+  // blocks every visitor's own refresh of that page meanwhile.
+  headers.set("host", url.host);
 
   const ip = incoming.get("cf-connecting-ip")?.trim();
   if (ip) {
@@ -81,6 +96,8 @@ export function platformHeaders(
     headers.set("x-vercel-ip-latitude", latitude);
     headers.set("x-vercel-ip-longitude", longitude);
   }
+  if (typeof cf?.asn === "number" && cf.asn > 0)
+    headers.set(NETWORK_NUMBER_HEADER, String(cf.asn));
   return headers;
 }
 
@@ -127,6 +144,31 @@ export function isContainerPath(pathname: string): boolean {
 
 /** The internal route that lays diagrams out (asked for with CRON_SECRET). */
 const DIAGRAM_LAYOUT_CONTAINER_PATH = "/api/internal/diagram-layout";
+
+// During a rollout the container SDK can return a plain-text 500 instead
+// of throwing, or Chromium can exit while the layout route is evaluating
+// the diagram. Only this job can safely be replayed: it checks for a saved
+// layout with the same chart hash and version before doing any work.
+export async function interruptedLayout(
+  pathname: string,
+  response: Response,
+): Promise<boolean> {
+  if (
+    response.status !== 500 ||
+    pathname.replace(/\/+$/, "") !== DIAGRAM_LAYOUT_CONTAINER_PATH
+  )
+    return false;
+  const message = await response
+    .clone()
+    .text()
+    .catch(() => "");
+  return (
+    message === "Container suddenly disconnected, try again" ||
+    message.startsWith("Error proxying request to container:") ||
+    message.startsWith("Failed to start container:") ||
+    message.includes("Protocol error (Runtime.callFunctionOn): Target closed")
+  );
+}
 
 /**
  * The five-minute cron that writes the queued browse index entries (asked
@@ -205,7 +247,6 @@ export const CRON_ROUTES: Record<string, string> = {
 /** A rate-limit binding in wrangler.jsonc: requests per 60 s per address. */
 export type EdgeRateLimit =
   | "LIMIT_GENERATE_STREAM"
-  | "LIMIT_GENERATE_COST"
   | "LIMIT_GENERATE_CANCEL"
   | "LIMIT_DIAGRAM_STATE"
   | "LIMIT_VIDEO_START"
@@ -213,7 +254,6 @@ export type EdgeRateLimit =
 
 const RATE_LIMITED_PATHS: Record<string, EdgeRateLimit> = {
   "/api/generate/stream": "LIMIT_GENERATE_STREAM", // 20 a minute
-  "/api/generate/cost": "LIMIT_GENERATE_COST", // 60 a minute
   "/api/generate/cancel": "LIMIT_GENERATE_CANCEL", // 60 a minute
   "/api/diagram-state": "LIMIT_DIAGRAM_STATE", // 120 a minute
   // Not a Vercel rule: these two wake a container, which bills while awake.
@@ -223,43 +263,27 @@ const RATE_LIMITED_PATHS: Record<string, EdgeRateLimit> = {
   "/api/video/render": "LIMIT_VIDEO_START",
 };
 
-// First path segments that are the site's own, never a GitHub owner.
-const OWN_FIRST_SEGMENTS = new Set([
-  "api",
-  "phx9a",
-  "_next",
-  "out",
-  "sitemap",
-  "admin",
-  "mcp",
-  "mcp-app",
-  ".well-known",
-  "video-engine",
-  "sponsors",
-  "sponsor-previews",
-  "og-fonts",
-  // The diagram layout engine and its font (public/diagram-layout); no
-  // GitHub account has the name.
-  "diagram-layout",
-  // The comparison pages (/compare/{tool}). GitHub reserves the name, so no
-  // owner is called "compare".
-  "compare",
-  // The situation guides (/guides/{slug}). GitHub reserves this name too.
-  "guides",
-  // The architecture hubs (/architecture-examples/{hub}); no GitHub account
-  // has the name.
-  "architecture-examples",
-]);
+/** A path as the router reads it: decoded, one slash at a time, none last. */
+function routedPath(pathname: string): string {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    // Half an escape names no route.
+  }
+  return path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
+}
 
-/** `/owner/repo`, or with `images` its social pictures too. */
-function isRepositoryRoute(pathname: string, images: boolean): boolean {
+/**
+ * `/owner/repo`, its social pictures and the addresses its Markdown is
+ * rendered at (`/llms.txt`, `/llms.txt/{campaign}`).
+ */
+function isRepositoryRoute(pathname: string): boolean {
   const match =
-    /^\/([^/]+)\/[^/]+(\/(?:opengraph-image|twitter-image))?\/?$/.exec(
+    /^\/([^/]+)\/[^/]+(?:\/(?:opengraph-image|twitter-image|llms\.txt(?:\/[^/]+)?))?\/?$/.exec(
       pathname,
     );
-  if (!match?.[1] || OWN_FIRST_SEGMENTS.has(match[1].toLowerCase()))
-    return false;
-  return images || !match[2];
+  return Boolean(match?.[1] && !OWN_FIRST_SEGMENTS.has(match[1].toLowerCase()));
 }
 
 /**
@@ -285,10 +309,7 @@ export function isScannerPath(pathname: string): boolean {
 }
 
 export type EdgeDecision =
-  | { action: "deny"; rule: string }
-  | { action: "missing" }
-  | { action: "limit"; limit: EdgeRateLimit }
-  | null;
+  { action: "missing" } | { action: "limit"; limit: EdgeRateLimit } | null;
 
 /**
  * What the firewall does with a request before the app sees it.
@@ -297,10 +318,9 @@ export type EdgeDecision =
  */
 export function edgeDecision(
   pathname: string,
-  userAgent: string | null,
   verifiedCrawler = false,
 ): EdgeDecision {
-  const limit = RATE_LIMITED_PATHS[pathname];
+  const limit = RATE_LIMITED_PATHS[routedPath(pathname)];
   if (limit) return { action: "limit", limit };
   if (
     isScannerPath(pathname) ||
@@ -314,10 +334,11 @@ export function edgeDecision(
   // R2 writes from the credits, and being read is how AI assistants learn
   // GitDiagram, so they get the per-address limit below like everyone else.
   // Not a Vercel rule. A repository page that is not cached yet costs a
-  // render (about 150 ms of CPU) and two R2 writes, and there is no end of
-  // names to ask for. 120 a minute is far above a person, and room for a
-  // classroom behind one address; search engines Cloudflare has verified are never held back.
-  if (!verifiedCrawler && isRepositoryRoute(pathname, true))
+  // render (about 150 ms of CPU) and two R2 writes, its Markdown is rendered
+  // on every request, and there is no end of names to ask for. 120 a minute is
+  // far above a person, and room for a classroom behind one address; search
+  // engines Cloudflare has verified are never held back.
+  if (!verifiedCrawler && isRepositoryRoute(pathname))
     return { action: "limit", limit: "LIMIT_REPO_PAGE" };
   return null;
 }
@@ -354,21 +375,15 @@ export function sharedLifetime(
   const cacheControl = headers.get("cache-control") ?? "";
   if (/\b(?:private|no-store)\b/i.test(cacheControl)) return null;
   const cdn = headers.get("cdn-cache-control");
-  if (cdn !== null) {
-    if (/\b(?:private|no-store)\b/i.test(cdn)) return null;
-    const fresh =
-      directiveSeconds(cdn, "s-maxage") ?? directiveSeconds(cdn, "max-age");
-    if (fresh === null || fresh <= 0) return null;
-    return {
-      fresh,
-      stale: directiveSeconds(cdn, "stale-while-revalidate") ?? 0,
-    };
-  }
-  const fresh = directiveSeconds(cacheControl, "s-maxage");
+  if (cdn !== null && /\b(?:private|no-store)\b/i.test(cdn)) return null;
+  const source = cdn ?? cacheControl;
+  const fresh =
+    directiveSeconds(source, "s-maxage") ??
+    (cdn === null ? null : directiveSeconds(cdn, "max-age"));
   if (fresh === null || fresh <= 0) return null;
   return {
     fresh,
-    stale: directiveSeconds(cacheControl, "stale-while-revalidate") ?? 0,
+    stale: directiveSeconds(source, "stale-while-revalidate") ?? 0,
   };
 }
 
@@ -400,23 +415,20 @@ const HTML_LIMITED_OR_BOT_UA_RE =
   /[\w-]-Google|Google-[\w-]|Googlebot(?!-)|Googlebot$|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|\b(?:bot|crawler|spider|preview|unfurl|curl|wget|python-requests|go-http-client|oai-searchbot|chatgpt-user|claudebot|claude-user|perplexitybot|amazonbot|bytespider|telegrambot|embedly|outbrain|pinterest|meta-externalagent)\b/i;
 
 /**
- * Pages served from the small browse manifest (~110 KB) without loading the
- * full 280k browse index: 50 pages (1,000 entries) for Relevance and Most
- * stars, 100 pages (2,000 entries) for Newest. A test enforces equality with
- * `src/server/storage/browse-diagrams.ts`.
- */
-export const MANIFEST_BROWSE_PAGES: Partial<Record<BrowseSort, number>> = {
-  relevance: 50,
-  stars_desc: 50,
-  recent_desc: 100,
-};
-
-/**
  * Header presented by internal/post-deploy warmers (value = `CRON_SECRET`) to
  * bypass `LIMIT_REPO_PAGE` while still populating every public cache tier.
  * Always stripped before forwarding to the server.
  */
 export const WARM_SECRET_HEADER = "x-gitdiagram-warm";
+
+/** Whether two secrets are equal, in the same time wherever they differ. */
+export function sameText(given: string, wanted: string): boolean {
+  if (given.length !== wanted.length) return false;
+  let difference = 0;
+  for (let index = 0; index < given.length; index += 1)
+    difference |= given.charCodeAt(index) ^ wanted.charCodeAt(index);
+  return difference === 0;
+}
 
 /** Constant-time verification of the warm-up bypass header. */
 export function isAuthorizedWarmRequest(
@@ -425,12 +437,7 @@ export function isAuthorizedWarmRequest(
 ): boolean {
   const secret = cronSecret?.trim();
   const given = headers.get(WARM_SECRET_HEADER);
-  if (!secret || !given || given.length !== secret.length) return false;
-  let diff = 0;
-  for (let i = 0; i < given.length; i += 1) {
-    diff |= given.charCodeAt(i) ^ secret.charCodeAt(i);
-  }
-  return diff === 0;
+  return Boolean(secret && given && sameText(given, secret));
 }
 
 const POSTHOG_API_ORIGIN = "https://us.i.posthog.com";
@@ -498,15 +505,7 @@ export function posthogProxyHeaders(
 
 export type BrowseEdgeVariant =
   | "html"
-  | "rsc:root"
-  | "rsc:from-other"
-  | "rsc:from-browse"
-  | "rsc-prefetch:root"
-  | "rsc-prefetch:from-other"
-  | "rsc-prefetch:from-browse"
-  | `rsc-seg:${string}:root`
-  | `rsc-seg:${string}:from-other`
-  | `rsc-seg:${string}:from-browse`;
+  | `${"rsc" | "rsc-prefetch" | `rsc-seg:${string}`}:${BrowseStateTreeClass}`;
 
 type BrowseStateTreeClass = "root" | "from-other" | "from-browse";
 
@@ -530,11 +529,7 @@ function classifyBrowseStateTree(
   try {
     parsed = JSON.parse(decodeURIComponent(rawHeader));
   } catch {
-    try {
-      parsed = JSON.parse(rawHeader);
-    } catch {
-      return null;
-    }
+    return null;
   }
   if (!Array.isArray(parsed) || parsed[0] !== "") return null;
   if (parsed[3] === "metadata-only") return null;
@@ -925,8 +920,8 @@ export function matchesEtag(
  *
  * - a diagram run: a stream open for 10 to 60 s, which a dying isolate cuts;
  * - whatever loads the whole browse index (170,000 entries, tens of MB once
- *   parsed, kept in the isolate): a browse search or sort, the MCP server's
- *   search, the sitemaps, and the cron that rewrites the index;
+ *   parsed, kept in the isolate): the MCP server's search, the sitemaps, and
+ *   the cron that rewrites the index;
  * - the other crons.
  *
  * Each location's isolates of the local copy run one or two requests at a
@@ -943,7 +938,6 @@ export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
   // compact copy (about 25 MB, src/features/browse/compact-index.ts). Until
   // storage has that copy, the placed server asks the local copy for what
   // its manifest lacks (RUN_LOCAL_HEADER), never reading the JSON index.
-  if (path === "/browse" || path === "/api/browse-index") return false;
   return false;
 }
 
@@ -952,7 +946,7 @@ export function runsWhereTheVisitorIs(method: string, url: URL): boolean {
  * `gitdiagram-server-local`. The placed server asks this way for what its
  * small manifest cannot answer (src/server/browse-index-cache.ts), so the
  * whole index is never read there. A visitor sending it only moves their own
- * request to the copy that runs every search.
+ * request to the copy where they are.
  */
 export const RUN_LOCAL_HEADER = "x-gitdiagram-run-local";
 
@@ -980,8 +974,50 @@ const WARM_INDEX_PAGES = 144;
 const DEPLOY_WARM_MINUTES = 12;
 const DEPLOY_WARM_PAGES_PER_MINUTE = WARM_INDEX_PAGES / DEPLOY_WARM_MINUTES;
 
+/** Extra production warming automatically ends before the startup credits expire. */
+export function warmSchedule(
+  cron: string,
+  origin: string | undefined,
+  until: string | undefined,
+  now = Date.now(),
+) {
+  const accelerated =
+    origin === "https://gitdiagram.com" && now < Date.parse(until ?? "");
+  const every = accelerated ? 1 : 5;
+  const count = accelerated ? 1 : 2;
+  const tick = Math.floor(now / (every * 60_000));
+  const first = (tick * count) % WARM_INDEX_PAGES;
+  const due = cron === (accelerated ? "* * * * *" : "*/5 * * * *");
+  return {
+    accelerated,
+    indexPaths: due
+      ? Array.from({ length: count }, (_, offset) =>
+          warmIndexPage(first + offset),
+        )
+      : [],
+  };
+}
+
+/** Only public repository paths may be constructed from catalog results. */
+export function warmRepositoryPath(
+  owner: unknown,
+  repo: unknown,
+): string | null {
+  if (
+    typeof owner !== "string" ||
+    typeof repo !== "string" ||
+    !/^[a-z0-9][a-z0-9_-]{0,38}$/i.test(owner) ||
+    !/^[a-z0-9._-]{1,100}$/i.test(repo) ||
+    repo === "." ||
+    repo === ".." ||
+    OWN_FIRST_SEGMENTS.has(owner.toLowerCase())
+  )
+    return null;
+  return `/${owner}/${repo}`.toLowerCase();
+}
+
 /** The `idx`th (0 to 143) browse-index page of the warm set. */
-export function warmIndexPage(idx: number): string {
+function warmIndexPage(idx: number): string {
   if (idx < 50) return `/api/browse-index?page=${idx + 1}`;
   if (idx < 100) return `/api/browse-index?sort=stars_desc&page=${idx - 49}`;
   return `/api/browse-index?sort=recent_desc&page=${idx - 99}`;

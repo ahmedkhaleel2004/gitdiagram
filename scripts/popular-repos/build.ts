@@ -104,7 +104,6 @@ async function worker() {
       summary:
         explanationSummary(storedExplanationText(artifact.explanation), 150) ??
         null,
-      updated: artifact.lastSuccessfulAt.slice(0, 10),
     });
   }
 }

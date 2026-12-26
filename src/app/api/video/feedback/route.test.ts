@@ -123,6 +123,7 @@ describe("POST /api/video/feedback", () => {
     expect((await post(feedback)).status).toBe(429);
     mocks.take.mockRejectedValueOnce(new Error("Redis down"));
     expect((await post(feedback)).status).toBe(503);
+    expect(vi.mocked(console.error).mock.calls.join()).toContain("Redis down");
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
@@ -133,7 +134,7 @@ describe("POST /api/video/feedback", () => {
   });
 
   it("says so when the email could not be sent", async () => {
-    mocks.send.mockRejectedValue(new Error("Resend refused"));
+    mocks.send.mockRejectedValue(new Error("Email refused"));
     expect((await post(feedback)).status).toBe(502);
     expect(mocks.emit).not.toHaveBeenCalled();
   });

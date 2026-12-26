@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A stand-in for the model APIs a video generation calls (Anthropic, OpenAI,
-// OpenRouter's voice), so the pipeline can be load-tested without paying for
+// Vertex's voice), so the pipeline can be load-tested without paying for
 // model calls. It records one real generation, then answers any number of
 // later ones with what was recorded, at the recorded pace.
 //
@@ -11,7 +11,7 @@
 // the server is not on this machine):
 //   ANTHROPIC_BASE_URL=http://host:8078/anthropic
 //   OPENAI_BASE_URL=http://host:8078/openai/v1
-//   VIDEO_VOICE_API_BASE=http://host:8078/openrouter/api/v1
+//   VIDEO_VOICE_API_BASE=http://host:8078/vertex
 //
 // Replay matches a request to a recording by its exact body, else by its
 // shape (same path, model and tools), else by its path; so the generation
@@ -19,13 +19,7 @@
 // (which carry API keys) are forwarded when recording and never saved.
 // REPLAY_SPEED (default 1) divides the recorded waits.
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -33,7 +27,7 @@ import { join } from "node:path";
 const UPSTREAMS = {
   anthropic: "https://api.anthropic.com",
   openai: "https://api.openai.com",
-  openrouter: "https://openrouter.ai",
+  vertex: "https://aiplatform.googleapis.com",
 };
 const [mode, dirArg] = process.argv.slice(2);
 if (mode !== "record" && mode !== "replay") {
@@ -61,12 +55,10 @@ function shapeOf(path, body) {
   }
 }
 
-const recordings = existsSync(dir)
-  ? readdirSync(dir)
-      .filter((name) => name.endsWith(".json"))
-      .sort()
-      .map((name) => JSON.parse(readFileSync(join(dir, name), "utf8")))
-  : [];
+const recordings = readdirSync(dir)
+  .filter((name) => name.endsWith(".json"))
+  .sort()
+  .map((name) => JSON.parse(readFileSync(join(dir, name), "utf8")));
 let saved = recordings.length;
 // Round-robin position per shape and per path, for inexact matches.
 const turns = new Map();

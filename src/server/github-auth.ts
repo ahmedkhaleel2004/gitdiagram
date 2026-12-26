@@ -1,8 +1,7 @@
-import { createSign } from "node:crypto";
-
 import { sharedRead } from "~/server/shared-read";
+import { signedJwt } from "~/server/signed-jwt";
+import { readEnv, readRequiredEnv } from "~/server/storage/config";
 
-const GITHUB_API_VERSION = "2022-11-28";
 const GITHUB_APP_JWT_LIFETIME_SECONDS = 9 * 60;
 const GITHUB_APP_TOKEN_REFRESH_BUFFER_MS = 60_000;
 const GITHUB_APP_TOKEN_TIMEOUT_MS = 10_000;
@@ -28,48 +27,24 @@ const APP_CREDENTIAL = "app";
 const DEFAULT_THROTTLE_MS = 60_000;
 const MAX_THROTTLE_MS = 60 * 60_000;
 
-function readTrimmedEnv(name: string): string | undefined {
-  const value = process.env[name]?.trim();
-  return value ? value : undefined;
-}
-
-function toBase64Url(value: string) {
-  return Buffer.from(value).toString("base64url");
-}
-
+/** Only asked for the App credential, which is in the pool once it is set up. */
 function createGitHubAppJwt() {
-  const privateKey = readTrimmedEnv("GITHUB_PRIVATE_KEY");
-  const issuer =
-    readTrimmedEnv("GITHUB_APP_ID") ?? readTrimmedEnv("GITHUB_CLIENT_ID");
-
-  if (!privateKey || !issuer) {
-    throw new Error(
-      "Missing GitHub App credentials. Set GITHUB_PRIVATE_KEY and GITHUB_APP_ID or GITHUB_CLIENT_ID.",
-    );
-  }
-
   const now = Math.floor(Date.now() / 1000);
-  const header = toBase64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const payload = toBase64Url(
-    JSON.stringify({
+  return signedJwt(
+    {
       iat: now - 60,
       exp: now + GITHUB_APP_JWT_LIFETIME_SECONDS,
-      iss: issuer,
-    }),
+      iss: readEnv("GITHUB_APP_ID") ?? readRequiredEnv("GITHUB_CLIENT_ID"),
+    },
+    readRequiredEnv("GITHUB_PRIVATE_KEY"),
   );
-  const signer = createSign("RSA-SHA256");
-  signer.update(`${header}.${payload}`);
-  signer.end();
-  const signature = signer.sign(privateKey, "base64url");
-
-  return `${header}.${payload}.${signature}`;
 }
 
 function hasGitHubAppAuth() {
   return Boolean(
-    readTrimmedEnv("GITHUB_PRIVATE_KEY") &&
-    (readTrimmedEnv("GITHUB_APP_ID") || readTrimmedEnv("GITHUB_CLIENT_ID")) &&
-    readTrimmedEnv("GITHUB_INSTALLATION_ID"),
+    readEnv("GITHUB_PRIVATE_KEY") &&
+    (readEnv("GITHUB_APP_ID") || readEnv("GITHUB_CLIENT_ID")) &&
+    readEnv("GITHUB_INSTALLATION_ID"),
   );
 }
 
@@ -79,7 +54,7 @@ export function readGitHubPatPool() {
     .map((token) => token.trim())
     .filter(Boolean);
 
-  const singleToken = readTrimmedEnv("GITHUB_PAT");
+  const singleToken = readEnv("GITHUB_PAT");
   if (singleToken) {
     tokenPool.push(singleToken);
   }
@@ -176,11 +151,7 @@ export function hasUnthrottledGitHubCredential(
 }
 
 async function requestGitHubAppInstallationToken() {
-  const installationId = readTrimmedEnv("GITHUB_INSTALLATION_ID");
-  if (!installationId || !hasGitHubAppAuth()) {
-    throw new Error("Missing GitHub App installation auth configuration.");
-  }
-
+  const installationId = readRequiredEnv("GITHUB_INSTALLATION_ID");
   const timeoutSignal = AbortSignal.timeout(GITHUB_APP_TOKEN_TIMEOUT_MS);
   let response: Response;
   try {
@@ -188,11 +159,7 @@ async function requestGitHubAppInstallationToken() {
       `https://api.github.com/app/installations/${installationId}/access_tokens`,
       {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${createGitHubAppJwt()}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": GITHUB_API_VERSION,
-        },
+        headers: githubApiHeaders(createGitHubAppJwt()),
         cache: "no-store",
         signal: timeoutSignal,
       },
@@ -241,16 +208,50 @@ const sharedInstallationTokenRequest = sharedRead(
   requestGitHubAppInstallationToken,
 );
 
-async function getGitHubAppInstallationToken() {
-  if (
-    cachedInstallationToken &&
+function hasFreshInstallationToken(): boolean {
+  return (
+    cachedInstallationToken !== null &&
     cachedInstallationToken.expiresAtMs - Date.now() >
       GITHUB_APP_TOKEN_REFRESH_BUFFER_MS
-  ) {
-    return cachedInstallationToken.token;
-  }
+  );
+}
 
-  return sharedInstallationTokenRequest();
+async function getGitHubAppInstallationToken() {
+  return hasFreshInstallationToken()
+    ? cachedInstallationToken!.token
+    : sharedInstallationTokenRequest();
+}
+
+/**
+ * An instance that holds no App token yet has to ask GitHub for one first: a
+ * round trip a visitor waits through. While it does, a personal access token
+ * GitHub has not throttled takes this read; the App's turn comes with the next.
+ */
+function readyInsteadOfAppToken(): string | null {
+  if (hasFreshInstallationToken()) return null;
+  const now = Date.now();
+  const ready = readGitHubPatPool().find(
+    (token) => (exhaustedUntil.get(token) ?? 0) <= now,
+  );
+  if (!ready) return null;
+  sharedInstallationTokenRequest().catch((error: unknown) => {
+    // The next read that needs it asks again, and reports it then.
+    console.warn(
+      JSON.stringify({
+        event: "github_auth.installation_token_not_ready",
+        error: error instanceof Error ? error.message : "Unknown error",
+      }),
+    );
+  });
+  return ready;
+}
+
+export function githubApiHeaders(token?: string): Record<string, string> {
+  return {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
 }
 
 export async function getGitHubApiHeaders(options?: {
@@ -265,19 +266,8 @@ export async function getGitHubApiHeaders(options?: {
   const token =
     githubPat ||
     (credential === APP_CREDENTIAL
-      ? await getGitHubAppInstallationToken()
+      ? (readyInsteadOfAppToken() ?? (await getGitHubAppInstallationToken()))
       : credential);
 
-  if (!token) {
-    return {
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": GITHUB_API_VERSION,
-    } as Record<string, string>;
-  }
-
-  return {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": GITHUB_API_VERSION,
-  } as Record<string, string>;
+  return githubApiHeaders(token ?? undefined);
 }

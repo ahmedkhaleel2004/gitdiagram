@@ -25,7 +25,6 @@
   "workers_dev": false,
   "preview_urls": false,
   "limits": { "cpu_ms": 30000 },
-  // As for the site's Worker: every request logged while the credits last.
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.05,
@@ -35,6 +34,9 @@
   "vars": {
     "INDEXNOW_ENABLED": "1",
     "SITE_ORIGIN": "https://gitdiagram.com",
+    // Queue objects for page re-renders: the same number as in wrangler.jsonc,
+    // which says why.
+    "MAX_REVALIDATE_CONCURRENCY": "2",
   },
   // Only what server code reads through the ASSETS binding: the fonts of the
   // social pictures (src/server/og/cards.tsx). The site's own static files
@@ -44,6 +46,15 @@
     "binding": "ASSETS",
     "html_handling": "none",
   },
+  // Hears the words of a video's narration, inside the free daily allowance
+  // (src/server/explainer/workers-ai-words.ts).
+  "ai": { "binding": "AI" },
+  "send_email": [
+    {
+      "name": "VIDEO_FEEDBACK_EMAIL",
+      "allowed_sender_addresses": ["feedback@mail.gitdiagram.com"],
+    },
+  ],
   "services": [
     // Calls the app makes to itself (the revalidation queue, the container's
     // page refresh) enter through the site's Worker, as a visitor's would.
@@ -97,6 +108,11 @@
   "durable_objects": {
     "bindings": [
       {
+        "name": "RUNTIME_STATE",
+        "class_name": "RuntimeState",
+        "script_name": "gitdiagram-state",
+      },
+      {
         "name": "NEXT_CACHE_DO_QUEUE",
         "class_name": "DOQueueHandler",
         "script_name": "gitdiagram",
@@ -112,6 +128,13 @@
         "name": "US_RELAY",
         "class_name": "UsRelay",
         "script_name": "gitdiagram",
+      },
+      // The loaded copy of the browse index that answers searches
+      // (workers/browse-search). Its Worker must exist before this deploys.
+      {
+        "name": "BROWSE_SEARCH",
+        "class_name": "BrowseSearch",
+        "script_name": "gitdiagram-browse-search",
       },
     ],
   },

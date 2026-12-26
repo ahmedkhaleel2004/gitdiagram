@@ -9,6 +9,7 @@ import {
   DiagramStreamHttpError,
   getDiagramState,
 } from "~/features/diagram/api";
+import { publicCopyAt } from "~/features/diagram/public-copy";
 import type {
   DiagramStateResponse,
   DiagramStreamState,
@@ -18,6 +19,7 @@ import {
   type GenerationOutcome,
   useDiagramStream,
 } from "~/hooks/diagram/useDiagramStream";
+import { withOpenTimings } from "~/features/diagram/open-timing";
 import { isExampleRepo } from "~/lib/exampleRepos";
 
 type DiagramStateSyncMode = "foreground" | "background";
@@ -73,6 +75,11 @@ function toInitialStreamState(
     costSummary:
       stateRecord.latestSessionAudit?.finalCost ??
       stateRecord.latestSessionAudit?.estimatedCost,
+    publicCopyAt: publicCopyAt({
+      // The page reads its own state from the public store only.
+      visibility: "public",
+      storedAt: stateRecord.lastSuccessfulAt,
+    }),
   };
 }
 
@@ -101,8 +108,12 @@ function toGenerationFailure(
 export function useDiagram(
   username: string,
   repo: string,
+  /**
+   * The repository's stored public state, from the public store only: it is
+   * reported, offered as embeds and kept as recent by name, so never pass a
+   * private one.
+   */
   initialState?: DiagramStateResponse | null,
-  initialStateIsAuthoritative = false,
 ) {
   const [loading, setLoading] = useState<boolean>(
     !Boolean(initialState?.diagram),
@@ -112,7 +123,6 @@ export function useDiagram(
       ? new Date(initialState.lastSuccessfulAt)
       : undefined,
   );
-  const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
   const foregroundOperationRef = useRef<{
     activeId: number | null;
     nextId: number;
@@ -122,20 +132,9 @@ export function useDiagram(
   });
   const backgroundSyncRevisionRef = useRef(0);
 
-  const onStreamComplete = useCallback(
-    async (result: {
-      diagram: string;
-      explanation: string;
-      graph: DiagramStreamState["graph"];
-      latestSessionAudit: DiagramStreamState["latestSessionAudit"];
-      generatedAt?: string;
-    }) => {
-      if (result.generatedAt) {
-        setLastGenerated(new Date(result.generatedAt));
-      }
-    },
-    [],
-  );
+  const onStreamComplete = useCallback((generatedAt?: string) => {
+    if (generatedAt) setLastGenerated(new Date(generatedAt));
+  }, []);
 
   const beginForegroundOperation = useCallback(() => {
     const operationId = foregroundOperationRef.current.nextId + 1;
@@ -236,11 +235,20 @@ export function useDiagram(
       };
       if (outcome.status === "complete") {
         analytics.diagramSource = "generated";
-        captureDiagramEvent("diagram_generated", {
+        const generated = {
           ...common,
           is_private: analytics.visibility !== "public",
           byok: outcome.usedOwnKey ?? false,
-        });
+        };
+        // Only the run the page opened with has them.
+        if (attempt.trigger === "auto")
+          withOpenTimings(attempt, (timings) =>
+            captureDiagramEvent("diagram_generated", {
+              ...generated,
+              ...timings,
+            }),
+          );
+        else captureDiagramEvent("diagram_generated", generated);
         return;
       }
       captureDiagramEvent("diagram_failed", {
@@ -306,6 +314,13 @@ export function useDiagram(
             ? "error"
             : prev.status,
         diagram: storedDiagram ?? prev.diagram,
+        // The visitor's own private copy can replace the public one here.
+        publicCopyAt: storedDiagram
+          ? publicCopyAt({
+              visibility: stateRecord.visibility,
+              storedAt: stateRecord.lastSuccessfulAt,
+            })
+          : prev.publicCopyAt,
         explanation: stateRecord.explanation ?? prev.explanation,
         latestSessionAudit: latestAudit ?? prev.latestSessionAudit,
         costSummary:
@@ -313,13 +328,9 @@ export function useDiagram(
           latestAudit?.estimatedCost ??
           prev.costSummary,
         graph: stateRecord.graph ?? latestAudit?.graph ?? prev.graph,
-        graphAttempts: latestAudit?.graphAttempts ?? prev.graphAttempts,
         failureStage: shouldExposeFailure
           ? latestAudit?.failureStage
           : prev.failureStage,
-        validationError: shouldExposeFailure
-          ? latestAudit?.validationError
-          : prev.validationError,
         error: shouldExposeFailure
           ? failureMessage
           : storedDiagram
@@ -354,6 +365,7 @@ export function useDiagram(
         setState((prev) => ({
           ...prev,
           status: "idle",
+          startedAt: undefined,
           error: undefined,
           errorCode: undefined,
         }));
@@ -438,10 +450,6 @@ export function useDiagram(
   const runGenerationOperation = useCallback(
     async (failureMessage: string, trigger: GenerationTrigger) => {
       const operationId = beginForegroundOperation();
-      setState((prev) => ({
-        ...prev,
-        error: undefined,
-      }));
 
       try {
         await runTrackedGeneration(trigger);
@@ -501,16 +509,10 @@ export function useDiagram(
 
   useEffect(() => {
     if (initialState?.diagram) {
-      reportStoredView(
-        initialStateIsAuthoritative ? "public" : initialState.visibility,
-      );
-      if (!initialStateIsAuthoritative) {
-        void refreshStoredDiagram();
-        return;
-      }
+      reportStoredView("public");
 
       // The secret itself is HttpOnly. Ask only whether a private credential
-      // exists so an authoritative public artifact is not downloaded twice.
+      // exists so the page's own public artifact is not downloaded twice.
       let cancelled = false;
       void getCredentialStatus()
         .then((credentials) => {
@@ -535,8 +537,6 @@ export function useDiagram(
   }, [
     getDiagram,
     initialState?.diagram,
-    initialState?.visibility,
-    initialStateIsAuthoritative,
     refreshStoredDiagram,
     reportStoredView,
   ]);
@@ -549,14 +549,6 @@ export function useDiagram(
       "Failed to generate diagram with provided API key.",
       "api_key",
     );
-  };
-
-  const handleCloseApiKeyDialog = () => {
-    setShowApiKeyDialog(false);
-  };
-
-  const handleOpenApiKeyDialog = () => {
-    setShowApiKeyDialog(true);
   };
 
   const handleDiagramRenderError = useCallback(
@@ -575,30 +567,56 @@ export function useDiagram(
           // Mermaid's message can quote diagram text: public repos only.
           error_message: repoName ? renderMessage.slice(0, 200) : null,
         });
+        // Only a saved public diagram is safe to fetch again. Never
+        // discard an unsaved result or replay a generation.
+        if (
+          state.startedAt === undefined &&
+          analytics.diagramSource === "stored" &&
+          analytics.visibility === "public"
+        ) {
+          window.dispatchEvent(
+            new CustomEvent("gitdiagram:stored-render-error", {
+              detail: renderMessage,
+            }),
+          );
+        }
       }
       setState((prev) => ({
         ...prev,
         status: "error",
         error: `Diagram render failed: ${renderMessage}`,
         failureStage: "browser_render",
-        validationError: renderMessage,
       }));
     },
-    [repository, repositoryAnalytics, setState, state.diagram],
+    [repository, repositoryAnalytics, setState, state.diagram, state.startedAt],
   );
+
+  // The diagram is still here: only the failure to draw it goes.
+  const handleDrawAgain = useCallback(() => {
+    setState((prev) =>
+      prev.failureStage === "browser_render"
+        ? {
+            ...prev,
+            // Still being saved, or done.
+            status: loading ? "diagram_compiling" : "complete",
+            error: undefined,
+            failureStage: undefined,
+          }
+        : prev,
+    );
+  }, [loading, setState]);
 
   return {
     diagram,
     error,
     loading,
     lastGenerated,
-    showApiKeyDialog,
     handleApiKeySaved,
-    handleCloseApiKeyDialog,
-    handleOpenApiKeyDialog,
     handleRegenerate,
+    handleAccessSaved: getDiagram,
     handleCancel,
     handleDiagramRenderError,
+    handleDrawAgain,
     state,
   };
 }

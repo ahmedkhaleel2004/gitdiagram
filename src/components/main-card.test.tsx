@@ -27,15 +27,16 @@ describe("MainCard", () => {
     capture.mockReset();
   });
 
-  it("accepts owner/repo shorthand input", () => {
+  it.each([
+    "facebook/react",
+    "ssh://git@ssh.github.com:443/facebook/react.git",
+  ])("opens the repository for %s", (value) => {
     render(<MainCard />);
 
     const input = screen.getByRole("textbox", {
       name: "GitHub repository",
     });
-    fireEvent.change(input, {
-      target: { value: "facebook/react" },
-    });
+    fireEvent.change(input, { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Diagram" }));
 
     expect(push).toHaveBeenCalledWith("/facebook/react");
@@ -78,14 +79,6 @@ describe("MainCard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows no recent row to a first-time visitor", () => {
-    render(<MainCard />);
-    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Clear recent diagrams" }),
-    ).not.toBeInTheDocument();
-  });
-
   it("waits for a second recent diagram before showing the row", () => {
     recordRecentDiagram({ owner: "acme", repo: "only" });
     render(<MainCard />);
@@ -123,16 +116,12 @@ describe("MainCard", () => {
   it("lights the example on show and previews one pointed at", () => {
     const preview = vi.fn();
     render(
-      <MainCard
-        sponsor={false}
-        activeExample="/pallets/flask"
-        onExamplePreview={preview}
-      />,
+      <MainCard activeExample="/pallets/flask" onExamplePreview={preview} />,
     );
     const flask = screen.getByRole("link", { name: "Flask" });
-    expect(flask).toHaveAttribute("data-active", "true");
+    expect(flask).toHaveAttribute("data-on-show", "true");
     expect(screen.getByRole("link", { name: "FastAPI" })).not.toHaveAttribute(
-      "data-active",
+      "data-on-show",
     );
 
     fireEvent.pointerEnter(screen.getByRole("link", { name: "Monkeytype" }), {

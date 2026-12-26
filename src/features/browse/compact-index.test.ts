@@ -3,9 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   getBrowsePageFromPreparedIndex,
-  mostRelevantBrowseEntries,
-  mostStarredBrowseEntries,
   prepareBrowseIndex,
+  toRepoKey,
   relevanceRotation,
   type BrowseIndexEntry,
   type BrowseQuery,
@@ -16,6 +15,7 @@ import {
   compactEntries,
   compactTopEntries,
   encodeCompactBrowseIndex,
+  freeCompactBrowseIndex,
   getBrowsePageFromCompactIndex,
   gzipCompactBrowseIndex,
   readCompactBrowseIndex,
@@ -158,15 +158,23 @@ describe("compact browse index", () => {
     expect(JSON.stringify(compactEntries(index))).toBe(JSON.stringify(entries));
   });
 
+  it("finds a repository by its pasted GitHub link", () => {
+    const index = buildCompactBrowseIndex(makeEntries(60), "g");
+    const page = getBrowsePageFromCompactIndex(index, {
+      q: "https://github.com/upper/case/issues",
+    });
+    expect(page.items.map(({ repo }) => repo)).toEqual(["Case"]);
+  });
+
   it("keeps the manifest's first pages of Most stars and Relevance", () => {
     const entries = makeEntries(4_500);
     const index = buildCompactBrowseIndex(entries, "g");
-    expect(compactTopEntries(index, "stars_desc", 1_000)).toEqual(
-      mostStarredBrowseEntries(entries, 1_000),
-    );
-    expect(compactTopEntries(index, "relevance", 1_000)).toEqual(
-      mostRelevantBrowseEntries(entries, 1_000),
-    );
+    const prepared = prepareBrowseIndex(entries, "recent_desc");
+    for (const sort of ["stars_desc", "relevance"] as const) {
+      expect(compactTopEntries(index, sort, 1_000)).toEqual(
+        getBrowsePageFromPreparedIndex(prepared, { sort }, 1_000).items,
+      );
+    }
   });
 
   // 20k names: seconds when the whole suite runs at once.
@@ -191,11 +199,71 @@ describe("compact browse index", () => {
       expect(read.languages).toEqual(built.languages);
       expect(read.orders).toEqual(built.orders);
       expect(read.exceptions).toEqual(built.exceptions);
+      expect(compactEntries(read)).toEqual(entries);
       expectSamePages(
         entries,
         read,
-        QUERIES.filter((query) => query.rotation !== now - 2),
+        QUERIES.filter(
+          (query) =>
+            query.page === 1 &&
+            query.minStars === 0 &&
+            query.rotation !== now - 2,
+        ),
       );
+    },
+  );
+
+  it(
+    "lists the same pages with everything kept as bytes",
+    { timeout: 20_000 },
+    async () => {
+      const entries = makeEntries(30_000, 5);
+      // One run has names that are not ASCII: it is made into a string.
+      entries[29_000] = { ...entries[29_000]!, repo: "caf\u00e9-aab-\u6f22" };
+      // Kept whole, with what could be taken for the end of an entry.
+      entries[77] = {
+        ...entries[77]!,
+        language: '"exceptions":[ }],[ \\',
+        lastSuccessfulAt: '}"\\',
+      };
+      const built = buildCompactBrowseIndex(entries, "g");
+      const gzipped = await gzipCompactBrowseIndex(built);
+      const read = await readCompactBrowseIndex(new Blob([gzipped]).stream(), {
+        asBytes: true,
+      });
+      const kinds = read.names.map((run) => typeof run);
+      expect(new Set(kinds)).toEqual(new Set(["object", "string"]));
+
+      const needles = [
+        "aab",
+        "ab-",
+        "aa",
+        "o-",
+        "caf\u00e9",
+        "\u6f22",
+        "\ud800",
+      ];
+      for (let i = 0; i < 300; i++) {
+        const { username, repo } = entries[(i * 97) % entries.length]!;
+        const name = `${username}/${repo}`;
+        needles.push(name.slice(i % 7, (i % 7) + 1 + (i % 11)));
+      }
+      for (const q of needles)
+        for (const query of [{ q }, { q, sort: "name", page: 3 }])
+          expect(
+            JSON.stringify(getBrowsePageFromCompactIndex(read, query)),
+            q,
+          ).toBe(JSON.stringify(getBrowsePageFromCompactIndex(built, query)));
+      expect(JSON.stringify(compactEntries(read))).toBe(
+        JSON.stringify(entries),
+      );
+      expect(await gzipCompactBrowseIndex(read)).toEqual(gzipped);
+
+      freeCompactBrowseIndex(read);
+      expect(read.stars).toHaveLength(0);
+      expect(
+        read.names.filter((run) => run.length && typeof run !== "string"),
+      ).toEqual([]);
     },
   );
 
@@ -266,6 +334,14 @@ describe("compact browse index", () => {
           Date.parse(entry.lastSuccessfulAt),
         );
       });
+      const extra = new Set(entries.slice(0, 12).map(toRepoKey));
+      expect(listing.entriesWithStars(1_000, extra)).toEqual(
+        entries.filter(
+          (entry) =>
+            (entry.stargazerCount ?? -1) >= 1_000 ||
+            extra.has(toRepoKey(entry)),
+        ),
+      );
       expect(listing.entriesWithStars(1_000)).toEqual(
         entries.filter((entry) => (entry.stargazerCount ?? -1) >= 1_000),
       );

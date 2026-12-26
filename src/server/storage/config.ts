@@ -1,4 +1,5 @@
-function readEnv(name: string): string | undefined {
+/** A setting, trimmed; undefined when unset or blank. */
+export function readEnv(name: string): string | undefined {
   const value = process.env[name]?.trim();
   return value ? value : undefined;
 }

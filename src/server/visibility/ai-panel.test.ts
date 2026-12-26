@@ -11,16 +11,10 @@ vi.mock("~/server/storage/upstash", () => ({
   upstashPipeline,
 }));
 
-const { askPanelEngine, openRouterBalanceUsd } = vi.hoisted(() => ({
-  askPanelEngine: vi.fn(),
-  openRouterBalanceUsd: vi.fn(),
-}));
+const { askPanelEngine } = vi.hoisted(() => ({ askPanelEngine: vi.fn() }));
 vi.mock("./ai-panel-ask", () => ({
   askPanelEngine,
-  openRouterBalanceUsd,
   panelEngineConfigured: () => true,
-  usesOpenRouter: (engine: string) =>
-    engine === "gemini" || engine === "perplexity",
   panelModels: () => ({
     chatgpt: "gpt",
     claude: "claude",
@@ -31,7 +25,12 @@ vi.mock("./ai-panel-ask", () => ({
 
 import type { PanelAnswer, PanelEngine } from "~/features/admin/ai-panel";
 import type { AskResult } from "./ai-ask";
-import { askOpenQuestions, panelWeek, runPanelStep } from "./ai-panel";
+import {
+  askOpenQuestions,
+  panelEngines,
+  panelWeek,
+  runPanelStep,
+} from "./ai-panel";
 import { AI_PANEL_PROMPTS, type PanelPrompt } from "./ai-panel-prompts";
 
 const PROMPTS: PanelPrompt[] = [
@@ -45,12 +44,10 @@ const result = (text: string, citations: string[] = []): AskResult => ({
   citations,
   sources: citations,
   costUsd: 0.01,
-  truncated: false,
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  openRouterBalanceUsd.mockResolvedValue(100);
 });
 
 describe("panelWeek", () => {
@@ -58,6 +55,17 @@ describe("panelWeek", () => {
     expect(panelWeek(Date.parse("2026-11-09T14:00:00Z"))).toBe("2026-11-09");
     expect(panelWeek(Date.parse("2026-11-15T23:59:00Z"))).toBe("2026-11-09");
     expect(panelWeek(Date.parse("2026-11-16T00:00:00Z"))).toBe("2026-11-16");
+  });
+});
+
+describe("panelEngines", () => {
+  it("asks ChatGPT in a month's first week only", () => {
+    const asks = (week: string) => panelEngines(week).includes("chatgpt");
+    expect(asks("2027-01-04")).toBe(true);
+    expect(asks("2027-01-11")).toBe(false);
+    expect(asks("2026-12-28")).toBe(false);
+    expect(asks("2026-12-07")).toBe(true);
+    expect(panelEngines("2027-01-11")).toHaveLength(3);
   });
 });
 
@@ -122,6 +130,15 @@ describe("askOpenQuestions", () => {
     expect(calls).toBe(8);
   });
 
+  it("keeps going when saving a question over the budget fails", async () => {
+    const save = vi.fn(async () => {
+      throw new DOMException("timed out", "TimeoutError");
+    });
+    const { asked } = await run({ maxUsd: 0, save });
+    expect(asked).toBe(0);
+    expect(save).toHaveBeenCalledTimes(8);
+  });
+
   it("skips what is already answered and retries a failure once", async () => {
     const ok = { costUsd: 0.5, attempts: 1 } as PanelAnswer;
     const stored = new Map<string, PanelAnswer>([
@@ -148,22 +165,6 @@ describe("askOpenQuestions", () => {
     expect(
       saved.filter((a) => a.error === "Over the week's budget.").length,
     ).toBe(6);
-  });
-
-  it("skips Gemini and Perplexity when the OpenRouter balance is under the floor", async () => {
-    const { saved, asked } = await run({
-      openRouterBalance: async () => 4,
-      openRouterFloor: 15,
-    });
-    expect(asked).toBe(4);
-    const skipped = saved.filter((a) => a.error?.startsWith("Skipped"));
-    expect(skipped.map((a) => a.engine).sort()).toEqual([
-      "gemini",
-      "gemini",
-      "perplexity",
-      "perplexity",
-    ]);
-    expect(skipped[0]!.attempts).toBe(2);
   });
 
   it("records a failed question and leaves the rest for the next firing near the deadline", async () => {
@@ -217,21 +218,18 @@ describe("runPanelStep", () => {
     upstashCommand.mockImplementation(async (command: unknown[]) => {
       if (command[0] === "SET") return "OK";
       if (command[0] === "HGETALL") return [];
-      if (command[0] === "GET")
-        return command[1] === "ai-panel:v1:started:2026-11-09"
-          ? "2026-11-09T14:00:00.000Z"
-          : null;
+      if (command[0] === "GET") return null;
       return 1;
     });
     upstashPipeline.mockResolvedValue([]);
     askPanelEngine.mockResolvedValue(result("Use **GitDiagram**."));
     const out = await runPanelStep({
       deadline: Date.now() + 200_000,
-      now: Date.parse("2026-11-09T14:00:00Z"),
+      now: Date.parse("2026-12-07T14:00:00Z"),
     });
     const total = AI_PANEL_PROMPTS.length * 4;
     expect(out).toMatchObject({
-      week: "2026-11-09",
+      week: "2026-12-07",
       asked: total,
       open: 0,
       finished: true,
@@ -241,7 +239,7 @@ describe("runPanelStep", () => {
     );
     expect(hsets.length).toBe(total);
     const final = upstashPipeline.mock.calls.at(-1)![0] as unknown[][];
-    expect(final[0]![1]).toBe("ai-panel:v1:report:2026-11-09");
+    expect(final[0]![1]).toBe("ai-panel:v1:report:2026-12-07");
     const report = JSON.parse(final[0]![2] as string);
     expect(report.finishedAt).not.toBeNull();
     expect(report.engines.chatgpt.mentioned).toBe(AI_PANEL_PROMPTS.length);

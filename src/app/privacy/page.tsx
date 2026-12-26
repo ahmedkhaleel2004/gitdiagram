@@ -12,7 +12,7 @@ const sections: TextPageSection[] = [
   {
     heading: "What GitDiagram reads",
     body: [
-      "When you ask for a diagram or video, GitDiagram reads that repository's file tree, README and a few source files through the GitHub API. Diagrams and videos of public repositories are stored and shown to anyone who opens the same repository.",
+      "When you ask for a diagram or video, GitDiagram reads that repository's file tree, README and source files from GitHub. Diagrams and videos of public repositories are stored and shown to anyone who opens the same repository.",
       "For a private repository, choose Continue with GitHub: it gives GitDiagram read-only access to only the repositories you pick, and you can remove it anytime in your GitHub settings. Or use a personal access token of your own instead. Either one is kept in a protected browser cookie, sent with each request and never saved on our servers; the diagram is stored in a separate private location that only your GitHub access can reach.",
     ],
   },
@@ -56,7 +56,7 @@ const sections: TextPageSection[] = [
   {
     heading: "Who processes data",
     body: [
-      "Cloudflare (hosting, storage and live visitor counts), Upstash (rate-limit counters), PostHog (analytics), Resend (delivering feedback emails), Stripe (payments), GitHub (repository data), and the AI providers that write diagrams, videos and narration (OpenAI, Anthropic and OpenRouter). Repository content is sent to those AI providers only to make what you asked for.",
+      "Cloudflare (hosting, storage, rate limits, live visitor counts and feedback email), PostHog (analytics), Stripe (payments), GitHub (repository data), and the AI providers that write diagrams, videos and narration (OpenAI, Sarvam, Anthropic, Google, Meta and OpenRouter). Repository content is sent to those AI providers only to make what you asked for.",
     ],
   },
   {
@@ -82,7 +82,7 @@ export default function PrivacyPage() {
     <TextPage
       kicker="Legal"
       title="Privacy Policy"
-      updated="December 3, 2026"
+      updated="December 25, 2026"
       sections={sections}
       contents
     />

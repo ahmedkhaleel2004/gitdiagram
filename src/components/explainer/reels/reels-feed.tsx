@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink } from "~/components/intent-link";
 import {
   useCallback,
   useEffect,
@@ -23,6 +23,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { loadVideoPage } from "~/features/explainer/load-video-page";
 import type { VideoCard, VideoPage } from "~/features/explainer/catalog-types";
 import {
   cardOf,
@@ -41,8 +42,10 @@ import { useCanSendFeedback } from "~/features/explainer/feedback";
 import { captureVideoEvent } from "~/features/explainer/watch-analytics";
 import { formatCompact } from "~/lib/format";
 import { BrandMark } from "~/components/e6/brand-mark";
+import { ActivityMark } from "~/components/generation/activity-mark";
 import { RepoName } from "~/components/e6/repo-name";
 import { GitHubIcon } from "~/components/icons/github-icon";
+import { useVideoVolume, VolumeSlider } from "../video-volume";
 import { VideoFeedbackForm } from "../video-feedback";
 import { REEL_HOLD_SPEED, ReelStage, type ReelInsets } from "./reel-stage";
 import styles from "./reels.module.css";
@@ -99,7 +102,7 @@ export function ReelsFeed({
     count: number;
     paused: boolean;
   } | null>(null);
-  const [muted, setMuted] = useState(false);
+  const { volume, muted, setMuted, changeVolume } = useVideoVolume();
   // A press and hold on a side of the reel on screen: 2x while it lasts.
   const [holding, setHolding] = useState(false);
   // A press on a side began: the narration gets ready for a hold.
@@ -216,6 +219,7 @@ export function ReelsFeed({
       setWarmHold(false);
       setActive(index);
       setPaused(prefersReducedMotion());
+      setTapped(null);
     };
     const onScroll = () => {
       window.clearTimeout(timer);
@@ -249,7 +253,11 @@ export function ReelsFeed({
         continue;
       }
       loadReelVideo(card)
-        .then((video) => setVideos((known) => ({ ...known, [key]: video })))
+        .then((video) => {
+          setVideos((known) => ({ ...known, [key]: video }));
+          // An earlier try may have failed.
+          setFailed(({ [key]: _, ...others }) => others);
+        })
         .catch(() => setFailed((known) => ({ ...known, [key]: true })));
     }
     const more = pages.current;
@@ -264,11 +272,7 @@ export function ReelsFeed({
       sort: "stars_desc",
       page: String(more.next),
     });
-    fetch(`/api/video/catalog?${params.toString()}`, { credentials: "omit" })
-      .then((response) => {
-        if (!response.ok) throw new Error("More videos could not be loaded.");
-        return response.json() as Promise<VideoPage>;
-      })
+    loadVideoPage(params.toString())
       .then((page) => {
         more.next = page.page + 1;
         more.total = page.totalPages;
@@ -300,8 +304,10 @@ export function ReelsFeed({
   }, [soundOn]);
 
   useEffect(() => {
-    if (soundOn) reelOutput().destination.gain.value = muted ? 0 : 1;
-  }, [muted, soundOn]);
+    if (!soundOn) return;
+    const { context, destination } = reelOutput();
+    destination.gain.setTargetAtTime(volume / 100, context.currentTime, 0.005);
+  }, [volume, soundOn]);
 
   // Another tab or app in front: the silent reel stops too.
   useEffect(() => {
@@ -434,7 +440,7 @@ export function ReelsFeed({
         <div className={styles.column}>
           <div className={styles.empty}>
             <p>No videos yet.</p>
-            <Link href="/videos">Back to videos</Link>
+            <IntentLink href="/videos">Back to videos</IntentLink>
           </div>
         </div>
       </div>
@@ -484,18 +490,25 @@ export function ReelsFeed({
           })}
         </div>
         <div ref={topBar} className={styles.topBar}>
-          <Link
+          <IntentLink
             href="/videos"
             className={styles.back}
             aria-label="Back to videos"
           >
             <ChevronLeft size={24} strokeWidth={2.5} aria-hidden="true" />
-          </Link>
+          </IntentLink>
           <h1 className={styles.wordmark}>
             <BrandMark className={styles.brand} />
             <span className="sr-only">GitDiagram </span>
             Reels
           </h1>
+          <VolumeSlider
+            volume={soundOn ? volume : 0}
+            onChange={(value) => {
+              if (!soundOn && value > 0) turnSoundOn();
+              changeVolume(value);
+            }}
+          />
           {/* The sound key: silent until it (or a tap on the reel) turns
               the sound on, then mute and unmute. */}
           <button
@@ -560,10 +573,10 @@ export function ReelsFeed({
 /** Wide screens: the way back to the gallery, beside the phone-shaped feed. */
 function AllVideosLink() {
   return (
-    <Link href="/videos" className={`e6-key-quiet ${styles.allVideos}`}>
+    <IntentLink href="/videos" className={`e6-key-quiet ${styles.allVideos}`}>
       <ArrowLeft size={16} aria-hidden="true" />
       Videos
-    </Link>
+    </IntentLink>
   );
 }
 
@@ -621,6 +634,10 @@ function ReelSlide({
   const progress = useRef<HTMLDivElement>(null);
   const fraction = useRef(0);
   const [copied, setCopied] = useState(false);
+  // Held for 2×, but the narration it needs is still loading.
+  const [speedWaiting, setSpeedWaiting] = useState(false);
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const name = `${card.owner}/${card.repo}`;
   const diagram = `/${card.owner.toLowerCase()}/${card.repo.toLowerCase()}`;
 
@@ -640,21 +657,27 @@ function ReelSlide({
     const url = new URL(reelPath(card), window.location.origin).toString();
     // Some browsers have no share sheet (desktop Firefox, http pages).
     const native = typeof navigator.share === "function";
-    if (video)
-      captureVideoEvent("video_shared", video, {
-        method: native ? "native" : "link",
-        surface: "reels",
-      });
+    const count = () => {
+      if (video)
+        captureVideoEvent("video_shared", video, {
+          method: native ? "native" : "link",
+          surface: "reels",
+        });
+    };
     if (native) {
+      // Closing the sheet without sharing is not a share.
       await navigator
         .share({ title: `${name} explained`, url })
+        .then(count)
         .catch(() => undefined);
       return;
     }
+    count();
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
       window.prompt("Copy this link", url);
     }
@@ -679,13 +702,13 @@ function ReelSlide({
           rate={holding ? REEL_HOLD_SPEED : 1}
           warmHold={warmHold}
           audible={!silent}
-          captions
           insets={insets}
           onProgress={(played) => {
             fraction.current = played;
             if (progress.current)
               progress.current.style.transform = `scaleX(${played})`;
           }}
+          onSpeedWaiting={setSpeedWaiting}
           onFailed={onFailed}
         />
       )}
@@ -737,7 +760,11 @@ function ReelSlide({
           the film's own picture, that turns the sound on. */}
       {holding && (
         <span className={styles.holdSign} aria-hidden="true">
-          <FastForward size={12} fill="currentColor" strokeWidth={0} />
+          {speedWaiting ? (
+            <ActivityMark />
+          ) : (
+            <FastForward size={12} fill="currentColor" strokeWidth={0} />
+          )}
           {REEL_HOLD_SPEED}×
         </span>
       )}
@@ -771,9 +798,9 @@ function ReelSlide({
         <p className={styles.title}>{card.title}</p>
         <p className={styles.meta}>
           {card.language && <span>{card.language}</span>}
-          <Link href={`${diagram}/video`} className={styles.metaLink}>
+          <IntentLink href={`${diagram}/video`} className={styles.metaLink}>
             Full video
-          </Link>
+          </IntentLink>
         </p>
       </div>
       <div ref={rail} className={styles.rail}>
@@ -797,7 +824,7 @@ function ReelSlide({
             {formatCompact(card.stars)}
           </span>
         </a>
-        <Link
+        <IntentLink
           href={diagram}
           className={styles.railItem}
           aria-label={`Diagram of ${name}`}
@@ -806,7 +833,7 @@ function ReelSlide({
             <Network size={21} />
           </span>
           <span className={styles.railLabel}>Diagram</span>
-        </Link>
+        </IntentLink>
         <button
           type="button"
           className={styles.railItem}

@@ -1,7 +1,10 @@
+import { readSiteData } from "~/lib/read-site-data";
 import { ENGINE_VERSION, MASTER_GAIN, SFX_PEAK_DB, sfxGain } from "./engine";
+import { voiceClipUrl } from "./file-url";
 import { stretchChannels } from "./time-stretch";
 import type { StretchResponse } from "./time-stretch.worker";
 import type { VideoArtifact } from "./types";
+import { AHEAD_SECONDS, ENOUGH_SECONDS, VoiceDownload } from "./voice-download";
 
 // The browser is the mixing desk: narration clips on the beat clock and the
 // scene engine's sound effects. No music bed; the voice carries the film.
@@ -17,16 +20,8 @@ export interface SfxCue {
 
 /** Sound is scheduled this far ahead of the call that starts it. */
 const START_DELAY = 0.05;
-
-function voiceClipUrl(artifact: VideoArtifact, index: number): string {
-  const params = new URLSearchParams({
-    username: artifact.meta.owner,
-    repo: artifact.meta.repo,
-    beat: String(index),
-    v: artifact.createdAt,
-  });
-  return `/api/video/audio?${params.toString()}`;
-}
+/** A clip that can't join on exactly comes in over this long, so no click. */
+const FADE_IN = 0.015;
 
 /** Work cut short because the player closed. */
 const closed = () => new DOMException("The player closed.", "AbortError");
@@ -133,18 +128,25 @@ export interface SharedAudioOutput {
 export class ExplainerAudio {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
-  private voices: AudioBuffer[] = [];
+  private readonly downloads = new AbortController();
+  private clips: VoiceDownload[] = [];
+  /** Every clip whole. */
+  private narration: Promise<AudioBuffer[]> = Promise.resolve([]);
+  /** Why the rest of the narration will never come. */
+  private lost: unknown = null;
   private effects = new Map<string, AudioBuffer>();
-  private sources: AudioScheduledSourceNode[] = [];
+  private sources = new Set<AudioScheduledSourceNode>();
   private startedAt = 0;
   private offset = 0;
+  /** Sound is scheduled up to this moment of the film; the clock waits there. */
+  private scheduledTo = 0;
   /** Where a play still waiting will start; a seek meanwhile moves it. */
   private startFrom = 0;
   /** The latest time reported while playing; the clock never goes back. */
   private heard = 0;
   private playing = false;
-  /** Silenced by the player's mute key; the clock keeps running. */
-  private muted = false;
+  private volume = 1;
+  private output: GainNode | null = null;
   /** Video seconds per real second. */
   private rate = 1;
   /** The latest speed asked for; an older request still preparing yields. */
@@ -160,17 +162,30 @@ export class ExplainerAudio {
   private stretcher = new Stretcher();
   /** Called when the system stops the sound (a call, another app), which pauses playback. */
   onInterrupted: (() => void) | null = null;
+  /** Called when playback needs narration that could not be downloaded. */
+  onLost: (() => void) | null = null;
 
   constructor(
     private readonly artifact: VideoArtifact,
-    private readonly cues: SfxCue[],
+    private cues: SfxCue[],
     private readonly holdRate = 2,
     private readonly shared: SharedAudioOutput | null = null,
   ) {}
 
-  /** Fetch and decode everything up front so playback never stalls mid-video. */
-  async load(): Promise<void> {
-    const context = this.shared?.context ?? new AudioContext();
+  /** Unlock in the tap itself, even if the frame hasn't sent its cues yet. */
+  async unlock() {
+    this.context ??= this.shared?.context ?? new AudioContext();
+    await this.context.resume();
+  }
+
+  /**
+   * Fetch the sound. Done once the effects are in and there is enough
+   * narration to play on from `position`; the rest keeps coming, and the
+   * clock waits for it if it ever has to.
+   */
+  async load(cues = this.cues, position = () => 0): Promise<void> {
+    this.cues = cues;
+    const context = this.context ?? this.shared?.context ?? new AudioContext();
     this.context = context;
     // iOS suspends the context for a call or an app switch; the picture
     // follows the audio clock, so pause rather than show a frozen "playing".
@@ -185,50 +200,106 @@ export class ExplainerAudio {
     compressor.threshold.value = -10;
     compressor.ratio.value = 4;
     this.master = context.createGain();
-    this.master.gain.value = this.muted ? 0 : MASTER_GAIN;
-    this.master
-      .connect(compressor)
-      .connect(this.shared?.destination ?? context.destination);
+    this.master.gain.value = MASTER_GAIN;
+    this.master.connect(compressor);
+    // Adjust the finished mix so the compressor never fights the slider.
+    // Reels have one volume control on the feed's shared output.
+    if (this.shared) compressor.connect(this.shared.destination);
+    else {
+      this.output = context.createGain();
+      this.output.gain.value = this.volume;
+      compressor.connect(this.output).connect(context.destination);
+    }
 
-    const decode = async (url: string) => {
-      const response = await fetch(url);
-      if (!response.ok)
-        throw new Error(`Audio ${url} failed (${response.status})`);
-      return context.decodeAudioData(await response.arrayBuffer());
+    const decode = async (url: string, timeout: number) => {
+      const data = await readSiteData(
+        url,
+        async (response) => {
+          if (!response.ok)
+            throw new Error(`Audio ${url} failed (${response.status})`);
+          return response.arrayBuffer();
+        },
+        { signal: this.downloads.signal, timeout },
+      );
+      return context.decodeAudioData(data);
     };
     const names = [...new Set(this.cues.map((cue) => cue.name))].filter(
       (name) => name in SFX_PEAK_DB,
     );
-    const [voices, effects] = await Promise.all([
+    let loaded = false;
+    const enough = new Promise<void>((resolve) => {
+      this.clips = this.artifact.voices.map(
+        (voice, index) =>
+          new VoiceDownload(
+            voiceClipUrl(this.artifact, index),
+            this.downloads.signal,
+            (data) => context.decodeAudioData(data),
+            () => {
+              if (!loaded) return position() - voice.start;
+              return this.playing ? this.clock() - voice.start : null;
+            },
+            () => {
+              if (this.arrived() >= position() + ENOUGH_SECONDS) resolve();
+              this.schedule();
+            },
+          ),
+      );
+    });
+    this.narration = Promise.all(this.clips.map((clip) => clip.whole));
+    this.narration.catch((error: unknown) => {
+      if (this.downloads.signal.aborted) return;
+      this.lost = error;
+      console.error("[gitdiagram] Could not load the narration:", error);
+    });
+    const [, effects] = await Promise.all([
+      Promise.race([enough, this.narration]),
       Promise.all(
-        this.artifact.voices.map((_, index) =>
-          decode(voiceClipUrl(this.artifact, index)),
-        ),
-      ),
-      Promise.all(
-        names.map(
-          async (name) =>
-            [
-              name,
-              await decode(
-                `${ENGINE}/assets/sfx/${name}.mp3?v=${ENGINE_VERSION}`,
-              ),
-            ] as const,
-        ),
+        names.map(async (name) => {
+          // A missing click or whoosh must never take the narration down.
+          try {
+            const buffer = await decode(
+              `${ENGINE}/assets/sfx/${name}.mp3?v=${ENGINE_VERSION}`,
+              4000,
+            );
+            return [name, buffer] as const;
+          } catch (error) {
+            if (this.downloads.signal.aborted) throw error;
+            console.warn(
+              `[gitdiagram] Could not load the ${name} sound effect:`,
+              error,
+            );
+            return null;
+          }
+        }),
       ),
     ]);
-    this.voices = voices;
-    this.effects = new Map(effects);
+    this.effects = new Map(effects.filter((entry) => entry !== null));
+    loaded = true;
+  }
+
+  /** Narration is here up to this moment of the film; Infinity once it all is. */
+  private arrived(): number {
+    return Math.min(
+      ...this.clips.map(
+        (clip, index) => this.artifact.voices[index]!.start + clip.seconds,
+      ),
+    );
+  }
+
+  /** The speed it plays at, which a new choice may still be on its way to. */
+  get speed() {
+    return this.rate;
   }
 
   get isPlaying() {
     return this.playing;
   }
 
-  /** Silences (or restores) every sound without pausing the video. */
-  setMuted(muted: boolean) {
-    this.muted = muted;
-    if (this.master) this.master.gain.value = muted ? 0 : MASTER_GAIN;
+  /** Smooth changes over a few milliseconds to avoid clicks during a drag. */
+  setVolume(volume: number) {
+    this.volume = volume;
+    if (this.output && this.context)
+      this.output.gain.setTargetAtTime(volume, this.context.currentTime, 0.005);
   }
 
   /**
@@ -238,6 +309,23 @@ export class ExplainerAudio {
    * from, and never back: the output latency is re-estimated while playing.
    */
   currentTime(): number {
+    const time = this.clock();
+    if (this.playing && this.scheduledTo - time < AHEAD_SECONDS) {
+      for (const clip of this.clips) clip.decodeSoon();
+      if (this.isWaiting && this.lost) {
+        this.lost = null;
+        this.onLost?.();
+      }
+    }
+    return time;
+  }
+
+  /** Playing, but the clock has reached narration that is still to come. */
+  get isWaiting() {
+    return this.playing && this.heard >= this.scheduledTo;
+  }
+
+  private clock(): number {
     const context = this.context;
     if (!context || !this.playing) return this.offset;
     let latency = 0;
@@ -246,23 +334,25 @@ export class ExplainerAudio {
     const heard = context.currentTime - this.startedAt - latency;
     this.heard = Math.max(
       this.heard,
-      this.offset + Math.max(0, heard) * this.rate,
+      Math.min(this.offset + Math.max(0, heard) * this.rate, this.scheduledTo),
     );
     return this.heard;
   }
 
   /**
-   * Narration for a speed; later calls share the same work. Rejects with an
+   * Narration re-timed for a speed, null at normal speed; later calls share
+   * the same work. It takes the whole narration, so until that is here a
+   * speed change waits and playback carries on as it was. Rejects with an
    * AbortError once the player is disposed.
    */
-  prepare(rate: number): Promise<AudioBuffer[]> {
+  prepare(rate: number): Promise<AudioBuffer[] | null> {
     const context = this.context;
-    if (!context || rate === 1) return Promise.resolve(this.voices);
+    if (!context || rate === 1) return Promise.resolve(null);
     let pending = this.stretched.get(rate);
     if (!pending) {
       pending = (async () => {
         const voices: AudioBuffer[] = [];
-        for (const voice of this.voices) {
+        for (const voice of await this.narration) {
           const channels = Array.from(
             { length: voice.numberOfChannels },
             (_, index) => voice.getChannelData(index),
@@ -344,7 +434,7 @@ export class ExplainerAudio {
     });
     // The speed may change while this waits; always start at the latest one.
     let rate = this.rate;
-    let voices: AudioBuffer[];
+    let voices: AudioBuffer[] | null;
     try {
       voices = await this.prepare(rate);
       await resumed;
@@ -359,23 +449,71 @@ export class ExplainerAudio {
     if (ticket !== this.ticket) return false;
     from = this.startFrom;
     this.stopSources();
-    const now = context.currentTime + START_DELAY;
-    // Video time to the context's clock, and a clip's offset into its stretch.
-    const at = (time: number) => now + Math.max(0, time - from) / rate;
+    this.startedAt = context.currentTime + START_DELAY;
+    this.offset = from;
+    this.heard = from;
+    this.scheduledTo = from;
+    this.playing = true;
+    this.schedule(voices);
+    return true;
+  }
 
+  /**
+   * Schedule the sound from where the last call left off up to where the
+   * narration has arrived, which for a whole narration is everything. At
+   * normal speed unless given a re-timed narration, which is always whole.
+   */
+  private schedule(voices: AudioBuffer[] | null = null) {
+    const context = this.context;
+    const master = this.master;
+    if (!context || !master || !this.playing) return;
+    const { offset, rate } = this;
+    const from = this.scheduledTo;
+    const to = this.arrived();
+    if (to <= from) return;
+    // Video time to the context's clock.
+    const at = (time: number) =>
+      this.startedAt + Math.max(0, time - offset) / rate;
+    // Too late to follow on: the film waited, so its clock moves on by that.
+    const late = context.currentTime + START_DELAY - at(from);
+    if (late > 0) this.startedAt += late;
+
+    // Counted in whole samples, so that one copy of a clip stops exactly
+    // where the longer copy after it goes on.
+    const samples = (seconds: number) =>
+      Math.round(seconds * context.sampleRate);
+    const start = samples(this.startedAt) - samples(offset / rate);
+    const when = (time: number) =>
+      (start + samples(time / rate)) / context.sampleRate;
     this.artifact.voices.forEach((voice, index) => {
-      const buffer = voices[index];
-      if (!buffer || voice.start + buffer.duration * rate <= from) return;
+      const buffer = voices?.[index] ?? this.clips[index]?.buffer;
+      if (!buffer) return;
+      const begin = Math.max(from, voice.start);
+      const end = voice.start + buffer.duration * rate;
+      if (begin >= Math.min(end, to)) return;
       const source = context.createBufferSource();
       source.buffer = buffer;
-      source.connect(master);
-      source.start(at(voice.start), Math.max(0, from - voice.start) / rate);
-      this.sources.push(source);
+      if (from > offset && this.clips[index]?.jumps) {
+        const fade = context.createGain();
+        fade.gain.setValueAtTime(0, when(begin));
+        fade.gain.linearRampToValueAtTime(1, when(begin) + FADE_IN);
+        source.connect(fade).connect(master);
+      } else source.connect(master);
+      source.start(
+        when(begin),
+        (samples(begin / rate) - samples(voice.start / rate)) /
+          context.sampleRate,
+      );
+      if (to < end) source.stop(when(to));
+      this.sources.add(source);
+      // Lets go of a shorter copy once the longer one has taken over.
+      source.onended = () => this.sources.delete(source);
     });
 
     for (const cue of this.cues) {
       const buffer = this.effects.get(cue.name);
-      if (!buffer || cue.t < from - 0.02) continue;
+      const first = from === offset ? from - 0.02 : from;
+      if (!buffer || cue.t < first || cue.t >= to) continue;
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.playbackRate.value = cue.rate ?? 1;
@@ -383,14 +521,9 @@ export class ExplainerAudio {
       gain.gain.value = sfxGain(cue.name, cue.gain);
       source.connect(gain).connect(master);
       source.start(at(cue.t));
-      this.sources.push(source);
+      this.sources.add(source);
     }
-
-    this.startedAt = now;
-    this.offset = from;
-    this.heard = from;
-    this.playing = true;
-    return true;
+    this.scheduledTo = to;
   }
 
   /**
@@ -424,6 +557,7 @@ export class ExplainerAudio {
   }
 
   dispose() {
+    this.downloads.abort();
     this.ticket++;
     this.playing = false;
     this.stopSources();
@@ -434,6 +568,7 @@ export class ExplainerAudio {
       if (this.context) this.context.onstatechange = null;
       void this.context?.close();
     }
+    this.output = null;
     this.master = null;
     this.context = null;
   }
@@ -446,6 +581,6 @@ export class ExplainerAudio {
         // Already stopped.
       }
     }
-    this.sources = [];
+    this.sources.clear();
   }
 }

@@ -77,6 +77,11 @@ function build() {
     else scenes.push({ id: b.scene, beats: [i], transition: b.transition });
   });
   var CYCLE = ["slide", "push", "zoom", "slide", "cut", "push", "zoom"];
+  // How long a scene may stand empty after its cut, and how late in a beat
+  // an element may arrive before the camera frames the beat without it first.
+  var ANCHOR_WAIT = 0.5;
+  var LATE_FRAME = 1.5;
+  var MIN_SHOWN = 1.1;
   var endAt = Math.min(DUR - 2.4, T.SPEECH_END + 0.5);
   // A feed cut (the vertical MP4, stage.js) opens on its first beat already
   // built, and its end card comes in under the last spoken line instead of
@@ -206,8 +211,10 @@ function build() {
     var lineEls = [];
     function line(text, i) {
       var y = 13 + i * fs * lh;
-      h("div", "mono", "position:absolute;left:14px;top:" + y + "px;width:42px;text-align:right;font:400 " + (fs - 4) + "px/" + fs * lh + "px " + MONO_FONT + ";color:var(--faint)", body, String(i + 1));
-      return h("div", "code", "position:absolute;left:72px;top:" + y + "px;font-size:" + fs + "px;line-height:" + fs * lh + "px;white-space:pre;width:max-content", body, text.trim() === "…" ? '<span class="tk-c">…</span>' : tint(text, hash));
+      var num = h("div", "mono", "position:absolute;left:14px;top:" + y + "px;width:42px;text-align:right;font:400 " + (fs - 4) + "px/" + fs * lh + "px " + MONO_FONT + ";color:var(--faint)", body, String(i + 1));
+      var code = h("div", "code", "position:absolute;left:72px;top:" + y + "px;font-size:" + fs + "px;line-height:" + fs * lh + "px;white-space:pre;width:max-content", body, text.trim() === "…" ? '<span class="tk-c">…</span>' : tint(text, hash));
+      code.lineNumber = num;
+      return code;
     }
     function bar(n) {
       if (n < 1 || n > all.length) return null;
@@ -216,14 +223,24 @@ function build() {
       return bars[n];
     }
     e.lines.forEach(function (l, i) { lineEls.push(line(l, i)); });
-    var pending = extra.map(function (l, i) { var n = line(l, e.lines.length + i); n.style.opacity = 0; return n; });
+    // A line still to be typed has no number yet: a column of numbers beside
+    // nothing reads as a broken panel.
+    var pending = extra.map(function (l, i) {
+      var n = line(l, e.lines.length + i);
+      n.style.opacity = 0;
+      n.lineNumber.style.opacity = 0;
+      return n;
+    });
     return {
       el: el,
       bar: bar,
       pending: pending,
       enter: function (t) {
         riseIn(el, t, { y: 26 });
-        lineEls.forEach(function (n, i) { typeIn(n, t + 0.18 + i * 0.05, Math.min(0.26, 0.04 + (n.textContent || "").length * 0.006)); });
+        lineEls.forEach(function (n, i) {
+          tl.fromTo(n.lineNumber, { opacity: 0 }, { opacity: 1, duration: 0.12 }, t + 0.18 + i * 0.05);
+          typeIn(n, t + 0.18 + i * 0.05, Math.min(0.26, 0.04 + (n.textContent || "").length * 0.006));
+        });
         (e.focus || []).forEach(function (n) { var b = bar(n); if (b) tl.fromTo(b, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power3.out" }, t + 0.5); });
         sfx("pop", t + 0.05, -17, 0.8);
       },
@@ -299,7 +316,8 @@ function build() {
     var el = card(layer, e, tn, "display:flex;align-items:center;justify-content:center;padding:0 20px;font:550 " + fs + "px/1 " + MONO_FONT + ";letter-spacing:-0.01em;color:" + TONE_INK[tn] + ";white-space:nowrap", "pill");
     // The LED travels with the words, so a replaced label stays centred.
     var face = function (text) { return led(tn, dot) + '<span style="flex-shrink:0">' + esc(text) + "</span>"; };
-    var label = h("span", "", "display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;max-width:100%;overflow:hidden", el, face(e.text));
+    // Room above and below the words: clipped to a 1em line, descenders were cut.
+    var label = h("span", "", "display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;max-width:100%;overflow:hidden;line-height:1.35", el, face(e.text));
     fitText(label, null, 12);
     return { el: el, label: label, labelHost: el, face: face, enter: function (t) { popIn(el, t, { from: 0.6 }); } };
   };
@@ -372,7 +390,7 @@ function build() {
     function row(cells, i, header) {
       var r = h("div", "", "position:absolute;left:0;right:0;top:" + (8 + i * rh) + "px;height:" + rh + "px;display:flex;align-items:center;padding:0 22px;" + (header ? "box-shadow:0 1.5px 0 rgba(66,34,110,0.13),0 3px 0 rgba(255,255,255,0.8);" : ""), el);
       for (var c = 0; c < cols; c++)
-        h("div", "mono", "flex:" + widths[c] + ";min-width:0;padding-right:20px;font:" + (header ? 500 : 450) + " " + (header ? Math.max(12, fs - 3) : fs) + "px/1 " + MONO_FONT + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:" + (header ? "var(--muted)" : c === 0 ? INK : "var(--ink-2)") + (header ? ";text-transform:uppercase;letter-spacing:0.07em" : ";letter-spacing:-0.01em"), r, esc(cells[c] || ""));
+        h("div", "mono", "flex:" + widths[c] + ";min-width:0;padding-right:20px;font:" + (header ? 500 : 450) + " " + (header ? Math.max(12, fs - 3) : fs) + "px/1.3 " + MONO_FONT + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:" + (header ? "var(--muted)" : c === 0 ? INK : "var(--ink-2)") + (header ? ";text-transform:uppercase;letter-spacing:0.07em" : ";letter-spacing:-0.01em"), r, esc(cells[c] || ""));
       return r;
     }
     if (e.columns.length) row(e.columns, 0, true);
@@ -426,43 +444,60 @@ function build() {
       },
     };
   };
-  function odometer(parent, value, prefix, suffix, size) {
-    var row = h("div", "disp", "display:flex;align-items:flex-end;font-size:" + size + "px;line-height:1;height:" + size + "px;letter-spacing:-0.04em", parent);
-    if (prefix) h("span", "", "", row, esc(prefix));
-    var strips = [];
-    var str = fmt(value);
-    str.split("").forEach(function (ch) {
-      if (!/\d/.test(ch)) {
-        h("span", "", "display:inline-block;height:" + size + "px", row, esc(ch));
-        return;
-      }
-      var col = h("span", "digit", "height:" + size + "px;line-height:" + size + "px", row);
-      var cells = "";
-      for (var d = 0; d < 20; d++) cells += '<span style="height:' + size + 'px;display:block">' + (d % 10) + "</span>";
-      strips.push({ el: h("span", "strip", "", col, cells), digit: Number(ch) });
-    });
-    if (suffix) h("span", "it", "font-size:" + Math.round(size * 0.5) + "px;letter-spacing:-0.02em;margin-left:14px;margin-bottom:" + Math.round(size * 0.08) + "px", row, esc(suffix));
-    return { row: row, roll: function (t) { strips.forEach(function (s, i) { tl.fromTo(s.el, { y: 0 }, { y: -(10 + s.digit) * size, duration: 0.9, ease: "power3.out" }, t + (strips.length - i) * 0.04); }); } };
-  }
+  // Show the actual figure on its cue. Keep one type size and baseline
+  // across changes so a wider value never pushes the label around.
   B.number = function (e, layer, future) {
-    var W = e.w * U;
-    var H = e.h * U;
     var el = place(layer, e, "display:flex;flex-direction:column;justify-content:center");
-    var label = e.label ? 1 : 0;
-    var text = (e.prefix || "") + fmt(e.value) + (e.suffix || "");
-    var size = Math.max(40, Math.min(Math.floor(H * (label ? 0.62 : 0.86)), Math.floor(W / (text.length * 0.6))));
-    var host = h("div", "", "position:relative;height:" + size + "px", el);
-    var first = odometer(host, e.value, e.prefix, e.suffix, size);
-    var later = future.filter(function (a) { return a.do === "count"; }).map(function (a) {
-      var wrapEl = h("div", "", "position:absolute;left:0;top:0;opacity:0", host);
-      return { od: odometer(wrapEl, Number(a.value) || 0, e.prefix, e.suffix, size), wrap: wrapEl };
+    var H = e.h * U;
+    var counts = future.filter(function (a) { return a.do === "count"; });
+    var values = [e.value].concat(counts.map(function (a) { return Number(a.value) || 0; }));
+    var size = Math.floor(H * (e.label ? 0.62 : 0.86));
+    var host = h("div", "disp", "display:flex;align-items:baseline;font-size:" + size + "px;line-height:1;letter-spacing:-0.04em;white-space:nowrap", el);
+    if (e.prefix) h("span", "", "", host, esc(e.prefix));
+    var stack = h("div", "", "display:grid", host);
+    var rows = values.map(function (value, i) {
+      var row = h("div", "", "grid-area:1/1;justify-self:start", stack);
+      h("div", "", "opacity:" + (i ? 0 : 1), row, esc(fmt(value)));
+      return row;
     });
-    if (label) h("div", "", "margin-top:14px;font:500 " + Math.max(16, Math.min(28, Math.floor(H * 0.16))) + "px/1.2 Archivo;color:var(--muted)", el, esc(e.label));
+    var unit = e.suffix && h("span", "it", "font-size:0.5em;letter-spacing:-0.02em;margin-left:0.16em", host, esc(e.suffix));
+    if (host.scrollWidth > host.clientWidth) {
+      size = Math.floor(size * (host.clientWidth - 1) / host.scrollWidth);
+      host.style.fontSize = size + "px";
+    }
+    var label = e.label && h("div", "", "margin-top:14px;font:500 " + Math.max(16, Math.min(28, Math.floor(H * 0.16))) + "px/1.2 Archivo;color:var(--muted)", el, esc(e.label));
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var lift = reduced ? 0 : Math.min(18, size * 0.12);
+    var current = rows.shift();
+    // The grid reserves the widest value. Tuck the unit against the
+    // visible one, moving it only when the width actually changes.
+    function unitOffset(row) {
+      var dx = row.offsetWidth - stack.offsetWidth;
+      return Math.abs(dx) < size * 0.05 ? 0 : dx;
+    }
+    if (unit) gsap.set(unit, { x: unitOffset(current) });
     return {
       el: el,
-      first: first.row,
-      counts: later,
-      enter: function (t) { riseIn(el, t, { y: 20, d: 0.3 }); first.roll(t + 0.05); sfx("tick", t + 0.1, -16); },
+      enter: function (t) {
+        riseIn(el, t, { y: lift, d: 0.36 });
+        if (label) tl.fromTo(label, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, t + 0.06);
+        sfx("tick", t + 0.1, -16);
+      },
+      count: function (t) {
+        var next = rows.shift();
+        if (!next || next.textContent === current.textContent) return;
+        // Separate the entrance and exit so even back-to-back cues
+        // cannot bring an earlier value back into view.
+        tl.to(current, { opacity: 0, y: -lift / 2, duration: 0.1, ease: "power1.inOut" }, t);
+        riseIn(next.firstChild, t + 0.1, { y: lift, d: 0.25 });
+        if (unit && Math.abs(unitOffset(next) - unitOffset(current)) >= size * 0.05) {
+          tl.to(unit, { opacity: 0, duration: 0.1, ease: "power1.inOut" }, t);
+          tl.set(unit, { x: unitOffset(next) }, t + 0.1);
+          tl.to(unit, { opacity: 1, duration: 0.25, ease: "power3.out" }, t + 0.1);
+        }
+        current = next;
+        sfx("tick", t + 0.1, -16);
+      },
     };
   };
   // A stamp: a plate struck onto the slab, ringed in its tone.
@@ -484,14 +519,28 @@ function build() {
     };
   };
   // A browser: a raised frame around a screen milled into it.
+  // One that never holds anything (its content was dropped, or never given)
+  // is only its address bar, where its middle was: an empty window is a
+  // blank frame.
+  var BARE_H = 84;
   B.browser = function (e, layer) {
+    var bare = Boolean(e.bare);
+    if (bare) e = Object.assign({}, e, { y: e.y + (e.h - BARE_H / U) / 2, h: BARE_H / U });
     var el = card(layer, e, "plain");
-    h("div", "", "position:absolute;left:10px;right:10px;top:58px;bottom:10px;border-radius:14px;background:var(--pocket);box-shadow:inset 1.5px 5px 6px rgba(52,22,94,0.1),inset 4px 16px 26px -8px rgba(52,22,94,0.12),inset 0 0 0 1.5px rgba(52,22,94,0.07),0 2px 0 var(--lip)", el);
-    var bar = h("div", "", "position:relative;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px", el);
+    if (!bare) h("div", "", "position:absolute;left:10px;right:10px;top:58px;bottom:10px;border-radius:14px;background:var(--pocket);box-shadow:inset 1.5px 5px 6px rgba(52,22,94,0.1),inset 4px 16px 26px -8px rgba(52,22,94,0.12),inset 0 0 0 1.5px rgba(52,22,94,0.07),0 2px 0 var(--lip)", el);
+    var bar = h("div", "", "position:relative;height:" + (bare ? BARE_H : 58) + "px;display:flex;align-items:center;gap:14px;padding:0 18px", el);
     bar.innerHTML = '<div class="dots">' + led("soft", 11) + led("plain", 11) + led("plain", 11) + "</div>";
-    var field = h("div", "mono", "position:relative;flex:1;min-width:0;height:34px;border-radius:999px;background:var(--well);box-shadow:inset 0 2px 4px rgba(52,22,94,0.16),inset 0 0 0 1.5px rgba(52,22,94,0.05),0 1.5px 0 var(--lip);overflow:hidden", bar);
-    var url = h("div", "", "position:absolute;left:18px;right:18px;top:0;font:450 17px/34px " + MONO_FONT + ";letter-spacing:-0.01em;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis", field, esc(e.url || ""));
-    return { el: el, label: url, labelHost: field, enter: function (t) { riseIn(el, t, { y: 40 }); sfx("pop", t, -17, 0.8); } };
+    // A bare bar is the subject, so its address is set large.
+    var fh = bare ? 50 : 34;
+    var field = h("div", "mono", "position:relative;flex:1;min-width:0;height:" + fh + "px;border-radius:999px;background:var(--well);box-shadow:inset 0 2px 4px rgba(52,22,94,0.16),inset 0 0 0 1.5px rgba(52,22,94,0.05),0 1.5px 0 var(--lip);overflow:hidden", bar);
+    var url = h("div", "", "position:absolute;left:18px;right:18px;top:0;font:450 " + (bare ? 26 : 17) + "px/" + fh + "px " + MONO_FONT + ";letter-spacing:-0.01em;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis", field, esc(e.url || ""));
+    return {
+      el: el,
+      label: url,
+      labelHost: field,
+      box: bare ? { x: e.x, y: e.y, w: e.w, h: e.h } : null,
+      enter: function (t) { riseIn(el, t, { y: 40 }); sfx("pop", t, -17, 0.8); },
+    };
   };
   B.request = function (e, layer) {
     var W = e.w * U;
@@ -501,7 +550,7 @@ function build() {
     var fs = Math.max(15, Math.min(25, Math.floor(headH * 0.32), Math.floor((W - 280) / (Math.max(8, e.url.length) * MONO))));
     var head = h("div", "", "height:" + headH + "px;display:flex;align-items:center;gap:16px;padding:0 20px;" + (e.lines.length ? "box-shadow:0 1.5px 0 rgba(66,34,110,0.13),0 3px 0 rgba(255,255,255,0.8)" : ""), el);
     h("div", "", "padding:8px 14px;border-radius:10px;background:linear-gradient(180deg,#d6b0fe,#c084fc 72%);box-shadow:inset 0 1.5px 0 rgba(255,255,255,0.6),0 0 0 1.5px rgba(91,33,182,0.45),0 3px 0 0 #a670ec,0 3px 0 1.5px rgba(91,33,182,0.45);font:650 " + (fs - 3) + "px/1 " + MONO_FONT + ";color:#12081d", head, esc(e.method));
-    h("div", "mono", "flex:1;min-width:0;font:500 " + fs + "px/1 " + MONO_FONT + ";letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", head, esc(e.url));
+    h("div", "mono", "flex:1;min-width:0;font:500 " + fs + "px/1.3 " + MONO_FONT + ";letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", head, esc(e.url));
     var status = null;
     if (e.status != null) {
       var ok = e.status < 400;
@@ -848,6 +897,7 @@ function build() {
           // An arrow spans the canvas; shrinking it would slide it sideways.
           if (!it.arrow) tl.to(it.el, { scale: 0.9, duration: 0.25, ease: "power2.in" }, t);
           it.gone = true;
+          it.goneAt = t;
           // An arrow leaves with either of its ends: a line to nothing reads
           // as a mistake.
           Object.keys(items).forEach(function (id) {
@@ -855,6 +905,7 @@ function build() {
             if (!arrow.arrow || arrow.gone || (arrow.built.from !== it && arrow.built.to !== it)) return;
             tl.to(nodesOf(arrow), { opacity: 0, duration: 0.25, ease: "power2.in" }, t);
             arrow.gone = true;
+            arrow.goneAt = t;
           });
         });
         break;
@@ -901,13 +952,7 @@ function build() {
         sfx("tick", t, -17);
         break;
       case "count":
-        if (!first || !first.built.counts || !first.built.counts.length) return;
-        var c = first.built.counts.shift();
-        tl.to(first.built.first, { opacity: 0, duration: 0.15 }, t);
-        tl.to(c.wrap, { opacity: 1, duration: 0.1 }, t + 0.05);
-        c.od.roll(t + 0.05);
-        first.built.first = c.wrap;
-        sfx("tick", t, -16);
+        if (first && first.built.count) first.built.count(t);
         break;
       case "move":
         if (!first || first.arrow) return;
@@ -924,12 +969,14 @@ function build() {
       case "type":
         if (!first || !first.built.pending || !first.built.pending.length) return;
         var n = first.built.pending.shift();
-        tl.set(n, { opacity: 1 }, t);
+        tl.set(n.lineNumber ? [n, n.lineNumber] : n, { opacity: 1 }, t);
         typeIn(n, t, Math.min(0.6, 0.05 + (n.textContent || "").length * 0.015));
         sfx("tick", t, -18);
         break;
       case "flow":
-        if (first && first.built.flow) first.built.flow(t, sc.tOut - 0.3);
+        // Packets never run along an arrow before it is drawn: they would
+        // float across empty slab.
+        if (first && first.built.flow) first.built.flow(Math.max(t, first.t + 0.45), sc.tOut - 0.3);
         break;
       case "scan":
         if (!first) return;
@@ -969,6 +1016,8 @@ function build() {
     var inner = h("div", "inner", "", sec);
     var drift = h("div", "", "position:absolute;inset:0;transform-origin:50% 46%", inner);
     var cam = h("div", "", "position:absolute;left:0;top:0;width:" + F.w + "px;height:" + F.h + "px;transform-origin:0 0", drift);
+    // The camera: a still (stage.js restTime) may catch it mid-move.
+    cam.setAttribute("data-camera", "");
     sc.cam = cam;
     sc.items = dict();
     sc.view = { s: 1, x: 0, y: 0 };
@@ -996,6 +1045,18 @@ function build() {
         if (e.kind !== "arrow" && e.kind !== "browser") cards.push({ id: e.id, x: e.x * U, y: e.y * U, w: e.w * U, h: e.h * U });
       });
     });
+    // Browser windows nothing in the scene sits inside.
+    var bare = dict();
+    sc.beats.forEach(function (bi) {
+      beats[bi].elements.forEach(function (e) {
+        if (e.kind !== "browser") return;
+        var held = cards.some(function (c) {
+          var cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+          return cx > e.x * U && cx < (e.x + e.w) * U && cy > e.y * U && cy < (e.y + e.h) * U;
+        });
+        if (!held) bare[e.id] = true;
+      });
+    });
 
     var empty = true;
     sc.beats.forEach(function (bi, j) {
@@ -1009,8 +1070,17 @@ function build() {
       var timed = beat.elements.map(function (e) {
         if (opening) return { e: e, t: 0 };
         var cued = cueTime(bi, e.at);
-        return { e: e, t: Math.max(floor, cued == null ? TB[bi].start + 0.06 + 0.13 * stagger++ : cued - 0.04) };
+        var at = cued == null ? TB[bi].start + 0.06 + 0.13 * stagger++ : cued - 0.04;
+        // Nothing arrives too late to be seen before its scene leaves.
+        return { e: e, t: Math.max(floor, Math.min(at, sc.tOut - MIN_SHOWN)) };
       });
+      // A scene never opens on an empty slab: when its first element is cued
+      // well after the cut, it is there from the cut.
+      if (j === 0 && !opening) {
+        var anchor = null;
+        timed.forEach(function (x) { if (x.e.kind !== "arrow" && (!anchor || x.t < anchor.t)) anchor = x; });
+        if (anchor && anchor.t > floor + ANCHOR_WAIT) anchor.t = floor;
+      }
       var arrowsLast = timed.filter(function (x) { return x.e.kind !== "arrow"; }).concat(timed.filter(function (x) { return x.e.kind === "arrow"; }));
       arrowsLast.forEach(function (x) {
         var e = x.e;
@@ -1020,7 +1090,7 @@ function build() {
           built = buildArrow(e, cam, sc.items, cards);
           // Never drawn before both of its ends are on screen.
           if (built) t = Math.max(t, sc.items[e.from].t, sc.items[e.to].t);
-        } else if (B[e.kind]) built = B[e.kind](e, cam, future[e.id] || []);
+        } else if (B[e.kind]) built = B[e.kind](bare[e.id] ? Object.assign({}, e, { bare: true }) : e, cam, future[e.id] || []);
         if (!built) return;
         empty = false;
         var pos = built.box || { x: e.x, y: e.y, w: e.w, h: e.h };
@@ -1059,6 +1129,23 @@ function build() {
             return clone;
           });
         }
+        // A part that lands in another's place (a slot two of them take)
+        // sends that one out as it arrives: two parts never stand one on
+        // top of the other. A stamp is meant to land on things.
+        if (!item.arrow && e.kind !== "stamp" && e.kind !== "browser") {
+          var r = rectOf(item);
+          Object.keys(sc.items).forEach(function (id) {
+            var old = sc.items[id];
+            if (old.arrow || old.gone || old.t >= t || old.el.dataset.kind === "browser") return;
+            var q = rectOf(old);
+            var ix = Math.max(0, Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x));
+            var iy = Math.max(0, Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y));
+            var both = ix * iy;
+            var a1 = r.w * r.h;
+            var a2 = q.w * q.h;
+            if (both >= 0.6 * Math.min(a1, a2) && both >= 0.3 * Math.max(a1, a2)) applyAction({ do: "exit", target: [id] }, t - 0.02, sc);
+          });
+        }
         sc.items[e.id] = item;
         built.enter(t);
         // An arrow marked "flow" runs packets once drawn, unless a flow action
@@ -1067,8 +1154,20 @@ function build() {
       });
       // Every beat is framed as it starts, unless the camera is pushed in and
       // nothing new appears (a focus holds across such beats).
+      // Something that arrives late in a long beat is framed when it comes:
+      // until then the camera holds what is on screen, not the empty room
+      // it will take (unless the beat moves the camera itself).
       if (!(j > 0 && sc.focused && !beat.elements.length)) {
-        camTo(sc, autoView(sc), j === 0 ? null : TB[bi].start - 0.3);
+        var shown = j === 0 ? sc.tIn : TB[bi].start;
+        var late = null;
+        beat.elements.forEach(function (e) {
+          var it = sc.items[e.id];
+          if (it && !it.arrow && it.t > shown + LATE_FRAME && (late == null || it.t < late)) late = it.t;
+        });
+        if (late != null && !beat.actions.some(function (a) { return a.do === "focus" || a.do === "reset"; })) {
+          camTo(sc, autoView(sc, late - 0.31), j === 0 ? null : TB[bi].start - 0.3);
+          camTo(sc, autoView(sc), late - 0.3, 0.8);
+        } else camTo(sc, autoView(sc), j === 0 ? null : TB[bi].start - 0.3);
         sc.focused = false;
       }
       var left = null;

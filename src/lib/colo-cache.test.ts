@@ -17,12 +17,10 @@ import {
   edgePageRequest,
   entryAbsentResponse,
   entryResponse,
-  extractEarlyHintsLink,
   isCurrentEntry,
   isManualEncodedResponse,
   keepEntryFromServer,
   kvPageKey,
-  plainPageKey,
   resolveRouteCacheEntry,
   responseFromGzip,
   setRouteCache,
@@ -490,29 +488,26 @@ describe("withColoCache", () => {
       expect(await cache.get("/api/video")).toBeNull();
       expect(await cache.get("/phx9a/e")).toBeNull();
       expect(await cache.get("/sitemap/0.xml")).toBeNull();
+      expect(
+        await cache.get("/route-cache/APP_ROUTE/abc123/$/sitemap/0.xml"),
+      ).toBeNull();
       expect(await cache.get("abc", "fetch")).toBeNull();
       expect(takeWantedEntry(request.ctx)).toBeUndefined();
       await cache.get("/apiary/demo");
       expect(takeWantedEntry(request.ctx)).toBe("/apiary/demo");
+      const page = "/route-cache/APP_PAGE/abc123/$/sitemaps/demo";
+      await cache.get(page);
+      expect(takeWantedEntry(request.ctx)).toBe(page);
       expect(asked).toHaveLength(0);
       expect(store.get).not.toHaveBeenCalled();
     });
   });
 
   it("falls back to R2 when the Cache API fails", async () => {
-    vi.stubGlobal("caches", {
-      open: async () => ({
-        ...fakeCache,
-        match: async () => {
-          throw new Error("unavailable");
-        },
-      }),
-    });
+    vi.spyOn(fakeCache, "match").mockRejectedValue(new Error("unavailable"));
     const store = fakeStore({
       "/down/cache": { value: page("one"), lastModified: 1000 },
     });
-    // A new module instance would reopen the cache; this one may hold the
-    // working handle, so only the result matters here.
     const entry = await withColoCache(store).get("/down/cache");
     expect((entry!.value as { html: string }).html).toBe("one");
   });
@@ -635,6 +630,27 @@ const tagCacheFor = () => ({
 
 const realImmediate = globalThis.setImmediate;
 
+/** A page GET as the edge Worker answers it (cloudflare/edge-handler.ts). */
+async function fromCopy(
+  asked: Request,
+  url: URL,
+  env: Parameters<typeof answerFromCopy>[2],
+  ctx: Parameters<typeof answerFromCopy>[3],
+  build: string,
+  restart?: () => Promise<unknown>,
+  options: {
+    routeCache?: RouteCacheManifest;
+    onTier?: (tier: "colo" | "kv", durationMs: number) => void;
+  } = {},
+) {
+  const { routeCache, onTier } = options;
+  const target = edgePageRequest(asked, url, routeCache);
+  return (
+    target &&
+    answerFromCopy(asked, target, env, ctx, build, { restart, onTier })
+  );
+}
+
 describe("answerFromCopy", () => {
   const env = { CRON_SECRET: "s3cret", SITE_ORIGIN: "https://gitdiagram.com" };
   const waiting: Promise<unknown>[] = [];
@@ -647,7 +663,7 @@ describe("answerFromCopy", () => {
     method = "GET",
   ) => {
     const url = new URL(path, "https://gitdiagram.com");
-    return answerFromCopy(
+    return fromCopy(
       new Request(url, { method, headers }),
       url,
       env,
@@ -704,7 +720,7 @@ describe("answerFromCopy", () => {
   });
 
   it.each([
-    ["an RSC request", "/acme/demo", { rsc: "1" }, "GET"],
+    ["an odd RSC request", "/acme/demo", { rsc: "2" }, "GET"],
     ["a forged Server Action", "/acme/demo", { "next-action": "x" }, "GET"],
     ["a revalidation", "/acme/demo", { "x-prerender-revalidate": "id" }, "GET"],
     ["a preview", "/acme/demo", { cookie: "a=1; __prerender_bypass=x" }, "GET"],
@@ -780,6 +796,52 @@ describe("answerFromCopy", () => {
     expect(await ask("/acme/demo")).not.toBeNull();
   });
 
+  it("answers a navigation and a prefetched segment from the entry the server hands over", async () => {
+    const fromEntry = (options: Parameters<typeof answerFromEntry>[5]) =>
+      answerFromEntry(
+        "/acme/demo",
+        entryResponse({
+          value: appPage({ segmentData: { "/_tree": "0:tree", "/empty": "" } }),
+          lastModified: Date.now() - 100_000,
+        }),
+        env,
+        ctx,
+        "no-build-id",
+        options,
+      );
+    const common = {
+      "cache-control": "s-maxage=200, stale-while-revalidate=2592000",
+      "content-type": "text/x-component",
+      vary: "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url",
+      "x-nextjs-stale-time": "300",
+      "x-opennext-cache": "HIT",
+    };
+    const etag = (body: string) =>
+      `"${createHash("md5").update(body).digest("hex")}"`;
+    const rsc = await fromEntry({ kind: "rsc" });
+    expect(await rsc!.text()).toBe("0:{}");
+    expect(Object.fromEntries(rsc!.headers)).toEqual({
+      ...common,
+      etag: etag("0:{}"),
+    });
+    for (const [segment, body] of [
+      ["/_tree", "0:tree"],
+      ["/empty", ""],
+    ] as const) {
+      const answer = await fromEntry({ kind: "segment", segment });
+      expect(await answer!.text()).toBe(body);
+      expect(Object.fromEntries(answer!.headers)).toEqual({
+        ...common,
+        etag: etag(body),
+        "x-nextjs-postponed": "2",
+        "x-nextjs-prerender": "1",
+      });
+    }
+    // Nothing of an object's own but its segments.
+    for (const segment of ["/missing", "toString", undefined])
+      expect(await fromEntry({ kind: "segment", segment })).toBeNull();
+  });
+
   it.each([
     ["a route answer", { type: "route", body: "x", html: undefined }],
     ["a page past its lifetime", { revalidate: 50 }],
@@ -846,7 +908,7 @@ describe("answerFromCopy", () => {
     };
     const get = () => {
       const url = new URL("/acme/stale", "https://gitdiagram.com");
-      return answerFromCopy(
+      return fromCopy(
         new Request(url),
         url,
         bound,
@@ -910,7 +972,7 @@ describe("answerFromCopy", () => {
     };
     const get = (path: string) => {
       const url = new URL(path, "https://gitdiagram.com");
-      return answerFromCopy(new Request(url), url, bound, ctx, "no-build-id");
+      return fromCopy(new Request(url), url, bound, ctx, "no-build-id");
     };
     await hold("/acme/demo", appPage());
     vi.advanceTimersByTime(20_000);
@@ -933,10 +995,10 @@ describe("answerFromCopy", () => {
   });
 });
 
-describe("plainPageKey", () => {
+describe("edgePageRequest", () => {
   const key = (path: string, init: RequestInit = {}) => {
     const url = new URL(path, "https://gitdiagram.com");
-    return plainPageKey(new Request(url, init), url);
+    return edgePageRequest(new Request(url, init), url)?.key ?? null;
   };
 
   it("is the page's cache key for a plain GET", () => {
@@ -947,7 +1009,6 @@ describe("plainPageKey", () => {
 
   it("is null for anything the routing layer must see", () => {
     expect(key("/acme/demo", { method: "HEAD" })).toBeNull();
-    expect(key("/acme/demo", { headers: { rsc: "1" } })).toBeNull();
     expect(key("/acme/de%6Do")).toBeNull();
     expect(key("/api/video")).toBeNull();
     expect(key("/sitemap/0.xml")).toBeNull();
@@ -1028,14 +1089,14 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
 
     // HTML request gets Early Hints Link header (only safe /_next/static URLs).
     const homeUrl = new URL("https://gitdiagram.com/");
-    const htmlRes = await answerFromCopy(
+    const htmlRes = await fromCopy(
       new Request(homeUrl),
       homeUrl,
       env,
       ctx,
       "no-build-id",
       undefined,
-      { routeCache: manifest, allowRsc: true },
+      { routeCache: manifest },
     );
     expect(htmlRes?.status).toBe(200);
     expect(htmlRes?.headers.get("content-type")).toBe(
@@ -1046,14 +1107,14 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     );
 
     // RSC navigation served directly from edge cache without Link header.
-    const rscRes = await answerFromCopy(
+    const rscRes = await fromCopy(
       new Request(homeUrl, { headers: { rsc: "1" } }),
       homeUrl,
       env,
       ctx,
       "no-build-id",
       undefined,
-      { routeCache: manifest, allowRsc: true },
+      { routeCache: manifest },
     );
     expect(rscRes?.status).toBe(200);
     expect(rscRes?.headers.get("content-type")).toBe("text/x-component");
@@ -1061,7 +1122,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     expect(await rscRes?.text()).toBe('0:["$","html"]');
 
     // Segment prefetch served directly from edge cache with Next prerender headers.
-    const segRes = await answerFromCopy(
+    const segRes = await fromCopy(
       new Request(homeUrl, {
         headers: { rsc: "1", "next-router-segment-prefetch": "/_tree" },
       }),
@@ -1070,7 +1131,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
       ctx,
       "no-build-id",
       undefined,
-      { routeCache: manifest, allowRsc: true },
+      { routeCache: manifest },
     );
     expect(segRes?.status).toBe(200);
     expect(segRes?.headers.get("content-type")).toBe("text/x-component");
@@ -1079,7 +1140,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     expect(await segRes?.text()).toBe("0:tree");
 
     // Missing segment falls through to routing layer.
-    const missingSeg = await answerFromCopy(
+    const missingSeg = await fromCopy(
       new Request(homeUrl, {
         headers: { rsc: "1", "next-router-segment-prefetch": "/_missing" },
       }),
@@ -1088,7 +1149,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
       ctx,
       "no-build-id",
       undefined,
-      { routeCache: manifest, allowRsc: true },
+      { routeCache: manifest },
     );
     expect(missingSeg).toBeNull();
 
@@ -1103,25 +1164,6 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     const purged = withColoPurge(innerTagCache);
     await purged.writeTags(["_N_T_/"]);
     expect(held.size).toBe(0);
-  });
-
-  it("extracts safe font and stylesheet links only", () => {
-    expect(
-      extractEarlyHintsLink("<html><body>no head</body></html>"),
-    ).toBeNull();
-    expect(
-      edgePageRequest(
-        new Request("https://gitdiagram.com/pallets/flask", {
-          headers: { rsc: "1" },
-        }),
-        new URL("https://gitdiagram.com/pallets/flask"),
-        manifest,
-      ),
-    ).toEqual({
-      key: "/route-cache/APP_PAGE/repohash/$/pallets/flask",
-      kind: "rsc",
-      fallbackRevalidate: undefined,
-    });
   });
 
   it("warms the local colo copy from the placed server after a cold render", async () => {
@@ -1152,7 +1194,7 @@ describe("route-scoped cache keys, RSC edge serving, and Early Hints", () => {
     expect(serverEnv.SERVER.fetch).toHaveBeenCalledTimes(1);
 
     const homeUrl = new URL("https://gitdiagram.com/");
-    const res = await answerFromCopy(
+    const res = await fromCopy(
       new Request(homeUrl),
       homeUrl,
       serverEnv,
@@ -1248,7 +1290,8 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       },
     } as never);
     await settle();
-    expect(kv.store.size).toBe(3);
+    expect(kv.store.size).toBe(1);
+    expect(kv.put).toHaveBeenCalledTimes(1);
 
     // Simulate a completely cold Cloudflare location: empty Cache API.
     held.clear();
@@ -1260,14 +1303,14 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     const url = new URL("https://gitdiagram.com/acme/demo");
 
     // 1. Gzip-accepting browser hits KV and gets pre-compressed bytes directly.
-    const gzRes = await answerFromCopy(
+    const gzRes = await fromCopy(
       new Request(url, { headers: { "accept-encoding": "gzip, deflate, br" } }),
       url,
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
       undefined,
-      { allowRsc: true, onTier: (tier, dur) => tiers.push([tier, dur]) },
+      { onTier: (tier, dur) => tiers.push([tier, dur]) },
     );
     expect(gzRes).not.toBeNull();
     expect(gzRes!.headers.get("content-encoding")).toBe("gzip");
@@ -1282,14 +1325,14 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     // Background promotion populated local colo Cache API; next request hits colo, not KV.
     await Promise.all(waiting.splice(0));
     kv.getWithMetadata.mockClear();
-    const coloRes = await answerFromCopy(
+    const coloRes = await fromCopy(
       new Request(url, { headers: { "accept-encoding": "gzip" } }),
       url,
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
       undefined,
-      { allowRsc: true, onTier: (tier, dur) => tiers.push([tier, dur]) },
+      { onTier: (tier, dur) => tiers.push([tier, dur]) },
     );
     expect(kv.getWithMetadata).not.toHaveBeenCalled();
     expect(tiers[1]?.[0]).toBe("colo");
@@ -1299,7 +1342,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
 
     // 2. Cold colo RSC + segment prefetch hits KV cleanly.
     held.clear();
-    const rscRes = await answerFromCopy(
+    const rscRes = await fromCopy(
       new Request(url, {
         headers: { rsc: "1", "accept-encoding": "gzip" },
       }),
@@ -1307,16 +1350,18 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
-      undefined,
-      { allowRsc: true },
     );
     expect(rscRes!.headers.get("content-type")).toBe("text/x-component");
     expect(rscRes!.headers.get("content-encoding")).toBe("gzip");
+    expect(rscRes!.headers.get("etag")).toBe(
+      `"${createHash("md5").update('0:["kv-rsc"]').digest("hex")}"`,
+    );
+    expect(rscRes!.headers.get("link")).toBeNull();
     expect(
       gunzipSync(Buffer.from(await rscRes!.arrayBuffer())).toString("utf8"),
     ).toBe('0:["kv-rsc"]');
 
-    const segRes = await answerFromCopy(
+    const segRes = await fromCopy(
       new Request(url, {
         headers: { rsc: "1", "next-router-segment-prefetch": "/_tree" },
       }),
@@ -1324,8 +1369,6 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
-      undefined,
-      { allowRsc: true },
     );
     expect(segRes!.headers.get("content-type")).toBe("text/x-component");
     expect(segRes!.headers.get("x-nextjs-prerender")).toBe("1");
@@ -1333,18 +1376,84 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
 
     // 3. Non-gzip client gets transparently decompressed HTML.
     held.clear();
-    const plainRes = await answerFromCopy(
+    const plainRes = await fromCopy(
       new Request(url),
       url,
       { PAGE_CACHE_KV: kv },
       ctx,
       "no-build-id",
-      undefined,
-      { allowRsc: true },
     );
     expect(plainRes!.headers.get("content-encoding")).toBeNull();
     expect(isManualEncodedResponse(plainRes!)).toBe(false);
     expect(await plainRes!.text()).toBe(html);
+  });
+
+  it("cannot return old navigation bytes after an HTML-only replacement", async () => {
+    const kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    const cache = withColoCache(fakeStore({}));
+    const page = {
+      type: "app",
+      html: "<p>one</p>",
+      revalidate: 300,
+      meta: { status: 200 },
+    };
+    await cache.set("/acme/demo", {
+      ...page,
+      rsc: "old",
+      segmentData: { "/_tree": "old segment" },
+    } as never);
+    await settle();
+    vi.advanceTimersByTime(2000);
+    await cache.set("/acme/demo", { ...page, html: "<p>two</p>" } as never);
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+    expect(kv.store.size).toBe(1);
+    held.clear();
+    const url = new URL("https://gitdiagram.com/acme/demo");
+    for (const headers of [
+      new Headers({ rsc: "1" }),
+      new Headers({ rsc: "1", "next-router-segment-prefetch": "/_tree" }),
+    ]) {
+      const res = await fromCopy(
+        new Request(url, { headers }),
+        url,
+        { PAGE_CACHE_KV: kv },
+        request.ctx,
+        "no-build-id",
+      );
+      expect(res).toBeNull();
+    }
+    expect(held.size).toBe(0);
+  });
+
+  it("falls back without serving or promoting a truncated KV page", async () => {
+    const kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    const cache = withColoCache(fakeStore({}));
+    await cache.set("/acme/demo", {
+      type: "app",
+      html: "<p>one</p>",
+      rsc: "data",
+      revalidate: 300,
+      meta: { status: 200 },
+    } as never);
+    await settle();
+    const stored = [...kv.store.values()][0]!;
+    stored.value = stored.value.slice(0, -1);
+    held.clear();
+    const url = new URL("https://gitdiagram.com/acme/demo");
+    expect(
+      await fromCopy(
+        new Request(url),
+        url,
+        { PAGE_CACHE_KV: kv },
+        request.ctx,
+        "no-build-id",
+      ),
+    ).toBeNull();
+    await settle();
+    expect(held.size).toBe(0);
   });
 
   it("ignores an unpropagated pre-purge KV copy in the regenerating colo after revalidatePath", async () => {
@@ -1372,8 +1481,8 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       isStale: async () => false,
     } as unknown as NextModeTagCache;
     await withColoPurge(innerTagCache).writeTags(["_N_T_/acme/demo"]);
-    // KV delete was called for HTML/RSC/segment.
-    expect(kv.delete).toHaveBeenCalledTimes(3);
+    // One purge covers every variant.
+    expect(kv.delete).toHaveBeenCalledTimes(1);
 
     // Simulate eventual consistency: the edge PoP still sees the pre-purge KV
     // value cached for 60s, even though KV.delete ran.
@@ -1383,7 +1492,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
     const ctx = {
       waitUntil: (work: Promise<unknown>) => void waiting.push(work),
     };
-    const afterPurge = await answerFromCopy(
+    const afterPurge = await fromCopy(
       new Request(url, { headers: { "accept-encoding": "gzip" } }),
       url,
       { PAGE_CACHE_KV: kv },
@@ -1405,7 +1514,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       },
     } as never);
     await settle();
-    const afterFresh = await answerFromCopy(
+    const afterFresh = await fromCopy(
       new Request(url),
       url,
       { PAGE_CACHE_KV: kv },
@@ -1413,6 +1522,58 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
       "no-build-id",
     );
     expect(await afterFresh?.text()).toBe("<!doctype html><p>v2</p>");
+  });
+
+  it("purges a page's HTML, navigation and segments alike, and drops all of them when it turns personal", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    const cache = withColoCache(fakeStore({}));
+    const value = (headers: Record<string, string> = {}) =>
+      ({
+        type: "app",
+        html: "<p>v1</p>",
+        rsc: "0:{}",
+        segmentData: { "/_tree": "0:tree" },
+        revalidate: 300,
+        meta: {
+          status: 200,
+          headers: { "x-next-cache-tags": "_N_T_/acme/demo", ...headers },
+        },
+      }) as never;
+    await cache.set("/acme/demo", value());
+    await settle();
+    const [address, entry] = [...kv.store.entries()][0]!;
+    const url = new URL("https://gitdiagram.com/acme/demo");
+    const kinds = [
+      {},
+      { rsc: "1" },
+      { rsc: "1", "next-router-segment-prefetch": "/_tree" },
+    ] as Record<string, string>[];
+    const answers = () =>
+      Promise.all(
+        kinds.map((headers) =>
+          fromCopy(
+            new Request(url, { headers }),
+            url,
+            { PAGE_CACHE_KV: kv },
+            { waitUntil: () => undefined },
+            "no-build-id",
+          ),
+        ),
+      );
+    expect((await answers()).every(Boolean)).toBe(true);
+
+    // KV still shows the old page: no form of it is answered here.
+    vi.advanceTimersByTime(5_000);
+    await cache.delete("/acme/demo");
+    kv.store.set(address, entry);
+    expect(await answers()).toEqual([null, null, null]);
+
+    await cache.set("/acme/demo", value());
+    await cache.set("/acme/demo", value({ "set-cookie": "session=abc" }));
+    await settle();
+    expect([...held.keys()].filter((at) => !at.endsWith(".kv"))).toEqual([]);
   });
 
   it("logs and falls through when KV read fails, and never stores 404 pages in KV", async () => {
@@ -1431,7 +1592,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
 
     kv.getWithMetadata.mockRejectedValueOnce(new Error("kv timeout"));
     const url = new URL("https://gitdiagram.com/acme/demo");
-    const res = await answerFromCopy(
+    const res = await fromCopy(
       new Request(url),
       url,
       { PAGE_CACHE_KV: kv },
@@ -1446,7 +1607,7 @@ describe("pre-compressed serving and global Workers KV second tier", () => {
 
   it("hashes keys over KV's 512-byte limit instead of failing", async () => {
     const longKey = `/route-cache/APP_PAGE/${"a".repeat(600)}`;
-    const k = await kvPageKey(longKey, "html", {
+    const k = await kvPageKey(longKey, {
       prefix: "incremental-cache",
       build: "b1",
     });
@@ -1484,12 +1645,14 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
       const cache = withColoCache(fakeStore(entries));
       await cache.set("/acme/demo", appValue(headers) as never);
       await settle();
-      expect(held.size, JSON.stringify(headers)).toBe(0);
+      // Only the note that KV has nothing of it.
+      const copies = () => [...held.keys()].filter((at) => !at.endsWith(".kv"));
+      expect(copies(), JSON.stringify(headers)).toEqual([]);
       expect(kv.put).not.toHaveBeenCalled();
       // Read back from R2: still no copy, and no other location gets it.
       await cache.get("/acme/demo");
       await settle();
-      expect(held.size).toBe(0);
+      expect(copies()).toEqual([]);
       expect(await cache.entryForLocation("/acme/demo", false)).toEqual({
         absent: "missing",
       });
@@ -1503,10 +1666,10 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     vi.spyOn(console, "error").mockImplementation(() => {});
     const kv = createFakeKv();
     const where = { prefix: "incremental-cache", build: "no-build-id" };
-    kv.store.set(await kvPageKey("/acme/demo", "html", where), {
+    kv.store.set(await kvPageKey("/acme/demo", where), {
       value: new Uint8Array(gzipSync("<p>someone's page</p>")),
       metadata: {
-        v: 1,
+        v: 2,
         enc: "gzip",
         lm: Date.now(),
         wa: Date.now(),
@@ -1516,7 +1679,7 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     });
     const waiting: Promise<unknown>[] = [];
     const url = new URL("https://gitdiagram.com/acme/demo");
-    const answer = await answerFromCopy(
+    const answer = await fromCopy(
       new Request(url),
       url,
       { PAGE_CACHE_KV: kv },
@@ -1617,10 +1780,10 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     const where = { prefix: "incremental-cache", build: "no-build-id" };
     const writtenAt = Date.now();
     const seed = async () =>
-      kv.store.set(await kvPageKey("/acme/demo", "html", where), {
+      kv.store.set(await kvPageKey("/acme/demo", where), {
         value: new Uint8Array(gzipSync("<p>hello</p>")),
         metadata: {
-          v: 1,
+          v: 2,
           enc: "gzip",
           lm: writtenAt,
           wa: writtenAt,
@@ -1641,7 +1804,7 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     const ask = async () => {
       const waiting: Promise<unknown>[] = [];
       const url = new URL("https://gitdiagram.com/acme/demo");
-      const answer = await answerFromCopy(
+      const answer = await fromCopy(
         new Request(url),
         url,
         env,
@@ -1665,6 +1828,417 @@ describe("review fixes: what is shared, what is purged, how it is encoded", () =
     held.clear();
     expect(await ask()).not.toBeNull();
     expect(kv.delete).toHaveBeenCalled();
+    expect(kv.store.size).toBe(0);
+  });
+});
+
+describe("a page KV already has is not written there again", () => {
+  const KEY = "/acme/demo";
+  const DAY = 24 * 60 * 60 * 1000;
+  const appPage = (html: string) =>
+    ({
+      type: "app",
+      html,
+      rsc: `0:${JSON.stringify(html)}`,
+      segmentData: { "/_tree": "0:{}" },
+      revalidate: 21_600,
+      meta: {
+        status: 200,
+        headers: { "x-next-cache-tags": "_N_T_/acme/demo" },
+      },
+    }) as never;
+
+  let kv: ReturnType<typeof createFakeKv>;
+  let entries: Record<string, { value: unknown; lastModified: number }>;
+
+  beforeEach(() => {
+    kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+    entries = {};
+  });
+
+  /** The page cache in an isolate that has served nothing yet. */
+  const newIsolate = async () => {
+    vi.resetModules();
+    const fresh = await import("./colo-cache");
+    fresh.setRequestContext(() => request);
+    return fresh.withColoCache(fakeStore(entries));
+  };
+
+  /** Rendered here; R2 took it 300 ms before the copy was stamped. */
+  const render = async (html: string) => {
+    await (await newIsolate()).set(KEY, appPage(html));
+    entries[KEY]!.lastModified -= 300;
+    await settle();
+  };
+
+  const recheckInNewIsolate = async (after = 31_000) => {
+    vi.advanceTimersByTime(after);
+    await (await newIsolate()).get(KEY);
+    await settle();
+  };
+
+  const htmlInKv = async () => {
+    const { value, metadata } = await kv.getWithMetadata(await kvPageKey(KEY));
+    const { parts } = metadata as { parts: [number, number, number] };
+    return gunzipSync(new Uint8Array(value!, 0, parts[0])).toString("utf8");
+  };
+
+  it("by rechecks, R2 reads or other locations' questions in new isolates", async () => {
+    await render("one");
+    expect(kv.put).toHaveBeenCalledTimes(1);
+
+    // Another location asks while the copy here is trusted.
+    expect(
+      isCurrentEntry(await (await newIsolate()).entryForLocation(KEY, false)),
+    ).toBe(true);
+    await settle();
+    await recheckInNewIsolate();
+    await recheckInNewIsolate();
+    // The copy was evicted: the page comes from R2.
+    for (const at of held.keys()) if (at.endsWith(".cache")) held.delete(at);
+    await recheckInNewIsolate();
+    // The copy now carries R2's time.
+    await (await newIsolate()).entryForLocation(KEY, false);
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("but a new render is, two seconds later or with the same HTML", async () => {
+    await render("one");
+    // Rendered in another location, whose KV write was lost.
+    vi.advanceTimersByTime(2_000);
+    entries[KEY] = { value: appPage("two"), lastModified: Date.now() };
+    await recheckInNewIsolate();
+    expect(await htmlInKv()).toBe("two");
+    expect(kv.put).toHaveBeenCalledTimes(2);
+
+    // The same HTML with a new lifetime: KV's old one would run out.
+    vi.advanceTimersByTime(21_600_000);
+    entries[KEY] = { value: appPage("two"), lastModified: Date.now() };
+    await recheckInNewIsolate();
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(3);
+  });
+
+  it("a write KV refused is repeated by the next recheck, then no more", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    kv.put.mockRejectedValueOnce(new Error("429 Too Many Requests"));
+    await render("one");
+    expect(kv.store.size).toBe(0);
+    await recheckInNewIsolate();
+    expect(await htmlInKv()).toBe("one");
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a page in use is renewed at half its life in KV, not before", async () => {
+    await render("one");
+    const { expirationTtl } = [...kv.store.values()][0]!;
+    const half = (expirationTtl! * 1000) / 2;
+    await recheckInNewIsolate(half - DAY / 2);
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    await recheckInNewIsolate(DAY / 2);
+    expect(kv.put).toHaveBeenCalledTimes(2);
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a copy from before this was remembered is written once", async () => {
+    await render("one");
+    for (const at of held.keys()) if (at.endsWith(".kv")) held.delete(at);
+    await recheckInNewIsolate();
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a page deleted from KV is written again, even by a delete that lands late", async () => {
+    await render("one");
+    // Revalidated in another location: it deletes the page from KV and has
+    // this one drop its copies.
+    await (await newIsolate()).dropCopies([KEY]);
+    // Rendered again before the slowest delete got there.
+    vi.advanceTimersByTime(1_000);
+    await render("one");
+    kv.store.clear();
+    await recheckInNewIsolate();
+    expect(await htmlInKv()).toBe("one");
+    await recheckInNewIsolate();
+    expect(kv.put).toHaveBeenCalledTimes(3);
+
+    // Revalidated, as a recheck here finds, then current again.
+    judge.revalidated = true;
+    await recheckInNewIsolate();
+    expect(kv.store.size).toBe(0);
+    judge.revalidated = false;
+    await recheckInNewIsolate();
+    expect(await htmlInKv()).toBe("one");
+  });
+
+  it("a visitor waiting for a recheck does not wait for KV", async () => {
+    entries[KEY] = { value: appPage("one"), lastModified: Date.now() };
+    kv.put.mockReturnValue(new Promise<void>(() => {}));
+    expect(
+      isCurrentEntry(await (await newIsolate()).entryForLocation(KEY, false)),
+    ).toBe(true);
+  });
+});
+
+describe("how long KV keeps a page", () => {
+  const KEY = "/acme/demo";
+  const HOUR = 60 * 60 * 1000;
+  const appPage = (revalidate: number | false) =>
+    ({
+      type: "app",
+      html: "<p>one</p>",
+      revalidate,
+      meta: { status: 200 },
+    }) as never;
+
+  let kv: ReturnType<typeof createFakeKv>;
+
+  beforeEach(() => {
+    kv = createFakeKv();
+    request.env.PAGE_CACHE_KV = kv;
+  });
+
+  it.each([
+    [21_600, 172_800],
+    [86_400, 172_800],
+    [86_401, 604_800],
+    [false, 604_800],
+  ] as const)("revalidate %s: %i seconds", async (revalidate, seconds) => {
+    await withColoCache(fakeStore({})).set(KEY, appPage(revalidate));
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    expect(kv.put.mock.calls[0]![2]?.expirationTtl).toBe(seconds);
+  });
+
+  it("a page in use is written again after a day, not before", async () => {
+    const cache = withColoCache(fakeStore({}));
+    await cache.set(KEY, appPage(21_600));
+    await settle();
+    vi.advanceTimersByTime(23 * HOUR);
+    await cache.get(KEY);
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(HOUR);
+    await cache.get(KEY);
+    await settle();
+    expect(kv.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a page nobody asked for in two days comes from the server and is written again", async () => {
+    const cache = withColoCache(fakeStore({}));
+    await cache.set(KEY, appPage(21_600));
+    await settle();
+    vi.advanceTimersByTime(48 * HOUR);
+    held.clear();
+    for (const [key, { expirationTtl }] of kv.store)
+      if (expirationTtl! * 1000 <= 48 * HOUR) kv.store.delete(key);
+
+    const url = new URL(`https://gitdiagram.com${KEY}`);
+    expect(
+      await fromCopy(
+        new Request(url),
+        url,
+        { PAGE_CACHE_KV: kv },
+        request.ctx,
+        "no-build-id",
+        async () => {},
+      ),
+    ).toBeNull();
+    // The request goes on to the server, which still has the page.
+    expect(isCurrentEntry(await cache.entryForLocation(KEY, false))).toBe(true);
+    await settle();
+    expect(kv.store.size).toBe(1);
+  });
+});
+
+describe("Workers KV deletes: only for keys that can hold a page", () => {
+  const PAGE_KEY = "/route-cache/APP_PAGE/repohash/$/acme/demo";
+  const manifest: RouteCacheManifest = {
+    staticRoutes: {},
+    nonPrerenderedStatic: [],
+    dynamicRoutes: [
+      {
+        regex: "^/([^/]+?)/([^/]+?)/diagram\\.png(?:/)?$",
+        prefix: null,
+        handler: "/route-cache/APP_ROUTE/hash/$",
+      },
+      {
+        regex: "^/([^/]+?)/([^/]+?)/opengraph\\-image(?:/)?$",
+        prefix: null,
+        handler: "/route-cache/APP_ROUTE/hash/$",
+      },
+      {
+        regex: "^/([^/]+?)/([^/]+?)(?:/)?$",
+        prefix: "/route-cache/APP_PAGE/repohash/$",
+      },
+    ],
+  };
+  const tags = { "x-next-cache-tags": "_N_T_/acme/demo" };
+  const okPage = {
+    type: "app",
+    html: "<p>v1</p>",
+    revalidate: 300,
+    meta: { status: 200, headers: tags },
+  };
+  const address = (key: string) =>
+    `http://page-cache.local/incremental-cache/no-build-id/${encodeURIComponent(key)}.cache`;
+  let kv: ReturnType<typeof createFakeKv>;
+  let dropped: string[][];
+
+  beforeEach(() => {
+    kv = createFakeKv();
+    dropped = [];
+    request.env = {
+      PAGE_CACHE_KV: kv,
+      CRON_SECRET: "s3cret",
+      PLACED_SERVER: {
+        fetch: async (sent: Request) => {
+          dropped.push(((await sent.json()) as { drop: string[] }).drop);
+          return new Response(null, { status: 204 });
+        },
+      },
+    };
+  });
+
+  const purge = async (path: string) => {
+    await withColoPurge({
+      name: "fake",
+      writeTags: async () => undefined,
+      hasBeenRevalidated: async () => false,
+    } as unknown as NextModeTagCache).writeTags([`_N_T_${path}`]);
+    await settle();
+  };
+
+  it.each([
+    ["llms.txt", 200],
+    ["llms.txt/acme-sponsor", 200],
+    ["opengraph-image", 200],
+    ["diagram.png", 404],
+  ])(
+    "deletes nothing for a route answer, however it is cached: %s (%i)",
+    async (path, status) => {
+      const key = `/route-cache/APP_ROUTE/hash/$/acme/demo/${path}`;
+      const answer = {
+        type: "route",
+        body: "text",
+        revalidate: 300,
+        meta: { status, headers: tags },
+      };
+      const cache = withColoCache(fakeStore({}));
+      await cache.set(key, answer as never);
+      await settle();
+      expect(held.has(address(key))).toBe(true);
+      // Read back from R2 by a location without a copy, then rechecked.
+      held.clear();
+      await cache.get(key);
+      await settle();
+      expect(held.has(address(key))).toBe(true);
+      vi.advanceTimersByTime(31_000);
+      await cache.get(key);
+      await settle();
+      // Revalidated: the copy here goes, and there is none in KV.
+      judge.revalidated = true;
+      vi.advanceTimersByTime(11_000);
+      expect(await cache.entryForLocation(key, true)).toEqual({
+        absent: "invalidated",
+      });
+      expect(held.has(address(key))).toBe(false);
+      expect(kv.delete).not.toHaveBeenCalled();
+    },
+  );
+
+  const turnedInto: [string, Record<string, unknown>][] = [
+    ["a not-found", { type: "notFound", revalidate: 300 }],
+    ["a redirect", { type: "redirect", props: {}, revalidate: 300 }],
+    ["a 404", { ...okPage, meta: { status: 404, headers: tags } }],
+  ];
+  const personal: [string, Record<string, unknown>][] = [
+    ["Set-Cookie", { "set-cookie": "session=abc" }],
+    ["private", { "cache-control": "private" }],
+    ["no-store", { "cache-control": "no-store" }],
+  ].map(([name, headers]) => [
+    name as string,
+    {
+      ...okPage,
+      meta: { status: 200, headers: { ...tags, ...(headers as object) } },
+    },
+  ]);
+
+  it.each([...turnedInto, ...personal])(
+    "deletes a page's KV copy when it renders as %s",
+    async (_name, next) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const cache = withColoCache(fakeStore({}));
+      await cache.set(PAGE_KEY, okPage as never);
+      await settle();
+      expect(kv.store.size).toBe(1);
+      await cache.set(PAGE_KEY, next as never);
+      await settle();
+      expect(kv.store.size).toBe(0);
+    },
+  );
+
+  it.each(turnedInto)(
+    "deletes a page's KV copy when R2 is found to hold %s",
+    async (_name, next) => {
+      const entries: Record<string, { value: unknown; lastModified: number }> =
+        {};
+      const cache = withColoCache(fakeStore(entries));
+      const seed = async () => {
+        await cache.set(PAGE_KEY, okPage as never);
+        await settle();
+        expect(kv.store.size).toBe(1);
+        entries[PAGE_KEY] = { value: next, lastModified: Date.now() };
+      };
+      // A location without a copy reads it.
+      await seed();
+      held.clear();
+      await cache.get(PAGE_KEY);
+      await settle();
+      expect(kv.store.size).toBe(0);
+      // A location with the old copy rechecks it.
+      await seed();
+      vi.advanceTimersByTime(31_000);
+      await cache.get(PAGE_KEY);
+      await settle();
+      expect(kv.store.size).toBe(0);
+    },
+  );
+
+  it.each(["/acme/demo/opengraph-image", "/acme/demo/diagram.png"])(
+    "a purge of %s leaves KV alone and still drops the copies",
+    async (path) => {
+      setRouteCache(manifest);
+      const key = `/route-cache/APP_ROUTE/hash/$${path}`;
+      held.set(address(key), new Uint8Array());
+      await purge(path);
+      expect(kv.delete).not.toHaveBeenCalled();
+      expect(held.has(address(key))).toBe(false);
+      expect(dropped).toEqual([[key]]);
+    },
+  );
+
+  it("a purge of a repository page deletes its one KV key and drops every copy", async () => {
+    setRouteCache(manifest);
+    await withColoCache(fakeStore({})).set(PAGE_KEY, okPage as never);
+    await settle();
+    expect(kv.store.size).toBe(1);
+    await purge("/acme/demo");
+    expect(kv.store.size).toBe(0);
+    expect(kv.delete.mock.calls).toEqual([[await kvPageKey(PAGE_KEY)]]);
+    expect(held.has(address(PAGE_KEY))).toBe(false);
+    expect(dropped).toEqual([[PAGE_KEY]]);
+  });
+
+  it("without a manifest the plain path is the page's key and is deleted", async () => {
+    await withColoCache(fakeStore({})).set("/acme/demo", okPage as never);
+    await settle();
+    expect(kv.store.size).toBe(1);
+    await purge("/acme/demo");
     expect(kv.store.size).toBe(0);
   });
 });

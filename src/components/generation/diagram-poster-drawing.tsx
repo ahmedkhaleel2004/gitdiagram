@@ -4,7 +4,7 @@ import { Expand } from "lucide-react";
 import type { CarvedGeometry } from "~/components/e6/carved-geometry";
 import { CarvedCanvas } from "~/components/mermaid-diagram-carved";
 import {
-  bestCropOf,
+  carvedCrop,
   CANVAS_PAD,
   canvasSize,
   carveCandidate,
@@ -40,21 +40,9 @@ function phoneCrop(geometry: CarvedGeometry) {
       Math.min(phone.width / width, phone.height / height),
     ),
   );
-  // As the page lays the keys out: offsetLeft and co., in whole pixels.
-  const keys = geometry.tiles.map((tile) => {
-    const x = Math.round(tile.x);
-    const y = Math.round(tile.y);
-    return {
-      x,
-      y,
-      w: Math.round(tile.x + tile.w) - x,
-      h: Math.round(tile.y + tile.h) - y,
-      entry: tile.depth === 0,
-    };
-  });
   const w = phone.width / scale;
   const h = phone.height / scale;
-  const crop = bestCropOf(keys, w, h, width, height);
+  const crop = carvedCrop(geometry, w, h);
   return {
     ...crop,
     // What the room shows of the canvas, with room to spare.

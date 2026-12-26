@@ -1,4 +1,4 @@
-// The staging Worker's entry (`bun scripts/cf-staging.ts deploy`): the site's
+// The staging Worker's entry (`node scripts/cf-staging.mjs deploy`): the site's
 // own Worker, plus operator-only hooks that do to a container what the
 // platform can do to it, so the video pipeline's failure paths can be tested
 // away from the live site. Never deployed as `gitdiagram`.

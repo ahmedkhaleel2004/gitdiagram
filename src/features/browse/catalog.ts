@@ -1,3 +1,5 @@
+import { parseGitHubRepoUrl } from "../diagram/github-url";
+
 export const BROWSE_PAGE_SIZE = 20;
 const MIN_STAR_FILTER_VALUES = [0, 10, 100, 1000] as const;
 const BROWSE_SORTS = [
@@ -49,7 +51,7 @@ export const RELEVANCE_COLLECTION_PENALTY = 1.5;
 
 // Whole words of the repository's name (split on - _ .), never one
 // project's name.
-const COLLECTION_NAME =
+export const COLLECTION_NAME =
   /(?:^|[-_.])(?:awesome|roadmaps?|interviews?|cheat-?sheets?|e?books?|resources?|lists?|curated|collections?|tutorials?|courses?|guides?|notes|tips|prompts?|skills|templates?|jobs|internships?|questions|papers|links|bookmarks|handbook|study|learn|learning|100-?days|system-design|build-your-own|public-apis|free)(?:$|[-_.])/i;
 
 /** Whether a repository reads as a list or collection rather than a project. */
@@ -210,123 +212,6 @@ interface PreparedBrowseEntry<T extends BrowseIndexEntry = BrowseIndexEntry> {
 
 const RELEVANCE_STAR_KNEE_LOG = Math.log10(RELEVANCE_STAR_KNEE + 1);
 
-function daysInUtcMonth(year: number, month1To12: number): number {
-  switch (month1To12) {
-    case 2:
-      return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
-    case 4:
-    case 6:
-    case 9:
-    case 11:
-      return 30;
-    default:
-      return 31;
-  }
-}
-
-/**
- * Fast ISO-8601 UTC timestamp parser for valid `YYYY-MM-DDTHH:MM:SS(.sss)?Z`
- * values (year >= 100, calendar-valid month/day/time), falling back to
- * `Date.parse` for any other or malformed input so output matches `Date.parse`
- * identically for every string.
- */
-export function parseTimestampMs(value: string): number {
-  const len = value.length;
-  if (
-    (len === 24 || len === 20) &&
-    value.charCodeAt(4) === 45 &&
-    value.charCodeAt(7) === 45 &&
-    value.charCodeAt(10) === 84 &&
-    value.charCodeAt(13) === 58 &&
-    value.charCodeAt(16) === 58 &&
-    value.charCodeAt(len - 1) === 90 &&
-    (len === 20 || value.charCodeAt(19) === 46)
-  ) {
-    const y0 = value.charCodeAt(0) - 48;
-    const y1 = value.charCodeAt(1) - 48;
-    const y2 = value.charCodeAt(2) - 48;
-    const y3 = value.charCodeAt(3) - 48;
-    const m0 = value.charCodeAt(5) - 48;
-    const m1 = value.charCodeAt(6) - 48;
-    const d0 = value.charCodeAt(8) - 48;
-    const d1 = value.charCodeAt(9) - 48;
-    const h0 = value.charCodeAt(11) - 48;
-    const h1 = value.charCodeAt(12) - 48;
-    const min0 = value.charCodeAt(14) - 48;
-    const min1 = value.charCodeAt(15) - 48;
-    const s0 = value.charCodeAt(17) - 48;
-    const s1 = value.charCodeAt(18) - 48;
-    const ms0 = len === 24 ? value.charCodeAt(20) - 48 : 0;
-    const ms1 = len === 24 ? value.charCodeAt(21) - 48 : 0;
-    const ms2 = len === 24 ? value.charCodeAt(22) - 48 : 0;
-    if (
-      (y0 |
-        y1 |
-        y2 |
-        y3 |
-        m0 |
-        m1 |
-        d0 |
-        d1 |
-        h0 |
-        h1 |
-        min0 |
-        min1 |
-        s0 |
-        s1 |
-        ms0 |
-        ms1 |
-        ms2) >=
-        0 &&
-      y0 <= 9 &&
-      y1 <= 9 &&
-      y2 <= 9 &&
-      y3 <= 9 &&
-      m0 <= 9 &&
-      m1 <= 9 &&
-      d0 <= 9 &&
-      d1 <= 9 &&
-      h0 <= 9 &&
-      h1 <= 9 &&
-      min0 <= 9 &&
-      min1 <= 9 &&
-      s0 <= 9 &&
-      s1 <= 9 &&
-      ms0 <= 9 &&
-      ms1 <= 9 &&
-      ms2 <= 9
-    ) {
-      const year = y0 * 1000 + y1 * 100 + y2 * 10 + y3;
-      const month = m0 * 10 + m1;
-      const day = d0 * 10 + d1;
-      const hour = h0 * 10 + h1;
-      const minute = min0 * 10 + min1;
-      const second = s0 * 10 + s1;
-      if (
-        year >= 100 &&
-        month >= 1 &&
-        month <= 12 &&
-        day >= 1 &&
-        day <= daysInUtcMonth(year, month) &&
-        hour <= 23 &&
-        minute <= 59 &&
-        second <= 59
-      ) {
-        return Date.UTC(
-          year,
-          month - 1,
-          day,
-          hour,
-          minute,
-          second,
-          ms0 * 100 + ms1 * 10 + ms2,
-        );
-      }
-    }
-  }
-  return Date.parse(value);
-}
-
 function relevanceOf(prepared: PreparedBrowseEntry): number {
   prepared.relevance ??= browseRelevance(
     prepared.entry.stargazerCount,
@@ -422,21 +307,11 @@ function rotatePrepared<T extends BrowseIndexEntry>(
   return rotatedOnce(ordered, rotation, relevanceOf, (item) => item.repoKey);
 }
 
-/**
- * Indexes with more than this many entries use lazy top-K selection for early
- * unfiltered pages and filter-before-sort when a sort is not cached yet.
- */
-const LARGE_INDEX_THRESHOLD = 4_000;
-/** How many leading entries top-K caches for unfiltered relevance / stars_desc. */
-const TOP_UNFILTERED_CACHE_SIZE = 1_000;
-
 export interface PreparedBrowseIndex<
   T extends BrowseIndexEntry = BrowseIndexEntry,
 > {
   preparedEntries: PreparedBrowseEntry<T>[];
   sortedEntries: Map<BrowseSort, PreparedBrowseEntry<T>[]>;
-  /** Leading entries for unfiltered early pages when a full sort is not cached. */
-  topEntries?: Map<BrowseSort, PreparedBrowseEntry<T>[]>;
 }
 
 const UPPER_OR_EDGE_SPACE = /[A-Z]|^\s|\s$/;
@@ -491,6 +366,14 @@ export function pickedBrowseSort(sort: unknown): BrowseSort | null {
     : null;
 }
 
+// Match a pasted GitHub link or SSH remote against owner/repo, keeping the
+// original query for the search field and the link offered when there is no
+// diagram.
+export function browseSearchKey(q: string): string {
+  const linked = parseGitHubRepoUrl(q);
+  return linked ? toRepoKey(linked) : q.toLowerCase();
+}
+
 /**
  * A page of search results with the closest names first: the repository or
  * owner/repo the visitor typed exactly, then names that start with it, then
@@ -501,10 +384,7 @@ export function rankByName<T>(
   q: string,
   nameOf: (item: T) => { username: string; repo: string },
 ): T[] {
-  const wanted = q
-    .trim()
-    .toLowerCase()
-    .replace(/^\/+|\/+$/g, "");
+  const wanted = browseSearchKey(q.trim()).replace(/^\/+|\/+$/g, "");
   if (!wanted) return items;
   const tier = (entry: T) => {
     const name = nameOf(entry);
@@ -518,10 +398,6 @@ export function rankByName<T>(
     .map((entry, index) => ({ entry, index, tier: tier(entry) }))
     .sort((left, right) => left.tier - right.tier || left.index - right.index)
     .map(({ entry }) => entry);
-}
-
-function parseBrowseSort(sort: string | null | undefined): BrowseSort {
-  return pickedBrowseSort(sort) ?? DEFAULT_BROWSE_SORT;
 }
 
 function parseMinStars(minStars: string | number | null | undefined): number {
@@ -574,7 +450,7 @@ export function normalizeBrowseQuery(
   query: BrowseQuery,
   now = Date.now(),
 ): NormalizedBrowseQuery {
-  const sort = parseBrowseSort(query.sort);
+  const sort = pickedBrowseSort(query.sort) ?? DEFAULT_BROWSE_SORT;
   const q = (query.q ?? "").trim();
   return {
     sort,
@@ -596,7 +472,7 @@ export function prepareBrowseIndex<T extends BrowseIndexEntry>(
     const entry = entries[index]!;
     preparedEntries[index] = {
       entry,
-      lastSuccessfulAtTimestamp: parseTimestampMs(entry.lastSuccessfulAt),
+      lastSuccessfulAtTimestamp: Date.parse(entry.lastSuccessfulAt),
       repoKey: toRepoKey(entry),
     };
   }
@@ -614,33 +490,11 @@ function filterPreparedList<T extends BrowseIndexEntry>(
   normalizedQuery: string,
   minStars: number,
 ): PreparedBrowseEntry<T>[] {
-  const matches: PreparedBrowseEntry<T>[] = [];
-  if (normalizedQuery && minStars > 0) {
-    for (let i = 0; i < source.length; i++) {
-      const item = source[i]!;
-      if (
-        (item.entry.stargazerCount ?? -1) >= minStars &&
-        item.repoKey.includes(normalizedQuery)
-      ) {
-        matches.push(item);
-      }
-    }
-  } else if (normalizedQuery) {
-    for (let i = 0; i < source.length; i++) {
-      const item = source[i]!;
-      if (item.repoKey.includes(normalizedQuery)) {
-        matches.push(item);
-      }
-    }
-  } else {
-    for (let i = 0; i < source.length; i++) {
-      const item = source[i]!;
-      if ((item.entry.stargazerCount ?? -1) >= minStars) {
-        matches.push(item);
-      }
-    }
-  }
-  return matches;
+  return source.filter(
+    ({ entry, repoKey }) =>
+      (minStars === 0 || (entry.stargazerCount ?? -1) >= minStars) &&
+      repoKey.includes(normalizedQuery),
+  );
 }
 
 function sortPreparedList<T extends BrowseIndexEntry>(
@@ -706,68 +560,6 @@ function getSortedPreparedEntries<T extends BrowseIndexEntry>(
   return sortedEntries;
 }
 
-/**
- * The lowest score that can still be among the best `limit`. A typed array
- * sorts numbers ascending without a comparator, so the `limit`-th best is
- * one index away. Relevance scores come in before the collection penalty
- * (testing every name for a list cost more than the rest of the work): a
- * listing that ranks in once lists pay it scores at least the `limit`-th
- * best less the penalty, so that is the cut-off, and the candidates are then
- * sorted by their full relevance.
- */
-function topCutOff(
-  scores: Float64Array,
-  sort: "relevance" | "stars_desc",
-  limit: number,
-): number {
-  const ascending = scores.slice().sort();
-  const best = ascending[Math.max(0, ascending.length - limit)]!;
-  return sort === "relevance" ? best - RELEVANCE_COLLECTION_PENALTY : best;
-}
-
-function getTopPreparedEntries<T extends BrowseIndexEntry>(
-  index: PreparedBrowseIndex<T>,
-  sort: "relevance" | "stars_desc",
-  limit: number,
-): PreparedBrowseEntry<T>[] {
-  const cached = index.topEntries?.get(sort);
-  if (cached && cached.length >= limit) {
-    return cached;
-  }
-
-  const prepared = index.preparedEntries;
-  const count = prepared.length;
-  // Temporary Float64Array (not retained on the index) keeps isolate memory low.
-  const scores = new Float64Array(count);
-  if (sort === "relevance") {
-    // Before the collection penalty: `topCutOff` leaves room for it.
-    for (let i = 0; i < count; i++) {
-      const item = prepared[i]!;
-      scores[i] = browseRelevance(
-        item.entry.stargazerCount,
-        item.lastSuccessfulAtTimestamp,
-      );
-    }
-  } else {
-    for (let i = 0; i < count; i++) {
-      scores[i] = prepared[i]!.entry.stargazerCount ?? -1;
-    }
-  }
-
-  const cutOff = topCutOff(scores, sort, limit);
-  const candidates: PreparedBrowseEntry<T>[] = [];
-  for (let i = 0; i < count; i++) {
-    if (scores[i]! >= cutOff) {
-      candidates.push(prepared[i]!);
-    }
-  }
-  const top = sortPreparedList(candidates, sort).slice(0, limit);
-
-  index.topEntries ??= new Map();
-  index.topEntries.set(sort, top);
-  return top;
-}
-
 export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
   index: PreparedBrowseIndex<T>,
   query: BrowseQuery,
@@ -780,91 +572,24 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
     page: requestedPage,
     rotation,
   } = normalizeBrowseQuery(query);
-  const normalizedQuery = q.toLowerCase();
-  const totalUnfiltered = index.preparedEntries.length;
-
-  // Unfiltered queries skip filtering entirely; on large indexes, early pages
-  // of relevance / stars_desc also avoid sorting all 280k entries via top-K.
-  if (!normalizedQuery && minStars === 0) {
-    const totalPages = Math.max(1, Math.ceil(totalUnfiltered / pageSize));
-    const page = Math.min(requestedPage, totalPages);
-    const startIndex = (page - 1) * pageSize;
-    const endIndex = Math.min(startIndex + pageSize, totalUnfiltered);
-
-    const cachedFull = index.sortedEntries.get(sort);
-    let sliceSource: PreparedBrowseEntry<T>[];
-    if (cachedFull) {
-      sliceSource = cachedFull;
-    } else if (
-      totalUnfiltered > LARGE_INDEX_THRESHOLD &&
-      (sort === "relevance" || sort === "stars_desc") &&
-      endIndex <= TOP_UNFILTERED_CACHE_SIZE
-    ) {
-      sliceSource = getTopPreparedEntries(
-        index,
-        sort,
-        Math.min(TOP_UNFILTERED_CACHE_SIZE, totalUnfiltered),
-      );
-    } else {
-      sliceSource = getSortedPreparedEntries(index, sort);
-    }
-    if (rotation !== null && startIndex < RELEVANCE_ROTATION_POOL) {
-      sliceSource = rotatePrepared(sliceSource, rotation);
-    }
-
-    return {
-      items: sliceSource
-        .slice(startIndex, startIndex + pageSize)
-        .map(({ entry }) => entry),
-      total: totalUnfiltered,
-      page,
-      pageSize,
-      totalPages,
-      sort,
-      q,
-      minStars,
-      ...(rotation !== null && { rotation }),
-    };
+  const normalizedQuery = browseSearchKey(q);
+  // Each order is sorted once and kept. The order supplied or kept is never
+  // sorted again, so newest-first ties stay as they were given.
+  let listed = getSortedPreparedEntries(index, sort);
+  if (normalizedQuery || minStars > 0) {
+    listed = filterPreparedList(listed, normalizedQuery, minStars);
   }
 
-  let filteredEntries: PreparedBrowseEntry<T>[];
-  const cachedFull = index.sortedEntries.get(sort);
-  if (cachedFull) {
-    // Preserve the exact supplied/cached order (including newest-first ties)
-    // without ever re-sorting or allocating extra search structures.
-    filteredEntries = filterPreparedList(cachedFull, normalizedQuery, minStars);
-  } else if (totalUnfiltered > LARGE_INDEX_THRESHOLD) {
-    // Sort not yet materialized: filter first so only matching entries are
-    // sorted (and no extra 280k sorted array is retained in the isolate).
-    const matches = filterPreparedList(
-      index.preparedEntries,
-      normalizedQuery,
-      minStars,
-    );
-    filteredEntries = sortPreparedList(matches, sort);
-  } else {
-    filteredEntries = filterPreparedList(
-      getSortedPreparedEntries(index, sort),
-      normalizedQuery,
-      minStars,
-    );
-  }
-
-  const total = filteredEntries.length;
+  const total = listed.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
   const startIndex = (page - 1) * pageSize;
   if (rotation !== null && startIndex < RELEVANCE_ROTATION_POOL) {
-    filteredEntries = rotateRelevance(
-      filteredEntries,
-      rotation,
-      relevanceOf,
-      (item) => item.repoKey,
-    );
+    listed = rotatePrepared(listed, rotation);
   }
 
   return {
-    items: filteredEntries
+    items: listed
       .slice(startIndex, startIndex + pageSize)
       .map(({ entry }) => entry),
     total,
@@ -876,65 +601,6 @@ export function getBrowsePageFromPreparedIndex<T extends BrowseIndexEntry>(
     minStars,
     ...(rotation !== null && { rotation }),
   };
-}
-
-export function getBrowsePageFromEntries<T extends BrowseIndexEntry>(
-  entries: T[],
-  query: BrowseQuery,
-  pageSize = BROWSE_PAGE_SIZE,
-): BrowsePageResult<T> {
-  return getBrowsePageFromPreparedIndex(
-    prepareBrowseIndex(entries),
-    query,
-    pageSize,
-  );
-}
-
-/**
- * The first `limit` entries of an order (`stars_desc` or `relevance`, ties by
- * name), without sorting the whole index: only the entries that score at
- * least as well as the cut-off are fully sorted.
- */
-function topBrowseEntries<T extends BrowseIndexEntry>(
-  entries: T[],
-  sort: "stars_desc" | "relevance",
-  limit: number,
-): T[] {
-  if (limit <= 0 || entries.length === 0) return [];
-  const scores = Float64Array.from(entries, (entry) =>
-    sort === "relevance"
-      ? browseRelevance(
-          entry.stargazerCount,
-          parseTimestampMs(entry.lastSuccessfulAt),
-        )
-      : (entry.stargazerCount ?? -1),
-  );
-  const cutOff = topCutOff(scores, sort, limit);
-  const candidates = prepareBrowseIndex(
-    entries.filter((_, index) => scores[index]! >= cutOff),
-  ).preparedEntries;
-  return getSortedPreparedEntries(
-    { preparedEntries: candidates, sortedEntries: new Map() },
-    sort,
-  )
-    .slice(0, limit)
-    .map(({ entry }) => entry);
-}
-
-/** The `limit` most-starred entries in the `stars_desc` order. */
-export function mostStarredBrowseEntries<T extends BrowseIndexEntry>(
-  entries: T[],
-  limit: number,
-): T[] {
-  return topBrowseEntries(entries, "stars_desc", limit);
-}
-
-/** The first `limit` entries of the default order (`relevance`). */
-export function mostRelevantBrowseEntries<T extends BrowseIndexEntry>(
-  entries: T[],
-  limit: number,
-): T[] {
-  return topBrowseEntries(entries, "relevance", limit);
 }
 
 export function getBrowsePageFromRecentIndex(
@@ -978,7 +644,7 @@ export function getBrowsePageFromRecentIndex(
         (entry) =>
           browseRelevance(
             entry.stargazerCount,
-            parseTimestampMs(entry.lastSuccessfulAt),
+            Date.parse(entry.lastSuccessfulAt),
             entry,
           ),
         toRepoKey,
@@ -1019,14 +685,4 @@ export function buildBrowseSearchParams(
   }
 
   return params;
-}
-
-export function buildBrowseHref(
-  query: Pick<BrowsePageResult, "q" | "sort" | "minStars"> & {
-    page?: number;
-  },
-  pathname = "/browse",
-) {
-  const queryString = buildBrowseSearchParams(query).toString();
-  return queryString ? `${pathname}?${queryString}` : pathname;
 }

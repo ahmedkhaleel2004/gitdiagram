@@ -29,6 +29,16 @@ import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 //   videoNetworkDailyLimit: override VIDEO_DAILY_LIMIT,
 //   VIDEO_PERSON_DAILY_LIMIT, VIDEO_PRIORITY_PERSON_DAILY_LIMIT and
 //   VIDEO_NETWORK_DAILY_LIMIT.
+// - freeDiagramsOnly: draw new diagrams only while OpenAI's free daily tokens
+//   last, so they cost nothing (generate/complimentary-gate.ts). The server's
+//   balance watch turns it on when the OpenAI credit runs low. Diagrams drawn
+//   on Sarvam neither need nor use those tokens.
+// - sarvamDiagrams: draw GitDiagram's own diagrams on Sarvam, with GPT-6 Luna as
+//   the backup. Public ones go to Luna first while OpenAI's free daily tokens
+//   last (on unless switched off, and then Luna draws them all; needs
+//   SARVAM_API_KEY).
+// - mp4sAhead: make a new video's landscape MP4 before anyone presses Download
+//   (on unless switched off; explainer/render-ahead.ts).
 // Starting a new video needs them read: if Redis is down, nothing new starts.
 
 export const DEFAULT_CONTROLS: LiveControls = {
@@ -42,6 +52,9 @@ export const DEFAULT_CONTROLS: LiveControls = {
   videoPersonDailyLimit: null,
   videoPriorityPersonDailyLimit: null,
   videoNetworkDailyLimit: null,
+  freeDiagramsOnly: false,
+  sarvamDiagrams: true,
+  mp4sAhead: true,
 };
 
 const KEY = "admin:v1:controls";
@@ -97,6 +110,9 @@ export function parseControls(fields: string[] | null): LiveControls {
       map.get("videoPriorityPersonDailyLimit"),
     ),
     videoNetworkDailyLimit: parseLimit(map.get("videoNetworkDailyLimit")),
+    freeDiagramsOnly: map.get("freeDiagramsOnly") === "1",
+    sarvamDiagrams: map.get("sarvamDiagrams") !== "0",
+    mp4sAhead: map.get("mp4sAhead") !== "0",
   };
 }
 
@@ -150,10 +166,8 @@ export async function readControlsForDisplay(options?: {
  * or the defaults. Deciding whether to start paid work uses
  * readAdmissionControls instead.
  */
-export async function readControls(options?: {
-  fresh?: boolean;
-}): Promise<LiveControls> {
-  return (await readControlsForDisplay(options)).controls;
+export async function readControls(): Promise<LiveControls> {
+  return (await readControlsForDisplay()).controls;
 }
 
 /**
@@ -201,7 +215,6 @@ export async function writeControls(
       keys: [KEY],
       args: [set.length, ...set, ...unset],
     });
-  cache = null;
   try {
     return await cached(true);
   } catch (error) {

@@ -28,7 +28,7 @@ export const SHOT_KINDS = [
   "image",
   "arrow",
 ] as const;
-export type ShotKind = (typeof SHOT_KINDS)[number];
+type ShotKind = (typeof SHOT_KINDS)[number];
 /**
  * What designers are offered today. The engine still draws "svg" for films
  * made before layouts, where the designer placed every element by hand.
@@ -181,7 +181,6 @@ interface VideoGenerationStats {
   planMs: number;
   /** Designing and narration run in parallel; this is the longer of the two. */
   voiceMs: number;
-  planner: "api";
   model: string;
   /** Model cost at API list prices; null when the backend cannot report it. */
   plannerCostUsd: number | null;
@@ -220,7 +219,6 @@ export interface VideoGenerationProgress {
   /** The model writing and designing the film, once it is chosen. */
   model?: string;
   scenes?: number;
-  beats?: number;
   words?: number;
   /** The narration, one line per beat, once the script is written. */
   narration?: string[];
@@ -231,7 +229,6 @@ export interface VideoGenerationProgress {
 export type VideoGenerationEvent =
   | {
       status: VideoGenerationStage;
-      elapsedMs: number;
       progress?: VideoGenerationProgress;
     }
   | { status: "complete"; artifact: VideoArtifact }

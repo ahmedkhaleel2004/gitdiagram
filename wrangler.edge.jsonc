@@ -19,7 +19,6 @@
   "preview_urls": false,
   // A cached page is a Cache API read, a JSON parse and an MD5.
   "limits": { "cpu_ms": 2000 },
-  // As for the site's Worker: every request logged while the credits last.
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.05,
@@ -34,6 +33,15 @@
   "assets": {
     "directory": ".open-next/assets",
     "html_handling": "none",
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RUNTIME_STATE",
+        "class_name": "RuntimeState",
+        "script_name": "gitdiagram-state",
+      },
+    ],
   },
   "services": [
     { "binding": "SITE", "service": "gitdiagram" },

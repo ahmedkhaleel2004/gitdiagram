@@ -5,8 +5,6 @@
 /* The table around the slab: one screen tall on desktop, with the footer
    line under it still on the screen. */
 .stage {
-  height: calc(100dvh - 72px - 76px);
-  min-height: 700px;
   padding: 4px 24px 32px;
 }
 
@@ -16,10 +14,7 @@
   /* The words, the form and the sponsor; the slab grows rather than clip
      them. */
   grid-template-rows: auto 1fr;
-  height: 100%;
   overflow: hidden;
-  /* The slab's sheen stays put; the lamp's pool is what moves. */
-  --e6-glow-x: 22%;
 }
 
 .copy {
@@ -129,9 +124,9 @@
   overflow: hidden;
 }
 
-/* The plane of keys, carved straight into the slab: on wide screens it
-   runs off the slab's right and bottom edges; stacked, it shows only
-   inside its frame (--frame-*, set by home-hero.tsx). */
+/* The plane of keys, carved straight into the slab: on wide screens
+   beside the words, whole; stacked, it shows only inside its frame
+   (--frame-*, set by home-hero.tsx). */
 .window {
   position: absolute;
   z-index: 1;
@@ -179,6 +174,21 @@
   }
 }
 
+/* The first example, once the page has its fonts: it fades in where it
+   stands (nothing on a page that is loading may move). It still runs
+   translate, at zero, so the plane keeps the same layer as after the other
+   arrivals and its keys settle pixel for pixel the same. */
+.window[data-arrival="first"] .planeHost {
+  animation: plane-first 240ms var(--ease-out) both;
+}
+
+@keyframes plane-first {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
 /* The lamp's box: where the diagram's shadows take the lamp's position
    from (home-hero.tsx writes nothing else here). */
 .lampBox {
@@ -190,8 +200,19 @@
 
 /* The lamp's pool of light: a soft disc lighting the slab under the keys
    and the words, never washing out their names. It rests up to the
-   right; useLampPool moves it after a mouse by its transform alone, so
-   it is a layer of its own (a small one, never the full frame). */
+   right; useLampPool moves it after a mouse by its transform alone (from
+   there by --pool-x and --pool-y pixels), so it is a layer of its own (a
+   small one, never the full frame). */
+@property --pool-x {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --pool-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
 .pool {
   position: absolute;
   z-index: 0;
@@ -209,7 +230,10 @@
     rgba(255, 255, 255, 0.03) 84%,
     transparent
   );
-  transform: translate(-50%, -50%);
+  transform: translate(
+    calc(-50% + var(--pool-x, 0) * 1px),
+    calc(-50% + var(--pool-y, 0) * 1px)
+  );
   will-change: transform;
 }
 
@@ -262,17 +286,17 @@
   }
 }
 
-/* Short laptop screens (1280×800 and the like): the same slab, set
-   tighter, so it ends above the footer line instead of running under the
-   fold. */
-@media (min-width: 1081px) and (max-height: 860px) {
+/* Short laptop screens (1280×800, 1366×768, 1536×864 and the like): the
+   same slab, set tighter, so it ends above the footer line instead of
+   running under the fold. */
+@media (min-width: 1081px) and (max-height: 880px) {
   .stage {
     --stage-floor: 600px;
   }
 
   .copy {
     padding-top: 66px;
-    padding-bottom: 28px;
+    padding-bottom: 20px;
   }
 
   .plate {
@@ -301,43 +325,31 @@
 }
 
 /* Desktop: one screen tall, or taller when the words and the sponsor
-   need it (the footer line then follows below the fold). */
-@media (min-width: 1081px) {
+   need it (the footer line then follows below the fold). The header is
+   72px and the footer 82px (its Advertise pill is 30px tall), so the page
+   fits the window exactly, with nothing to scroll. Every width the stacked
+   layout leaves, a zoomed window's 1080.5px too. */
+@media not all and (max-width: 1080px) {
   .stage {
     display: flex;
     flex-direction: column;
-    height: auto;
-    min-height: max(var(--stage-floor, 700px), calc(100dvh - 72px - 76px));
+    min-height: max(var(--stage-floor, 700px), calc(100dvh - 72px - 82px));
   }
 
   .slab {
     flex: 1 0 auto;
-    height: auto;
-  }
-
-  /* Where the plane runs off the slab's right and bottom edges it fades
-     into the slab, so a key cut by the edge reads as going on, not as
-     clipped. */
-  .window {
-    --fog: 72px;
-    mask-image:
-      linear-gradient(to left, transparent, #000 var(--fog)),
-      linear-gradient(to top, transparent, #000 var(--fog));
-    mask-composite: intersect;
   }
 }
 
 /* ───── stacked: tablets and phones ───── */
 @media (max-width: 1080px) {
   .stage {
-    height: auto;
     min-height: calc(100svh - 72px);
   }
 
   .slab {
     display: flex;
     flex-direction: column;
-    height: auto;
     min-height: 100%;
   }
 
@@ -377,7 +389,6 @@
   /* Full width of the column: the tile sizes to its container, so it
      must never shrink to fit (it has no width of its own). */
   .sponsor {
-    align-self: stretch;
     width: auto;
     max-width: 620px;
     margin-top: 30px;
@@ -395,7 +406,7 @@
   }
 
   .copy {
-    padding: 30px 20px 0;
+    padding: 30px 20px 20px;
   }
 
   /* The pill to the videos, as on desktop: its tap area runs taller than
@@ -415,11 +426,6 @@
     inset: -4px 0;
   }
 
-  .platePlay {
-    width: 28px;
-    height: 28px;
-  }
-
   .title {
     font-size: 43px;
     line-height: 1;
@@ -435,10 +441,6 @@
      mock-up. The words, the form and the sponsor are the slab. */
   .relief {
     display: none;
-  }
-
-  .copy {
-    padding-bottom: 20px;
   }
 
   .sponsor {
@@ -459,8 +461,7 @@
     display: inline;
   }
 
-  /* The smallest phones: the words set a touch tighter, so the first
-     screen still reaches a pair of the sample's keys. */
+  /* The smallest phones: the words set a touch tighter. */
   .title {
     font-size: 40px;
   }
@@ -482,7 +483,8 @@
   }
 
   .planeHost,
-  .window[data-arrival="auto"] .planeHost {
+  .window[data-arrival="auto"] .planeHost,
+  .window[data-arrival="first"] .planeHost {
     animation: none;
   }
 }

@@ -109,8 +109,34 @@
 }
 
 @media (max-width: 389px) {
+  .footer {
+    padding-inline: 16px;
+    font-size: 13px;
+  }
+  .made {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 12px 4px;
+  }
+  .advertise {
+    margin-left: 6px;
+  }
+
   .links {
     gap: 0 13px;
     font-size: 13.5px;
+  }
+}
+
+@media (max-width: 359px) {
+  .made .mark {
+    display: none;
+  }
+  .made .advertise {
+    padding-inline: 9px;
+    margin-left: 2px;
+  }
+  .links {
+    column-gap: 8px;
   }
 }

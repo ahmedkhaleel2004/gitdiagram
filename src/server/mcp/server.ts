@@ -60,11 +60,18 @@ const SERVER_INFO = {
   description:
     "Architecture diagrams and explanations of public GitHub repositories.",
   websiteUrl: SITE_URL,
+  // The mark as the site draws it: the SVG (its rim turns pale on a dark
+  // page) and the app icon for hosts that take only a bitmap.
   icons: [
     {
-      src: `${SITE_URL}/favicon.ico`,
-      mimeType: "image/x-icon",
+      src: `${SITE_URL}/icon.svg`,
+      mimeType: "image/svg+xml",
       sizes: ["any"],
+    },
+    {
+      src: `${SITE_URL}/apple-icon.png`,
+      mimeType: "image/png",
+      sizes: ["180x180"],
     },
   ],
 };
@@ -112,7 +119,8 @@ const text = (
   ...(view ? { _meta: diagramViewResultMeta(view) } : {}),
 });
 
-function later(task: () => Promise<unknown>): void {
+/** Runs `task` once the answer has gone out. */
+export function later(task: () => Promise<unknown>): void {
   try {
     after(task);
   } catch {
@@ -142,7 +150,12 @@ async function similarDiagrams(
         (entry) => `${entry.username}/${entry.repo}`.toLowerCase() !== self,
       )
       .slice(0, SIMILAR_LIMIT);
-  } catch {
+  } catch (error) {
+    // The answer goes out without suggestions.
+    logEvent("warn", "mcp.similar_lookup_failed", {
+      repository: `${ref.username}/${ref.repo}`,
+      error: errorText(error),
+    });
     return [];
   }
 }
@@ -155,7 +168,14 @@ async function getRepositoryDiagram(input: string): Promise<ToolOutcome> {
   const [artifact, video] = await Promise.all([
     getPublicDiagramArtifact(ref.username, ref.repo),
     VIDEOS_ENABLED
-      ? readVideoArtifact(ref.username, ref.repo).catch(() => null)
+      ? readVideoArtifact(ref.username, ref.repo).catch((error: unknown) => {
+          // The answer goes out without the video's link.
+          logEvent("warn", "mcp.video_lookup_failed", {
+            repository: subject,
+            error: errorText(error),
+          });
+          return null;
+        })
       : null,
   ]);
   if (!artifact?.diagram)

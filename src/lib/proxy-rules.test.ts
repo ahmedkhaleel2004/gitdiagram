@@ -13,6 +13,12 @@ vi.mock("~/server/visibility/agent-fetch", () => ({
   recordAgentFetch: vi.fn(() => Promise.resolve()),
 }));
 
+// The plain Markdown twin, whatever campaign today's date would pick; the
+// sponsored copy is covered in src/lib/proxy-rules.sponsor.test.ts.
+vi.mock("~/lib/sponsor-campaign", () => ({
+  markdownSponsorCampaign: () => undefined,
+}));
+
 const GPTBOT =
   "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot";
 const BROWSER =
@@ -42,6 +48,8 @@ describe("entersProxy", () => {
     "/acme/demo.md",
     "/Acme/Demo.md",
     "/acme/demo/tree/main/src",
+    "/acme/demo$",
+    "/acme/demo%20x",
     "/api/diagram-state",
     "/api/Private",
     "/api/video/Foo.md",
@@ -144,5 +152,42 @@ describe("proxyDecision", () => {
     expect(decide("/llms.txt").surface).toBe("llms.txt");
     expect(decide("/acme/demo/video").surface).toBe("watch");
     expect(decide("/videos").surface).toBe("videos");
+    expect(decide("/acme/demo").surface).toBe("repo");
+    expect(decide("/compare/deepwiki").surface).toBe("compare");
+    expect(decide("/compare/deepwiki.md").surface).toBe("compare-md");
+    expect(decide("/guides/legacy-codebase").surface).toBe("guides");
+    expect(decide("/architecture-examples/python").surface).toBe(
+      "architecture-examples",
+    );
   });
+});
+
+describe("a repository address pasted with something after it", () => {
+  const redirect = (path: string) => {
+    const { pathname } = new URL(path, "https://gitdiagram.com");
+    const headers = new Headers({ "user-agent": BROWSER });
+    if (!entersProxy(pathname, headers)) return null;
+    const { decision } = proxyDecision("GET", pathname, headers);
+    return decision.action === "redirect" ? decision.pathname : null;
+  };
+
+  it.each([
+    ["/owasp/pwnzzai$", "/owasp/pwnzzai"],
+    // Cut inside an escape: decoding it threw, and the page answered 500.
+    ["/owasp/pwnzzai%", "/owasp/pwnzzai"],
+    ["/atjibraan/examforge**", "/atjibraan/examforge"],
+    ["/51bodila/quant…", "/51bodila/quant"],
+    ["/51bodila/quant%25E2%2580%25A6", "/51bodila/quant"],
+    ["/Acme/Demo),", "/acme/demo"],
+  ])("%s opens %s", (path, meant) => expect(redirect(path)).toBe(meant));
+
+  it.each([
+    // Which part is the name is anyone's guess: the page says so instead.
+    "/asabeneh/30%20-days-of-python",
+    "/acme/demo",
+    "/acme/%24",
+    "/api/video%20",
+    "/_next/image%",
+    "/acme/a%2fb",
+  ])("%s is left alone", (path) => expect(redirect(path)).toBeNull());
 });

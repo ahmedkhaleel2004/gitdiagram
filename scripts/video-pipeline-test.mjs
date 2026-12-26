@@ -9,7 +9,8 @@
 //   node scripts/video-pipeline-test.mjs renders 3 --abort 6  ...and leave after 6 s
 //   node scripts/video-pipeline-test.mjs renders 3 --raw      ...one request each, no asking again when a stream is cut
 //   node scripts/video-pipeline-test.mjs stream owner/repo landscape   one render, every event timed
-//   node scripts/video-pipeline-test.mjs generate owner/repo [--abort s]   a real video (paid model calls)
+//   node scripts/video-pipeline-test.mjs generate owner/repo [--abort s] [--opus]   a real video (paid model calls;
+//                                                 --opus: Opus at high effort in every role, operator only)
 //   node scripts/video-pipeline-test.mjs generations 5 owner/repo   staging: 5 generations of one repository at once
 //                                                 (free with scripts/video-model-replay.mjs answering the model calls)
 //   node scripts/video-pipeline-test.mjs cancel owner/repo     staging: do abandoned segment renders free their Chromiums?
@@ -277,9 +278,8 @@ async function cloudflare(path, body) {
   return response.json();
 }
 
-/** One command to staging's Redis (its REST front), from the staging settings. */
-async function stagingRedis(command) {
-  const settings = JSON.parse(fromFile(config("staging/env.json")));
+/** One command to the Redis (its REST front) these settings name. */
+async function redisCommand(settings, command) {
   const response = await fetch(settings.UPSTASH_REDIS_REST_URL, {
     method: "POST",
     headers: {
@@ -289,6 +289,12 @@ async function stagingRedis(command) {
     body: JSON.stringify(command),
   });
   return (await response.json()).result;
+}
+
+/** One command to staging's Redis, from the staging settings. */
+async function stagingRedis(command) {
+  const settings = JSON.parse(fromFile(config("staging/env.json")));
+  return redisCommand(settings, command);
 }
 
 /**
@@ -548,17 +554,7 @@ async function health() {
         config(staging ? "staging/env.json" : "cloudflare/production.env.json"),
     ),
   );
-  const redis = async (command) => {
-    const response = await fetch(settings.UPSTASH_REDIS_REST_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${settings.UPSTASH_REDIS_REST_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(command),
-    });
-    return (await response.json()).result;
-  };
+  const redis = (command) => redisCommand(settings, command);
   let bad = 0;
   for (let back = 0; back < days; back++) {
     const day = new Date(Date.now() - back * 86_400_000)
@@ -568,15 +564,14 @@ async function health() {
     const counts = {};
     for (let index = 0; index + 1 < stored.length; index += 2)
       counts[stored[index]] = Number(stored[index + 1]);
-    for (const where of ["cloudflare", "vercel"])
-      for (const kind of ["generate", "render"]) {
-        const get = (what) => counts[`${where}:${kind}:${what}`] ?? 0;
-        if (!get("started")) continue;
-        if (where === "cloudflare") bad += get("error") + get("lost");
-        console.log(
-          `${day} ${where.padEnd(10)} ${kind === "generate" ? "videos" : "MP4s  "}  started ${get("started")}  made ${get("complete")}  failed ${get("error")}  lost ${get("lost")}  unsettled ${get("started") - get("complete") - get("error") - get("lost")}`,
-        );
-      }
+    for (const kind of ["generate", "render"]) {
+      const get = (what) => counts[`cloudflare:${kind}:${what}`] ?? 0;
+      if (!get("started")) continue;
+      bad += get("error") + get("lost");
+      console.log(
+        `${day} cloudflare ${kind === "generate" ? "videos" : "MP4s  "}  started ${get("started")}  made ${get("complete")}  failed ${get("error")}  lost ${get("lost")}  unsettled ${get("started") - get("complete") - get("error") - get("lost")}`,
+      );
+    }
   }
   const running = await redis(["ZCARD", "video:v1:runs"]);
   console.log(`running now: ${running ?? 0}`);
@@ -640,7 +635,11 @@ switch (command) {
     break;
   }
   case "generate":
-    await streamOne("/api/video/generate", { username, repo });
+    await streamOne("/api/video/generate", {
+      username,
+      repo,
+      ...(flag("opus") !== undefined ? { allOpus: true } : {}),
+    });
     break;
   case "generations":
     await generations();
@@ -675,9 +674,8 @@ switch (command) {
     console.log(
       readFileSync(new URL(import.meta.url), "utf8")
         .split("\n")
-        .slice(1, 32)
+        .slice(1, 30)
         .join("\n"),
     );
-    await sleep(0);
     process.exitCode = 1;
 }

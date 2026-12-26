@@ -1,7 +1,9 @@
+// @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ExplainerAudio } from "./audio-mixer";
+import { ExplainerAudio, type SfxCue } from "./audio-mixer";
 import * as timeStretch from "./time-stretch";
 import type { VideoArtifact } from "./types";
+import { VoiceDownload } from "./voice-download";
 
 // A Web Audio stand-in: a clock the test moves by hand, and buffers that are
 // plain sample arrays. JSDOM has no Worker, so stretching runs in place.
@@ -26,6 +28,9 @@ class FakeBuffer {
   getChannelData(index: number) {
     return this.data[index]!;
   }
+  copyFromChannel(target: Float32Array, index: number, from = 0) {
+    target.set(this.data[index]!.subarray(from, from + target.length));
+  }
   copyToChannel(source: Float32Array, index: number) {
     this.data[index]!.set(source);
   }
@@ -41,6 +46,7 @@ interface FakeSource {
 
 class FakeContext {
   static last: FakeContext;
+  sampleRate = SAMPLE_RATE;
   currentTime = 0;
   outputLatency = 0;
   baseLatency = 0;
@@ -77,7 +83,12 @@ class FakeContext {
   }
   createGain() {
     return {
-      gain: { value: 1 },
+      gain: {
+        value: 1,
+        setTargetAtTime: vi.fn(),
+        setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+      },
       connect: (node: unknown) => node,
       disconnect: vi.fn(),
     };
@@ -126,19 +137,70 @@ beforeEach(() => {
   vi.stubGlobal("AudioContext", FakeContext);
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => ({
-      ok: true,
-      arrayBuffer: async () => new ArrayBuffer(8),
-    })),
+    vi.fn(async () => new Response(new ArrayBuffer(8))),
   );
 });
 
 afterEach(() => {
+  VoiceDownload.wholeOnly = false;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("ExplainerAudio", () => {
+  it("keeps the context unlocked by a tap before the stage provides its effects", async () => {
+    const mixer = new ExplainerAudio(artifact, []);
+    await mixer.unlock();
+    const context = FakeContext.last;
+    expect(context.state).toBe("running");
+    await mixer.load([{ name: "tick", gain: 0, t: 0 }]);
+    expect(FakeContext.last).toBe(context);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(context.sources).toHaveLength(0);
+    expect(await mixer.play(0)).toBe(true);
+    mixer.dispose();
+  });
+
+  it("keeps the narration playable when an effect is unavailable", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      String(url).includes("/sfx/")
+        ? new Response(null, { status: 429 })
+        : new Response(new ArrayBuffer(8)),
+    );
+    const mixer = new ExplainerAudio(artifact, [
+      { name: "tick", gain: 0, t: 0 },
+    ]);
+    await mixer.load();
+    await mixer.play(0);
+    expect(voiceSource(FakeContext.last).start).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    mixer.dispose();
+  });
+
+  it("still reports missing narration", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await expect(loaded()).rejects.toThrow("failed (404)");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(logged).toHaveBeenCalledOnce();
+  });
+
+  it("sets the output level before playback and smooths live adjustments", async () => {
+    const gains = vi.spyOn(FakeContext.prototype, "createGain");
+    const mixer = new ExplainerAudio(artifact, []);
+    mixer.setVolume(0.9);
+    await mixer.load();
+    const output = gains.mock.results.at(-1)!.value.gain;
+    expect(output.value).toBe(0.9);
+    await mixer.play(0);
+    FakeContext.last.currentTime = 1;
+    mixer.setVolume(0.35);
+    expect(output.setTargetAtTime).toHaveBeenCalledWith(0.35, 1, 0.005);
+    expect(mixer.isPlaying).toBe(true);
+  });
+
   it("never runs the clock back before the point playback starts from", async () => {
     const { mixer, context } = await loaded();
     context.currentTime = 10;
@@ -149,15 +211,6 @@ describe("ExplainerAudio", () => {
     expect(mixer.currentTime()).toBe(4);
     context.currentTime = 11.05;
     expect(mixer.currentTime()).toBeCloseTo(5, 5);
-  });
-
-  it("holds the picture back by the output latency", async () => {
-    const { mixer, context } = await loaded();
-    context.outputLatency = 0.2;
-    await mixer.play(0);
-    context.currentTime = 1.05;
-    expect(mixer.currentTime()).toBeCloseTo(0.8, 5);
-    expect(mixer.pause()).toBeCloseTo(0.8, 5);
   });
 
   it("pauses when the system suspends the sound", async () => {
@@ -213,6 +266,7 @@ describe("ExplainerAudio", () => {
     await mixer.play(0);
     context.currentTime = 1.05;
     expect(mixer.currentTime()).toBeCloseTo(0.79, 5);
+    expect(mixer.pause()).toBeCloseTo(0.79, 5);
   });
 
   it("never steps the clock back when the output latency grows", async () => {
@@ -314,6 +368,196 @@ describe("ExplainerAudio", () => {
     expect(workers[0]!.terminate).toHaveBeenCalled();
     expect(createBuffer).not.toHaveBeenCalled();
     expect(mixer.isPlaying).toBe(false);
+  });
+});
+
+describe("ExplainerAudio while the narration downloads", () => {
+  const FRAME_SECONDS = 1152 / 44_100;
+  /** A narration of silent MP3 frames, fed to the player by the second. */
+  function stream() {
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(new ReadableStream({ start: (c) => void (body = c) })),
+    );
+    vi.spyOn(FakeContext.prototype, "decodeAudioData").mockImplementation(
+      (async (data: ArrayBuffer) =>
+        new FakeBuffer(
+          1,
+          Math.round((data.byteLength / 417) * FRAME_SECONDS * SAMPLE_RATE),
+          SAMPLE_RATE,
+        )) as () => Promise<FakeBuffer>,
+    );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    return {
+      async arrive(seconds: number) {
+        const frames = Math.round(seconds / FRAME_SECONDS);
+        const bytes = new Uint8Array(frames * 417);
+        for (let n = 0; n < frames; n++)
+          bytes.set([0xff, 0xfb, 0x90, 0xc4], n * 417);
+        body.enqueue(bytes);
+        await settle();
+        await settle();
+      },
+      async finish() {
+        body.close();
+        await settle();
+        await settle();
+      },
+      async fail() {
+        // Not a retry this test should wait for: the server refuses.
+        vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 404 }));
+        body.error(new TypeError("network error"));
+        // It asks again after a pause; the error is logged when that is over.
+        await vi.waitFor(() => expect(console.error).toHaveBeenCalled(), 5_000);
+      },
+    };
+  }
+
+  async function started(cues: SfxCue[] = []) {
+    const narration = stream();
+    const mixer = new ExplainerAudio(artifact, cues);
+    let ready = false;
+    const loading = mixer.load().then(() => (ready = true));
+    await narration.arrive(2);
+    expect(ready).toBe(false);
+    await narration.arrive(2);
+    await loading;
+    const context = FakeContext.last;
+    context.sources.length = 0;
+    await mixer.play(0);
+    return { narration, mixer, context };
+  }
+
+  it("starts early and joins the rest on to the sample", async () => {
+    const { narration, mixer, context } = await started([
+      { name: "tick", gain: 0, t: 1 },
+      { name: "tick", gain: 0, t: 5 },
+    ]);
+    const [first, early] = context.sources;
+    expect(first!.start).toHaveBeenCalledWith(0.05, 0);
+    // The second effect waits for the narration around it.
+    expect(early!.start).toHaveBeenCalledWith(1.05);
+    expect(context.sources).toHaveLength(2);
+    const stop = first!.stop.mock.calls[0]![0] as number;
+
+    context.currentTime = 2;
+    await narration.arrive(16);
+    await narration.finish();
+    const [, , second, late] = context.sources;
+    const [at, offset] = second!.start.mock.calls[0] as [number, number];
+    expect(at).toBe(stop);
+    expect(offset * SAMPLE_RATE).toBeCloseTo((stop - 0.05) * SAMPLE_RATE, 6);
+    expect(late!.start).toHaveBeenCalledWith(5.05);
+    // Whatever came last is the whole narration, played to its own end.
+    expect(
+      context.sources.filter((s) => s.buffer!.duration > 1).at(-1)!.stop,
+    ).not.toHaveBeenCalled();
+    expect(mixer.currentTime()).toBeCloseTo(1.95, 5);
+    mixer.dispose();
+  });
+
+  it("fades in a whole narration that does not match its start", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { narration, mixer, context } = await started();
+    const gains = vi.spyOn(context, "createGain");
+    vi.mocked(context.decodeAudioData).mockImplementation(async () => {
+      const buffer = new FakeBuffer(1, 10 * SAMPLE_RATE, SAMPLE_RATE);
+      buffer.getChannelData(0).fill(0.5);
+      return buffer;
+    });
+    await narration.arrive(6);
+    await narration.finish();
+    const [first, second] = context.sources;
+    const at = second!.start.mock.calls[0]![0] as number;
+    expect(at).toBe(first!.stop.mock.calls[0]![0]);
+    const { gain } = gains.mock.results[0]!.value;
+    expect(gain.setValueAtTime).toHaveBeenCalledWith(0, at);
+    expect(gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, at + 0.015);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(mixer.isPlaying).toBe(true);
+    mixer.dispose();
+  });
+
+  it("holds the clock when it runs dry and goes on by itself", async () => {
+    const { narration, mixer, context } = await started();
+    context.currentTime = 9;
+    const held = mixer.currentTime();
+    expect(held).toBeGreaterThan(3);
+    expect(held).toBeLessThan(4);
+    expect(mixer.isPlaying).toBe(true);
+    expect(mixer.isWaiting).toBe(true);
+
+    await narration.arrive(10);
+    expect(mixer.isWaiting).toBe(false);
+    expect(mixer.currentTime()).toBe(held);
+    context.currentTime = 10.05;
+    expect(mixer.currentTime()).toBeCloseTo(held + 1, 5);
+    mixer.dispose();
+  });
+
+  it("waits at a moment that has not arrived, and starts there", async () => {
+    const { narration, mixer, context } = await started();
+    expect(await mixer.play(12)).toBe(true);
+    context.currentTime = 5;
+    expect(mixer.currentTime()).toBe(12);
+    expect(mixer.isWaiting).toBe(true);
+    context.sources.length = 0;
+    await narration.arrive(20);
+    expect(voiceSource(context).start).toHaveBeenCalledWith(5.05, 12);
+    context.currentTime = 7.05;
+    expect(mixer.currentTime()).toBeCloseTo(14, 5);
+    mixer.dispose();
+  });
+
+  it("stays paused when more arrives, and changes speed once all of it has", async () => {
+    const { narration, mixer, context } = await started();
+    context.currentTime = 1.05;
+    expect(mixer.pause()).toBeCloseTo(1, 5);
+    context.sources.length = 0;
+    const speeding = mixer.setRate(2);
+    await narration.arrive(6);
+    expect(context.sources).toHaveLength(0);
+    await mixer.play(1);
+    // Still at normal speed, and more is decoded before it is needed.
+    context.currentTime += 1.8;
+    mixer.currentTime();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(voiceSource(context).buffer!.duration).toBeGreaterThan(9);
+    expect(mixer.isWaiting).toBe(false);
+    await narration.finish();
+    await speeding;
+    // Ten seconds, re-timed whole.
+    expect(voiceSource(context).buffer!.duration).toBeCloseTo(5, 1);
+    mixer.dispose();
+  });
+
+  it("plays what arrived before saying the rest is lost, once", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { narration, mixer, context } = await started();
+    const lost = vi.fn();
+    mixer.onLost = lost;
+    await narration.fail();
+    expect(logged).toHaveBeenCalledOnce();
+    context.currentTime = 2;
+    mixer.currentTime();
+    expect(lost).not.toHaveBeenCalled();
+    context.currentTime = 9;
+    mixer.currentTime();
+    mixer.currentTime();
+    expect(lost).toHaveBeenCalledOnce();
+    mixer.dispose();
+  });
+
+  it("is ready only once there is sound to play from where a reel is", async () => {
+    const narration = stream();
+    const mixer = new ExplainerAudio(artifact, []);
+    let ready = false;
+    const loading = mixer.load([], () => 6).then(() => (ready = true));
+    await narration.arrive(8);
+    expect(ready).toBe(false);
+    await narration.arrive(2);
+    await loading;
+    mixer.dispose();
   });
 });
 

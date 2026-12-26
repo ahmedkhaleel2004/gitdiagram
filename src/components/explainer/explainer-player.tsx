@@ -25,16 +25,22 @@ import {
 import { ExplainerAudio, type SfxCue } from "~/features/explainer/audio-mixer";
 import { ActivityMark } from "~/components/generation/activity-mark";
 import { STAGE_PATH } from "~/features/explainer/engine";
+import { frameDial } from "~/lib/frame-style";
 import type { VideoArtifact } from "~/features/explainer/types";
 import {
   captureVideoEvent,
   WatchTracker,
 } from "~/features/explainer/watch-analytics";
+import { readStored, writeStored } from "~/lib/browser-storage";
+import { formatClock } from "~/lib/format";
 import styles from "./explainer-video.module.css";
+import { preloadVideo } from "./preload-video";
+import { useVideoVolume, VolumeSlider } from "./video-volume";
+import { pickKeySpot, stageObstacles, type KeySpot } from "./play-key-spot";
 
 type StageMessage =
   | { type: "stage-ready" }
-  | { type: "ready"; duration: number; sfx: SfxCue[] }
+  | { type: "ready"; duration: number; sfx: SfxCue[]; rest: number }
   | { type: "error"; message: string };
 
 const STAGE_TIMEOUT_MS = 20_000;
@@ -51,11 +57,6 @@ const SEEK_STEP_SECONDS = 5;
 // Keep in step with explainer-video.module.css (@container player).
 const COMPACT_HEIGHT = 520;
 const IDLE_MS = 2600;
-
-const formatTime = (seconds: number) => {
-  const whole = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-};
 
 /**
  * Makes everything on the page but `element` inert (no focus, no clicks,
@@ -76,24 +77,6 @@ function inertAround(element: HTMLElement): () => void {
   return () => {
     for (const sibling of changed) sibling.removeAttribute("inert");
   };
-}
-
-// Preferences are best effort: storage can be blocked (private modes, strict
-// cookie settings), and the player works the same without it.
-function readCaptionsPreference(): boolean {
-  try {
-    return window.localStorage.getItem(CAPTIONS_KEY) !== "0";
-  } catch {
-    return true;
-  }
-}
-
-function saveCaptionsPreference(on: boolean) {
-  try {
-    window.localStorage.setItem(CAPTIONS_KEY, on ? "1" : "0");
-  } catch {
-    // Not remembered; this visit still uses the choice.
-  }
 }
 
 /**
@@ -118,6 +101,7 @@ export function ExplainerPlayer({
   onTime?: (time: number) => void;
   handle?: Ref<ExplainerPlayerHandle>;
 }) {
+  preloadVideo(artifact);
   const shell = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const audio = useRef<ExplainerAudio | null>(null);
@@ -125,12 +109,33 @@ export function ExplainerPlayer({
   const clock = useRef<HTMLSpanElement>(null);
   const shownTime = useRef("0:00");
   const [ready, setReady] = useState(false);
+  const queuedTime = useRef<number | null>(null);
+  const [queued, setQueued] = useState(false);
+  const queue = useCallback((time: number | null) => {
+    queuedTime.current = time;
+    setQueued(time !== null);
+    if (time !== null)
+      void audio.current?.unlock().catch(() => {
+        // play() tries again when the narration is ready.
+      });
+  }, []);
   const [playing, setPlaying] = useState(false);
+  // Playing, but the narration has not arrived this far yet.
+  const [waiting, setWaiting] = useState(false);
   const [ended, setEnded] = useState(false);
+  // Where the play key stands on the paused frame (see play-key-spot.ts);
+  // null until it has been placed, and the key waits unseen till then.
+  const [keySpot, setKeySpot] = useState<KeySpot | null>(null);
+  const playKey = useRef<HTMLSpanElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  // Bumped when a paused frame changes (a scrub), to place the key again.
+  const [framed, setFramed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Captions start on; only a visitor's own "off" choice is remembered.
-  const [captions, setCaptions] = useState(readCaptionsPreference);
+  const [captions, setCaptions] = useState(
+    () => readStored(CAPTIONS_KEY) !== "0",
+  );
   // iPhone Safari cannot put an element in fullscreen; fill the window instead.
   const [expanded, setExpanded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -138,9 +143,11 @@ export function ExplainerPlayer({
   // folds them away.
   const [barsShowing, setBarsShowing] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(muted);
+  const { volume, muted, setMuted, changeVolume } = useVideoVolume();
+  const readVolume = useEffectEvent(() => volume);
   const [holding, setHolding] = useState(false);
+  // The speed it really plays at: a new one takes the whole narration.
+  const [heardSpeed, setHeardSpeed] = useState(1);
   // The floating keys are hidden; the next touch only brings them back.
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef(0);
@@ -156,22 +163,17 @@ export function ExplainerPlayer({
   const captionsRef = useRef(captions);
   const duration = artifact.timing.DURATION;
   const createdAt = artifact.createdAt;
-  const totalTime = formatTime(duration);
-  // How much of this video has been watched, for analytics; a new video
-  // starts over.
-  const tracker = useRef<{ createdAt: string; watch: WatchTracker } | null>(
-    null,
+  const totalTime = formatClock(duration);
+  // How much of this video has been watched, for analytics. A new video is a
+  // new player (the page keys it by createdAt), so it starts over.
+  const tracker = useRef<WatchTracker | null>(null);
+  const watch = useCallback(
+    () =>
+      (tracker.current ??= new WatchTracker(duration, (event, extra) =>
+        captureVideoEvent(event, artifact, extra),
+      )),
+    [artifact, duration],
   );
-  const watch = useCallback(() => {
-    if (tracker.current?.createdAt !== createdAt)
-      tracker.current = {
-        createdAt,
-        watch: new WatchTracker(duration, (event, extra) =>
-          captureVideoEvent(event, artifact, extra),
-        ),
-      };
-    return tracker.current.watch;
-  }, [artifact, createdAt, duration]);
 
   const seekStage = useCallback(
     (time: number) => {
@@ -182,14 +184,16 @@ export function ExplainerPlayer({
       if (scrubber.current) {
         scrubber.current.value = String(time);
         // The groove's purple fill runs up to now.
-        scrubber.current.style.setProperty(
-          "--played",
-          `${duration > 0 ? Math.min(100, (time / duration) * 100) : 0}%`,
-        );
+        const played =
+          duration > 0 ? Math.min(100, (time / duration) * 100) : 0;
+        frameDial(scrubber.current, "--played", 0, 100, "%")(played);
+        // On the element itself once a second, for the session's recording.
+        if (formatClock(time) !== shownTime.current)
+          scrubber.current.style.setProperty("--played", `${played}%`);
       }
       onTime?.(time);
       // Runs every frame; the clock text only changes once a second.
-      const shown = formatTime(time);
+      const shown = formatClock(time);
       if (clock.current && shown !== shownTime.current) {
         shownTime.current = shown;
         clock.current.textContent = shown;
@@ -341,7 +345,23 @@ export function ExplainerPlayer({
   // only starts over when the frame does and sends stage-ready again.
   useEffect(() => {
     const artifact = currentArtifact();
+    const mixer = new ExplainerAudio(artifact, [], HOLD_SPEED);
+    audio.current = mixer;
     let cancelled = false;
+    const cancelQueued = () => {
+      if (queuedTime.current === null) return;
+      mixer.pause();
+      queue(null);
+    };
+    const fail = (message: string) => {
+      if (cancelled) return;
+      cancelQueued();
+      setError(message);
+    };
+    const cancelIfHidden = () => {
+      if (document.hidden) cancelQueued();
+    };
+    document.addEventListener("visibilitychange", cancelIfHidden);
     // Never spin forever: a stage that neither loads nor reports an error
     // fails. The narration download gets its own allowance once the stage is
     // ready, and a load that finishes late still clears the message.
@@ -349,7 +369,7 @@ export function ExplainerPlayer({
     const wait = (message: string) => {
       window.clearTimeout(timeout);
       timeout = window.setTimeout(() => {
-        if (!cancelled) setError(message);
+        fail(message);
       }, STAGE_TIMEOUT_MS);
     };
     wait("The video took too long to load.");
@@ -377,40 +397,46 @@ export function ExplainerPlayer({
           { type: "captions", on: captionsRef.current },
           window.location.origin,
         );
-        // Poster: show the finished opening scene until the viewer presses play.
+        // Until the viewer presses play, the frame rests where the poster
+        // and the gallery still do: late in the opening scene, nothing
+        // moving, no caption.
         frame.current?.contentWindow?.postMessage(
-          {
-            type: "seek",
-            time: Math.max(0, (artifact.timing.beats[0]?.end ?? 4) - 0.2),
-          },
+          { type: "seek", time: message.rest, rest: true },
           window.location.origin,
         );
-        const mixer = new ExplainerAudio(artifact, message.sfx, HOLD_SPEED);
-        mixer.setMuted(mutedRef.current);
+        mixer.setVolume(readVolume() / 100);
         // A call or an app switch stopped the sound: show the video paused.
         mixer.onInterrupted = () => {
           if (cancelled) return;
-          tracker.current?.watch.pause();
+          tracker.current?.pause();
           setPlaying(false);
         };
-        audio.current = mixer;
+        // The download gave up, and the film has played all that arrived.
+        mixer.onLost = () => {
+          if (cancelled) return;
+          mixer.pause();
+          tracker.current?.pause();
+          setPlaying(false);
+          fail("The narration could not be loaded.");
+        };
         wait("The narration took too long to load.");
         mixer
-          .load()
+          .load(message.sfx)
           .then(() => {
             window.clearTimeout(timeout);
             if (cancelled) return;
             setError(null);
+            setHeardSpeed(1);
             setReady(true);
           })
           .catch(() => {
             window.clearTimeout(timeout);
-            if (!cancelled) setError("The narration could not be loaded.");
+            fail("The narration could not be loaded.");
           });
       } else if (message.type === "error") {
         window.clearTimeout(timeout);
         console.error(`Explainer stage: ${message.message}`);
-        setError("The video could not be drawn.");
+        fail("The video could not be drawn.");
       }
     };
     window.addEventListener("message", onMessage);
@@ -418,23 +444,31 @@ export function ExplainerPlayer({
       cancelled = true;
       window.clearTimeout(timeout);
       window.removeEventListener("message", onMessage);
-      audio.current?.dispose();
+      document.removeEventListener("visibilitychange", cancelIfHidden);
+      queuedTime.current = null;
+      mixer.dispose();
       audio.current = null;
     };
-  }, [createdAt, attempt]);
+  }, [createdAt, attempt, queue]);
 
   useEffect(() => {
-    mutedRef.current = muted;
-    audio.current?.setMuted(muted);
-  }, [muted]);
+    audio.current?.setVolume(volume / 100);
+  }, [volume]);
 
   const rate = holding && playing ? HOLD_SPEED : speed;
   useEffect(() => {
-    if (ready)
-      audio.current?.setRate(rate).catch((error: unknown) => {
+    const mixer = audio.current;
+    if (!ready || !mixer) return;
+    mixer
+      .setRate(rate)
+      .then(() => {
+        if (audio.current === mixer) setHeardSpeed(mixer.speed);
+      })
+      .catch((error: unknown) => {
         console.error("Explainer speed change failed", error);
       });
   }, [rate, ready]);
+  const speedWaiting = ready && rate !== heardSpeed;
 
   // While playing, every frame seeks the stage to the audio clock.
   useEffect(() => {
@@ -444,6 +478,7 @@ export function ExplainerPlayer({
       const mixer = audio.current;
       if (!mixer?.isPlaying) return;
       const time = mixer.currentTime();
+      setWaiting(mixer.isWaiting);
       watch().frame(Math.min(time, duration));
       if (time >= duration) {
         watch().pause();
@@ -457,8 +492,60 @@ export function ExplainerPlayer({
       frameId = requestAnimationFrame(loop);
     };
     frameId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frameId);
+    return () => {
+      cancelAnimationFrame(frameId);
+      setWaiting(false);
+    };
   }, [playing, duration, seekStage, watch]);
+
+  // Paused, the key finds a place on the frame where nothing is: on the
+  // resting frame, wherever a pause or a scrub leaves the film, at the end
+  // card, and again when the frame changes size. The stage applies a seek
+  // a moment after it is sent, so the frame is read once it has.
+  useEffect(() => {
+    if (!ready || playing) return;
+    const stage = frame.current;
+    const key = playKey.current;
+    if (!stage || !key) return;
+    let timer = 0;
+    const place = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const box = stage.getBoundingClientRect();
+        if (!box.width || !box.height) return;
+        const obstacles = stageObstacles(stage);
+        // Full screen on a short screen, the keys float over the frame's foot.
+        const bar = controls.current?.getBoundingClientRect();
+        if (bar && bar.top < box.bottom && bar.bottom > box.top)
+          obstacles.push({
+            left: bar.left - box.left,
+            top: bar.top - box.top,
+            width: bar.width,
+            height: bar.height,
+          });
+        // The whole key's size, words included, even while it is compact.
+        const compact = key.hasAttribute("data-compact");
+        key.removeAttribute("data-compact");
+        const size = { width: key.offsetWidth, height: key.offsetHeight };
+        if (compact) key.setAttribute("data-compact", "");
+        setKeySpot(
+          pickKeySpot(
+            { width: box.width, height: box.height },
+            size,
+            obstacles,
+          ),
+        );
+      }, 90);
+    };
+    place();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    observer?.observe(stage);
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
+  }, [ready, playing, ended, framed]);
 
   const play = useCallback(
     async (from?: number) => {
@@ -486,7 +573,39 @@ export function ExplainerPlayer({
     setPlaying(false);
   }, [watch]);
 
-  const toggle = () => (playing ? pause() : void play());
+  const playFrom = useCallback(
+    (time: number) => {
+      if (error) return;
+      const to = Math.min(duration, Math.max(0, time));
+      if (!ready) {
+        queue(to);
+        return;
+      }
+      setEnded(false);
+      watch().pause();
+      audio.current?.seek(to);
+      seekStage(to);
+      void play(to);
+    },
+    [duration, error, play, queue, ready, seekStage, watch],
+  );
+
+  useEffect(() => {
+    const time = queuedTime.current;
+    if (!ready || time === null) return;
+    queue(null);
+    if (document.hidden) audio.current?.pause();
+    else playFrom(time);
+  }, [playFrom, queue, ready]);
+
+  const toggle = () => {
+    if (queued) {
+      audio.current?.pause();
+      queue(null);
+    } else if (!ready) queue(0);
+    else if (playing) pause();
+    else void play();
+  };
 
   const cycleSpeed = () =>
     setSpeed((value) => SPEEDS[(SPEEDS.indexOf(value) + 1) % SPEEDS.length]!);
@@ -543,7 +662,7 @@ export function ExplainerPlayer({
     const next = !captions;
     captionsRef.current = next;
     setCaptions(next);
-    saveCaptionsPreference(next);
+    writeStored(CAPTIONS_KEY, next ? "1" : "0");
     frame.current?.contentWindow?.postMessage(
       { type: "captions", on: next },
       window.location.origin,
@@ -566,6 +685,7 @@ export function ExplainerPlayer({
     setReady(false);
     setPlaying(false);
     setEnded(false);
+    setKeySpot(null);
     setAttempt((value) => value + 1);
   };
 
@@ -573,6 +693,7 @@ export function ExplainerPlayer({
     const mixer = audio.current;
     if (!mixer) return;
     setEnded(false);
+    setFramed((value) => value + 1);
     // A jump is not watching; playing resumes the count from the new time.
     watch().pause();
     if (mixer.isPlaying) void play(time);
@@ -582,22 +703,7 @@ export function ExplainerPlayer({
     }
   };
 
-  useImperativeHandle(
-    handle,
-    () => ({
-      playFrom: (time: number) => {
-        const mixer = audio.current;
-        if (!mixer || !ready) return;
-        const to = Math.min(duration, Math.max(0, time));
-        setEnded(false);
-        watch().pause();
-        mixer.seek(to);
-        seekStage(to);
-        void play(to);
-      },
-    }),
-    [duration, play, ready, seekStage, watch],
-  );
+  useImperativeHandle(handle, () => ({ playFrom }), [playFrom]);
 
   // Arrow keys move a few seconds, not a range input's tiny step.
   const onScrubberKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -665,34 +771,60 @@ export function ExplainerPlayer({
             onPointerCancel={endHold}
             onPointerLeave={endHold}
             onContextMenu={(event) => event.preventDefault()}
-            disabled={!ready}
-            aria-label={playing ? "Pause explainer" : "Play explainer"}
+            aria-label={
+              queued
+                ? "Cancel playback"
+                : playing
+                  ? "Pause explainer"
+                  : "Play explainer"
+            }
           >
             <span className={styles.holdZone} data-side="start" />
             <span className={styles.holdZone} data-side="end" />
             {!playing &&
               (ready ? (
                 <span
+                  key="play"
                   className={styles.bigPlay}
+                  ref={playKey}
                   data-ended={ended || undefined}
+                  data-placed={keySpot ? "" : undefined}
+                  data-compact={keySpot?.compact ? "" : undefined}
+                  style={
+                    keySpot
+                      ? {
+                          left: `${(keySpot.x * 100).toFixed(3)}%`,
+                          top: `${(keySpot.y * 100).toFixed(3)}%`,
+                        }
+                      : undefined
+                  }
                 >
                   {ended ? (
-                    <RotateCcw size={30} />
+                    <RotateCcw aria-hidden="true" />
                   ) : (
-                    <Play size={34} fill="currentColor" />
+                    <Play fill="currentColor" aria-hidden="true" />
                   )}
-                  {/* Phones: a small key in the corner, with the length,
-                      so the frame's own picture stays in view. */}
-                  <span className={styles.bigPlayTime} aria-hidden="true">
-                    {ended ? "Replay" : totalTime}
-                  </span>
+                  <span aria-hidden="true">{ended ? "Replay" : "Play"}</span>
+                  {!ended && (
+                    <span className={styles.bigPlayTime} aria-hidden="true">
+                      {totalTime}
+                    </span>
+                  )}
                 </span>
               ) : (
-                <span className={styles.skeletonLabel}>
+                <span key="starting" className={styles.skeletonLabel}>
                   <ActivityMark />
-                  <span className={styles.shimmer}>Loading video</span>
+                  <span className={styles.shimmer}>
+                    {queued ? "Starting… Tap to cancel" : "Tap to play"}
+                  </span>
                 </span>
               ))}
+            {waiting && (
+              <span className={styles.skeletonLabel} data-waiting="">
+                <ActivityMark />
+                <span className={styles.shimmer}>Loading…</span>
+              </span>
+            )}
           </button>
         )}
         {expanded && barsShowing && (
@@ -702,24 +834,28 @@ export function ExplainerPlayer({
         )}
         {holding && playing && (
           <span className={styles.holdBadge} aria-hidden="true">
-            <FastForward size={13} fill="currentColor" />
+            {speedWaiting ? (
+              <ActivityMark />
+            ) : (
+              <FastForward size={13} fill="currentColor" />
+            )}
             {HOLD_SPEED}×
           </span>
         )}
       </div>
-      <div className={styles.controls}>
+      <div ref={controls} className={styles.controls}>
         <button
           type="button"
           className={`e6-key-quiet ${styles.controlButton} ${styles.playButton}`}
           onClick={toggle}
-          disabled={!ready}
-          aria-label={playing ? "Pause" : "Play"}
+          disabled={Boolean(error)}
+          aria-label={queued ? "Cancel" : playing ? "Pause" : "Play"}
         >
-          {playing ? <Pause size={18} /> : <Play size={18} />}
+          {playing || queued ? <Pause size={18} /> : <Play size={18} />}
         </button>
         <input
           ref={scrubber}
-          className={styles.scrubber}
+          className={`${styles.slider} ${styles.scrubber}`}
           type="range"
           min={0}
           max={duration}
@@ -736,7 +872,7 @@ export function ExplainerPlayer({
         </span>
         <button
           type="button"
-          className={`e6-key-quiet ${styles.controlButton} ${styles.muteButton}`}
+          className={`e6-key-quiet ${styles.controlButton}`}
           onClick={() => setMuted((value) => !value)}
           aria-pressed={muted}
           aria-label={muted ? "Unmute" : "Mute"}
@@ -744,11 +880,13 @@ export function ExplainerPlayer({
         >
           {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
         </button>
+        <VolumeSlider volume={volume} onChange={changeVolume} />
         <button
           type="button"
           className={`e6-key-quiet ${styles.controlButton} ${styles.speedButton}`}
           onClick={cycleSpeed}
-          aria-label={`Playback speed ${speed}×, change`}
+          data-waiting={(speedWaiting && !holding) || undefined}
+          aria-label={`Playback speed ${speed}×${speedWaiting && !holding ? " once it has loaded" : ""}, change`}
           title="Playback speed"
         >
           {speed}×
@@ -766,15 +904,9 @@ export function ExplainerPlayer({
           type="button"
           className={`e6-key-quiet ${styles.controlButton}`}
           onClick={toggleFullscreen}
-          aria-label={
-            expanded || fullscreen ? "Exit full screen" : "Full screen"
-          }
+          aria-label={covered ? "Exit full screen" : "Full screen"}
         >
-          {expanded || fullscreen ? (
-            <Minimize size={17} />
-          ) : (
-            <Maximize size={17} />
-          )}
+          {covered ? <Minimize size={17} /> : <Maximize size={17} />}
         </button>
       </div>
     </div>

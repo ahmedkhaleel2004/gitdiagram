@@ -20,41 +20,26 @@ const generatedDateFormatter = new Intl.DateTimeFormat("en", {
   year: "numeric",
 });
 
-// The browser's timezone is only known after hydration. Keep the server's
-// reserved date space empty, then reveal the final local value once.
-function localGeneratedTime(date: Date) {
-  return generatedTimeFormatter.format(date);
-}
-
 /**
- * "Generated Sep 22, 2026, 3:00 PM", in the reader's own time; `dateOnly`,
- * "Sep 22, 2026" (the time on hover).
+ * "Sep 22, 2026", in the reader's own time (the time of day on hover). The
+ * browser's timezone is only known after hydration: the server's reserved
+ * date space stays empty, then shows the final local value once.
  */
-export function GeneratedTime({
-  date,
-  dateOnly = false,
-}: {
-  date: Date;
-  dateOnly?: boolean;
-}) {
+export function GeneratedTime({ date }: { date: Date }) {
   const hydrated = useHydrated();
   return (
     <span
       className={styles.generatedTime}
       data-hydrated={hydrated}
-      data-date-only={dateOnly || undefined}
       aria-hidden={!hydrated}
     >
-      {!dateOnly && "Generated "}
       <time
         dateTime={date.toISOString()}
-        title={hydrated ? localGeneratedTime(date) : date.toISOString()}
+        title={
+          hydrated ? generatedTimeFormatter.format(date) : date.toISOString()
+        }
       >
-        {hydrated
-          ? dateOnly
-            ? generatedDateFormatter.format(date)
-            : localGeneratedTime(date)
-          : null}
+        {hydrated ? generatedDateFormatter.format(date) : null}
       </time>
     </span>
   );

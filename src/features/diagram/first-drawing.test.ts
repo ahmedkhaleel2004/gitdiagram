@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import {
@@ -103,6 +104,66 @@ describe("prepareFirstDrawing", () => {
         picked.geometry,
       );
     }
+  });
+
+  describe("with carvings stored", () => {
+    const text = widthsFor(layout);
+    const fresh = prepareFirstDrawing({ layout, text }, chart).drawing!;
+    const stored = () =>
+      JSON.parse(
+        JSON.stringify({ version: "cv1", candidates: fresh.candidates }),
+      ) as { version: string; candidates: Record<string, unknown>[] };
+    const read = (carvings: unknown, version = "cv1") => {
+      const { drawing, carved } = prepareFirstDrawing(
+        { layout, text, carvings },
+        chart,
+        version,
+      ) as Extract<
+        ReturnType<typeof prepareFirstDrawing>,
+        { problem?: undefined }
+      >;
+      // The same drawing to the byte, however it came about.
+      expect(JSON.stringify(drawing)).toBe(JSON.stringify(fresh));
+      return carved;
+    };
+
+    it("draws the same from them, without carving", () => {
+      expect(read(stored())).toBeNull();
+      // Fields nobody asked for stay out, and their order is not the store's.
+      const odd = stored();
+      odd.candidates = odd.candidates.map((each) => ({
+        extra: "x",
+        ...Object.fromEntries(Object.entries(each).reverse()),
+      }));
+      expect(read(odd)).toBeNull();
+    });
+
+    it("carves afresh when they are missing, or of another version", () => {
+      expect(read(undefined)).toBe("none stored");
+      expect(read(null)).toBe("not an object");
+      expect(read(stored(), "cv2")).toBe("another version");
+      // A build without a version trusts nothing, not even an empty one.
+      expect(read({ ...stored(), version: "" }, "")).toBe("another version");
+    });
+
+    it("carves afresh when any field is not what a carving can be", () => {
+      const short = stored();
+      short.candidates.pop();
+      expect(read(short)).toBe("bad list");
+      expect(read({ version: "cv1" })).toBe("bad list");
+      const swapped = stored();
+      swapped.candidates.reverse();
+      expect(read(swapped)).toBe("bad carving");
+      const holed = stored() as { candidates: unknown[] };
+      holed.candidates[7] = null;
+      expect(read(holed)).toBe("bad carving");
+      for (const field of Object.keys(fresh.candidates[0]!))
+        for (const value of [undefined, null, "1", -1, 0.5, 1e9]) {
+          const bad = stored();
+          bad.candidates[34]![field] = value;
+          expect(read(bad)).toBe("bad carving");
+        }
+    });
   });
 
   it("keeps only the checked entries", () => {

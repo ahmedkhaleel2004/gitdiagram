@@ -9,6 +9,7 @@ import { getClientIp } from "~/server/http/client-ip";
 import { parseSameOriginJsonRequest } from "~/server/http/same-origin-json";
 import {
   claimSponsorEvent,
+  impressionDropReason,
   isSponsorTestRequest,
   recordSponsorEvent,
   shouldRecordSponsorEvent,
@@ -48,6 +49,7 @@ export async function POST(
   const visitorId = sponsorVisitor(request, response);
   const clientIp = getClientIp(request);
   const { placement, pageViewId } = parsed.data;
+  const dropReason = isTest ? null : impressionDropReason(request);
   after(async () => {
     // Verification events are excluded from reports, so they skip dedupe.
     if (
@@ -60,12 +62,15 @@ export async function POST(
         pageViewId,
       }))
     )
+      // A crawler's goes through the same checks and is kept under its own
+      // name, so what the rule drops can be counted, and added back.
       await recordSponsorEvent({
-        event: "sponsor_impression",
+        event: dropReason ? "sponsor_impression_dropped" : "sponsor_impression",
         campaign,
         placement,
         visitorId,
         isTest,
+        ...(dropReason ? { dropReason } : {}),
       });
   });
   return response;

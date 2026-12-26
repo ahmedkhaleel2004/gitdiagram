@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { BrowseIndexEntry } from "./catalog";
 import {
@@ -76,13 +77,13 @@ describe("buildRelatedShards", () => {
     expect(relatedOf(python, "no/language")).toBeNull();
     expect(relatedOf(python, "rust/lang")).toBeNull();
     const three = [
-      entry("a/a", 100, "Go"),
-      entry("b/b", 90, "Go"),
-      entry("c/c", 80, "Go"),
+      entry("a/a", 1000, "Go"),
+      entry("b/b", 900, "Go"),
+      entry("c/c", 800, "Go"),
     ];
     expect(relatedOf(three, "a/a")).toBeNull();
     expect(
-      relatedOf([...three, entry("d/d", 70, "Go")], "a/a")?.repositories,
+      relatedOf([...three, entry("d/d", 700, "Go")], "a/a")?.repositories,
     ).toEqual(["b/b", "c/c", "d/d"]);
   });
 

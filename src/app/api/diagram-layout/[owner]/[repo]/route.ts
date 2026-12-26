@@ -1,6 +1,6 @@
 import { after } from "next/server";
 
-import { cloudflareContext } from "~/server/cloudflare-context";
+import { layoutMissAllowed } from "~/server/diagram-layout/miss-limit";
 import { requestDiagramLayout } from "~/server/diagram-layout/request";
 import {
   currentLayoutVersion,
@@ -11,15 +11,10 @@ import {
   githubRepoSchema,
   githubUsernameSchema,
 } from "~/server/generate/types";
-import { getClientIp } from "~/server/http/client-ip";
 import { errorText, logEvent } from "~/server/log";
 import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
 
 type Params = { params: Promise<{ owner: string; repo: string }> };
-
-interface RateLimitBinding {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
 
 // A day at every location: long enough that nearly every visit is answered
 // from the cache, short enough that a deleted diagram's layout (its owner
@@ -41,37 +36,12 @@ const miss = (status: number, reason: string, retryAfter?: number) =>
   );
 
 /**
- * Whether this address may cause another miss this minute (wrangler's
- * LIMIT_DIAGRAM_LAYOUT_MISS on the servers). A miss may ask a render
- * container to lay the diagram out. Without the binding (a local run) or
- * when the limiter fails, it lets the miss through and says so: the asks
- * themselves are still held to a budget (request.ts).
- */
-async function missAllowed(request: Request, repository: string) {
-  const limiter = cloudflareContext()?.env.LIMIT_DIAGRAM_LAYOUT_MISS as
-    RateLimitBinding | undefined;
-  if (!limiter) return true;
-  try {
-    const { success } = await limiter.limit({
-      key: getClientIp(request) ?? "unknown",
-    });
-    return success;
-  } catch (error) {
-    logEvent("warn", "diagram_layout.miss_limiter_failed", {
-      repository,
-      error: errorText(error),
-    });
-    return true;
-  }
-}
-
-/**
  * A public diagram's stored layout (src/server/diagram-layout/), for the
  * repository page, which names it in its HTML:
  * `/api/diagram-layout/{owner}/{repo}?v={layout version}&h={diagram hash}`.
  * Answered only while that diagram is the repository's public one (the
- * cached state the page itself reads), so a deleted diagram's layout is no
- * longer served once its pages are revalidated. The answer is the same for
+ * stored state the page itself reads), so a deleted diagram's layout is no
+ * longer served from here. The answer is the same for
  * everyone and never changes for one address (a new diagram or new layout
  * code is a new address); shared caches keep it a day (SHARED_SECONDS). A
  * miss says why, is logged, and asks for the layout to be worked out,
@@ -97,8 +67,7 @@ export async function GET(request: Request, { params }: Params) {
     });
     return miss(404, "other version");
   }
-  // Both at once: the cached public state (the page just read it) and the
-  // stored layout.
+  // Both at once: the stored public state and the stored layout.
   const [{ state, failed }, stored] = await Promise.all([
     readPublicDiagramState(owner, repo),
     readStoredLayout(owner, repo, version).then(
@@ -141,7 +110,7 @@ export async function GET(request: Request, { params }: Params) {
       },
     );
   const reason = record ? "laid out for an older diagram" : "not laid out yet";
-  if (!(await missAllowed(request, repository))) {
+  if (!(await layoutMissAllowed(request, repository))) {
     logEvent("warn", "diagram_layout.miss_limited", { repository, reason });
     return miss(429, "too many misses from this address", 60);
   }

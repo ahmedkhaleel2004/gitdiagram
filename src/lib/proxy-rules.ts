@@ -9,8 +9,10 @@ interface HeaderReader {
   get(name: string): string | null;
 }
 
-// First path segments that are the site's own, never a GitHub owner.
-const RESERVED_FIRST_SEGMENTS = new Set([
+// First path segments that are the site's own, never a GitHub owner. The
+// longer list in site-sections.ts adds sections that must not be here: a
+// page under one of these has no Markdown twin.
+export const RESERVED_FIRST_SEGMENTS = new Set([
   "api",
   "phx9a",
   "_next",
@@ -20,6 +22,14 @@ const RESERVED_FIRST_SEGMENTS = new Set([
   "mcp",
   "mcp-app",
   ".well-known",
+]);
+
+// The site's own pages with a Markdown twin ({page}/llms.txt). No sponsor's
+// line is on them, so they have no copy per campaign as repositories do.
+const OWN_MARKDOWN_SECTIONS = new Set([
+  "architecture-examples",
+  "compare",
+  "guides",
 ]);
 
 /**
@@ -39,8 +49,7 @@ const NOT_PAGES = /^\/(?:api|phx9a|_next)\//;
  * for it: /{owner}/{repo}.md, or the page URL with `Accept: text/markdown`
  * (agents; browsers never send it). User agents are never sniffed. While a
  * sponsor has the Markdown placement, the path names its campaign, so the
- * page cache keeps one copy per sponsor and the line starts and stops on the
- * campaign's own dates, whatever is cached.
+ * line starts and stops on the campaign's own dates (no answer is stored).
  */
 function markdownRoute(
   pathname: string,
@@ -56,15 +65,18 @@ function markdownRoute(
   const wantsMarkdown =
     Boolean(extension) || MARKDOWN_ACCEPT.test(accept ?? "");
   if (!wantsMarkdown) return null;
-  const sponsor = markdownSponsorCampaign(
-    `/${owner}/${repo}`.toLowerCase(),
-    now,
-  );
+  const sponsor = OWN_MARKDOWN_SECTIONS.has(owner.toLowerCase())
+    ? undefined
+    : markdownSponsorCampaign(`/${owner}/${repo}`.toLowerCase(), now);
   return `/${owner}/${repo}/llms.txt${sponsor ? `/${sponsor.id}` : ""}`;
 }
 
 /** Which part of the site a counted fetch was for. */
 function fetchSurface(path: string, markdown: boolean): string {
+  // The site's own sections (/compare/{tool}) look like /{owner}/{repo}.
+  const first = path.split("/")[1]?.toLowerCase() ?? "";
+  if (OWN_MARKDOWN_SECTIONS.has(first) || RESERVED_FIRST_SEGMENTS.has(first))
+    return markdown ? `${first}-md` : first;
   if (markdown) return "repo-md";
   if (path === "/") return "home";
   if (path === "/llms.txt" || path === "/llms-full.txt") return path.slice(1);
@@ -82,10 +94,41 @@ function canonicalRepositoryPath(pathname: string): string | null {
     : null;
 }
 
+const REPOSITORY_NAME = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
+/** A second path segment holding anything a repository's name cannot. */
+const STRAY_CHARACTERS = /^\/[^/]+\/[^/]*[^/A-Za-z0-9._-][^/]*\/?$/;
+
+/**
+ * The address meant by one that was pasted with what stood after it in a
+ * sentence ("/owner/repo$", "/owner/repo**", "/owner/repo…"), or cut in the
+ * middle of an escape ("/owner/repo%", which no server can decode), else
+ * null. Only what follows the name goes: GitHub allows none of it in one.
+ */
+function repairedRepositoryPath(pathname: string): string | null {
+  if (!STRAY_CHARACTERS.test(pathname)) return null;
+  const [, owner = "", raw = ""] = pathname.split("/");
+  if (
+    !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(owner) ||
+    RESERVED_FIRST_SEGMENTS.has(owner.toLowerCase())
+  )
+    return null;
+  let name = raw;
+  // A copied address can be escaped more than once.
+  for (let pass = 0; pass < 3 && name.includes("%"); pass += 1) {
+    try {
+      name = decodeURIComponent(name);
+    } catch {
+      name = name.slice(0, name.indexOf("%"));
+    }
+  }
+  name = name.replace(/[^A-Za-z0-9._-]+$/, "");
+  return REPOSITORY_NAME.test(name) ? `/${owner}/${name}`.toLowerCase() : null;
+}
+
 export type ProxyDecision =
   /** A forged Server Action: 404, never cached. */
   | { action: "reject" }
-  /** A mixed-case repository URL: 308 to this path, query kept. */
+  /** A mixed-case or badly pasted repository URL: 308 to this path, query kept. */
   | { action: "redirect"; pathname: string }
   /** The Markdown twin: serve this path on the requested URL. */
   | { action: "rewrite"; pathname: string }
@@ -109,9 +152,10 @@ export function proxyDecision(
     : null;
   const surface = fetchSurface(pathname, Boolean(markdown));
   if (!reads) return { decision: { action: "next" }, surface };
-  // Only mixed-case repository URLs and Markdown requests get past here in
+  // Only odd repository URLs and Markdown requests get past here in
   // production.
-  const canonical = canonicalRepositoryPath(pathname);
+  const canonical =
+    repairedRepositoryPath(pathname) ?? canonicalRepositoryPath(pathname);
   if (canonical)
     return { decision: { action: "redirect", pathname: canonical }, surface };
   if (markdown)
@@ -134,6 +178,8 @@ export function entersProxy(pathname: string, headers: HeaderReader): boolean {
     )
   )
     return true;
+  // A repository URL with characters no name has.
+  if (STRAY_CHARACTERS.test(pathname)) return true;
   // A repository page's Markdown twin, by extension or by Accept.
   if (/^\/[^/]+\/[^/]+\.md\/?$/.test(pathname)) return true;
   if (

@@ -12,21 +12,33 @@ import {
   repositoryPageDescription,
   repositoryPageTitle,
 } from "~/features/seo/repository-page";
+import { HIDDEN_FROM_GOOGLE } from "~/features/seo/google-index";
+import { isGoogleDiagram } from "~/features/seo/reviewed-diagrams";
+import { isRenamedRepository } from "~/features/seo/renamed-repos";
 import { SITE_URL } from "~/lib/site";
+import { repositoryName } from "~/lib/repository-name";
+import { earlyStateScript } from "~/features/diagram/early-state";
 import { storedLayoutPath } from "~/features/diagram/stored-layout";
 import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
+import { keepCarvings } from "~/server/diagram-layout/carvings";
 import {
+  currentCarvingVersion,
   diagramChartHash,
   readStoredLayout,
 } from "~/server/diagram-layout/store";
 import { errorText, logEvent } from "~/server/log";
-import { readPublicDiagramState } from "~/server/storage/public-diagram-state";
+import {
+  keepOnlyBriefly,
+  readPublicDiagramState,
+} from "~/server/storage/public-diagram-state";
 import { readRelatedDiagrams } from "~/server/storage/related-diagrams-read";
 import {
   languageHubFromIndex,
   readArchitectureHubs,
 } from "~/server/storage/architecture-hubs-read";
+import { readWalkthrough } from "~/server/walkthrough/store";
 import { getRepoPagePath } from "~/server/storage/repo-page-cache";
+import { CodeAhead } from "./code-ahead";
 import { PlaceholderRepo, placeholderRepoMetadata } from "./placeholder-repo";
 import RepoPageClient from "./repo-page-client";
 
@@ -34,11 +46,9 @@ type RepoPageProps = {
   params: Promise<{ username: string; repo: string }>;
 };
 
-// Successful generations invalidate the page and data tag on demand. Keep
-// unchanged diagrams warm; this interval is only the fallback refresh.
-// Matches PUBLIC_DIAGRAM_STATE_REVALIDATE_SECONDS (public-diagram-state.ts).
+// Successful generations invalidate the page on demand. Keep unchanged
+// diagrams warm; this interval is only the fallback refresh.
 export const revalidate = 21600;
-export const dynamicParams = true;
 
 export function generateStaticParams() {
   return [];
@@ -50,17 +60,20 @@ export async function generateMetadata({
   const { username, repo } = await params;
   if (isPlaceholderRepo(username, repo)) return placeholderRepoMetadata;
   const repositoryPath = getRepoPagePath(username, repo);
-  // The same cached read the page makes (deduplicated per request).
+  // The same read the page makes (deduplicated per request).
   const { state, failed } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
+  // Spelled as GitHub does when the stored diagram knows ("microsoft/
+  // TypeScript"); the address stays lowercase.
+  const name = repositoryName(username, repo, state?.githubName);
   const image = {
     url: `${SITE_URL}${repositoryPath}/opengraph-image`,
     width: 1200,
     height: 630,
-    alt: `${username}/${repo} architecture diagram`,
+    alt: `${name.owner}/${name.repo} architecture diagram`,
   };
-  const title = repositoryPageTitle(username, repo);
-  const description = repositoryPageDescription(username, repo, readout);
+  const title = repositoryPageTitle(name.owner, name.repo);
+  const description = repositoryPageDescription(name.owner, name.repo, readout);
 
   return {
     title,
@@ -74,7 +87,15 @@ export async function generateMetadata({
     // An opted-out repository (src/lib/noindex-repos.ts) stays out as well.
     ...((!state && !failed) || isNoindexRepository(username, repo)
       ? { robots: { index: false, follow: true } }
-      : {}),
+      : // Only the pages worth a search result are shown to Google
+        // (src/features/seo/google-index.ts).
+        state &&
+          !(
+            isGoogleDiagram(username, repo, state.stargazerCount, readout) &&
+            !isRenamedRepository(username, repo)
+          )
+        ? { robots: HIDDEN_FROM_GOOGLE }
+        : {}),
     openGraph: {
       title,
       description,
@@ -127,7 +148,11 @@ function firstDrawingOf(
     return null;
   }
   const startedAt = performance.now();
-  const prepared = prepareFirstDrawing(record!, diagram);
+  const prepared = prepareFirstDrawing(
+    record!,
+    diagram,
+    currentCarvingVersion(),
+  );
   if (!prepared.drawing) {
     logEvent("warn", "diagram_layout.first_drawing_miss", {
       repository,
@@ -138,7 +163,11 @@ function firstDrawingOf(
   logEvent("info", "diagram_layout.first_drawing", {
     repository,
     elapsed_ms: Math.round(performance.now() - startedAt),
+    // Why the carvings were worked out here instead of read, if they were.
+    ...(prepared.carved ? { carved: prepared.carved } : {}),
   });
+  if (prepared.carved)
+    keepCarvings(owner, repo, record!, prepared.drawing.candidates);
   return prepared.drawing;
 }
 
@@ -149,7 +178,14 @@ export default async function Repo({ params }: RepoPageProps) {
   }
   // A copied example address (/user/repo): explain it, read nothing.
   if (isPlaceholderRepo(username, repo)) {
-    return <PlaceholderRepo username={username} repo={repo} />;
+    return (
+      <>
+        <PlaceholderRepo username={username} repo={repo} />
+        <CodeAhead>
+          <RepoPageClient username={username} repo={repo} />
+        </CodeAhead>
+      </>
+    );
   }
   // Without a stored state (none yet, or R2 failed) the client loads the
   // diagram itself, as it does for a new repo.
@@ -157,7 +193,6 @@ export default async function Repo({ params }: RepoPageProps) {
   // state, not after it: a page nobody has opened waits for one storage
   // round trip instead of two. They are used only when there is a diagram.
   const relatedRead = readRelatedDiagrams(username, repo);
-  relatedRead.catch(() => {});
   const hubsRead = readArchitectureHubs().catch(() => null);
   // The stored diagram's layout, read alongside it too (it is kept by
   // repository, not by diagram): the page draws the diagram from it.
@@ -168,11 +203,15 @@ export default async function Repo({ params }: RepoPageProps) {
     });
     return null;
   });
+  // The longer explanation, which only some well-known repositories have.
+  const walkthroughRead = readWalkthrough(username, repo);
   const { state } = await readPublicDiagramState(username, repo);
   const readout = state ? diagramReadout(state, username, repo) : null;
-  const [related, hubIndex] = readout
-    ? await Promise.all([relatedRead, hubsRead])
-    : [null, null];
+  const name = repositoryName(username, repo, state?.githubName);
+  const [related, hubIndex, explained] = readout
+    ? await Promise.all([relatedRead, hubsRead, walkthroughRead])
+    : [null, null, null];
+  if (explained?.error) await keepOnlyBriefly(explained.error);
   const hub = related ? languageHubFromIndex(related.language, hubIndex) : null;
   // The stored diagram, drawn into the page from its stored layout
   // (diagram-poster.tsx), so it shows at first paint.
@@ -190,6 +229,13 @@ export default async function Repo({ params }: RepoPageProps) {
 
   return (
     <>
+      {!state && (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: earlyStateScript(username, repo),
+          }}
+        />
+      )}
       {firstDrawing && (
         // Without script, React's streamed page never takes the loading
         // view's place (loading.tsx): show it, so the diagram drawn into
@@ -200,9 +246,13 @@ export default async function Repo({ params }: RepoPageProps) {
       )}
       <JsonLd
         data={repositoryJsonLd({
-          owner: username,
-          repo,
-          description: repositoryPageDescription(username, repo, readout),
+          owner: name.owner,
+          repo: name.repo,
+          description: repositoryPageDescription(
+            name.owner,
+            name.repo,
+            readout,
+          ),
           readout,
           hub,
         })}
@@ -212,7 +262,6 @@ export default async function Repo({ params }: RepoPageProps) {
         username={username}
         repo={repo}
         initialState={state}
-        initialStateIsAuthoritative={Boolean(state)}
         storedLayout={storedLayout}
         firstDrawing={firstDrawing}
         readout={
@@ -220,10 +269,12 @@ export default async function Repo({ params }: RepoPageProps) {
             <RepositoryReadout
               owner={username}
               repo={repo}
+              name={name}
               readout={readout}
               markdownPath={repositoryMarkdownPath(username, repo)}
               related={related}
               hubPath={hub?.path}
+              walkthrough={explained?.walkthrough}
             />
           ) : undefined
         }

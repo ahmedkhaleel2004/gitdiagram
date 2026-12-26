@@ -7,22 +7,22 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 
-import type { CarvedLayout } from "~/features/diagram/carved-layout";
+import { frameDial } from "~/lib/frame-style";
 import { cn } from "~/lib/utils";
 
 import {
-  carveLayout,
   channelTrims,
   cutPathAroundBoxes,
+  labelCutouts,
   shaftPath,
   tipSize,
   type CarvedGeometry,
   type CarvedGroove,
   type CarvedTile,
-  type CutoutBox,
   type Measure,
   type Rect,
 } from "./carved-geometry";
@@ -36,7 +36,8 @@ import styles from "./carved-diagram.module.css";
  * focusing) a key pours purple along each of its channels in the direction
  * it runs and lights the arrowheads; the key itself gets a purple rim.
  *
- *   const geometry = useCarvedGeometry(layout, 0.6);
+ *   const measure = useTextMeasure();
+ *   const geometry = measure && carveLayout(layout, { scale: 0.6, measure });
  *   return geometry ? <CarvedDiagram geometry={geometry} /> : null;
  *
  * The plane is drawn at its natural size (geometry.bounds); place, pan or
@@ -48,9 +49,12 @@ import styles from "./carved-diagram.module.css";
 const sharedMeasures = new Map<number, Measure>();
 const sharedMeasurePromises = new Map<number, Promise<Measure>>();
 
-function createSharedMeasure(size = 1): Promise<Measure> {
-  const ready = sharedMeasures.get(size);
-  if (ready) return Promise.resolve(ready);
+/**
+ * Shared text measurer for carved diagrams, at the standard size (1) unless
+ * told, made once per page visit once fonts are loaded. Avoids creating DOM
+ * probes and awaiting font promises on every hover preview or diagram mount.
+ */
+export function getSharedTextMeasure(size = 1): Promise<Measure> {
   const pending = sharedMeasurePromises.get(size);
   if (pending) return pending;
   const promise = createTextMeasure(styles, size).then((fn) => {
@@ -61,13 +65,9 @@ function createSharedMeasure(size = 1): Promise<Measure> {
   return promise;
 }
 
-/**
- * Shared text measurer for carved diagrams at the standard size, made once
- * per page visit once fonts are loaded. Avoids creating DOM probes and
- * awaiting font promises on every hover preview or diagram mount.
- */
-export function getSharedTextMeasure(): Promise<Measure> {
-  return createSharedMeasure(1);
+/** The shared measurer at the standard size if it is made already, else null. */
+export function readySharedTextMeasure(): Measure | null {
+  return sharedMeasures.get(1) ?? null;
 }
 
 /**
@@ -81,13 +81,8 @@ export function useTextMeasure(size = 1): Measure | null {
     typeof document !== "undefined" ? (sharedMeasures.get(size) ?? null) : null,
   );
   useEffect(() => {
-    const ready = sharedMeasures.get(size);
-    if (ready) {
-      setMeasure(() => ready);
-      return;
-    }
     let cancelled = false;
-    void createSharedMeasure(size).then((fn) => {
+    void getSharedTextMeasure(size).then((fn) => {
       if (!cancelled) setMeasure(() => fn);
     });
     return () => {
@@ -95,21 +90,6 @@ export function useTextMeasure(size = 1): Measure | null {
     };
   }, [size]);
   return measure;
-}
-
-/**
- * The geometry for a layout at a scale (diagram units → CSS pixels), once
- * the fonts are in. Null until then, and on the server.
- */
-export function useCarvedGeometry(
-  layout: CarvedLayout | null,
-  scale: number,
-): CarvedGeometry | null {
-  const measure = useTextMeasure();
-  return useMemo(
-    () => (layout && measure ? carveLayout(layout, { scale, measure }) : null),
-    [layout, measure, scale],
-  );
 }
 
 interface CarvedDiagramProps {
@@ -121,10 +101,14 @@ interface CarvedDiagramProps {
   rise?: boolean;
   /**
    * Let shadows fall away from the pointer, as if a lamp were moved over
-   * the slab. Positions are taken relative to this element (default: the
-   * diagram); it also gets --e6-lamp-x/-y (percent) for glows.
+   * the slab. Positions are taken relative to this element.
    */
-  lamp?: boolean | RefObject<HTMLElement | null>;
+  lamp?: RefObject<HTMLElement | null>;
+  /**
+   * The surface whose own glow follows the lamp: it gets --e6-lamp-x (how
+   * far across the lamp's element it stands, in percent).
+   */
+  glow?: RefObject<HTMLElement | null>;
   /**
    * Drawn for reading (the repository page): channels cut wider and
    * darker, and the small mono text (files, labels) in a darker ink.
@@ -162,11 +146,10 @@ const ARROW_ICON = (
 const matches = (query: string) =>
   typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
-/** How far past a name's plate the channel under it is cut away. */
-const LABEL_HALO = 2;
-
 const RISE_STEP_MS = 55;
 const RISE_START_MS = 40;
+/** How far the light leans (--lx, --ly: a direction of this length). */
+const LIGHT = 1.1;
 
 const toneClass = (tone: string | undefined) =>
   tone ? styles[tone] : undefined;
@@ -175,7 +158,8 @@ export function CarvedDiagram({
   geometry,
   hidden,
   rise = true,
-  lamp = false,
+  lamp,
+  glow,
   reading = false,
   still = false,
   only,
@@ -197,22 +181,7 @@ export function CarvedDiagram({
   // around stamped labels and group names (no full-canvas SVG <mask>).
   const shafts = useMemo(() => {
     const trims = channelTrims(reading);
-    const cutouts: CutoutBox[] = [
-      ...labels.map((box) => ({
-        x: box.x - LABEL_HALO,
-        y: box.y - LABEL_HALO + 1,
-        w: box.w + LABEL_HALO * 2,
-        h: box.h + LABEL_HALO * 2 - 2,
-        rx: 7,
-      })),
-      ...pockets.map(({ labelBox: box }) => ({
-        x: box.x,
-        y: box.y + 1,
-        w: box.w,
-        h: box.h - 2,
-        rx: 5,
-      })),
-    ];
+    const cutouts = labelCutouts({ labels, pockets });
     const lipPad = reading ? 1 : 0.8;
     const floorPad = reading ? 2.5 : 2;
     const linePad = reading ? 0.875 : 0.65;
@@ -260,29 +229,39 @@ export function CarvedDiagram({
   }
 
   const light = (tileId: string, on: boolean) => {
-    const still = matches("(prefers-reduced-motion: reduce)");
+    // A touch opens the whole viewer while selecting this key. Light all
+    // its paths immediately, without repainting the SVG on every frame.
+    const still = matches(
+      "(prefers-reduced-motion: reduce), (pointer: coarse)",
+    );
     const touching = byTile.get(tileId);
     if (!touching?.length) return;
-    const pour: {
-      inlay: SVGPathElement;
-      tip: SVGPathElement;
-      ms: number;
-    }[] = [];
-    for (const groove of touching) {
+    // Read every length before changing strokes, so each channel doesn't
+    // force layout again for the previous channel's changes.
+    const lengths =
+      on && !still
+        ? touching.map(({ id }) => inlays.current.get(id)?.getTotalLength?.())
+        : [];
+    for (const [index, groove] of touching.entries()) {
       const inlay = inlays.current.get(groove.id);
       const tip = tips.current.get(groove.id);
       if (!inlay || !tip) continue;
-      if (on && !still && typeof inlay.getTotalLength === "function") {
+      const length = lengths[index];
+      if (length !== undefined) {
         // The purple runs down the channel from the part that sends to the
         // part that receives; the arrowhead lights as it arrives.
-        const length = inlay.getTotalLength();
         const ms = Math.round(Math.min(720, 280 + length * 1.1));
         const wasOn = inlay.dataset.on === "true";
-        inlay.style.transition = "none";
+        inlay.style.transition = "opacity 100ms ease";
         inlay.style.strokeDasharray = `${length} ${length}`;
-        inlay.style.strokeDashoffset = wasOn ? "0" : String(length);
-        pour.push({ inlay, tip, ms });
-      } else if (!on) {
+        // Explicit keyframes avoid forcing layout to establish the first stroke.
+        if (!wasOn)
+          inlay.animate?.(
+            [{ strokeDashoffset: String(length) }, { strokeDashoffset: "0" }],
+            { duration: ms, easing: "cubic-bezier(0.33, 1, 0.68, 1)" },
+          );
+        tip.style.transitionDelay = `${Math.round(ms * 0.55)}ms`;
+      } else if (!on && !still) {
         inlay.style.transition = "opacity 200ms ease";
         tip.style.transitionDelay = "0ms";
       }
@@ -290,15 +269,6 @@ export function CarvedDiagram({
       tip.dataset.on = String(on);
       const label = labelEls.current.get(groove.id);
       if (label) label.dataset.on = String(on);
-    }
-    if (pour.length) {
-      // One reflow for the whole batch instead of one per channel.
-      void planeRef.current?.offsetWidth;
-      for (const { inlay, tip, ms } of pour) {
-        inlay.style.transition = `stroke-dashoffset ${ms}ms cubic-bezier(0.33, 1, 0.68, 1), opacity 100ms ease`;
-        inlay.style.strokeDashoffset = "0";
-        tip.style.transitionDelay = `${Math.round(ms * 0.55)}ms`;
-      }
     }
   };
 
@@ -338,9 +308,23 @@ export function CarvedDiagram({
     const fine = matches("(hover: hover) and (pointer: fine)");
     const still = matches("(prefers-reduced-motion: reduce)");
     if (!fine || still) return;
-    const frame = () =>
-      (typeof lamp === "object" ? lamp.current : null) ?? plane;
+    const frame = () => lamp.current ?? plane;
     const keys = [...plane.querySelectorAll<HTMLElement>(`.${styles.tile}`)];
+    // The keys stay put for this carving. Never interleave style writes
+    // with forced layout reads on every frame of pointer movement.
+    const centers = keys.map((key) => {
+      const face = key.querySelector<HTMLElement>(`.${styles.face}`)!;
+      return {
+        x: key.offsetLeft + key.offsetWidth / 2,
+        y: key.offsetTop + key.offsetHeight / 2,
+        turnX: frameDial(face, "--lx", -LIGHT, LIGHT),
+        turnY: frameDial(face, "--ly", 0, LIGHT),
+        // The light it is drawn in now.
+        lx: "",
+        ly: "",
+      };
+    });
+    let glowX = "";
     const state = lampRef.current;
     let raf = 0;
     const update = () => {
@@ -348,22 +332,28 @@ export function CarvedDiagram({
       const lx = box.left + state.x * box.width;
       const ly = box.top + state.y * box.height;
       const planeBox = plane.getBoundingClientRect();
-      for (const key of keys) {
-        const cx = planeBox.left + key.offsetLeft + key.offsetWidth / 2;
-        const cy = planeBox.top + key.offsetTop + key.offsetHeight / 2;
+      for (const center of centers) {
+        const cx = planeBox.left + center.x;
+        const cy = planeBox.top + center.y;
         const length = Math.hypot(cx - lx, cy - ly) || 1;
-        let ux = (cx - lx) / length;
+        const ux = (cx - lx) / length;
         // The lamp stays above the slab: shadows always fall downward.
-        let uy = Math.max((cy - ly) / length, 0.35);
+        const uy = Math.max((cy - ly) / length, 0.35);
         const m = Math.hypot(ux, uy);
-        ux /= m;
-        uy /= m;
-        key.style.setProperty("--lx", (ux * 1.1).toFixed(3));
-        key.style.setProperty("--ly", (uy * 1.1).toFixed(3));
+        const nextLx = ((ux / m) * LIGHT).toFixed(3);
+        const nextLy = ((uy / m) * LIGHT).toFixed(3);
+        if (nextLx === center.lx && nextLy === center.ly) continue;
+        center.lx = nextLx;
+        center.ly = nextLy;
+        center.turnX(nextLx);
+        center.turnY(nextLy);
       }
-      const target = frame();
-      target.style.setProperty("--e6-lamp-x", `${(state.x * 100).toFixed(1)}%`);
-      target.style.setProperty("--e6-lamp-y", `${(state.y * 100).toFixed(1)}%`);
+      const nextGlowX = (state.x * 100).toFixed(1);
+      if (nextGlowX === glowX) return;
+      glowX = nextGlowX;
+      // Far past both edges: the mouse may be anywhere in the window.
+      if (glow?.current)
+        frameDial(glow.current, "--e6-lamp-x", -1000, 1000, "%")(glowX);
     };
     const tick = () => {
       state.x += (state.tx - state.x) * 0.08;
@@ -397,7 +387,7 @@ export function CarvedDiagram({
       cancelAnimationFrame(raf);
       settle?.disconnect();
     };
-  }, [geometry, lamp]);
+  }, [geometry, glow, lamp]);
 
   const isHidden = (id: string) => hidden?.has(id) ?? false;
   // What is drawn: all of it, or what lies in `only`.
@@ -641,6 +631,7 @@ export function CarvedDiagram({
         };
         const body = (
           <>
+            <i className={styles.face} />
             <b>{tile.title}</b>
             {tile.file && (
               <small>
@@ -659,24 +650,23 @@ export function CarvedDiagram({
             )}
           </>
         );
+        const shared = {
+          className: classes,
+          style: box,
+          "data-depth": tile.depth,
+          "data-tone": tile.tone,
+          "data-file-wrap": tile.fileWrap || undefined,
+          "data-ghost": ghost || undefined,
+          onPointerEnter: (event: ReactPointerEvent) => {
+            if (event.pointerType !== "touch") light(tile.id, true);
+          },
+          onPointerLeave: (event: ReactPointerEvent) => {
+            if (event.pointerType !== "touch") light(tile.id, false);
+          },
+        };
         if (!tile.href) {
           return (
-            <div
-              key={tile.id}
-              className={classes}
-              style={box}
-              data-depth={tile.depth}
-              data-shape={tile.shape}
-              data-tone={tile.tone}
-              data-file-wrap={tile.fileWrap || undefined}
-              data-ghost={ghost || undefined}
-              onPointerEnter={(event) => {
-                if (event.pointerType !== "touch") light(tile.id, true);
-              }}
-              onPointerLeave={(event) => {
-                if (event.pointerType !== "touch") light(tile.id, false);
-              }}
-            >
+            <div key={tile.id} {...shared}>
               {body}
             </div>
           );
@@ -687,13 +677,7 @@ export function CarvedDiagram({
             href={tile.href}
             target="_blank"
             rel="noopener noreferrer"
-            className={classes}
-            style={box}
-            data-depth={tile.depth}
-            data-shape={tile.shape}
-            data-tone={tile.tone}
-            data-file-wrap={tile.fileWrap || undefined}
-            data-ghost={ghost || undefined}
+            {...shared}
             tabIndex={ghost ? -1 : undefined}
             aria-hidden={ghost || undefined}
             aria-label={
@@ -701,12 +685,6 @@ export function CarvedDiagram({
                 ? `${tile.title}, open ${tile.file} on GitHub`
                 : `${tile.title}, open on GitHub`
             }
-            onPointerEnter={(event) => {
-              if (event.pointerType !== "touch") light(tile.id, true);
-            }}
-            onPointerLeave={(event) => {
-              if (event.pointerType !== "touch") light(tile.id, false);
-            }}
             onFocus={() => light(tile.id, true)}
             onBlur={() => light(tile.id, false)}
           >

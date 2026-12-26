@@ -14,8 +14,13 @@ import type {
   RecentBrowseIndex,
 } from "~/features/browse/catalog";
 import { getBrowsePageFromCompactIndex } from "~/features/browse/compact-index";
+import {
+  BROWSE_INDEX_MAX_AGE_MS,
+  type BrowseSearchRequest,
+} from "~/features/browse/search-copy";
 import { RUN_LOCAL_HEADER } from "~/lib/cloudflare-edge";
 import { cloudflareContext } from "~/server/cloudflare-context";
+import { logEvent } from "~/server/log";
 import { sharedRead } from "~/server/shared-read";
 import {
   browseIndexHasCompactCopy,
@@ -27,7 +32,15 @@ import {
   STARRED_BROWSE_INDEX_SIZE,
 } from "~/server/storage/browse-diagrams";
 
-const BROWSE_CACHE_REVALIDATE_SECONDS = 5 * 60;
+// A search waits this long for the shared copy (BrowseSearch) before it reads
+// the index itself: the placed server is next to it, the local copy may be an
+// ocean away and would lose on distance alone. After a failure this instance
+// leaves it alone for a while, so a copy that is down or swamped is not asked
+// by every search.
+const SEARCH_COPY_DEADLINE_MS = 250;
+const SEARCH_COPY_FAR_DEADLINE_MS = 1_000;
+const SEARCH_COPY_REST_MS = 10_000;
+const SEARCH_COPY_WARM_DEADLINE_MS = 10_000;
 
 // In columns once storage has them (about 30 MB at 300k entries); the
 // prepared entries of the JSON snapshot until then (about 100 MB, which no
@@ -42,6 +55,9 @@ let cachedRecentBrowseIndex: {
   expiresAt: number;
 } | null = null;
 let browseIndexCacheGeneration = 0;
+let revalidatedAt = -Infinity;
+let searchCopyRestsUntil = 0;
+let searchCopyAbsenceLogged = false;
 
 // One read in flight per instance; a read started before the cache was
 // dropped (`forget`) finishes for its callers but is not kept.
@@ -61,7 +77,7 @@ const sharedRecentBrowseIndexRead = sharedRead(() => {
     if (readGeneration === browseIndexCacheGeneration) {
       cachedRecentBrowseIndex = {
         index,
-        expiresAt: Date.now() + BROWSE_CACHE_REVALIDATE_SECONDS * 1000,
+        expiresAt: Date.now() + BROWSE_INDEX_MAX_AGE_MS,
       };
     }
     return index;
@@ -79,8 +95,7 @@ const sharedBrowseIndexRead = sharedRead(() => {
     : readBrowseIndex();
   return readPromise.then((source) => {
     if (readGeneration === browseIndexCacheGeneration) {
-      const defaultExpiresAt =
-        Date.now() + BROWSE_CACHE_REVALIDATE_SECONDS * 1000;
+      const defaultExpiresAt = Date.now() + BROWSE_INDEX_MAX_AGE_MS;
       // When reusing a manifest's snapshot hint, never extend cache lifetime
       // past that manifest's own expiry (keeps full-index staleness <= 5 min).
       const expiresAt = freshRecent
@@ -97,10 +112,6 @@ const sharedBrowseIndexRead = sharedRead(() => {
     return source;
   });
 });
-
-interface Fetcher {
-  fetch(request: Request): Promise<Response>;
-}
 
 /**
  * On `gitdiagram-server`, the placed server (BROWSE_INDEX_MANIFEST_ONLY in
@@ -123,17 +134,13 @@ function manifestOnly(): boolean {
 async function browsePageFromLocalServer(
   query: ReturnType<typeof normalizeBrowseQuery>,
 ): Promise<BrowsePageResult | null> {
-  const env = cloudflareContext()?.env as
-    { WORKER_SELF_REFERENCE?: Fetcher; SITE_ORIGIN?: unknown } | undefined;
+  const env = cloudflareContext()?.env;
   const fail = (reason: string) => {
-    console.error(
-      JSON.stringify({
-        event: "browse.local_page_failed",
-        sort: query.sort,
-        page: query.page,
-        reason,
-      }),
-    );
+    logEvent("error", "browse.local_page_failed", {
+      sort: query.sort,
+      page: query.page,
+      reason,
+    });
     return null;
   };
   if (!env?.WORKER_SELF_REFERENCE) return fail("no WORKER_SELF_REFERENCE");
@@ -164,7 +171,85 @@ async function browsePageFromLocalServer(
   }
 }
 
-export async function getCachedRecentBrowseIndex(): Promise<RecentBrowseIndex | null> {
+interface SearchCopyNamespace {
+  idFromName(name: string): unknown;
+  get(
+    id: unknown,
+    options?: { locationHint: string },
+  ): { fetch(request: Request): Promise<Response> };
+}
+
+/**
+ * Asks the one loaded copy of the index (workers/browse-search): a page for
+ * `ask`, or without it to check storage now. Null when it cannot answer in
+ * time, logged; the caller then reads the index itself, as every instance did
+ * before there was a shared copy.
+ */
+async function askSearchCopy(
+  ask: BrowseSearchRequest | null,
+): Promise<unknown> {
+  const context = cloudflareContext();
+  const copies = context?.env?.BROWSE_SEARCH as SearchCopyNamespace | undefined;
+  if (!copies) {
+    // Expected off Workers (a render container, a local server). Once each.
+    if (!searchCopyAbsenceLogged)
+      console[context ? "error" : "log"](
+        JSON.stringify({ event: "browse.search_copy.absent" }),
+      );
+    searchCopyAbsenceLogged = true;
+    return null;
+  }
+  if (ask && Date.now() < searchCopyRestsUntil) return null;
+  const deadline = !ask
+    ? SEARCH_COPY_WARM_DEADLINE_MS
+    : manifestOnly()
+      ? SEARCH_COPY_DEADLINE_MS
+      : SEARCH_COPY_FAR_DEADLINE_MS;
+  const startedAt = Date.now();
+  let reason: string;
+  try {
+    // Whoever asks first decides where it lives, for good: right by the placed
+    // server, or as near as a hint from anywhere else can put it.
+    const copy = copies.get(
+      copies.idFromName("browse-index"),
+      manifestOnly() ? undefined : { locationHint: "enam" },
+    );
+    const response = await copy.fetch(
+      new Request("https://browse-search.internal/", {
+        method: ask ? "POST" : "GET",
+        body: ask && JSON.stringify(ask),
+        signal: AbortSignal.timeout(deadline),
+      }),
+    );
+    if (response.status === 200) return await response.json();
+    await response.body?.cancel();
+    // It is up and loading, and said so at once.
+    if (response.status === 204) {
+      console.log(JSON.stringify({ event: "browse.search_copy.loading" }));
+      return null;
+    }
+    reason = `status ${response.status}`;
+  } catch (error) {
+    reason = error instanceof Error ? error.message : "unknown";
+  }
+  if (ask) searchCopyRestsUntil = Date.now() + SEARCH_COPY_REST_MS;
+  console.error(
+    JSON.stringify({
+      event: "browse.search_copy.failed",
+      warming: !ask,
+      reason,
+      elapsed_ms: Date.now() - startedAt,
+    }),
+  );
+  return null;
+}
+
+export async function getCachedRecentBrowseIndex({
+  refresh = false,
+}: { refresh?: boolean } = {}): Promise<RecentBrowseIndex | null> {
+  // The production warmer needs the new manifest before the first visitor
+  // to Newest. Keep serving the existing copy while the refresh is in flight.
+  if (refresh) return sharedRecentBrowseIndexRead();
   const now = Date.now();
   if (cachedRecentBrowseIndex && cachedRecentBrowseIndex.expiresAt > now) {
     return cachedRecentBrowseIndex.index;
@@ -240,8 +325,18 @@ export async function getCachedBrowsePage(
     }
   }
 
-  // The placed server answers from the compact copy (about 25 MB, kept
-  // warm); without one in storage yet it never reads the JSON snapshot
+  // The shared copy, unless this instance holds a current one of its own.
+  if (!cachedBrowseIndex || cachedBrowseIndex.expiresAt <= Date.now()) {
+    const page = (await askSearchCopy({
+      query,
+      // Never from before this instance was told the index changed.
+      maxAgeMs: Math.min(BROWSE_INDEX_MAX_AGE_MS, Date.now() - revalidatedAt),
+    })) as BrowsePageResult | null;
+    if (page) return page;
+  }
+
+  // Its own read, on the placed server, is of the compact copy only (about
+  // 25 MB); without one in storage yet it never reads the JSON snapshot
   // (about 100 MB parsed) and the local server answers instead.
   if (manifestOnly()) {
     const recent = await getCachedRecentBrowseIndex();
@@ -267,11 +362,13 @@ export async function getCachedBrowsePage(
 }
 
 /**
- * Keeps the compact copy of the whole index loaded in this instance, so a
- * search never waits for it (the one-minute warm-up). Only where it is
- * already in storage; never the JSON snapshot. Returns whether it is loaded.
+ * Keeps the compact copy of the whole index loaded, so a search never waits
+ * for it (the one-minute warm-up): the shared copy, or this instance's own
+ * when that one cannot. Only where it is already in storage; never the JSON
+ * snapshot. Returns whether it is loaded.
  */
 export async function warmBrowseSearchIndex(): Promise<boolean> {
+  if (await askSearchCopy(null)) return true;
   const recent = await getCachedRecentBrowseIndex();
   if (!recent || !browseIndexHasCompactCopy(recent)) return false;
   return Boolean(await getCachedBrowseIndex());
@@ -279,6 +376,7 @@ export async function warmBrowseSearchIndex(): Promise<boolean> {
 
 export function revalidateBrowseIndexCache() {
   browseIndexCacheGeneration += 1;
+  revalidatedAt = Date.now();
   cachedBrowseIndex = null;
   sharedBrowseIndexRead.forget();
   cachedRecentBrowseIndex = null;

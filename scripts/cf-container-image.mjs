@@ -32,6 +32,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseJsonc } from "./cf-page-cache-kv.mjs";
 import { containerImageFiles } from "./container-image-files.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -190,15 +191,6 @@ function keepNextCache(folder, common) {
   renameSync(fresh, folder);
 }
 
-/** wrangler.jsonc as an object: comments and trailing commas removed. */
-function readJsonc(path) {
-  const text = readFileSync(path, "utf8").replace(
-    /("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (_, string) => string ?? "",
-  );
-  return JSON.parse(text.replace(/,(\s*[}\]])/g, "$1"));
-}
-
 const args = process.argv.slice(2);
 const option = (name) => {
   const at = args.indexOf(name);
@@ -211,7 +203,9 @@ if (args.includes("--tag")) {
   const reference = await ensureImage();
   const out = option("--config");
   if (out) {
-    const config = readJsonc(join(root, option("--from") ?? "wrangler.jsonc"));
+    const config = parseJsonc(
+      readFileSync(join(root, option("--from") ?? "wrangler.jsonc"), "utf8"),
+    );
     for (const container of config.containers ?? [])
       container.image = reference;
     config.vars = {

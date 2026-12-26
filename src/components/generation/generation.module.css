@@ -82,6 +82,12 @@
   padding: 2px 12px 20px 0;
   overflow-wrap: anywhere;
 }
+/* Over the previous diagram the overview takes its whole room at once:
+   growing line by line, it pushed that diagram down with every line. */
+:global([data-on-slab="false"]) .notes[data-waiting] .notesBody,
+:global([data-on-slab="false"]) .notes[data-streaming="true"] .notesBody {
+  min-height: 280px;
+}
 .prose {
   color: var(--e6-ink-2);
   font-size: 14.5px;
@@ -223,6 +229,10 @@ ol.list {
 @media (max-width: 600px) {
   .notesBody {
     max-height: 230px;
+  }
+  :global([data-on-slab="false"]) .notes[data-waiting] .notesBody,
+  :global([data-on-slab="false"]) .notes[data-streaming="true"] .notesBody {
+    min-height: 230px;
   }
 }
 @keyframes breathe {

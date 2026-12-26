@@ -24,7 +24,6 @@ export type LinkStatus = "connecting" | "live" | "offline";
 export class LiveLink {
   site: LiveSite = EMPTY_SITE;
   status: LinkStatus = "connecting";
-  latency: number | null = null;
 
   private presence: { url: string; token: string } | null = null;
   private socket: WebSocket | null = null;
@@ -79,8 +78,6 @@ export class LiveLink {
     ws.onmessage = (event) => {
       const data = String(event.data);
       if (data === "pong") {
-        if (this.pingSentAt !== null)
-          this.latency = Math.round(performance.now() - this.pingSentAt);
         this.pingSentAt = null;
         return;
       }

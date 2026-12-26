@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
-import { crc32 as zlibCrc32 } from "node:zlib";
+import { crc32 } from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -14,7 +14,6 @@ vi.mock("node:dns/promises", () => ({ lookup: net.lookup }));
 vi.mock("node:https", () => ({ request: net.request }));
 
 import {
-  crc32,
   fetchPicture,
   isPublicAddress,
   isWholePicture,
@@ -25,7 +24,7 @@ import {
 } from "./readme-images";
 
 const pictures = (readme: string) =>
-  readmePictures({ readme, owner: "acme", repo: "widget", branch: "HEAD" }).map(
+  readmePictures({ readme, owner: "acme", repo: "widget" }).map(
     (picture) => picture.url,
   );
 
@@ -49,6 +48,14 @@ describe("README pictures", () => {
     ).toEqual(["https://example.com/chat.png"]);
   });
 
+  it("skips video thumbnails, which carry their own play button", () => {
+    expect(
+      pictures(
+        "[![demo](https://asciinema.org/a/12345.png)](https://asciinema.org/a/12345) ![talk](https://img.youtube.com/vi/abc/0.jpg) ![shot](https://example.com/shot.png)",
+      ),
+    ).toEqual(["https://example.com/shot.png"]);
+  });
+
   it("matches noise by whole host and whole word", () => {
     expect(
       pictures(
@@ -65,7 +72,6 @@ describe("README pictures", () => {
         readme: "![logo](logo.png)",
         owner: "acme",
         repo: "avatar-kit",
-        branch: "HEAD",
       }),
     ).toHaveLength(1);
   });
@@ -128,7 +134,7 @@ const u32 = (n: number) => [
 /** A PNG chunk with its real checksum. */
 function chunk(kind: string, body: number[]) {
   const typed = [...[...kind].map((c) => c.charCodeAt(0)), ...body];
-  return [...u32(body.length), ...typed, ...u32(zlibCrc32(Buffer.from(typed)))];
+  return [...u32(body.length), ...typed, ...u32(crc32(Buffer.from(typed)))];
 }
 
 /** A whole PNG: signature, IHDR (and any chunks before the image data), IDAT, IEND. */
@@ -221,11 +227,6 @@ describe("reading a picture's header", () => {
 });
 
 describe("a picture's structure", () => {
-  it("computes the checksum PNG uses", () => {
-    const bytes = new TextEncoder().encode("IHDR and more");
-    expect(crc32(bytes)).toBe(zlibCrc32(Buffer.from(bytes)));
-  });
-
   it("accepts whole PNG, JPEG and WebP files", () => {
     expect(isWholePicture(png(640, 480), "image/png")).toBe(true);
     expect(isWholePicture(JPEG, "image/jpeg")).toBe(true);
@@ -261,6 +262,13 @@ describe("a picture's structure", () => {
     expect(
       isWholePicture(JPEG.subarray(0, JPEG.length - 2), "image/jpeg"),
     ).toBe(false);
+    // A JPEG that ends in a second frame marker with no size behind it.
+    const cutFrame = new Uint8Array([
+      ...JPEG.subarray(0, 27),
+      ...[0xff, 0xfe, 0, 4, 0, 0, 0xff, 0xc0, 0, 2],
+    ]);
+    expect(probePicture(cutFrame)).toMatchObject({ width: 800, height: 600 });
+    expect(isWholePicture(cutFrame, "image/jpeg")).toBe(false);
     // A WebP whose RIFF size is not the file's.
     const cut = webp("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 0x20, 3, 0x58, 2]);
     expect(isWholePicture(cut.subarray(0, 36), "image/webp")).toBe(false);
@@ -461,7 +469,6 @@ describe("fetching a picture", () => {
       readme: `![a](${PICTURE.url})`,
       owner: "acme",
       repo: "widget",
-      branch: "HEAD",
       signal: aborted.signal,
     });
     setTimeout(() => aborted.abort(new Error("deadline")), 10);
@@ -491,7 +498,6 @@ describe("fetching a picture", () => {
       readme,
       owner: "acme",
       repo: "widget",
-      branch: "HEAD",
     });
     expect(kept.map((p) => [p.id, p.alt, p.width])).toEqual([
       ["img1", "p1", 640],

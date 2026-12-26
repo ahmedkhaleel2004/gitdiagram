@@ -1,6 +1,27 @@
 # Can Workers AI's whisper time the narration? (2026-10-07)
 
-Measured, not adopted. Nothing under `src/` changed.
+**Adopted on 2026-12-22, with a correction.** The verdict below was right about turbo's raw times and is kept as it was. What changed: OpenAI shuts whisper-1 down on 2027-02-26, and its replacements (`gpt-transcribe`, `gpt-live-transcribe`) return no word times.
+
+## 2026-12-22: turbo plus the audio's own pauses
+
+Turbo's errors sit where the audio itself has the answer: the word after a pause. `voice-alignment.ts` now finds the pauses in the raw PCM (`findPauses`) and moves the words beside them to their edges (`snapToPauses`); every other start is moved 80 ms later, turbo's constant lead.
+
+24 published films, 5,062 words, against a referee that is none of the services (`referee.py`: wav2vec2 forced alignment of the script). Settings were chosen on 12 films; these are the other 12. Error in ms, median / 95th percentile, and the share over a quarter second:
+
+|                                 | beat starts (scene cuts) | words mid-phrase   |
+| ------------------------------- | ------------------------ | ------------------ |
+| whisper-1 (what production did) | 122 / 423, 22.2%         | 56 / 258, 5.6%     |
+| turbo as heard                  | 381 / 631, 72.4%         | 102 / 222, 2.9%    |
+| **turbo + pauses (shipped)**    | **27 / 106, 0.8%**       | **35 / 163, 1.7%** |
+
+- Script words heard exactly: 97.2% on average, 94.3% on the worst film (a film is voiced again under 75%).
+- `condition_on_previous_text: false` matters: with the default, turbo bunched or repeated the last words of 4 films in 24. Without it, none.
+- Cost: 46.6 neurons a minute, so a day's 35 films use about 2,100 of the 10,000 free ones. `workers-ai-words.ts` stops at 170 minutes a day, so it never reaches the card.
+- The first Whisper (`@cf/openai/whisper`) with the same correction is also closer than whisper-1 at beat starts (1.9% over a quarter second against 26.3%, all 24 films), so it stands in for turbo.
+
+`bun fetch-samples.ts 24`, `bun transcribe.ts turbo-en,whisper a`, `uv run referee.py out`, `bun referee.ts`.
+
+# The 2026-10-07 run
 
 ## Verdict
 

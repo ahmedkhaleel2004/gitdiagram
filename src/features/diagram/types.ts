@@ -1,3 +1,4 @@
+import type { GenerationRun } from "~/features/diagram/connection";
 import type { GenerationCostSummary } from "~/features/diagram/cost";
 import type {
   DiagramGraph,
@@ -24,20 +25,24 @@ export interface DiagramStreamState {
   startedAt?: number;
   lastActivityAt?: number;
   sourceFileCount?: number;
-  sessionId?: string;
-  message?: string;
+  /** Shown to the visitor for the rest of the run: a backup model took over. */
+  notice?: string;
   costSummary?: GenerationCostSummary;
-  quotaResetAt?: string;
   explanation?: string;
   diagram?: string;
   graph?: DiagramGraph;
-  graphAttempts?: GraphAttemptAudit[];
   error?: string;
   errorCode?: string;
-  validationError?: string;
   failureStage?: string;
   latestSessionAudit?: GenerationSessionAudit;
   persistenceWarning?: string;
+  /**
+   * When the public copy of `diagram` was stored (public-copy.ts). Absent for
+   * a private or unsaved diagram, and while a run has not finished.
+   */
+  publicCopyAt?: string;
+  /** The connection was lost while the server was saving: it may have. */
+  saveUnconfirmed?: boolean;
 }
 
 export interface DiagramStreamMessage {
@@ -45,6 +50,8 @@ export interface DiagramStreamMessage {
   source_file_count?: number;
   session_id?: string;
   message?: string;
+  /** Shown to the visitor for the rest of the run: a backup model took over. */
+  notice?: string;
   cost_summary?: GenerationCostSummary;
   quota_reset_at?: string;
   chunk?: string;
@@ -71,6 +78,8 @@ export interface StreamGenerationParams {
   username: string;
   repo: string;
   signal?: AbortSignal;
+  /** The last run, if its connection was lost: its diagram is looked for first. */
+  lostRun?: GenerationRun;
 }
 
 export interface DiagramStateResponse {
@@ -81,4 +90,8 @@ export interface DiagramStateResponse {
   lastSuccessfulAt: string | null;
   /** Which store a saved diagram came from (absent when nothing is saved). */
   visibility?: RepositoryVisibility;
+  /** "owner/Repo" as GitHub spells it, when the stored diagram knows. */
+  githubName?: string;
+  /** Stars when the diagram was made, when known. */
+  stargazerCount?: number;
 }

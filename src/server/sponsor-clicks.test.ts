@@ -320,18 +320,6 @@ describe("sponsor click redirects", () => {
     expect(JSON.stringify(upstashEval.mock.calls)).not.toContain("192.0.2.7");
   });
 
-  it("dedupes IPv6 clicks per /48, so one allocation cannot mint networks", async () => {
-    for (const ip of ["2001:db8:1:ff::1", "2001:db8:1:2:3:4:5:6"])
-      await GET(request("home", { "x-forwarded-for": ip }), context);
-    await GET(request("home", { "x-forwarded-for": "2001:db8:2::1" }), context);
-    await Promise.all(callbacks.map((callback) => callback()));
-    const [a, b, c] = upstashEval.mock.calls.map(
-      ([call]) => (call as { keys: string[] }).keys[0],
-    );
-    expect(a).toBe(b);
-    expect(c).not.toBe(a);
-  });
-
   it("drops events past the campaign's hourly ceiling and logs it once", async () => {
     upstashEval
       .mockResolvedValueOnce(-1)

@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { VideoTiming, VideoWord } from "~/features/explainer/types";
+import type { Pronunciation } from "./script";
+import { isPausedForClaudeCredit } from "./claude-credit-pause";
 import { speak, voicePausedUntil } from "./voice";
 import { normalizeWord } from "./text";
 
@@ -19,13 +21,17 @@ export interface Narration {
 }
 
 /**
- * Whether a new video can be voiced now: false for a while after the voice's
- * balance ran out (see voice.ts), so no run pays for a script it
- * cannot voice.
+ * Whether there is credit for a new video now: false for a while after the
+ * voice's balance (voice.ts) or Claude's credit (claude-credit-pause.ts) ran
+ * out, so no run starts, and nobody buys one, that cannot be finished.
  * If Redis cannot say, the budget check that follows fails closed anyway.
  */
-export async function isNarrationAvailable(): Promise<boolean> {
-  return (await voicePausedUntil().catch(() => null)) === null;
+export async function isVideoCreditLeft(): Promise<boolean> {
+  const [voice, claude] = await Promise.all([
+    voicePausedUntil().catch(() => null),
+    isPausedForClaudeCredit().catch(() => false),
+  ]);
+  return voice === null && !claude;
 }
 
 const seconds = (value: number) => Number(value.toFixed(3));
@@ -42,6 +48,7 @@ const seconds = (value: number) => Number(value.toFixed(3));
  */
 export async function narrateBeats(
   beats: Array<{ narration: string; scene: string }>,
+  say: Pronunciation[] = [],
   signal?: AbortSignal,
 ): Promise<Narration> {
   let text = "";
@@ -63,7 +70,7 @@ export async function narrateBeats(
     return { from, to: text.length };
   });
 
-  const take = await speak(text, signal);
+  const take = await speak(text, say, signal);
   const words = take.words.map((word): VideoWord & { offset: number } => ({
     w: normalizeWord(text.slice(word.from, word.to)),
     s: seconds(LEAD_IN_SECONDS + word.start),

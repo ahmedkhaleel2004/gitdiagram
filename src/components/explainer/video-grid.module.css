@@ -160,8 +160,9 @@
   color: #12081d;
 }
 
-/* The play key appears over the poster under the pointer only, so the
-   frame's own words are never covered. */
+/* The play key in the poster's corner. With a mouse it appears under the
+   pointer or on focus, so the frame's own words stay clear; a touch screen
+   always shows it, smaller. */
 .hoverPlay {
   position: absolute;
   right: 12px;
@@ -205,6 +206,25 @@
   .card:focus-visible .hoverPlay {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .hoverPlay {
+    display: flex;
+    opacity: 1;
+    transform: none;
+    width: 30px;
+    height: 30px;
+    right: 7px;
+    bottom: 9px;
+  }
+  .hoverPlay svg {
+    width: 12px;
+    height: 12px;
+  }
+  .facts .length svg {
+    display: none;
   }
 }
 

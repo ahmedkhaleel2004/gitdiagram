@@ -6,6 +6,31 @@ The browser enables click/submit autocapture, page views and exits, click/scroll
 heatmaps, rage/dead clicks, native Web Vitals, unhandled errors, and session replay configured for all sessions. Native `$web_vitals` replaces the separate custom `web_vital` events, avoiding
 duplicate collection and making the metrics available in PostHog's built-in views.
 
+## What counts as a page view
+
+`src/app/providers.tsx` sends one `$pageview` per address, paging, sorting and
+filters included. The searches on `/browse` and `/videos` rewrite the address
+with every letter, so there a search counts once it has rested for two seconds
+(`src/lib/typed-search.ts`). Until December 2026 every letter counted.
+The figures on /advertise leave those out by the same rule, and the second view
+`/reels` sends when it puts the first reel in its address (`repeatedViews` in
+`src/server/sponsor-stats.ts`); the dashboard's Usage tab and PostHog itself
+still show both.
+
+## How long a new diagram takes
+
+`diagram_generated` carries `duration_ms`, from asking for the run to its saved
+answer. When the visitor opened the repository's own page and kept it in view, it
+also carries, in ms from asking for the page (`src/features/diagram/open-timing.ts`):
+
+- `asked_ms`: the run was asked for.
+- `first_content_ms`: the first words about the repository were on screen.
+- `picture_ms`: the diagram was on screen.
+
+They are null for a page reached from another page of the site, one that went to
+the background, and a run started by a button. `picture_ms` alone is null when the
+visitor left, or five seconds passed, before the diagram was drawn.
+
 ## Startup credits and collection
 
 Verified September 25, 2026 after PostHog approved GitDiagram for the startup
@@ -77,6 +102,8 @@ undercount), and `video_shared` with `method` (`mp4_landscape`, `mp4_vertical`,
 by `video_created_at`: films made from September 25, 2026 on the practical-first
 prompt (see `experiments/video-practical/`).
 
+In Reels, `video_started` still requires successful audio playback. `reel_viewed` counts two seconds of visible playback per loaded reel, including silent autoplay. `reel_progress` tracks the same milestones across both clocks. `playback` records `silent_autoplay` or `sound_unlocked` at each event. A viewer can trigger both series, so never add them together.
+
 ## Sponsor events and /advertise figures
 
 Sponsor clicks and impressions are server-side analytics events (see
@@ -87,22 +114,65 @@ from the /advertise snapshot, during the traffic surge). Clicks add a few
 hundred. That is well under the analytics allowance, so sponsor events are not
 sampled; sampling them would also change the paid campaign reports.
 
+What the /advertise figures count (audited December 25, 2026):
+
+- Every page of gitdiagram.com, guides, comparisons and examples included.
+  Previews, staging and localhost have other hosts, so they are never in it.
+- Not the bots PostHog names (`$virt_traffic_type` `Bot` and `AI Agent`, about
+  550 views in 30 days), except Claude's desktop app, where a person reads. Its
+  `Automation` type is a guess that also catches people, so those count.
+- **A known crawler is still in the figures**, from November 30 to December 11,
+  2026: Windows Chrome in the US that opens the homepage, then at most one
+  repository page, and never clicks. On December 8 it was 17,425 visitors (10,347
+  of them matched to HostRoyale and Vultr addresses, the rest by the same
+  behaviour); on the other days it is likely, not proven. Ahmed chose on December
+  25, 2026 to leave it in. Don't remove it without asking, and don't describe the
+  figures as free of bots anywhere.
+- The "repo" figures count `/{owner}/{repo}` and the guide, comparison and
+  example pages, and their labels say so. A test ties the sections to
+  `src/lib/site-sections.ts`, so a new one can't join unnoticed. GitHub's own
+  sections (`/topics/react`) and copied placeholders (`/user/repo`) are left out:
+  nothing is behind them.
+- The diagram ad is only on repository pages, once the diagram is drawn. About a
+  fifth of their views never draw one (a private or missing repository, a failed
+  run).
+- A visitor is a browser. PostHog can't join one person's devices, cleared
+  cookies or private windows, can't see visitors who block it, and can't tell a
+  bot that acts like an ordinary Chrome. It has no data from November 30, 2025
+  to February 1, 2026, so the lifetime totals leave that time out.
+
 The /advertise page reads its figures through the query API, not ingestion. The
 30-day query is bounded to its window and refreshes hourly; the lifetime query
-scans all history and refreshes daily. Both use `refresh: "blocking"` on rounded
-cutoffs so PostHog can reuse cached results, and a failed refresh keeps serving
-the last success (or the dated snapshot in `src/server/sponsor-stats.ts`).
+scans all history and refreshes daily. Both use `refresh: "async"` and poll for
+the answer, on rounded cutoffs so PostHog can reuse cached results. A failed
+refresh keeps serving the last success; with none, the page says the figures
+could not be loaded (`src/server/sponsor-stats.ts`).
 
 ## Recording boundaries
 
 - Analytics starts only after legacy credentials have been migrated out of browser
   storage, preserving the existing fail-closed migration gate.
-- Only the secret input in each credential dialog has `ph-no-capture`, excluding
-  it from replay and autocapture while keeping the instructions, buttons, and
-  dialog layout visible. Blocking the entire dialog produces an empty box in
-  playback; older recordings cannot recover those omitted contents. All other
-  inputs remain masked; hidden/file inputs are blocked.
+- `ph-no-capture` keeps an element out of replay and autocapture. In each
+  credential dialog only the secret input has it, so the instructions, buttons,
+  and dialog layout stay visible. It is also on the Edit in Mermaid link (which
+  holds the whole diagram), the repository name box on the diagram page and the
+  account name in the private repositories dialog. Blocking an entire dialog
+  produces an empty box in playback; older recordings cannot recover those
+  omitted contents. All other inputs remain masked; hidden/file inputs are
+  blocked.
 - Console recording, request headers/bodies, and network capture are disabled.
+- Style that changes on every frame goes through `src/lib/frame-style.ts`: the
+  lamp's light over a diagram, the home page's pool of light, a film's scrubber
+  between seconds. It changes no attribute, so replay neither works on it nor
+  sends it, and a recording shows the light at rest. Use it for any new per-frame
+  style a recording can do without.
+- Dead clicks count only when nothing on the page changed after the click. Until
+  the lamp moved there, its light counted as a change and hid dead clicks made
+  while it still followed the mouse: the count rises from then on.
+- Each recorded event is packed by itself (`compress_events`, on by default).
+  Leave it on: without it one upload of a busy browse page is about 1 MB as the
+  single message PostHog's intake makes of it, the open-source default limit, and
+  PostHog publishes no limit for its cloud.
 - The network redaction callback preserves PostHog's URL-only page metadata,
   stripping query strings and fragments. Returning `null` for every callback also
   drops rrweb's viewport metadata, causing white-screen playback until a recorded
@@ -113,6 +183,11 @@ the last success (or the dated snapshot in `src/server/sponsor-stats.ts`).
   default filters. Remote configuration, flags, events, and replay uploads still
   use the same-origin `/phx9a` proxy; CSP is unchanged. Explicitly blocking that
   path or disabling JavaScript can still prevent collection.
+- The player draws every `<script>` as a `<noscript>` with a line of text and
+  hides them with a rule of its own, which it loses after a jump ahead in a
+  recording. `globals.css` hides `<noscript>` itself, so recordings made since then
+  keep the page where the visitor saw it. In older ones the pointer can stand
+  above what it was on after a jump: play on from the start instead.
 - Surveys are disabled in the client. No new user-facing surveys or experiments are
   launched by enabling telemetry.
 

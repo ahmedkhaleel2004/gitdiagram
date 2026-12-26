@@ -6,7 +6,7 @@
 // Vercel-style headers the Workers in front wrote. The edge Worker
 // (cloudflare/edge.ts) calls it directly for a page it has no copy of.
 //
-// It runs in one place, next to Redis and R2 (`placement` in
+// It runs in one place, near the runtime state object (`placement` in
 // wrangler.server.jsonc), so it is also where a Cloudflare location without
 // a copy of a cached page gets one (CACHE_ENTRY_PATH, src/lib/colo-cache.ts).
 
@@ -14,7 +14,7 @@ import build from "../.open-next/build.json";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 import { handler } from "../.open-next/server-functions/default/handler.mjs";
-import { isSharedCacheRequest } from "../src/lib/cloudflare-edge";
+import { isSharedCacheRequest, sameText } from "../src/lib/cloudflare-edge";
 import {
   CACHE_ENTRY_PATH,
   ENTRY_WANTED,
@@ -43,14 +43,6 @@ interface Env {
 interface Context {
   waitUntil(promise: Promise<unknown>): void;
 }
-
-const sameText = (given: string, wanted: string): boolean => {
-  if (given.length !== wanted.length) return false;
-  let difference = 0;
-  for (let index = 0; index < given.length; index += 1)
-    difference |= given.charCodeAt(index) ^ wanted.charCodeAt(index);
-  return difference === 0;
-};
 
 /**
  * GET: a cached page's entry for a location rechecking its copy: 200 with
@@ -126,11 +118,11 @@ const server = {
         }
         return handler(request, env, ctx, request.signal);
       };
-      // Origin-tier shared API cache (placed in aws:ca-central-1): when any
+      // Origin-tier shared API cache (placed in aws:us-east-1): when any
       // global edge location misses a public cacheable API read (video
       // posters/audio, diagram previews, catalog, browse index), this single
       // origin location answers from its Cache API in ~2 ms instead of
-      // repeating R2/Redis reads for every PoP.
+      // repeating R2 and state reads for every PoP.
       if (isSharedCacheRequest(request.method, url.pathname, request.headers)) {
         return withEdgeAnswers(
           request,

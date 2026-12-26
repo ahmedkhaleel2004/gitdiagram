@@ -9,13 +9,10 @@ import type { Browser, Page } from "puppeteer-core";
 import type { SfxCue } from "~/features/explainer/audio-mixer";
 import { STAGE_PATH } from "~/features/explainer/engine";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { launchChromium } from "~/server/chromium";
+import { ffmpegPath } from "~/server/child-process";
 import { sourceTime, type TimeEdit } from "./feed-edit";
-import {
-  ffmpegPath,
-  RENDER_FPS,
-  videoCodecArgs,
-  type RenderFormat,
-} from "./ffmpeg";
+import { RENDER_FPS, videoCodecArgs, type RenderFormat } from "./ffmpeg";
 
 // The stage lays out in CSS pixels at its native size; the device scale factor
 // turns that into the output resolution.
@@ -35,32 +32,9 @@ const FRAMES: Record<
  */
 const FEED_INSETS = { top: 140, bottom: 320, right: 150 };
 
-type StageWindow = Window & { __renderSeek: (time: number) => void };
-
-/** Launch Chromium with its profile in `dir`, which the caller removes. */
-async function launchBrowser(dir: string): Promise<Browser> {
-  const userDataDir = join(dir, "profile");
-  const puppeteer = (await import("puppeteer-core")).default;
-  const executablePath = process.env.VIDEO_RENDER_CHROME_PATH?.trim();
-  if (!executablePath)
-    throw new Error(
-      "Set VIDEO_RENDER_CHROME_PATH to a headless Chromium to render locally.",
-    );
-  // Extra Chromium flags for this host, such as a container's --no-sandbox.
-  const args =
-    process.env.VIDEO_RENDER_CHROME_ARGS?.split(/\s+/).filter(Boolean);
-  return puppeteer.launch({
-    executablePath,
-    headless: "shell",
-    userDataDir,
-    // Puppeteer would close Chromium on the server's stop signal; a container
-    // finishes its renders first (drain.ts), and every render closes its own.
-    handleSIGTERM: false,
-    handleSIGINT: false,
-    handleSIGHUP: false,
-    ...(args?.length ? { args } : {}),
-  });
-}
+type StageWindow = Window & {
+  __renderSeek: (time: number, resting?: boolean) => void;
+};
 
 const closings = new WeakMap<Browser, Promise<void>>();
 
@@ -186,7 +160,7 @@ async function openStage(
   artifact: VideoArtifact,
   options: { format: RenderFormat; captions: boolean; poster?: boolean },
   scale: number,
-): Promise<{ page: Page; sfx: SfxCue[] }> {
+): Promise<{ page: Page; sfx: SfxCue[]; rest: number | null }> {
   const frame = FRAMES[options.format];
   const page = await browser.newPage();
   await page.setViewport({
@@ -198,9 +172,9 @@ async function openStage(
     waitUntil: "load",
     timeout: 30_000,
   });
-  const sfx = await page.evaluate(
+  const { sfx, rest } = await page.evaluate(
     (payload) =>
-      new Promise<SfxCue[]>((resolve, reject) => {
+      new Promise<{ sfx: SfxCue[]; rest: number | null }>((resolve, reject) => {
         const timer = setTimeout(
           () => reject(new Error("The stage did not build in time.")),
           25_000,
@@ -209,11 +183,15 @@ async function openStage(
           const data = event.data as {
             type?: string;
             sfx?: SfxCue[];
+            rest?: number;
             message?: string;
           };
           if (data?.type === "ready") {
             clearTimeout(timer);
-            resolve(data.sfx ?? []);
+            resolve({
+              sfx: data.sfx ?? [],
+              rest: typeof data.rest === "number" ? data.rest : null,
+            });
           } else if (data?.type === "error") {
             clearTimeout(timer);
             reject(new Error(data.message ?? "Stage error"));
@@ -233,7 +211,7 @@ async function openStage(
         : { layout: options.format }),
     },
   );
-  return { page, sfx };
+  return { page, sfx, rest };
 }
 
 /**
@@ -267,7 +245,7 @@ export async function renderVideoSegment(params: {
   const stop = () => Promise.all([encoder?.kill(), closeBrowser(browser)]);
   signal?.addEventListener("abort", stop);
   try {
-    browser = await launchBrowser(dir);
+    browser = await launchChromium(dir, "shell");
     signal?.throwIfAborted();
     const ffmpeg = await ffmpegPath();
     const { page, sfx } = await openStage(
@@ -336,22 +314,19 @@ export async function renderExplainerPoster(params: {
   const dir = await mkdtemp(join(tmpdir(), "explainer-"));
   let browser: Browser | null = null;
   try {
-    browser = await launchBrowser(dir);
-    const { page } = await openStage(
+    browser = await launchChromium(dir, "shell");
+    const { page, rest } = await openStage(
       browser,
       origin,
       artifact,
       { format: "landscape", captions: false, poster: true },
       1200 / 1920,
     );
-    const beats = artifact.plan.beats;
-    let last = 0;
-    while (beats[last + 1] && beats[last + 1]!.scene === beats[0]!.scene)
-      last++;
-    const time = Math.max(0, (artifact.timing.beats[last]?.end ?? 3) - 0.2);
+    // The stage's resting moment: late in the first scene, nothing moving.
+    if (rest === null) throw new Error("The stage named no resting moment.");
     await page.evaluate(
-      (at) => (window as unknown as StageWindow).__renderSeek(at),
-      time,
+      (at) => (window as unknown as StageWindow).__renderSeek(at, true),
+      rest,
     );
     const poster = Buffer.from(
       await page.screenshot({ type: "jpeg", quality: 86 }),

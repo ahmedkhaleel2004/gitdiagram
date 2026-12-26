@@ -2,10 +2,10 @@
 // A full copy of the site on Cloudflare for testing the video pipeline away
 // from the live one: Workers `gitdiagram-staging` (cloudflare/staging.ts, the
 // site's entry Worker plus operator-only hooks to stop and kill containers),
-// `gitdiagram-staging-server` and `-server-local`, its own render containers,
+// `gitdiagram-staging-server`, `-server-local` and `-browse-search`, its own render containers,
 // its own R2 bucket and Redis, Stripe in test mode.
 //
-//   node scripts/cf-staging.mjs config    write the three wrangler.staging*.jsonc
+//   node scripts/cf-staging.mjs config    write the four wrangler.staging*.jsonc
 //   node scripts/cf-staging.mjs deploy    build, then deploy (needs Docker)
 //   node scripts/cf-staging.mjs deploy --skip-build
 //   node scripts/cf-staging.mjs destroy   delete the Worker and its containers
@@ -23,24 +23,17 @@
 // Stripe key. Optional overrides for experiments: STAGING_RENDER_INSTANCE
 // (JSON instance_type), STAGING_GENERATE_INSTANCE, STAGING_VARS (JSON).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ACCOUNT, run, wranglerEnv } from "./cf-api.mjs";
+import { parseJsonc } from "./cf-page-cache-kv.mjs";
 
 const NAME = "gitdiagram-staging";
-const ACCOUNT = "8a4f309f2639721dc9f4f0d1790fd6d5";
 const ORIGIN = `https://${NAME}.gitdiagram-presence.workers.dev`;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** wrangler.jsonc as an object: comments and trailing commas removed. */
-function readJsonc(path) {
-  const text = readFileSync(path, "utf8").replace(
-    /("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (_, string) => string ?? "",
-  );
-  return JSON.parse(text.replace(/,(\s*[}\]])/g, "$1"));
-}
 const envFile =
   process.env.STAGING_ENV_FILE ??
   join(homedir(), ".config/gitdiagram/staging/env.json");
@@ -59,19 +52,26 @@ const CONFIGS = {
   "wrangler.jsonc": "wrangler.staging.jsonc",
   "wrangler.server.jsonc": "wrangler.staging-server.jsonc",
   "wrangler.server-local.jsonc": "wrangler.staging-server-local.jsonc",
+  "workers/browse-search/wrangler.jsonc":
+    "wrangler.staging-browse-search.jsonc",
 };
 
 /**
- * One of the site's three Worker configs (the entry Worker and the two
- * servers behind it), turned into staging's: its own names, no routes, no
+ * One of the site's Worker configs (the entry Worker, the two servers behind
+ * it and the browse search they ask), turned into staging's: its own names, no routes, no
  * error Tail Worker, every log line kept, and bindings that point at staging's
  * Workers and bucket instead of the live ones.
  */
 function stagingConfig(file) {
-  const base = readJsonc(join(root, file));
+  const base = parseJsonc(readFileSync(join(root, file), "utf8"));
   const front = file === "wrangler.jsonc";
-  const rest = { ...base, name: stagingName(base.name) };
+  const rest = {
+    ...base,
+    name: stagingName(base.name),
+    main: join(dirname(file), base.main),
+  };
   delete rest.routes;
+  delete rest.send_email;
   delete rest.tail_consumers;
   if (process.env.STAGING_KV_ID && base.kv_namespaces) {
     rest.kv_namespaces = base.kv_namespaces.map((namespace) =>
@@ -102,12 +102,14 @@ function stagingConfig(file) {
       bucket_name: "gitdiagram-staging",
     })),
     durable_objects: base.durable_objects && {
-      bindings: base.durable_objects.bindings.map((binding) => ({
-        ...binding,
-        ...(binding.script_name
-          ? { script_name: stagingName(binding.script_name) }
-          : {}),
-      })),
+      bindings: base.durable_objects.bindings
+        .filter((binding) => binding.name !== "RUNTIME_STATE")
+        .map((binding) => ({
+          ...binding,
+          ...(binding.script_name
+            ? { script_name: stagingName(binding.script_name) }
+            : {}),
+        })),
     },
     ...(front
       ? {
@@ -161,32 +163,6 @@ function checkedSecrets() {
   return staging;
 }
 
-function run(command, args, env = {}) {
-  const result = spawnSync(command, args, {
-    cwd: root,
-    stdio: "inherit",
-    env: { ...process.env, ...env },
-  });
-  if (result.status !== 0) process.exit(result.status ?? 1);
-}
-
-function wranglerEnv() {
-  const tokenFile = join(homedir(), ".config/gitdiagram/cloudflare-api-token");
-  const token =
-    process.env.CLOUDFLARE_API_TOKEN ??
-    (existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : "");
-  return {
-    CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
-    ...(token
-      ? {
-          CLOUDFLARE_API_TOKEN: token,
-          // See scripts/cf-deploy.sh: a stored login must not shadow the token.
-          XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "wrangler-")),
-        }
-      : {}),
-  };
-}
-
 const [action, ...flags] = process.argv.slice(2);
 
 if (action === "config" || action === "deploy") {
@@ -200,7 +176,8 @@ if (action === "config" || action === "deploy") {
 }
 if (action === "deploy") {
   checkedSecrets();
-  const [front, ...servers] = Object.values(CONFIGS);
+  const [front, server, serverLocal, browse] = Object.values(CONFIGS);
+  const servers = [server, serverLocal];
   const skipBuild = flags.includes("--skip-build");
   const env = wranglerEnv();
   const exists = (config) =>
@@ -208,6 +185,8 @@ if (action === "deploy") {
       cwd: root,
       env: { ...process.env, ...env },
     }).status === 0;
+  // The servers bind its class, so it goes first.
+  run("bunx", ["wrangler", "deploy", "-c", browse], env);
   if (!exists(servers[0])) {
     // The very first deploy. The servers bind Durable Objects the entry
     // Worker exports, and the entry Worker binds the servers, so neither can

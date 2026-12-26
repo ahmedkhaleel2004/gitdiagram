@@ -16,13 +16,17 @@ const mixers = vi.hoisted(
   () =>
     [] as Array<{
       onInterrupted: (() => void) | null;
+      onLost: (() => void) | null;
       isPlaying: boolean;
+      isWaiting: boolean;
+      whole: Promise<void>;
       finish: () => void;
+      unlock: ReturnType<typeof vi.fn>;
       play: ReturnType<typeof vi.fn>;
       pause: ReturnType<typeof vi.fn>;
       prewarm: ReturnType<typeof vi.fn>;
       seek: ReturnType<typeof vi.fn>;
-      setMuted: ReturnType<typeof vi.fn>;
+      setVolume: ReturnType<typeof vi.fn>;
       dispose: ReturnType<typeof vi.fn>;
     }>,
 );
@@ -30,8 +34,13 @@ const mixers = vi.hoisted(
 vi.mock("~/features/explainer/audio-mixer", () => ({
   ExplainerAudio: class {
     onInterrupted: (() => void) | null = null;
+    onLost: (() => void) | null = null;
     isPlaying = false;
+    isWaiting = false;
+    speed = 1;
+    whole = Promise.resolve();
     finish = () => {};
+    unlock = vi.fn(async () => {});
     constructor() {
       mixers.push(this);
     }
@@ -46,8 +55,11 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
       this.isPlaying = false;
       return 0;
     });
-    setRate = vi.fn(async () => {});
-    setMuted = vi.fn();
+    setRate = vi.fn(async (rate: number) => {
+      await this.whole;
+      this.speed = rate;
+    });
+    setVolume = vi.fn();
     prewarm = vi.fn();
     seek = vi.fn();
     currentTime = () => 0;
@@ -58,7 +70,8 @@ vi.mock("~/features/explainer/audio-mixer", () => ({
 const artifact = fixture as unknown as VideoArtifact;
 
 function renderPlayer() {
-  const view = render(<ExplainerPlayer artifact={artifact} />);
+  const handle = React.createRef<{ playFrom: (time: number) => void }>();
+  const view = render(<ExplainerPlayer artifact={artifact} handle={handle} />);
   const frame = view.container.querySelector("iframe")!;
   const stage = frame.contentWindow!;
   const posted = vi.spyOn(stage, "postMessage");
@@ -72,7 +85,7 @@ function renderPlayer() {
         }),
       );
     });
-  return { posted, fromStage, view, frame };
+  return { posted, fromStage, view, frame, handle };
 }
 
 /** A player whose stage and narration have loaded. */
@@ -91,6 +104,8 @@ async function press(name: string) {
 }
 
 beforeEach(() => {
+  window.localStorage.removeItem("gitdiagram.video.volume");
+  window.localStorage.removeItem("gitdiagram.video.captions");
   mixers.length = 0;
   vi.useFakeTimers();
 });
@@ -102,6 +117,53 @@ afterEach(() => {
 });
 
 describe("ExplainerPlayer", () => {
+  it("unlocks on an early tap and starts once at the last scene requested", async () => {
+    const { fromStage, handle } = renderPlayer();
+    await press("Play explainer");
+    const mixer = mixers[0]!;
+    expect(mixer.unlock).toHaveBeenCalledOnce();
+    fromStage({ type: "ready", duration: 20, sfx: [] });
+    act(() => handle.current!.playFrom(9));
+    expect(mixer.play).not.toHaveBeenCalled();
+    await act(async () => mixer.finish());
+    expect(mixer.play).toHaveBeenCalledExactlyOnceWith(9);
+  });
+
+  it.each(["cancel", "timeout", "hidden"])(
+    "drops a queued play on %s",
+    async (reason) => {
+      const { fromStage } = renderPlayer();
+      fromStage({ type: "ready", duration: 20, sfx: [] });
+      await press("Play");
+      if (reason === "timeout") act(() => vi.advanceTimersByTime(20_000));
+      else if (reason === "hidden") {
+        const hidden = vi
+          .spyOn(document, "hidden", "get")
+          .mockReturnValue(true);
+        fireEvent(document, new Event("visibilitychange"));
+        hidden.mockRestore();
+      } else await press("Cancel playback");
+      await act(async () => mixers[0]!.finish());
+      expect(mixers[0]!.play).not.toHaveBeenCalled();
+    },
+  );
+  it("remembers captions turned off and the volume", async () => {
+    renderPlayer();
+    await press("Hide captions");
+    fireEvent.change(screen.getByRole("slider", { name: "Volume" }), {
+      target: { value: "40" },
+    });
+    expect(window.localStorage.getItem("gitdiagram.video.captions")).toBe("0");
+    expect(window.localStorage.getItem("gitdiagram.video.volume")).toBe("40");
+    cleanup();
+    renderPlayer();
+    expect(screen.getByRole("button", { name: "Show captions" })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Volume" })).toHaveProperty(
+      "value",
+      "40",
+    );
+  });
+
   it("works with storage blocked and keeps the stage's captions in step", () => {
     const blocked = () => {
       throw new DOMException("Blocked", "SecurityError");
@@ -138,12 +200,56 @@ describe("ExplainerPlayer", () => {
     ).toBe(false);
   });
 
+  it("says it is loading while the film waits for more narration", async () => {
+    const { mixer } = await readyPlayer();
+    await press("Play");
+    mixer.isWaiting = true;
+    act(() => vi.advanceTimersByTime(50));
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    mixer.isWaiting = false;
+    act(() => vi.advanceTimersByTime(50));
+    expect(screen.queryByText("Loading…")).toBeNull();
+    mixer.isWaiting = true;
+    act(() => vi.advanceTimersByTime(50));
+    await press("Pause");
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+
+  it("shows a speed as waiting until the film plays at it", async () => {
+    const { mixer } = await readyPlayer();
+    let arrive = () => {};
+    mixer.whole = new Promise((resolve) => (arrive = resolve));
+    await press("Playback speed 1×, change");
+    const waiting = screen.getByRole("button", {
+      name: "Playback speed 1.25× once it has loaded, change",
+    });
+    expect(waiting.hasAttribute("data-waiting")).toBe(true);
+    await act(async () => arrive());
+    const heard = screen.getByRole("button", {
+      name: "Playback speed 1.25×, change",
+    });
+    expect(heard.hasAttribute("data-waiting")).toBe(false);
+  });
+
+  it("stops with a plain error when the rest of the narration is lost", async () => {
+    const { mixer } = await readyPlayer();
+    await press("Play");
+    act(() => mixer.onLost!());
+    expect(mixer.pause).toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "The narration could not be loaded.",
+    );
+    await press("Try again");
+    expect(mixers).toHaveLength(2);
+  });
+
   it("mutes and unmutes the sound from the bar without pausing", async () => {
     const { mixer } = await readyPlayer();
-    expect(mixer.setMuted).toHaveBeenLastCalledWith(false);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.7);
     await press("Play");
     await press("Mute");
-    expect(mixer.setMuted).toHaveBeenLastCalledWith(true);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0);
     expect(
       screen
         .getByRole("button", { name: "Unmute" })
@@ -151,7 +257,36 @@ describe("ExplainerPlayer", () => {
     ).toBe("true");
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     await press("Unmute");
-    expect(mixer.setMuted).toHaveBeenLastCalledWith(false);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.7);
+  });
+
+  it("adjusts both before loading and during playback, keeping the last audible level", async () => {
+    const { fromStage, view } = renderPlayer();
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    const adjust = (value: number) =>
+      fireEvent.change(slider, { target: { value } });
+    adjust(40);
+    fromStage({ type: "ready", duration: 20, sfx: [] });
+    const mixer = mixers[0]!;
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.4);
+    await act(async () => mixer.finish());
+    await press("Play");
+    adjust(0);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0);
+    await press("Unmute");
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.4);
+    await press("Mute");
+    adjust(65);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.65);
+    expect(mixer.pause).not.toHaveBeenCalled();
+    expect(mixer.play).toHaveBeenCalledOnce();
+    view.unmount();
+    renderPlayer();
+    expect(
+      screen
+        .getByRole("slider", { name: "Volume" })
+        .getAttribute("aria-valuetext"),
+    ).toBe("65%");
   });
 
   it("shows the video paused when the system stops the sound", async () => {

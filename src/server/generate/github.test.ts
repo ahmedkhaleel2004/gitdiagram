@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getGitHubApiHeaders, hasUnthrottledGitHubCredential } = vi.hoisted(
   () => ({
@@ -16,6 +16,7 @@ vi.mock("~/server/github-auth", () => ({
 import { createHash } from "node:crypto";
 
 import {
+  EMPTY_REPOSITORY_ERROR,
   GITHUB_REQUEST_TIMEOUT_MS,
   getGithubData,
   MAX_README_BYTES,
@@ -332,18 +333,6 @@ describe("getGithubData repository input bounds", () => {
     });
   });
 
-  it("still fails when the README exists but is oversized", async () => {
-    const fetchMock = createGitHubFetch(
-      { truncated: false, tree: [{ path: "src/main.ts", type: "blob" }] },
-      { size: MAX_README_BYTES + 1, content: "abc", encoding: "base64" },
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(getGithubData("acme", "demo")).rejects.toThrow(
-      REPOSITORY_TOO_LARGE_ERROR,
-    );
-  });
-
   it("keeps source files whose names merely contain an excluded extension", async () => {
     const fetchMock = createGitHubFetch({
       truncated: false,
@@ -532,6 +521,180 @@ describe("getGithubData repository input bounds", () => {
     await expect(getGithubData("acme", "empty")).rejects.toThrow(
       "Could not fetch repository file tree. Repository might be empty or inaccessible.",
     );
+  });
+
+  it("refuses a repository whose source is all over the limits, and logs only counts", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const over = `${"x".repeat(1_000)}.ts`;
+    const list = (paths: string[]) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) =>
+          url.includes("/git/trees/")
+            ? jsonResponse({
+                tree: paths.map((path) => ({ path, type: "blob" })),
+              })
+            : url.endsWith("/readme")
+              ? jsonResponse({ message: "Not Found" }, 404)
+              : jsonResponse({ default_branch: "main", private: false }),
+        ),
+      );
+    list([over, "README.md", "package.json"]);
+    await expect(getGithubData("acme", "over")).rejects.toThrow(
+      EMPTY_REPOSITORY_ERROR,
+    );
+    expect(info.mock.calls).toEqual([
+      [
+        '{"event":"generate.reading_limits","long_paths":1,"deep_paths":0,"names":0}',
+      ],
+    ]);
+    list([over, "src/main.ts"]);
+    const data = await getGithubData("acme", "partly");
+    expect([...data.pathTypes.keys()]).toEqual(["src/main.ts"]);
+    expect(data.leftOut).toEqual({ longPaths: 1, deepPaths: 0 });
+    info.mockRestore();
+  });
+
+  it("confirms an empty default branch after a tree 404 using the same credentials", async () => {
+    getGitHubApiHeaders.mockResolvedValue({ Authorization: "Bearer caller" });
+    const fetchMock = vi.fn(async (input: string, init: RequestInit) => {
+      if (input.endsWith("/acme/demo"))
+        return jsonResponse({ default_branch: "release/v#2", private: true });
+      if (
+        input.endsWith("/contents?ref=release%2Fv%232") &&
+        new Headers(init.headers).get("Authorization") === "Bearer caller"
+      )
+        return jsonResponse([]);
+      return jsonResponse({ message: "Not Found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getGithubData("acme", "demo", "caller")).rejects.toThrow(
+      EMPTY_REPOSITORY_ERROR,
+    );
+    expect(getGitHubApiHeaders).toHaveBeenCalledOnce();
+  });
+
+  it("honors cancellation while confirming an empty root", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/acme/demo"))
+          return jsonResponse({ default_branch: "main" });
+        if (url.endsWith("/contents?ref=main")) {
+          controller.abort();
+          return jsonResponse([]);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    await expect(
+      getGithubData("acme", "demo", undefined, controller.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it.each([
+    [200, [{ name: "src" }]],
+    [200, {}],
+    [404, { message: "Not Found" }],
+    [503, []],
+  ])(
+    "preserves the tree 404 unless an empty root is confirmed (%i, %j)",
+    async (status, body) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          if (url.endsWith("/acme/demo"))
+            return jsonResponse({ default_branch: "main", private: false });
+          if (url.endsWith("/contents?ref=main"))
+            return jsonResponse(body, status);
+          return jsonResponse({}, 404);
+        }),
+      );
+      await expect(getGithubData("acme", "demo")).rejects.toMatchObject({
+        message: "Could not fetch repository file tree.",
+        status: 404,
+      });
+    },
+  );
+
+  describe("unavailable repository metadata", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("retries unavailable metadata once with the same credential and deadline", async () => {
+      const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+      const fetchMock = createGitHubFetch({
+        tree: [{ path: "src/main.ts", type: "blob" }],
+      }).mockResolvedValueOnce(jsonResponse({}, 503));
+      vi.stubGlobal("fetch", fetchMock);
+      getGitHubApiHeaders.mockResolvedValue({ Authorization: "Bearer caller" });
+
+      const result = getGithubData("acme", "demo", "caller");
+      await vi.advanceTimersByTimeAsync(499);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(600);
+      await expect(result).resolves.toMatchObject({
+        fileTree: "src/main.ts",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0]);
+      expect(getGitHubApiHeaders).toHaveBeenCalledTimes(1);
+      expect(timeoutSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it("surfaces a persistent metadata 503 after just one retry", async () => {
+      const read = vi.fn(async () => jsonResponse({}, 503));
+      vi.stubGlobal("fetch", read);
+      const result = expect(
+        getGithubData("acme", "demo"),
+      ).rejects.toMatchObject({
+        status: 503,
+        rateLimited: false,
+      });
+      await vi.advanceTimersByTimeAsync(1100);
+      await result;
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(["retry-after", "x-ratelimit-remaining"])(
+      "does not retry unavailable metadata when GitHub signals a limit via %s",
+      async (header) => {
+        const read = vi.fn(
+          async () =>
+            new Response(null, {
+              status: 503,
+              headers: { [header]: header === "retry-after" ? "30" : "0" },
+            }),
+        );
+        vi.stubGlobal("fetch", read);
+        await expect(getGithubData("acme", "demo")).rejects.toMatchObject({
+          status: 503,
+          rateLimited: true,
+        });
+        expect(read).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("stops before retrying metadata if the caller cancels during backoff", async () => {
+      const controller = new AbortController();
+      const read = vi.fn(async () => jsonResponse({}, 503));
+      vi.stubGlobal("fetch", read);
+      const result = expect(
+        getGithubData("acme", "demo", undefined, controller.signal),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      await vi.advanceTimersByTimeAsync(100);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(1000);
+      await result;
+      expect(read).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("keeps the generic retry message for a 409 outside the tree endpoint", async () => {

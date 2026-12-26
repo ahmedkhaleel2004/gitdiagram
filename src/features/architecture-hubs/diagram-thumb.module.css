@@ -19,9 +19,6 @@
   overflow: hidden;
   border-radius: 8px;
   pointer-events: none;
-  /* The two fades (across, down) cut together. */
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
 }
 
 .thumb:empty::after {

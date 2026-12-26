@@ -8,7 +8,11 @@ import {
   REPOSITORY_NOT_FOUND_ERROR,
   REPOSITORY_TOO_LARGE_ERROR,
 } from "~/server/generate/github";
-import { prepareRepositoryContext } from "~/server/generate/repository-context";
+import {
+  prepareRepositoryContext,
+  VIDEO_READING_LIMITS,
+} from "~/server/generate/repository-context";
+import { logLeftOut } from "~/server/generate/repository-shape";
 import { fetchSourceContext } from "~/server/generate/source-context";
 import type { VideoMeta } from "~/features/explainer/types";
 import { readReadmeImages, type StoredPicture } from "./readme-images";
@@ -16,13 +20,7 @@ import { repositoryContext } from "./shot-prompt";
 import type { PlanRepositoryFacts } from "./text";
 
 /** Everything the film's writers see about the repository. */
-export interface RepositoryContextInput {
-  owner: string;
-  repo: string;
-  url: string;
-  description: string;
-  stars: number;
-  language: string;
+export interface RepositoryContextInput extends VideoMeta {
   topics: string[];
   readme: string;
   fileTree: string;
@@ -100,6 +98,7 @@ export async function readRepositoryForVideo(params: {
       throw message ? new VideoInputError(message) : error;
     },
   );
+  logLeftOut(data.leftOut);
   const prepared = prepareRepositoryContext(data);
   const [source, pictures] = await Promise.all([
     fetchSourceContext({
@@ -107,6 +106,7 @@ export async function readRepositoryForVideo(params: {
       repo,
       githubData: data,
       selectedPaths: prepared.selectedPaths,
+      sourceCharacters: VIDEO_READING_LIMITS.sourceCharacters,
       signal,
     }),
     // Bounded by its own deadline, so it never holds up the read.
@@ -114,7 +114,6 @@ export async function readRepositoryForVideo(params: {
       readme: data.readme,
       owner: username,
       repo,
-      branch: "HEAD",
       signal,
     }),
   ]);
@@ -127,12 +126,7 @@ export async function readRepositoryForVideo(params: {
     language: data.language ?? "",
   };
   const prompt: RepositoryContextInput = {
-    owner: username,
-    repo,
-    url: meta.url,
-    description: meta.description,
-    stars: meta.stars,
-    language: meta.language,
+    ...meta,
     topics: data.topics ?? [],
     readme: prepared.readme,
     fileTree: prepared.fileTree,
@@ -145,7 +139,6 @@ export async function readRepositoryForVideo(params: {
     pictures,
     prompt,
     facts: {
-      name: repo,
       paths: data.fileTree.split("\n").filter(Boolean),
       // README examples are real code too; on-screen code may quote either.
       sourceText: `${source.text}\n${prepared.readme}`,

@@ -43,42 +43,10 @@ export function usePrefetchPage(): (href: string) => void {
   );
 }
 
-/** Whether the browser says the connection is slow or saving data. */
-function connectionIsCostly(): boolean {
-  const connection = (
-    navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }
-  ).connection;
-  return Boolean(
-    connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? ""),
-  );
-}
-
-/**
- * Fetches pages almost every visit opens next (the site's main sections, the
- * home examples) once the browser is idle, so opening one is instant. Not on
- * a connection the browser reports as slow or saving data.
- */
-export function usePrefetchWhenIdle(paths: readonly string[]): void {
-  const prefetchPage = usePrefetchPage();
-  const key = paths.join("\n");
-  useEffect(() => {
-    if (connectionIsCostly()) return;
-    const fetchAll = () => {
-      for (const path of key.split("\n")) if (path) prefetchPage(path);
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(fetchAll, { timeout: 3000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = setTimeout(fetchAll, 1500);
-    return () => clearTimeout(id);
-  }, [key, prefetchPage]);
-}
-
 /** Handlers that fetch a link's page on intent: `intent(href)` on any link. */
-export function usePrefetchOnIntent(): (href: string) => IntentHandlers {
+export function usePrefetchOnIntent(
+  dwellMs = HOVER_DWELL_MS,
+): (href: string) => IntentHandlers {
   const prefetchPage = usePrefetchPage();
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -92,7 +60,7 @@ export function usePrefetchOnIntent(): (href: string) => IntentHandlers {
         onPointerEnter: (event) => {
           if (event.pointerType !== "mouse") return;
           window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(prefetch, HOVER_DWELL_MS);
+          timer.current = window.setTimeout(prefetch, dwellMs);
         },
         onPointerLeave: () => window.clearTimeout(timer.current),
         onPointerDown: prefetch,
@@ -101,7 +69,7 @@ export function usePrefetchOnIntent(): (href: string) => IntentHandlers {
         },
       };
     },
-    [prefetchPage],
+    [prefetchPage, dwellMs],
   );
 }
 
@@ -110,18 +78,25 @@ type IntentLinkProps = Omit<
   "href" | "prefetch"
 > & {
   href: string;
+  /**
+   * How long a mouse rests before the page is fetched. Long lists use the
+   * hover preview's own pause, so a pointer sweeping the rows fetches
+   * little (the site limits requests per address).
+   */
+  dwellMs?: number;
 };
 
 /** A `<Link>` that fetches its page on intent instead of on sight. */
 export function IntentLink({
   href,
+  dwellMs,
   onPointerEnter,
   onPointerLeave,
   onPointerDown,
   onFocus,
   ...props
 }: IntentLinkProps) {
-  const intent = usePrefetchOnIntent()(href);
+  const intent = usePrefetchOnIntent(dwellMs)(href);
   return (
     <Link
       {...props}

@@ -1,13 +1,18 @@
+import { readSiteData } from "~/lib/read-site-data";
 import { readSSEStream } from "~/features/diagram/sse";
-import { videoFileUrl, type VideoFileFormat } from "./file-url";
+import { videoFileUrl } from "./file-url";
 import type {
   VideoArtifact,
   VideoGenerationEvent,
   VideoRenderEvent,
 } from "./types";
 
-/** Why a visitor cannot start a video: early access, device, or today's budget. */
-export type VideoPausedReason = "audience" | "device" | "limit";
+/**
+ * Why a visitor cannot start a video: early access, device, today's budget,
+ * the operator's pause, the narrator's balance, or a server that cannot tell.
+ */
+export type VideoPausedReason =
+  "audience" | "device" | "limit" | "paused" | "voice" | "unavailable";
 
 export interface ExplainerVideoState {
   video: VideoArtifact | null;
@@ -66,31 +71,38 @@ export async function fetchExplainerVideo(
   signal?: AbortSignal,
 ): Promise<ExplainerVideoState> {
   const params = new URLSearchParams({ username, repo });
-  const response = await fetch(`/api/video?${params.toString()}`, { signal });
-  const body = (await response.json().catch(() => ({}))) as {
-    ok?: boolean;
-    video?: VideoArtifact | null;
-    canGenerate?: boolean;
-    paused?: VideoPausedReason | null;
-    anyDevice?: boolean;
-    generating?: boolean;
-    payable?: boolean;
-    priceCents?: number | null;
-    error?: string;
-  };
-  if (!response.ok || !body.ok)
-    throw new Error(body.error ?? "Could not load the explainer video.");
-  const video = body.video ?? null;
-  return {
-    video,
-    canGenerate: Boolean(body.canGenerate),
-    paused: body.paused ?? null,
-    anyDevice: Boolean(body.anyDevice),
-    generating: !video && body.generating === true,
-    payable: !video && body.payable === true,
-    priceCents:
-      !video && typeof body.priceCents === "number" ? body.priceCents : null,
-  };
+  return readSiteData(
+    `/api/video?${params.toString()}`,
+    async (response) => {
+      const body = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        video?: VideoArtifact | null;
+        canGenerate?: boolean;
+        paused?: VideoPausedReason | null;
+        anyDevice?: boolean;
+        generating?: boolean;
+        payable?: boolean;
+        priceCents?: number | null;
+        error?: string;
+      };
+      if (!response.ok || !body.ok)
+        throw new Error(body.error ?? "Could not load the explainer video.");
+      const video = body.video ?? null;
+      return {
+        video,
+        canGenerate: Boolean(body.canGenerate),
+        paused: body.paused ?? null,
+        anyDevice: Boolean(body.anyDevice),
+        generating: !video && body.generating === true,
+        payable: !video && body.payable === true,
+        priceCents:
+          !video && typeof body.priceCents === "number"
+            ? body.priceCents
+            : null,
+      };
+    },
+    { signal },
+  );
 }
 
 /** A price in US cents as the page shows it: "$3", or "$2.50". */
@@ -168,7 +180,6 @@ export function streamExplainerVideo(
   username: string,
   repo: string,
   onEvent: (event: VideoGenerationEvent) => void,
-  signal?: AbortSignal,
   paid?: string,
 ): Promise<void> {
   return streamEvents(
@@ -176,7 +187,6 @@ export function streamExplainerVideo(
     paid ? { username, repo, paid } : { username, repo },
     onEvent,
     "Could not start video generation.",
-    signal,
   );
 }
 
@@ -249,27 +259,53 @@ export async function streamExplainerRender(
   }
 }
 
-/**
- * Where a stored render downloads from; the version pins the exact file.
- * `posterAt` (when the poster was made) stamps poster and still URLs.
- */
+/** Where a stored render downloads from; the version pins the exact file. */
 export function renderFileUrl(
   video: VideoArtifact,
-  format: VideoFileFormat,
-  posterAt?: number | null,
+  format: RenderFormat,
 ): string {
   return videoFileUrl(
     {
       owner: video.meta.owner,
       repo: video.meta.repo,
       createdAt: video.createdAt,
-      posterAt,
     },
     format,
   );
 }
 
-/** The shareable watch page for a repository's video. */
-export function watchPath(username: string, repo: string): string {
-  return `/${username.toLowerCase()}/${repo.toLowerCase()}/video`;
+/** Past this, asking whether a file is stored has cost more than it can save. */
+const STORED_CHECK_MS = 4_000;
+
+/**
+ * Whether the file behind a renderFileUrl of an MP4 is stored: the site then
+ * redirects to it. This never wakes a render container, which
+ * streamExplainerRender does even for a file that is already there. False
+ * when the site cannot say in time; the render route then answers.
+ */
+export async function isRenderStored(
+  url: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  // One controller with a timer: AbortSignal.any needs Safari 17.4+.
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, STORED_CHECK_MS);
+  signal?.addEventListener("abort", stop);
+  try {
+    const response = await fetch(url, {
+      redirect: "manual",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    // Local storage sends the file itself instead of a redirect.
+    return response.type === "opaqueredirect" || response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+    // Drops the body, if there is one.
+    stop();
+  }
 }

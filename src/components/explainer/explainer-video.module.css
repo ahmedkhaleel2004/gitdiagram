@@ -6,14 +6,10 @@
    the watch page and inside the repository page's Video panel. */
 .panel,
 .feedback,
-.watch,
-.theme {
+.watch {
   --ink: var(--e6-ink);
-  --ink-2: var(--e6-ink-2);
   --muted: var(--e6-muted);
-  --faint: var(--e6-faint);
   --line: rgba(var(--e6-shade), calc(0.16 * var(--e6-shade-a)));
-  --accent: var(--e6-accent);
   color: var(--e6-ink);
 }
 
@@ -26,6 +22,8 @@
 .player {
   position: relative;
   z-index: 0;
+  /* The play key is sized by the frame's width. */
+  container-type: inline-size;
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
@@ -199,9 +197,6 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.surface:disabled {
-  cursor: default;
-}
 .holdZone {
   position: absolute;
   top: 0;
@@ -267,48 +262,86 @@
   border-radius: 16px;
 }
 
-/* The play key: a round, translucent purple disc over the film, small
-   enough to leave the picture readable around it. */
+/* The play key: a purple keycap with the film's length. The player stands
+   it where nothing in the paused frame is (play-key-spot.ts: the bottom's
+   middle, its corners or the top right), so it never covers a card, code or
+   a caption; until then it waits unseen. Sized by the frame, so it is the
+   same key on a phone, a desk and full screen. The film is light in either
+   theme, so the key keeps the film's own colours. */
 .bigPlay {
+  --key-h: clamp(30px, 4.4cqw, 50px);
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 62px;
-  height: 62px;
-  padding-left: 3px;
-  border-radius: 50%;
+  gap: calc(var(--key-h) * 0.2);
+  height: var(--key-h);
+  padding: 0 calc(var(--key-h) * 0.46) 0 calc(var(--key-h) * 0.36);
+  border-radius: 999px;
   color: #12081d;
-  background: rgba(192, 132, 252, 0.74);
+  font-size: max(11px, var(--key-h) * 0.34);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-variation-settings: "wdth" 106;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #d6b0fe, #c084fc 72%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 0 0 1px rgba(91, 33, 182, 0.3),
-    0 10px 22px -8px rgba(70, 22, 140, 0.45);
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -2px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 1px rgba(91, 33, 182, 0.45),
+    0 3px 0 0 #a670ec,
+    0 3px 0 1px rgba(91, 33, 182, 0.45),
+    0 4px 2px rgba(52, 22, 94, 0.16),
+    0 10px 18px -6px rgba(70, 22, 140, 0.42);
   transition:
-    transform 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+@media (pointer: coarse) {
+  .bigPlay {
+    --key-h: clamp(38px, 5cqw, 50px);
+  }
+}
+.bigPlay[data-placed] {
+  visibility: visible;
+}
+/* No room on the frame for the whole key: just its round play button. */
+.bigPlay[data-compact] {
+  justify-content: center;
+  width: var(--key-h);
+  padding: 0 0 0 calc(var(--key-h) * 0.06);
+}
+.bigPlay[data-compact] > span {
+  display: none;
 }
 .bigPlay > svg {
-  width: 24px;
-  height: 24px;
-}
-.bigPlay[data-ended] {
-  padding-left: 0;
+  flex-shrink: 0;
+  width: calc(var(--key-h) * 0.36);
+  height: calc(var(--key-h) * 0.36);
 }
 .bigPlayTime {
-  display: none;
   font-family: var(--e6-mono);
-  font-size: 12.5px;
+  font-size: 0.9em;
   font-weight: 600;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  opacity: 0.62;
 }
 @media (hover: hover) and (pointer: fine) {
   .surface:hover .bigPlay {
-    transform: scale(1.04);
+    transform: translateY(-1px);
   }
 }
 .surface:active .bigPlay {
-  transform: scale(0.96);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(70, 22, 140, 0.14),
+    0 0 0 1px rgba(91, 33, 182, 0.45),
+    0 1px 0 0 #a670ec,
+    0 1px 0 1px rgba(91, 33, 182, 0.45);
 }
 
 /* ───── the control bar ───── */
@@ -342,25 +375,59 @@
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
+/* Chosen, but the narration it needs is still loading: faint until it
+   plays at this speed. */
+.speedButton[data-waiting] {
+  color: color-mix(in srgb, currentColor 40%, transparent);
+  transition: color 120ms ease-out 250ms;
+}
 
-/* The seek bar: a groove milled in the slab, purple poured up to now. */
+/* The volume control shares the seek bar's groove and key. */
 .scrubber {
-  --played: 0%;
   flex: 1;
+  margin-inline: 4px;
+}
+.volume {
+  display: none;
+}
+@media (min-width: 641px) and (pointer: fine) {
+  @container (min-width: 190px) {
+    .volume {
+      display: block;
+      flex: 0 0 clamp(72px, 10cqw, 96px);
+      --track: 6px;
+      --thumb: 16px;
+    }
+  }
+  @container (max-width: 500px) {
+    .controls .volume {
+      display: none;
+    }
+  }
+}
+
+/* How much of the groove is filled; its track, a part of its own, has it
+   handed down. */
+@property --played {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+.slider {
+  --played: 0%;
   min-width: 0;
   height: 44px;
-  margin: 0 4px;
   padding: 0;
   background: transparent;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
 }
-.scrubber:disabled {
+.slider:disabled {
   cursor: default;
 }
-.scrubber::-webkit-slider-runnable-track {
-  height: 8px;
+.slider::-webkit-slider-runnable-track {
+  height: var(--track, 8px);
   border-radius: 999px;
   background:
     linear-gradient(
@@ -376,23 +443,23 @@
     inset 0 0 0 1px rgba(var(--e6-shade), 0.1),
     0 1px 0 var(--e6-lip);
 }
-.scrubber::-moz-range-track {
-  height: 8px;
+.slider::-moz-range-track {
+  height: var(--track, 8px);
   border-radius: 999px;
   background: var(--e6-well);
   box-shadow:
     inset 0 1px 2px rgba(var(--e6-shade), calc(0.22 * var(--e6-shade-a))),
     0 1px 0 var(--e6-lip);
 }
-.scrubber::-moz-range-progress {
-  height: 8px;
+.slider::-moz-range-progress {
+  height: var(--track, 8px);
   border-radius: 999px;
   background: var(--e6-key);
 }
-.scrubber::-webkit-slider-thumb {
-  width: 20px;
-  height: 20px;
-  margin-top: -6px;
+.slider::-webkit-slider-thumb {
+  width: var(--thumb, 20px);
+  height: var(--thumb, 20px);
+  margin-top: calc((var(--track, 8px) - var(--thumb, 20px)) / 2);
   border: 0;
   border-radius: 50%;
   background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
@@ -406,9 +473,9 @@
   -webkit-appearance: none;
   transition: transform 140ms var(--ease-out);
 }
-.scrubber::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+.slider::-moz-range-thumb {
+  width: var(--thumb, 20px);
+  height: var(--thumb, 20px);
   border: 0;
   border-radius: 50%;
   background: linear-gradient(180deg, var(--e6-tile-top), var(--e6-tile-bot));
@@ -417,10 +484,10 @@
     0 0 0 1px var(--e6-edge),
     0 3px 6px rgba(var(--e6-shade), 0.22);
 }
-.scrubber:active::-webkit-slider-thumb {
+.slider:active::-webkit-slider-thumb {
   transform: scale(0.92);
 }
-.scrubber:focus-visible {
+.slider:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 2px;
   border-radius: 8px;
@@ -579,52 +646,8 @@
 }
 
 @media (max-width: 640px) {
-  .shell {
-    padding: 2px 2px 0;
-  }
   .player {
     border-radius: 12px;
-  }
-  /* The play key steps into the frame's top right corner as a small pill
-     with the film's length, off the picture's middle and clear of the
-     captions along the bottom (the frame's own badge is top left). */
-  .shell:not([data-expanded]):not(:fullscreen) .bigPlay {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    gap: 6px;
-    width: auto;
-    height: 34px;
-    padding: 0 12px 0 10px;
-    border-radius: 999px;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.6),
-      0 0 0 1px rgba(91, 33, 182, 0.42),
-      0 2px 0 0 #a670ec,
-      0 2px 0 1px rgba(91, 33, 182, 0.42),
-      0 6px 12px -4px rgba(70, 22, 140, 0.45);
-  }
-  .shell:not([data-expanded]):not(:fullscreen) .bigPlay svg {
-    width: 14px;
-    height: 14px;
-  }
-  .shell:not([data-expanded]):not(:fullscreen) .bigPlayTime {
-    display: inline;
-  }
-  .shell:not([data-expanded]):not(:fullscreen) .surface:active .bigPlay {
-    transform: translateY(1.5px);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.4),
-      0 0 0 1px rgba(91, 33, 182, 0.42),
-      0 0.5px 0 0 #a670ec,
-      0 0.5px 0 1px rgba(91, 33, 182, 0.42);
-  }
-  .controls {
-    gap: 6px;
-    margin-top: 14px;
-  }
-  .scrubber {
-    margin: 0 2px;
   }
   .shareRow {
     display: grid;
@@ -653,9 +676,6 @@
   }
   .shareMore > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
-  }
-  .speedButton {
-    width: 46px;
   }
   .meta {
     gap: 4px 16px;
@@ -723,6 +743,8 @@
 
 /* ───── the shareable watch page ───── */
 .watch {
+  /* The placeholder stands where the player will (see .watch .panel). */
+  --player-skeleton-margin: 0 auto;
   padding: 4px 24px 40px;
 }
 .watchSlab {
@@ -783,9 +805,13 @@
 .watchCopy {
   display: contents;
 }
-.watchHead .watchTitle {
+.watchHead .watchTitleBox {
   grid-area: title;
   min-width: 0;
+}
+/* The title's own width, for sizing a name too long for it. */
+.watchTitleBox {
+  container-type: inline-size;
 }
 .watchHead .watchSub {
   grid-area: sub;
@@ -793,11 +819,18 @@
 .watchHead .watchLinksWide {
   grid-area: links;
 }
+/* A long owner/name breaks after the slash (a <wbr>), never mid-word: a
+   part wider than the title shrinks it instead (about 0.64em a letter in this
+   face), and only a name too long even at 22px breaks where it must. */
 .watchTitle {
   margin: 0;
-  font-size: clamp(30px, 4.2vw, 46px);
+  font-size: min(
+    clamp(30px, 4.2vw, 46px),
+    max(22px, 100cqi / (var(--chars, 12) * 0.64))
+  );
   line-height: 1.04;
   overflow-wrap: anywhere;
+  text-shadow: none;
 }
 .watchTitleLink {
   color: inherit;
@@ -805,9 +838,30 @@
   border-radius: 6px;
   transition: color 150ms ease;
 }
-.watchTitleLink span {
-  color: var(--e6-muted);
+/* The repository page's lockup: a quiet narrow owner, a hairline slash, the
+   name wide and bold. */
+.watchTitleLink .watchTitleOwner,
+.watchTitleLink .watchTitleSlash {
+  color: color-mix(in oklab, var(--e6-muted), var(--e6-accent) 16%);
   transition: color 150ms ease;
+}
+.watchTitleOwner {
+  font-weight: 380;
+  letter-spacing: -0.008em;
+  font-variation-settings: "wdth" 96;
+}
+.watchTitleSlash {
+  margin: 0 0.14em 0 0.1em;
+  font-size: 1.16em;
+  font-weight: 100;
+  line-height: 0;
+  font-variation-settings: "wdth" 62;
+  vertical-align: -0.05em;
+}
+.watchTitleName {
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variation-settings: "wdth" 116;
 }
 .watchTitleLink:focus-visible {
   outline: 2px solid var(--e6-inlay);
@@ -833,9 +887,6 @@
 .githubKey {
   width: 46px;
   padding: 0;
-}
-.githubWord {
-  display: none;
 }
 .watchLinksPhone {
   display: none;
@@ -1026,9 +1077,6 @@
   width: 100%;
   margin: 0;
 }
-.watchLoading {
-  aspect-ratio: 16 / 9;
-}
 @media (max-width: 1023px) {
   .watch {
     padding: 2px 10px 20px;
@@ -1036,9 +1084,6 @@
   .watchSlab {
     padding: 22px 18px 30px;
     border-radius: 26px;
-  }
-  .watchHead {
-    margin-bottom: 24px;
   }
 }
 /* Phones: the film first, the way into the diagram right under its bar,
@@ -1081,14 +1126,6 @@
   width: min(100%, 620px);
   margin: 24px auto 0;
   padding: 22px 24px 20px;
-  border-radius: 20px;
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0.5px 3px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-    inset 1.5px 9px 14px -4px
-      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.07),
-    0 1px 0 var(--e6-lip);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -1172,14 +1209,7 @@
     background-position: -50%;
   }
 }
-@keyframes sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
+
 @keyframes spin {
   to {
     transform: rotate(1turn);
@@ -1210,36 +1240,6 @@
   animation: shimmer-text 1.4s linear infinite;
 }
 
-.skeleton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #f3e9fe;
-}
-/* Dark: the empty screen waits dark, not as a lit panel. */
-:global(.dark) .skeleton {
-  background: #1f1a28;
-}
-:global(.dark) .skeleton::after {
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    rgba(255, 255, 255, 0.05) 50%,
-    transparent 70%
-  );
-}
-.skeleton::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    rgba(255, 255, 255, 0.5) 50%,
-    transparent 70%
-  );
-  animation: sweep 1.6s ease-in-out infinite;
-}
 /* Words on the light film: always the film's dark ink. */
 .skeletonLabel {
   position: relative;
@@ -1255,11 +1255,21 @@
   --muted: #7b6f8a;
   --ink: #16101e;
 }
-[role="alert"] > .skeletonLabel {
+[role="alert"] > .skeletonLabel,
+.skeletonLabel[data-waiting] {
   background: rgba(253, 251, 255, 0.86);
   box-shadow:
     0 0 0 1px rgba(58, 26, 100, 0.14),
     0 6px 16px -6px rgba(52, 22, 94, 0.3);
+}
+/* Over the film, and only for a wait long enough to notice. */
+.skeletonLabel[data-waiting] {
+  animation: waiting-in 160ms ease-out 400ms both;
+}
+@keyframes waiting-in {
+  from {
+    opacity: 0;
+  }
 }
 [role="alert"] > .skeletonLabel .metaButton {
   color: #16101e;
@@ -1419,7 +1429,6 @@
   .rowRunning svg,
   .shimmer,
   .holdBadge,
-  .skeleton::after,
   .caret,
   .shareMore[data-open] {
     animation: none;
@@ -1429,7 +1438,7 @@
     background: none;
   }
   .bigPlay,
-  .scrubber::-webkit-slider-thumb {
+  .slider::-webkit-slider-thumb {
     transition: none;
   }
 }

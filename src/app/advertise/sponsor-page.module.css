@@ -58,11 +58,6 @@
   text-wrap: pretty;
 }
 
-.introduction strong {
-  font-weight: 640;
-  color: var(--e6-ink);
-}
-
 /* The headline figure: the live 30-day reach, set as a number, not a
    phrase. Tabular figures, so a new count never shifts the line. */
 .heroStat {
@@ -182,9 +177,6 @@
 
 .availability {
   padding-left: 14px;
-  font-size: 14.5px;
-  font-weight: 500;
-  line-height: 1.4;
   color: var(--e6-ink);
 }
 
@@ -320,15 +312,6 @@
 
 :global(.dark) .advertiserLogoLight {
   display: none;
-}
-
-/* A white monochrome mark, drawn in the page's ink on a light page. */
-.advertiserLogoMono {
-  filter: invert(1);
-}
-
-:global(.dark) .advertiserLogoMono {
-  filter: none;
 }
 
 :global(.dark) .advertiserLogoDark {
@@ -565,6 +548,13 @@
   color: var(--e6-muted);
 }
 
+/* A long label wraps under its figure instead of pushing into the name. */
+@media (max-width: 640px) {
+  .placementLabel {
+    max-width: 18ch;
+  }
+}
+
 .placements article > p {
   flex: 1;
   margin: 12px 0 0;
@@ -654,12 +644,6 @@
 
 :global(.dark) .bookingLogoDark {
   display: block;
-}
-
-.offerHeading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
 }
 
 .offerDescription {
@@ -855,7 +839,6 @@
   .advertisers > ul {
     grid-auto-flow: row;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 0;
   }
 
   .advertisers li + li,
@@ -866,8 +849,10 @@
 }
 
 @media (max-width: 760px) {
+  /* Room under the booking keys so the page's end never hides behind the
+     sticky bar. */
   .page {
-    padding: 2px 10px 16px;
+    padding: 2px 10px 24px;
   }
 
   .slab {
@@ -923,10 +908,6 @@
     margin-top: 22px;
   }
 
-  .heroActions > .contactActions {
-    justify-content: flex-start;
-  }
-
   .contactActions {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -953,7 +934,7 @@
     margin-top: 44px;
   }
 
-  /* Three to a row, a shorter row centred under them. */
+  /* Keep a partial last row centred. */
   .advertisers > ul {
     display: flex;
     flex-wrap: wrap;
@@ -1160,11 +1141,6 @@
     height: 16px;
   }
 
-  /* Room under the booking keys so the page's end never hides behind it. */
-  .page {
-    padding-bottom: 24px;
-  }
-
   .planList > div {
     padding: 22px 20px 20px;
   }
@@ -1187,6 +1163,31 @@
   .nextStep {
     max-width: none;
     padding-left: 2px;
+  }
+}
+
+@media (width < 640px) {
+  .advertisers img {
+    width: calc(var(--w) * 0.92);
+  }
+}
+
+@media (width < 520px) {
+  .advertisers > ul {
+    padding: 10px 8px;
+  }
+
+  /* Leave more room for the wider wordmarks on the right. */
+  .advertisers li {
+    flex-basis: 54%;
+  }
+
+  .advertisers li:nth-child(odd):not(:last-child) {
+    flex-basis: 46%;
+  }
+
+  .advertisers a {
+    height: 56px;
   }
 }
 

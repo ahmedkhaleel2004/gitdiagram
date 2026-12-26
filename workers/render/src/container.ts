@@ -1,11 +1,11 @@
 import { Container, getContainer } from "@cloudflare/containers";
 import {
-  containerPath,
   GENERATE_PATH,
   instanceName,
   isSignedSegmentJob,
   parseSegmentJob,
   renderInstance,
+  SEGMENT_AHEAD_HEADER,
   SEGMENT_BUSY_HEADER,
   SEGMENT_PATH,
   SEGMENT_WAITED_HEADER,
@@ -29,11 +29,6 @@ export interface RenderEnv {
   GENERATE?: DurableObjectNamespace<GenerateContainer>;
   /** Signs segment jobs; the router checks them before waking a container. */
   CACHE_KEY_SECRET: string;
-  /**
-   * The Worker's public origin, if it should not be taken from the request
-   * that starts a container (see `SiteContainer.fetch`).
-   */
-  RENDER_PUBLIC_ORIGIN?: string;
   /** Container instances a render spreads over (default 5). */
   RENDER_POOL_SIZE?: string;
   /**
@@ -47,8 +42,7 @@ export interface RenderEnv {
   RENDER_SLEEP_AFTER?: string;
   /**
    * "1" keeps the pool (not its overflow) and the generation instance awake
-   * for good: the cron touches each before `RENDER_SLEEP_AFTER` runs out
-   * (see `keepContainersAwake`). Memory bills for every second of it.
+   * during the production warming window. Memory bills for every second.
    */
   RENDER_KEEP_AWAKE?: string;
   /**
@@ -126,14 +120,11 @@ abstract class SiteContainer extends Container<RenderEnv> {
 
   /**
    * The first request starts the container, and names the Worker's public
-   * origin: the host the request came in on (workers.dev before the domain
-   * moves, gitdiagram.com after), unless RENDER_PUBLIC_ORIGIN says otherwise.
+   * origin: the host the request came in on.
    */
   override fetch(request: Request): Promise<Response> {
     if (!this.ctx.container?.running) {
-      const origin =
-        this.env.RENDER_PUBLIC_ORIGIN?.trim() ||
-        new URL(request.url).origin.replace(/^http:/, "https:");
+      const origin = new URL(request.url).origin.replace(/^http:/, "https:");
       this.envVars = containerEnv(this.env, { origin, spread: this.spread });
     }
     return super.fetch(request);
@@ -176,6 +167,9 @@ abstract class SiteContainer extends Container<RenderEnv> {
    * awake one another `sleepAfter` before it is told to stop.
    */
   async touch(origin: string): Promise<number> {
+    // Allow two missed minute ticks. Only touched instances get this
+    // longer timeout. Overflow and ordinary cold starts keep the default.
+    this.sleepAfter = "4m";
     // Any answer will do: the readiness probe's own path (a GET is a 405).
     const response = await this.fetch(
       new Request(`${origin}${SEGMENT_PATH}`, { method: "GET" }),
@@ -260,17 +254,19 @@ async function forwardSegment(
     ))
   )
     return json({ ok: false, error: "Forbidden." }, 403);
-  // A job the whole pool has already turned away may start an overflow
-  // instance; on its first try it only looks for room in the pool.
-  const waited = Number(request.headers.get(SEGMENT_WAITED_HEADER)) > 0;
-  // What the last instance tried said, if none took the job.
-  let refused: Response | null = null;
-  for (const index of segmentInstances(
+  const size = poolSize(env);
+  const order = segmentInstances(
     job.from,
-    poolSize(env),
+    size,
     perInstance(env),
-    waited ? overflowSize(env) : 0,
-  )) {
+    overflowSize(env),
+  );
+  const pool = order.slice(0, size);
+  const overflow = order.slice(size);
+  const waited = Number(request.headers.get(SEGMENT_WAITED_HEADER)) > 0;
+
+  const send = async (index: number) => {
+    request.signal.throwIfAborted();
     let response: Response;
     try {
       response = await instance(env, index).fetch(
@@ -288,21 +284,56 @@ async function forwardSegment(
         502,
       );
     }
-    // Busy (the route's own 503), or not serving at all: starting, stopping
-    // for a deploy, or out of instances. Either way the next one may take it.
-    // The route reports a failed render inside a 200 stream, so a 5xx here
-    // never means "this job cannot be rendered".
-    if (response.status < 500) return from(response, index);
-    await refused?.body?.cancel();
-    refused = from(response, index);
+    return from(response, index);
+  };
+
+  // A render failure arrives inside a 200 stream. Only a 5xx before the
+  // stream opens lets us try another instance without starting two jobs.
+  const tryPool = async () => {
+    let allBusy = true;
+    let response: Response | undefined;
+    for (const index of pool) {
+      await response?.body?.cancel();
+      response = await send(index);
+      if (response.status < 500) return { response, allBusy: false };
+      if (response.status !== 503 || !response.headers.has(SEGMENT_BUSY_HEADER))
+        allBusy = false;
+    }
+    if (!response) throw new Error("Empty render pool");
+    return { response, allBusy };
+  };
+
+  const first = await tryPool();
+  let response = first.response;
+  if (!overflow.length || response.status < 500) return response;
+  // Nobody is waiting for this one: it takes a free place or none.
+  if (request.headers.has(SEGMENT_AHEAD_HEADER)) return response;
+  if (!waited) {
+    // Only explicit busy replies allow the first backoff here. Keep the
+    // route's one-second Retry-After and give regular slots first refusal
+    // again before waking overflow, without a round trip through the caller.
+    if (!first.allBusy) return response;
+    await response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    response = (await tryPool()).response;
+    if (response.status < 500) return response;
   }
-  return (
-    refused ??
-    json({ ok: false, error: "No render instance." }, 503, {
-      "Retry-After": "1",
-      [SEGMENT_BUSY_HEADER]: "1",
-    })
-  );
+
+  for (const index of overflow) {
+    await response.body?.cancel();
+    const start = Date.now();
+    response = await send(index);
+    if (response.status < 500) return response;
+    // An unavailable overflow instance can take 16 s to answer. Regular
+    // slots may have freed up in that time. Never queue behind five cold
+    // starts in a row without checking them again.
+    if (Date.now() - start >= 1000) {
+      await response.body?.cancel();
+      response = (await tryPool()).response;
+      if (response.status < 500) return response;
+    }
+  }
+  return response;
 }
 
 /**
@@ -333,9 +364,8 @@ export async function warmContainers(
 /**
  * With RENDER_KEEP_AWAKE, touch the pool's instances and the generation one
  * so none is asleep when a visitor's render or video arrives (a start costs
- * a render 4 to 5 s). Called by the Worker's five-minute cron, so
- * `RENDER_SLEEP_AFTER` must be longer than that. The overflow instances are
- * left to sleep: they only run while the whole pool is busy.
+ * a render 4 to 5 s). Called by the minute cron during the credit window.
+ * Overflow instances only run while the whole pool is busy.
  */
 export async function keepContainersAwake(
   env: RenderEnv,
@@ -348,20 +378,30 @@ export async function keepContainersAwake(
     ),
     ...(env.GENERATE ? [getContainer(env.GENERATE, "generate")] : []),
   ];
+  const start = Date.now();
   const touched = await Promise.all(
     stubs.map((stub) =>
       stub.touch(origin).then(
-        () => true,
+        (status) => status === 405 || status === 200,
         () => false,
       ),
     ),
   );
-  return touched.filter(Boolean).length;
+  const ready = touched.filter(Boolean).length;
+  const line = JSON.stringify({
+    event: "containers.keep_awake",
+    ready,
+    expected: stubs.length,
+    elapsed_ms: Date.now() - start,
+  });
+  if (ready < stubs.length) console.error(line);
+  else console.log(line);
+  return ready;
 }
 
 /**
- * Hand a request for one of the container routes (see `isContainerPath`) to
- * a container. Segments spread over the render pool, the render itself runs
+ * Hand a request for one of the container routes (`isContainerPath` in
+ * src/lib/cloudflare-edge.ts) to a container. Segments spread over the render pool, the render itself runs
  * on one of the pool's instances (the same one for the same film), and video
  * generation on its own instance.
  */
@@ -369,14 +409,18 @@ export async function forwardToRender(
   request: Request,
   env: RenderEnv,
 ): Promise<Response> {
-  const path = containerPath(new URL(request.url).pathname);
+  const path = new URL(request.url).pathname.replace(/\/+$/, "");
   if (path === SEGMENT_PATH) return forwardSegment(request, env);
   if (path === GENERATE_PATH && env.GENERATE)
     return getContainer(env.GENERATE, "generate").fetch(request);
-  const body = await request.text();
+  // A GET (the browse index drain) has no body, and a Request can't carry one.
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const body = hasBody ? await request.text() : "";
   const index = renderInstance(body, poolSize(env));
   return from(
-    await instance(env, index).fetch(new Request(request, { body })),
+    await instance(env, index).fetch(
+      hasBody ? new Request(request, { body }) : new Request(request),
+    ),
     index,
   );
 }

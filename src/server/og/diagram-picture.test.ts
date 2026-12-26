@@ -1,9 +1,12 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
+import type { ReactElement, ReactNode } from "react";
+
 import type { DiagramGraph } from "~/features/diagram/graph";
 import {
   createDiagramPicture,
+  diagramPictureElement,
   pictureBlocks,
   pictureColumns,
   truncate,
@@ -60,6 +63,27 @@ describe("README diagram picture", () => {
     ]);
   });
 
+  it("names a part by its file when Satori can't draw its name", () => {
+    // An Arabic word fails the whole picture ("substFormat: 3 is not yet
+    // supported"), which left a broken image in the README.
+    const named = graph([2, 1], 0);
+    named.groups[0]!.label = "الخادم";
+    named.nodes[0]!.label = "التطبيق";
+    named.nodes[0]!.path = "src/app/main.py";
+    named.nodes[1]!.label = "المستخدم";
+    named.nodes[1]!.path = null;
+    named.nodes[2]!.label = "数据库 Привет नमस्ते";
+    expect(
+      pictureBlocks(named).map(({ label, nodes }) => [
+        label,
+        nodes.map((node) => node.label),
+      ]),
+    ).toEqual([
+      [null, ["main.py"]],
+      ["Group 1", ["数据库 Привет नमस्ते"]],
+    ]);
+  });
+
   it("puts a diagram without groups in one unlabeled block", () => {
     const blocks = pictureBlocks(graph([], 34));
     expect(blocks).toHaveLength(1);
@@ -88,6 +112,34 @@ describe("README diagram picture", () => {
       expect(drawnOrCounted).toBe(source.nodes.length);
     },
   );
+
+  it("draws with plain fills only: no shadows or filters", () => {
+    // Satori draws every box-shadow as a mask the size of the whole picture
+    // plus a blur, which took a picture past the Worker's CPU limit.
+    const costly: string[] = [];
+    const walk = (node: ReactNode): void => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== "object" || !("type" in node)) return;
+      const element = node as ReactElement<Record<string, unknown>>;
+      if (typeof element.type === "function") {
+        walk((element.type as (props: unknown) => ReactNode)(element.props));
+        return;
+      }
+      const style = (element.props.style ?? {}) as Record<string, unknown>;
+      for (const property of ["boxShadow", "textShadow", "filter"])
+        if (style[property]) costly.push(`${String(element.type)} ${property}`);
+      if (element.type === "filter") costly.push("svg filter");
+      walk(element.props.children as ReactNode);
+    };
+    walk(
+      diagramPictureElement({
+        username: "acme",
+        repo: "demo",
+        graph: graph([6, 5, 4, 4, 3, 3, 3, 2, 2], 2),
+      }),
+    );
+    expect(costly).toEqual([]);
+  });
 
   it("shortens long labels with an ellipsis", () => {
     expect(truncate("A  very long   label", 8)).toBe("A very…");

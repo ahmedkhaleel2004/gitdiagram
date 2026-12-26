@@ -90,7 +90,7 @@
 }
 
 .caption[data-file] > * {
-  animation: tip-in 120ms var(--ease-out);
+  animation: fade-in 120ms var(--ease-out);
 }
 
 /* ───── the frame's edges, where the drawing runs on past them ───── */
@@ -157,15 +157,15 @@
   animation: sheet-in 200ms var(--ease-out);
 }
 
-/* Opened by a pinch: the drawing never leaves the fingers; the page around
-   it gives way to the sheet at once and the bar fades in. */
-.expanded[data-pinch-opened] {
+/* On touch, reveal the drawing immediately. Only the bar fades in,
+   avoiding an extra full-screen layer while the diagram scales. */
+.expanded[data-full-height] {
   animation: none;
 }
-.expanded[data-pinch-opened] > .expandedBar {
-  animation: bar-in 200ms var(--ease-out);
+.expanded[data-full-height] > .expandedBar {
+  animation: fade-in 200ms var(--ease-out);
 }
-@keyframes bar-in {
+@keyframes fade-in {
   from {
     opacity: 0;
   }
@@ -374,12 +374,6 @@
   top: calc(env(safe-area-inset-top, 0px) + 66px);
 }
 
-@keyframes tip-in {
-  from {
-    opacity: 0;
-  }
-}
-
 /* ───── full screen: a key picked by a tap ─────
    A purple ring around the key and, under it, a small purple key that
    opens its file. Both keep their size on screen at any zoom. */
@@ -391,7 +385,7 @@
   margin: calc(-3px / var(--view-scale, 1));
   box-sizing: content-box;
   pointer-events: none;
-  animation: picked-in 160ms var(--ease-out);
+  animation: fade-in 160ms var(--ease-out);
 }
 
 .pickedRing[data-round] {
@@ -425,17 +419,11 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   user-select: none;
-  animation: picked-in 160ms var(--ease-out);
+  animation: fade-in 160ms var(--ease-out);
 }
 
 .pickedOffer:active {
   filter: brightness(0.96);
-}
-
-@keyframes picked-in {
-  from {
-    opacity: 0;
-  }
 }
 
 /* ───── "Hold ⌘ and scroll to zoom": when a plain wheel passes over ───── */
@@ -544,6 +532,21 @@
   color: var(--e6-muted);
 }
 
+@media (max-width: 370px) {
+  .explore {
+    padding-inline: 10px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .explore small {
+    font-size: 12.5px;
+    white-space: normal;
+    line-height: 1.2;
+    text-align: right;
+    text-wrap: balance;
+  }
+}
+
 .explore:focus-visible {
   outline: 2px solid var(--e6-inlay);
   outline-offset: 3px;
@@ -614,8 +617,8 @@
   .touchHint {
     transform: translate(-50%, 0);
   }
-  .expanded,
-  .expanded > .expandedBar,
+  .expanded[data-fullscreen],
+  .expanded[data-full-height] > .expandedBar,
   .caption[data-file] > *,
   .pickedRing,
   .pickedOffer {

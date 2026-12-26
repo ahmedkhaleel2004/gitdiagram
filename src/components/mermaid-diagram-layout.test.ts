@@ -1,10 +1,11 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import {
   carveLayout,
   type CarvedGeometry,
 } from "~/components/e6/carved-geometry";
-import { pickCarveScale } from "~/components/mermaid-diagram-carved";
+import { pickCarveScale } from "~/components/mermaid-diagram-carving";
 import type {
   CarvedLayout,
   CarvedNode,
@@ -15,13 +16,13 @@ import {
   alignRows,
   carveForViewer,
   carvingFlaws,
-  clearGroupNames,
   liftStrayLabels,
   openingWindow,
   restoreLabels,
   fileLines,
   wrapFiles,
 } from "./mermaid-diagram-layout";
+import { clearGroupNames } from "./e6/group-names";
 
 // 7px per character for names, 6 for mono text: close enough to the fonts.
 const measure = (text: string, kind: string) =>

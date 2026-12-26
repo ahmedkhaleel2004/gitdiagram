@@ -1,30 +1,47 @@
-import { startElkWorker } from "~/features/diagram/elk-in-worker";
+import { startElkWorker } from "~/features/diagram/elk-start";
 import { fetchStoredLayout } from "~/features/diagram/stored-layout";
 
 /**
- * Fetches the diagram viewer's code. With `storedLayout` (a public diagram
- * laid out ahead of time, stored-layout.ts) the viewer draws that, and the
- * code that lays diagrams out (Mermaid, ELK: most of the weight) is fetched
- * only if the stored layout turns out to be missing. `drawn`: the page
- * came with its layout (first-drawing.ts), so nothing more is fetched.
+ * Fetches what the diagram viewer needs to draw. `drawn`: the page came with
+ * its layout (first-drawing.ts), so nothing is fetched. Else the code that
+ * lays diagrams out (Mermaid, ELK: most of the weight) comes down. A page
+ * names a `storedLayout` (stored-layout.ts) only when its server had none to
+ * draw from, so that request nearly always misses: both start at once, and
+ * the viewer still draws the layout if there is one.
  */
 export const loadDiagramRenderer = (
   storedLayout?: string | null,
   drawn = false,
 ) => {
-  // Drawn from what the page came with: nothing more to fetch.
-  if (drawn) return import("~/components/mermaid-diagram");
-  if (storedLayout)
-    void fetchStoredLayout(storedLayout).then((stored) => {
-      if (!stored.body) loadDiagramEngine();
-    });
-  else loadDiagramEngine();
-  return import("~/components/mermaid-diagram");
+  if (drawn) return;
+  if (storedLayout) {
+    // Asked for on every visit, even when this browser kept the layout and
+    // the viewer won't ask: the miss is what gets the layout made.
+    const stored = fetchStoredLayout(storedLayout);
+    // With Data Saver on, a hit must not cost the engine's download.
+    if (savesData())
+      void stored.then(({ body }) => {
+        if (!body) loadDiagramEngine();
+      });
+    else loadDiagramEngine();
+  } else loadDiagramEngine();
 };
 
+function savesData(): boolean {
+  const { connection } = navigator as {
+    connection?: { saveData?: boolean };
+  };
+  return connection?.saveData === true;
+}
+
 /** Mermaid, its flowchart, ELK (in its worker) and the layout font. */
-function loadDiagramEngine() {
-  startElkWorker();
+export function loadDiagramEngine() {
+  try {
+    startElkWorker();
+  } catch {
+    // A browser that refuses the worker: ELK asks for it again when it lays
+    // the diagram out, and the viewer reports the failure.
+  }
   void import("~/features/diagram/compute-layout")
     .then((module) =>
       Promise.all([module.loadMermaid(), module.loadLayoutFont()]),

@@ -1,15 +1,10 @@
 "use client";
 
 import { Suspense, use, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { readyLazy } from "~/components/ready-lazy";
-import {
-  IntentLink,
-  usePrefetchPage,
-  usePrefetchWhenIdle,
-} from "~/components/intent-link";
+import { ApiKeyDialog, PrivateReposDialog } from "~/components/lazy-dialogs";
+import { IntentLink, usePrefetchPage } from "~/components/intent-link";
 import { BrandMark } from "~/components/e6/brand-mark";
 import { useScrimKey } from "~/components/e6/scrim";
 import { GitHubIcon } from "~/components/icons/github-icon";
@@ -20,26 +15,12 @@ import { GITHUB_REPO_URL } from "~/lib/site";
 import { cn } from "~/lib/utils";
 import { VIDEOS_ENABLED } from "~/lib/video-flag";
 
-/** The site's main sections (and Advertise, which every footer and ad slot
- * links to): loaded ahead from every page. */
-const SECTIONS = VIDEOS_ENABLED
-  ? ["/browse", "/videos", "/advertise"]
-  : ["/browse", "/advertise"];
-
 import styles from "./header.module.css";
 import { NewBadge } from "./new-badge";
 import { ThemeToggle } from "./theme-toggle";
 
-const loadApiKeyDialog = () =>
-  import("./api-key-dialog").then((module) => module.ApiKeyDialog);
-const loadPrivateReposDialog = () =>
-  import("./private-repos-dialog").then((module) => module.PrivateReposDialog);
-
-const ApiKeyDialog = readyLazy(loadApiKeyDialog, "ApiKeyDialog");
-const PrivateReposDialog = readyLazy(
-  loadPrivateReposDialog,
-  "PrivateReposDialog",
-);
+// Where header.module.css takes the phone menu and its button away.
+const WIDE = "(min-width: 761px)";
 
 interface HeaderClientProps {
   starCount: Promise<number | null>;
@@ -108,18 +89,30 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [isMenuOpen]);
 
+  // A phone turned on its side can be wide enough to lose the menu and its ✕:
+  // close it, or the page behind stays pinned with nothing to free it.
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const wide = window.matchMedia?.(WIDE);
+    const onChange = () => {
+      if (wide.matches) setIsMenuOpen(false);
+    };
+    wide?.addEventListener("change", onChange);
+    return () => wide?.removeEventListener("change", onChange);
+  }, [isMenuOpen]);
+
   // The page stays put behind the open menu (and its ✕ stays in view).
   useScrollLock(isMenuOpen);
 
   const closeMenu = () => setIsMenuOpen(false);
-  // Browse and Videos are a tap away from every page: loaded once the page
-  // is idle, and again the moment the phone menu opens (in case a slow
-  // connection kept them back).
-  usePrefetchWhenIdle(SECTIONS);
+  // Opening the phone menu is the first sign of intent on touch screens.
   const prefetchPage = usePrefetchPage();
   useEffect(() => {
-    if (isMenuOpen) for (const path of SECTIONS) prefetchPage(path);
-  }, [isMenuOpen, prefetchPage]);
+    if (!isMenuOpen) return;
+    if (pathname !== "/") prefetchPage("/");
+    if (pathname !== "/browse") prefetchPage("/browse");
+    if (VIDEOS_ENABLED && pathname !== "/videos") prefetchPage("/videos");
+  }, [isMenuOpen, pathname, prefetchPage]);
   // The section a page belongs to: /videos/... is Videos, and so is /reels
   // (reached from the Videos and Browse tabs, on every screen).
   // A repository's watch page (/owner/repo/video) is Videos too.
@@ -131,10 +124,10 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
 
   return (
     <header className={styles.nav}>
-      <Link href="/" className={cn(styles.brand, "e6-focus")}>
+      <IntentLink href="/" className={cn(styles.brand, "e6-focus")}>
         <BrandMark className={styles.mark} />
         GitDiagram
-      </Link>
+      </IntentLink>
 
       <nav className={styles.links} aria-label="Site">
         <IntentLink
@@ -144,14 +137,14 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
           <span className={styles.linkText}>Browse</span>
         </IntentLink>
         {VIDEOS_ENABLED && (
-          <Link
+          <IntentLink
             href="/videos"
             aria-current={isCurrent("/videos", ["/reels"]) ? "page" : undefined}
           >
             <span className={styles.linkText}>Videos</span>
             {/* While explainer videos are new, their page carries a badge. */}
             <NewBadge />
-          </Link>
+          </IntentLink>
         )}
         <button
           type="button"
@@ -261,13 +254,13 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
           }}
         >
           <nav className={styles.menuList} aria-label="Menu">
-            <Link
+            <IntentLink
               href="/"
               onClick={closeMenu}
               aria-current={pathname === "/" ? "page" : undefined}
             >
               Home
-            </Link>
+            </IntentLink>
             <IntentLink
               href="/browse"
               onClick={closeMenu}
@@ -276,14 +269,14 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
               Browse
             </IntentLink>
             {VIDEOS_ENABLED && (
-              <Link
+              <IntentLink
                 href="/videos"
                 onClick={closeMenu}
                 aria-current={isCurrent("/videos") ? "page" : undefined}
               >
                 Videos
                 <NewBadge />
-              </Link>
+              </IntentLink>
             )}
             <button
               type="button"
@@ -314,10 +307,8 @@ export function HeaderClient({ starCount }: HeaderClientProps) {
             {/* Phones keep the header to the name, the stars and ☰: the
                 light switch lives here instead, so it shows once. */}
             <ThemeToggle variant="row" className={styles.menuTheme} />
-            {/* The stars, which the phone bar leaves out. */}
             <a
               href={GITHUB_REPO_URL}
-              className={styles.menuStar}
               aria-label="GitDiagram on GitHub"
               onClick={closeMenu}
             >

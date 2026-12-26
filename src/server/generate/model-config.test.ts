@@ -3,35 +3,25 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   getGenerationProvider,
   getModel,
-  getProvider,
-  getProviderLabel,
   getGenerationServiceTier,
+  isManagedOpenAIModel,
   shouldUseExactInputTokenCount,
-  supportsTextVerbosity,
   usesSinglePassArchitecture,
 } from "~/server/generate/model-config";
 
 const ORIGINAL_ENV = { ...process.env };
 
 describe("generation service tier", () => {
-  it.each([
-    "gpt-6-luna",
-    "gpt-6-luna-2026-09-22",
-    "gpt-5.6-luna",
-    "gpt-5.6-sol",
-    "gpt-5.6-terra-2026-07-09",
-  ])(
-    "uses Fast mode for managed %s requests only when switched on",
-    (model) => {
-      expect(getGenerationServiceTier({ provider: "openai", model })).toBe(
-        "default",
-      );
-      process.env.GENERATION_FAST_LANE = "1";
-      expect(getGenerationServiceTier({ provider: "openai", model })).toBe(
-        "priority",
-      );
-    },
-  );
+  it("uses Fast mode for managed requests only when switched on", () => {
+    const model = "gpt-6-luna";
+    expect(getGenerationServiceTier({ provider: "openai", model })).toBe(
+      "default",
+    );
+    process.env.GENERATION_FAST_LANE = "1";
+    expect(getGenerationServiceTier({ provider: "openai", model })).toBe(
+      "priority",
+    );
+  });
   it("preserves standard billing for user keys and unsupported providers/models", () => {
     process.env.GENERATION_FAST_LANE = "1";
     for (const params of [
@@ -51,23 +41,23 @@ afterEach(() => {
   process.env = { ...ORIGINAL_ENV };
 });
 
-describe("getProvider", () => {
-  it("recognizes OpenRouter as a first-class provider", () => {
-    process.env.AI_PROVIDER = "openrouter";
-
-    expect(getProvider()).toBe("openrouter");
-    expect(getProviderLabel("openrouter")).toBe("OpenRouter");
-  });
-
-  it("recognizes Meta", () => {
-    process.env.AI_PROVIDER = "meta";
-
-    expect(getProvider()).toBe("meta");
-    expect(getProviderLabel("meta")).toBe("Meta");
-  });
-});
-
 describe("getGenerationProvider", () => {
+  it("puts Sarvam ahead of OpenAI for GitDiagram's own diagrams only", () => {
+    process.env.AI_PROVIDER = "openai";
+    process.env.SARVAM_API_KEY = "test-key";
+    const sarvamDiagrams = true;
+    expect(getGenerationProvider({ sarvamDiagrams })).toBe("sarvam");
+    expect(getGenerationProvider({ sarvamDiagrams, apiKey: "sk-user" })).toBe(
+      "openai",
+    );
+    expect(getGenerationProvider({ sarvamDiagrams: false })).toBe("openai");
+    process.env.AI_PROVIDER = "openrouter";
+    expect(getGenerationProvider({ sarvamDiagrams })).toBe("openrouter");
+    process.env.AI_PROVIDER = "openai";
+    delete process.env.SARVAM_API_KEY;
+    expect(getGenerationProvider({ sarvamDiagrams })).toBe("openai");
+  });
+
   it("sends a visitor's own key to OpenAI while the server runs on Meta", () => {
     process.env.AI_PROVIDER = "meta";
 
@@ -86,22 +76,10 @@ describe("getGenerationProvider", () => {
 });
 
 describe("getModel", () => {
-  it("uses GPT-6 Luna as the OpenAI default", () => {
-    delete process.env.OPENAI_MODEL;
-
-    expect(getModel("openai")).toBe("gpt-6-luna");
-  });
-
   it("preserves an explicit OpenAI model override", () => {
     process.env.OPENAI_MODEL = "gpt-5.6-terra";
 
     expect(getModel("openai")).toBe("gpt-5.6-terra");
-  });
-
-  it("uses GPT-5.6 Terra as the OpenRouter fallback", () => {
-    delete process.env.OPENROUTER_MODEL;
-
-    expect(getModel("openrouter")).toBe("openai/gpt-5.6-terra");
   });
 
   it("uses Muse Ember on Meta unless META_MODEL names another", () => {
@@ -124,7 +102,7 @@ describe("shouldUseExactInputTokenCount", () => {
   });
 });
 
-describe("supportsTextVerbosity", () => {
+describe("isManagedOpenAIModel", () => {
   it.each([
     "gpt-6-luna",
     "gpt-6-luna-2026-09-22",
@@ -135,7 +113,7 @@ describe("supportsTextVerbosity", () => {
     "gpt-5.6-terra-2026-07-09",
     " GPT-5.6-LUNA-2026-07-09 ",
   ])("accepts the supported OpenAI model %s", (model) => {
-    expect(supportsTextVerbosity("openai", model)).toBe(true);
+    expect(isManagedOpenAIModel("openai", model)).toBe(true);
   });
 
   it.each([
@@ -148,7 +126,7 @@ describe("supportsTextVerbosity", () => {
   ] as const)(
     "rejects unsupported provider/model pair %s/%s",
     (provider, model) => {
-      expect(supportsTextVerbosity(provider, model)).toBe(false);
+      expect(isManagedOpenAIModel(provider, model)).toBe(false);
     },
   );
 });

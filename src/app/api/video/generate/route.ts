@@ -2,10 +2,7 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { z } from "zod";
 
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
+import { repositoryFields, SSE_HEADERS } from "~/server/generate/types";
 import { getClientIp } from "~/server/http/client-ip";
 import {
   jsonErrorResponse,
@@ -43,7 +40,11 @@ import {
   tryVideoLock,
   type Reservation,
 } from "~/server/explainer/limits";
-import { isNarrationAvailable } from "~/server/explainer/narration";
+import {
+  VideoCreditError,
+  pauseForClaudeCredit,
+} from "~/server/explainer/claude-credit-pause";
+import { isVideoCreditLeft } from "~/server/explainer/narration";
 import {
   claimVideoPayment,
   PAID_SESSION,
@@ -51,6 +52,7 @@ import {
 } from "~/server/explainer/payments";
 import { choosePlanner } from "~/server/explainer/planner";
 import { VideoInputError } from "~/server/explainer/repository";
+import { askForRenderAhead } from "~/server/explainer/render-ahead";
 import { segmentOrigin } from "~/server/explainer/render-origin";
 import { remakePosterRemotely } from "~/server/explainer/segments";
 import {
@@ -69,27 +71,29 @@ import type {
   VideoGenerationEvent,
 } from "~/features/explainer/types";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
 
-// A run gives up here, leaving the rest of maxDuration to report the failure,
-// release its lock, and store the poster of a run that made it.
+// A run gives up here, leaving the rest of FUNCTION_BUDGET_MS to report the
+// failure, release its lock, and store the poster of a run that made it.
 const VIDEO_DEADLINE_MS = 240_000;
-// The lock and the paid-run place outlive the function if it dies.
+// The most a run may hold its lock and its paid-run place. If it dies, the lock
+// is free within a minute (tryVideoLock), but the place lasts this long.
 const RUN_TTL_MS = 6 * 60_000;
-// Everything, the poster included, is done by here: short of maxDuration, so
-// the function always ends on its own rather than being stopped.
+// Everything, the poster included, is done by here.
 const FUNCTION_BUDGET_MS = 285_000;
+// The operator's all-Opus runs think at high effort in every role, so they
+// get more time. Only one at a time is asked for.
+const ALL_OPUS_EXTRA_MS = 240_000;
 // With less time than this left, the poster is not attempted (a poster can
 // be remade later from the player).
 const MIN_POSTER_MS = 20_000;
 
 const requestSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   /** A paid checkout's session id: the run skips the free rules. */
   paid: z.string().regex(PAID_SESSION).optional(),
+  /** Operator only: Claude Opus at high effort writes and designs the film. */
+  allOpus: z.literal(true).optional(),
 });
 
 const UNAVAILABLE_MESSAGE =
@@ -128,6 +132,8 @@ function failureEvent(
     };
   if (error instanceof VoiceUnavailableError)
     return { status: "error", error: NARRATOR_MESSAGE, retryable: true };
+  if (error instanceof VideoCreditError)
+    return { status: "error", error: UNAVAILABLE_MESSAGE, retryable: false };
   if (error instanceof PaidRunsBusyError)
     return { status: "error", error: BUSY_MESSAGE, retryable: true };
   const failed = timedOut
@@ -167,6 +173,11 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
   // Only the operator (or anyone, locally) skips the limits, and only they may
   // replace a video: once made, a video is everyone's.
   const trusted = await isTrustedVideoCaller(request);
+  if (parsed.data.allOpus && !trusted)
+    return jsonErrorResponse("Only the operator may choose the models.", 403);
+  const allOpus = Boolean(parsed.data.allOpus);
+  const extraMs = allOpus ? ALL_OPUS_EXTRA_MS : 0;
+  const runTtlMs = RUN_TTL_MS + extraMs;
   // A payer skips every free rule (see payments.ts). Their payment is claimed
   // first, and given back whenever the run does not go ahead or fails.
   const paidSession = trusted ? undefined : parsed.data.paid;
@@ -218,15 +229,13 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
   }
 
   // `reason` lets the panel show the video (or wait for it) instead of an error.
-  const alreadyMade = () =>
+  const conflict = (error: string, reason: "exists" | "generating") =>
     Response.json(
-      {
-        ok: false,
-        error: "This repository already has a video.",
-        reason: "exists",
-      },
+      { ok: false, error, reason },
       { status: 409, headers: NO_STORE_RESPONSE_HEADERS },
     );
+  const alreadyMade = () =>
+    conflict("This repository already has a video.", "exists");
   let reservation: Reservation | null = null;
   let payment: ClaimedPayment | null = null;
   let releaseLock: (() => Promise<void>) | null = null;
@@ -254,16 +263,13 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
       const claim = await claimVideoPayment(paidSession, username, repo);
       if (!claim.ok)
         return claim.status === 409
-          ? Response.json(
-              { ok: false, error: claim.error, reason: "generating" },
-              { status: 409, headers: NO_STORE_RESPONSE_HEADERS },
-            )
+          ? conflict(claim.error, "generating")
           : jsonErrorResponse(claim.error, claim.status);
       payment = claim.payment;
     }
     if (!trusted && (await readVideoArtifact(username, repo)))
       return await turnAway(alreadyMade(), "video exists");
-    if (!trusted && !(await isNarrationAvailable())) {
+    if (!trusted && !(await isVideoCreditLeft())) {
       gated("voice");
       const note = await refundPayment("narrator unavailable");
       return jsonErrorResponse(pausedMessage("voice") + note, 503);
@@ -284,18 +290,13 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     if (production) {
       releaseLock = await tryVideoLock(
         generationLockName(username, repo),
-        RUN_TTL_MS,
+        runTtlMs,
       );
       if (!releaseLock)
         return await turnAway(
-          Response.json(
-            {
-              ok: false,
-              error:
-                "This video is being made right now. It will be here in about a minute.",
-              reason: "generating",
-            },
-            { status: 409, headers: NO_STORE_RESPONSE_HEADERS },
+          conflict(
+            "This video is being made right now. It will be here in about a minute.",
+            "generating",
           ),
           "video being made",
         );
@@ -333,7 +334,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
   const startedAt = Date.now();
   // The job id stays free of the repository's name, which may be private.
   const jobId = `video:${startedAt}:${randomUUID().slice(0, 8)}`;
-  const deadline = AbortSignal.timeout(VIDEO_DEADLINE_MS);
+  const deadline = AbortSignal.timeout(VIDEO_DEADLINE_MS + extraMs);
   let stored: VideoArtifact | null = null;
   // Reading the repository proved it public, so the feed may name it.
   let confirmedPublic = false;
@@ -400,7 +401,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
           if (production) {
             releaseRun = await tryPaidVideoRun({
               operator: trusted,
-              ttlMs: RUN_TTL_MS,
+              ttlMs: runTtlMs,
             });
             if (!releaseRun) {
               gated("busy");
@@ -415,6 +416,8 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
             stars,
             priority,
             standardOnly: limited,
+            bought: Boolean(paidSession),
+            allOpus,
             takePremium: async () => {
               const taken = await takePremiumVideo(requester);
               if (taken) journal.alsoRefund(taken.keys);
@@ -445,6 +448,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
               timedOut: deadline.aborted,
               error: errorText(error, 300),
             });
+            if (error instanceof VideoCreditError) await pauseForClaudeCredit();
             const failure = failureEvent(error, {
               timedOut: deadline.aborted,
               paid,
@@ -463,9 +467,13 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
             } else send(failure);
             // Only a failure before any model call is refunded. After that the
             // run was paid for, and a refund would let one failing repository
-            // be retried for free again and again. A narrator out of credit is
-            // the operator's doing, not the visitor's, so that is refunded too.
-            if (!paid || error instanceof VoiceUnavailableError) {
+            // be retried for free again and again. A narrator or Claude out of
+            // credit is the operator's doing, not the visitor's, so that is refunded too.
+            if (
+              !paid ||
+              error instanceof VoiceUnavailableError ||
+              error instanceof VideoCreditError
+            ) {
               if (reservation?.ok) await reservation.refund();
               await refundPremium?.();
             }
@@ -507,23 +515,25 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
     await job;
     const artifact = stored;
     if (!artifact) return;
-    refreshVideoPages(username, repo);
-    const left = FUNCTION_BUDGET_MS - (Date.now() - requestStartedAt);
+    // The poster does not wait for the site's answer, but this work does.
+    const refreshed = refreshVideoPages(username, repo);
+    const left = FUNCTION_BUDGET_MS + extraMs - (Date.now() - requestStartedAt);
     if (left < MIN_POSTER_MS) {
       logEvent("warn", "video.poster.skipped", { repository, leftMs: left });
-      return;
+      return refreshed;
     }
-    if (await remakePosterRemotely(artifact, posterOrigin, { timeoutMs: left }))
-      refreshVideoPages(username, repo);
-    else logEvent("error", "video.poster.remote_failed", { repository });
+    if (
+      await remakePosterRemotely(artifact, posterOrigin, { timeoutMs: left })
+    ) {
+      // Then the MP4 most people download, unless the operator (or a local
+      // run) made the video. The render route does it, or decides not to.
+      await Promise.all([
+        refreshVideoPages(username, repo),
+        trusted ? undefined : askForRenderAhead(artifact, posterOrigin),
+      ]);
+    }
+    await refreshed;
   }
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      "X-Accel-Buffering": "no",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  return new Response(stream, { headers: SSE_HEADERS });
 }

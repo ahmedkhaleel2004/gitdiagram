@@ -4,11 +4,14 @@ import {
   entryPointNames,
   type DiagramReadout,
 } from "~/features/diagram/readout";
+import type { Walkthrough } from "~/features/diagram/walkthrough";
+import type { RepositoryName } from "~/lib/repository-name";
 import { ProseBlocks, type ProseClasses } from "./architecture-prose";
 import { ExpandableProse } from "./expandable-prose";
 import { explanationOutline, openingEnd } from "./explanation-outline";
 import { ReadmeBadgeLink } from "./readme-badge-link";
 import { CONNECTIONS_ID } from "./readout-ids";
+import { WalkthroughProse } from "./walkthrough-prose";
 import theme from "./workspace.module.css";
 import styles from "./readout.module.css";
 
@@ -46,20 +49,30 @@ function formatDate(value: string | null): string | null {
 export function RepositoryReadout({
   owner,
   repo,
+  name,
   readout,
   markdownPath,
   related,
   hubPath,
+  walkthrough,
 }: {
   owner: string;
   repo: string;
+  /** The repository as GitHub spells it, for the heading. */
+  name?: RepositoryName;
   readout: DiagramReadout;
   markdownPath: string;
   /** Other public diagrams in the same language (none: line left out). */
   related?: RelatedDiagrams | null;
   /** The language's architecture-examples page, when it has one. */
   hubPath?: string;
+  /**
+   * The path through the code, for the well-known repositories that have one.
+   * Its reading order stands in for the entry points.
+   */
+  walkthrough?: Walkthrough | null;
 }) {
+  const shown = name ?? { owner, repo };
   const date = formatDate(readout.lastSuccessfulAt);
   const entryNames = entryPointNames(
     readout.entryPoints.map((entry) => entry.path),
@@ -76,11 +89,10 @@ export function RepositoryReadout({
     <section
       className={`${theme.controlsTheme} ${styles.readout}`}
       aria-labelledby="repository-readout-title"
-      data-repository-readout
     >
       <h2 id="repository-readout-title" className={styles.title}>
-        How {owner}/<wbr />
-        {repo} works
+        How {shown.owner}/<wbr />
+        {shown.repo} works
       </h2>
       {outline.blocks.length > 0 && (
         <ExpandableProse hasMore={collapseFrom !== null}>
@@ -106,7 +118,10 @@ export function RepositoryReadout({
           </div>
         </details>
       )}
-      {readout.entryPoints.length > 0 && (
+      {walkthrough && (
+        <WalkthroughProse owner={owner} repo={repo} walkthrough={walkthrough} />
+      )}
+      {!walkthrough?.start.length && readout.entryPoints.length > 0 && (
         <div className={styles.entryPoints}>
           <h3 className={styles.label}>Main entry points</h3>
           <ul>
@@ -240,6 +255,19 @@ export function RepositoryReadout({
           </>
         )}{" "}
         from the repository&apos;s file tree, README and source files.{" "}
+        {walkthrough && (
+          <>
+            The steps through the code were written by AI from commit{" "}
+            <a
+              href={`https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${walkthrough.commit}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {walkthrough.commit.slice(0, 7)}
+            </a>{" "}
+            and checked against it.{" "}
+          </>
+        )}
         <a href={markdownPath} type="text/markdown">
           Read as Markdown
         </a>{" "}

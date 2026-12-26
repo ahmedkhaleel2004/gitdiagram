@@ -1,45 +1,45 @@
 {
-  "viewBox": { "x": 28, "y": 4, "w": 1508.8, "h": 2719.3 },
+  "viewBox": { "x": 28, "y": 4, "w": 1561.1, "h": 2763.7 },
   "groups": [
     {
       "id": "group_deploy",
       "label": "Deployment",
-      "x": 1270.7,
+      "x": 1295.7,
       "y": 12,
-      "w": 237.8,
-      "h": 132.8
+      "w": 255.8,
+      "h": 135.2
     },
     {
       "id": "group_async",
       "label": "Data and async",
-      "x": 105.5,
-      "y": 2309,
-      "w": 652.8,
-      "h": 406.3
+      "x": 94.5,
+      "y": 2329,
+      "w": 678,
+      "h": 430.7
     },
     {
       "id": "group_backend",
       "label": "Backend API",
-      "x": 439.6,
-      "y": 1428.8,
+      "x": 449.3,
+      "y": 1440.2,
       "w": 458,
-      "h": 738.2
+      "h": 747.8
     },
     {
       "id": "group_shared",
       "label": "Shared contracts",
-      "x": 132.3,
-      "y": 1139,
-      "w": 469.3,
-      "h": 147.8
+      "x": 115.2,
+      "y": 1149,
+      "w": 486.8,
+      "h": 150.2
     },
     {
       "id": "group_frontend",
       "label": "Frontend",
-      "x": 415.9,
-      "y": 266.8,
-      "w": 1047.5,
-      "h": 750.2
+      "x": 408.8,
+      "y": 268.2,
+      "w": 1102.9,
+      "h": 759.8
     }
   ],
   "nodes": [
@@ -51,10 +51,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/index.ts",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 1127.7,
-      "y": 460.6,
-      "w": 180,
-      "h": 78.8
+      "x": 1160.1,
+      "y": 463.4,
+      "w": 190.1,
+      "h": 82.2
     },
     {
       "id": "node_navigation",
@@ -64,10 +64,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/controllers/route-controller.ts",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 1239.5,
-      "y": 693.4,
-      "w": 199.9,
-      "h": 63.4
+      "x": 1273.1,
+      "y": 698.6,
+      "w": 214.5,
+      "h": 64.6
     },
     {
       "id": "node_test_ui",
@@ -77,10 +77,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/components/pages/test/Monkey.tsx",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 873.8,
-      "y": 693.4,
-      "w": 180,
-      "h": 78.8
+      "x": 892.6,
+      "y": 698.6,
+      "w": 188.6,
+      "h": 82.2
     },
     {
       "id": "node_test_runtime",
@@ -90,10 +90,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/test/test-logic.ts",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 730.1,
-      "y": 460.6,
-      "w": 186.4,
-      "h": 78.8
+      "x": 739.3,
+      "y": 463.4,
+      "w": 197.3,
+      "h": 82.2
     },
     {
       "id": "node_input",
@@ -103,10 +103,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/input/input-element.ts",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 1021.6,
-      "y": 914.2,
-      "w": 180,
-      "h": 78.8
+      "x": 1049.5,
+      "y": 921.8,
+      "w": 185,
+      "h": 82.2
     },
     {
       "id": "node_client_state",
@@ -116,10 +116,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/config/store.ts",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 725.1,
-      "y": 914.2,
-      "w": 194.1,
-      "h": 78.8
+      "x": 733.7,
+      "y": 921.8,
+      "w": 205.4,
+      "h": 82.2
     },
     {
       "id": "node_static_assets",
@@ -129,10 +129,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/static/languages/english.json",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 710.5,
-      "y": 311.8,
-      "w": 225.5,
-      "h": 78.8
+      "x": 717.6,
+      "y": 312.2,
+      "w": 240.6,
+      "h": 82.2
     },
     {
       "id": "node_api_client",
@@ -142,10 +142,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/ape/index.ts",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 499.1,
-      "y": 693.4,
+      "x": 502.8,
+      "y": 698.6,
       "w": 180,
-      "h": 78.8
+      "h": 82.2
     },
     {
       "id": "node_firebase_client",
@@ -155,10 +155,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/frontend/src/ts/firebase.ts",
       "tone": "toneBlue",
       "shape": "rect",
-      "x": 439.9,
-      "y": 460.6,
-      "w": 185.9,
-      "h": 78.8
+      "x": 432.8,
+      "y": 463.4,
+      "w": 198.3,
+      "h": 82.2
     },
     {
       "id": "node_contracts",
@@ -168,10 +168,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/packages/contracts/src/index.ts",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 397.6,
-      "y": 1184,
+      "x": 398,
+      "y": 1193,
       "w": 180,
-      "h": 78.8
+      "h": 82.2
     },
     {
       "id": "node_schemas",
@@ -181,10 +181,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/packages/schemas/src/results.ts",
       "tone": "toneAmber",
       "shape": "rect",
-      "x": 156.2,
-      "y": 1184,
-      "w": 191.4,
-      "h": 78.8
+      "x": 139.2,
+      "y": 1193,
+      "w": 208.8,
+      "h": 82.2
     },
     {
       "id": "node_server",
@@ -194,10 +194,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/server.ts",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 660.3,
-      "y": 1473.8,
+      "x": 672.8,
+      "y": 1484.2,
       "w": 180,
-      "h": 78.8
+      "h": 82.2
     },
     {
       "id": "node_routes",
@@ -207,10 +207,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/api/routes/index.ts",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 593.5,
-      "y": 1658.6,
-      "w": 210.6,
-      "h": 78.8
+      "x": 597.8,
+      "y": 1671.4,
+      "w": 226.9,
+      "h": 82.2
     },
     {
       "id": "node_result_controller",
@@ -220,10 +220,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/api/controllers/result.ts",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 463.6,
-      "y": 1879.4,
+      "x": 473.3,
+      "y": 1894.6,
       "w": 180,
-      "h": 78.8
+      "h": 82.2
     },
     {
       "id": "node_user_controller",
@@ -233,10 +233,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/api/controllers/user.ts",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 693.6,
-      "y": 1879.4,
+      "x": 703.3,
+      "y": 1894.6,
       "w": 180,
-      "h": 78.8
+      "h": 82.2
     },
     {
       "id": "node_anticheat",
@@ -246,10 +246,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/anticheat/index.ts",
       "tone": "toneMint",
       "shape": "rect",
-      "x": 515.1,
-      "y": 2064.2,
+      "x": 524.8,
+      "y": 2081.8,
       "w": 180,
-      "h": 78.8
+      "h": 82.2
     },
     {
       "id": "node_dal",
@@ -259,10 +259,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/dal/result.ts",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 478,
-      "y": 2354,
-      "w": 194.3,
-      "h": 78.8
+      "x": 482.2,
+      "y": 2373,
+      "w": 209.2,
+      "h": 82.2
     },
     {
       "id": "node_mongodb",
@@ -272,10 +272,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/init/db.ts",
       "tone": "toneRose",
       "shape": "database",
-      "x": 599.2,
-      "y": 2586.8,
+      "x": 613.5,
+      "y": 2625.8,
       "w": 135,
-      "h": 102.7
+      "h": 106.1
     },
     {
       "id": "node_redis",
@@ -285,10 +285,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/init/redis.ts",
       "tone": "toneRose",
       "shape": "database",
-      "x": 155.9,
-      "y": 2586.8,
-      "w": 148.4,
-      "h": 104.5
+      "x": 135.3,
+      "y": 2625.8,
+      "w": 165.4,
+      "h": 109.9
     },
     {
       "id": "node_workers_jobs",
@@ -298,10 +298,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/backend/src/workers/email-worker.ts",
       "tone": "toneRose",
       "shape": "rect",
-      "x": 187.8,
-      "y": 2354,
-      "w": 240.2,
-      "h": 78.8
+      "x": 173.2,
+      "y": 2373,
+      "w": 259,
+      "h": 82.2
     },
     {
       "id": "node_containers",
@@ -311,10 +311,10 @@
       "href": "https://github.com/monkeytypegame/monkeytype/blob/master/docker/docker-compose.yml",
       "tone": "toneIndigo",
       "shape": "hexagon",
-      "x": 1294.6,
-      "y": 57,
-      "w": 189.8,
-      "h": 63.8
+      "x": 1319.7,
+      "y": 56,
+      "w": 207.8,
+      "h": 67.2
     }
   ],
   "edges": [
@@ -322,189 +322,189 @@
       "id": "L_node_browser_node_navigation_0",
       "from": "node_browser",
       "to": "node_navigation",
-      "d": "M1244.1,539.4L1244.1,569.4L1339.4,569.4L1339.4,689.4",
+      "d": "M1283.2,545.6L1283.2,575.6L1380.4,575.6L1380.4,694.6",
       "dashed": false
     },
     {
       "id": "L_node_browser_node_test_ui_0",
       "from": "node_browser",
       "to": "node_test_ui",
-      "d": "M1191.3,539.4L1191.3,581.4L1029.8,581.4L1029.8,663.4L990.2,663.4L990.2,689.4",
+      "d": "M1227,545.6L1227,587.6L1058.1,587.6L1058.1,668.6L1014.7,668.6L1014.7,694.6",
       "dashed": false
     },
     {
       "id": "L_node_test_ui_node_client_state_0",
       "from": "node_test_ui",
       "to": "node_client_state",
-      "d": "M937.4,772.2L937.4,802.2L896.7,802.2L896.7,884.2L850.9,884.2L850.9,910.2",
+      "d": "M959.1,780.8L959.1,810.8L914.1,810.8L914.1,891.8L867.1,891.8L867.1,917.8",
       "dashed": false
     },
     {
       "id": "L_node_test_ui_node_input_0",
       "from": "node_test_ui",
       "to": "node_input",
-      "d": "M990.2,772.2L990.2,802.2L1030.9,802.2L1030.9,884.2L1085.2,884.2L1085.2,910.2",
+      "d": "M1014.7,780.8L1014.7,810.8L1059.6,810.8L1059.6,891.8L1114.8,891.8L1114.8,917.8",
       "dashed": false
     },
     {
       "id": "L_node_input_node_test_runtime_0",
       "from": "node_input",
       "to": "node_test_runtime",
-      "d": "M1138,914.2L1138,569.4L872.7,569.4L872.7,543.4",
+      "d": "M1169.2,921.8L1169.2,575.6L890.7,575.6L890.7,549.6",
       "dashed": false
     },
     {
       "id": "L_node_client_state_node_test_runtime_0",
       "from": "node_client_state",
       "to": "node_test_runtime",
-      "d": "M793.4,914.2L793.4,884.2L773.7,884.2L773.7,581.4L806.8,581.4L806.8,543.4",
+      "d": "M805.8,921.8L805.8,891.8L784.4,891.8L784.4,587.6L820.4,587.6L820.4,549.6",
       "dashed": false
     },
     {
       "id": "L_node_static_assets_node_test_runtime_0",
       "from": "node_static_assets",
       "to": "node_test_runtime",
-      "d": "M823.2,390.6L823.2,456.6",
+      "d": "M837.9,394.4L837.9,459.4",
       "dashed": false
     },
     {
       "id": "L_node_test_runtime_node_test_ui_0",
       "from": "node_test_runtime",
       "to": "node_test_ui",
-      "d": "M839.7,539.4L839.7,581.4L897.7,581.4L897.7,663.4L937.4,663.4L937.4,689.4",
+      "d": "M855.5,545.6L855.5,587.6L915.7,587.6L915.7,668.6L959.1,668.6L959.1,694.6",
       "dashed": false
     },
     {
       "id": "L_node_test_runtime_node_api_client_0",
       "from": "node_test_runtime",
       "to": "node_api_client",
-      "d": "M773.8,539.4L773.8,569.4L645.4,569.4L645.4,663.4L615.5,663.4L615.5,689.4",
+      "d": "M785.2,545.6L785.2,575.6L653.7,575.6L653.7,668.6L619.2,668.6L619.2,694.6",
       "dashed": false
     },
     {
       "id": "L_node_firebase_client_node_api_client_0",
       "from": "node_firebase_client",
       "to": "node_api_client",
-      "d": "M532.8,539.4L532.8,663.4L562.7,663.4L562.7,689.4",
+      "d": "M531.9,545.6L531.9,668.6L566.4,668.6L566.4,694.6",
       "dashed": false
     },
     {
       "id": "L_node_api_client_node_contracts_0",
       "from": "node_api_client",
       "to": "node_contracts",
-      "d": "M562.7,772.2L562.7,1047L487.6,1047L487.6,1180",
+      "d": "M566.4,780.8L566.4,1058L488,1058L488,1189",
       "dashed": false
     },
     {
       "id": "L_node_api_client_node_server_0",
       "from": "node_api_client",
       "to": "node_server",
-      "d": "M615.5,772.2L615.5,1047L690.6,1047L690.6,1378.8L723.9,1378.8L723.9,1469.8",
+      "d": "M619.2,780.8L619.2,1058L697.5,1058L697.5,1390.2L736.4,1390.2L736.4,1480.2",
       "dashed": false
     },
     {
       "id": "L_node_server_node_routes_0",
       "from": "node_server",
       "to": "node_routes",
-      "d": "M750.3,1552.6L750.3,1628.6L730.3,1628.6L730.3,1654.6",
+      "d": "M762.8,1566.4L762.8,1641.4L745.5,1641.4L745.5,1667.4",
       "dashed": false
     },
     {
       "id": "L_node_routes_node_result_controller_0",
       "from": "node_routes",
       "to": "node_result_controller",
-      "d": "M667.3,1737.4L667.3,1767.4L597,1767.4L597,1849.4L580,1849.4L580,1875.4",
+      "d": "M677,1753.6L677,1783.6L609.5,1783.6L609.5,1864.6L589.7,1864.6L589.7,1890.6",
       "dashed": false
     },
     {
       "id": "L_node_routes_node_user_controller_0",
       "from": "node_routes",
       "to": "node_user_controller",
-      "d": "M730.3,1737.4L730.3,1767.4L783.6,1767.4L783.6,1875.4",
+      "d": "M745.5,1753.6L745.5,1783.6L793.3,1783.6L793.3,1890.6",
       "dashed": false
     },
     {
       "id": "L_node_contracts_node_routes_0",
       "from": "node_contracts",
       "to": "node_routes",
-      "d": "M487.6,1262.8L487.6,1378.8L647.3,1378.8L647.3,1628.6L667.3,1628.6L667.3,1654.6",
+      "d": "M488,1275.2L488,1390.2L659.8,1390.2L659.8,1641.4L677,1641.4L677,1667.4",
       "dashed": false
     },
     {
       "id": "L_node_schemas_node_result_controller_0",
       "from": "node_schemas",
       "to": "node_result_controller",
-      "d": "M251.9,1262.8L251.9,1398.8L527.2,1398.8L527.2,1875.4",
+      "d": "M243.6,1275.2L243.6,1410.2L536.9,1410.2L536.9,1890.6",
       "dashed": false
     },
     {
       "id": "L_node_result_controller_node_anticheat_0",
       "from": "node_result_controller",
       "to": "node_anticheat",
-      "d": "M580,1958.2L580,1988.2L605.1,1988.2L605.1,2060.2",
+      "d": "M589.7,1976.8L589.7,2006.8L614.9,2006.8L614.9,2077.8",
       "dashed": false
     },
     {
       "id": "L_node_anticheat_node_dal_0",
       "from": "node_anticheat",
       "to": "node_dal",
-      "d": "M605.1,2143L605.1,2197L621.1,2197L621.1,2259L575.2,2259L575.2,2350",
+      "d": "M614.9,2164L614.9,2218L635.7,2218L635.7,2279L586.8,2279L586.8,2369",
       "dashed": false
     },
     {
       "id": "L_node_result_controller_node_dal_0",
       "from": "node_result_controller",
       "to": "node_dal",
-      "d": "M527.2,1958.2L527.2,1988.2L502.1,1988.2L502.1,2197L486.1,2197L486.1,2259L532,2259L532,2350",
+      "d": "M536.9,1976.8L536.9,2006.8L511.8,2006.8L511.8,2218L491,2218L491,2279L539.9,2279L539.9,2369",
       "dashed": false
     },
     {
       "id": "L_node_user_controller_node_dal_0",
       "from": "node_user_controller",
       "to": "node_dal",
-      "d": "M783.6,1958.2L783.6,2197L799.4,2197L799.4,2279L618.4,2279L618.4,2350",
+      "d": "M793.3,1976.8L793.3,2218L829.7,2218L829.7,2299L633.7,2299L633.7,2369",
       "dashed": false
     },
     {
       "id": "L_node_dal_node_mongodb_0",
       "from": "node_dal",
       "to": "node_mongodb",
-      "d": "M604,2432.8L604,2462.8L712.9,2462.8L712.9,2556.8L685.7,2556.8L685.7,2582.8",
+      "d": "M618.1,2455.2L618.1,2485.2L736.4,2485.2L736.4,2595.8L699.9,2595.8L699.9,2621.8",
       "dashed": false
     },
     {
       "id": "L_node_dal_node_redis_0",
       "from": "node_dal",
       "to": "node_redis",
-      "d": "M546.4,2432.8L546.4,2462.8L367.6,2462.8L367.6,2556.8L251.3,2556.8L251.3,2582.8",
+      "d": "M555.5,2455.2L555.5,2485.2L364.2,2485.2L364.2,2595.8L242,2595.8L242,2621.8",
       "dashed": false
     },
     {
       "id": "L_node_workers_jobs_node_redis_0",
       "from": "node_workers_jobs",
       "to": "node_redis",
-      "d": "M271.5,2432.8L271.5,2462.8L129.5,2462.8L129.5,2556.8L209,2556.8L209,2582.8",
+      "d": "M263.1,2455.2L263.1,2485.2L118.5,2485.2L118.5,2595.8L194.1,2595.8L194.1,2621.8",
       "dashed": false
     },
     {
       "id": "L_node_workers_jobs_node_mongodb_0",
       "from": "node_workers_jobs",
       "to": "node_mongodb",
-      "d": "M344.4,2432.8L344.4,2474.8L523.1,2474.8L523.1,2556.8L647.9,2556.8L647.9,2582.8",
+      "d": "M342.3,2455.2L342.3,2497.2L533.6,2497.2L533.6,2595.8L662.1,2595.8L662.1,2621.8",
       "dashed": false
     },
     {
       "id": "L_node_containers_node_browser_0",
       "from": "node_containers",
       "to": "node_browser",
-      "d": "M1361.5,120.8L1361.5,174.8L1217.7,174.8L1217.7,456.6",
+      "d": "M1392.6,123.2L1392.6,177.2L1255.1,177.2L1255.1,459.4",
       "dashed": true
     },
     {
       "id": "L_node_containers_node_server_0",
       "from": "node_containers",
       "to": "node_server",
-      "d": "M1417.6,120.8L1417.6,174.8L1483.4,174.8L1483.4,1378.8L776.7,1378.8L776.7,1469.8",
+      "d": "M1454.7,123.2L1454.7,177.2L1531.6,177.2L1531.6,1390.2L789.2,1390.2L789.2,1480.2",
       "dashed": true
     }
   ],
@@ -512,218 +512,218 @@
     {
       "id": "L_node_browser_node_navigation_0",
       "text": "selects pages",
-      "x": 1291.8,
-      "y": 611.4,
-      "w": 97.8,
-      "h": 22
+      "x": 1329.4,
+      "y": 617.6,
+      "w": 101.5,
+      "h": 21
     },
     {
       "id": "L_node_browser_node_test_ui_0",
       "text": "mounts",
-      "x": 1003.2,
-      "y": 611.4,
-      "w": 55.2,
-      "h": 22
+      "x": 1029.1,
+      "y": 617.6,
+      "w": 57.8,
+      "h": 21
     },
     {
       "id": "L_node_test_ui_node_client_state_0",
       "text": "reads configuration",
-      "x": 828.6,
-      "y": 832.2,
-      "w": 136.5,
-      "h": 22
+      "x": 844.1,
+      "y": 840.8,
+      "w": 140,
+      "h": 21
     },
     {
       "id": "L_node_test_ui_node_input_0",
       "text": "receives typing",
-      "x": 977.1,
-      "y": 832.2,
-      "w": 107.8,
-      "h": 22
+      "x": 1004.1,
+      "y": 840.8,
+      "w": 110.4,
+      "h": 21
     },
     {
       "id": "L_node_input_node_test_runtime_0",
       "text": "mutates test",
-      "x": 1093.4,
-      "y": 721.8,
-      "w": 93.3,
-      "h": 22
+      "x": 1123.3,
+      "y": 729.2,
+      "w": 91.9,
+      "h": 21
     },
     {
       "id": "L_node_client_state_node_test_runtime_0",
       "text": "configures",
-      "x": 737.1,
-      "y": 721.8,
-      "w": 75.4,
-      "h": 22
+      "x": 744.9,
+      "y": 729.2,
+      "w": 78.5,
+      "h": 21
     },
     {
       "id": "L_node_static_assets_node_test_runtime_0",
       "text": "supplies words and layouts",
-      "x": 728.6,
-      "y": 414.6,
-      "w": 191.7,
-      "h": 22
+      "x": 740.4,
+      "y": 418.4,
+      "w": 194.6,
+      "h": 21
     },
     {
       "id": "L_node_test_runtime_node_test_ui_0",
       "text": "renders metrics and result",
-      "x": 805.2,
-      "y": 611.4,
-      "w": 188.7,
-      "h": 22
+      "x": 821.7,
+      "y": 617.6,
+      "w": 187.4,
+      "h": 21
     },
     {
       "id": "L_node_test_runtime_node_api_client_0",
       "text": "submits result",
-      "x": 595.7,
-      "y": 611.4,
-      "w": 103.4,
-      "h": 22
+      "x": 601.7,
+      "y": 617.6,
+      "w": 103.5,
+      "h": 21
     },
     {
       "id": "L_node_firebase_client_node_api_client_0",
       "text": "provides auth",
-      "x": 484.8,
-      "y": 611.4,
-      "w": 96.8,
-      "h": 22
+      "x": 481.9,
+      "y": 617.6,
+      "w": 99.8,
+      "h": 21
     },
     {
       "id": "L_node_api_client_node_contracts_0",
       "text": "uses",
-      "x": 470.1,
-      "y": 1067,
-      "w": 35.8,
-      "h": 22
+      "x": 468.5,
+      "y": 1078,
+      "w": 38.1,
+      "h": 21
     },
     {
       "id": "L_node_api_client_node_server_0",
       "text": "HTTP requests",
-      "x": 640,
-      "y": 1201.9,
-      "w": 103,
-      "h": 22
+      "x": 642,
+      "y": 1213.6,
+      "w": 110.3,
+      "h": 21
     },
     {
       "id": "L_node_server_node_routes_0",
       "text": "assembles",
-      "x": 713.3,
-      "y": 1576.6,
-      "w": 76.5,
-      "h": 22
+      "x": 721.8,
+      "y": 1590.4,
+      "w": 81.2,
+      "h": 21
     },
     {
       "id": "L_node_routes_node_result_controller_0",
       "text": "result endpoints",
-      "x": 540.3,
-      "y": 1797.4,
-      "w": 115.5,
-      "h": 22
+      "x": 550.5,
+      "y": 1813.6,
+      "w": 117.3,
+      "h": 21
     },
     {
       "id": "L_node_routes_node_user_controller_0",
       "text": "account endpoints",
-      "x": 719.1,
-      "y": 1797.4,
-      "w": 131.7,
-      "h": 22
+      "x": 725.3,
+      "y": 1813.6,
+      "w": 135.1,
+      "h": 21
     },
     {
       "id": "L_node_contracts_node_routes_0",
       "text": "implemented by adapter",
-      "x": 400.7,
-      "y": 1336.8,
-      "w": 177.2,
-      "h": 22
+      "x": 400,
+      "y": 1349.2,
+      "w": 175.8,
+      "h": 21
     },
     {
       "id": "L_node_schemas_node_result_controller_0",
       "text": "validates payloads",
-      "x": 462.1,
-      "y": 1387.8,
-      "w": 132.9,
-      "h": 22
+      "x": 469.4,
+      "y": 1399.7,
+      "w": 135.2,
+      "h": 21
     },
     {
       "id": "L_node_result_controller_node_anticheat_0",
       "text": "verifies submission",
-      "x": 538.1,
-      "y": 2018.2,
-      "w": 134.7,
-      "h": 22
+      "x": 544.9,
+      "y": 2036.8,
+      "w": 139.7,
+      "h": 21
     },
     {
       "id": "L_node_anticheat_node_dal_0",
       "text": "accepts verified result",
-      "x": 543.1,
-      "y": 2217,
-      "w": 159.3,
-      "h": 22
+      "x": 556.2,
+      "y": 2238,
+      "w": 158.1,
+      "h": 21
     },
     {
       "id": "L_node_result_controller_node_dal_0",
       "text": "stores result",
-      "x": 442.7,
-      "y": 2217,
-      "w": 90.8,
-      "h": 22
+      "x": 445,
+      "y": 2238,
+      "w": 91.1,
+      "h": 21
     },
     {
       "id": "L_node_user_controller_node_dal_0",
       "text": "accounts and connections",
-      "x": 708.2,
-      "y": 2217,
-      "w": 184.5,
-      "h": 22
+      "x": 734.2,
+      "y": 2238,
+      "w": 190,
+      "h": 21
     },
     {
       "id": "L_node_dal_node_mongodb_0",
       "text": "durable records",
-      "x": 658.1,
-      "y": 2504.8,
-      "w": 112.1,
-      "h": 22
+      "x": 678.9,
+      "y": 2536,
+      "w": 114.5,
+      "h": 21
     },
     {
       "id": "L_node_dal_node_redis_0",
       "text": "leaderboards and rate data",
-      "x": 271.7,
-      "y": 2504.8,
-      "w": 192.1,
-      "h": 22
+      "x": 267.2,
+      "y": 2536,
+      "w": 193.3,
+      "h": 21
     },
     {
       "id": "L_node_workers_jobs_node_redis_0",
       "text": "consumes queues and ranks",
-      "x": 29.6,
-      "y": 2504.8,
-      "w": 201.9,
-      "h": 22
+      "x": 36,
+      "y": 2527.2,
+      "w": 164.5,
+      "h": 38.6
     },
     {
       "id": "L_node_workers_jobs_node_mongodb_0",
       "text": "refreshes data",
-      "x": 472.7,
-      "y": 2504.8,
-      "w": 102,
-      "h": 22
+      "x": 480.6,
+      "y": 2536,
+      "w": 105.3,
+      "h": 21
     },
     {
       "id": "L_node_containers_node_browser_0",
       "text": "serves frontend build",
-      "x": 1143.6,
-      "y": 194.8,
-      "w": 149.2,
-      "h": 22
+      "x": 1179.1,
+      "y": 197.2,
+      "w": 151.6,
+      "h": 21
     },
     {
       "id": "L_node_containers_node_server_0",
       "text": "runs backend",
-      "x": 1436.4,
-      "y": 1067,
-      "w": 95.1,
-      "h": 22
+      "x": 1481.6,
+      "y": 1078,
+      "w": 99.5,
+      "h": 21
     }
   ]
 }

@@ -9,20 +9,18 @@ import {
 } from "~/server/admin/live-events";
 import { videoUsageToday } from "~/server/explainer/limits";
 import { readVideoHealth } from "~/server/explainer/run-journal";
+import { voiceExpiry } from "~/server/explainer/vertex-voice";
 import * as voice from "~/server/explainer/voice";
 import { readComplimentaryUsageToday } from "~/server/generate/complimentary-gate";
 import { getMcpUsage } from "~/server/mcp/usage";
-import { outliveRequest } from "~/server/shared-read";
+import { within } from "~/server/within";
 
-// The dashboard polls this every 5 s. The two balances come from outside
-// services (OpenRouter, Anthropic) that can be slow, so each gets a short
-// deadline of its own and shows as unreadable past it, rather than holding up
-// the switches and budgets. A late answer is not wasted: both are cached, so
-// the next poll gets it.
+// The dashboard polls this every 5 s. Claude's balance comes from Anthropic,
+// which can be slow, so it gets a short deadline of its own and shows as
+// unreadable past it, rather than holding up the switches and budgets. A late
+// answer is not wasted: it is cached, so the next poll gets it.
 
 const BALANCE_DEADLINE_MS = 3_000;
-// OpenRouter's balance moves only as videos are voiced.
-const VOICE_CACHE_MS = 30_000;
 
 async function orNull<T>(promise: Promise<T>): Promise<T | null> {
   try {
@@ -32,38 +30,36 @@ async function orNull<T>(promise: Promise<T>): Promise<T | null> {
   }
 }
 
-/** Rejects once `ms` pass; the work itself carries on. */
-function within<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Too slow.")), ms);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
-let voiceCache: { at: number; usd: Promise<number | null> } | null = null;
-
-/** The voice balance, read from OpenRouter at most every half minute. */
-function cachedVoiceCredit(now = Date.now()): Promise<number | null> {
-  if (!voiceCache || now - voiceCache.at > VOICE_CACHE_MS)
-    voiceCache = {
-      at: now,
-      usd: outliveRequest(voice.voiceCreditUsd().catch(() => null)),
-    };
-  return voiceCache.usd;
-}
-
 async function claudeCreditState(): Promise<AdminState["claudeCredit"]> {
   try {
-    return (await within(readClaudeCredit(), BALANCE_DEADLINE_MS)) ?? "no-key";
+    return (
+      (await within(readClaudeCredit(), BALANCE_DEADLINE_MS, "Too slow.")) ??
+      "no-key"
+    );
   } catch {
     return "unreadable";
   }
 }
 
+// Poll today's counters live. The previous six days only need reading again
+// after midnight UTC (and occasionally to catch late writes at the boundary).
+let history:
+  | {
+      day: string;
+      expires: number;
+      days: Awaited<ReturnType<typeof getMcpUsage>>;
+    }
+  | undefined;
+
 /** Agents' MCP calls: today, the last 7 days, and the week's clients. */
 async function mcpUsage(): Promise<AdminState["mcp"]> {
-  const days = await getMcpUsage(7);
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const cached =
+    history?.day === day && history.expires > now ? history.days : null;
+  const days = await getMcpUsage(cached ? 1 : 7, now);
+  if (cached) days.push(...cached);
+  else history = { day, expires: now + 60 * 60_000, days: days.slice(1) };
   const clients = new Map<string, number>();
   for (const day of days)
     for (const [name, count] of Object.entries(day.clients))
@@ -91,7 +87,7 @@ export async function readAdminState(): Promise<AdminState> {
     orNull(videoUsageToday()),
     orNull(readVideoHealth()),
     orNull(voice.voicePausedUntil()),
-    orNull(within(cachedVoiceCredit(), BALANCE_DEADLINE_MS)),
+    orNull(voice.voiceCreditUsd()),
     claudeCreditState(),
     orNull(readComplimentaryUsageToday()),
     orNull(mcpUsage()),
@@ -106,6 +102,7 @@ export async function readAdminState(): Promise<AdminState> {
     videoHealth,
     voicePausedUntil,
     voiceCreditUsd,
+    voiceEndsAt: Number.isFinite(voiceExpiry()) ? voiceExpiry() : null,
     claudeCredit,
     diagramQuota,
     mcp,
