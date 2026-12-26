@@ -16,10 +16,12 @@ import styles from "./workspace.module.css";
 import { VersionPicker } from "./version-picker";
 import type { DiagramVersion } from "./use-diagram-presentation";
 import { RegenerateMenu } from "./regenerate-menu";
+import { DiagramAge } from "./diagram-metadata";
 
 export function RepositoryToolbar({
   repository,
   diagram,
+  lastGenerated,
   historyId,
   historyVisible,
   toggleHistory,
@@ -38,6 +40,8 @@ export function RepositoryToolbar({
 }: {
   repository: string;
   diagram: string;
+  /** When the shown diagram was generated, if the page knows. */
+  lastGenerated?: Date;
   historyId: string;
   historyVisible: boolean;
   toggleHistory: () => void;
@@ -103,24 +107,27 @@ export function RepositoryToolbar({
   );
   return (
     <div className={styles.resultToolbar} data-video={Boolean(video)}>
-      <h1 className={styles.repositoryTitle}>
-        <a
-          href={`https://github.com/${repository}`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span className={styles.owner}>{owner}</span>
-          <span className={styles.slash}>/</span>
-          <wbr />
-          <span className={styles.name}>{name}</span>
-          <ArrowUpRight
-            className={styles.titleArrow}
-            size={18}
-            strokeWidth={2.2}
-            aria-hidden="true"
-          />
-        </a>
-      </h1>
+      <div className={styles.identity}>
+        <h1 className={styles.repositoryTitle}>
+          <a
+            href={`https://github.com/${repository}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span className={styles.owner}>{owner}</span>
+            <span className={styles.slash}>/</span>
+            <wbr />
+            <span className={styles.name}>{name}</span>
+            <ArrowUpRight
+              className={styles.titleArrow}
+              size={18}
+              strokeWidth={2.2}
+              aria-hidden="true"
+            />
+          </a>
+        </h1>
+        <DiagramAge date={lastGenerated} />
+      </div>
       <div className={styles.actions}>
         {infoKey}
         <DiagramExport
