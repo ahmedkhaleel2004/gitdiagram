@@ -246,6 +246,28 @@ describe("repository generation workspace", () => {
     expect(screen.getByText("$0.0076")).toBeInTheDocument();
     expect(screen.queryByText("$0.9999")).not.toBeInTheDocument();
   });
+  it("shows the diagram age under the repository name", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T12:00:00Z"));
+    try {
+      render(
+        <RepositoryWorkspace
+          {...props}
+          lastGenerated={new Date("2026-09-21T12:00:00Z")}
+          state={cached}
+        />,
+      );
+      finish("old");
+      const age = screen.getByText("Generated 3 months ago");
+      expect(age).toBeVisible();
+      expect(
+        screen.getByRole("heading", { name: "acme/demo", level: 1 })
+          .parentElement,
+      ).toContainElement(age);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("uses a quiet loading state during a repository lookup", () => {
     render(
       <RepositoryWorkspace {...props} loading state={{ status: "idle" }} />,

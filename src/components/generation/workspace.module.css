@@ -190,6 +190,25 @@
   opacity: 1;
   transform: none;
 }
+.identity {
+  min-width: 0;
+  max-width: 100%;
+}
+/* The stored diagram's age, kept quiet under the repository name. The
+   reserved line avoids moving the toolbar when the local label appears. */
+.diagramAge {
+  min-height: 18px;
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 480;
+  line-height: 18px;
+  letter-spacing: -0.01em;
+  color: var(--e6-muted);
+  font-variant-numeric: tabular-nums;
+}
+.diagramAge[data-hydrated="false"] {
+  visibility: hidden;
+}
 .actions {
   position: relative;
   display: flex;

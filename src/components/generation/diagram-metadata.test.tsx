@@ -2,7 +2,12 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { GeneratedTime, InfoFacts } from "./diagram-metadata";
+import {
+  DiagramAge,
+  GeneratedTime,
+  InfoFacts,
+  diagramAgeLabel,
+} from "./diagram-metadata";
 
 afterEach(cleanup);
 
@@ -29,6 +34,48 @@ it("reveals the local timestamp once without displaying a server format first", 
   expect(time.parentElement).toHaveAttribute("data-hydrated", "true");
   await act(async () => root.unmount());
   container.remove();
+});
+
+it("labels a diagram age in plain words", () => {
+  const now = new Date("2026-12-21T12:00:00Z");
+  expect(diagramAgeLabel(new Date("2026-12-21T11:59:30Z"), now)).toBe(
+    "Generated just now",
+  );
+  expect(diagramAgeLabel(new Date("2026-12-21T11:30:00Z"), now)).toBe(
+    "Generated 30 minutes ago",
+  );
+  expect(diagramAgeLabel(new Date("2026-12-20T12:00:00Z"), now)).toBe(
+    "Generated 1 day ago",
+  );
+  expect(diagramAgeLabel(new Date("2026-09-21T12:00:00Z"), now)).toBe(
+    "Generated 3 months ago",
+  );
+  expect(diagramAgeLabel(new Date("2025-12-21T12:00:00Z"), now)).toBe(
+    "Generated 1 year ago",
+  );
+  expect(diagramAgeLabel(new Date("not a date"), now)).toBeNull();
+  expect(diagramAgeLabel(new Date("2027-01-01T12:00:00Z"), now)).toBeNull();
+});
+
+it("shows the diagram age with the exact generation time on hover", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-21T12:00:00Z"));
+  try {
+    const date = new Date("2026-09-21T12:00:00Z");
+    render(<DiagramAge date={date} />);
+    const time = screen.getByText("Generated 3 months ago");
+    expect(time).toHaveAttribute("dateTime", date.toISOString());
+    expect(time.getAttribute("title")).toContain("Generated Sep 21, 2026");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("shows no diagram age without a valid date", () => {
+  const { container, rerender } = render(<DiagramAge />);
+  expect(container).toBeEmptyDOMElement();
+  rerender(<DiagramAge date={new Date("not a date")} />);
+  expect(container).toBeEmptyDOMElement();
 });
 
 const audit = {

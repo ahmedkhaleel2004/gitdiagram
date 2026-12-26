@@ -290,6 +290,7 @@ export function RepositoryWorkspace({
           <RepositoryToolbar
             repository={repository}
             diagram={diagram}
+            lastGenerated={presented?.lastGenerated ?? lastGenerated}
             historyId={historyId}
             historyVisible={historyVisible}
             toggleHistory={() => {
