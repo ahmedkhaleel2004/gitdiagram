@@ -133,6 +133,10 @@ const config = {
   // (scripts/cf-build.sh), instead of in each of its two Next builds.
   typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === "1" },
   transpilePackages: ["@aws-sdk/client-s3"],
+  // A new git worktree starts from the newest build cache another checkout
+  // on this machine has, instead of an empty one. Does nothing in CI or in
+  // the main checkout.
+  experimental: { turbopackSeedCacheFromWorktree: true },
   turbopack: {
     resolveAlias: {
       // Mermaid's ELK runs in a Web Worker in the browser, off the page's
