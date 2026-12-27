@@ -59,6 +59,59 @@
   text-wrap: pretty;
 }
 
+/* The private-repository option: a quiet checkbox under the field, and the
+   token field, help link and data-usage note it reveals. */
+.privateToggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 12px 0 0 2px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--e6-ink-2);
+  cursor: pointer;
+}
+
+.privateToggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--e6-inlay);
+  cursor: pointer;
+}
+
+.private {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.privateLabel {
+  display: block;
+  margin: 0 0 0 2px;
+}
+
+.privateWell {
+  height: 52px;
+  padding: 6px 6px 6px 16px;
+}
+
+.privateInput {
+  font-size: 14px;
+}
+
+.privateHelp,
+.privateNote {
+  margin: 0 0 0 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--e6-muted);
+}
+
+.privateHelp {
+  font-size: 13px;
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -229,6 +282,17 @@
 
   .hint code {
     font-size: 11.5px;
+  }
+
+  .privateWell {
+    height: 48px;
+    padding: 4px 4px 4px 14px;
+    border-radius: 14px;
+  }
+
+  /* 16px keeps iOS from zooming into the field. */
+  .privateInput {
+    font-size: 16px;
   }
 
   /* Each row's label sits on its own line above its chips, TRY and

@@ -7,6 +7,8 @@ import { parseGitHubRepoUrl } from "~/features/diagram/github-url";
 import { HOME_EXAMPLES } from "~/features/home/examples";
 
 import { usePrefetchOnIntent, usePrefetchPage } from "~/components/intent-link";
+import { saveCredential } from "~/features/credentials/api";
+import { githubTokenUrl } from "~/features/credentials/github-token-url";
 import {
   clearRecentDiagrams,
   OWNER_PATTERN,
@@ -65,6 +67,12 @@ const WIDE_PLACEHOLDER = "GitHub URL or owner/repo";
 /** What the field takes, with an example. */
 const INVALID_REPOSITORY =
   "Use owner/repo, like fastapi/fastapi, or paste a GitHub link.";
+/** A private repository needs a token before the repository page can read it. */
+const PRIVATE_TOKEN_REQUIRED =
+  "Enter a GitHub token to open a private repository.";
+/** Saving the token failed; say so and stay on the form. */
+const PRIVATE_TOKEN_SAVE_FAILED =
+  "Could not save the GitHub token. Please try again.";
 const canMatch = () => typeof window.matchMedia === "function";
 const subscribeWidth = (onChange: () => void) => {
   if (!canMatch()) return () => undefined;
@@ -156,6 +164,10 @@ export default function MainCard({
   // The first-paint script is in the server's HTML only.
   const hydrated = useHydrated();
   const [error, setError] = useState("");
+  const [privateRepo, setPrivateRepo] = useState(false);
+  const [token, setToken] = useState("");
+  const [tokenError, setTokenError] = useState("");
+  const [savingPrivate, setSavingPrivate] = useState(false);
   const router = useRouter();
   const placeholder = useSyncExternalStore(
     subscribeWidth,
@@ -163,14 +175,38 @@ export default function MainCard({
     placeholderAtFirstPaint,
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const parsedRepo = parseGitHubRepoUrl(repoUrl);
+  const tokenUrl = githubTokenUrl(
+    parsedRepo ? `${parsedRepo.username}/${parsedRepo.repo}` : undefined,
+  );
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingPrivate) return;
     setError("");
+    setTokenError("");
 
     const parsed = parseGitHubRepoUrl(repoUrl);
     if (!parsed) {
       setError(INVALID_REPOSITORY);
       return;
+    }
+
+    if (privateRepo) {
+      const secret = token.trim();
+      if (!secret) {
+        setTokenError(PRIVATE_TOKEN_REQUIRED);
+        return;
+      }
+      setSavingPrivate(true);
+      try {
+        await saveCredential("github_pat", secret);
+      } catch {
+        setTokenError(PRIVATE_TOKEN_SAVE_FAILED);
+        setSavingPrivate(false);
+        return;
+      }
+      setSavingPrivate(false);
     }
 
     router.push(`/${parsed.username}/${parsed.repo}`);
@@ -227,12 +263,88 @@ export default function MainCard({
             enterKeyHint="go"
             required
           />
-          <button type="submit" className={cn("e6-key", styles.key)}>
+          <button
+            type="submit"
+            className={cn("e6-key", styles.key)}
+            disabled={savingPrivate}
+          >
             <span className={styles.keyLabel}>Diagram</span>
             {/* Shown while the field has focus: Enter submits it. */}
             <kbd aria-hidden="true">↵</kbd>
           </button>
         </div>
+        <label className={styles.privateToggle} htmlFor="private-repository">
+          <input
+            id="private-repository"
+            type="checkbox"
+            checked={privateRepo}
+            onChange={(e) => {
+              setPrivateRepo(e.target.checked);
+              setTokenError("");
+            }}
+          />
+          Private repository
+        </label>
+        {privateRepo && (
+          <div className={styles.private}>
+            <label
+              htmlFor="github-token-input"
+              className={cn("e6-kicker", styles.privateLabel)}
+            >
+              GitHub personal access token
+            </label>
+            <div
+              className={cn("e6-well", styles.privateWell)}
+              data-invalid={Boolean(tokenError)}
+            >
+              <input
+                id="github-token-input"
+                type="password"
+                className={cn("e6-input", styles.privateInput, "ph-no-capture")}
+                placeholder="github_pat_..."
+                value={token}
+                onChange={(e) => {
+                  setToken(e.target.value);
+                  if (tokenError) setTokenError("");
+                }}
+                aria-describedby={
+                  tokenError ? "github-token-error" : "github-token-note"
+                }
+                aria-invalid={Boolean(tokenError)}
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </div>
+            <p className={styles.privateHelp}>
+              <a
+                href={tokenUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="e6-link"
+              >
+                Create token on GitHub
+              </a>{" "}
+              with Contents: Read-only.
+            </p>
+            <p id="github-token-note" className={styles.privateNote}>
+              Your token is kept in a protected browser cookie for 30 days.
+              Repository content is sent to the AI provider to generate your
+              diagram. Private diagrams are stored privately on GitDiagram.
+            </p>
+            {tokenError && (
+              <p
+                key="token-error"
+                id="github-token-error"
+                className={cn("status-message", styles.error)}
+                role="alert"
+              >
+                {tokenError}
+              </p>
+            )}
+          </div>
+        )}
       </form>
 
       {error ? (

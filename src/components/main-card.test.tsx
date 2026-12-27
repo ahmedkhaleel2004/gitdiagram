@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MainCard from "~/components/main-card";
@@ -6,6 +12,11 @@ import { recordRecentDiagram } from "~/features/recent/recent-diagrams";
 
 const { capture } = vi.hoisted(() => ({ capture: vi.fn() }));
 vi.mock("~/lib/analytics-client", () => ({ captureAnalyticsEvent: capture }));
+
+const credentials = vi.hoisted(() => ({ saveCredential: vi.fn() }));
+vi.mock("~/features/credentials/api", () => ({
+  saveCredential: credentials.saveCredential,
+}));
 
 const push = vi.fn();
 
@@ -132,5 +143,149 @@ describe("MainCard", () => {
     preview.mockClear();
     fireEvent.pointerEnter(flask, { pointerType: "touch" });
     expect(preview).not.toHaveBeenCalled();
+  });
+
+  describe("private repositories", () => {
+    beforeEach(() => {
+      credentials.saveCredential.mockReset();
+      credentials.saveCredential.mockResolvedValue({
+        openaiApiKeyConfigured: false,
+        githubPatConfigured: true,
+      });
+    });
+
+    it("hides the token field until the private box is ticked", () => {
+      render(<MainCard />);
+      const checkbox = screen.getByRole("checkbox", {
+        name: "Private repository",
+      });
+      expect(checkbox).not.toBeChecked();
+      expect(
+        screen.queryByLabelText("GitHub personal access token"),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(checkbox);
+
+      expect(checkbox).toBeChecked();
+      const tokenInput = screen.getByLabelText("GitHub personal access token");
+      expect(tokenInput).toHaveAttribute("type", "password");
+      expect(tokenInput).toHaveClass("ph-no-capture");
+      const link = screen.getByRole("link", {
+        name: "Create token on GitHub",
+      });
+      const url = new URL(link.getAttribute("href")!);
+      expect(url.origin + url.pathname).toBe(
+        "https://github.com/settings/personal-access-tokens/new",
+      );
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({
+        contents: "read",
+        expires_in: "30",
+      });
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(
+        screen.getByText(
+          /Your token is kept in a protected browser cookie for 30 days/,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("prefills the token link with the owner typed in the field", () => {
+      render(<MainCard />);
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "GitHub repository" }),
+        { target: { value: "acme/demo" } },
+      );
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Private repository" }),
+      );
+
+      const link = screen.getByRole("link", {
+        name: "Create token on GitHub",
+      });
+      const url = new URL(link.getAttribute("href")!);
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({
+        contents: "read",
+        expires_in: "30",
+        target_name: "acme",
+      });
+    });
+
+    it("saves a private repository token and opens the repository", async () => {
+      render(<MainCard />);
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "GitHub repository" }),
+        { target: { value: "acme/demo" } },
+      );
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Private repository" }),
+      );
+      fireEvent.change(screen.getByLabelText("GitHub personal access token"), {
+        target: { value: "  github_pat_fine_grained  " },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Diagram" }));
+
+      await waitFor(() =>
+        expect(credentials.saveCredential).toHaveBeenCalledWith(
+          "github_pat",
+          "github_pat_fine_grained",
+        ),
+      );
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/acme/demo"));
+    });
+
+    it("asks for a token when the box is ticked and the field is empty", async () => {
+      render(<MainCard />);
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "GitHub repository" }),
+        { target: { value: "acme/demo" } },
+      );
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Private repository" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Diagram" }));
+
+      expect(
+        await screen.findByText(
+          "Enter a GitHub token to open a private repository.",
+        ),
+      ).toBeInTheDocument();
+      expect(credentials.saveCredential).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("shows a plain error and does not navigate when saving the token fails", async () => {
+      credentials.saveCredential.mockRejectedValueOnce(new Error("nope"));
+      render(<MainCard />);
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "GitHub repository" }),
+        { target: { value: "acme/demo" } },
+      );
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Private repository" }),
+      );
+      fireEvent.change(screen.getByLabelText("GitHub personal access token"), {
+        target: { value: "github_pat_fine_grained" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Diagram" }));
+
+      expect(
+        await screen.findByText(
+          "Could not save the GitHub token. Please try again.",
+        ),
+      ).toBeInTheDocument();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("opens a public repository without touching the saved token", async () => {
+      render(<MainCard />);
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "GitHub repository" }),
+        { target: { value: "facebook/react" } },
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Diagram" }));
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/facebook/react"));
+      expect(credentials.saveCredential).not.toHaveBeenCalled();
+    });
   });
 });

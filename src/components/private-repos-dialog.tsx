@@ -10,6 +10,7 @@ import {
   type GitHubConnectFailure,
   type GitHubConnectSource,
 } from "~/features/credentials/github-connect";
+import { githubTokenUrl } from "~/features/credentials/github-token-url";
 import { captureAnalyticsEvent } from "~/lib/analytics-client";
 
 import {
@@ -123,19 +124,10 @@ export function PrivateReposDialog({
   connectError,
   ...props
 }: PrivateReposDialogProps) {
-  const tokenUrl = new URL(
-    "https://github.com/settings/personal-access-tokens/new",
-  );
-  tokenUrl.search = new URLSearchParams({
-    name: "GitDiagram",
-    description: "Read selected repositories to generate architecture diagrams",
-    expires_in: "30",
-    contents: "read",
-    ...(repository ? { target_name: repository.split("/")[0]! } : {}),
-  }).toString();
+  const tokenUrl = githubTokenUrl(repository);
   const aiPrompt = [
     `Help me connect ${repository ? `https://github.com/${repository}` : "a private GitHub repository"} to GitDiagram.`,
-    `Use my browser to open ${tokenUrl.toString()} and create a fine-grained personal access token named GitDiagram that expires in 30 days.`,
+    `Use my browser to open ${tokenUrl} and create a fine-grained personal access token named GitDiagram that expires in 30 days.`,
     repository
       ? `Choose the resource owner ${repository.split("/")[0]} and grant access only to the ${repository} repository.`
       : "Ask me which repository I want to use, then choose its resource owner and grant access only to that repository.",
@@ -187,7 +179,7 @@ export function PrivateReposDialog({
             ; <strong>Contents: Read-only</strong> is already set.
           </>
         ),
-        url: tokenUrl.toString(),
+        url: tokenUrl,
         linkLabel: "Create token on GitHub",
         aiPrompt,
       }}
