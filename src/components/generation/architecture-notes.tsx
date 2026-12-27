@@ -58,13 +58,7 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
         <FileText size={15} aria-hidden="true" />
         <span>Architecture overview</span>
         <span className={styles.notesState}>
-          {text
-            ? streaming
-              ? "Live"
-              : "Read"
-            : streaming
-              ? "Thinking"
-              : "Up next"}
+          {text ? (streaming ? "Live" : "Read") : "Thinking"}
         </span>
         <ChevronDown size={15} className={styles.chevron} aria-hidden="true" />
       </button>
@@ -86,7 +80,7 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
             }}
           >
             {text ? (
-              <div className={styles.prose}>
+              <div key="prose" className={styles.prose}>
                 <ProseBlocks
                   blocks={explanationOutline(text).blocks}
                   classes={PROSE}
@@ -97,17 +91,15 @@ export const ArchitectureNotes = memo(function ArchitectureNotes({
                 )}
               </div>
             ) : (
-              <div className={styles.notesEmpty}>
-                <p className={streaming ? "sr-only" : undefined}>
+              <div key="empty" className={styles.notesEmpty}>
+                <p className="sr-only">
                   A live overview will appear here as we analyze the repository.
                 </p>
                 {/* Where the first words will land: they take its place. */}
-                {streaming && (
-                  <div className={styles.notesWaiting} aria-hidden="true">
-                    <i />
-                    <i />
-                  </div>
-                )}
+                <div className={styles.notesWaiting} aria-hidden="true">
+                  <i />
+                  <i />
+                </div>
               </div>
             )}
           </div>

@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+import type { Viewport } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { notFound } from "next/navigation";
 import { ReelsFeed } from "~/components/explainer/reels/reels-feed";
@@ -8,7 +8,7 @@ import {
   type VideoPage,
 } from "~/features/explainer/catalog-types";
 import type { VideoArtifact } from "~/features/explainer/types";
-import { SITE_URL } from "~/lib/site";
+import { videoPageMetadata } from "~/features/guide/article-metadata";
 import { getVideoPage } from "~/server/explainer/catalog";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
 import {
@@ -17,38 +17,12 @@ import {
 } from "~/server/explainer/store";
 import { errorText, logEvent } from "~/server/log";
 
-const title = "GitHub Reels | GitDiagram";
-const description =
-  "Swipe through one-minute video tours of GitHub's biggest repositories.";
-
-const image = (path: string) => ({
-  url: path,
-  width: 1200,
-  height: 630,
-  alt: "GitDiagram",
+export const metadata = videoPageMetadata({
+  path: "/reels",
+  title: "GitHub Reels | GitDiagram",
+  description:
+    "Swipe through one-minute video tours of GitHub's biggest repositories.",
 });
-
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical: "/reels" },
-  openGraph: {
-    type: "website",
-    locale: "en_US",
-    url: `${SITE_URL}/reels`,
-    title,
-    description,
-    siteName: "GitDiagram",
-    images: [image("/opengraph-image.png")],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title,
-    description,
-    creator: "@ahmedkhaleel2004",
-    images: [image("/twitter-image.png")],
-  },
-};
 
 // The feed reaches under the notch and the home bar; its own layout keeps
 // its text and buttons clear of them.

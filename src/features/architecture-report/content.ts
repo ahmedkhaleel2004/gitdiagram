@@ -17,15 +17,13 @@ export const REPORT_SCRIPTS = `${GITHUB_REPO_URL}/tree/main/scripts/architecture
 export const REPORT_TITLE = `How the ${data.sample.size.toLocaleString("en-US")} most-starred open-source repositories are built (2026)`;
 export const REPORT_DESCRIPTION = `What ${data.sample.size.toLocaleString("en-US")} architecture diagrams of the most-starred GitHub repositories show: a third of projects started since 2025 draw an AI agent as a user, how often they ship a CLI, a web UI, a data store or a monorepo, by language. Method and dataset included.`;
 
-type Era = (typeof data.byEra)[number];
-type Language = (typeof data.byLanguage)[number];
-const eras = data.byEra as Era[];
+const eras = data.byEra;
 const firstEra = eras[0]!;
 const lastEra = eras.at(-1)!;
 const llmPeak = [...eras].sort((a, b) => b.llm - a.llm)[0]!;
 const trait = (key: string) => data.traits.find((t) => t.key === key)!;
 const language = (name: string) =>
-  (data.byLanguage as Language[]).find((row) => row.language === name)!;
+  data.byLanguage.find((row) => row.language === name)!;
 
 const percent = (value: number) => `${value}%`;
 const count = (value: number) => value.toLocaleString("en-US");
@@ -63,7 +61,7 @@ export const REPORT_LIMITS = [
   "Diagrams are written by an AI model from the file tree, the README and up to 12 source files, then checked against the real tree. They show the main parts, not every file, and can miss or misname a part.",
   `Diagram size is set by GitDiagram, not by the repository: a diagram has at most 34 components, so the median of ${data.size.components.median} says more about the generator than about the code.`,
   "Traits are found by matching words in component and group names (the rules are below and in the dataset). A component named differently is missed; a name that matches by accident is counted.",
-  `Lists, books and courses are included, because they are among the most-starred repositories (${count(data.sample.languages.find((l) => l.name === "No primary language")?.repositories ?? 0)} have no primary language).`,
+  `Lists, books and courses are included, because they are among the most-starred repositories (${count(data.sample.noPrimaryLanguage)} have no primary language).`,
   `Diagrams were made between ${data.sample.diagramDates.first} and ${data.sample.diagramDates.last}; a repository may have changed since its diagram was made.`,
 ];
 
@@ -93,7 +91,7 @@ export function reportMarkdown(): string {
     "",
     "| Language | Repositories | CLI | Web UI | Plugins | Data store | Workspace folders | LLM |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ...(data.byLanguage as Language[]).map(
+    ...data.byLanguage.map(
       (l) =>
         `| ${l.language} | ${l.repositories} | ${percent(l.cli)} | ${percent(l.web)} | ${percent(l.plugins)} | ${percent(l.storage)} | ${percent(l.workspace)} | ${percent(l.llm)} |`,
     ),

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   POPULAR,
@@ -19,11 +19,19 @@ describe("/most-starred-repositories", () => {
     });
   });
 
+  it("has a share picture", () => {
+    expect(metadata.openGraph).toMatchObject({
+      images: [expect.objectContaining({ url: "/opengraph-image.png" })],
+    });
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/opengraph-image.png"],
+    });
+  });
+
   it("links every listed repository to its lowercase diagram page", () => {
     const { container } = render(<MostStarredRepositoriesPage />);
-    expect(
-      screen.getByRole("heading", { level: 1, name: /most-starred/i }),
-    ).toBeInTheDocument();
+    expect(container.querySelector("h1")?.textContent).toMatch(/most-starred/i);
     const hrefs = new Set(
       Array.from(container.querySelectorAll("ol a")).map((a) =>
         a.getAttribute("href"),
@@ -43,6 +51,9 @@ describe("/most-starred-repositories", () => {
   it("serves the same list as Markdown", async () => {
     const response = markdown();
     expect(response.headers.get("content-type")).toContain("text/markdown");
+    expect(response.headers.get("link")).toBe(
+      '<https://gitdiagram.com/most-starred-repositories>; rel="canonical"',
+    );
     const body = await response.text();
     expect(body).toBe(popularMarkdown());
     const first = POPULAR.entries[0];

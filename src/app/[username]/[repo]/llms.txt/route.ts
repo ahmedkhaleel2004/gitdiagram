@@ -4,13 +4,8 @@ import { repositoryMarkdownResponse } from "~/server/repository-markdown";
 // /{owner}/{repo}.md and `Accept: text/markdown` requests for the page here
 // (or to ./[sponsor] while a sponsor has the Markdown placement).
 
-// Keep equal to REPOSITORY_MARKDOWN_REVALIDATE (Next reads a literal).
-export const revalidate = 21600;
-export const dynamicParams = true;
-
-export function generateStaticParams() {
-  return [];
-}
+// Rendered on every request and never stored (repository-markdown.ts says why).
+export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,

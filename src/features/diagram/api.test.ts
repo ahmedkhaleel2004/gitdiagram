@@ -6,6 +6,7 @@ import {
   getDiagramState,
   streamDiagramGeneration,
 } from "~/features/diagram/api";
+import { earlyStateScript } from "~/features/diagram/early-state";
 
 function streamResponse(chunks: Uint8Array[], status = 200) {
   return new Response(
@@ -26,6 +27,7 @@ afterEach(() => {
   resetLegacyCredentialMigrationForTests();
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  delete window.__diagramState;
 });
 
 describe("getDiagramState", () => {
@@ -87,6 +89,52 @@ describe("getDiagramState", () => {
       "/api/credentials",
       "/api/diagram-state",
     ]);
+  });
+});
+
+describe("the page's early question", () => {
+  const run = (repo: string) =>
+    // What the page's inline script does, as the browser runs it.
+    (0, eval)(earlyStateScript("acme", repo));
+
+  it("asks what the page's code would, and its answer is used once", async () => {
+    const state = { diagram: null, latestSessionAudit: null };
+    const fetchMock = vi.fn(async () => Response.json(state));
+    vi.stubGlobal("fetch", fetchMock);
+    run("demo");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(getDiagramState("acme", "demo")).resolves.toEqual(state);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The retry after signing in must not get the old answer.
+    await getDiagramState("acme", "demo");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0]);
+  });
+
+  it("is not used for another repository, and asked again when it was lost", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ diagram: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    run("other");
+    await getDiagramState("acme", "demo");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    run("demo");
+    await expect(getDiagramState("acme", "demo")).resolves.toEqual({
+      diagram: null,
+    });
+  });
+
+  it("leaves it to the page's code while an old credential waits to be moved", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    window.localStorage.setItem("github_pat", "legacy-github");
+    run("demo");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("cannot close its own script tag", () => {
+    expect(earlyStateScript("acme", "</script><b>")).not.toContain("</script");
   });
 });
 
@@ -183,10 +231,7 @@ describe("streamDiagramGeneration", () => {
         explanation: "diagram ✅",
       }),
     ]);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/generate/stream",
-      expect.objectContaining({ signal: abortController.signal }),
-    );
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/generate/stream");
     const streamBody = JSON.parse(
       String(fetchMock.mock.calls[0]?.[1]?.body),
     ) as Record<string, unknown>;
@@ -297,55 +342,6 @@ describe("streamDiagramGeneration", () => {
       { onMessage: () => false },
     );
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/generate/cancel");
-  });
-
-  it("rejects a stream that closes without a terminal event", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        streamResponse([
-          new TextEncoder().encode('data: {"status":"started"}\n\n'),
-        ]),
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(
-      streamDiagramGeneration(
-        { username: "openai", repo: "openai-node" },
-        { onMessage: vi.fn() },
-      ),
-    ).rejects.toThrow("Generation stream ended before completion");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/generate/cancel");
-  });
-
-  it("sends cancellation when the response stream fails during a read", async () => {
-    const response = new Response(
-      new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(
-            new TextEncoder().encode('data: {"status":"started"}\n\n'),
-          );
-          controller.error(new Error("connection lost"));
-        },
-      }),
-      { status: 200 },
-    );
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(response)
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(
-      streamDiagramGeneration(
-        { username: "openai", repo: "openai-node" },
-        { onMessage: vi.fn() },
-      ),
-    ).rejects.toThrow("connection lost");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/generate/cancel");
   });

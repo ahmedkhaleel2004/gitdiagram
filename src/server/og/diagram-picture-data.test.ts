@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getStoredDiagramArtifact, cacheOptions } = vi.hoisted(() => ({
-  getStoredDiagramArtifact: vi.fn(),
+const { getPublicDiagramArtifact, cacheOptions } = vi.hoisted(() => ({
+  getPublicDiagramArtifact: vi.fn(),
   cacheOptions: [] as Array<{ tags: string[] }>,
 }));
 
@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({
     },
 }));
 vi.mock("~/server/storage/artifact-store", () => ({
-  getStoredDiagramArtifact,
+  getPublicDiagramArtifact,
 }));
 
 import { getDiagramPictureData } from "./diagram-picture-data";
@@ -42,45 +42,40 @@ const graph = {
 
 function stored(overrides: Record<string, unknown> = {}) {
   return {
-    artifact: {
-      visibility: "public",
-      diagram: "flowchart TD",
-      graph,
-      stargazerCount: 7,
-      ...overrides,
-    },
+    visibility: "public",
+    diagram: "flowchart TD",
+    graph,
+    stargazerCount: 7,
+    ...overrides,
   };
 }
 
 describe("getDiagramPictureData", () => {
   beforeEach(() => {
-    getStoredDiagramArtifact.mockReset();
+    getPublicDiagramArtifact.mockReset();
     cacheOptions.length = 0;
   });
 
   it("reads only the public namespace and tags the read with the page's tag", async () => {
-    getStoredDiagramArtifact.mockResolvedValue(stored());
+    getPublicDiagramArtifact.mockResolvedValue(stored());
     await expect(getDiagramPictureData("acme", "demo")).resolves.toEqual({
       kind: "graph",
       graph,
       stargazerCount: 7,
     });
-    expect(getStoredDiagramArtifact).toHaveBeenCalledWith({
-      username: "acme",
-      repo: "demo",
-    });
+    expect(getPublicDiagramArtifact).toHaveBeenCalledWith("acme", "demo");
     expect(cacheOptions[0]?.tags).toEqual(["public-diagram-state:acme:demo"]);
   });
 
   it("never draws a private diagram", async () => {
-    getStoredDiagramArtifact.mockResolvedValue(
+    getPublicDiagramArtifact.mockResolvedValue(
       stored({ visibility: "private" }),
     );
     await expect(getDiagramPictureData("acme", "demo")).resolves.toBeNull();
   });
 
   it("falls back to the repository card for diagrams without a graph", async () => {
-    getStoredDiagramArtifact.mockResolvedValue(stored({ graph: null }));
+    getPublicDiagramArtifact.mockResolvedValue(stored({ graph: null }));
     await expect(getDiagramPictureData("acme", "demo")).resolves.toEqual({
       kind: "card",
       stargazerCount: 7,
@@ -90,11 +85,11 @@ describe("getDiagramPictureData", () => {
   it("rejects names GitHub cannot have before reading storage", async () => {
     await expect(getDiagramPictureData("../x", "demo")).resolves.toBeNull();
     await expect(getDiagramPictureData("acme", "..")).resolves.toBeNull();
-    expect(getStoredDiagramArtifact).not.toHaveBeenCalled();
+    expect(getPublicDiagramArtifact).not.toHaveBeenCalled();
   });
 
   it("has nothing to draw before the first diagram", async () => {
-    getStoredDiagramArtifact.mockResolvedValue(null);
+    getPublicDiagramArtifact.mockResolvedValue(null);
     await expect(getDiagramPictureData("acme", "demo")).resolves.toBeNull();
   });
 });

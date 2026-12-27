@@ -229,8 +229,7 @@
 }
 
 /* Phones: Relevance, Most stars and Newest side by side, a full-width row
-   over the count and the listings (the full Sort select folds behind Filter
-   there). */
+   over the count and the listings (the full Sort select is hidden there). */
 .sortSwitch,
 .switchSkeleton {
   display: none;
@@ -434,10 +433,6 @@
 
 .row:active {
   background: rgba(var(--e6-shade), calc(0.045 * var(--e6-shade-a)));
-}
-
-.nameCell {
-  min-width: 0;
 }
 
 .nameLink {
@@ -719,16 +714,9 @@
   height: 16px;
 }
 
-.noticeKeys {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 10px;
-  max-width: 100%;
-}
-
-/* A long owner/repo on the key wraps rather than running out of the tray. */
-.noticeKeys .noticeKey {
+/* A long owner/repo on the key wraps rather than running out of the tray
+   (after .noticeKey, or that one's padding wins). */
+.noticeRepoKey {
   max-width: 100%;
   height: auto;
   padding-block: 10px;
@@ -750,23 +738,8 @@
   color: var(--e6-muted);
 }
 
-/* Spacing does the separating once the row can wrap. */
-.guides .guideDot {
-  display: none;
-}
-
-.guides a {
-  font-size: 13px;
-  white-space: nowrap;
-}
-
 .guides > span {
   white-space: nowrap;
-}
-
-.guideDot {
-  margin: 0 8px;
-  color: var(--e6-faint);
 }
 
 /* ───── loading ───── */
@@ -949,26 +922,9 @@
 
 .previewBody {
   position: relative;
-  height: 290px;
   margin: 0 8px 8px;
   overflow: hidden;
   border-radius: 12px;
-}
-
-.previewChart {
-  height: 100%;
-  overflow: hidden;
-  padding: 0;
-}
-
-.previewDiagram {
-  overflow: hidden;
-  padding: 12px 8px;
-}
-
-.previewDiagram svg {
-  width: 100%;
-  height: 100%;
 }
 
 /* ───── narrower screens ───── */
@@ -1198,8 +1154,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .preview,
-  .filterFields[data-open] {
+  .preview {
     animation: none;
   }
 
@@ -1270,9 +1225,6 @@
 
 .previewPlane {
   position: absolute !important;
-  top: 50%;
-  left: 50%;
-  transform-origin: center;
 }
 
 .afterControls {
@@ -1294,8 +1246,9 @@
   -webkit-mask-composite: source-in;
 }
 
-/* The sort and star filter: in the row on wide screens; on phones they
-   fold behind one Filter key beside the search. */
+/* The sort and star filter: in the row on wide screens. On phones the star
+   filter folds behind the Filter key beside the search, and the order is the
+   switch above the listings. */
 .filterFields {
   display: contents;
 }
@@ -1308,10 +1261,6 @@
   .controls {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px;
-  }
-
-  .controls > :first-child {
-    grid-column: auto;
   }
 
   /* The field says what it is; the label stays for screen readers. */
@@ -1360,6 +1309,13 @@
     gap: 10px;
     margin-top: 6px;
     animation: filters-in 180ms var(--ease-out);
+  }
+}
+
+/* After the rule that animates it, or that one wins. */
+@media (prefers-reduced-motion: reduce) {
+  .filterFields[data-open] {
+    animation: none;
   }
 }
 

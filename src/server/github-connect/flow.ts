@@ -103,6 +103,8 @@ export function sanitizeReturnPath(value: string | null): string | null {
     return null;
   }
   if (url.origin !== "https://gitdiagram.invalid") return null;
+  // Tidied up, "/..//evil.example" is "//evil.example": another site's address.
+  if (url.pathname.startsWith("//")) return null;
   if (url.pathname.startsWith("/api/")) return null;
   url.searchParams.delete("github");
   url.searchParams.delete("github_from");
@@ -115,7 +117,9 @@ export function returnUrl(
   flow: Pick<GitHubConnectFlow, "returnTo" | "source">,
   result: string,
 ): URL {
-  const url = new URL(flow.returnTo, origin);
+  let url = new URL(flow.returnTo, origin);
+  // Whatever the cookie says, nobody is sent to another site from here.
+  if (url.origin !== new URL(origin).origin) url = new URL("/", origin);
   url.searchParams.set("github", result);
   if (flow.source === "menu") url.searchParams.set("github_from", "menu");
   return url;

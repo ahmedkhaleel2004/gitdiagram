@@ -14,7 +14,7 @@ import build from "../.open-next/build.json";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { handler as routingLayer } from "../.open-next/middleware/handler.mjs";
 import { handler } from "../.open-next/server-functions/default/handler.mjs";
-import { isSharedCacheRequest } from "../src/lib/cloudflare-edge";
+import { isSharedCacheRequest, sameText } from "../src/lib/cloudflare-edge";
 import {
   CACHE_ENTRY_PATH,
   ENTRY_WANTED,
@@ -43,14 +43,6 @@ interface Env {
 interface Context {
   waitUntil(promise: Promise<unknown>): void;
 }
-
-const sameText = (given: string, wanted: string): boolean => {
-  if (given.length !== wanted.length) return false;
-  let difference = 0;
-  for (let index = 0; index < given.length; index += 1)
-    difference |= given.charCodeAt(index) ^ wanted.charCodeAt(index);
-  return difference === 0;
-};
 
 /**
  * GET: a cached page's entry for a location rechecking its copy: 200 with

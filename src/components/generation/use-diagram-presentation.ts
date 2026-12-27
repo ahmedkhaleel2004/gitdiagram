@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { DiagramStreamState } from "~/features/diagram/types";
 
+import { ENGINE_FAILED } from "~/features/diagram/elk-start";
 import {
   diagramPresentation,
   type PresentedDiagram,
@@ -23,6 +24,7 @@ export function useDiagramPresentation(
   loading: boolean,
   lastGenerated: Date | undefined,
   onRenderError: (message: string) => void,
+  onDrawAgain: () => void,
 ) {
   // Only this workspace holds the history, including for private repos.
   const [versions, setVersions] = useState<Versions>({ entries: [] });
@@ -36,7 +38,7 @@ export function useDiagramPresentation(
   const [failedKey, setFailedKey] = useState<string>();
   const presentation = diagramPresentation(state, loading, latest, failedKey);
   const { candidateKey } = presentation;
-  const complete = () => {
+  const present = () => {
     if (!candidateKey || !state.diagram || candidateKey === failedKey) return;
     const next = {
       key: candidateKey,
@@ -47,7 +49,11 @@ export function useDiagramPresentation(
     setVersions((current) => {
       const last = current.entries[0];
       if (last?.key === candidateKey) return current;
-      if (!last || state.status !== "complete" || state.startedAt === undefined)
+      if (
+        !last ||
+        (state.status !== "complete" && state.status !== "diagram_compiling") ||
+        state.startedAt === undefined
+      )
         return { entries: [{ ...next, number: 1 }] };
 
       // Identical output refreshes that version's metadata. Never evict the
@@ -71,23 +77,41 @@ export function useDiagramPresentation(
       };
     });
   };
+  // Shown while its run was being saved: Info gets what the end of the run
+  // brought (its cost, when it was made).
+  if (
+    state.status === "complete" &&
+    latest?.key === candidateKey &&
+    latest?.state.status === "diagram_compiling"
+  )
+    setVersions((current) => ({
+      ...current,
+      entries: current.entries.map((entry) =>
+        entry.key === candidateKey ? { ...entry, state, lastGenerated } : entry,
+      ),
+    }));
+  // The diagram is here but the code that lays it out is not: it can be
+  // drawn again without a new run. Kept here, as the end of the run
+  // clears the state's own error.
+  const [engineFailed, setEngineFailed] = useState(false);
   const fail = (message: string) => {
+    setEngineFailed(message.includes(ENGINE_FAILED));
     setFailedKey(candidateKey);
     onRenderError(message);
-  };
-  const result = presented ?? {
-    diagram: state.diagram ?? "",
-    state,
-    lastGenerated,
   };
   // Comparing never changes the candidate or starts another render.
   return {
     presented,
-    result,
+    diagram: presented?.diagram ?? state.diagram ?? "",
     ...presentation,
     layers: [...presentation.layers, ...entries.slice(1)],
-    complete,
+    complete: present,
     fail,
+    engineFailed: engineFailed && presentation.renderFailed,
+    drawAgain: () => {
+      setFailedKey(undefined);
+      onDrawAgain();
+    },
     versions: entries,
     viewingPrevious: presented !== latest,
     selectVersion,

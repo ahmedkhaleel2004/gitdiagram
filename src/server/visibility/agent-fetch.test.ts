@@ -10,7 +10,8 @@ vi.mock("next/server", () => ({
 const { upstashPipeline } = vi.hoisted(() => ({ upstashPipeline: vi.fn() }));
 vi.mock("~/server/storage/upstash", () => ({ upstashPipeline }));
 
-import { agentFamily, readAgentFetches, recordAgentFetch } from "./agent-fetch";
+import { agentFamily } from "~/lib/agent-families";
+import { readAgentFetches, recordAgentFetch } from "./agent-fetch";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -116,5 +117,10 @@ describe("crawler and AI agent counts", () => {
       },
       { date: "2026-09-28", families: {}, surfaces: {} },
     ]);
+  });
+
+  it("fails when a day could not be read, instead of counting none", async () => {
+    upstashPipeline.mockResolvedValue([{ error: "ERR down" }, { result: [] }]);
+    await expect(readAgentFetches(2)).rejects.toThrow("ERR down");
   });
 });

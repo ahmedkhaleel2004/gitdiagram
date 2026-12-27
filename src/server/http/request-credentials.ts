@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   clearGitHubConnection,
+  credentialCookieOptions,
   readGitHubConnection,
   resolveGitHubConnection,
   type CookieWriter,
@@ -56,16 +57,6 @@ const COOKIE_NAMES: Record<CredentialKind, string> = {
   github_pat: "gitdiagram_github_pat",
 };
 
-function cookieOptions(maxAge: number) {
-  return {
-    httpOnly: true,
-    sameSite: "strict" as const,
-    secure: process.env.NODE_ENV === "production",
-    path: "/api",
-    maxAge,
-  };
-}
-
 function readCredential(
   cookieStore: Awaited<ReturnType<typeof cookies>>,
   kind: CredentialKind,
@@ -95,7 +86,7 @@ export function clearStoredCredential(
   cookieStore: CookieWriter,
   kind: CredentialKind,
 ): void {
-  cookieStore.set(COOKIE_NAMES[kind], "", cookieOptions(0));
+  cookieStore.set(COOKIE_NAMES[kind], "", credentialCookieOptions(0));
 }
 
 export async function getCredentialStatus(): Promise<CredentialStatus> {
@@ -111,7 +102,7 @@ export async function setCredential(
   cookieStore.set(
     COOKIE_NAMES[kind],
     credential,
-    cookieOptions(CREDENTIAL_COOKIE_MAX_AGE_SECONDS),
+    credentialCookieOptions(CREDENTIAL_COOKIE_MAX_AGE_SECONDS),
   );
   // One GitHub credential at a time: the one set last is the one used.
   if (kind === "github_pat") clearGitHubConnection(cookieStore);
@@ -140,10 +131,7 @@ export async function resolveRequestCredentials(
   explicit: RequestCredentials = {},
 ): Promise<RequestCredentials> {
   if (!isSameOriginRequest(request)) {
-    return {
-      ...explicit,
-      githubStorageKey: explicit.githubStorageKey ?? explicit.githubPat,
-    };
+    return { ...explicit, githubStorageKey: explicit.githubPat };
   }
 
   const cookieStore = await cookies();

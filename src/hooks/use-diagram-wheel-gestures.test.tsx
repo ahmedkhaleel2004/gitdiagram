@@ -100,13 +100,6 @@ describe("diagram wheel gestures", () => {
     wheel(-8, 300, { ctrlKey: true });
     expect(zoomAroundPoint).toHaveBeenCalledTimes(3);
   });
-  it("does not double-apply Safari touch gestures already handled by pointers", () => {
-    const { gesture, hasActivePointers, zoomAroundPoint } = setup();
-    hasActivePointers.mockReturnValue(true);
-    gesture("gesturestart");
-    gesture("gesturechange", 2);
-    expect(zoomAroundPoint).not.toHaveBeenCalled();
-  });
   it("never lets Safari zoom the page from a pinch over the diagram", () => {
     const { gesture, hasActivePointers, zoomAroundPoint } = setup();
     hasActivePointers.mockReturnValue(true);

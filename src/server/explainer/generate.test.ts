@@ -96,7 +96,7 @@ beforeEach(() => {
   mocks.readRepositoryForVideo.mockResolvedValue({
     meta: {},
     prompt: {},
-    facts: { name: "b", paths: [], sourceText: "", images: [] },
+    facts: { paths: [], sourceText: "", images: [] },
     sourceFileCount: 3,
     pictures: [],
   });
@@ -129,7 +129,6 @@ describe("generateExplainerVideo", () => {
       meta: {},
       prompt: {},
       facts: {
-        name: "b",
         paths: [],
         sourceText: "",
         images: ["img1", "img2", "img3"],
@@ -234,7 +233,7 @@ describe("generateExplainerVideo", () => {
       untilAborted(signal, log),
     );
     mocks.narrateBeats.mockImplementation(
-      (_beats, signal: AbortSignal) =>
+      (_beats, _say, signal: AbortSignal) =>
         new Promise((_, reject) =>
           signal.addEventListener("abort", () =>
             reject(signal.reason as Error),

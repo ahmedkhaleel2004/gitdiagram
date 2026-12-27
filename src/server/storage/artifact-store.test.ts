@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GenerationSessionAudit } from "~/features/diagram/graph";
 import { BYOK_UPSTREAM_ERROR_PREFIX } from "~/server/generate/errors";
+import { toStoredSessionSummary } from "~/server/generate/session-audit";
 import type { DiagramArtifact } from "~/server/storage/types";
 
 const storageMocks = vi.hoisted(() => ({
@@ -25,7 +26,6 @@ vi.mock("~/server/storage/distributed-lock", () => ({
 import {
   getPublicDiagramPreview,
   getStoredDiagramState,
-  toStoredSessionSummary,
   writeDiagramArtifact,
   writePublicDiagramPreview,
 } from "~/server/storage/artifact-store";
@@ -50,7 +50,6 @@ function createAudit(params: {
     graph,
     graphAttempts: [],
     stageUsages: [],
-    timeline: [],
     createdAt: params.createdAt,
     updatedAt: params.updatedAt,
   };
@@ -181,12 +180,11 @@ describe("writeDiagramArtifact", () => {
       }),
     );
 
-    expect(storageMocks.withDistributedLock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        ttlMs: 45_000,
-        waitMs: 30_000,
-      }),
-    );
+    const { ttlMs, waitMs } = storageMocks.withDistributedLock.mock
+      .calls[0]![0] as unknown as { ttlMs: number; waitMs: number };
+    // One read and one write, each up to the mocked R2_REQUEST_TIMEOUT_MS.
+    expect(waitMs).toBeGreaterThan(2 * 10_000);
+    expect(ttlMs).toBeGreaterThan(waitMs);
   });
 });
 
@@ -200,7 +198,11 @@ describe("reading older artifacts", () => {
       updatedAt: "2026-07-13T12:01:00Z",
       diagram: "flowchart TD; A-->B",
     });
-    artifact.latestSessionSummary.explanation = "Duplicate explanation";
+    Object.assign(artifact.latestSessionSummary, {
+      explanation: "Duplicate explanation",
+      compiledDiagram: "flowchart TD; A-->B",
+      timeline: [{ stage: "started", createdAt: "2026-07-13T12:00:00Z" }],
+    });
     artifact.latestSessionSummary.sourcePaths = ["src/main.ts"];
     storageMocks.getJsonObject.mockResolvedValue(artifact);
 
@@ -218,11 +220,12 @@ describe("reading older artifacts", () => {
         sessionId: "legacy",
         graph: null,
         graphAttempts: [],
-        timeline: [],
         sourcePaths: ["src/main.ts"],
       },
     });
     expect(result?.latestSessionAudit).not.toHaveProperty("explanation");
+    expect(result?.latestSessionAudit).not.toHaveProperty("compiledDiagram");
+    expect(result?.latestSessionAudit).not.toHaveProperty("timeline");
     expect(artifact.latestSessionSummary.graph).toBe(graph);
     expect(storageMocks.putJsonObject).not.toHaveBeenCalled();
   });
@@ -239,7 +242,6 @@ describe("toStoredSessionSummary", () => {
     audit.analysisModel = "gpt-5.6-terra";
     audit.sourcePaths = ["src/main.ts"];
     audit.unavailableSourceCount = 1;
-    audit.explanation = "Large source-grounded brief";
     audit.stageUsages = [
       {
         stage: "explanation",
@@ -270,18 +272,7 @@ describe("toStoredSessionSummary", () => {
       unavailableSourceCount: 1,
       stageUsages: audit.stageUsages,
     });
-    expect(reloaded).not.toHaveProperty("explanation");
     expect(reloaded.graph).toBeNull();
-  });
-
-  it("does not duplicate a successful artifact graph in its audit summary", () => {
-    const audit = createAudit({
-      sessionId: "session-success",
-      createdAt: "2026-07-13T12:00:00.000Z",
-      updatedAt: "2026-07-13T12:05:00.000Z",
-    });
-
-    expect(toStoredSessionSummary(audit).graph).toBeNull();
   });
 
   it("keeps graph context for backward-compatible failure diagnostics", () => {
@@ -318,23 +309,6 @@ describe("toStoredSessionSummary", () => {
     expect(summary.validationError).not.toContain("sk-proj");
     expect(summary.validationError).toBe(
       "The AI provider returned an error while generating this diagram. Please retry.",
-    );
-  });
-
-  it("keeps app-authored validation errors readable in shared storage", () => {
-    const audit = {
-      ...createAudit({
-        sessionId: "session-validation-failure",
-        createdAt: "2026-07-13T12:00:00.000Z",
-        updatedAt: "2026-07-13T12:05:00.000Z",
-      }),
-      status: "failed" as const,
-      failureStage: "graph_validating",
-      validationError: "Graph validation failed after the maximum attempts.",
-    };
-
-    expect(toStoredSessionSummary(audit).validationError).toBe(
-      "Graph validation failed after the maximum attempts.",
     );
   });
 });

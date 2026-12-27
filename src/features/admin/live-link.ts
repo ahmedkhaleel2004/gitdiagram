@@ -26,8 +26,6 @@ export interface LiveSite {
    * operator's clock with it, so "2 minutes" means two minutes here.
    */
   offset: number;
-  /** When the last message that changed anything arrived (operator's clock). */
-  at: number;
   /**
    * The worker's PRESENCE_PROTOCOL, from the last snapshot: null before one
    * arrives, 0 from a worker older than protocol versions.
@@ -41,7 +39,6 @@ export const EMPTY_SITE: LiveSite = {
   jobs: [],
   peak: null,
   offset: 0,
-  at: 0,
   protocol: null,
 };
 
@@ -70,12 +67,10 @@ function visitorHere(raw: LiveVisitor, offset: number): LiveVisitor {
   };
 }
 
-export function reduceSite(site: LiveSite, received: Received): LiveSite {
-  const next = apply(site, received);
-  return next === site ? site : { ...next, at: received.at };
-}
-
-function apply(site: LiveSite, { message, at }: Received): LiveSite {
+export function reduceSite(
+  site: LiveSite,
+  { message, at }: Received,
+): LiveSite {
   switch (message.type) {
     case "snapshot": {
       const offset = at - message.now;
@@ -92,7 +87,6 @@ function apply(site: LiveSite, { message, at }: Received): LiveSite {
         })),
         peak: { ...message.peak, at: local(message.peak.at, offset) },
         offset,
-        at,
         protocol: typeof message.protocol === "number" ? message.protocol : 0,
       };
     }

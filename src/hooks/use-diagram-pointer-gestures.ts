@@ -117,13 +117,15 @@ export function useDiagramPointerGestures({
     (event: PointerEvent<HTMLDivElement>) => {
       if (!enabled || (event.pointerType !== "touch" && event.button !== 0))
         return;
+      // Any new press ends the last drag's claim on the next click, also a
+      // finger's that is left to the page.
+      if (pointers.current.size === 0) suppressClick.current = false;
       if (event.pointerType === "touch" && !touch) return;
       if (
         !(event.target instanceof Element) ||
         event.target.closest("[data-diagram-toolbar]")
       )
         return;
-      if (pointers.current.size === 0) suppressClick.current = false;
       onStart();
       pointers.current.set(event.pointerId, {
         x: event.clientX,

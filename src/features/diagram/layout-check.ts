@@ -1,5 +1,6 @@
 import {
   mermaidNodeLabels,
+  toneFromClasses,
   type CarvedLayout,
   type CarvedShape,
   type CarvedTone,
@@ -56,15 +57,26 @@ function mermaidClickLinks(source: string): Map<string, string> {
   return links;
 }
 
-const TONES = new Set<CarvedTone>([
-  "toneBlue",
-  "toneAmber",
-  "toneMint",
-  "toneRose",
-  "toneIndigo",
-  "toneTeal",
-  "toneNeutral",
-]);
+/**
+ * The layout with each part linked where the diagram's own click line sends
+ * it, or nowhere. The link a layout carries is never used: Mermaid decodes a
+ * link's escapes before drawing it ("%5Bid%5D" as "[id]", "%23" as "#"), so
+ * the one read off its drawing can open another page.
+ */
+export function withDiagramLinks(
+  layout: CarvedLayout,
+  chart: string,
+): CarvedLayout {
+  const links = mermaidClickLinks(chart);
+  return {
+    ...layout,
+    nodes: layout.nodes.map((node) => ({
+      ...node,
+      href: links.get(node.id) ?? null,
+    })),
+  };
+}
+
 const SHAPES = new Set<CarvedShape>(["rect", "circle", "database", "hexagon"]);
 
 // Far past anything the generator writes (it caps a diagram's parts and
@@ -100,7 +112,7 @@ const isList = (value: unknown): value is unknown[] =>
 /**
  * Why `value` is not a layout the viewer can draw, or null when it is.
  * Every field is checked, extra fields are not allowed through (the result
- * of parseLayout is rebuilt from the checked fields only).
+ * of checkLayout is rebuilt from the checked fields only).
  */
 function layoutProblem(value: unknown): string | null {
   if (!isRecord(value)) return "not an object";
@@ -126,7 +138,8 @@ function layoutProblem(value: unknown): string | null {
       !isTextOrNull(node.detail) ||
       !isTextOrNull(node.file) ||
       !isTextOrNull(node.href) ||
-      !TONES.has(node.tone as CarvedTone) ||
+      // An unknown tone comes back as the neutral one.
+      toneFromClasses([node.tone as string]) !== node.tone ||
       !SHAPES.has(node.shape as CarvedShape)
     )
       return "bad part";
@@ -165,7 +178,7 @@ export type LayoutCheck =
 
 /**
  * `value` as a layout of `chart` (its Mermaid source), rebuilt from the
- * checked fields with GitHub links only, or the reason it is not one.
+ * checked fields with the diagram's own links, or the reason it is not one.
  */
 export function checkLayout(value: unknown, chart: string): LayoutCheck {
   const problem = layoutProblem(value);
@@ -220,20 +233,5 @@ export function checkLayout(value: unknown, chart: string): LayoutCheck {
   // No part the diagram doesn't name: every id is a word of its source.
   const words = new Set(chart.match(/[A-Za-z][\w-]*/g) ?? []);
   for (const id of ids) if (!words.has(id)) return { problem: "extra parts" };
-  // Each part links only where the diagram's own click line sends it; any
-  // other link is dropped, as a non-GitHub one is.
-  const links = mermaidClickLinks(chart);
-  const linked = (node: CarvedLayout["nodes"][number]) => {
-    if (node.href === null) return node;
-    let href: string | null = null;
-    try {
-      href = new URL(node.href).href;
-    } catch {
-      href = null;
-    }
-    return href !== null && links.get(node.id) === href
-      ? node
-      : { ...node, href: null };
-  };
-  return { layout: { ...layout, nodes: layout.nodes.map(linked) } };
+  return { layout: withDiagramLinks(layout, chart) };
 }

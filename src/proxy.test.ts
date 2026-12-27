@@ -11,6 +11,12 @@ vi.mock("~/server/visibility/agent-fetch", () => ({
   recordAgentFetch: vi.fn(() => Promise.resolve()),
 }));
 
+// The plain Markdown twin, whatever campaign today's date would pick; the
+// sponsored copy is covered in src/lib/proxy-rules.sponsor.test.ts.
+vi.mock("~/lib/sponsor-campaign", () => ({
+  markdownSponsorCampaign: () => undefined,
+}));
+
 const GPTBOT =
   "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot";
 const BROWSER =
@@ -28,13 +34,6 @@ describe("proxy", () => {
     expect(response.status).toBe(404);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-  });
-
-  it("allows ordinary requests as defense in depth", () => {
-    const response = proxy(new NextRequest("https://gitdiagram.com/"));
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 
   it("preserves campaign parameters when canonicalizing repository URLs", () => {

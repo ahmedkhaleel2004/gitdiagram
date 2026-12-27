@@ -1,7 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
-
 import { NextResponse, type NextRequest } from "next/server";
 
+import { githubApiHeaders } from "~/server/github-auth";
 import { readGitHubConnectConfig } from "~/server/github-connect/config";
 import {
   toGitHubConnection,
@@ -25,22 +24,17 @@ import {
   exchangeCodeForTokens,
   fetchAccountId,
   fetchGitHubUser,
-  githubApiHeaders,
   GITHUB_CONNECT_CALLBACK_PATH,
   GitHubTokenError,
 } from "~/server/github-connect/oauth";
 import { recordSignIn } from "~/server/github-connect/people";
 import { clearStoredCredential } from "~/server/http/request-credentials";
+import { sameText } from "~/server/http/shared-secret";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function statesMatch(received: string | null, expected: string): boolean {
-  if (!received) return false;
-  const a = Buffer.from(received);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
+const statesMatch = (received: string | null, expected: string): boolean =>
+  received !== null && received !== "" && sameText(received, expected);
 
 function redirect(destination: string | URL): NextResponse {
   const response = NextResponse.redirect(destination, 303);

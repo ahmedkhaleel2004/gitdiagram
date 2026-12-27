@@ -40,7 +40,7 @@ const minStarOptions = [
   { value: 1000, label: "1,000+" },
 ];
 
-export interface BrowseCatalogControlsProps {
+interface BrowseCatalogControlsProps {
   minStars: number;
   onMinStarsChange: (value: number) => void;
   /** Called on hover or focus of the Sort control to warm common sort orders. */
@@ -197,13 +197,13 @@ export function BrowseSortSwitch({
   onSortChange,
   searching,
   sort,
-  sortChosen = true,
+  sortChosen,
 }: {
-  onPrefetchSort?: (value: BrowseSort) => void;
+  onPrefetchSort: (value: BrowseSort) => void;
   onSortChange: (value: BrowseSort | null) => void;
   searching: boolean;
   sort: BrowseSort;
-  sortChosen?: boolean;
+  sortChosen: boolean;
 }) {
   const bestMatch = searching && !sortChosen;
   const options: Array<{ value: BrowseSort | null; label: string }> = searching
@@ -229,16 +229,10 @@ export function BrowseSortSwitch({
           type="button"
           aria-pressed={pressed(option.value)}
           aria-label={option.value === null ? "Best match" : undefined}
-          onMouseEnter={
-            onPrefetchSort
-              ? () => onPrefetchSort(option.value ?? DEFAULT_BROWSE_SORT)
-              : undefined
+          onMouseEnter={() =>
+            onPrefetchSort(option.value ?? DEFAULT_BROWSE_SORT)
           }
-          onFocus={
-            onPrefetchSort
-              ? () => onPrefetchSort(option.value ?? DEFAULT_BROWSE_SORT)
-              : undefined
-          }
+          onFocus={() => onPrefetchSort(option.value ?? DEFAULT_BROWSE_SORT)}
           onClick={() =>
             onSortChange(
               option.value === null ||

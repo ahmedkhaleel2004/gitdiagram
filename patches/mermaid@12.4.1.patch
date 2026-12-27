@@ -1,0 +1,26 @@
+diff --git a/dist/chunks/mermaid.core/chunk-QDWOWVBQ.mjs b/dist/chunks/mermaid.core/chunk-QDWOWVBQ.mjs
+index e1879b37391a3e299e891f810a270269a5c584f7..e69e45b5d9b21d38d4e68ebb8d0b5c1f2d95ffb8 100644
+--- a/dist/chunks/mermaid.core/chunk-QDWOWVBQ.mjs
++++ b/dist/chunks/mermaid.core/chunk-QDWOWVBQ.mjs
+@@ -5897,7 +5897,20 @@ var getDiagramTitle = /* @__PURE__ */ __name(() => diagramTitle, "getDiagramTitl
+ // src/diagram-api/diagramAPI.ts
+ var log2 = log;
+ var setLogLevel2 = setLogLevel;
+-var getConfig2 = getConfig;
++// GitDiagram: getConfig copies the whole configuration on every call, and a
++// drawing asks for it hundreds of times. The drawing code (getConfig2) only
++// reads it, so it shares one copy until the configuration changes (which
++// always makes a new currentConfig). getConfig, whose callers do write to
++// their copy, still makes one each time.
++var keptConfig;
++var keptFrom;
++var getConfig2 = /* @__PURE__ */ __name(() => {
++  if (keptFrom !== currentConfig) {
++    keptConfig = getConfig();
++    keptFrom = currentConfig;
++  }
++  return keptConfig;
++}, "getConfig");
+ var setConfig2 = setConfig;
+ var defaultConfig2 = defaultConfig;
+ var sanitizeText3 = /* @__PURE__ */ __name((text) => sanitizeText(text, getConfig2()), "sanitizeText");

@@ -1,4 +1,9 @@
-import { upstashCommand, upstashEval } from "~/server/storage/upstash";
+import { logEvent } from "~/server/log";
+import {
+  upstashCommand,
+  upstashEval,
+  type UpstashEval,
+} from "~/server/storage/upstash";
 
 export const GENERATION_CANCELLATION_TTL_SECONDS = 10 * 60;
 export const GENERATION_ACTIVE_TTL_SECONDS = 6 * 60;
@@ -86,8 +91,9 @@ function getCancellationKey(sessionId: string): string {
 export async function registerActiveGeneration(
   sessionId: string,
   cancelToken: string,
+  evaluate: UpstashEval = upstashEval,
 ): Promise<boolean> {
-  const result = await upstashEval<number>({
+  const result = await evaluate<number>({
     script: REGISTER_ACTIVE_SCRIPT,
     keys: [getActiveGenerationKey(sessionId), getCancellationKey(sessionId)],
     args: [
@@ -115,11 +121,17 @@ export async function markGenerationCancelled(
   return result === 1;
 }
 
+/**
+ * Only for a session this request registered itself. The script removes
+ * whatever registration holds the token, so a replayed session id and token
+ * would otherwise take away the running generation's own.
+ */
 export async function unregisterActiveGeneration(
   sessionId: string,
   cancelToken: string,
+  evaluate: UpstashEval = upstashEval,
 ): Promise<void> {
-  await upstashEval<number>({
+  await evaluate<number>({
     script: UNREGISTER_ACTIVE_SCRIPT,
     keys: [getActiveGenerationKey(sessionId), getCancellationKey(sessionId)],
     args: [cancelToken],
@@ -160,10 +172,6 @@ export function startGenerationCancellationPolling(params: {
   };
 
   const poll = async () => {
-    if (stopped) {
-      return;
-    }
-
     try {
       const cancelled = await isGenerationCancelled(params.sessionId);
       if (stopped) {
@@ -173,22 +181,16 @@ export function startGenerationCancellationPolling(params: {
       pollFailureLogged = false;
       if (cancelled) {
         stopped = true;
-        if (timer) {
-          clearTimeout(timer);
-        }
         params.onCancelled();
         return;
       }
     } catch {
       if (!stopped && !pollFailureLogged) {
         pollFailureLogged = true;
-        console.warn(
-          JSON.stringify({
-            event: "generate.cancellation.poll_failed",
-            session_id: params.sessionId,
-            error: "Cancellation status is temporarily unavailable.",
-          }),
-        );
+        logEvent("warn", "generate.cancellation.poll_failed", {
+          session_id: params.sessionId,
+          error: "Cancellation status is temporarily unavailable.",
+        });
       }
     }
 

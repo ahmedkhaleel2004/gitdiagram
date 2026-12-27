@@ -1,11 +1,14 @@
 import "server-only";
 
 import type { VideoTiming, VideoWord } from "~/features/explainer/types";
+import type { Pronunciation } from "./script";
+import { isPausedForClaudeCredit } from "./claude-credit-pause";
 import { speak, voicePausedUntil } from "./voice";
 import { normalizeWord } from "./text";
 
 const LEAD_IN_SECONDS = 0.4;
 const TAIL_SECONDS = 3.6;
+const CONTINUES_SENTENCE = /[,;:—]$/;
 
 export interface Narration {
   clips: Buffer[];
@@ -19,13 +22,17 @@ export interface Narration {
 }
 
 /**
- * Whether a new video can be voiced now: false for a while after the voice's
- * balance ran out (see voice.ts), so no run pays for a script it
- * cannot voice.
+ * Whether there is credit for a new video now: false for a while after the
+ * voice's balance (voice.ts) or Claude's credit (claude-credit-pause.ts) ran
+ * out, so no run starts, and nobody buys one, that cannot be finished.
  * If Redis cannot say, the budget check that follows fails closed anyway.
  */
-export async function isNarrationAvailable(): Promise<boolean> {
-  return (await voicePausedUntil().catch(() => null)) === null;
+export async function isVideoCreditLeft(): Promise<boolean> {
+  const [voice, claude] = await Promise.all([
+    voicePausedUntil().catch(() => null),
+    isPausedForClaudeCredit().catch(() => false),
+  ]);
+  return voice === null && !claude;
 }
 
 const seconds = (value: number) => Number(value.toFixed(3));
@@ -34,36 +41,34 @@ const seconds = (value: number) => Number(value.toFixed(3));
  * Voice the whole script as one continuous take, so the delivery carries from
  * scene to scene the way a storyteller's does (separate takes per scene each
  * restarted the voice's tone and joined with a gap), then split the take back
- * into beats with the word timestamps. A scene starts on a new paragraph,
- * which the voice reads as a slightly longer breath.
+ * into beats with the word timestamps. A paragraph gives the voice a longer
+ * breath when a scene cut coincides with the end of a sentence.
  *
  * A VoiceUnavailableError (the voice's balance ran out) is passed on as it
  * is, so the caller can tell it apart.
  */
 export async function narrateBeats(
   beats: Array<{ narration: string; scene: string }>,
+  say: Pronunciation[] = [],
   signal?: AbortSignal,
 ): Promise<Narration> {
   let text = "";
   const spans = beats.map((beat, index) => {
     const said = beat.narration;
     const last = index === beats.length - 1;
-    // A beat may end mid-sentence now that the take runs on, but a scene or
-    // the film always ends on a full stop.
-    const sceneEnds = last || beats[index + 1]?.scene !== beat.scene;
-    const line =
-      sceneEnds && !/[.!?…]$/.test(said)
-        ? `${said.replace(/[,;:]$/, "")}.`
-        : said;
-    if (text)
-      text +=
-        index > 0 && beats[index - 1]!.scene !== beat.scene ? "\n\n" : " ";
+    const sceneEnds = beats[index + 1]?.scene !== beat.scene;
+    const paragraphEnds = last || (sceneEnds && !CONTINUES_SENTENCE.test(said));
     const from = text.length;
-    text += line;
-    return { from, to: text.length };
+    text +=
+      paragraphEnds && !/[.!?…]$/.test(said)
+        ? `${said.replace(CONTINUES_SENTENCE, "").trimEnd()}.`
+        : said;
+    const to = text.length;
+    if (!last) text += paragraphEnds ? "\n\n" : " ";
+    return { from, to };
   });
 
-  const take = await speak(text, signal);
+  const take = await speak(text, say, signal);
   const words = take.words.map((word): VideoWord & { offset: number } => ({
     w: normalizeWord(text.slice(word.from, word.to)),
     s: seconds(LEAD_IN_SECONDS + word.start),

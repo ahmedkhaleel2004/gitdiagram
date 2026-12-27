@@ -145,11 +145,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .chip:hover .chipOwner {
-    color: var(--e6-muted);
-    font-weight: 450;
-  }
-
   .chip:hover .chipArrow {
     color: var(--e6-accent);
     transform: translateX(2px);
@@ -195,10 +190,6 @@
   .clear:hover {
     color: var(--e6-ink);
   }
-}
-
-.sponsor {
-  margin-top: 28px;
 }
 
 @media (max-width: 760px) {
@@ -289,7 +280,6 @@
 
   .recent .rowLabel {
     flex: 1 1 auto;
-    width: auto;
   }
 
   .recent .clear {

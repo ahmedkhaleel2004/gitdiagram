@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { VideoArtifact } from "~/features/explainer/types";
+import { formatClock } from "~/lib/format";
 import styles from "./explainer-video.module.css";
 import { teaserText } from "./video-grid";
 
@@ -30,11 +31,6 @@ export function videoScenes(video: VideoArtifact): VideoScene[] {
   });
   return scenes;
 }
-
-const clock = (seconds: number) => {
-  const whole = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-};
 
 /**
  * The watch page's scene list: each scene's start and first line, a press
@@ -79,7 +75,7 @@ export function VideoChapters({
               onClick={() => playFrom(index === 0 ? 0 : scene.start)}
             >
               <span className={styles.chapterTime}>
-                {clock(index === 0 ? 0 : scene.start)}
+                {formatClock(index === 0 ? 0 : scene.start)}
               </span>
               <span className={styles.chapterLine}>{scene.line}</span>
             </button>

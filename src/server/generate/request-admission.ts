@@ -1,6 +1,9 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
-import { registerActiveGeneration } from "./cancellation";
+import {
+  registerActiveGeneration,
+  unregisterActiveGeneration,
+} from "./cancellation";
 import {
   consumeGenerationInfrastructureRateLimit,
   consumeGenerationRateLimit,
@@ -12,6 +15,9 @@ import {
 import { parseGenerateRequest } from "./types";
 import { getClientIp } from "~/server/http/client-ip";
 import { resolveRequestCredentials } from "~/server/http/request-credentials";
+import { hasCronSecret } from "~/server/http/shared-secret";
+import { logEvent } from "~/server/log";
+import { createUpstashEvalBatch } from "~/server/storage/upstash";
 
 interface AdmittedGenerationRequest {
   username: string;
@@ -43,13 +49,7 @@ interface AdmittedGenerationRequest {
  * limits that would otherwise make two such runs from one machine share
  * eight generations an hour. Everything else about the run is unchanged.
  */
-function isOperatorBackfillRequest(request: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return false;
-  const given = Buffer.from(request.headers.get("authorization") ?? "");
-  const wanted = Buffer.from(`Bearer ${secret}`);
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
-}
+const isOperatorBackfillRequest = hasCronSecret;
 
 type GenerationRequestAdmission =
   | { admitted: true; value: AdmittedGenerationRequest }
@@ -109,9 +109,78 @@ export async function admitGenerationRequest(
   const operatorBackfill = isOperatorBackfillRequest(request);
   // An operator run is charged to no address bucket (null is never counted).
   const clientIp = operatorBackfill ? null : getClientIp(request);
-  const infrastructureRateLimit =
-    await consumeGenerationInfrastructureRateLimit({ clientIp });
+  const sessionId = requestedSessionId ?? randomUUID();
+
+  // This runs near the visitor and the store is in Virginia, about 250 ms away
+  // for many, so the limits and the registration are asked for in one trip and
+  // judged afterwards. The store runs them in this order, each on its own: one
+  // that fails or refuses does not stop the others.
+  const admission = createUpstashEvalBatch();
+  const asked = Promise.all([
+    consumeGenerationInfrastructureRateLimit({
+      clientIp,
+      evaluate: admission.evaluate,
+    }),
+    apiKey?.trim()
+      ? null
+      : consumeGenerationRateLimit({ clientIp, evaluate: admission.evaluate }),
+    requestedSessionId && cancelToken
+      ? registerActiveGeneration(
+          sessionId,
+          cancelToken,
+          admission.evaluate,
+        ).then(
+          (registered) => (registered ? "registered" : "conflict"),
+          () => "unavailable" as const,
+        )
+      : null,
+  ]);
+  await admission.send();
+  const [infrastructureRateLimit, rateLimit, registration] = await asked;
+
+  /**
+   * Gives back what a refused request took, in one trip. The limit that
+   * refused it keeps its count. What went unanswered is left alone: it may
+   * never have run, and giving it back would credit a slot nobody paid for.
+   */
+  const undoAdmission = async (refusedBy?: "infrastructure" | "generation") => {
+    const undo = createUpstashEvalBatch();
+    const undone = Promise.all([
+      refundGenerationInfrastructureRateLimit({
+        clientIp:
+          infrastructureRateLimit.consumed && refusedBy !== "infrastructure"
+            ? clientIp
+            : null,
+        windowStartSeconds: infrastructureRateLimit.windowStartSeconds,
+        evaluate: undo.evaluate,
+      }),
+      rateLimit &&
+        refundGenerationRateLimit({
+          clientIp:
+            rateLimit.consumed && refusedBy !== "generation" ? clientIp : null,
+          windowStartSeconds: rateLimit.windowStartSeconds,
+          evaluate: undo.evaluate,
+        }),
+      // Never on a conflict: the registration is then a running generation's.
+      registration === "registered" && cancelToken
+        ? unregisterActiveGeneration(
+            sessionId,
+            cancelToken,
+            undo.evaluate,
+          ).catch(() => {
+            logEvent("warn", "generate.cancellation.cleanup_failed", {
+              session_id: sessionId,
+              error: "Active cancellation registration cleanup failed.",
+            });
+          })
+        : null,
+    ]);
+    await undo.send();
+    await undone;
+  };
+
   if (!infrastructureRateLimit.allowed) {
+    await undoAdmission("infrastructure");
     return {
       admitted: false,
       response: jsonError(
@@ -128,94 +197,57 @@ export async function admitGenerationRequest(
       ),
     };
   }
-  const infrastructureRateLimitedClientIp = infrastructureRateLimit.consumed
-    ? clientIp
-    : null;
 
-  let rateLimitedClientIp: string | null = null;
-  let rateLimitedWindowStartSeconds = 0;
-  const refundAdmissionRateLimits = async () => {
-    await Promise.all([
-      refundGenerationInfrastructureRateLimit({
-        clientIp: infrastructureRateLimitedClientIp,
-        windowStartSeconds: infrastructureRateLimit.windowStartSeconds,
-      }),
-      refundGenerationRateLimit({
-        clientIp: rateLimitedClientIp,
-        windowStartSeconds: rateLimitedWindowStartSeconds,
-      }),
-    ]);
-  };
-
-  if (!apiKey?.trim()) {
-    const rateLimit = await consumeGenerationRateLimit({
-      clientIp,
-    });
-    if (!rateLimit.allowed) {
-      await refundGenerationInfrastructureRateLimit({
-        clientIp: infrastructureRateLimitedClientIp,
-        windowStartSeconds: infrastructureRateLimit.windowStartSeconds,
-      });
-      return {
-        admitted: false,
-        response: jsonError(
-          {
-            error: getGenerationRateLimitMessage(rateLimit.retryAfterSeconds),
-            errorCode: "RATE_LIMITED",
-          },
-          {
-            status: 429,
-            retryAfterSeconds: rateLimit.retryAfterSeconds,
-          },
-        ),
-      };
-    }
-    rateLimitedClientIp = rateLimit.consumed ? clientIp : null;
-    rateLimitedWindowStartSeconds = rateLimit.windowStartSeconds;
+  if (rateLimit && !rateLimit.allowed) {
+    await undoAdmission("generation");
+    return {
+      admitted: false,
+      response: jsonError(
+        {
+          error: getGenerationRateLimitMessage(rateLimit.retryAfterSeconds),
+          errorCode: "RATE_LIMITED",
+        },
+        {
+          status: 429,
+          retryAfterSeconds: rateLimit.retryAfterSeconds,
+        },
+      ),
+    };
   }
 
-  const sessionId = requestedSessionId ?? randomUUID();
-  let cancellationRegistered = false;
-  if (requestedSessionId && cancelToken) {
-    try {
-      cancellationRegistered = await registerActiveGeneration(
-        sessionId,
-        cancelToken,
-      );
-    } catch {
-      console.error(
-        JSON.stringify({
-          event: "generate.cancellation.registration_failed",
-          session_id: sessionId,
-          error: "Cancellation registration is temporarily unavailable.",
-        }),
-      );
-      await refundAdmissionRateLimits();
-      return {
-        admitted: false,
-        response: jsonError(
-          {
-            error: "Generation is temporarily unavailable. Please retry.",
-            errorCode: "CANCELLATION_UNAVAILABLE",
-          },
-          { status: 503 },
-        ),
-      };
-    }
+  if (registration === "unavailable") {
+    console.error(
+      JSON.stringify({
+        event: "generate.cancellation.registration_failed",
+        session_id: sessionId,
+        error: "Cancellation registration is temporarily unavailable.",
+      }),
+    );
+    await undoAdmission();
+    return {
+      admitted: false,
+      response: jsonError(
+        {
+          error: "Generation is temporarily unavailable. Please retry.",
+          errorCode: "CANCELLATION_UNAVAILABLE",
+        },
+        { status: 503 },
+      ),
+    };
+  }
 
-    if (!cancellationRegistered) {
-      await refundAdmissionRateLimits();
-      return {
-        admitted: false,
-        response: jsonError(
-          {
-            error: "Generation session already exists. Please retry.",
-            errorCode: "SESSION_CONFLICT",
-          },
-          { status: 409 },
-        ),
-      };
-    }
+  if (registration === "conflict") {
+    await undoAdmission();
+    return {
+      admitted: false,
+      response: jsonError(
+        {
+          error: "Generation session already exists. Please retry.",
+          errorCode: "SESSION_CONFLICT",
+        },
+        { status: 409 },
+      ),
+    };
   }
 
   return {
@@ -228,9 +260,11 @@ export async function admitGenerationRequest(
       githubStorageKey,
       sessionId,
       cancelToken,
-      cancellationRegistered,
-      rateLimitedClientIp,
-      rateLimitedWindowStartSeconds,
+      cancellationRegistered: registration === "registered",
+      rateLimitedClientIp: rateLimit?.consumed ? clientIp : null,
+      rateLimitedWindowStartSeconds: rateLimit
+        ? rateLimit.windowStartSeconds
+        : 0,
     },
   };
 }

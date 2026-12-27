@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { after } from "next/server";
 
 import {
@@ -13,6 +13,7 @@ import {
   SIGNED_OUT_EVERYWHERE,
 } from "~/features/admin/presence-protocol";
 import { isDesktopRequest } from "~/server/explainer/audience";
+import { hasBearer } from "~/server/http/shared-secret";
 import { requestGeo } from "~/server/http/vercel-geo";
 import { logEvent } from "~/server/log";
 import { upstashEval } from "~/server/storage/upstash";
@@ -140,15 +141,8 @@ export async function drainParkedEvents(): Promise<LiveEvent[]> {
 }
 
 /** Whether a request carries the worker's shared secret. */
-export function isPresenceWorker(request: Request): boolean {
-  const secret = presenceSecret();
-  if (!secret) return false;
-  const digest = (text: string) => createHash("sha256").update(text).digest();
-  return timingSafeEqual(
-    digest(request.headers.get("authorization") ?? ""),
-    digest(`Bearer ${secret}`),
-  );
-}
+export const isPresenceWorker = (request: Request): boolean =>
+  hasBearer(request, presenceSecret());
 
 async function send(event: LiveEvent): Promise<void> {
   const url = presenceSocketUrl();

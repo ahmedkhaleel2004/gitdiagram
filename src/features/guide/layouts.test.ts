@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import { COMPARE_PAGES } from "~/features/compare/content";
@@ -18,13 +19,13 @@ describe("article layouts", () => {
       ),
       "fastapi/fastapi",
     ];
-    for (const repo of repos) expect(articleLayout(repo), repo).not.toBeNull();
+    for (const repo of repos) expect(() => articleLayout(repo)).not.toThrow();
   });
 
   it.each(SITUATION_PAGES)(
     "$slug: the part count in its example matches the diagram",
     (page) => {
-      const layout = articleLayout(page.example.repo)!;
+      const layout = articleLayout(page.example.repo);
       const text = [
         ...page.example.paragraphs,
         page.example.diagramCaption ?? "",
@@ -39,8 +40,34 @@ describe("article layouts", () => {
     },
   );
 
+  it("draws GitDiagram's own diagram as the README guide describes it", () => {
+    const layout = articleLayout("ahmedkhaleel2004/gitdiagram");
+    const example = SITUATION_PAGES.find(
+      (page) => page.example.repo === "ahmedkhaleel2004/gitdiagram",
+    )!.example;
+    const text = example.paragraphs.join(" ");
+    expect(text).toContain(`in ${layout.groups.length} groups`);
+    for (const group of layout.groups) expect(text).toContain(group.label);
+    expect(text).toContain(`${layout.edges.length} connections`);
+    // The excerpt names only parts and connections the diagram has.
+    const code = example.code!.text;
+    for (const [, id, title] of code.matchAll(/^ {2}(\w+)\["([^<"]+)/gm))
+      expect(layout.nodes.find((node) => node.id === id)?.title).toBe(title);
+    for (const [, from, label, to] of code.matchAll(
+      /^(\w+) -->\|"([^"]+)"\| (\w+)$/gm,
+    )) {
+      const edge = layout.edges.find(
+        (each) => each.from === from && each.to === to,
+      );
+      expect(edge, `${from} to ${to}`).toBeDefined();
+      expect(layout.labels.find((each) => each.id === edge?.id)?.text).toBe(
+        label,
+      );
+    }
+  });
+
   it("matches the Express facts on the comparison pages", () => {
-    const layout = articleLayout("expressjs/express")!;
+    const layout = articleLayout("expressjs/express");
     for (const page of COMPARE_PAGES)
       for (const section of page.sections)
         for (const paragraph of section.paragraphs) {

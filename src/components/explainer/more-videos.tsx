@@ -25,7 +25,6 @@ const SHOWN = 3;
 export function pickMoreVideos(
   cards: readonly VideoCard[],
   current: VideoCard,
-  count = SHOWN,
 ): VideoCard[] {
   const candidates: VideoCard[] = [];
   for (const card of cards) {
@@ -39,7 +38,7 @@ export function pickMoreVideos(
     : [];
   return [...same, ...candidates.filter((card) => !same.includes(card))].slice(
     0,
-    count,
+    SHOWN,
   );
 }
 

@@ -8,15 +8,6 @@ export function flag(country: string): string {
   );
 }
 
-/** How long ago `ms` was: "42s", "5m 3s", "2h 14m". */
-export function since(ms: number, now: number): string {
-  const seconds = Math.max(0, Math.round((now - ms) / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
 /** Counts by label, largest first; beyond `top`, the rest become "Other". */
 export function tally<T>(
   items: T[],

@@ -20,6 +20,7 @@ vi.mock("~/server/diagram-layout/compute", async (importOriginal) => ({
   computeDiagramLayout,
 }));
 vi.mock("~/server/diagram-layout/store", async () => ({
+  currentCarvingVersion: () => "cv1",
   currentLayoutVersion: () => "lv1",
   diagramChartHash: (await import("~/server/diagram-layout/keys"))
     .diagramChartHash,
@@ -34,6 +35,12 @@ vi.mock("~/server/explainer/render-origin", () => ({
   internalOrigin: () => "http://127.0.0.1:3000",
 }));
 
+import {
+  chart,
+  layout,
+  widthsFor,
+} from "~/features/diagram/first-drawing.fixture";
+import { prepareFirstDrawing } from "~/features/diagram/first-drawing";
 import { DiagramLayoutError } from "~/server/diagram-layout/compute";
 import { POST } from "./route";
 
@@ -103,5 +110,30 @@ describe("POST /api/internal/diagram-layout", () => {
     expect(refreshLayoutPages).toHaveBeenCalledWith("acme", "demo");
     expect((await ask({ version: "lv0" })).status).toBe(409);
     expect(refreshLayoutPages).toHaveBeenCalledOnce();
+  });
+
+  it("stores what the page will weigh with the layout, and the layout alone when that fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const text = widthsFor(layout);
+    artifact.mockResolvedValue({ diagram: chart, visibility: "public" });
+    computeDiagramLayout.mockResolvedValue({ layout, text });
+    expect((await ask()).status).toBe(200);
+    const [, , record] = writeStoredLayout.mock.calls[0] as [
+      string,
+      string,
+      { layout: unknown; carvings: unknown },
+    ];
+    // Read back by the page, nothing is left to work out.
+    const read = JSON.parse(JSON.stringify(record)) as typeof record;
+    expect(prepareFirstDrawing(read, chart, "cv1")).toMatchObject({
+      carved: null,
+    });
+
+    computeDiagramLayout.mockResolvedValue({ layout, text: undefined });
+    expect((await ask()).status).toBe(200);
+    expect(writeStoredLayout.mock.calls[1]![2]).not.toHaveProperty("carvings");
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("no text widths"),
+    );
   });
 });

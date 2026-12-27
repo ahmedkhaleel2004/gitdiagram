@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { BrowseAddressWatcher } from "~/components/browse-address-watcher";
 import {
   BrowseCatalogControls,
   BrowseSortSwitch,
@@ -9,8 +10,8 @@ import {
 import { BrowseCatalogPagination } from "~/components/browse-catalog-pagination";
 import {
   browseStateFromQuery,
-  browseStateFromSearchParams,
   buildBrowseStateHref,
+  followAddress,
   type BrowseCatalogState,
 } from "~/components/browse-catalog-shared";
 import { loadVideoPage } from "~/features/explainer/load-video-page";
@@ -27,8 +28,6 @@ import type { VideoCard, VideoPage } from "~/features/explainer/catalog-types";
 import { isAliasOf, isFeaturable } from "~/features/explainer/video-names";
 import styles from "~/components/browse-catalog.module.css";
 
-type VideoQuery = BrowseCatalogState;
-
 const SEARCH_DEBOUNCE_MS = 150;
 
 /** The gallery's default first page (it leaves out what is never featured). */
@@ -39,14 +38,8 @@ const featuredOnly = (state: BrowseCatalogState) =>
   state.minStars === 0;
 const totalCountFormatter = new Intl.NumberFormat("en");
 
-function readUrlQuery() {
-  return browseStateFromSearchParams(
-    new URLSearchParams(window.location.search),
-  );
-}
-
 /** The query's search parameters: its URL on /videos and the API alike. */
-const queryKey = (query: VideoQuery) =>
+const queryKey = (query: BrowseCatalogState) =>
   buildBrowseSearchParams({ ...query, q: query.q.trim() }).toString();
 
 const nameOf = (card: VideoCard) => ({ username: card.owner, repo: card.repo });
@@ -117,7 +110,7 @@ export function pageCards({
  * for from the server, so the browser never holds the whole catalog.
  */
 export function VideoCatalog({ initial }: { initial: VideoPage }) {
-  const [query, setQuery] = useState<VideoQuery>(() =>
+  const [query, setQuery] = useState<BrowseCatalogState>(() =>
     browseStateFromQuery({}),
   );
   const [loaded, setLoaded] = useState<{ key: string; page: VideoPage } | null>(
@@ -156,18 +149,18 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     [],
   );
 
-  const prefetchVideoQuery = (target: VideoQuery) => {
+  const prefetchVideoQuery = (target: BrowseCatalogState) => {
     const targetKey = queryKey(target);
     if (targetKey) void fetchCachedVideoPage(targetKey).catch(() => undefined);
   };
 
   // The page is statically rendered, so the URL is read after hydration.
+  const syncFromAddress = useCallback(() => setQuery(followAddress), []);
   useEffect(() => {
-    if (window.location.search) setQuery(readUrlQuery());
-    const handlePopState = () => setQuery(readUrlQuery());
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+    syncFromAddress();
+    window.addEventListener("popstate", syncFromAddress);
+    return () => window.removeEventListener("popstate", syncFromAddress);
+  }, [syncFromAddress]);
 
   const key = queryKey(query);
   useEffect(() => {
@@ -216,11 +209,11 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
     !query.sortChosen && page.q && page.sort === DEFAULT_BROWSE_SORT
       ? rankByName(page.cards, page.q, nameOf)
       : page.cards;
-  const neighbour = (offset: number): VideoQuery => ({
+  const neighbour = (offset: number): BrowseCatalogState => ({
     ...query,
     page: query.page + offset,
   });
-  const cached = (state: VideoQuery) => {
+  const cached = (state: BrowseCatalogState) => {
     const stateKey = queryKey(state);
     return stateKey ? pageCache[stateKey] : initial;
   };
@@ -259,7 +252,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
   if (!initial.total) return <VideoGrid cards={[]} />;
 
   const updateQuery = (
-    patch: Partial<VideoQuery>,
+    patch: Partial<BrowseCatalogState>,
     historyMode: "push" | "replace",
   ) => {
     const nextQuery = { ...query, ...patch };
@@ -328,6 +321,7 @@ export function VideoCatalog({ initial }: { initial: VideoPage }) {
 
   return (
     <div ref={topRef} aria-busy={loading}>
+      <BrowseAddressWatcher onChange={syncFromAddress} />
       <BrowseCatalogControls
         minStars={query.minStars}
         onMinStarsChange={(value) =>

@@ -84,8 +84,8 @@ async function submit(urls: string[]): Promise<void> {
 
 /**
  * Tell search engines these pages changed. Never throws and never delays the
- * caller: inside a request it runs after the response (after()). Only in
- * production (or with INDEXNOW_ENABLED=1) and with INDEXNOW_KEY set.
+ * caller: inside a request it runs after the response (after()). Only with
+ * INDEXNOW_ENABLED=1 (set in the wrangler configs) and INDEXNOW_KEY set.
  */
 export function notifyIndexNow(urls: string[]): Promise<void> {
   if (!enabled()) return Promise.resolve();

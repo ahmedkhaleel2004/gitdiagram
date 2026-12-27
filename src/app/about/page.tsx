@@ -63,7 +63,6 @@ function Facts({ facts }: { facts: { value: number; label: string }[] }) {
 }
 
 function sections(): TextPageSection[] {
-  const layout = articleLayout(OWN_DIAGRAM);
   return [
     {
       heading: "What GitDiagram does",
@@ -71,9 +70,9 @@ function sections(): TextPageSection[] {
         "GitDiagram turns any GitHub repository into an interactive architecture diagram. Paste a repository link and it reads the code's structure, then draws the main components and how they connect; click a component to open its code on GitHub. It also makes short narrated explainer videos of a codebase, and offers a public MCP server so coding agents like Claude Code, Codex and ChatGPT can pull the diagram of any repository.",
         "It is for developers getting to know an unfamiliar codebase: engineers joining a project, open-source maintainers explaining theirs, students learning how real software is built, and AI agents that need a map before they change code.",
       ],
-      figure: layout && (
+      figure: (
         <ArticleDiagram
-          layout={layout}
+          layout={articleLayout(OWN_DIAGRAM)}
           repo={OWN_DIAGRAM}
           caption={richText(
             `GitDiagram's own code, as GitDiagram draws it ([${OWN_DIAGRAM}](/${OWN_DIAGRAM})).`,

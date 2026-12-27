@@ -51,13 +51,6 @@ describe("mermaidSaveUrl", () => {
     });
   });
 
-  it("tags the link so Mermaid Chart can count what it sends", async () => {
-    const url = new URL(await mermaidSaveUrl("flowchart TD", "o/r"));
-    expect(url.searchParams.get("utm_source")).toBe("gitdiagram");
-    expect(url.searchParams.get("utm_medium")).toBe("edit_in_mermaid");
-    expect(url.searchParams.get("utm_campaign")).toBe("gitdiagram_edit_button");
-  });
-
   // mermaid.ai answers 414 once the request line passes about 8 KB, and the
   // state now rides in the query, not the hash. Real diagrams make ~2 KB links.
   it("keeps a large diagram under mermaid.ai's 8 KB request limit", async () => {

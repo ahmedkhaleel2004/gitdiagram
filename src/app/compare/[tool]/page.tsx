@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Editorial, EditorialHead, editorial } from "~/components/e6/editorial";
+import { CopyCode } from "~/components/e6/copy-code";
+import {
+  Editorial,
+  EditorialHead,
+  EditorialSection,
+  editorial,
+} from "~/components/e6/editorial";
 import { JsonLd } from "~/components/json-ld";
 import {
   COMPARE_CHECKED,
@@ -11,9 +17,7 @@ import {
   comparePath,
 } from "~/features/compare/content";
 import {
-  ArticleSection,
   ArticleTable,
-  CodeBlock,
   MoreComparisons,
   MoreGuides,
   Questions,
@@ -39,12 +43,6 @@ export function generateStaticParams() {
 
 type Props = { params: Promise<{ tool: string }> };
 
-function storedLayout(repo: string) {
-  const layout = articleLayout(repo);
-  if (!layout) throw new Error(`No stored layout for ${repo}.`);
-  return layout;
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = comparePage((await params).tool);
   if (!page) return {};
@@ -66,14 +64,18 @@ export default async function ComparePageView({ params }: Props) {
   );
   const rest = page.sections.filter((section) => section !== example);
   const renderSection = (section: (typeof page.sections)[number]) => (
-    <ArticleSection key={section.id} id={section.id} heading={section.heading}>
+    <EditorialSection
+      key={section.id}
+      id={section.id}
+      heading={section.heading}
+    >
       {section.paragraphs.map((paragraph) => (
         <p key={paragraph}>{richText(paragraph)}</p>
       ))}
-      {section.code && <CodeBlock {...section.code} />}
+      {section.code && <CopyCode {...section.code} />}
       {section.diagram && (
         <ArticleDiagram
-          layout={storedLayout(section.diagram)}
+          layout={articleLayout(section.diagram)}
           repo={section.diagram}
           crop
           caption={richText(
@@ -81,7 +83,7 @@ export default async function ComparePageView({ params }: Props) {
           )}
         />
       )}
-    </ArticleSection>
+    </EditorialSection>
   );
   return (
     <Editorial>
@@ -119,7 +121,7 @@ export default async function ComparePageView({ params }: Props) {
           lede={richText(page.verdict)}
         />
 
-        <ArticleSection id="which-to-choose" heading="Which to choose">
+        <EditorialSection id="which-to-choose" heading="Which to choose">
           <div className={editorial.choose}>
             {[
               { tool: page.tool, reasons: page.chooseOther, ours: false },
@@ -146,12 +148,12 @@ export default async function ComparePageView({ params }: Props) {
               </div>
             ))}
           </div>
-        </ArticleSection>
+        </EditorialSection>
 
         {example && renderSection(example)}
 
-        <ArticleSection id="at-a-glance" heading="At a glance">
-          <ArticleTable stack wide={false}>
+        <EditorialSection id="at-a-glance" heading="At a glance">
+          <ArticleTable wide={false}>
             <thead>
               <tr>
                 <th scope="col" className="w-1/5">
@@ -175,7 +177,7 @@ export default async function ComparePageView({ params }: Props) {
               ))}
             </tbody>
           </ArticleTable>
-        </ArticleSection>
+        </EditorialSection>
 
         {rest.map(renderSection)}
 

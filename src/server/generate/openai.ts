@@ -7,19 +7,22 @@ import {
   rethrowAsUpstreamProviderError,
   UpstreamProviderError,
 } from "~/server/generate/errors";
+import { streamBedrock } from "~/server/generate/bedrock";
+import type { ChatDiagramRequest } from "~/server/generate/chat-completions";
 import {
   getProviderLabel,
   getGenerationServiceTier,
-  supportsTextVerbosity,
+  isManagedOpenAIModel,
   type AIProvider,
 } from "~/server/generate/model-config";
 import { normalizeGenerationUsage } from "~/server/generate/pricing";
+import { streamSarvam } from "~/server/generate/sarvam";
 import {
   modelFetchOption,
   relayedModelFetchOption,
 } from "~/server/model-fetch";
 
-export type ReasoningEffort = "low" | "medium" | "high";
+export type ReasoningEffort = "none" | "low" | "medium" | "high";
 type TextVerbosity = "low" | "medium" | "high";
 
 const AI_REQUEST_TIMEOUT_MS = 150_000;
@@ -28,7 +31,11 @@ const API_KEY_ENV: Record<AIProvider, string> = {
   openai: "OPENAI_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
   meta: "META_API_KEY",
+  bedrock: "BEDROCK_API_KEY",
+  sarvam: "SARVAM_API_KEY",
 };
+// These speak chat completions; the rest speak the Responses API.
+const CHAT_STREAMS = { bedrock: streamBedrock, sarvam: streamSarvam };
 // Meta's Model API speaks the Responses API this file already uses.
 const META_BASE_URL = "https://api.meta.ai/v1";
 
@@ -37,16 +44,14 @@ function getEnvApiKey(provider: AIProvider): string | undefined {
 }
 
 function getOpenRouterHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = {
+    "X-OpenRouter-Title":
+      process.env.OPENROUTER_APP_NAME?.trim() || "GitDiagram",
+  };
   const siteUrl = process.env.OPENROUTER_SITE_URL?.trim();
-  const appName = process.env.OPENROUTER_APP_NAME?.trim() || "GitDiagram";
 
   if (siteUrl) {
     headers["HTTP-Referer"] = siteUrl;
-  }
-
-  if (appName) {
-    headers["X-OpenRouter-Title"] = appName;
   }
 
   return headers;
@@ -129,6 +134,50 @@ function buildMessages(systemPrompt: string, userPrompt: string) {
   ];
 }
 
+/**
+ * The prompt, with only the instructions saved to OpenAI's prompt cache. Left
+ * alone, OpenAI also saves the repository's part, which is never sent twice,
+ * and charges 1.25x for it: 12% of a diagram's cost (experiments/diagram-flex).
+ */
+function buildPrompt(params: {
+  provider: AIProvider;
+  model: string;
+  systemPrompt: string;
+  userPrompt: string;
+}) {
+  const [system, user] = buildMessages(params.systemPrompt, params.userPrompt);
+  if (!isManagedOpenAIModel(params.provider, params.model)) {
+    return { input: [system!, user!] };
+  }
+  return {
+    prompt_cache_options: { mode: "explicit" as const },
+    input: [
+      {
+        role: "system" as const,
+        content: [
+          {
+            type: "input_text" as const,
+            text: system!.content,
+            prompt_cache_breakpoint: { mode: "explicit" as const },
+          },
+        ],
+      },
+      user!,
+    ],
+  };
+}
+
+/** Only OpenAI is told a tier. */
+function serviceTierOption(
+  provider: AIProvider,
+  model: string,
+  apiKey?: string,
+) {
+  return provider === "openai"
+    ? { service_tier: getGenerationServiceTier({ provider, model, apiKey }) }
+    : {};
+}
+
 export function estimateTokens(text: string): number {
   // Conservative local estimate used when we deliberately avoid billable count calls.
   return text.length === 0 ? 0 : Math.ceil(text.length / 3) + 32;
@@ -179,7 +228,7 @@ const STRUCTURED_OUTPUT_REJECTION_STATUSES = new Set([400, 404, 422]);
 const STRUCTURED_OUTPUT_REJECTION_PATTERN =
   /structured outputs?|response_format|json_schema|text\.format/i;
 
-function isStructuredOutputRejection(error: unknown): boolean {
+function isStructuredOutputRejection(error: unknown): error is Error {
   if (!(error instanceof Error)) {
     return false;
   }
@@ -232,6 +281,27 @@ async function retrieveUsageFromResponseId(
   return normalizeGenerationUsage(response.usage, response.service_tier);
 }
 
+function streamChatProvider(
+  provider: keyof typeof CHAT_STREAMS,
+  request: ChatDiagramRequest,
+): StreamCompletionResult {
+  let resolveUsage!: (usage: GenerationTokenUsage | null) => void;
+  const usagePromise = new Promise<GenerationTokenUsage | null>((resolve) => {
+    resolveUsage = resolve;
+  });
+  async function* outputStream(): AsyncGenerator<string, void, void> {
+    try {
+      resolveUsage(yield* CHAT_STREAMS[provider](request));
+    } catch (error) {
+      rethrowAsUpstreamProviderError(error);
+    } finally {
+      // After a failure or an early return; a no-op once it has settled.
+      resolveUsage(null);
+    }
+  }
+  return { stream: outputStream(), usagePromise };
+}
+
 export async function streamCompletion({
   provider,
   model,
@@ -244,25 +314,30 @@ export async function streamCompletion({
   signal,
   clientRequestId,
 }: StreamCompletionParams): Promise<StreamCompletionResult> {
+  if (provider === "bedrock" || provider === "sarvam") {
+    if (!outputSchema)
+      throw new Error(`${getProviderLabel(provider)} diagrams need a schema.`);
+    return streamChatProvider(provider, {
+      apiKey: resolveApiKey(provider),
+      model,
+      systemPrompt: wellFormedText(systemPrompt),
+      userPrompt: wellFormedText(userPrompt),
+      schema: outputSchema,
+      schemaName: "repository_architecture",
+      signal,
+    });
+  }
   const client = createClient(provider, resolveApiKey(provider, apiKey));
   const stream = await client.responses
     .create(
       {
         model,
-        ...(provider === "openai"
-          ? {
-              service_tier: getGenerationServiceTier({
-                provider,
-                model,
-                apiKey,
-              }),
-            }
-          : {}),
+        ...serviceTierOption(provider, model, apiKey),
         stream: true,
-        input: buildMessages(systemPrompt, userPrompt),
+        ...buildPrompt({ provider, model, systemPrompt, userPrompt }),
         ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
         ...(outputSchema ||
-        (textVerbosity && supportsTextVerbosity(provider, model))
+        (textVerbosity && isManagedOpenAIModel(provider, model))
           ? {
               text: {
                 ...(outputSchema
@@ -273,7 +348,7 @@ export async function streamCompletion({
                       ),
                     }
                   : {}),
-                ...(textVerbosity && supportsTextVerbosity(provider, model)
+                ...(textVerbosity && isManagedOpenAIModel(provider, model)
                   ? { verbosity: textVerbosity }
                   : {}),
               },
@@ -284,7 +359,6 @@ export async function streamCompletion({
     )
     .catch(rethrowAsUpstreamProviderError);
 
-  let usageSettled = false;
   let resolveUsage!: (usage: GenerationTokenUsage | null) => void;
   const usagePromise = new Promise<GenerationTokenUsage | null>((resolve) => {
     resolveUsage = resolve;
@@ -318,11 +392,10 @@ export async function streamCompletion({
           continue;
         }
 
-        if (event.type === "response.failed") {
-          throw new Error(getResponseFailureMessage(event.response));
-        }
-
-        if (event.type === "response.incomplete") {
+        if (
+          event.type === "response.failed" ||
+          event.type === "response.incomplete"
+        ) {
           throw new Error(getResponseFailureMessage(event.response));
         }
 
@@ -350,18 +423,13 @@ export async function streamCompletion({
         }
       }
 
-      usageSettled = true;
       resolveUsage(finalUsage);
     } catch (error) {
-      resolveUsage(null);
-      usageSettled = true;
       rethrowAsUpstreamProviderError(error);
     } finally {
-      // Covers the generator being returned early (a consumer that stops
-      // iterating), which resolves neither branch above.
-      if (!usageSettled) {
-        resolveUsage(null);
-      }
+      // After a failure or a consumer that stops iterating early; a no-op once
+      // it has settled.
+      resolveUsage(null);
     }
   }
 
@@ -425,25 +493,35 @@ export async function generateStructuredOutput<T>({
   rawText: string;
   usage: GenerationTokenUsage | null;
 }> {
+  if (provider === "bedrock" || provider === "sarvam") {
+    const { stream, usagePromise } = streamChatProvider(provider, {
+      apiKey: resolveApiKey(provider),
+      model,
+      systemPrompt: wellFormedText(systemPrompt),
+      userPrompt: wellFormedText(userPrompt),
+      schema,
+      schemaName,
+      signal,
+    });
+    let rawText = "";
+    for await (const chunk of stream) rawText += chunk;
+    return {
+      output: schema.parse(JSON.parse(rawText)),
+      rawText,
+      usage: await usagePromise,
+    };
+  }
   const client = createClient(provider, resolveApiKey(provider, apiKey));
 
   try {
     const response = await client.responses.parse(
       {
         model,
-        ...(provider === "openai"
-          ? {
-              service_tier: getGenerationServiceTier({
-                provider,
-                model,
-                apiKey,
-              }),
-            }
-          : {}),
-        input: buildMessages(systemPrompt, userPrompt),
+        ...serviceTierOption(provider, model, apiKey),
+        ...buildPrompt({ provider, model, systemPrompt, userPrompt }),
         text: {
           format: zodTextFormat(schema, schemaName),
-          ...(textVerbosity && supportsTextVerbosity(provider, model)
+          ...(textVerbosity && isManagedOpenAIModel(provider, model)
             ? { verbosity: textVerbosity }
             : {}),
         },
@@ -467,12 +545,8 @@ export async function generateStructuredOutput<T>({
     };
   } catch (error) {
     if (provider === "openrouter" && isStructuredOutputRejection(error)) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Structured output request failed.";
       throw new UpstreamProviderError(
-        `OpenRouter model does not support the required structured graph output: ${message}`,
+        `OpenRouter model does not support the required structured graph output: ${error.message}`,
         { cause: error },
       );
     }

@@ -24,6 +24,15 @@ export class UpstreamProviderError extends Error {
   }
 }
 
+/** The model stopped before finishing its answer. */
+export class IncompleteAnswerError extends Error {}
+
+/** The model sent nothing for too long. */
+export class SilentModelError extends Error {}
+
+/** The model finished, but its graph cannot be drawn as a useful diagram. */
+export class UnusableGraphError extends Error {}
+
 export function rethrowAsUpstreamProviderError(error: unknown): never {
   // Cancellation and the route deadline are the app's own control flow, so they
   // must reach the route unchanged rather than be reported as provider faults.
@@ -75,14 +84,29 @@ export function redactUpstreamProviderTextForSharedRecord(
 
 function isOpenAiQuotaExhaustedError(message: string): boolean {
   const normalized = message.trim().toLowerCase();
-  if (!normalized) {
-    return false;
-  }
-
   return (
     normalized.includes("insufficient_quota") ||
     (normalized.includes("exceeded your current quota") &&
       normalized.includes("billing"))
+  );
+}
+
+/**
+ * The account behind the key cannot pay: no credit left, or a spend limit
+ * reached. A rate limit is also a 429, but clears by itself. OpenAI's codes:
+ * credit_balance_exhausted, organization_spend_limit_exceeded,
+ * project_spend_limit_exceeded, api_key_spend_limit_exceeded, and the older
+ * insufficient_quota, which can still come as the type.
+ */
+export function isOpenAiOutOfCredit(error: unknown): boolean {
+  if (!(error instanceof UpstreamProviderError)) return false;
+  const cause = error.cause as { code?: unknown; type?: unknown } | undefined;
+  return (
+    cause?.type === "insufficient_quota" ||
+    /^(?:insufficient_quota|credit_balance_exhausted|\w+_spend_limit_exceeded)$/.test(
+      String(cause?.code),
+    ) ||
+    isOpenAiQuotaExhaustedError(error.message)
   );
 }
 
@@ -123,7 +147,8 @@ export function normalizeGenerationError(params: {
   if (
     params.provider === "openai" &&
     !params.apiKey &&
-    isOpenAiQuotaExhaustedError(params.message)
+    (isOpenAiQuotaExhaustedError(params.message) ||
+      isOpenAiOutOfCredit(params.error))
   ) {
     return {
       message: DEFAULT_OPENAI_KEY_QUOTA_EXHAUSTED_ERROR,

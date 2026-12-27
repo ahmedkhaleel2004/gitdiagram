@@ -27,10 +27,6 @@ const ASKS_PER_MINUTE = 30;
 // The container wakes (~5 s), starts Chromium and lays out: well inside this.
 const REQUEST_TIMEOUT_MS = 28_000;
 
-interface ServiceBinding {
-  fetch(request: Request): Promise<Response>;
-}
-
 /** This isolate's own marks: key → until when no ask is needed (ms). */
 const askedHere = new Map<string, number>();
 
@@ -182,8 +178,7 @@ export async function requestDiagramLayout(
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const self = cloudflareContext()?.env.WORKER_SELF_REFERENCE as
-      ServiceBinding | undefined;
+    const self = cloudflareContext()?.env.WORKER_SELF_REFERENCE;
     const response = await (self ? self.fetch(request) : fetch(request));
     const body = (await response.text()).slice(0, 300);
     const settled = settles(response.status);

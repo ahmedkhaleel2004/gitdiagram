@@ -10,7 +10,6 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ExplainerVideo } from "~/components/explainer/explainer-video";
-import { setAdminTools } from "~/features/admin/tools";
 import type { VideoArtifact } from "~/features/explainer/types";
 
 const api = vi.hoisted(() => ({
@@ -49,6 +48,11 @@ const video = (createdAt: string) =>
 
 let signedIn = true;
 
+/** As the dashboard's one-time link leaves the browser. */
+const turnToolsOn = () => {
+  document.cookie = "gd_admin_tools=1; Path=/";
+};
+
 beforeEach(() => {
   signedIn = true;
   api.fetchExplainerVideo.mockResolvedValue({
@@ -66,7 +70,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  act(() => setAdminTools(false));
+  document.cookie = "gd_admin_tools=; Path=/; Max-Age=0";
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -87,7 +91,7 @@ describe("ExplainerVideo regenerate", () => {
 
   it("stays hidden for a browser that is not in operator mode", async () => {
     signedIn = false;
-    act(() => setAdminTools(true));
+    turnToolsOn();
     await showVideo();
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Regenerate video" })).toBe(
@@ -103,7 +107,7 @@ describe("ExplainerVideo regenerate", () => {
           artifact: video("2026-09-25T00:00:00.000Z"),
         }),
     );
-    act(() => setAdminTools(true));
+    turnToolsOn();
     await showVideo();
 
     fireEvent.click(
@@ -117,7 +121,6 @@ describe("ExplainerVideo regenerate", () => {
       "tiny",
       expect.any(Function),
       undefined,
-      undefined,
     );
     expect((await screen.findByTestId("player")).textContent).toBe(
       "2026-09-25T00:00:00.000Z",
@@ -129,7 +132,7 @@ describe("ExplainerVideo regenerate", () => {
       async (_user, _repo, onEvent: (event: unknown) => void) =>
         onEvent({ status: "error", error: "It broke." }),
     );
-    act(() => setAdminTools(true));
+    turnToolsOn();
     await showVideo();
 
     fireEvent.click(
@@ -169,12 +172,12 @@ describe("ExplainerVideo generation", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Make the video" }),
     );
-    act(() => send({ status: "planning", elapsedMs: 1, progress: {} }));
+    act(() => send({ status: "planning", progress: {} }));
     expect(screen.getByText("Writing the script")).toBeTruthy();
 
     // Closing the panel unmounts it; the run carries on.
     first.unmount();
-    act(() => send({ status: "designing", elapsedMs: 2, progress: {} }));
+    act(() => send({ status: "designing", progress: {} }));
     render(<ExplainerVideo username="acme" repo="closing" />);
     expect(
       await screen.findByText("Designing the scenes and recording the voice"),
@@ -369,6 +372,11 @@ describe("ExplainerVideo purchase", () => {
     expect(
       screen.getByRole("button", { name: "Opening checkout…" }),
     ).toHaveProperty("disabled", true);
+    // Back from the checkout, the browser shows the page as it was left.
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(
+      screen.getByRole("button", { name: "Make it for $3" }),
+    ).toHaveProperty("disabled", false);
   });
 
   it("says why the checkout did not open", async () => {
@@ -415,7 +423,6 @@ describe("ExplainerVideo purchase", () => {
       "acme",
       "paid",
       expect.any(Function),
-      undefined,
       session,
     );
     expect(api.fetchExplainerVideo).not.toHaveBeenCalled();

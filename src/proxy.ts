@@ -57,6 +57,8 @@ export const config = {
     // Case-sensitive lookahead avoids running Proxy on ordinary lowercase
     // pages, APIs, PostHog ingestion, or assets merely to normalize a URL.
     "/((?!api/|phx9a/|_next/)(?=[^/]*[A-Z]|[^/]+/[^/]*[A-Z])[^/]+/[^/]+(?:/opengraph-image)?)",
+    // A repository URL with characters no name has.
+    "/((?!api/|phx9a/|_next/)[^/]+/[^/]*[^/A-Za-z0-9._-][^/]*)",
     // A repository page's Markdown twin (see markdownRoute).
     "/((?!api/|phx9a/|_next/)[^/]+/[^/]+\\.md)",
     {

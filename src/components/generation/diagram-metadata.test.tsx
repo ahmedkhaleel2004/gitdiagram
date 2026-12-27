@@ -41,7 +41,6 @@ const audit = {
   graph: null,
   graphAttempts: [],
   stageUsages: [],
-  timeline: [],
   createdAt: "2026-12-08T02:05:03.331Z",
   updatedAt: "2026-12-08T02:05:16.379Z",
 };
@@ -54,7 +53,7 @@ const cost = {
   usage: { inputTokens: 14534, outputTokens: 1858, totalTokens: 16392 },
 };
 
-it("shows the model, cost, time, files and tokens the audit records, in plain view", () => {
+it("shows the model, cost, time, files and tokens the audit records", () => {
   render(<InfoFacts cost={cost} audit={audit} />);
   const fact = (label: string) =>
     screen.getByText(label, { selector: "dt" }).nextElementSibling;
@@ -63,7 +62,6 @@ it("shows the model, cost, time, files and tokens the audit records, in plain vi
   expect(fact("Took")).toHaveTextContent("13 s");
   expect(fact("Source files")).toHaveTextContent("3");
   expect(fact("Tokens")).toHaveTextContent("16,392");
-  expect(document.querySelector("details")).toBeNull();
 });
 
 it("marks an estimate and leaves out what the audit does not record", () => {

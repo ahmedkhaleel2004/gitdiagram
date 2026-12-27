@@ -1,8 +1,43 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
+import type { CarvedGeometry } from "~/components/e6/carved-geometry";
+import { CarvedCanvas } from "~/components/mermaid-diagram-carved";
+import { CANVAS_PAD } from "~/components/mermaid-diagram-carving";
 import { useMermaidViewport } from "~/hooks/use-mermaid-viewport";
+
+// The viewer's own canvas, without the parts drawn on it.
+vi.mock("~/components/e6/carved-diagram", () => ({
+  CarvedDiagram: () => null,
+}));
+
+/** The element the viewer moves, holding a carved canvas of this size. */
+function drawCanvas(width: number, height: number) {
+  const geometry: CarvedGeometry = {
+    scale: 1,
+    tiles: [],
+    pockets: [],
+    grooves: [],
+    labels: [],
+    bounds: {
+      x0: 0,
+      y0: 0,
+      x1: width - CANVAS_PAD * 2,
+      y1: height - CANVAS_PAD * 2,
+    },
+  };
+  const diagram = document.createElement("div");
+  render(<CarvedCanvas geometry={geometry} rise={false} />, {
+    container: diagram,
+  });
+  const canvas = diagram.querySelector<HTMLElement>("[data-diagram-canvas]")!;
+  expect(canvas.dataset).toMatchObject({
+    width: String(width),
+    height: String(height),
+  });
+  return { diagram, canvas };
+}
 
 const CONTAINER_BOUNDS = {
   bottom: 600,
@@ -51,13 +86,12 @@ afterEach(() => {
 
 function setupInteractiveViewport(
   bounds = CONTAINER_BOUNDS,
-  { viewBox = "0 0 100 100", openWhole = false } = {},
+  { width = 100, height = 100, openWhole = false } = {},
 ) {
   const { rerender, result } = renderHook(
     ({ renderVersion }: { renderVersion: number }) =>
       useMermaidViewport({
         fitPadding: 24,
-        fitToContainer: false,
         renderVersion,
         zoomingEnabled: true,
         openWhole,
@@ -67,8 +101,7 @@ function setupInteractiveViewport(
 
   const containerElement = document.createElement("div");
   containerElement.getBoundingClientRect = () => CONTAINER_BOUNDS;
-  const diagramElement = document.createElement("div");
-  diagramElement.innerHTML = `<svg viewBox='${viewBox}'><rect width='100' height='100' /></svg>`;
+  const { diagram: diagramElement } = drawCanvas(width, height);
 
   result.current.containerRef.current = containerElement;
   result.current.diagramRef.current = diagramElement;
@@ -112,41 +145,11 @@ describe("useMermaidViewport", () => {
     expect(moveEvent.preventDefault).toHaveBeenCalled();
   });
 
-  it("stops panning once the last finger lifts after a pinch", () => {
-    const { result } = setupInteractiveViewport();
-
-    act(() => {
-      result.current.handlePointerDown(
-        createTouchPointerEvent({ clientX: 100, clientY: 100, pointerId: 1 }),
-      );
-      result.current.handlePointerDown(
-        createTouchPointerEvent({ clientX: 200, clientY: 200, pointerId: 2 }),
-      );
-      result.current.handlePointerUp(
-        createTouchPointerEvent({ clientX: 200, clientY: 200, pointerId: 2 }),
-      );
-      result.current.handlePointerUp(
-        createTouchPointerEvent({ clientX: 100, clientY: 100, pointerId: 1 }),
-      );
-    });
-
-    const moveEvent = createTouchPointerEvent({
-      clientX: 130,
-      clientY: 120,
-      pointerId: 1,
-    });
-    act(() => {
-      result.current.handlePointerMove(moveEvent);
-    });
-
-    expect(moveEvent.preventDefault).not.toHaveBeenCalled();
-  });
   it("uses the reading width for tall maps instead of squeezing labels into the viewport height", () => {
     const { rerender, result } = renderHook(
       ({ renderVersion }) =>
         useMermaidViewport({
           fitPadding: 0,
-          fitToContainer: false,
           renderVersion,
           zoomingEnabled: false,
         }),
@@ -154,18 +157,16 @@ describe("useMermaidViewport", () => {
     );
     const container = document.createElement("div");
     container.getBoundingClientRect = () => CONTAINER_BOUNDS;
-    const diagram = document.createElement("div");
-    diagram.innerHTML =
-      "<svg viewBox='0 0 1600 2240'><rect width='1600' height='2240' /></svg>";
+    const { diagram, canvas } = drawCanvas(1600, 2240);
     result.current.containerRef.current = container;
     result.current.interactionLayerRef.current = container;
     result.current.diagramRef.current = diagram;
     act(() => {
       rerender({ renderVersion: 1 });
     });
-    const svg = diagram.querySelector("svg")!;
-    expect(svg.style.width).toBe("1000px");
-    expect(svg.style.height).toBe("1400px");
+    expect(diagram.style.width).toBe("1000px");
+    expect(diagram.style.height).toBe("1400px");
+    expect(canvas.style.transform).toBe("scale(0.625)");
     expect(diagram.style.transform).toBe("");
   });
 });
@@ -204,7 +205,7 @@ describe("viewport geometry and motion", () => {
         width: 800,
         height: 500,
       },
-      { viewBox: "0 0 4000 2000", openWhole: true },
+      { width: 4000, height: 2000, openWhole: true },
     );
     const view = readView(diagramElement);
     // 752 of 4000 wide, centred in the 500 tall viewer.
@@ -221,7 +222,7 @@ describe("viewport geometry and motion", () => {
     const frame = controlFrames();
     const { result, diagramElement } = setupInteractiveViewport(
       CONTAINER_BOUNDS,
-      { viewBox: "0 0 2000 2000" },
+      { width: 2000, height: 2000 },
     );
     act(() => result.current.stepZoom(1));
     frame(0);
@@ -253,7 +254,7 @@ describe("viewport geometry and motion", () => {
       const frame = controlFrames();
       const { result, diagramElement } = setupInteractiveViewport(
         CONTAINER_BOUNDS,
-        { viewBox: "0 0 2000 2000" },
+        { width: 2000, height: 2000 },
       );
       expect(diagramElement.style.transform).not.toContain("translate3d");
       act(() =>

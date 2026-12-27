@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { ANALYTICS_EVENT } from "~/lib/analytics-event";
+import { writeStored } from "~/lib/browser-storage";
 import { GITHUB_REPO_URL } from "~/lib/site";
 
 const SHOWN_KEY = "hasShownStarReminder";
@@ -78,11 +79,8 @@ export function useStarReminder() {
         return;
       }
       shown = true;
-      try {
-        localStorage.setItem(SHOWN_KEY, "true");
-      } catch {
-        // Private mode: it may show again on another visit, never twice here.
-      }
+      // Private mode: it may show again on another visit, never twice here.
+      writeStored(SHOWN_KEY, "true");
       toast("Enjoying GitDiagram?", {
         className: "star-reminder-toast",
         action: {
@@ -132,7 +130,10 @@ export function useStarReminder() {
       if (shown || pending || waiting) return;
       pending = window.setTimeout(show, AFTER_WIN_MS);
     };
+    // Heard last, on the window: a click the diagram cancelled (the end of a
+    // drag, a first tap that only picks a part) opened no file.
     const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
       const link = (event.target as Element | null)?.closest?.("a[href]");
       if (link && FILE_LINK.test((link as HTMLAnchorElement).href)) win();
     };
@@ -142,12 +143,12 @@ export function useStarReminder() {
     };
 
     function cleanup() {
-      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("click", onClick);
       window.removeEventListener(ANALYTICS_EVENT, onEvent);
       stopWaiting();
     }
 
-    document.addEventListener("click", onClick, true);
+    window.addEventListener("click", onClick);
     window.addEventListener(ANALYTICS_EVENT, onEvent);
     return () => {
       cleanup();

@@ -2,7 +2,7 @@ import { ENGINE_VERSION } from "./engine";
 import type { VideoArtifact } from "./types";
 
 /** A stored file of a repository's video, as served by /api/video/file. */
-export type VideoFileFormat = "landscape" | "vertical" | "poster" | "still";
+type VideoFileFormat = "landscape" | "vertical" | "poster" | "still";
 
 /** Which video a file belongs to: its repository and version (`createdAt`). */
 export interface VideoFileVersion {
@@ -34,6 +34,11 @@ export function videoFileUrl(
     if (video.posterAt) params.set("p", String(video.posterAt));
   }
   return `${origin}/api/video/file?${params.toString()}`;
+}
+
+/** The shareable watch page for a repository's video. */
+export function watchPath(username: string, repo: string): string {
+  return `/${username.toLowerCase()}/${repo.toLowerCase()}/video`;
 }
 
 export function voiceClipUrl(artifact: VideoArtifact, index: number): string {

@@ -11,7 +11,7 @@ Explain the architecture of the GitHub repository the user named (`owner/repo` o
 1. If you only have a project name, call the `find_repository_diagrams` tool from the `gitdiagram` MCP server to find its exact `owner/repo`.
 2. Call `get_repository_diagram` with `owner/repo` or the GitHub URL.
 3. Answer from the result: a short summary of how the codebase is organized, the main components with their source paths, and how they connect. Include the Mermaid source when the user asked for a diagram, and the interactive diagram link (`https://gitdiagram.com/owner/repo`), where each component opens its code.
-4. If GitDiagram has no diagram yet, give the user the link from the result: opening it in a browser generates one for free in about a minute. Then offer to read it again.
+4. If GitDiagram has no diagram yet, give the user the link from the result: opening it in a browser generates one for free in about 10 seconds. Then offer to read it again.
 
 If the `gitdiagram` MCP tools are not available, fetch `https://gitdiagram.com/owner/repo.md` instead: it is the same diagram as Markdown (a 404 means there is no diagram yet).
 

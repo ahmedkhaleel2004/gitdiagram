@@ -4,9 +4,9 @@ import {
   RelatedLinks,
   editorial,
 } from "~/components/e6/editorial";
-import { CopyCode } from "~/components/e6/copy-code";
 import MainCard from "~/components/main-card";
 import { HUBS_PATH } from "~/features/architecture-hubs/hubs";
+import type { GuideTable } from "~/features/guide/content";
 import { richText } from "~/features/guide/rich-text";
 import { SITUATION_PAGES, situationPath } from "~/features/situations/content";
 import {
@@ -20,23 +20,52 @@ import {
 // Pieces the comparison pages share, in the reading pages' typography
 // (components/e6/editorial).
 
-/** A table milled into the slab; `stack` turns rows into blocks on a phone.
+/** A table milled into the slab, its rows turned into blocks on a phone.
  *  `wide` lets it step out past the text column on a wide screen. */
 export function ArticleTable({
   children,
-  stack = false,
   wide = true,
 }: {
   children: ReactNode;
-  stack?: boolean;
   wide?: boolean;
 }) {
   return (
     <div className={`${editorial.tableWrap} ${wide ? editorial.breakout : ""}`}>
-      <table className={`${editorial.table} ${stack ? editorial.stack : ""}`}>
+      <table className={`${editorial.table} ${editorial.stack}`}>
         {children}
       </table>
     </div>
+  );
+}
+
+/** A guide's table: the first column names each row. */
+export function GuideTableView({ table }: { table: GuideTable }) {
+  const [first, ...rest] = table.columns;
+  return (
+    <ArticleTable>
+      <thead>
+        <tr>
+          <th scope="col">{first}</th>
+          {rest.map((column) => (
+            <th key={column} scope="col">
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map(([name, ...cells]) => (
+          <tr key={name}>
+            <th scope="row">{richText(name!)}</th>
+            {cells.map((cell, index) => (
+              <td key={rest[index]} data-label={rest[index]}>
+                {richText(cell)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </ArticleTable>
   );
 }
 
@@ -49,22 +78,6 @@ export function checkedDate(date: string = COMPARE_CHECKED): string {
   });
 }
 
-export function ArticleSection({
-  id,
-  heading,
-  children,
-}: {
-  id: string;
-  heading: string;
-  children: ReactNode;
-}) {
-  return (
-    <EditorialSection id={id} heading={heading}>
-      {children}
-    </EditorialSection>
-  );
-}
-
 /** Questions and answers, each a short block. */
 export function Questions({
   questions,
@@ -72,26 +85,15 @@ export function Questions({
   questions: { question: string; answer: string }[];
 }) {
   return (
-    <ArticleSection id="questions" heading="Questions">
+    <EditorialSection id="questions" heading="Questions">
       {questions.map(({ question, answer }) => (
         <div key={question} className={editorial.qa}>
           <h3>{question}</h3>
           <p>{richText(answer)}</p>
         </div>
       ))}
-    </ArticleSection>
+    </EditorialSection>
   );
-}
-
-/** A code sample with a caption and a Copy key. */
-export function CodeBlock({
-  caption,
-  text,
-}: {
-  caption: string;
-  text: string;
-}) {
-  return <CopyCode caption={caption} text={text} />;
 }
 
 export function Sources({
@@ -103,7 +105,7 @@ export function Sources({
   checked?: string;
 }) {
   return (
-    <ArticleSection id="sources" heading="Sources">
+    <EditorialSection id="sources" heading="Sources">
       <p>
         Checked on <time dateTime={checked}>{checkedDate(checked)}</time>.
         Products change: if something here is out of date,{" "}
@@ -118,18 +120,18 @@ export function Sources({
           </li>
         ))}
       </ul>
-    </ArticleSection>
+    </EditorialSection>
   );
 }
 
 /** The repository field, to try GitDiagram right from the article. */
 export function TryRepository() {
   return (
-    <ArticleSection id="try-it" heading="Try it on a repository">
+    <EditorialSection id="try-it" heading="Try it on a repository">
       <div className={editorial.tryField}>
-        <MainCard sponsor={false} />
+        <MainCard />
       </div>
-    </ArticleSection>
+    </EditorialSection>
   );
 }
 
@@ -137,7 +139,6 @@ export function TryRepository() {
 export function MoreComparisons({ current }: { current?: string }) {
   return (
     <RelatedLinks
-      label="More comparisons"
       title="More comparisons"
       links={[
         ...COMPARE_PAGES.filter((page) => page.slug !== current).map(
@@ -168,7 +169,6 @@ export function MoreComparisons({ current }: { current?: string }) {
 export function MoreGuides() {
   return (
     <RelatedLinks
-      label="Guides by situation"
       title="Guides by situation"
       links={SITUATION_PAGES.map((page) => ({
         href: situationPath(page.slug),

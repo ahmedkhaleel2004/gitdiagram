@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from "vitest";
+import { createVerify, generateKeyPairSync } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   getGitHubApiHeaders,
@@ -16,6 +17,7 @@ afterEach(() => {
   else process.env.GITHUB_PAT = originalGithubPat;
   if (originalGithubPats === undefined) delete process.env.GITHUB_PATS;
   else process.env.GITHUB_PATS = originalGithubPats;
+  vi.useRealTimers();
 });
 
 describe("readGitHubPatPool", () => {
@@ -94,7 +96,8 @@ describe("throttled server credentials", () => {
     expect(hasUnthrottledGitHubCredential(false)).toBe(false);
   });
 
-  it("uses a token again once its reset time has passed", async () => {
+  it("uses a token again once its reset time has passed", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     delete process.env.GITHUB_PAT;
     process.env.GITHUB_PATS = "reset-a";
     noteGitHubRateLimit(
@@ -103,7 +106,7 @@ describe("throttled server credentials", () => {
     );
     // Throttling always lasts at least a second.
     expect(hasUnthrottledGitHubCredential(false)).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    vi.setSystemTime(Date.now() + 1100);
     expect(hasUnthrottledGitHubCredential(false)).toBe(true);
   });
 
@@ -120,5 +123,79 @@ describe("throttled server credentials", () => {
       }),
     );
     expect(hasUnthrottledGitHubCredential(false)).toBe(true);
+  });
+});
+
+describe("the GitHub App before it has a token", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("lets a ready token take the read, and is used once its own is here", async () => {
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+    });
+    vi.stubEnv("GITHUB_PATS", "ready");
+    vi.stubEnv("GITHUB_PAT", "");
+    vi.stubEnv("GITHUB_CLIENT_ID", "app");
+    vi.stubEnv("GITHUB_INSTALLATION_ID", "1");
+    vi.stubEnv(
+      "GITHUB_PRIVATE_KEY",
+      privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    );
+    let answer!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      (_url: string, _init: RequestInit) =>
+        new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.resetModules();
+    const auth = await import("~/server/github-auth");
+    const read = async () => (await auth.getGitHubApiHeaders()).Authorization;
+
+    // Both turns of the round: neither waits for GitHub.
+    expect(await read()).toBe("Bearer ready");
+    expect(await read()).toBe("Bearer ready");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // It asks as the App: a token of its own, signed with its key.
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(
+      "https://api.github.com/app/installations/1/access_tokens",
+    );
+    const headers = new Headers(init.headers);
+    expect(headers.get("accept")).toBe("application/vnd.github+json");
+    expect(headers.get("x-github-api-version")).toBe("2022-11-28");
+    const [header, payload, signature] = headers
+      .get("authorization")!
+      .replace("Bearer ", "")
+      .split(".") as [string, string, string];
+    const read64 = (part: string) =>
+      JSON.parse(Buffer.from(part, "base64url").toString()) as unknown;
+    expect(read64(header)).toEqual({ alg: "RS256", typ: "JWT" });
+    const claims = read64(payload) as { iat: number; exp: number };
+    expect(claims).toMatchObject({ iss: "app" });
+    expect(claims.exp - claims.iat).toBe(600);
+    expect(
+      createVerify("RSA-SHA256")
+        .update(`${header}.${payload}`)
+        .verify(publicKey, signature, "base64url"),
+    ).toBe(true);
+
+    answer(
+      Response.json({
+        token: "installation",
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    );
+    await vi.waitFor(async () =>
+      expect([await read(), await read()].sort()).toEqual([
+        "Bearer installation",
+        "Bearer ready",
+      ]),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

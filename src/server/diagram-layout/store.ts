@@ -1,10 +1,15 @@
 import "server-only";
 
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
+import type { StoredCarvings } from "~/features/diagram/first-drawing";
 import type { StoredTextWidths } from "~/features/diagram/text-widths";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { readRequiredEnv } from "~/server/storage/config";
-import { getJsonObject, putJsonObject } from "~/server/storage/r2";
+import {
+  getJsonObject,
+  getJsonObjectWithEtag,
+  putJsonObject,
+} from "~/server/storage/r2";
 import { storedLayoutKey } from "./keys";
 
 /*
@@ -30,12 +35,24 @@ export interface StoredLayoutRecord {
   layout: CarvedLayout;
   /** Its text's widths as the repository page draws it (text-widths.ts). */
   text?: StoredTextWidths;
+  /**
+   * What the repository page weighs to draw it (first-drawing.ts), worked
+   * out from this very layout. Only the page's server reads them: never part
+   * of an answer to a browser. Missing, or another version's, until the page
+   * renders next (carvings.ts).
+   */
+  carvings?: StoredCarvings;
   laidOutAt: string;
 }
 
 /** The version this build lays out with and reads. */
 export function currentLayoutVersion(): string {
   return process.env.NEXT_PUBLIC_DIAGRAM_LAYOUT_VERSION ?? "";
+}
+
+/** The version this build weighs carvings with (diagram-carving-version.mjs). */
+export function currentCarvingVersion(): string {
+  return process.env.DIAGRAM_CARVING_VERSION ?? "";
 }
 
 export { diagramChartHash } from "./keys";
@@ -107,4 +124,46 @@ export async function writeStoredLayout(
     return;
   }
   await putJsonObject(layoutBucket(), key, record);
+}
+
+/**
+ * Adds `carvings` to the stored layout they were worked out from (`from`, as
+ * the page read it), and says whether it did. Never over anything newer: the
+ * object is read again and must still hold that very layout, and the write
+ * goes through only onto the object just read. "kept": another render was
+ * first; "changed": a new layout is there, or none (a deleted diagram).
+ */
+export async function writeStoredCarvings(
+  owner: string,
+  repo: string,
+  from: StoredLayoutRecord,
+  carvings: StoredCarvings,
+): Promise<"stored" | "kept" | "changed"> {
+  const key = storedLayoutKey(currentLayoutVersion(), owner, repo);
+  const local = localDir() !== null;
+  const read = local
+    ? { value: await readStoredLayout(owner, repo), etag: "" }
+    : await getJsonObjectWithEtag<StoredLayoutRecord>(layoutBucket(), key);
+  const now = read?.value;
+  if (
+    !now ||
+    now.chartHash !== from.chartHash ||
+    JSON.stringify([now.layout, now.text]) !==
+      JSON.stringify([from.layout, from.text])
+  )
+    return "changed";
+  if (JSON.stringify(now.carvings) === JSON.stringify(carvings)) return "kept";
+  const record = { ...now, carvings };
+  if (local) {
+    await writeStoredLayout(owner, repo, record);
+    return "stored";
+  }
+  try {
+    await putJsonObject(layoutBucket(), key, record, { ifMatch: read.etag });
+    return "stored";
+  } catch (error) {
+    if (error instanceof Error && error.name === "PreconditionFailed")
+      return "changed";
+    throw error;
+  }
 }

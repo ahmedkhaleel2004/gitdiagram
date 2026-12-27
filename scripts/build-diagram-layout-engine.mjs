@@ -13,10 +13,13 @@ import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { diagramLayoutVersion } from "./diagram-layout-version.mjs";
+import { requireMermaidPatch } from "./mermaid-patch.mjs";
 
 const rootUrl = new URL("..", import.meta.url);
 const root = fileURLToPath(rootUrl);
 const outdir = `${root}public/diagram-layout/engine`;
+
+requireMermaidPatch(root);
 
 rmSync(outdir, { recursive: true, force: true });
 

@@ -1,6 +1,5 @@
 import { upstashCommand } from "~/server/storage/upstash";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Where the operator can put the token without a redeploy (plain SET). */

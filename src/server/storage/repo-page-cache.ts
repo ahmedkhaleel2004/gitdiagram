@@ -19,6 +19,7 @@ export function getRequestedRepoPagePath(
   return `/${encodeURIComponent(username.trim())}/${encodeURIComponent(repo.trim())}`;
 }
 
+/** On the README picture's cached read of the stored diagram. */
 export function getPublicDiagramStateCacheTag(
   username: string,
   repo: string,

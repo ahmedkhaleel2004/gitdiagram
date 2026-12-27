@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { VideoArtifact } from "~/features/explainer/types";
+import { errorText, logEvent } from "~/server/log";
 import { renderExplainerPoster, renderHostStats } from "./render";
 import { videoStoreBackend, writeRender } from "./store";
 import { indexVideo } from "./video-index";
@@ -27,23 +28,17 @@ export async function storePoster(
     // fetched fresh rather than from a cache that kept the old one.
     if (videoStoreBackend() === "r2")
       await indexVideo(artifact, { posterAt: Date.now() });
-    console.info(
-      JSON.stringify({
-        event: "video.poster.stored",
-        repository: artifact.repository,
-        ms: Date.now() - started,
-      }),
-    );
+    logEvent("info", "video.poster.stored", {
+      repository: artifact.repository,
+      ms: Date.now() - started,
+    });
     return true;
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "video.poster.failed",
-        repository: artifact.repository,
-        error: error instanceof Error ? error.message.slice(0, 300) : "unknown",
-        host: await renderHostStats(),
-      }),
-    );
+    logEvent("error", "video.poster.failed", {
+      repository: artifact.repository,
+      error: errorText(error, 300),
+      host: await renderHostStats(),
+    });
     return false;
   }
 }

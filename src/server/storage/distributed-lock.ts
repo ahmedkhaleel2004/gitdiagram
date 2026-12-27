@@ -70,7 +70,7 @@ export async function tryLeasedLock(params: {
   key: string;
   leaseMs: number;
   maxMs: number;
-  releaseFailureEvent?: string;
+  releaseFailureEvent: string;
 }): Promise<(() => Promise<void>) | null> {
   const { key, leaseMs, maxMs } = params;
   const token = randomUUID();
@@ -92,26 +92,20 @@ export async function tryLeasedLock(params: {
   timer.unref?.();
   return async () => {
     clearInterval(timer);
-    await release(
-      key,
-      token,
-      params.releaseFailureEvent ?? "storage.distributed_lock.release_failed",
-    );
+    await release(key, token, params.releaseFailureEvent);
   };
 }
 
 export async function withDistributedLock<T>(params: {
   key: string;
   callback: () => Promise<T>;
-  ttlMs?: number;
-  waitMs?: number;
+  ttlMs: number;
+  waitMs: number;
 }): Promise<T> {
   const token = randomUUID();
-  const ttlMs = params.ttlMs ?? 30_000;
-  const waitMs = params.waitMs ?? 10_000;
-  const deadline = Date.now() + waitMs;
+  const deadline = Date.now() + params.waitMs;
 
-  while (!(await acquire(params.key, token, ttlMs))) {
+  while (!(await acquire(params.key, token, params.ttlMs))) {
     if (Date.now() >= deadline) {
       throw new Error(`Timed out waiting for distributed lock: ${params.key}`);
     }

@@ -1,7 +1,7 @@
 /*
  * A public diagram's layout, laid out ahead of time on the server
  * (src/server/diagram-layout/) and kept next to the diagram: the repository
- * page draws it without loading Mermaid or ELK. The page names it in its
+ * page draws it without waiting for Mermaid or ELK. The page names it in its
  * HTML (a preload, so the browser fetches it with the page's own code);
  * the viewer checks it before drawing it (layout-check.ts).
  *
@@ -32,7 +32,7 @@ interface StoredLayoutBody {
   layout: unknown;
 }
 
-export type StoredLayoutFetch =
+type StoredLayoutFetch =
   | { body: StoredLayoutBody; reason?: undefined }
   | { body?: undefined; reason: string };
 

@@ -5,43 +5,28 @@ import {
 } from "~/server/browse-index-cache";
 import { warmVideoCatalogFromIndex } from "~/server/explainer/catalog";
 import { isVideoExplainerEnabled } from "~/server/explainer/config";
+import { cronRefusal } from "~/server/http/shared-secret";
+import { errorText } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
-
-function errorSummary(reason: unknown): string {
-  return reason instanceof Error ? reason.message.slice(0, 160) : "unknown";
-}
 
 /**
  * Lightweight keep-warm endpoint hit every minute by Cloudflare cron on the
- * placed `gitdiagram-server` Worker (`aws:ca-central-1`): keeps the 32 MB
+ * placed `gitdiagram-server` Worker (`aws:ca-central-1`): keeps the 19 MB
  * isolate warm and refreshes its tiny in-memory browse manifest (~110 KB) and
  * Redis video index without ever loading the 280k full browse snapshot or
  * scanning R2 for videos.
  */
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  if (
-    !cronSecret ||
-    request.headers.get("authorization") !== `Bearer ${cronSecret}`
-  ) {
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      {
-        status: 401,
-        headers: { "Cache-Control": "no-store" },
-      },
-    );
-  }
+  const refused = cronRefusal(request);
+  if (refused) return refused;
 
   const latest = new URL(request.url).searchParams.get("latest") === "1";
   const videoEnabled = isVideoExplainerEnabled();
   const [browseResult, videoResult, searchResult] = await Promise.allSettled([
     getCachedRecentBrowseIndex({ refresh: latest }),
     videoEnabled ? warmVideoCatalogFromIndex() : Promise.resolve(null),
-    // Searches answer from this instance's copy of the index at once.
+    // Searches answer from the shared copy of the index at once.
     warmBrowseSearchIndex(),
   ]);
 
@@ -68,18 +53,18 @@ export async function GET(request: Request) {
       browse_has_relevant: Boolean(browse?.relevant?.length),
       browse_has_starred: Boolean(browse?.starred?.length),
       ...(browseResult.status === "rejected" && {
-        browse_error: errorSummary(browseResult.reason),
+        browse_error: errorText(browseResult.reason, 160),
       }),
       search_index_loaded:
         searchResult.status === "fulfilled" ? searchResult.value : false,
       ...(searchResult.status === "rejected" && {
-        search_index_error: errorSummary(searchResult.reason),
+        search_index_error: errorText(searchResult.reason, 160),
       }),
       video_ok: videoOk,
       video_ready: videos?.ready ?? (videoEnabled ? false : null),
       video_total: videos?.total ?? null,
       ...(videoResult.status === "rejected" && {
-        video_error: errorSummary(videoResult.reason),
+        video_error: errorText(videoResult.reason, 160),
       }),
     },
     {

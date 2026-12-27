@@ -63,8 +63,7 @@ export function VersionPicker({
           >
             <Check size={15} aria-hidden />
             <span>
-              Version {number}
-              {index === 0 && " · Latest"}
+              Version {number} {index === 0 && <span>· Latest</span>}
             </span>
             {lastGenerated && (
               <time dateTime={lastGenerated.toISOString()}>

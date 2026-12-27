@@ -16,7 +16,7 @@ vi.mock("~/server/explainer/store", () => ({
 import { GET } from "./route";
 
 const v = "2026-09-24T08:06:45.297Z";
-const get = (query: Record<string, string> = {}) =>
+const get = (query: Record<string, string> = {}, range?: string) =>
   GET(
     new Request(
       `https://gitdiagram.com/api/video/audio?${new URLSearchParams({
@@ -26,6 +26,7 @@ const get = (query: Record<string, string> = {}) =>
         v,
         ...query,
       }).toString()}`,
+      range ? { headers: { range } } : undefined,
     ),
   );
 
@@ -55,6 +56,27 @@ describe("GET /api/video/audio", () => {
     expect((await get({ beat: "5" })).status).toBe(200);
     expect(mocks.readVoiceClip).toHaveBeenCalledWith("acme", "widget", v, 5);
   });
+
+  it("sends the rest of a take to a download that broke", async () => {
+    mocks.readVoiceClip.mockResolvedValue(Buffer.from("mp3 bytes"));
+    const rest = await get({}, "bytes=4-");
+    expect(rest.status).toBe(206);
+    expect(rest.headers.get("content-range")).toBe("bytes 4-8/9");
+    expect(await rest.text()).toBe("bytes");
+    const none = await get({}, "bytes=9-");
+    expect(none.status).toBe(416);
+    expect(none.headers.get("content-range")).toBe("bytes */9");
+  });
+
+  it.each(["bytes=0-3", "bytes=-4", "bytes=1-2,4-5", "lines=1-"])(
+    "sends all of it for a range it does not serve (%s)",
+    async (range) => {
+      mocks.readVoiceClip.mockResolvedValue(Buffer.from("mp3 bytes"));
+      const response = await get({}, range);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("mp3 bytes");
+    },
+  );
 
   it("answers 404 for a clip that is not stored", async () => {
     mocks.readVoiceClip.mockResolvedValue(null);

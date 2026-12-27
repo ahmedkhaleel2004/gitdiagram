@@ -1,8 +1,9 @@
 # gitdiagram-presence
 
-The Cloudflare Worker behind gitdiagram.com/admin: live presence (one hibernating
-WebSocket per open tab, held by a single Durable Object) and the operator's live
-event feed. See the "Operator dashboard" section of the repo's `CLAUDE.md`.
+The Cloudflare Worker behind the operator dashboard (`workers/admin`, at
+vps.ahmedkhaleel.com/gitdiagram/): live presence (one hibernating WebSocket per
+open tab, held by a single Durable Object) and the operator's live event feed.
+See "ai visibility, admin, mcp" in `docs/operations/agent-guide.md`.
 
 ```bash
 bun install
@@ -16,8 +17,6 @@ bunx wrangler secret put PRESENCE_SECRET
 
 The tests run the Worker and its Durable Object under Miniflare
 (`src/index.test.ts`) along with the pure parts (`src/logic.test.ts`).
-`@cloudflare/vitest-plugin` supports Vitest 4 only, so this folder stays on
-Vitest 4 while the site uses 5.
 
 The site needs `NEXT_PUBLIC_PRESENCE_URL` (this worker's `wss://` URL) and the same
 `PRESENCE_SECRET`. Allowed page origins are `ALLOWED_ORIGINS` in `wrangler.jsonc`;

@@ -1,7 +1,6 @@
-import projectTitles from "./project-titles.json";
-import { searchTestArm } from "./search-test";
-import { titleStart } from "~/lib/repository-name";
-import { SITE_URL } from "~/lib/site";
+import { breadcrumbJsonLd } from "~/lib/breadcrumb-json-ld";
+import { repositoryPath, titleStart } from "~/lib/repository-name";
+import { PUBLISHER, SITE_URL } from "~/lib/site";
 import {
   explanationSummary,
   type DiagramReadout,
@@ -14,72 +13,17 @@ import {
 
 const MAX_TITLE_LENGTH = 60;
 
-const repoPath = (owner: string, repo: string) =>
-  `/${encodeURIComponent(owner.toLowerCase())}/${encodeURIComponent(repo.toLowerCase())}`;
-
 /** The Markdown twin agents read (rewritten by src/proxy.ts). */
 export const repositoryMarkdownPath = (owner: string, repo: string) =>
-  `${repoPath(owner, repo)}.md`;
+  `${repositoryPath(owner, repo)}.md`;
 
 /**
- * A search-title split test. Each repository page lands in arm 0 (today's
- * title) or arm 1 (the variant) by a hash of its lowercase path, salted with
- * the test id so every round reshuffles. Search Console then compares the two
- * halves (experiments/distribution-hillclimb). `null` turns the test off.
+ * "Deno architecture diagram: how denoland/deno is structured": the project's
+ * name, then what the page is, so someone looking for the project itself knows
+ * it is not their page. (Two title tests in December 2026 also tried "What is
+ * deno?"; experiments/distribution-hillclimb says how they ended.)
  */
-export const TITLE_TEST: { id: string; startedOn: string } | null = {
-  id: "t1-what-is",
-  startedOn: "2026-12-04",
-};
-
-export function titleTestArm(owner: string, repo: string, testId: string) {
-  return searchTestArm(`${owner}/${repo}`, testId);
-}
-
-/**
- * Most searches that reach a repository page are the bare project name
- * ("obamify", "wix3"), from people who want to know what it is. The variant
- * answers that first: "What is obamify? How spu7nix/obamify works (diagram)".
- */
-export function whatIsTitle(owner: string, repo: string): string {
-  const name = `${owner}/${repo}`;
-  const candidates = [
-    `What is ${repo}? How ${name} works (diagram)`,
-    `What is ${repo}? How it works, in one diagram`,
-    `What is ${repo}? How it works (diagram)`,
-    `${repo}: how it works (diagram)`,
-  ];
-  return titleStart(
-    candidates.find((title) => title.length <= MAX_TITLE_LENGTH) ??
-      `${name}: how it works`,
-  );
-}
-
-// The second test changes only the selected pages with a public diagram.
-// The other half keeps its exact earlier title, as does every nonparticipant.
-// No inference or storage read on a page request.
-const titles = new Map<string, string | null>();
-for (const { control, variant, title } of projectTitles) {
-  titles.set(control, null);
-  titles.set(variant, title);
-}
-
-export function repositoryPageTitle(
-  owner: string,
-  repo: string,
-  hasDiagram = true,
-): string {
-  const title = titles.get(`${owner}/${repo}`.toLowerCase());
-  if (hasDiagram && title) return title;
-  // Preserve the old split on both members even if the sitewide test ends.
-  const test = title !== undefined ? "t1-what-is" : TITLE_TEST?.id;
-  if (test && titleTestArm(owner, repo, test) === 1) {
-    return whatIsTitle(owner, repo);
-  }
-  return architectureTitle(owner, repo);
-}
-
-export function architectureTitle(owner: string, repo: string): string {
+export function repositoryPageTitle(owner: string, repo: string): string {
   const name = `${owner}/${repo}`;
   const candidates = [
     `${repo} architecture diagram: how ${name} is structured`,
@@ -118,16 +62,11 @@ export function repositoryJsonLd(params: {
 }) {
   const { owner, repo, description, readout, hub } = params;
   const name = `${owner}/${repo}`;
-  const url = `${SITE_URL}${repoPath(owner, repo)}`;
+  const url = `${SITE_URL}${repositoryPath(owner, repo)}`;
   const githubUrl = `https://github.com/${name}`;
   const site = {
     "@type": "WebSite",
     "@id": `${SITE_URL}/#website`,
-    name: "GitDiagram",
-    url: SITE_URL,
-  };
-  const publisher = {
-    "@type": "Organization",
     name: "GitDiagram",
     url: SITE_URL,
   };
@@ -144,8 +83,8 @@ export function repositoryJsonLd(params: {
         ...(readout.lastSuccessfulAt
           ? { dateModified: readout.lastSuccessfulAt }
           : {}),
-        author: publisher,
-        publisher,
+        author: PUBLISHER,
+        publisher: PUBLISHER,
         about: { "@id": `${url}#repository` },
         isPartOf: site,
         encoding: {
@@ -175,33 +114,18 @@ export function repositoryJsonLd(params: {
         codeRepository: githubUrl,
         url: githubUrl,
       },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          {
-            "@type": "ListItem",
-            position: 1,
-            name: "GitDiagram",
-            item: SITE_URL,
-          },
-          ...(hub
-            ? [
-                {
-                  "@type": "ListItem",
-                  position: 2,
-                  name: `${hub.name} architecture examples`,
-                  item: `${SITE_URL}${hub.path}`,
-                },
-              ]
-            : []),
-          {
-            "@type": "ListItem",
-            position: hub ? 3 : 2,
-            name,
-            item: url,
-          },
-        ],
-      },
+      breadcrumbJsonLd([
+        { name: "GitDiagram", url: SITE_URL },
+        ...(hub
+          ? [
+              {
+                name: `${hub.name} architecture examples`,
+                url: `${SITE_URL}${hub.path}`,
+              },
+            ]
+          : []),
+        { name, url },
+      ]),
     ],
   };
 }

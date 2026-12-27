@@ -102,7 +102,7 @@ describe("slow managed request recovery", () => {
       retryAfterMs: 18_000,
       run,
       onRetry,
-      retryOnError: true,
+      retryOnError: () => true,
     });
     const check = expect(promise).rejects.toMatchObject({ name: "AbortError" });
     controller.abort();

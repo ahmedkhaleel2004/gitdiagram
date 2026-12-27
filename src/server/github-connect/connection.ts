@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, createHmac } from "node:crypto";
 import { z } from "zod";
 
+import { errorText, logEvent } from "~/server/log";
 import { readRequiredEnv } from "~/server/storage/config";
 
 import { outliveRequest } from "~/server/shared-read";
@@ -63,7 +64,8 @@ export interface CookieWriter {
   set(name: string, value: string, options: CookieOptions): unknown;
 }
 
-function connectionCookieOptions(maxAge: number): CookieOptions {
+/** For this sign-in and for pasted credentials (request-credentials.ts). */
+export function credentialCookieOptions(maxAge: number): CookieOptions {
   return {
     httpOnly: true,
     sameSite: "strict",
@@ -114,25 +116,20 @@ export function writeGitHubConnection(
   cookies.set(
     GITHUB_CONNECTION_COOKIE,
     seal(SEAL_PURPOSE, connection),
-    connectionCookieOptions(maxAge),
+    credentialCookieOptions(maxAge),
   );
 }
 
 export function clearGitHubConnection(cookies: CookieWriter): void {
-  cookies.set(GITHUB_CONNECTION_COOKIE, "", connectionCookieOptions(0));
+  cookies.set(GITHUB_CONNECTION_COOKIE, "", credentialCookieOptions(0));
 }
 
 /**
- * Private diagrams are stored under a namespace derived from this key. A
- * pasted token is its own key; a GitHub sign-in uses the account id, so its
- * diagrams survive the 8-hourly token refresh and a later reconnect. Only a
- * sealed cookie can carry an account id, and only the OAuth callback seals one.
- */
-/**
- * Where a sign-in's private diagrams are stored. It stands in for a token in
- * the private namespace (cache-key.ts HMACs it again), and a pasted "token"
- * can be any string, so it must not be guessable from the public account id:
- * it is keyed with the server secret, never `github-user:<id>`.
+ * Where a sign-in's private diagrams are stored, the same after a token
+ * refresh or a later reconnect. It stands in for a token in the private
+ * namespace (cache-key.ts HMACs it again), and a pasted "token" can be any
+ * string, so it must not be guessable from the public account id: it is keyed
+ * with the server secret, never `github-user:<id>`.
  */
 export function githubConnectionStorageKey(userId: number): string {
   return createHmac("sha256", readRequiredEnv("CACHE_KEY_SECRET"))
@@ -159,12 +156,9 @@ function refreshOnce(refreshToken: string): Promise<GitHubUserTokens | null> {
   const promise = config
     ? outliveRequest(
         refreshUserTokens(config, refreshToken).catch((error: unknown) => {
-          console.error(
-            JSON.stringify({
-              event: "github_connect.refresh_failed",
-              error: error instanceof Error ? error.message : "unknown",
-            }),
-          );
+          logEvent("error", "github_connect.refresh_failed", {
+            error: errorText(error),
+          });
           return null;
         }),
       )
@@ -180,7 +174,6 @@ export function resetGitHubConnectionRefreshesForTests(): void {
 export interface ResolvedGitHubConnection {
   token: string;
   storageKey: string;
-  login: string;
 }
 
 /**
@@ -200,7 +193,7 @@ export async function resolveGitHubConnection(
   const needsRefresh =
     connection.atx !== null && connection.atx - now < REFRESH_MARGIN_MS;
   if (!needsRefresh) {
-    return { token: connection.at, storageKey, login: connection.login };
+    return { token: connection.at, storageKey };
   }
 
   const canRefresh =
@@ -215,24 +208,16 @@ export async function resolveGitHubConnection(
         rt: tokens.refreshToken ?? connection.rt,
         rtx: tokens.refreshTokenExpiresAt ?? connection.rtx,
       };
-      try {
-        writeGitHubConnection(cookies, refreshed, now);
-      } catch {
-        // Cookies are read-only outside a route handler; use the token anyway.
-      }
-      return { token: refreshed.at, storageKey, login: connection.login };
+      writeGitHubConnection(cookies, refreshed, now);
+      return { token: refreshed.at, storageKey };
     }
   } else if (connection.atx !== null && connection.atx <= now) {
-    try {
-      clearGitHubConnection(cookies);
-    } catch {
-      // Read-only cookie context.
-    }
+    clearGitHubConnection(cookies);
     return null;
   }
 
   // Refresh failed: the old token still works until it actually expires.
   return connection.atx !== null && connection.atx > now
-    ? { token: connection.at, storageKey, login: connection.login }
+    ? { token: connection.at, storageKey }
     : null;
 }

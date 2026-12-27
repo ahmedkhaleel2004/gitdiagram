@@ -11,7 +11,7 @@ import {
   CANVAS_PAD,
   canvasSize,
   pickCarveScale,
-} from "~/components/mermaid-diagram-carved";
+} from "~/components/mermaid-diagram-carving";
 import { carveForViewer } from "~/components/mermaid-diagram-layout";
 import type { CarvedLayout } from "~/features/diagram/carved-layout";
 import {
@@ -63,6 +63,7 @@ export function frameDiagram(
     cropHeight = maxHeight,
     minKeys = 4,
     leads = true,
+    crop = false,
   }: {
     readable: number;
     cropZoom: number;
@@ -74,6 +75,8 @@ export function frameDiagram(
     minKeys?: number;
     /** Keep channels that run out of the frame from a key on show. */
     leads?: boolean;
+    /** Always a crop, even when the whole diagram reads. */
+    crop?: boolean;
   },
 ): DiagramFrame {
   const scale = pickCarveScale(layout, measure, width, maxHeight);
@@ -81,7 +84,7 @@ export function frameDiagram(
   const size = canvasSize(geometry);
   const fit = Math.min(1, width / size.width, maxHeight / size.height);
   const none = { top: false, right: false, bottom: false, left: false };
-  if (fit >= readable) {
+  if (!crop && fit >= readable) {
     return {
       geometry,
       size,
@@ -110,8 +113,7 @@ export function frameDiagram(
     const count = (frame: { hidden: Set<string> }) =>
       geometry.tiles.filter((tile) => !frame.hidden.has(tile.id)).length;
     let frame = frameShowcase(geometry, area, { measure });
-    // Too narrow for whole groups: the best handful of connected keys,
-    // as the home page shows on a phone.
+    // Too narrow for whole groups: the best handful of connected keys.
     if (count(frame) < minKeys) {
       const few = frameFew(geometry, area, { measure });
       if (count(few) > count(frame)) frame = few;
@@ -252,7 +254,7 @@ function keepLeads(
  *  edge reads as "more beyond", not as a broken line. */
 export function edgeFade(
   cut: DiagramFrame["cut"],
-  fade = 40,
+  fade: number,
 ): string | undefined {
   const along = (from: boolean, to: boolean, direction: string) =>
     `linear-gradient(${direction}, ${from ? "transparent" : "#000"}, #000 ${

@@ -27,13 +27,22 @@ export const SCRIPT_TOOL = {
           "The whole narration as one flowing paragraph, written before the beats; the beats split it word for word.",
       },
       outro: str,
+      say: {
+        ...arr({
+          type: "object",
+          properties: { name: str, sounds: str },
+          required: ["name", "sounds"],
+        }),
+        description:
+          "How to pronounce the project's name, unless it is plain English words, and any other name in the narration the voice would likely misread. Empty when there are none.",
+      },
       beats: arr({
         type: "object",
         properties: { scene: str, narration: str, brief: str },
         required: ["scene", "narration", "brief"],
       }),
     },
-    required: ["title", "story", "outro", "beats"],
+    required: ["title", "story", "outro", "say", "beats"],
   },
 };
 

@@ -123,6 +123,7 @@ describe("POST /api/video/feedback", () => {
     expect((await post(feedback)).status).toBe(429);
     mocks.take.mockRejectedValueOnce(new Error("Redis down"));
     expect((await post(feedback)).status).toBe(503);
+    expect(vi.mocked(console.error).mock.calls.join()).toContain("Redis down");
     expect(mocks.send).not.toHaveBeenCalled();
   });
 

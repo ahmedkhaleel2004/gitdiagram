@@ -90,7 +90,7 @@
 }
 
 .caption[data-file] > * {
-  animation: tip-in 120ms var(--ease-out);
+  animation: fade-in 120ms var(--ease-out);
 }
 
 /* ───── the frame's edges, where the drawing runs on past them ───── */
@@ -163,9 +163,9 @@
   animation: none;
 }
 .expanded[data-full-height] > .expandedBar {
-  animation: bar-in 200ms var(--ease-out);
+  animation: fade-in 200ms var(--ease-out);
 }
-@keyframes bar-in {
+@keyframes fade-in {
   from {
     opacity: 0;
   }
@@ -374,12 +374,6 @@
   top: calc(env(safe-area-inset-top, 0px) + 66px);
 }
 
-@keyframes tip-in {
-  from {
-    opacity: 0;
-  }
-}
-
 /* ───── full screen: a key picked by a tap ─────
    A purple ring around the key and, under it, a small purple key that
    opens its file. Both keep their size on screen at any zoom. */
@@ -391,7 +385,7 @@
   margin: calc(-3px / var(--view-scale, 1));
   box-sizing: content-box;
   pointer-events: none;
-  animation: picked-in 160ms var(--ease-out);
+  animation: fade-in 160ms var(--ease-out);
 }
 
 .pickedRing[data-round] {
@@ -425,17 +419,11 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   user-select: none;
-  animation: picked-in 160ms var(--ease-out);
+  animation: fade-in 160ms var(--ease-out);
 }
 
 .pickedOffer:active {
   filter: brightness(0.96);
-}
-
-@keyframes picked-in {
-  from {
-    opacity: 0;
-  }
 }
 
 /* ───── "Hold ⌘ and scroll to zoom": when a plain wheel passes over ───── */

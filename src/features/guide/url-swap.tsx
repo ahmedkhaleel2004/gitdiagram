@@ -1,6 +1,8 @@
 import { ArrowRight, CornerDownRight } from "lucide-react";
 import Link from "next/link";
 
+import { editorial } from "~/components/e6/editorial";
+
 import styles from "./url-swap.module.css";
 
 /** Text that may wrap only after its slashes, never inside a name. */
@@ -61,7 +63,7 @@ export function UrlSwap({
           </span>
         </span>
       </p>
-      <Link href={`/${repo}`} className={`e6-key ${styles.key}`}>
+      <Link href={`/${repo}`} className={`e6-key ${editorial.openKey}`}>
         Open {name}
         <ArrowRight aria-hidden="true" />
       </Link>

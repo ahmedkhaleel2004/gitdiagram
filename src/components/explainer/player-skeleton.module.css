@@ -3,7 +3,7 @@
   position: relative;
   overflow: hidden;
   width: min(100%, 1040px);
-  margin: 26px auto 8px;
+  margin: var(--player-skeleton-margin, 26px auto 8px);
   aspect-ratio: 16 / 9;
   border-radius: 16px;
   box-shadow:

@@ -11,6 +11,7 @@ import {
   Slab,
   Tile,
   Wordmark,
+  canDrawText,
   getPictureFonts,
   truncate,
 } from "~/server/og/e6";
@@ -70,6 +71,13 @@ function toneFor(node: DiagramGraphNode, groupOrder: Map<string, number>) {
   return TONES[name] ?? TONES.toneNeutral;
 }
 
+/** A part's name; its file's where the picture cannot draw the name. */
+function drawableLabel(node: DiagramGraphNode): string | null {
+  if (canDrawText(node.label)) return node.label;
+  const file = node.path?.split("/").filter(Boolean).pop();
+  return file && canDrawText(file) ? file : null;
+}
+
 interface PictureBlock {
   label: string | null;
   nodes: Array<{ label: string; tone: Tone }>;
@@ -80,23 +88,28 @@ export function pictureBlocks(graph: DiagramGraph): PictureBlock[] {
   const groupOrder = new Map(
     graph.groups.map((group, index) => [group.id, index]),
   );
-  const toned = (node: DiagramGraphNode) => ({
-    label: node.label,
-    tone: toneFor(node, groupOrder),
-  });
+  const toned = (node: DiagramGraphNode) => {
+    const label = drawableLabel(node);
+    return label === null ? [] : [{ label, tone: toneFor(node, groupOrder) }];
+  };
   const blocks: PictureBlock[] = [];
   for (const group of graph.groups) {
-    const nodes = graph.nodes.filter((node) => node.groupId === group.id);
+    const nodes = graph.nodes
+      .filter((node) => node.groupId === group.id)
+      .flatMap(toned);
     if (!nodes.length) continue;
-    blocks.push({ label: group.label, nodes: nodes.map(toned) });
+    blocks.push({
+      label: canDrawText(group.label) ? group.label : null,
+      nodes,
+    });
   }
-  const loose = graph.nodes.filter(
-    (node) => !node.groupId || !groupOrder.has(node.groupId),
-  );
+  const loose = graph.nodes
+    .filter((node) => !node.groupId || !groupOrder.has(node.groupId))
+    .flatMap(toned);
   if (loose.length)
     blocks.push({
       label: blocks.length ? "Other parts" : null,
-      nodes: loose.map(toned),
+      nodes: loose,
     });
   return blocks;
 }

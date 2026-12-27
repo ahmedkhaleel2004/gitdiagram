@@ -1,7 +1,6 @@
 import { recordAgentFetch } from "~/server/visibility/agent-fetch";
 import { indexNowKey } from "~/server/visibility/indexnow";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** The IndexNow key file, served at /<key>.txt by a rewrite in next.config.js. */

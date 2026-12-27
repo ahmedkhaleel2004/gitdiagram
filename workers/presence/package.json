@@ -9,11 +9,11 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.11.3",
-    "@cloudflare/workers-types": "5.20261211.1",
-    "typescript": "7.0.2",
+    "@cloudflare/vitest-plugin": "1.13.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "typescript": "7.1.2",
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   },
   "overrides": {
     "sharp": "0.35.6",
@@ -22,6 +22,7 @@
     "zod": "4.6.7",
     "cross-spawn": "7.1.2",
     "terser": "5.51.4",
-    "ws": "8.23.2"
+    "ws": "8.23.2",
+    "vite": "8.3.7"
   }
 }

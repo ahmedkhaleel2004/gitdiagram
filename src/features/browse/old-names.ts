@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { toRepoKey } from "./catalog";
 import type { RepoNameParts } from "./renames";
@@ -11,8 +11,7 @@ import type { RepoNameParts } from "./renames";
  */
 const known = new Map<string, Promise<boolean | undefined>>();
 
-function lookUpOldName(name: RepoNameParts): Promise<boolean | undefined> {
-  const key = toRepoKey(name);
+function lookUpOldName(key: string): Promise<boolean | undefined> {
   let pending = known.get(key);
   if (!pending) {
     // The video gallery needs the diagram index only to resolve duplicates.
@@ -35,11 +34,8 @@ function lookUpOldName(name: RepoNameParts): Promise<boolean | undefined> {
  * only the few names that have a double beside them in their list.
  */
 export function useOldNames(names: readonly RepoNameParts[]) {
-  const keys = useMemo(
-    () => [...new Set(names.map((name) => toRepoKey(name)))].sort(),
-    [names],
-  );
-  const wanted = keys.join("\n");
+  // One string, so the effect runs only when the names change.
+  const wanted = [...new Set(names.map(toRepoKey))].sort().join("\n");
   const [answers, setAnswers] = useState<Record<string, boolean | undefined>>(
     {},
   );
@@ -48,8 +44,7 @@ export function useOldNames(names: readonly RepoNameParts[]) {
     if (!wanted) return;
     let live = true;
     for (const key of wanted.split("\n")) {
-      const [username = "", repo = ""] = key.split("/");
-      void lookUpOldName({ username, repo }).then((old) => {
+      void lookUpOldName(key).then((old) => {
         if (!live || old === undefined) return;
         setAnswers((last) =>
           last[key] === old ? last : { ...last, [key]: old },

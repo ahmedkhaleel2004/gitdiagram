@@ -48,7 +48,9 @@ function results(result: BrowsePageResult) {
       handleRepoHoverStart={() => {}}
       hoverPreview={null}
       hoverPreviewDiagram={null}
-      hoverPreviewStatus="idle"
+      hoverPreviewStatus="loading"
+      hrefForPage={(page) => `/browse?page=${page}`}
+      onPrefetchPage={() => {}}
       result={result}
     />
   );

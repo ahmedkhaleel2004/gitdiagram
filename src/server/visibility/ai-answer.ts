@@ -182,7 +182,7 @@ export function toolsNamed(text: string): string[] {
 
 const URL_IN_TEXT = /https?:\/\/[^\s)\]>"'`]+/g;
 
-function isGitDiagramSite(url: string): boolean {
+export function isGitDiagramSite(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
     return host === "gitdiagram.com" || host.endsWith(".gitdiagram.com");
@@ -219,4 +219,14 @@ export function readAnswer(
     position: index >= 0 ? index + 1 : null,
     tools,
   };
+}
+
+/** One value the runs stored as JSON; null when missing or unreadable. */
+export function parseStored<T>(value: unknown): T | null {
+  if (typeof value !== "string") return null;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
 }

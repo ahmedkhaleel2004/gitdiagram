@@ -7,7 +7,6 @@ import {
 } from "~/server/admin/operator";
 import { errorText, logEvent } from "~/server/log";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const page = (text: string, status: number) =>

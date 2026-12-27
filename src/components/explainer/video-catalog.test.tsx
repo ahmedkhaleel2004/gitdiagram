@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +15,10 @@ import {
   looksBlankFromRgba,
   teaserText,
 } from "~/components/explainer/video-grid";
-import { getBrowsePageFromEntries } from "~/features/browse/catalog";
+import {
+  getBrowsePageFromPreparedIndex,
+  prepareBrowseIndex,
+} from "~/features/browse/catalog";
 import {
   VIDEO_PAGE_SIZE,
   type VideoCard,
@@ -63,14 +67,16 @@ const cards = [
 
 /** The server's answer for a query over these cards (see getVideoPage). */
 function pageOf(all: VideoCard[], params: URLSearchParams): VideoPage {
-  const { items, ...page } = getBrowsePageFromEntries(
-    all.map((each) => ({
-      username: each.owner,
-      repo: each.repo,
-      lastSuccessfulAt: each.createdAt,
-      stargazerCount: each.stars,
-      card: each,
-    })),
+  const { items, ...page } = getBrowsePageFromPreparedIndex(
+    prepareBrowseIndex(
+      all.map((each) => ({
+        username: each.owner,
+        repo: each.repo,
+        lastSuccessfulAt: each.createdAt,
+        stargazerCount: each.stars,
+        card: each,
+      })),
+    ),
     {
       q: params.get("q"),
       sort: params.get("sort"),
@@ -184,6 +190,26 @@ describe("VideoCatalog", () => {
     );
     expect(window.location.search).toBe("?sort=name_asc&page=2");
     expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+  });
+
+  it("clears the search when a link opens /videos again", async () => {
+    serve(cards);
+    const at = (search: string) => (
+      <SearchParamsContext.Provider value={new URLSearchParams(search)}>
+        <VideoCatalog initial={first(cards)} />
+      </SearchParamsContext.Provider>
+    );
+    const { rerender } = render(at(""));
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "swr" },
+    });
+    rerender(at("q=swr"));
+    await waitFor(() => expect(shownRepos()).toEqual(["/vercel/swr/video"]));
+
+    window.history.pushState(null, "", "/videos");
+    rerender(at(""));
+    await waitFor(() => expect(shownRepos()).toHaveLength(3));
+    expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
   });
 
   it("does not ask twice for a page it already has", async () => {

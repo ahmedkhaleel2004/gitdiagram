@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type MouseEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import { ArrowUpRight, SquarePen } from "lucide-react";
 import { mermaidSaveUrl } from "~/features/diagram/mermaid-chart";
 import { captureAnalyticsEvent } from "~/lib/analytics-client";
@@ -50,27 +50,24 @@ export function EditInMermaid({
       ? link.href
       : undefined;
   const ready = Boolean(href) && !disabled;
-  const props = {
-    href: ready ? href : undefined,
-    target: "_blank",
-    rel: isPublic ? "noopener" : "noopener noreferrer",
-    "aria-disabled": !ready || undefined,
-    onClick: (event: MouseEvent<HTMLAnchorElement>) => {
-      if (!ready) {
-        event.preventDefault();
-        return;
-      }
-      captureAnalyticsEvent("edit_in_mermaid_clicked", {
-        repository: isPublic ? repository : null,
-      });
-    },
-  };
 
   // The save URL contains the whole diagram. Keep it out of replay and autocapture.
   return (
     <>
       <a
-        {...props}
+        href={ready ? href : undefined}
+        target="_blank"
+        rel={isPublic ? "noopener" : "noopener noreferrer"}
+        aria-disabled={!ready || undefined}
+        onClick={(event) => {
+          if (!ready) {
+            event.preventDefault();
+            return;
+          }
+          captureAnalyticsEvent("edit_in_mermaid_clicked", {
+            repository: isPublic ? repository : null,
+          });
+        }}
         className={`${styles.actionButton} ${styles.editInMermaid} ph-no-capture`}
         aria-describedby={descriptionId}
       >

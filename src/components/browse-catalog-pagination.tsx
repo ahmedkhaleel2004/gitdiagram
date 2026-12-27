@@ -14,7 +14,7 @@ interface BrowseCatalogPaginationProps {
   hrefForPage?: (page: number) => string;
   onPageChange: (nextPage: number) => void;
   /** Called on hover or focus so the target page is warm before the click. */
-  onPrefetchPage?: (nextPage: number) => void;
+  onPrefetchPage: (nextPage: number) => void;
   page: number;
   totalPages: number;
 }
@@ -51,7 +51,7 @@ function PageLink({
   href: string | undefined;
   label: "Previous" | "Next";
   onNavigate: () => void;
-  onPrefetch?: () => void;
+  onPrefetch: () => void;
 }) {
   const content = <PageLabel label={label} />;
   if (!href)
@@ -113,9 +113,7 @@ export function BrowseCatalogPagination({
           <PageLink
             href={hrefForPage?.(page - 1)}
             onNavigate={() => onPageChange(page - 1)}
-            onPrefetch={
-              onPrefetchPage ? () => onPrefetchPage(page - 1) : undefined
-            }
+            onPrefetch={() => onPrefetchPage(page - 1)}
             className={previousClass}
             label="Previous"
           />
@@ -128,9 +126,7 @@ export function BrowseCatalogPagination({
           <PageLink
             href={hrefForPage?.(page + 1)}
             onNavigate={() => onPageChange(page + 1)}
-            onPrefetch={
-              onPrefetchPage ? () => onPrefetchPage(page + 1) : undefined
-            }
+            onPrefetch={() => onPrefetchPage(page + 1)}
             className={nextClass}
             label="Next"
           />

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DiagramGraph } from "~/features/diagram/graph";
 import { buildFileTreeLookup } from "./graph";
 import { generateValidatedGraph } from "./graph-planner";
+import { generateStructuredOutput } from "./openai";
 import { createGenerationSessionAudit } from "./session-audit";
 
 vi.mock("server-only", () => ({}));
@@ -21,14 +22,18 @@ const node = (id: string, path: string | null) => ({
   shape: null,
 });
 
-function run(initialGraph: DiagramGraph) {
+function run(
+  initialGraph: DiagramGraph | undefined,
+  options: { maxAttempts?: number } = {},
+) {
   return generateValidatedGraph({
     provider: "openai",
     model: "gpt-6-luna",
     sessionId: "session",
     explanation: "",
     initialGraph,
-    fileTree: "README.md\nsrc/api.ts\nsrc/store.ts\nsrc/unread.ts",
+    ...options,
+    map: "src/\n1 api.ts > 2\n2 store.ts",
     fileTreeLookup: buildFileTreeLookup(
       "README.md\nsrc/api.ts\nsrc/store.ts\nsrc/unread.ts",
     ),
@@ -48,6 +53,7 @@ function run(initialGraph: DiagramGraph) {
       hasCompleteMeasuredUsage: true,
       completedUnmeasuredTokenEstimate: 0,
       pendingModelRequestTokenEstimate: 0,
+      replacedUsages: [],
     },
     validationCategoryCounts: {},
     recordTiming: () => {},
@@ -57,7 +63,7 @@ function run(initialGraph: DiagramGraph) {
 
 describe("graph acceptance with edge evidence", () => {
   it("strips invented and unseen citations, fills supported ones and audits both", async () => {
-    const result = await run({
+    const output: DiagramGraph = {
       groups: [],
       nodes: [
         node("api", "src/api.ts"),
@@ -90,7 +96,13 @@ describe("graph acceptance with edge evidence", () => {
           evidencePath: "README.md",
         },
       ],
+    };
+    vi.mocked(generateStructuredOutput).mockResolvedValueOnce({
+      output,
+      rawText: JSON.stringify(output),
+      usage: null,
     });
+    const result = await run(undefined);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.graph.edges.map((edge) => edge.evidencePath)).toEqual([
@@ -103,5 +115,41 @@ describe("graph acceptance with edge evidence", () => {
     expect(attempt.strippedEvidenceCount).toBe(2);
     expect(attempt.filledEvidenceCount).toBe(1);
     expect(result.audit.graph).toEqual(result.graph);
+  });
+});
+
+describe("a first model that gets no repair call", () => {
+  const edge = (from: string, to: string) => ({
+    from,
+    to,
+    label: null,
+    description: null,
+    style: null,
+  });
+  const graph = (...edges: ReturnType<typeof edge>[]): DiagramGraph => ({
+    groups: [],
+    nodes: [node("api", "src/api.ts"), node("store", "src/store.ts")],
+    edges,
+  });
+  const good = edge("api", "store");
+  const bad = edge("api", "ghost");
+
+  it("fails without another call", async () => {
+    const result = await run(graph(good, bad), { maxAttempts: 1 });
+    expect(result.ok).toBe(false);
+    expect(result.audit.graphAttempts).toHaveLength(1);
+  });
+
+  it("leaves every other model's arrows to a repair", async () => {
+    await expect(run(graph(good, bad))).rejects.toThrow(
+      "the model must not be called",
+    );
+  });
+
+  it("keeps arrows that were already checked as they are", async () => {
+    const checked = graph(good);
+    checked.edges[0]!.style = "dashed";
+    const result = await run(checked);
+    expect(result.ok && result.graph.edges).toEqual(checked.edges);
   });
 });

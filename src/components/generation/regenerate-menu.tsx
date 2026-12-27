@@ -22,33 +22,6 @@ export function RegenerateMenu({
     disabled,
   );
 
-  // Off on featured examples, but still a key you can reach and read: it
-  // says why (aria-disabled, so it keeps focus and its reason).
-  const regenerateRow = (
-    <button
-      type="button"
-      className={styles.menuRow}
-      data-regenerate=""
-      aria-disabled={regenerateDisabled || undefined}
-      aria-describedby={`${id}-regenerate`}
-      onClick={() => {
-        if (regenerateDisabled) return;
-        close();
-        onRegenerate();
-      }}
-    >
-      <RotateCcw size={16} aria-hidden="true" />
-      <span className={styles.menuRowText}>
-        <span>Regenerate now</span>
-        <small id={`${id}-regenerate`} aria-hidden="true">
-          {regenerateDisabled
-            ? "Featured examples stay as they are."
-            : "Uses one run to draw the latest code."}
-        </small>
-      </span>
-    </button>
-  );
-
   return (
     <div className={styles.regenerateControl} ref={container}>
       <button
@@ -73,7 +46,30 @@ export function RegenerateMenu({
         aria-hidden={!open}
         inert={!open}
       >
-        {regenerateRow}
+        {/* Off on featured examples, but still a key you can reach and read:
+            it says why (aria-disabled, so it keeps focus and its reason). */}
+        <button
+          type="button"
+          className={styles.menuRow}
+          data-regenerate=""
+          aria-disabled={regenerateDisabled || undefined}
+          aria-describedby={`${id}-regenerate`}
+          onClick={() => {
+            if (regenerateDisabled) return;
+            close();
+            onRegenerate();
+          }}
+        >
+          <RotateCcw size={16} aria-hidden="true" />
+          <span className={styles.menuRowText}>
+            <span>Regenerate now</span>
+            <small id={`${id}-regenerate`} aria-hidden="true">
+              {regenerateDisabled
+                ? "Featured examples stay as they are."
+                : "Uses one run to draw the latest code."}
+            </small>
+          </span>
+        </button>
       </div>
     </div>
   );

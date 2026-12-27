@@ -8,9 +8,7 @@ import { errorText, logEvent } from "~/server/log";
 import { readAgentFetches } from "~/server/visibility/agent-fetch";
 import { getAiVisibility } from "~/server/visibility/ai-visibility";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
 
 const TREND_DAYS = 30;
 const AGENT_DAYS = 14;
@@ -36,7 +34,7 @@ export async function GET(request: Request): Promise<Response> {
   if (!ai && !agents)
     return jsonErrorResponse("Redis could not be read. Try again.", 503);
   const report: VisibilityReport = {
-    summaries: ai?.summaries ?? [],
+    summaries: ai?.summaries ?? null,
     latest: ai?.latest ?? null,
     agents,
   };

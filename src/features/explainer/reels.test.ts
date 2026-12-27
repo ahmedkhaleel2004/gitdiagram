@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { VideoCard } from "./catalog-types";
 import {
@@ -6,7 +7,6 @@ import {
   newCards,
   openingOrder,
   parseReelParam,
-  REELS_DRAW_MS,
   reelsRound,
   reelPath,
   shuffled,
@@ -137,6 +137,5 @@ describe("reels", () => {
     const start = reelsRound(Date.parse("2026-12-09T12:00:00.000Z"));
     expect(reelsRound(Date.parse("2026-12-09T12:14:59.000Z"))).toBe(start);
     expect(reelsRound(Date.parse("2026-12-09T12:15:00.000Z"))).toBe(start + 1);
-    expect(REELS_DRAW_MS).toBe(15 * 60 * 1000);
   });
 });

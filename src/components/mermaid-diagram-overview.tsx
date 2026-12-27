@@ -8,7 +8,7 @@ import {
 } from "react";
 
 import type { CarvedGeometry } from "~/components/e6/carved-geometry";
-import { CANVAS_PAD, canvasSize } from "~/components/mermaid-diagram-carved";
+import { CANVAS_PAD, canvasSize } from "~/components/mermaid-diagram-carving";
 import type { ViewWindow } from "~/hooks/use-mermaid-viewport";
 
 import styles from "./mermaid-diagram.module.css";

@@ -2,12 +2,12 @@ import type { CSSProperties, ReactNode } from "react";
 
 import {
   cutPathAroundBoxes,
+  labelCutouts,
   shaftPath,
   tipSize,
   type CarvedGeometry,
   type CarvedPocket,
   type CarvedTile,
-  type CutoutBox,
   type Rect,
 } from "~/components/e6/carved-geometry";
 import { VIEWER_TEXT } from "~/components/mermaid-diagram-carving";
@@ -16,7 +16,7 @@ import type { CarvedTone } from "~/features/diagram/carved-layout";
 import { checkLayout } from "~/features/diagram/layout-check";
 import { sanitizeMermaidSourceForRender } from "~/features/diagram/mermaid-security";
 import { checkTextWidths, widthsMeasure } from "~/features/diagram/text-widths";
-import { E6, MONO } from "~/server/og/e6";
+import { canDrawText, E6, MONO } from "~/server/og/e6";
 
 /*
  * A repository's real diagram on its share card: the repository page's own
@@ -35,6 +35,8 @@ const MAX_ZOOM = 1.7;
 const WHOLE_PAD = 36;
 
 const T = VIEWER_TEXT;
+
+export const shade = (alpha: number) => `rgba(52, 22, 94, ${alpha})`;
 
 /** The carved tones, as the page mixes them in light mode
  *  (carved-diagram.module.css, worked out in OKLab). */
@@ -297,6 +299,13 @@ export function prepareCardDiagram(
     };
   }
   if (!geometry.tiles.length) return { problem: "no parts" };
+  const words = [
+    ...geometry.tiles.flatMap(({ title, file }) => [title, file ?? ""]),
+    ...geometry.labels.map(({ text }) => text),
+    ...geometry.pockets.map(({ label }) => label),
+  ];
+  if (!words.every(canDrawText))
+    return { problem: "names in a script pictures can't draw" };
   return {
     diagram: {
       geometry,
@@ -447,7 +456,6 @@ function Pocket({
   zoom: number;
 }) {
   const colors = toneOf(tone);
-  const shade = (alpha: number) => `rgba(52, 22, 94, ${alpha})`;
   return (
     <div
       style={{
@@ -519,22 +527,7 @@ export function CardDiagramDrawing({
     return (from && meets(from, reach)) || (to && meets(to, reach));
   });
   // Lines stop short of the labels and group names over them.
-  const cutouts: CutoutBox[] = [
-    ...geometry.labels.map((box) => ({
-      x: box.x - 2,
-      y: box.y - 1,
-      w: box.w + 4,
-      h: box.h + 2,
-      rx: 7,
-    })),
-    ...geometry.pockets.map(({ labelBox: box }) => ({
-      x: box.x,
-      y: box.y + 1,
-      w: box.w,
-      h: box.h - 2,
-      rx: 5,
-    })),
-  ];
+  const cutouts = labelCutouts(geometry);
   const tip = tipSize(true);
   const head = `M0,0 L${-tip.length},${-tip.half} L${-tip.length},${tip.half} Z`;
   const paths: ReactNode[] = [];

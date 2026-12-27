@@ -17,6 +17,7 @@ vi.mock("~/server/generate/source-context", () => ({
 }));
 
 import { getGithubData } from "~/server/generate/github";
+import { fetchSourceContext } from "~/server/generate/source-context";
 import {
   isPublicRepository,
   readRepositoryForVideo,
@@ -84,6 +85,30 @@ describe("readRepositoryForVideo", () => {
     vi.mocked(getGithubData).mockRejectedValue(new Error("rate limited"));
     await expect(read()).rejects.not.toBeInstanceOf(VideoInputError);
     await expect(read()).rejects.toThrow("rate limited");
+  });
+
+  // A diagram needs a few thousand characters. When its limits were cut, the
+  // writers lost the code they quote on screen.
+  it("reads far more of a repository than a diagram does", async () => {
+    const readme = "What it does, line after line.\n".repeat(1_000);
+    const files = Array.from(
+      { length: 400 },
+      (_, index) => [`src/part${index}/module${index}.ts`, "blob"] as const,
+    );
+    vi.mocked(getGithubData).mockResolvedValue({
+      defaultBranch: "main",
+      fileTree: files.map(([path]) => path).join("\n"),
+      readme,
+      isPrivate: false,
+      stargazerCount: 7,
+      pathTypes: new Map(files),
+    });
+    const { prompt } = await read();
+    expect(prompt.readme.length).toBeGreaterThan(8_000);
+    expect(prompt.fileTree.length).toBeGreaterThan(8_000);
+    expect(
+      vi.mocked(fetchSourceContext).mock.lastCall?.[0].sourceCharacters,
+    ).toBe(48_000);
   });
 
   it("takes display metadata from the one repository read", async () => {

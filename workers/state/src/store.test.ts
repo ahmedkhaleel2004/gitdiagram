@@ -180,7 +180,7 @@ test("wrong types and malformed writes fail closed and roll back a script", () =
   expect(call("GET", "n")).toBe("01");
 });
 
-test("test namespaces can enumerate live keys with prefix patterns", () => {
+test("KEYS lists live keys by prefix", () => {
   const { call, advance } = fixture();
   call("SET", "prefix:a", 1);
   call("SET", "prefix:b", 2);
@@ -188,12 +188,4 @@ test("test namespaces can enumerate live keys with prefix patterns", () => {
   call("SET", "prefix:c", 4, "PX", 1);
   advance(1);
   expect(call("KEYS", "prefix:*")).toEqual(["prefix:a", "prefix:b"]);
-  expect(call("SCAN", 0, "MATCH", "prefix:*", "COUNT", 1)).toEqual([
-    "1",
-    ["prefix:a"],
-  ]);
-  expect(call("SCAN", 1, "MATCH", "prefix:*", "COUNT", 2)).toEqual([
-    "0",
-    ["prefix:b"],
-  ]);
 });

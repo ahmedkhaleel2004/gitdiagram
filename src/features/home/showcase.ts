@@ -9,14 +9,21 @@ import {
   type Measure,
   type Rect,
 } from "~/components/e6/carved-geometry";
-import { clearGroupNames } from "~/components/e6/group-names";
 import {
+  clearGroupNames,
+  crosses as runThrough,
+} from "~/components/e6/group-names";
+import {
+  horizontal,
   pathCorners,
+  segmentsOf,
+  vertical,
   type CarvedLayout,
   type Point,
+  type Segment,
 } from "~/features/diagram/carved-layout";
 
-import { widenCutKeys } from "./frame";
+import { onRim, widenCutKeys } from "./frame";
 
 /**
  * The home page's carving of an example: a showcase, so it reads at a
@@ -25,8 +32,6 @@ import { widenCutKeys } from "./frame";
  * channels cross. Rows can be pulled apart a little to make room for the
  * names. Pure, so it is tested without a browser.
  */
-
-type Segment = { a: Point; b: Point };
 
 /** A named channel's name keeps this much of its channel showing at each
  *  end of the run it sits on (more where the run ends in an arrowhead). */
@@ -43,34 +48,21 @@ const BESIDE_GAP = 5;
 /** …and at least this far from any other line on either side. */
 const BESIDE_CLEAR = 18;
 
-const vertical = ({ a, b }: Segment) => Math.abs(a[0] - b[0]) < 0.5;
-const horizontal = ({ a, b }: Segment) => Math.abs(a[1] - b[1]) < 0.5;
+/** A channel's straight runs, down to half a pixel. */
+const segments = (d: string) => segmentsOf(d, 0.5);
 
-function segments(d: string): Segment[] {
-  const points = pathCorners(d);
-  const out: Segment[] = [];
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.5) out.push({ a, b });
-  }
-  return out;
-}
+/** How far a channel runs, corner to corner. */
+const runLength = (runs: Segment[]) =>
+  runs.reduce(
+    (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
+    0,
+  );
 
 const near = (a: Rect, b: Rect, margin: number) =>
   a.x < b.x + b.w + margin &&
   b.x < a.x + a.w + margin &&
   a.y < b.y + b.h + margin &&
   b.y < a.y + a.h + margin;
-
-/** Whether a straight run passes through a box. */
-const runThrough = ({ a, b }: Segment, box: Rect) => {
-  const x0 = Math.min(a[0], b[0]);
-  const x1 = Math.max(a[0], b[0]);
-  const y0 = Math.min(a[1], b[1]);
-  const y1 = Math.max(a[1], b[1]);
-  return x1 > box.x && x0 < box.x + box.w && y1 > box.y && y0 < box.y + box.h;
-};
 
 /** Two runs that cross (one across the other, not end to end, not along
  *  each other: channels that merge into one trunk don't cross). */
@@ -122,11 +114,7 @@ function dropClimbs(geometry: CarvedGeometry): CarvedGeometry {
   };
   const grooves = geometry.grooves.filter((groove) => {
     if (middle(groove.to) >= middle(groove.from) - 20) return true;
-    const length = segments(groove.d).reduce(
-      (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
-      0,
-    );
-    return length <= LONG_CLIMB;
+    return runLength(segments(groove.d)) <= LONG_CLIMB;
   });
   return grooves.length === geometry.grooves.length
     ? geometry
@@ -253,28 +241,32 @@ function placeNames(
   ];
   // A name set beside its line keeps well clear of every other line, so it
   // can't be read as naming that one.
-  const clear = (box: Rect, own: string, beside: boolean) =>
-    !fixed.some((other) => near(box, other, CLEARANCE)) &&
-    !placed.some((other) => near(box, other, CLEARANCE)) &&
-    !geometry.pockets.some(
+  // Asked of tens of thousands of spots: each run's box is worked out once.
+  const runBoxes = [...runsOf].map(([id, runs]) => ({
+    id,
+    boxes: runs.map(({ a, b }) => ({
+      x0: Math.min(a[0], b[0]),
+      x1: Math.max(a[0], b[0]),
+      y0: Math.min(a[1], b[1]),
+      y1: Math.max(a[1], b[1]),
+    })),
+  }));
+  const clear = (box: Rect, own: string, beside: boolean) => {
+    for (const other of fixed) if (near(box, other, CLEARANCE)) return false;
+    for (const other of placed) if (near(box, other, CLEARANCE)) return false;
+    const { x, y, w, h } = grow(box, 2);
+    const x0 = beside ? box.x - BESIDE_CLEAR : x;
+    const x1 = x0 + (beside ? box.w + 2 * BESIDE_CLEAR : w);
+    for (const { id, boxes } of runBoxes) {
+      if (id === own) continue;
+      for (const run of boxes)
+        if (run.x1 > x0 && run.x0 < x1 && run.y1 > y && run.y0 < y + h)
+          return false;
+    }
+    return !geometry.pockets.some(
       (pocket) => onRim(box, pocket) && !widened(geometry, pocket, box),
-    ) &&
-    ![...runsOf].some(
-      ([id, runs]) =>
-        id !== own &&
-        runs.some((run) =>
-          runThrough(
-            run,
-            beside
-              ? {
-                  ...grow(box, 2),
-                  x: box.x - BESIDE_CLEAR,
-                  w: box.w + 2 * BESIDE_CLEAR,
-                }
-              : grow(box, 2),
-          ),
-        ),
     );
+  };
 
   // Names the carving placed first (they sit where the diagram meant),
   // then the rest; each lot shortest last run first (they have the least
@@ -320,17 +312,6 @@ const grow = (box: Rect, by: number): Rect => ({
   w: box.w + by * 2,
   h: box.h + by * 2,
 });
-
-/** Partly inside a group and partly out: it reads as a collision. */
-function onRim(box: Rect, group: Rect) {
-  const touches = near(box, group, 0);
-  const within =
-    box.x >= group.x &&
-    box.x + box.w <= group.x + group.w &&
-    box.y >= group.y &&
-    box.y + box.h <= group.y + group.h;
-  return touches && !within;
-}
 
 /** A name may hang this far past a side of the group it sits in: the
  *  group grows to hold it (and keeps this much room around it). */
@@ -511,13 +492,7 @@ function findSpot(
 export function untangle(geometry: CarvedGeometry): CarvedGeometry {
   const named = new Set(geometry.labels.map((label) => label.id));
   const runs = new Map(geometry.grooves.map((g) => [g.id, segments(g.d)]));
-  const length = (id: string) =>
-    runs
-      .get(id)!
-      .reduce(
-        (sum, { a, b }) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
-        0,
-      );
+  const length = (id: string) => runLength(runs.get(id)!);
   let grooves = geometry.grooves.filter((groove) => named.has(groove.id));
   for (;;) {
     const crossings = new Map(grooves.map((g) => [g.id, 0]));

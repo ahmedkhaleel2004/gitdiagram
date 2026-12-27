@@ -21,6 +21,7 @@ import {
   HUBS_PATH,
   HUB_PAGE_SIZE,
   hubHeading,
+  hubHeadingParts,
   hubPath,
   type HubIndex,
   type HubPage,
@@ -134,9 +135,7 @@ function OtherHubs({ index, current }: { index: HubIndex; current: string }) {
                   href={hubPath(hub.slug)}
                   className={`e6-key-quiet ${editorial.chip}`}
                 >
-                  {kind === "language"
-                    ? hub.name
-                    : hubHeading(hub).replace(/ architecture examples$/, "")}
+                  {hubHeadingParts(hub).lead}
                 </Link>
               </li>
             ))}

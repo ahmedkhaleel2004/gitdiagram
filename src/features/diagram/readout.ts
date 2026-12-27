@@ -224,23 +224,28 @@ function entryPoints(
     }));
 }
 
-/**
- * How an entry point's file is shown: its name, or its last two parts when
- * another entry point has a file of the same name.
- */
+/** Show the filename and just enough parent directories to tell entries apart. */
 export function entryPointNames(paths: readonly string[]): string[] {
   const parts = paths.map((path) =>
     path.replace(/^\.\//, "").replace(/\/+$/, "").split("/"),
   );
-  const base = parts.map((part) => part[part.length - 1] ?? "");
-  return parts.map((part, index) =>
-    base.filter((name) => name === base[index]).length > 1
-      ? part.slice(-2).join("/")
-      : (base[index] ?? ""),
-  );
+  return parts.map((path) => {
+    let depth = 1;
+    for (const other of parts) {
+      if (other === path) continue;
+      let shared = 0;
+      while (
+        shared < path.length &&
+        path.at(-1 - shared) === other.at(-1 - shared)
+      ) {
+        shared++;
+      }
+      depth = Math.max(depth, shared + 1);
+    }
+    return path.slice(-depth).join("/");
+  });
 }
 
-/** Plain text of one line of the notes' Markdown subset. */
 /** A line that names something instead of saying something. */
 function isLabelLine(line: string): boolean {
   const trimmed = line.trim().replace(/^[-*]\s+/, "");
@@ -253,6 +258,7 @@ function isLabelLine(line: string): boolean {
   );
 }
 
+/** Plain text of one line of the notes' Markdown subset. */
 function plainLine(line: string): string {
   return line
     .replace(/^#{1,6}\s+/, "")

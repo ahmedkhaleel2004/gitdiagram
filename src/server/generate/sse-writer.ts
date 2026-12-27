@@ -1,5 +1,4 @@
 import type { DiagramStreamMessage } from "~/features/diagram/types";
-import { canWriteStreamMessage } from "./stream-buffer";
 import { sseMessage } from "./types";
 
 export interface GenerationStreamState {
@@ -30,12 +29,10 @@ export function createGenerationSseWriter(params: {
   };
 
   const canWrite = (options?: StreamWriteOptions) =>
-    canWriteStreamMessage({
-      abortCause: params.getAbortCause(),
-      aborted: params.signal.aborted,
-      allowDeadlineTerminal: Boolean(options?.allowDeadlineTerminal),
-      streamClosed: params.state.streamClosed,
-    });
+    !params.state.streamClosed &&
+    (!params.signal.aborted ||
+      (options?.allowDeadlineTerminal &&
+        params.getAbortCause() === "deadline"));
 
   const waitForCapacity = async () => {
     while (
@@ -53,10 +50,6 @@ export function createGenerationSseWriter(params: {
     options?: StreamWriteOptions,
   ): Promise<boolean> => {
     const write = writeTail.then(async () => {
-      if (!canWrite(options)) {
-        return false;
-      }
-
       await waitForCapacity();
       if (!canWrite(options)) {
         return false;
@@ -86,19 +79,10 @@ export function createGenerationSseWriter(params: {
   const send = (
     payload: DiagramStreamMessage,
     options?: StreamWriteOptions,
-  ): Promise<boolean> => {
-    if (!canWrite(options)) {
-      return Promise.resolve(false);
-    }
-    return queueWrite(sseMessage(payload), options);
-  };
+  ): Promise<boolean> => queueWrite(sseMessage(payload), options);
 
-  const sendComment = (comment: string): Promise<boolean> => {
-    if (params.state.streamClosed || params.signal.aborted) {
-      return Promise.resolve(false);
-    }
-    return queueWrite(`: ${comment}\n\n`);
-  };
+  const sendComment = (comment: string): Promise<boolean> =>
+    queueWrite(`: ${comment}\n\n`);
 
   const close = async () => {
     await writeTail;

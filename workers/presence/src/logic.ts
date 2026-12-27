@@ -168,10 +168,6 @@ export class Outbox {
   /** Visitors whose join is still queued. */
   private joined = new Set<string>();
 
-  get size(): number {
-    return this.queue.length;
-  }
-
   push(message: PresenceMessage): void {
     switch (message.type) {
       case "join": {
@@ -264,7 +260,7 @@ export function sameText(a: string, b: string): boolean {
 
 /**
  * When a dashboard token expires, if it is genuine and current; else null.
- * The site mints them for ten minutes, so anything claiming to last longer
+ * The site mints them for five minutes, so anything claiming to last longer
  * than fifteen is refused.
  */
 export async function adminTokenExpiry(

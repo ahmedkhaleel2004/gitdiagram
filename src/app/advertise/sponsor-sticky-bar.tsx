@@ -4,6 +4,10 @@ import { Mail } from "lucide-react";
 import { useEffect, useState } from "react";
 import styles from "./sponsor-page.module.css";
 
+// The key rows (sponsor-page-content.tsx) that make the bar unnecessary while
+// visible: the hero's first, then the booking section's.
+const WATCHED = ["sponsor-hero-actions", "sponsor-offer-actions"];
+
 /**
  * On a phone the page is long: once the hero's keys have scrolled away, a
  * small raised bar at the bottom keeps the price and "Email Ahmed" in reach.
@@ -13,19 +17,16 @@ import styles from "./sponsor-page.module.css";
 export function SponsorStickyBar({
   price,
   mailto,
-  watch,
 }: {
   price: string;
   mailto: string;
-  /** Ids of the key rows that make the bar unnecessary while visible. */
-  watch: string[];
 }) {
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
-    const targets = watch
-      .map((id) => document.getElementById(id))
-      .filter((element): element is HTMLElement => element !== null);
+    const targets = WATCHED.map((id) => document.getElementById(id)).filter(
+      (element): element is HTMLElement => element !== null,
+    );
     if (!targets.length || typeof IntersectionObserver === "undefined") return;
     const visible = new Map<Element, boolean>();
     // Above the hero's keys (the page just opened) counts as visible too.
@@ -45,7 +46,7 @@ export function SponsorStickyBar({
     });
     for (const target of targets) observer.observe(target);
     return () => observer.disconnect();
-  }, [watch]);
+  }, []);
 
   return (
     <div className={styles.stickyBar} data-shown={shown || undefined}>

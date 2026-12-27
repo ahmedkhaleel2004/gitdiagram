@@ -42,7 +42,7 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await redis.current!.clear("mcp:v1:*");
-  await redis.current!.clear("ratelimit:v2:mcp:*");
+  await redis.current!.clear("ratelimit:v2:mcp*");
   vi.unstubAllEnvs();
 });
 
@@ -73,14 +73,25 @@ describe("MCP usage in Redis", () => {
     await recordMcpConnect("claude-code");
 
     const [day] = await getMcpUsage(7);
-    expect(day).toEqual({
+    expect(day).toMatchObject({
       date: today(),
       calls: 3,
-      byTool: { get_repository_diagram: 2, find_repository_diagrams: 1 },
-      missing: 1,
-      limited: 1,
-      errors: 0,
       clients: { "claude-code": 2 },
+    });
+    // The hash itself, which the dashboard and the operator read.
+    const hash = await redis.current!.command<string[]>([
+      "HGETALL",
+      mcpUsageKey(today()),
+    ]);
+    const fields = hash.flatMap((name, i) =>
+      i % 2 ? [] : [[name, hash[i + 1]]],
+    );
+    expect(Object.fromEntries(fields)).toEqual({
+      "tool:get_repository_diagram": "2",
+      "tool:find_repository_diagrams": "1",
+      "missing:get_repository_diagram": "1",
+      "limited:find_repository_diagrams": "1",
+      "client:claude-code": "2",
     });
     const ttl = await redis.current!.command<number>([
       "TTL",
@@ -127,5 +138,16 @@ describe("MCP usage in Redis", () => {
     results.push((await consumeMcpRateLimit("2001:db8::2")).allowed);
     expect(results).toEqual([true, true, true, false, false, false]);
     expect((await consumeMcpRateLimit("198.51.100.4")).allowed).toBe(true);
+  });
+
+  it("keeps one person's refused calls out of the network's allowance", async () => {
+    vi.stubEnv("MCP_RATE_LIMIT_MAX", "1");
+    const call = async (caller: string) =>
+      (await consumeMcpRateLimit("203.0.113.7", caller)).allowed;
+    expect(await call("busy")).toBe(true);
+    // Past the 20 calls the whole network may make.
+    for (let index = 0; index < 25; index += 1)
+      expect(await call("busy")).toBe(false);
+    expect(await call("someone-else")).toBe(true);
   });
 });

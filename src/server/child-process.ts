@@ -2,6 +2,13 @@ import "server-only";
 
 import { spawn } from "node:child_process";
 
+export async function ffmpegPath(): Promise<string> {
+  const path = (await import("ffmpeg-static")).default as unknown as
+    string | null;
+  if (!path) throw new Error("No ffmpeg binary for this platform.");
+  return path;
+}
+
 export interface RunProcessOptions {
   /** Written to stdin, which is then closed. */
   input?: Uint8Array;

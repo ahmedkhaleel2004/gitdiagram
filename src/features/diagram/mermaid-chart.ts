@@ -1,4 +1,4 @@
-import { withGitDiagramCredit } from "./export";
+import { withGitDiagramCredit } from "./mermaid-credit";
 
 // Mermaid Chart's "save" link: the visitor signs in (or signs up) and the
 // diagram is saved straight into their Mermaid Chart account. Built as

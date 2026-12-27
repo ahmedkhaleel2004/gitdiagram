@@ -120,11 +120,7 @@
     border-color 150ms ease;
 }
 
-:global(.dark) .meta time {
-  white-space: nowrap;
-}
-
-.meta a {
+:global(.dark) .meta a {
   border-bottom-color: rgba(255, 255, 255, 0.2);
 }
 
@@ -192,11 +188,13 @@
   margin-top: 30px;
 }
 
-/* A long page's sections, listed under the title in a milled pocket. */
-.contents {
-  margin: 30px 0 0;
-  padding: 18px 22px 18px;
-  border-radius: 18px;
+/* The shallow milled pocket these are set into. */
+.contents,
+.closing,
+.tableWrap,
+.chooseSide,
+.chart,
+.ranked {
   background: var(--e6-pocket);
   box-shadow:
     inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
@@ -204,6 +202,13 @@
       rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
     inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
     0 1px 0 var(--e6-lip);
+}
+
+/* A long page's sections, listed under the title in a milled pocket. */
+.contents {
+  margin: 30px 0 0;
+  padding: 18px 22px 18px;
+  border-radius: 18px;
 }
 
 .contents > p {
@@ -345,13 +350,6 @@
   margin-top: 56px;
   padding: 22px 22px 22px 26px;
   border-radius: 20px;
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
-    inset 1px 6px 12px -6px
-      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
 }
 
 .prose .closing > p {
@@ -392,6 +390,27 @@
   }
 
   .closingKey {
+    justify-content: center;
+    min-height: 50px;
+  }
+}
+
+/* A key that opens the diagram an article shows: under its words on a
+   phone, as wide as they are. */
+.openKey {
+  flex-shrink: 0;
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+.openKey svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 760px) {
+  .openKey {
     justify-content: center;
     min-height: 50px;
   }
@@ -694,13 +713,6 @@
   padding: 6px 4px;
   overflow-x: auto;
   border-radius: 18px;
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
-    inset 1px 6px 12px -6px
-      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
   overscroll-behavior-x: contain;
 }
 
@@ -710,10 +722,6 @@
   font-size: 14.5px;
   line-height: 1.55;
   text-align: left;
-}
-
-.table caption {
-  caption-side: top;
 }
 
 .table th,
@@ -802,11 +810,6 @@
     box-shadow: none;
   }
 
-  .stack th,
-  .stack td {
-    padding: 0;
-  }
-
   .stack tbody th {
     margin-bottom: 8px;
     font-size: 15.5px;
@@ -845,13 +848,6 @@
 .chooseSide {
   padding: 18px 22px 20px;
   border-radius: 18px;
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
-    inset 1px 6px 12px -6px
-      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
 }
 
 .prose .chooseSide > h3 {
@@ -891,65 +887,12 @@
   }
 }
 
-/* ───── figures and charts ───── */
-
-.figure {
-  margin: 24px 0 0;
-}
-
-.picture {
-  display: block;
-  padding: 8px;
-  border-radius: 20px;
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.1 * var(--e6-shade-a))),
-    inset 1px 6px 12px -6px
-      rgba(var(--e6-shade), calc(0.14 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
-}
-
-.picture img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 13px;
-  box-shadow:
-    0 0 0 1px var(--e6-edge),
-    0 2px 6px rgba(var(--e6-shade), 0.1);
-  transition: transform 200ms var(--ease-out);
-}
-
-.picture:focus-visible {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: 3px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .picture:hover img {
-    transform: translateY(-1px);
-  }
-}
-
-.figure figcaption {
-  margin-top: 12px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--e6-muted);
-}
+/* ───── charts ───── */
 
 .chart {
   margin: 24px 0 0;
   padding: 20px 22px 18px;
   border-radius: 18px;
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
-    inset 1px 6px 12px -6px
-      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
 }
 
 .chartTitle {
@@ -1225,12 +1168,6 @@
     padding: 12px 12px;
   }
 
-  /* Stacked rows pad the row, not each cell. */
-  .stack th,
-  .stack td {
-    padding: 0;
-  }
-
   .tableWrap {
     margin-left: -6px;
     margin-right: -6px;
@@ -1249,21 +1186,20 @@
     gap: 9px;
     font-size: 13px;
   }
+}
 
-  .picture {
-    padding: 6px;
-    border-radius: 16px;
-  }
-
-  .picture img {
-    border-radius: 11px;
+/* Stacked rows pad the row, not each cell (after the cells' own padding
+   above; wider than this the table is still a table and keeps it). */
+@media (max-width: 640px) {
+  .stack th,
+  .stack td {
+    padding: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tile,
-  .tileArrow,
-  .picture img {
+  .tileArrow {
     transition: none;
   }
 
@@ -1288,13 +1224,6 @@
   padding: 4px 0;
   list-style: none;
   border-radius: 18px;
-  background: var(--e6-pocket);
-  box-shadow:
-    inset 0.5px 2px 3px rgba(var(--e6-shade), calc(0.08 * var(--e6-shade-a))),
-    inset 1px 6px 12px -6px
-      rgba(var(--e6-shade), calc(0.12 * var(--e6-shade-a))),
-    inset 0 0 0 1px rgba(var(--e6-shade), 0.06),
-    0 1px 0 var(--e6-lip);
 }
 
 .ranked > li {
@@ -1368,73 +1297,6 @@
   color: var(--e6-ink-2);
 }
 
-/* ───── hub cards ───── */
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin: 20px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.card {
-  height: 100%;
-  padding: 16px 18px 17px;
-}
-
-.cardHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-}
-
-.cardTitle {
-  font-size: 16px;
-  font-weight: 640;
-  line-height: 1.35;
-  letter-spacing: -0.012em;
-  font-variation-settings: "wdth" 104;
-  color: var(--e6-ink);
-  border-radius: 3px;
-  transition: color 150ms ease;
-}
-
-/* A card that leads with its language or kind: the name large, the rest
-   of the heading small under it, the count engraved at the right. */
-.cardLead {
-  display: block;
-  font-size: 21px;
-  font-weight: 640;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-variation-settings: "wdth" 106;
-}
-
-.cardRest {
-  display: block;
-  margin-top: 3px;
-  font-size: 13px;
-  font-weight: 450;
-  line-height: 1.35;
-  letter-spacing: 0;
-  font-variation-settings: "wdth" 100;
-  color: var(--e6-muted);
-}
-
-.cardCount {
-  flex-shrink: 0;
-  font-family: var(--e6-mono);
-  font-size: 11px;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--e6-muted);
-}
-
 /* Links to a page's own sections, as quiet keys under the lede. */
 .jump {
   display: flex;
@@ -1469,57 +1331,6 @@
 @media (max-width: 760px) {
   .jump > a {
     min-height: 44px;
-  }
-
-  .cardLead {
-    font-size: 19px;
-  }
-}
-
-/* The whole card answers to its title link. */
-.card {
-  position: relative;
-}
-
-.cardTitle::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.card .cardTitle:focus-visible {
-  outline: none;
-}
-
-.card:has(.cardTitle:focus-visible) {
-  outline: 2px solid var(--e6-inlay);
-  outline-offset: 3px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .card:hover .cardTitle {
-    color: var(--e6-accent);
-  }
-}
-
-.prose .cardNote {
-  position: relative;
-  z-index: 1;
-  margin: 8px 0 0;
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: var(--e6-muted);
-}
-
-.cardNote a {
-  color: var(--e6-ink-2);
-  transition: color 150ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .cardNote a:hover {
-    color: var(--e6-accent);
   }
 }
 
@@ -1654,11 +1465,6 @@
 }
 
 @media (max-width: 760px) {
-  .cards {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-
   .ranked {
     margin-left: -6px;
     margin-right: -6px;
@@ -1827,8 +1633,4 @@
     top: 17px;
     left: 16px;
   }
-}
-
-.cardHead .repoMeta {
-  white-space: nowrap;
 }

@@ -5,4 +5,6 @@
 # script. Skip it once with `git push --no-verify`.
 set -e
 
-bun run gate format lint knip typecheck
+# On this machine, never handed to a gate-runner: with ESLint's and Prettier's
+# results kept from the last run these take a few seconds, less than a queue.
+GATE_HERE=1 bun run gate format lint knip typecheck

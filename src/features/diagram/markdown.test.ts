@@ -1,6 +1,8 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { missingDiagramMarkdown, repositoryMarkdown } from "./markdown";
 import type { DiagramReadout } from "./readout";
+import { walkthroughFixture } from "./walkthrough.fixture";
 
 const readout: DiagramReadout = {
   explanation: "## Overview\nDemo serves an API.",
@@ -50,6 +52,31 @@ const readout: DiagramReadout = {
 };
 
 describe("repositoryMarkdown", () => {
+  it("follows the overview with the path through the code", () => {
+    const params = {
+      owner: "acme",
+      repo: "demo",
+      diagram: "flowchart TD\n  A --> B",
+      readout,
+    };
+    const markdown = repositoryMarkdown({
+      ...params,
+      walkthrough: walkthroughFixture,
+    });
+    expect(markdown).toContain(
+      "### From a call to a result\n\n1. **Accept the call**: `start` accepts it. [`src/a b/main.ts:12`](https://github.com/acme/demo/blob/0123456789abcdef0123456789abcdef01234567/src/a%20b/main.ts#L12) (`Server.start`)",
+    );
+    expect(markdown.indexOf("Demo serves an API.")).toBeGreaterThan(-1);
+    expect(markdown.indexOf("Demo serves an API.")).toBeLessThan(
+      markdown.indexOf("## Through the code"),
+    );
+    expect(markdown).not.toContain("Main entry points");
+    expect(markdown).toContain("## Components");
+    expect(repositoryMarkdown({ ...params, walkthrough: null })).toBe(
+      repositoryMarkdown(params),
+    );
+  });
+
   it("holds the overview, Mermaid, components and connections", () => {
     const markdown = repositoryMarkdown({
       owner: "acme",

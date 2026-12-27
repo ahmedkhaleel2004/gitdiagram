@@ -36,8 +36,10 @@ const API_ALLOW = ["/api/video/file", "/api/video?", "/api/video/audio"];
 const CRAWL_WASTE = ["/phx9a/", "/api/video/file?*format=still"];
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  // The same pages the sitemap splits into, so every shard is listed.
-  const sitemaps = await generateSitemaps();
+  // The same pages the sitemap splits into, so every shard is listed. When
+  // they cannot be counted (sitemap.ts logs why), the index alone is named, and
+  // it lists them: a robots.txt that fails stops search engines crawling.
+  const sitemaps = await generateSitemaps().catch(() => []);
 
   return {
     rules: [

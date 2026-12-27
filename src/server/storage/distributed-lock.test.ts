@@ -12,6 +12,8 @@ vi.mock("~/server/storage/upstash", () => ({
 
 import { withDistributedLock } from "~/server/storage/distributed-lock";
 
+const lock = { key: "lock:test", ttlMs: 30_000, waitMs: 10_000 };
+
 describe("withDistributedLock", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -22,9 +24,9 @@ describe("withDistributedLock", () => {
   it("acquires an expiring lock and releases only with its owner token", async () => {
     const callback = vi.fn().mockResolvedValue("saved");
 
-    await expect(
-      withDistributedLock({ key: "lock:test", callback }),
-    ).resolves.toBe("saved");
+    await expect(withDistributedLock({ ...lock, callback })).resolves.toBe(
+      "saved",
+    );
 
     expect(callback).toHaveBeenCalledOnce();
     expect(upstashMocks.command).toHaveBeenCalledWith([
@@ -48,7 +50,7 @@ describe("withDistributedLock", () => {
 
     await expect(
       withDistributedLock({
-        key: "lock:test",
+        ...lock,
         callback: async () => {
           throw failure;
         },

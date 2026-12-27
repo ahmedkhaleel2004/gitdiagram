@@ -1,4 +1,9 @@
-import type { CarvedGeometry, Measure } from "~/components/e6/carved-geometry";
+import {
+  FILE_PAD,
+  FOLDED_FILE_PAD,
+  type CarvedGeometry,
+  type Measure,
+} from "~/components/e6/carved-geometry";
 import {
   carveForViewer,
   carvingFlaws,
@@ -29,10 +34,6 @@ export const VIEWER_TEXT = 1.12;
  * smaller scale packs the same keys closer; below the last one keys crowd.
  */
 const CARVE_SCALES = [0.9, 0.8, 0.72, 0.66, 0.6];
-// A key's file line: its padding, and the ↗ beside a linked one (not on a
-// folded key). Keep in step with carved-diagram.module.css.
-const FILE_PAD = 38;
-const FOLDED_FILE_PAD = 26;
 
 export function canvasSize(geometry: CarvedGeometry) {
   const { bounds } = geometry;
@@ -114,8 +115,8 @@ export function pickCarveScale(
 
 // A compact carving (see pickCompactCarving): tighter spacings, and rows
 // pulled further apart, so a wide diagram comes out narrower and taller.
-const COMPACT_SCALES = [0.8, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42];
-const ROW_STRETCHES = [1, 1.25, 1.5, 1.8, 2.2];
+export const COMPACT_SCALES = [0.8, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42];
+export const ROW_STRETCHES = [1, 1.25, 1.5, 1.8, 2.2];
 // The zoom at which the page's names read (14px names at about 11.5px).
 const COMPACT_TARGET = 0.82;
 // Up to this much smaller, a carving with fewer names broken onto two
@@ -143,12 +144,7 @@ export function pickCompactCarving(
   maxHeight: number,
 ): { scale: number; stretch: number; geometry: CarvedGeometry } {
   const candidates = compactCandidates(layout, measure);
-  const chosen = candidates[chooseCompact(candidates, width, maxHeight)]!;
-  return {
-    scale: chosen.scale,
-    stretch: chosen.stretch,
-    geometry: chosen.geometry,
-  };
+  return candidates[chooseCompact(candidates, width, maxHeight)]!;
 }
 
 /** One compact carving, as pickCompactCarving weighs it. */
@@ -222,18 +218,14 @@ export function chooseCompact(
   // Nothing may run into anything: of the carvings with the fewest flaws
   // (none, as a rule), the rest of the rules choose.
   const flaws = Math.min(...carvings.map((carving) => carving.flaws));
-  const labels = Math.max(
-    ...carvings.filter((c) => c.flaws === flaws).map((c) => c.labels),
-  );
-  const cuts = Math.min(
-    ...carvings.filter((c) => c.flaws === flaws).map((c) => c.cuts),
-  );
+  const clean = carvings.filter((carving) => carving.flaws === flaws);
+  const labels = Math.max(...clean.map((carving) => carving.labels));
+  const cuts = Math.min(...clean.map((carving) => carving.cuts));
   // Bigger counts up to a readable zoom (COMPACT_TARGET).
   const reach = (carving: (typeof carvings)[number]) =>
     Math.min(carving.zoom, COMPACT_TARGET);
-  const fit = carvings.filter(
+  const fit = clean.filter(
     (carving) =>
-      carving.flaws <= flaws &&
       !carving.tall &&
       carving.labels >= labels - LABEL_SLACK(labels) &&
       carving.cuts <= cuts + CUT_SLACK,
@@ -256,17 +248,13 @@ export function chooseCompact(
   return best?.index ?? 0;
 }
 
-/** A key as the page lays it out, in whole pixels (offsetLeft and co.). */
-export interface CropKey {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** An entry key (depth 0): counts three times. */
-  entry: boolean;
-}
-
-/** The poster and live viewer use the same crop without measuring the DOM. */
+/**
+ * The window `w` by `h` (the canvas's own units) over the carved canvas
+ * that holds the most whole keys, counting an entry key (depth 0) three
+ * times; of equals, the highest, then the leftmost. Where a phone's room
+ * opens on a drawing too big for it: the poster (diagram-poster-drawing.tsx)
+ * and the live viewer (use-mermaid-viewport.ts) use the same crop.
+ */
 export function carvedCrop(geometry: CarvedGeometry, w: number, h: number) {
   const { width, height } = canvasSize(geometry);
   // As the page lays the keys out: offsetLeft and co., in whole pixels.
@@ -278,26 +266,9 @@ export function carvedCrop(geometry: CarvedGeometry, w: number, h: number) {
       y,
       w: Math.round(tile.x + tile.w) - x,
       h: Math.round(tile.y + tile.h) - y,
-      entry: tile.depth === 0,
+      worth: tile.depth === 0 ? 3 : 1,
     };
   });
-  return bestCropOf(keys, w, h, width, height);
-}
-
-/**
- * The window `w` by `h` (the canvas's own units) over the carved canvas
- * (`width` by `height`) that holds the most whole keys, counting an entry
- * key three times; of equals, the highest, then the leftmost. Where a
- * phone's room opens on a drawing too big for it (use-mermaid-viewport.ts).
- */
-export function bestCropOf(
-  given: readonly CropKey[],
-  w: number,
-  h: number,
-  width: number,
-  height: number,
-) {
-  const keys = given.map((key) => ({ ...key, worth: key.entry ? 3 : 1 }));
   const MARGIN = 16;
   // Clear of the room's faded sides and foot (mermaid-diagram.module.css).
   const CLEAR = 36;

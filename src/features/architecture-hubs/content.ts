@@ -1,3 +1,5 @@
+import { breadcrumbJsonLd } from "~/lib/breadcrumb-json-ld";
+import { repositoryPath } from "~/lib/repository-name";
 import { SITE_URL } from "~/lib/site";
 import { REPORT_PATH } from "~/features/architecture-report/content";
 import {
@@ -7,7 +9,6 @@ import {
   hubHeading,
   hubPath,
   hubSubject,
-  repositoryPath,
   type HubIndex,
   type HubListItem,
   type HubPage,
@@ -220,23 +221,10 @@ export function hubJsonLd(hub: HubSummary, page: HubPage) {
           name: `${item.owner}/${item.repo} architecture diagram`,
         })),
       },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          {
-            "@type": "ListItem",
-            position: 1,
-            name: HUBS_TITLE,
-            item: `${SITE_URL}${HUBS_PATH}`,
-          },
-          {
-            "@type": "ListItem",
-            position: 2,
-            name: heading,
-            item: `${SITE_URL}${hubPath(hub.slug)}`,
-          },
-        ],
-      },
+      breadcrumbJsonLd([
+        { name: HUBS_TITLE, url: `${SITE_URL}${HUBS_PATH}` },
+        { name: heading, url: `${SITE_URL}${hubPath(hub.slug)}` },
+      ]),
     ],
   };
 }

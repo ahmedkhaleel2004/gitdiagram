@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isOpenAiOutOfCredit,
   BYOK_UPSTREAM_ERROR_PREFIX,
   normalizeGenerationError,
   redactUpstreamProviderTextForSharedRecord,
@@ -44,6 +45,25 @@ describe("normalizeGenerationError", () => {
     expect(normalized.errorCode).toBe("DEFAULT_META_KEY_BILLING");
     expect(normalized.message).toContain("temporarily unavailable");
     expect(normalized.message).not.toContain("team");
+  });
+
+  it.each([
+    [{ code: "credit_balance_exhausted" }, true],
+    [{ code: "project_spend_limit_exceeded" }, true],
+    [{ code: "anything", type: "insufficient_quota" }, true],
+    [{ code: "rate_limit_exceeded", type: "tokens" }, false],
+    [{ code: "slow_down", type: "rate_limit_error" }, false],
+    [undefined, false],
+  ])("tells an empty OpenAI account from a rate limit: %o", (cause, empty) => {
+    const error = new UpstreamProviderError("429 refused", { cause });
+    expect(isOpenAiOutOfCredit(error)).toBe(empty);
+    expect(
+      normalizeGenerationError({
+        provider: "openai",
+        message: error.message,
+        error,
+      }).errorCode,
+    ).toBe(empty ? "DEFAULT_OPENAI_KEY_QUOTA_EXHAUSTED" : "STREAM_FAILED");
   });
 
   it("keeps quota exhaustion verbatim when the caller supplied the key", () => {

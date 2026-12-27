@@ -9,7 +9,6 @@ import { loadArchitectureHub } from "~/server/storage/architecture-hubs-read";
 // canonical URL. /…/python/1 redirects to the hub itself.
 
 export const revalidate = 21600;
-export const dynamicParams = true;
 
 export function generateStaticParams() {
   return [];

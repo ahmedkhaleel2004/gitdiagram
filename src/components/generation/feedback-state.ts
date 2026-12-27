@@ -61,8 +61,10 @@ export function feedbackState(
         ? "Generation stopped"
         : renderFailed
           ? "Couldn’t display the diagram"
-          : (githubAccessTitle(state.errorCode) ??
-            "Couldn’t generate the diagram"),
+          : state.errorCode === "CONNECTION_LOST"
+            ? "Connection lost"
+            : (githubAccessTitle(state.errorCode) ??
+              "Couldn’t generate the diagram"),
       description: cancelled
         ? ""
         : GITHUB_CONNECT_ENABLED && state.errorCode === "REPOSITORY_NOT_FOUND"
@@ -78,8 +80,10 @@ export function feedbackState(
     title: quiet ? "Waiting for an update" : generationTitle(state),
     description: quiet
       ? "No recent updates from the server."
-      : seconds >= 20 && state.lastActivityAt && !rendering
-        ? "Still working · receiving updates"
-        : "",
+      : state.notice && !rendering
+        ? state.notice
+        : seconds >= 20 && state.lastActivityAt && !rendering
+          ? "Still working · receiving updates"
+          : "",
   };
 }

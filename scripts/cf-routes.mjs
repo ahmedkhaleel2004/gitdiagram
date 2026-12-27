@@ -13,8 +13,7 @@
 // without it.
 //
 // Needs CLOUDFLARE_API_TOKEN or ~/.config/gitdiagram/cloudflare-api-token.
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { cfApi } from "./cf-api.mjs";
 
 const args = process.argv.slice(2);
 const zoneFlag = args.indexOf("--zone");
@@ -28,42 +27,24 @@ if (!worker) {
 }
 const patterns = given.length ? given : [`${zoneName}/*`, `www.${zoneName}/*`];
 
-const tokenFile = `${homedir()}/.config/gitdiagram/cloudflare-api-token`;
-const token =
-  process.env.CLOUDFLARE_API_TOKEN ??
-  (existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : "");
-if (!token) throw new Error("CLOUDFLARE_API_TOKEN is not set");
-
-async function api(method, path, body) {
-  const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const answer = await response.json();
-  if (!answer.success)
-    throw new Error(`${method} ${path}: ${JSON.stringify(answer.errors)}`);
-  return answer.result;
-}
-
-const [zone] = await api("GET", `/zones?name=${encodeURIComponent(zoneName)}`);
+const [zone] = await cfApi(
+  "GET",
+  `/zones?name=${encodeURIComponent(zoneName)}`,
+);
 if (!zone) throw new Error(`No zone named ${zoneName}`);
-const routes = await api("GET", `/zones/${zone.id}/workers/routes`);
+const routes = await cfApi("GET", `/zones/${zone.id}/workers/routes`);
 for (const pattern of patterns) {
   const route = routes.find((candidate) => candidate.pattern === pattern);
   if (route?.script === worker) {
     console.log(`${pattern} is served by ${worker}`);
   } else if (route) {
-    await api("PUT", `/zones/${zone.id}/workers/routes/${route.id}`, {
+    await cfApi("PUT", `/zones/${zone.id}/workers/routes/${route.id}`, {
       pattern,
       script: worker,
     });
     console.log(`${pattern}: ${route.script} -> ${worker}`);
   } else {
-    await api("POST", `/zones/${zone.id}/workers/routes`, {
+    await cfApi("POST", `/zones/${zone.id}/workers/routes`, {
       pattern,
       script: worker,
     });

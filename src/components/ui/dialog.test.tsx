@@ -56,7 +56,11 @@ describe("Dialog", () => {
     }) as unknown as typeof window.scrollTo;
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it("does not hand focus back to a text field on a touch screen", async () => {
     setPointer(true);
@@ -103,5 +107,27 @@ describe("Dialog", () => {
       ),
     );
     expect(scrollY).toBe(0);
+  });
+
+  it("says there is more below before anyone scrolls", async () => {
+    setPointer(true);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(900);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(500);
+    // As in a browser: the first report comes on its own, after layout.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly report: () => void) {}
+        observe() {
+          queueMicrotask(this.report);
+        }
+        disconnect() {}
+      },
+    );
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog).toHaveAttribute("data-more"));
   });
 });

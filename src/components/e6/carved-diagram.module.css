@@ -3,6 +3,19 @@
    from the light (--lx, --ly: set per key when the lamp follows the
    pointer, or the resting direction below). */
 
+/* Never handed down. Each starts at the resting direction (.plane's own,
+   which a browser that doesn't know @property still hands down). */
+@property --lx {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0.45;
+}
+@property --ly {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 .plane {
   position: relative;
   /* The text size (geometry.text): every size below grows with it. */
@@ -212,6 +225,25 @@
   --tile-top: var(--e6-tile-top);
   --tile-bot: var(--e6-tile-bot);
   --tile-side: color-mix(in srgb, var(--tile-bot), rgb(var(--e6-shade)) 13%);
+  /* Keeps .face, under the words, inside the key. */
+  isolation: isolate;
+  /* The lift's pixel or two moves at once, never in between: a part caught
+     half a pixel up mid-slide draws its words blurred. The shadow eases. */
+  transition:
+    --e6-h 500ms var(--ease-out),
+    color 150ms ease,
+    opacity 250ms ease;
+}
+
+/* A key's face, edges and shadows, under its words. On an empty element of
+   their own because the lamp moves them (--lx, --ly) every frame: set on
+   the key, its words would work their style out again too. All of them on
+   one element, so face and edges meet cleanly at a fraction of a pixel. */
+.face {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
   background: linear-gradient(180deg, var(--tile-top), var(--tile-bot));
   box-shadow:
     inset calc(var(--lx) * -0.7px) calc(var(--ly) * -0.9px) 0 var(--e6-lip),
@@ -229,12 +261,6 @@
     calc(var(--lx) * 9px * var(--e6-h)) calc(var(--ly) * 13px * var(--e6-h))
       calc(18px * var(--e6-h)) calc(-4px * var(--e6-h))
       rgba(var(--e6-shade), calc(0.17 * var(--e6-shade-a)));
-  /* The lift's pixel or two moves at once, never in between: a part caught
-     half a pixel up mid-slide draws its words blurred. The shadow eases. */
-  transition:
-    --e6-h 500ms var(--ease-out),
-    color 150ms ease,
-    opacity 250ms ease;
 }
 
 a.tile {

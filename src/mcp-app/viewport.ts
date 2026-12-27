@@ -26,6 +26,8 @@ const DRAG_THRESHOLD = 4;
 export interface Viewport {
   /** Fits the diagram: whole, or at a readable size on its first node. */
   fit(mode: "whole" | "readable"): void;
+  /** Fits it again the same way, unless the reader has moved it since. */
+  refit(): void;
   /** Zooms around the stage's centre. */
   step(direction: 1 | -1): void;
   /** Whether the last press moved far enough to count as a drag. */
@@ -42,6 +44,8 @@ export function createViewport(
   let view: ViewState | null = null;
   let touchPanning = false;
   let dragged = false;
+  /** How the view was last fitted; null once the reader has moved it. */
+  let fitted: "whole" | "readable" | null = null;
   let panStart: {
     x: number;
     y: number;
@@ -82,19 +86,44 @@ export function createViewport(
     apply({ ...view, scale: nextScale, ...position });
   }
 
-  /** Zooms by `factor` keeping the stage point (cx, cy) still. */
-  function zoomAt(factor: number, cx: number, cy: number, from = view) {
+  /** Zooms `from` by `factor` about the stage point (cx, cy), which ends up
+   *  at `to`: where it was, unless fingers carry it along. */
+  function zoomAt(
+    factor: number,
+    cx: number,
+    cy: number,
+    from = view,
+    to: PointerCoordinates = { x: cx, y: cy },
+  ) {
     if (!from) return;
+    fitted = null;
     const limits = getZoomLimits(from.fitScale);
     const scale = Math.min(
       limits.max,
       Math.max(limits.min, from.scale * factor),
     );
     const ratio = scale / from.scale;
-    place(scale, cx - (cx - from.x) * ratio, cy - (cy - from.y) * ratio);
+    place(scale, to.x - (cx - from.x) * ratio, to.y - (cy - from.y) * ratio);
+  }
+
+  /** The scale at which all of it shows in the stage as it is now. */
+  function wholeScale(width: number, height: number) {
+    const stageSize = bounds();
+    return Math.min(
+      Math.max(stageSize.width - FIT_PADDING * 2, 1) / width,
+      Math.max(stageSize.height - FIT_PADDING * 2, 1) / height,
+    );
+  }
+
+  /** Keeps the reader's view in a stage of another size. */
+  function resized() {
+    if (!view || bounds().width <= 0 || bounds().height <= 0) return;
+    view = { ...view, fitScale: wholeScale(view.width, view.height) };
+    place(view.scale, view.x, view.y);
   }
 
   function fit(mode: "whole" | "readable") {
+    fitted = mode;
     const element = svg();
     if (!(element instanceof SVGSVGElement)) return;
     const { width, height } = getSvgDimensions(element);
@@ -104,10 +133,7 @@ export function createViewport(
     element.style.width = `${width}px`;
     element.style.height = `${height}px`;
     element.style.maxWidth = "none";
-    const fitScale = Math.min(
-      Math.max(stageSize.width - FIT_PADDING * 2, 1) / width,
-      Math.max(stageSize.height - FIT_PADDING * 2, 1) / height,
-    );
+    const fitScale = wholeScale(width, height);
     const scale =
       mode === "readable"
         ? getReadableScale(fitScale, getDiagramFontSize(element))
@@ -133,47 +159,52 @@ export function createViewport(
   const handles = (event: PointerEvent) =>
     event.pointerType !== "touch" || touchPanning;
 
-  function onPointerDown(event: PointerEvent) {
-    if (!view || !handles(event)) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    pointers.set(event.pointerId, local(event));
-    dragged = false;
+  /** Starts a pan or a pinch from the pointers down now. */
+  function rebase() {
+    panStart = null;
+    pinch = null;
+    if (!view) return;
     const pair = getTrackedPointerPair(pointers);
-    if (pair) {
-      panStart = null;
+    const [point] = pointers.values();
+    if (pair)
       pinch = {
         distance: getDistanceBetweenPointers(...pair),
         view,
         midpoint: getPointerMidpoint(...pair),
       };
-    } else {
-      const point = local(event);
-      panStart = { ...point, view };
-    }
+    else if (point) panStart = { ...point, view };
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    if (!view || !handles(event)) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointers.set(event.pointerId, local(event));
+    dragged = false;
+    rebase();
   }
 
   function onPointerMove(event: PointerEvent) {
     if (!pointers.has(event.pointerId)) return;
+    // The button was let go outside the stage, which never heard of it.
+    if (event.pointerType !== "touch" && event.buttons === 0) {
+      onPointerEnd(event);
+      return;
+    }
     pointers.set(event.pointerId, local(event));
     const pair = getTrackedPointerPair(pointers);
     if (pair && pinch) {
       dragged = true;
-      const midpoint = getPointerMidpoint(...pair);
       const factor = getPinchScaleFactor(
         pinch.distance,
         getDistanceBetweenPointers(...pair),
       );
-      const start = pinch.view;
-      const limits = getZoomLimits(start.fitScale);
-      const scale = Math.min(
-        limits.max,
-        Math.max(limits.min, start.scale * factor),
-      );
-      const ratio = scale / start.scale;
-      place(
-        scale,
-        midpoint.x - (pinch.midpoint.x - start.x) * ratio,
-        midpoint.y - (pinch.midpoint.y - start.y) * ratio,
+      const { midpoint, view: start } = pinch;
+      zoomAt(
+        factor,
+        midpoint.x,
+        midpoint.y,
+        start,
+        getPointerMidpoint(...pair),
       );
       return;
     }
@@ -184,6 +215,7 @@ export function createViewport(
     if (!dragged && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
     if (!dragged) {
       dragged = true;
+      fitted = null;
       stage.setPointerCapture?.(event.pointerId);
       stage.dataset.dragging = "true";
     }
@@ -191,12 +223,10 @@ export function createViewport(
   }
 
   function onPointerEnd(event: PointerEvent) {
-    pointers.delete(event.pointerId);
-    if (pointers.size < 2) pinch = null;
-    if (pointers.size === 0) {
-      panStart = null;
-      delete stage.dataset.dragging;
-    }
+    if (!pointers.delete(event.pointerId)) return;
+    // A finger still down after a pinch goes on moving the diagram.
+    rebase();
+    if (pointers.size === 0) delete stage.dataset.dragging;
   }
 
   function onWheel(event: WheelEvent) {
@@ -226,9 +256,7 @@ export function createViewport(
       ? null
       : new ResizeObserver(() => {
           cancelAnimationFrame(resizeFrame);
-          resizeFrame = requestAnimationFrame(() => {
-            if (view) place(view.scale, view.x, view.y);
-          });
+          resizeFrame = requestAnimationFrame(resized);
         });
   resizeObserver?.observe(stage);
 
@@ -241,6 +269,10 @@ export function createViewport(
 
   return {
     fit,
+    refit() {
+      if (fitted) fit(fitted);
+      else resized();
+    },
     step,
     consumeDrag() {
       const was = dragged;

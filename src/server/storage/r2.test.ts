@@ -136,7 +136,8 @@ describe("native Cloudflare Workers R2 bindings", () => {
         return {
           key,
           uploaded: item.uploaded,
-          httpEtag: item.etag,
+          etag: item.etag,
+          httpEtag: `"${item.etag}"`,
           text: async () => item.body.toString("utf8"),
           body: new Blob([new Uint8Array(item.body)]).stream(),
           arrayBuffer: async () =>
@@ -149,7 +150,12 @@ describe("native Cloudflare Workers R2 bindings", () => {
       head: vi.fn(async (key: string) => {
         const item = store.get(key);
         return item
-          ? { key, uploaded: item.uploaded, httpEtag: item.etag }
+          ? {
+              key,
+              uploaded: item.uploaded,
+              etag: item.etag,
+              httpEtag: `"${item.etag}"`,
+            }
           : null;
       }),
       put: vi.fn(
@@ -160,6 +166,11 @@ describe("native Cloudflare Workers R2 bindings", () => {
             onlyIf?: { etagMatches?: string; etagDoesNotMatch?: string };
           },
         ) => {
+          // As workerd does.
+          if (options?.onlyIf?.etagMatches?.includes('"'))
+            throw new TypeError(
+              "Conditional ETag should not be wrapped in quotes",
+            );
           const existing = store.get(key);
           if (options?.onlyIf?.etagDoesNotMatch === "*" && existing)
             return null;
@@ -180,10 +191,10 @@ describe("native Cloudflare Workers R2 bindings", () => {
                       value.byteLength,
                     )
                   : Buffer.from(value);
-          const etag = `"etag-${++seq}"`;
+          const etag = `etag-${++seq}`;
           const uploaded = new Date("2026-12-09T00:00:00Z");
           store.set(key, { body, etag, uploaded });
-          return { key, uploaded, httpEtag: etag };
+          return { key, uploaded, etag, httpEtag: `"${etag}"` };
         },
       ),
       delete: vi.fn(async (key: string) => {
@@ -255,7 +266,7 @@ describe("native Cloudflare Workers R2 bindings", () => {
       "manifest.json.gz",
     );
     expect(read?.value).toEqual({ total: 42 });
-    expect(read?.etag).toMatch(/^"etag-\d+"$/);
+    expect(read?.etag).toMatch(/^etag-\d+$/);
     await expect(
       getGzipJsonObject("pub-bucket", "manifest.json.gz"),
     ).resolves.toEqual({ total: 42 });
@@ -264,7 +275,7 @@ describe("native Cloudflare Workers R2 bindings", () => {
         "pub-bucket",
         "manifest.json.gz",
         { total: 43 },
-        { ifMatch: '"wrong"' },
+        { ifMatch: "wrong" },
       ),
     ).rejects.toMatchObject({ name: "PreconditionFailed" });
     await putGzipJsonObject(
@@ -334,5 +345,81 @@ describe("native Cloudflare Workers R2 bindings", () => {
       other: 1,
     });
     expect(sdk.send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("native reads that fail", () => {
+  const bind = (get: () => Promise<unknown>) => {
+    process.env.R2_PUBLIC_BUCKET = "pub-bucket";
+    const unused = async () => null;
+    (globalThis as Record<symbol, unknown>)[
+      Symbol.for("__cloudflare-context__")
+    ] = {
+      env: {
+        R2_PUBLIC: {
+          get,
+          head: unused,
+          put: unused,
+          delete: unused,
+          list: unused,
+        },
+      },
+    };
+  };
+  const stored = { text: async () => '{"ok":true}' };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("are tried again after a passing failure, of the request or of its body", async () => {
+    const get = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("get: Unspecified error (0)"))
+      .mockResolvedValueOnce({
+        text: () => Promise.reject(new Error("Network connection lost.")),
+      })
+      .mockResolvedValue(stored);
+    bind(get);
+    const read = getJsonObject("pub-bucket", "k");
+    await vi.runAllTimersAsync();
+    await expect(read).resolves.toEqual({ ok: true });
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it("give up with the storage's own error after three attempts", async () => {
+    const get = vi.fn().mockRejectedValue(new Error("R2 is down"));
+    bind(get);
+    const read = expect(getJsonObject("pub-bucket", "k")).rejects.toThrow(
+      "R2 is down",
+    );
+    await vi.runAllTimersAsync();
+    await read;
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it("are not tried again without the time for it in the call's budget", async () => {
+    const get = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 8_000));
+      throw new Error("slow failure");
+    });
+    bind(get);
+    const read = expect(getJsonObject("pub-bucket", "k")).rejects.toThrow(
+      "slow failure",
+    );
+    await vi.runAllTimersAsync();
+    await read;
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("read a missing object once", async () => {
+    const get = vi.fn().mockResolvedValue(null);
+    bind(get);
+    await expect(getJsonObject("pub-bucket", "k")).resolves.toBeNull();
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });

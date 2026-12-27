@@ -21,10 +21,10 @@ export function reelPath(card: { owner: string; repo: string }): string {
 export function parseReelParam(
   value: string | null,
 ): { owner: string; repo: string } | null {
-  // GitHub's own rules: owners are letters, digits and inner hyphens;
+  // GitHub's own rules: owners are letters, digits, hyphens and underscores;
   // repositories add dots and underscores, but are never "." or "..".
   const match =
-    /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/((?!\.{1,2}$)[\w.-]{1,100})$/.exec(
+    /^([A-Za-z0-9](?:[A-Za-z0-9_-]{0,38}))\/((?!\.{1,2}$)[\w.-]{1,100})$/.exec(
       value ?? "",
     );
   return match ? { owner: match[1]!, repo: match[2]! } : null;
@@ -51,7 +51,7 @@ export function newCards(feed: VideoCard[], more: VideoCard[]): VideoCard[] {
 }
 
 /** How long one draw of the feed's opening lasts. */
-export const REELS_DRAW_MS = 15 * 60 * 1000;
+const REELS_DRAW_MS = 15 * 60 * 1000;
 /** How far each turn's draw reaches, in tenfolds of stars. */
 const REELS_DRAW_SPREAD = 0.3;
 /** What a video made this week adds (in tenfolds of stars), fading by the week. */

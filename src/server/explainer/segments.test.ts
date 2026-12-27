@@ -1,27 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as FfmpegModule from "./ffmpeg";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./store", () => ({ readVoiceClip: vi.fn() }));
-vi.mock("./ffmpeg", async (importActual) => {
-  const actual = await importActual<typeof FfmpegModule>();
-  return {
-    untilAborted: actual.untilAborted,
-    segmentRanges: vi.fn(() => [
-      { from: 0, to: 300 },
-      { from: 300, to: 400 },
-    ]),
-    mixSoundtrack: vi.fn(async () => Buffer.from("sound")),
-    planVerticalEdit: vi.fn(async () => [
-      [0.5, 6, 5.5],
-      [6, 7.5, 0.3],
-      [7.5, 12, 4.5],
-    ]),
-    assembleMp4: vi.fn(async ({ segments }: { segments: Buffer[] }) =>
-      Buffer.concat(segments),
-    ),
-  };
-});
+vi.mock("./ffmpeg", () => ({
+  segmentRanges: vi.fn(() => [
+    { from: 0, to: 300 },
+    { from: 300, to: 400 },
+  ]),
+  mixSoundtrack: vi.fn(async () => Buffer.from("sound")),
+  planVerticalEdit: vi.fn(async () => [
+    [0.5, 6, 5.5],
+    [6, 7.5, 0.3],
+    [7.5, 12, 4.5],
+  ]),
+  assembleMp4: vi.fn(async ({ segments }: { segments: Buffer[] }) =>
+    Buffer.concat(segments),
+  ),
+}));
 
 import { createHmac } from "node:crypto";
 import type { VideoArtifact } from "~/features/explainer/types";
@@ -33,9 +28,12 @@ import {
 } from "./ffmpeg";
 import {
   encodeSegmentEvent,
+  gaveWay,
   isStaleRender,
   RENDER_DEADLINE_MS,
+  remakePosterRemotely,
   renderMp4InSegments,
+  SEGMENT_AHEAD_HEADER,
   SEGMENT_BUSY_HEADER,
   segmentJobSchema,
   SegmentFailure,
@@ -496,6 +494,35 @@ describe("rendering in segments", () => {
   });
 });
 
+describe("a poster remade on a render instance", () => {
+  const video = {
+    repository: "Owner/Repo",
+    meta: { owner: "Owner", repo: "Repo" },
+    createdAt: "2026-09-24T08:06:45.297Z",
+  } as unknown as VideoArtifact;
+
+  it.each([
+    [() => new Response("{}", { status: 403 }), "403"],
+    [() => Response.json({ stored: false }), "could not store"],
+  ])("logs why it was not stored (%#)", async (response, reason) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response()),
+    );
+    await expect(
+      settle(remakePosterRemotely(video, "https://render.example")),
+    ).resolves.toBe(false);
+    expect(logged).toHaveBeenCalledOnce();
+    const line = JSON.parse(String(logged.mock.calls[0]![0]));
+    expect(line).toMatchObject({
+      event: "video.poster.remote_failed",
+      repository: "Owner/Repo",
+    });
+    expect(line.error).toContain(reason);
+  });
+});
+
 describe("segment retries", () => {
   it("stop when the deadline leaves no room for another attempt", async () => {
     const attempt = vi.fn(async () => {
@@ -538,5 +565,92 @@ describe("segment retries", () => {
       ),
     ).rejects.toThrow("403");
     expect(final).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an MP4 nobody is waiting for", () => {
+  const artifact = {
+    meta: { owner: "Owner", repo: "Repo" },
+    createdAt: "2026-09-24T08:06:45.297Z",
+  } as unknown as VideoArtifact;
+  const busy = () =>
+    new Response(null, {
+      status: 503,
+      headers: { [SEGMENT_BUSY_HEADER]: "1" },
+    });
+  const lines = (...events: SegmentEvent[]) =>
+    new Response(events.map(encodeSegmentEvent).join(""));
+  const made = () =>
+    lines(
+      { type: "ready", sfx: [] },
+      { type: "done", mp4: Buffer.from("x").toString("base64") },
+    );
+  const render = (ahead: () => boolean) =>
+    renderMp4InSegments({
+      artifact,
+      format: "landscape",
+      origin: "https://example.com",
+      ahead,
+    });
+
+  it("says so with every segment, until a viewer waits for it", async () => {
+    let ahead = true;
+    const marks: Array<string | null> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        marks.push(new Headers(init.headers).get(SEGMENT_AHEAD_HEADER));
+        ahead = false;
+        return made();
+      }),
+    );
+    await settle(render(() => ahead));
+    expect(marks).toEqual(["1", null]);
+  });
+
+  it("stops everything when another film takes one of its places", async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        signals.push(init.signal!);
+        return signals.length === 1
+          ? lines({ type: "yielded", to: "film" })
+          : new Promise<Response>((_, reject) =>
+              init.signal!.addEventListener("abort", () =>
+                reject(init.signal!.reason as Error),
+              ),
+            );
+      }),
+    );
+    const error = await settle(render(() => true)).catch((e: unknown) => e);
+    expect(gaveWay(error)).toBe(true);
+    expect(signals).toHaveLength(2);
+    expect(signals[1]!.aborted).toBe(true);
+  });
+
+  it("waits for its place back after a poster, or once a viewer waits for it", async () => {
+    for (const [to, ahead] of [
+      ["poster", true],
+      ["film", false],
+    ] as const) {
+      const fetch = vi
+        .fn(async () => made())
+        .mockResolvedValueOnce(lines({ type: "yielded", to }));
+      vi.stubGlobal("fetch", fetch);
+      await settle(render(() => ahead));
+      expect(fetch).toHaveBeenCalledTimes(3);
+    }
+  });
+
+  it("gives up on a full pool after a few seconds", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => busy()),
+    );
+    const started = Date.now();
+    const error = await settle(render(() => true)).catch((e: unknown) => e);
+    expect(gaveWay(error)).toBe(true);
+    expect(Date.now() - started).toBeLessThan(12_000);
   });
 });

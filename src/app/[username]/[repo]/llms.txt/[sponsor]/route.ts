@@ -1,16 +1,11 @@
 import { repositoryMarkdownResponse } from "~/server/repository-markdown";
 
 // The repository page as Markdown with one sponsor's line: where the proxy
-// sends a Markdown request while that campaign has the placement, so each
-// sponsor's copy is cached on its own. Any other ID is a 404.
+// sends a Markdown request while that campaign has the placement. Any other ID
+// is a 404.
 
-// Keep equal to REPOSITORY_MARKDOWN_REVALIDATE (Next reads a literal).
-export const revalidate = 21600;
-export const dynamicParams = true;
-
-export function generateStaticParams() {
-  return [];
-}
+// Rendered on every request and never stored (repository-markdown.ts says why).
+export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,

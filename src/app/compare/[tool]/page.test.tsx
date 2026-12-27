@@ -2,10 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { COMPARE_PAGES } from "~/features/compare/content";
 import { guidePlainText } from "~/features/guide/content";
-import ComparePageView, {
-  generateMetadata,
-  generateStaticParams,
-} from "./page";
+import ComparePageView, { generateMetadata } from "./page";
 
 afterEach(cleanup);
 
@@ -32,12 +29,6 @@ function jsonLd(container: HTMLElement) {
 }
 
 describe("/compare/[tool]", () => {
-  it("prerenders every comparison and nothing else", () => {
-    expect(generateStaticParams()).toEqual(
-      COMPARE_PAGES.map((page) => ({ tool: page.slug })),
-    );
-  });
-
   it.each(COMPARE_PAGES)(
     "$slug: canonical, share picture, verdict first",
     async (page) => {

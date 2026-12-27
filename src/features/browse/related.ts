@@ -1,3 +1,7 @@
+import {
+  GOOGLE_MIN_STARS,
+  isGoogleRepository,
+} from "~/features/seo/google-index";
 import { toRepoKey, type BrowseIndexEntry } from "./catalog";
 
 // "More {language} diagrams" under a repository page's readout: a few other
@@ -12,8 +16,6 @@ export const RELATED_SHARD_COUNT = 256;
 const RELATED_LINK_COUNT = 5;
 /** Fewer than this many and the line is left out. */
 const RELATED_MIN_LINKS = 3;
-/** Only repositories with at least this many stars are linked to. */
-const RELATED_MIN_STARS = 10;
 
 export interface RelatedDiagrams {
   language: string;
@@ -64,7 +66,7 @@ function pickRelated(
   candidates: Candidate[],
 ): string[] {
   let position: number;
-  if (stars >= RELATED_MIN_STARS) {
+  if (stars >= GOOGLE_MIN_STARS) {
     // First candidate that sorts at or after this repository.
     let low = 0;
     let high = candidates.length;
@@ -108,8 +110,9 @@ export function buildRelatedShards(
     // An old name of a renamed repository is never linked to: its page is a
     // duplicate of the current one.
     if (!entry.language || entry.renamed) continue;
+    // Only pages Google may show are linked to.
     const stars = entry.stargazerCount ?? 0;
-    if (stars < RELATED_MIN_STARS) continue;
+    if (!isGoogleRepository(entry.repo, stars)) continue;
     const list = candidatesByLanguage.get(entry.language) ?? [];
     list.push({ key: toRepoKey(entry), stars });
     candidatesByLanguage.set(entry.language, list);

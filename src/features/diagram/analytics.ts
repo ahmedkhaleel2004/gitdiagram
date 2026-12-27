@@ -21,14 +21,10 @@ export function reportableRepo(
   return visibility === "public" ? repository : null;
 }
 
-/** Reports a diagram event; never throws into the flow it is called from. */
+/** Reports a diagram event. */
 export function captureDiagramEvent(
   name: DiagramEvent,
   properties: Properties,
 ) {
-  try {
-    captureAnalyticsEvent(name, properties);
-  } catch (error) {
-    console.error("Diagram analytics failed", error);
-  }
+  captureAnalyticsEvent(name, properties);
 }

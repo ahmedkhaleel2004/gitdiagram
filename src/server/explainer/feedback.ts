@@ -3,6 +3,7 @@ import "server-only";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { readAdmissionControls } from "~/server/admin/controls";
 import { requestOrigin } from "~/server/admin/live-events";
+import { formatClock } from "~/lib/format";
 import { SITE_URL } from "~/lib/site";
 import { isInVideoRegion } from "./audience";
 import { isVideoAdmin } from "./limits";
@@ -50,10 +51,8 @@ export interface VideoFeedback {
   model: string;
 }
 
-const clock = (seconds: number) => {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-};
+/** To the nearest second. */
+const clock = (seconds: number) => formatClock(Math.round(seconds));
 
 /** The email, in plain text: the message first, then where it came from. */
 export function feedbackEmail(feedback: VideoFeedback, request: Request) {

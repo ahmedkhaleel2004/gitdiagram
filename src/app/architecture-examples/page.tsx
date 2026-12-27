@@ -94,7 +94,6 @@ function Featured({ hubs }: { hubs: HubSummary[] }) {
         );
         const [owner, name] = repo.split("/");
         const layout = articleLayout(repo);
-        if (!layout) throw new Error(`No stored layout for ${repo}.`);
         return (
           <li key={repo} className={`e6-card ${editorial.featuredCard}`}>
             <IntentLink href={`/${repo}`} className={editorial.featuredLink}>

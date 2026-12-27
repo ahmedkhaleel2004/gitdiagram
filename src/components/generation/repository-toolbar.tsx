@@ -11,8 +11,8 @@ import {
 import { ArrowUpRight, ChevronDown, X } from "lucide-react";
 import type { GetExportableDiagram } from "./diagram-export";
 import { DiagramExport } from "./diagram-export";
-import { EditInMermaid } from "./edit-in-mermaid";
 import { GeneratedTime } from "./diagram-metadata";
+import { EditInMermaid } from "./edit-in-mermaid";
 import styles from "./workspace.module.css";
 import { VersionPicker } from "./version-picker";
 import type { DiagramVersion } from "./use-diagram-presentation";
@@ -104,56 +104,49 @@ export function RepositoryToolbar({
       Video
     </button>
   );
-  const keys = (
-    <>
-      {infoKey}
-      <DiagramExport
-        repository={repository}
-        diagram={diagram}
-        getDiagram={getDiagram}
-        disabled={pending}
-        readme={readme}
-      />
-      <EditInMermaid
-        isPublic={Boolean(readme)}
-        repository={repository}
-        diagram={diagram}
-        disabled={pending}
-      />
-      {videoKey}
-      <RegenerateMenu
-        triggerRef={regenerateRef}
-        disabled={pending}
-        onRegenerate={onRegenerate}
-        regenerateDisabled={regenerateDisabled}
-      />
-    </>
-  );
   return (
     <div className={styles.resultToolbar} data-video={Boolean(video)}>
-      <div className={styles.identity}>
-        <h1 className={styles.repositoryTitle}>
-          <a
-            href={`https://github.com/${repository}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span className={styles.owner}>{owner}</span>
-            <span className={styles.slash}>/</span>
-            <wbr />
-            <span className={styles.name}>{name}</span>
-            <ArrowUpRight
-              className={styles.titleArrow}
-              size={18}
-              strokeWidth={2.2}
-              aria-hidden="true"
-            />
-          </a>
-        </h1>
-        {generated && <GeneratedTime date={generated} dateOnly />}
-      </div>
+      <h1 className={styles.repositoryTitle}>
+        <a
+          href={`https://github.com/${repository}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span className={styles.owner}>{owner}</span>
+          <span className={styles.slash}>/</span>
+          <wbr />
+          <span className={styles.name}>{name}</span>
+          <ArrowUpRight
+            className={styles.titleArrow}
+            size={18}
+            strokeWidth={2.2}
+            aria-hidden="true"
+          />
+        </a>
+        {generated && <GeneratedTime date={generated} />}
+      </h1>
       <div className={styles.actions}>
-        {keys}
+        {infoKey}
+        <DiagramExport
+          repository={repository}
+          diagram={diagram}
+          getDiagram={getDiagram}
+          disabled={pending}
+          readme={readme}
+        />
+        <EditInMermaid
+          isPublic={Boolean(readme)}
+          repository={repository}
+          diagram={diagram}
+          disabled={pending}
+        />
+        {videoKey}
+        <RegenerateMenu
+          triggerRef={regenerateRef}
+          disabled={pending}
+          onRegenerate={onRegenerate}
+          regenerateDisabled={regenerateDisabled}
+        />
         <InfoPanel
           id={historyId}
           open={historyVisible}

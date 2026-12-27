@@ -7,6 +7,7 @@ import type {
   GenerationSessionAudit,
   GraphAttemptAudit,
 } from "~/features/diagram/graph";
+import { redactUpstreamProviderTextForSharedRecord } from "~/server/generate/errors";
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -27,9 +28,51 @@ export function createGenerationSessionAudit(params: {
     graph: null,
     graphAttempts: [],
     stageUsages: [],
-    timeline: [{ stage: "started", createdAt }],
     createdAt,
     updatedAt: createdAt,
+  };
+}
+
+export function toStoredSessionSummary(
+  audit: GenerationSessionAudit,
+): GenerationSessionAudit {
+  return {
+    sessionId: audit.sessionId,
+    status: audit.status,
+    stage: audit.stage,
+    provider: audit.provider,
+    model: audit.model,
+    analysisModel: audit.analysisModel,
+    sourcePaths: audit.sourcePaths,
+    unavailableSourceCount: audit.unavailableSourceCount,
+    quotaStatus: audit.quotaStatus,
+    quotaBucket: audit.quotaBucket,
+    quotaDateUtc: audit.quotaDateUtc,
+    actualCommittedTokens: audit.actualCommittedTokens,
+    quotaResetAt: audit.quotaResetAt,
+    estimatedCost: audit.estimatedCost,
+    finalCost: audit.finalCost,
+    // Successful artifacts already carry the canonical graph at the top level.
+    // Keep failed-session context, but avoid serializing the same successful
+    // graph twice. Older version-1 artifacts with both copies remain readable.
+    graph: audit.status === "failed" ? audit.graph : null,
+    graphAttempts: audit.status === "failed" ? audit.graphAttempts : [],
+    // Keep compact billing evidence for mixed-model runs across reloads.
+    stageUsages: (audit.stageUsages ?? []).filter(
+      (stage) => stage.stage !== "estimate",
+    ),
+    // The live SSE audit may show a caller their own provider's raw error, but
+    // this summary is written to shared storage (the public failure record and
+    // the artifact's latest session summary) and served to later visitors, so
+    // raw upstream provider text must never survive into it.
+    validationError: redactUpstreamProviderTextForSharedRecord(
+      audit.validationError,
+    ),
+    failureStage: audit.failureStage,
+    compilerError: audit.compilerError,
+    renderError: audit.renderError,
+    createdAt: audit.createdAt,
+    updatedAt: audit.updatedAt,
   };
 }
 
@@ -57,57 +100,21 @@ export function toTerminalSessionAudit(
   }
 
   return {
-    sessionId: audit.sessionId,
-    status: audit.status,
-    stage: audit.stage,
-    provider: audit.provider,
-    model: audit.model,
-    analysisModel: audit.analysisModel,
-    sourcePaths: audit.sourcePaths,
-    unavailableSourceCount: audit.unavailableSourceCount,
-    quotaStatus: audit.quotaStatus,
-    quotaBucket: audit.quotaBucket,
-    quotaDateUtc: audit.quotaDateUtc,
-    actualCommittedTokens: audit.actualCommittedTokens,
-    quotaResetAt: audit.quotaResetAt,
-    estimatedCost: audit.estimatedCost,
-    finalCost: audit.finalCost,
-    // Successful terminals already carry the graph at the top level. Keep it
-    // for failures where compiler diagnostics otherwise lose their context.
-    graph: audit.status === "failed" ? audit.graph : null,
+    ...toStoredSessionSummary(audit),
     graphAttempts: failedGraphAttempts,
     stageUsages: [],
+    // Raw here: a caller may read their own provider's error.
     validationError: audit.validationError,
-    failureStage: audit.failureStage,
-    compilerError: audit.compilerError,
-    renderError: audit.renderError,
-    timeline: [],
-    createdAt: audit.createdAt,
-    updatedAt: audit.updatedAt,
   };
 }
 
-export function withTimelineEvent(
+export function withStage(
   audit: GenerationSessionAudit,
   stage: string,
-  message?: string,
 ): GenerationSessionAudit {
-  const createdAt = nowIso();
   return {
     ...audit,
     stage,
-    updatedAt: createdAt,
-    timeline: [...audit.timeline, { stage, message, createdAt }],
-  };
-}
-
-export function withExplanation(
-  audit: GenerationSessionAudit,
-  explanation: string,
-): GenerationSessionAudit {
-  return {
-    ...audit,
-    explanation,
     updatedAt: nowIso(),
   };
 }
@@ -167,24 +174,11 @@ export function withGraph(
   };
 }
 
-export function withCompiledDiagram(
-  audit: GenerationSessionAudit,
-  diagram: string,
-): GenerationSessionAudit {
-  return {
-    ...audit,
-    compiledDiagram: diagram,
-    updatedAt: nowIso(),
-  };
-}
-
 export function withFailure(
   audit: GenerationSessionAudit,
   params: {
     failureStage: string;
     validationError?: string;
-    compilerError?: string;
-    renderError?: string;
   },
 ): GenerationSessionAudit {
   return {
@@ -192,8 +186,6 @@ export function withFailure(
     status: "failed",
     failureStage: params.failureStage,
     validationError: params.validationError,
-    compilerError: params.compilerError,
-    renderError: params.renderError,
     updatedAt: nowIso(),
   };
 }

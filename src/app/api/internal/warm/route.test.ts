@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 const mocks = vi.hoisted(() => ({
   getCachedRecentBrowseIndex: vi.fn(),
   warmVideoCatalogFromIndex: vi.fn(),
@@ -33,7 +35,6 @@ describe("GET /api/internal/warm", () => {
       starred: [{}],
     });
     mocks.warmVideoCatalogFromIndex.mockResolvedValue({
-      warmed: true,
       ready: true,
       total: 42,
     });
@@ -118,7 +119,6 @@ describe("GET /api/internal/warm", () => {
     });
 
     mocks.warmVideoCatalogFromIndex.mockResolvedValueOnce({
-      warmed: false,
       ready: false,
       total: 3,
     });

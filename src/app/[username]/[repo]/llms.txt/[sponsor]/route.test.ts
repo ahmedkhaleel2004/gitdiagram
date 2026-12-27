@@ -19,9 +19,6 @@ vi.mock("~/server/explainer/config", () => ({
 vi.mock("~/server/explainer/video-index", () => ({
   hasIndexedVideo: vi.fn(),
 }));
-vi.mock("~/server/explainer/cache", () => ({
-  videoSummaryTag: () => "tag",
-}));
 vi.mock("~/lib/sponsor-campaign", async (original) => {
   const actual = await original<typeof SponsorCampaigns>();
   return {
@@ -37,8 +34,7 @@ vi.mock("~/lib/sponsor-campaign", async (original) => {
 import type * as SponsorCampaigns from "~/lib/sponsor-campaign";
 import { sentCampaign } from "~/lib/sponsor-campaign";
 import { sponsorCreatives } from "~/lib/sponsor-creative";
-import { GET, revalidate } from "./route";
-import { REPOSITORY_MARKDOWN_REVALIDATE } from "~/server/repository-markdown";
+import { dynamic, GET } from "./route";
 
 const call = (sponsor: string, username = "acme", repo = "demo") =>
   GET(new Request(`https://gitdiagram.com/${username}/${repo}.md`), {
@@ -76,8 +72,25 @@ describe("repository Markdown with a sponsor", () => {
     expect((await call("nobody-2020-01")).status).toBe(404);
     expect(mocks.getStoredDiagramState).not.toHaveBeenCalled();
   });
+});
 
-  it("is cached as long as the plain copy", () => {
-    expect(revalidate).toBe(REPOSITORY_MARKDOWN_REVALIDATE);
+describe("a sponsor's Markdown is never stored", () => {
+  it("is rendered on every request", () => {
+    expect(dynamic).toBe("force-dynamic");
+  });
+
+  it("tells every cache so, with the line and without", async () => {
+    const shown = await call(sentCampaign.id);
+    expect(shown.status).toBe(200);
+    expect(shown.headers.get("cache-control")).toBe("no-store");
+    expect(shown.headers.get("vary")).toBe("Accept");
+    expect(shown.headers.get("x-robots-tag")).toBe("googlebot: noindex");
+
+    const unknown = await call("nobody-2020-01");
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers.get("cache-control")).toBe("no-store");
+    // As before: plain text, with none of the Markdown's own headers.
+    for (const name of ["vary", "link", "x-robots-tag"])
+      expect(unknown.headers.get(name)).toBeNull();
   });
 });

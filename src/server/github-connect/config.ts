@@ -1,5 +1,7 @@
 import "server-only";
 
+import { readEnv } from "~/server/storage/config";
+
 /**
  * "Continue with GitHub" runs on its own GitHub App ("GitDiagram Private
  * Repos"), separate from the app whose installation token reads public
@@ -14,15 +16,10 @@ export interface GitHubConnectConfig {
   appSlug: string;
 }
 
-function readTrimmedEnv(name: string): string | undefined {
-  const value = process.env[name]?.trim();
-  return value ? value : undefined;
-}
-
 export function readGitHubConnectConfig(): GitHubConnectConfig | null {
-  const clientId = readTrimmedEnv("GITHUB_CONNECT_CLIENT_ID");
-  const clientSecret = readTrimmedEnv("GITHUB_CONNECT_CLIENT_SECRET");
-  const appSlug = readTrimmedEnv("GITHUB_CONNECT_APP_SLUG");
+  const clientId = readEnv("GITHUB_CONNECT_CLIENT_ID");
+  const clientSecret = readEnv("GITHUB_CONNECT_CLIENT_SECRET");
+  const appSlug = readEnv("GITHUB_CONNECT_APP_SLUG");
   if (!clientId || !clientSecret || !appSlug) return null;
   return { clientId, clientSecret, appSlug };
 }

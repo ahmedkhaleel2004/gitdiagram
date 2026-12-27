@@ -2,11 +2,11 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 
+import { githubApiHeaders } from "~/server/github-auth";
 import type { GitHubConnectConfig } from "./config";
 
 export const GITHUB_CONNECT_CALLBACK_PATH = "/api/github/callback";
 
-const GITHUB_API_VERSION = "2022-11-28";
 const GITHUB_REQUEST_TIMEOUT_MS = 8_000;
 
 export interface GitHubUserTokens {
@@ -171,14 +171,6 @@ export function refreshUserTokens(
     grant_type: "refresh_token",
     refresh_token: refreshToken,
   });
-}
-
-export function githubApiHeaders(token?: string): Record<string, string> {
-  return {
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": GITHUB_API_VERSION,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
 }
 
 export async function fetchGitHubUser(

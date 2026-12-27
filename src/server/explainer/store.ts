@@ -27,6 +27,7 @@ import {
   putJsonObject,
 } from "~/server/storage/r2";
 import { SITE_URL } from "~/lib/site";
+import { errorText, logEvent } from "~/server/log";
 import { notifyIndexNow } from "~/server/visibility/indexnow";
 import { indexVideo } from "./video-index";
 
@@ -133,6 +134,22 @@ async function readObject(key: string): Promise<Buffer | null> {
     : getBinaryObject(bucket(), key);
 }
 
+async function objectExists(key: string): Promise<boolean> {
+  if (videoStoreBackend() !== "local") return hasObject(bucket(), key);
+  try {
+    await stat(localPath(key));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+async function writeObject(key: string, body: Buffer, type: string) {
+  if (videoStoreBackend() === "local") await writeLocal(key, body);
+  else await putBinaryObject(bucket(), key, body, type);
+}
+
 export async function readVideoArtifact(
   username: string,
   repo: string,
@@ -150,17 +167,7 @@ export async function hasVideoArtifact(
   username: string,
   repo: string,
 ): Promise<boolean> {
-  const key = `${prefix(username, repo)}/artifact.json`;
-  if (videoStoreBackend() === "local") {
-    try {
-      await stat(localPath(key));
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-      throw error;
-    }
-  }
-  return hasObject(bucket(), key);
+  return objectExists(`${prefix(username, repo)}/artifact.json`);
 }
 
 /**
@@ -221,21 +228,15 @@ export async function writeVideo(
     (published) => (published ? videoVersion(published.createdAt) : null),
     () => undefined,
   );
-  if (videoStoreBackend() === "local") {
-    await Promise.all([
-      ...clips.map((clip, index) => writeLocal(clipKey(index), clip)),
-      ...pictures.map((p) => writeLocal(pictureKey(p.id), p.bytes)),
-    ]);
+  await Promise.all([
+    ...clips.map((clip, index) =>
+      writeObject(clipKey(index), clip, "audio/mpeg"),
+    ),
+    ...pictures.map((p) => writeObject(pictureKey(p.id), p.bytes, p.mediaType)),
+  ]);
+  if (videoStoreBackend() === "local")
     await writeLocal(artifactKey, JSON.stringify(artifact));
-  } else {
-    await Promise.all([
-      ...clips.map((clip, index) =>
-        putBinaryObject(bucket(), clipKey(index), clip, "audio/mpeg"),
-      ),
-      ...pictures.map((p) =>
-        putBinaryObject(bucket(), pictureKey(p.id), p.bytes, p.mediaType),
-      ),
-    ]);
+  else {
     await putJsonObject(bucket(), artifactKey, artifact);
     await indexVideo(artifact);
     // Best effort and never throws: search engines hear about the watch page.
@@ -291,16 +292,9 @@ export async function hasRender(
   name: RenderName,
 ): Promise<boolean> {
   const { owner, repo } = artifact.meta;
-  const key = versionedKey(owner, repo, artifact.createdAt, renderFile(name));
-  if (videoStoreBackend() === "local") {
-    try {
-      await stat(localPath(key));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  return hasObject(bucket(), key);
+  return objectExists(
+    versionedKey(owner, repo, artifact.createdAt, renderFile(name)),
+  );
 }
 
 /**
@@ -343,15 +337,11 @@ export async function writeRender(
   body: Buffer,
 ) {
   const { owner, repo } = artifact.meta;
-  const key = versionedKey(owner, repo, artifact.createdAt, renderFile(name));
-  if (videoStoreBackend() === "local") await writeLocal(key, body);
-  else
-    await putBinaryObject(
-      bucket(),
-      key,
-      body,
-      name.endsWith(".mp4") ? "video/mp4" : "image/jpeg",
-    );
+  await writeObject(
+    versionedKey(owner, repo, artifact.createdAt, renderFile(name)),
+    body,
+    name.endsWith(".mp4") ? "video/mp4" : "image/jpeg",
+  );
   // A new MP4 replaces any drawn by an older engine.
   if (name.endsWith(".mp4")) await pruneVideoFiles(artifact);
 }
@@ -417,16 +407,16 @@ async function listVideoKeys(root: string): Promise<string[]> {
 }
 
 /**
- * Delete the files a video no longer uses (see staleVideoKeys); resolves how
- * many went. Never throws: a leftover file only costs storage.
+ * Delete the files a video no longer uses (see staleVideoKeys). Never throws:
+ * a leftover file only costs storage.
  */
 async function pruneVideoFiles(
   artifact: VideoArtifact,
   replaced?: string | null,
-): Promise<number> {
+): Promise<void> {
   // VIDEO_PRUNE=off keeps every file: a preview that writes to production
   // storage with a newer engine must not delete what production still serves.
-  if (process.env.VIDEO_PRUNE?.trim().toLowerCase() === "off") return 0;
+  if (process.env.VIDEO_PRUNE?.trim().toLowerCase() === "off") return;
   try {
     const root = `${prefix(artifact.meta.owner, artifact.meta.repo)}/`;
     const stale = staleVideoKeys(await listVideoKeys(root), artifact, replaced);
@@ -445,23 +435,15 @@ async function pruneVideoFiles(
       for (const folder of new Set(stale.map((key) => dirname(key))))
         await rmdir(localPath(folder)).catch(() => undefined);
     if (stale.length > 0)
-      console.info(
-        JSON.stringify({
-          event: "video.pruned",
-          repository: artifact.repository,
-          files: stale.length,
-        }),
-      );
-    return stale.length;
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "video.prune_failed",
+      logEvent("info", "video.pruned", {
         repository: artifact.repository,
-        error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
-      }),
-    );
-    return 0;
+        files: stale.length,
+      });
+  } catch (error) {
+    logEvent("error", "video.prune_failed", {
+      repository: artifact.repository,
+      error: errorText(error),
+    });
   }
 }
 

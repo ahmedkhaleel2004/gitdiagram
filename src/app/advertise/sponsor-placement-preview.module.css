@@ -104,12 +104,10 @@
   height: 14px;
 }
 
-/* The dim is the shared .e6-scrim (globals.css, components/e6/scrim.ts):
-   past every edge, its colour carrying the dim so Safari on an iPhone
-   tints its status bar and toolbars to match. */
-.overlay {
-  z-index: 50;
-}
+/* The dim behind the dialog is the shared .e6-scrim (globals.css,
+   components/e6/scrim.ts): past every edge, its colour carrying the dim so
+   Safari on an iPhone tints its status bar and toolbars to match. */
+
 .dialog {
   position: fixed;
   top: 50%;
@@ -134,8 +132,6 @@
 @starting-style {
   .dialog {
     opacity: 0;
-  }
-  .dialog {
     transform: translate(-50%, calc(-50% + 8px)) scale(0.97);
   }
 }
@@ -144,8 +140,6 @@
   /* Radix waits for animationend before unmounting. The visual motion uses
      transitions so an early dismissal continues from its current position. */
   animation: retainDuringExit 160ms;
-}
-.dialog[data-state="closed"] {
   opacity: 0;
   transform: translate(-50%, calc(-50% + 4px)) scale(0.985);
 }
@@ -300,9 +294,6 @@
   }
   .title {
     font-size: 17px;
-  }
-  .fullSize {
-    font-size: 12px;
   }
   .headingActions {
     gap: 10px;

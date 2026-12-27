@@ -2,10 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { guidePlainText } from "~/features/guide/content";
 import { SITUATION_PAGES } from "~/features/situations/content";
-import SituationPageView, {
-  generateMetadata,
-  generateStaticParams,
-} from "./page";
+import SituationPageView, { generateMetadata } from "./page";
 
 afterEach(cleanup);
 
@@ -26,12 +23,6 @@ function jsonLd(container: HTMLElement) {
 }
 
 describe("/guides/[slug]", () => {
-  it("prerenders every guide and nothing else", () => {
-    expect(generateStaticParams()).toEqual(
-      SITUATION_PAGES.map((page) => ({ slug: page.slug })),
-    );
-  });
-
   it.each(SITUATION_PAGES)(
     "$slug: canonical, share picture, answer first, structured data",
     async (page) => {

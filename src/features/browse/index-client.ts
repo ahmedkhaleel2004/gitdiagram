@@ -28,10 +28,6 @@ const BROWSE_PAGE_CACHE_TTL_MS = 5 * 60 * 1000;
 const MISSING_BROWSE_PAGE_CACHE_TTL_MS = 30 * 1000;
 
 function getCachedBrowsePage(url: string) {
-  if (!browsePageCache.has(url)) {
-    return undefined;
-  }
-
   const cachedPage = browsePageCache.get(url);
   browsePageCache.delete(url);
   if (!cachedPage || cachedPage.expiresAt <= Date.now()) {

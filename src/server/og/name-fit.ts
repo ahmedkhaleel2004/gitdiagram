@@ -117,7 +117,6 @@ export function fitName(
     const lines = fillLines(chunks, width / size, face, tracking);
     if (lines && lines.length <= maxLines) return { lines, size };
   }
-  if (maxLines === 1 && oneLine >= min) return { lines: [name], size: oneLine };
   // Still too long: as many lines as allowed at `min`, the last cut short.
   const maxEms = width / min;
   const lines: string[] = [];

@@ -2,7 +2,6 @@ import {
   pathCorners,
   type CarvedLayout,
   type CarvedNode,
-  type CarvedShape,
   type CarvedTone,
   type Point,
 } from "~/features/diagram/carved-layout";
@@ -31,7 +30,7 @@ export interface Rect {
   h: number;
 }
 
-export interface CutoutBox extends Rect {
+interface CutoutBox extends Rect {
   rx: number;
 }
 
@@ -41,7 +40,6 @@ export interface CarvedTile extends Rect {
   file: string | null;
   href: string | null;
   tone: CarvedTone;
-  shape: CarvedShape;
   /** A circle (the diagram's entry point, usually). */
   round: boolean;
   /** A long name with no file line, folded onto two lines. */
@@ -93,16 +91,16 @@ export interface CarvedGeometry {
 // At the standard text size (Measure.size 1); every one grows with the
 // text. Keep in step with carved-diagram.module.css.
 const TILE_PAD = 26; // title: 12px each side + the rim
-const FILE_PAD = 38; // file line: padding + the ↗ that appears on hover
-const FOLDED_FILE_PAD = 26; // a folded key shows no ↗
+export const FILE_PAD = 38; // file line: padding + the ↗ that appears on hover
+export const FOLDED_FILE_PAD = 26; // a folded key shows no ↗
 const MAX_FILE_W = 250; // longer file names are cut with an ellipsis
 const TILE_H = 40;
 const TILE_H_FILE = 52;
 const TILE_FOLD_PAD = 20;
 const TITLE_LINE = 14.4; // 12.5px at a 1.15 line height
-const FILE_LINE = 13;
+export const FILE_LINE = 13;
 const MIN_ROUND = 76;
-const POCKET_PAD = 14;
+export const POCKET_PAD = 14;
 const POCKET_HEAD = 34; // room above the first key for the group's name
 const GROUP_NAME_H = 20;
 /** Past this width a name with no file folds (and folds to no less than
@@ -117,7 +115,7 @@ const NEIGHBOUR_GAP = 12;
 const TIP_GAP = 3;
 const BEND = 9;
 
-const overlaps = (a: Rect, b: Rect, margin = 2) =>
+export const overlaps = (a: Rect, b: Rect, margin = 2) =>
   !(
     a.x + a.w < b.x - margin ||
     a.x > b.x + b.w + margin ||
@@ -343,6 +341,32 @@ function segmentInRoundedBox(
   return t1 > t0 ? [t0, t1] : null;
 }
 
+/** How far past a name's plate the channel under it is cut away. */
+const LABEL_HALO = 2;
+
+/** The boxes channels stop around: every label and group name. */
+export function labelCutouts({
+  labels,
+  pockets,
+}: Pick<CarvedGeometry, "labels" | "pockets">): CutoutBox[] {
+  return [
+    ...labels.map((box) => ({
+      x: box.x - LABEL_HALO,
+      y: box.y - LABEL_HALO + 1,
+      w: box.w + LABEL_HALO * 2,
+      h: box.h + LABEL_HALO * 2 - 2,
+      rx: 7,
+    })),
+    ...pockets.map(({ labelBox: box }) => ({
+      x: box.x,
+      y: box.y + 1,
+      w: box.w,
+      h: box.h - 2,
+      rx: 5,
+    })),
+  ];
+}
+
 /**
  * Cuts rounded-rect holes (connection labels, group names) directly out of
  * a channel path (`M`/`L`/`Q` commands), so the SVG needs no full-canvas
@@ -435,16 +459,6 @@ export function cutPathAroundBoxes(
       const hit = segmentInRoundedBox(x0, y0, dx, dy, box);
       if (hit) cuts.push(hit);
     }
-    if (!cuts.length) {
-      if (!open || Math.hypot(x0 - lastX, y0 - lastY) > 0.05) {
-        out += `M${f(x0)},${f(y0)}`;
-      }
-      out += `L${f(x1)},${f(y1)}`;
-      open = true;
-      lastX = x1;
-      lastY = y1;
-      return;
-    }
     cuts.sort((a, b) => a[0] - b[0]);
     let cursor = 0;
     for (const [c0, c1] of cuts) {
@@ -469,7 +483,10 @@ export function cutPathAroundBoxes(
     if (cursor < 1 - 1e-4) {
       const sx = x0 + dx * cursor;
       const sy = y0 + dy * cursor;
-      out += `M${f(sx)},${f(sy)}L${f(x1)},${f(y1)}`;
+      if (!open || Math.hypot(sx - lastX, sy - lastY) > 0.05) {
+        out += `M${f(sx)},${f(sy)}`;
+      }
+      out += `L${f(x1)},${f(y1)}`;
       open = true;
       lastX = x1;
       lastY = y1;
@@ -585,7 +602,6 @@ function tileFor(
     file: node.file,
     href: node.href,
     tone: node.tone,
-    shape: node.shape,
     round,
     wrap,
     x: cx - w / 2,

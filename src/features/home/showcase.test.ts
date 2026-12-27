@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -26,7 +27,6 @@ const tile = (id: string, x: number, y: number): CarvedTile => ({
   file: `${id}.ts`,
   href: null,
   tone: "toneBlue",
-  shape: "rect",
   round: false,
   wrap: false,
   depth: 1,

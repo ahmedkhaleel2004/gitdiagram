@@ -42,7 +42,7 @@ export function AddressCard({
           {children}
         </div>
         <div className="mt-7 border-t border-[rgba(var(--e6-shade),0.09)] pt-6 shadow-[inset_0_1px_0_var(--e6-lip-soft)] md:mt-9 md:pt-8 dark:border-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(0,0,0,0.35)]">
-          <MainCard sponsor={false} hint={hint} />
+          <MainCard hint={hint} />
         </div>
         <p className="text-e6-muted mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[14px] md:mt-8">
           <Link href="/" className="e6-link">

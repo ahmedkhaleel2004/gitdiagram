@@ -25,16 +25,14 @@ export interface SearchView {
     costUsd: number;
     variants: Array<{
       label: string;
-      /** Share of today's answers naming GitDiagram; null when none came back. */
+      /** Share of the last run's answers naming GitDiagram; null when none came back. */
       named: number | null;
-      linked: number;
       answered: number;
       week: number | null;
       weekBefore: number | null;
       /** Oldest first, one a day. */
       trend: Array<number | null>;
     }>;
-    competitors: Array<[string, number]>;
     /** Each daily question, the ones naming GitDiagram most first. */
     questions: Question[];
   } | null;
@@ -46,10 +44,11 @@ export interface SearchView {
     covered: number;
     engines: Array<{
       label: string;
-      model: string | null;
       named: number | null;
       answered: number;
-      asked: number;
+      /** The week these numbers are from: ChatGPT is asked once a month. */
+      week: string | null;
+      /** The same share in the run before. */
       lastWeek: number | null;
     }>;
     gaps: Array<[GapDiagnosis, number]>;
@@ -57,11 +56,7 @@ export interface SearchView {
      * The gaps with the same advice together, the biggest first: one fix
      * (often one page) answers every question in its group.
      */
-    groups: Array<{
-      diagnosis: GapDiagnosis;
-      fix: string;
-      questions: Array<{ text: string; missedBy: string[] }>;
-    }>;
+    groups: GapGroup[];
   } | null;
   crawlers: {
     days: number;
@@ -70,6 +65,8 @@ export interface SearchView {
     ai: Array<[string, number]>;
     search: Array<[string, number]>;
   } | null;
+  /** Reports that failed, with no earlier answer to show: not "no runs yet". */
+  unread: Array<"daily" | "weekly">;
 }
 
 export interface Question {
@@ -98,9 +95,14 @@ const average = (values: Array<number | null>) => {
     : null;
 };
 
+/**
+ * A null report, or a null part of one, could not be read: what `before` had
+ * of it stays, so a failed read never looks like nothing ever ran.
+ */
 export function searchView(
   visibility: VisibilityReport | null,
   panel: PanelView | null,
+  before: SearchView | null = null,
 ): SearchView {
   const summaries = visibility?.summaries ?? [];
   const latest = summaries[0];
@@ -113,24 +115,27 @@ export function searchView(
             const stats = s.variants[variant];
             return stats ? share(stats.mentioned, stats.answered) : null;
           });
-          const stats = latest.variants[variant];
+          // The last run that asked it: ChatGPT with search is asked twice
+          // a week, the rest daily.
+          const stats =
+            summaries.find((s) => s.variants[variant]?.asked)?.variants[
+              variant
+            ] ?? latest.variants[variant];
           return {
             label: AI_VARIANT_LABELS[variant],
             named: stats ? share(stats.mentioned, stats.answered) : null,
-            linked: stats?.cited ?? 0,
             answered: stats?.answered ?? 0,
             week: average(series.slice(0, 7)),
             weekBefore: average(series.slice(7, 14)),
             trend: series.slice(0, 30).reverse(),
           };
         }),
-        competitors: latest.competitors.slice(0, 6),
         questions: questionsView(summaries.slice(0, 7), visibility?.latest),
       }
     : null;
 
   const report = panel?.latest ?? null;
-  const previous = panel?.history[0];
+  const history = panel?.history ?? [];
   const weekly = report
     ? {
         week: report.week,
@@ -139,14 +144,18 @@ export function searchView(
         prompts: report.prompts,
         covered: report.covered,
         engines: PANEL_ENGINES.map((engine) => {
-          const stats = report.engines[engine];
-          const before = previous?.engines[engine];
+          // The last week that asked it, and the one before: ChatGPT is
+          // asked once a month.
+          const weeks = [report, ...history].filter(
+            (week) => week.engines[engine]?.asked,
+          );
+          const stats = weeks[0]?.engines[engine];
+          const before = weeks[1]?.engines[engine];
           return {
             label: PANEL_ENGINE_LABELS[engine],
-            model: report.models[engine] ?? null,
+            week: weeks[0]?.week ?? null,
             named: stats ? share(stats.mentioned, stats.answered) : null,
             answered: stats?.answered ?? 0,
-            asked: stats?.asked ?? 0,
             lastWeek: before ? share(before.mentioned, before.answered) : null,
           };
         }),
@@ -179,7 +188,17 @@ export function searchView(
         .slice(0, 6),
     };
   }
-  return { daily, weekly, crawlers };
+  const view: SearchView = { daily, weekly, crawlers, unread: [] };
+  if (!visibility?.summaries) {
+    view.daily = before?.daily ?? null;
+    if (!view.daily) view.unread.push("daily");
+  }
+  if (!visibility?.agents) view.crawlers = before?.crawlers ?? null;
+  if (!panel) {
+    view.weekly = before?.weekly ?? null;
+    if (!view.weekly) view.unread.push("weekly");
+  }
+  return view;
 }
 
 function countGaps(diagnoses: GapDiagnosis[]): Array<[GapDiagnosis, number]> {
@@ -246,7 +265,7 @@ export function quoteOf(text: string): string | null {
 
 function questionsView(
   /** Newest first. */
-  runs: VisibilityReport["summaries"],
+  runs: NonNullable<VisibilityReport["summaries"]>,
   detail: VisibilityReport["latest"] | undefined,
 ): Question[] {
   const newest = runs[0];

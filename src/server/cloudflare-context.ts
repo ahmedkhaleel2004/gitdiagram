@@ -9,6 +9,8 @@ interface AssetFetcher {
 interface CloudflareContext {
   env: {
     ASSETS?: AssetFetcher;
+    /** The site's own Worker (wrangler.server.jsonc). */
+    WORKER_SELF_REFERENCE?: { fetch(request: Request): Promise<Response> };
     VIDEO_FEEDBACK_EMAIL?: {
       send(message: {
         from: { email: string; name: string };

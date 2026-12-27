@@ -1,19 +1,14 @@
 "use client";
 
 import { Skeleton } from "~/components/ui/skeleton";
-import {
-  BrowseCatalogControls,
-  type BrowseCatalogControlsProps,
-} from "~/components/browse-catalog-controls";
 import styles from "./browse-catalog.module.css";
 
 const browseSkeletonRows = Array.from({ length: 6 }, (_, index) => index);
 
-export function BrowseCatalogLoadingState(props: BrowseCatalogControlsProps) {
+/** What stands under the search and filters until the first results arrive. */
+export function BrowseCatalogLoadingState() {
   return (
-    <div aria-busy="true" aria-live="polite">
-      <BrowseCatalogControls {...props} />
-
+    <>
       <div className={styles.count}>
         <Skeleton className={styles.switchSkeleton} />
         <Skeleton className={styles.skeletonWhen} />
@@ -68,6 +63,6 @@ export function BrowseCatalogLoadingState(props: BrowseCatalogControlsProps) {
           <Skeleton className={`${styles.skeletonKey} ${styles.pageKey}`} />
         </div>
       </div>
-    </div>
+    </>
   );
 }

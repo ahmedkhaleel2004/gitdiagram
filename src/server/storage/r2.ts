@@ -24,7 +24,6 @@ const gunzipAsync = promisify(gunzip);
 interface WorkersR2Object {
   key: string;
   uploaded?: Date;
-  httpEtag?: string;
   etag?: string;
 }
 
@@ -75,21 +74,48 @@ function nativeBucket(bucket: string): WorkersR2Bucket | null {
   assertLiveStorageAllowedForTests("R2");
   const env = cloudflareContext()?.env;
   if (!env || !bucket) return null;
-  const publicBucket = process.env.R2_PUBLIC_BUCKET?.trim();
   if (
-    publicBucket &&
-    bucket === publicBucket &&
+    bucket === process.env.R2_PUBLIC_BUCKET?.trim() &&
     isWorkersR2Bucket(env.R2_PUBLIC)
   )
     return env.R2_PUBLIC;
-  const privateBucket = process.env.R2_PRIVATE_BUCKET?.trim();
   if (
-    privateBucket &&
-    bucket === privateBucket &&
+    bucket === process.env.R2_PRIVATE_BUCKET?.trim() &&
     isWorkersR2Bucket(env.R2_PRIVATE)
   )
     return env.R2_PRIVATE;
   return null;
+}
+
+/** The waits between the attempts of a native read (three at most). */
+const NATIVE_READ_WAITS_MS = [100, 300];
+
+/**
+ * A read through the binding, tried again after a passing failure, as the S3
+ * SDK does by itself for the client's reads. The binding's errors do not say
+ * reliably which ones pass, and a read changes nothing, so any is tried
+ * again. No attempt starts without the time for it in the call's budget.
+ */
+async function retriedNativeRead<T>(read: () => Promise<T>): Promise<T> {
+  const lastStart = Date.now() + R2_REQUEST_TIMEOUT_MS - R2_ATTEMPT_TIMEOUT_MS;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await read();
+    } catch (error) {
+      const wait = NATIVE_READ_WAITS_MS[attempt];
+      if (wait === undefined || Date.now() + wait > lastStart) throw error;
+      // Never the key: it can name a private repository.
+      console.warn(
+        JSON.stringify({
+          event: "r2.read_retried",
+          attempt: attempt + 1,
+          error:
+            error instanceof Error ? error.message.slice(0, 200) : "unknown",
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 function preconditionFailedError(key: string): Error {
@@ -198,9 +224,10 @@ export async function getJsonObject<T>(
 ): Promise<T | null> {
   const r2 = nativeBucket(bucket);
   if (r2) {
-    const object = await r2.get(key);
-    if (!object) return null;
-    const body = await object.text();
+    const body = await retriedNativeRead(async () => {
+      const object = await r2.get(key);
+      return object ? await object.text() : null;
+    });
     return body ? (JSON.parse(body) as T) : null;
   }
   try {
@@ -227,16 +254,51 @@ export async function getJsonObject<T>(
   }
 }
 
+/** A JSON object with its ETag, for a write that only replaces this one. */
+export async function getJsonObjectWithEtag<T>(
+  bucket: string,
+  key: string,
+): Promise<ObjectReadResult<T> | null> {
+  const result = (body: string | undefined, etag: string | undefined) => {
+    if (!body) return null;
+    if (!etag) throw new Error(`R2 object ${key} did not include an ETag.`);
+    return { value: JSON.parse(body) as T, etag };
+  };
+  const r2 = nativeBucket(bucket);
+  if (r2) {
+    return retriedNativeRead(async () => {
+      const object = await r2.get(key);
+      return object ? result(await object.text(), object.etag) : null;
+    });
+  }
+  try {
+    const { client: storageClient, s3 } = await getClient();
+    const response = await storageClient.send(
+      new s3.GetObjectCommand({ Bucket: bucket, Key: key }),
+      requestOptions(),
+    );
+    return result(await response.Body?.transformToString(), response.ETag);
+  } catch (error) {
+    if (isNotFoundError(error)) return null;
+    throw error;
+  }
+}
+
 export async function putJsonObject(
   bucket: string,
   key: string,
   payload: unknown,
+  // { ifMatch } (an ETag of getJsonObjectWithEtag's) replaces only that very
+  // object, and throws PreconditionFailed when another, or none, is there.
+  condition?: { ifMatch: string },
 ): Promise<void> {
   const r2 = nativeBucket(bucket);
   if (r2) {
-    await r2.put(key, JSON.stringify(payload), {
+    const stored = await r2.put(key, JSON.stringify(payload), {
       httpMetadata: { contentType: "application/json" },
+      ...(condition ? { onlyIf: { etagMatches: condition.ifMatch } } : {}),
     });
+    if (condition && stored === null) throw preconditionFailedError(key);
     return;
   }
   const { client: storageClient, s3 } = await getClient();
@@ -246,6 +308,7 @@ export async function putJsonObject(
       Key: key,
       Body: JSON.stringify(payload),
       ContentType: "application/json",
+      ...(condition ? { IfMatch: condition.ifMatch } : {}),
     }),
     requestOptions(),
   );
@@ -353,12 +416,10 @@ export async function listObjects(
     do {
       const page = await r2.list({ prefix, cursor });
       for (const item of page.objects) {
-        if (item.key) {
-          objects.push({
-            key: item.key,
-            lastModified: item.uploaded ?? null,
-          });
-        }
+        objects.push({
+          key: item.key,
+          lastModified: item.uploaded ?? null,
+        });
       }
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
@@ -483,14 +544,14 @@ export async function getGzipJsonObjectWithEtag<T>(
     if (!object) return null;
     const body = new Uint8Array(await object.arrayBuffer());
     if (!body.byteLength) return null;
-    const etag = object.httpEtag ?? (object.etag ? `"${object.etag}"` : "");
-    if (!etag) {
+    // The bare one: a conditional put refuses `httpEtag`, which has quotes.
+    if (!object.etag) {
       throw new Error(`R2 object ${key} did not include an ETag.`);
     }
     const decompressed = await gunzipStored(body);
     return {
       value: JSON.parse(decompressed.toString("utf8")) as T,
-      etag,
+      etag: object.etag,
     };
   }
   try {

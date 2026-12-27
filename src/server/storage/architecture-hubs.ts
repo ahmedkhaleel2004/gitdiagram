@@ -147,7 +147,6 @@ export async function rebuildArchitectureHubs(
       const page: HubPage = {
         version: 1,
         updatedAt,
-        slug: hub.summary.slug,
         page: index + 1,
         items,
       };
@@ -165,7 +164,6 @@ export async function rebuildArchitectureHubs(
   const index: HubIndex = {
     version: 1,
     updatedAt,
-    candidates: candidates.length,
     hubs: hubs.map((hub) => hub.summary),
   };
   await putGzipJsonObject(bucket(), INDEX_KEY, index);

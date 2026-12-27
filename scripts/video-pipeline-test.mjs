@@ -278,9 +278,8 @@ async function cloudflare(path, body) {
   return response.json();
 }
 
-/** One command to staging's Redis (its REST front), from the staging settings. */
-async function stagingRedis(command) {
-  const settings = JSON.parse(fromFile(config("staging/env.json")));
+/** One command to the Redis (its REST front) these settings name. */
+async function redisCommand(settings, command) {
   const response = await fetch(settings.UPSTASH_REDIS_REST_URL, {
     method: "POST",
     headers: {
@@ -290,6 +289,12 @@ async function stagingRedis(command) {
     body: JSON.stringify(command),
   });
   return (await response.json()).result;
+}
+
+/** One command to staging's Redis, from the staging settings. */
+async function stagingRedis(command) {
+  const settings = JSON.parse(fromFile(config("staging/env.json")));
+  return redisCommand(settings, command);
 }
 
 /**
@@ -549,17 +554,7 @@ async function health() {
         config(staging ? "staging/env.json" : "cloudflare/production.env.json"),
     ),
   );
-  const redis = async (command) => {
-    const response = await fetch(settings.UPSTASH_REDIS_REST_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${settings.UPSTASH_REDIS_REST_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(command),
-    });
-    return (await response.json()).result;
-  };
+  const redis = (command) => redisCommand(settings, command);
   let bad = 0;
   for (let back = 0; back < days; back++) {
     const day = new Date(Date.now() - back * 86_400_000)
@@ -569,15 +564,14 @@ async function health() {
     const counts = {};
     for (let index = 0; index + 1 < stored.length; index += 2)
       counts[stored[index]] = Number(stored[index + 1]);
-    for (const where of ["cloudflare", "vercel"])
-      for (const kind of ["generate", "render"]) {
-        const get = (what) => counts[`${where}:${kind}:${what}`] ?? 0;
-        if (!get("started")) continue;
-        if (where === "cloudflare") bad += get("error") + get("lost");
-        console.log(
-          `${day} ${where.padEnd(10)} ${kind === "generate" ? "videos" : "MP4s  "}  started ${get("started")}  made ${get("complete")}  failed ${get("error")}  lost ${get("lost")}  unsettled ${get("started") - get("complete") - get("error") - get("lost")}`,
-        );
-      }
+    for (const kind of ["generate", "render"]) {
+      const get = (what) => counts[`cloudflare:${kind}:${what}`] ?? 0;
+      if (!get("started")) continue;
+      bad += get("error") + get("lost");
+      console.log(
+        `${day} cloudflare ${kind === "generate" ? "videos" : "MP4s  "}  started ${get("started")}  made ${get("complete")}  failed ${get("error")}  lost ${get("lost")}  unsettled ${get("started") - get("complete") - get("error") - get("lost")}`,
+      );
+    }
   }
   const running = await redis(["ZCARD", "video:v1:runs"]);
   console.log(`running now: ${running ?? 0}`);
@@ -680,9 +674,8 @@ switch (command) {
     console.log(
       readFileSync(new URL(import.meta.url), "utf8")
         .split("\n")
-        .slice(1, 32)
+        .slice(1, 30)
         .join("\n"),
     );
-    await sleep(0);
     process.exitCode = 1;
 }

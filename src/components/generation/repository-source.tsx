@@ -25,13 +25,14 @@ export function RepositorySource({
     return (
       <form
         className={styles.source}
+        data-glide
         onSubmit={(event) => {
           event.preventDefault();
           const input = event.currentTarget.elements.namedItem(
             "repository",
           ) as HTMLInputElement;
           const parsed = parseGitHubRepoUrl(input.value);
-          if (!parsed || parsed.repo === "." || parsed.repo === "..") {
+          if (!parsed) {
             input.setCustomValidity(
               "Enter owner/repository or a GitHub repository URL.",
             );
@@ -70,7 +71,7 @@ export function RepositorySource({
   }
   const [owner, name] = repository.split("/");
   return (
-    <div className={styles.source}>
+    <div className={styles.source} data-glide>
       <div className={styles.repositoryControl}>
         <GitBranch size={18} aria-hidden="true" />
         <a
@@ -91,6 +92,9 @@ export function RepositorySource({
         <span className={styles.pour} aria-hidden="true">
           <i />
         </span>
+        {/* One button to React, so focus stays on it from Stop to Try again.
+            Its words are in a <span>: a page the browser translates has no
+            bare text where React left it, and taking one out would throw. */}
         {active ? (
           <button
             ref={stopRef}
@@ -107,11 +111,11 @@ export function RepositorySource({
             className={styles.primary}
             onClick={() => setEditing(true)}
           >
-            Edit URL
+            <span>Edit URL</span>
           </button>
         ) : (
           <button type="button" className={styles.primary} onClick={onRetry}>
-            Try again <ArrowUpRight size={15} aria-hidden="true" />
+            <span>Try again</span> <ArrowUpRight size={15} aria-hidden="true" />
           </button>
         )}
       </div>

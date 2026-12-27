@@ -13,8 +13,6 @@ export interface PopularRepository {
   language: string | null;
   /** The first sentences of the diagram's explanation. */
   summary: string | null;
-  /** The diagram's last successful run, YYYY-MM-DD. */
-  updated: string;
 }
 
 export const POPULAR = data as {

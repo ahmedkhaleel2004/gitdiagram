@@ -1,13 +1,12 @@
 import "server-only";
 
 import type Stripe from "stripe";
-import type * as StripeSdk from "stripe";
 import { readAdmissionControls } from "~/server/admin/controls";
 import { cloudflareContext } from "~/server/cloudflare-context";
 import { readIntEnv } from "~/server/env";
 import { canGenerateVideos } from "~/server/explainer/config";
 import { generationLockName, videoLockKey } from "~/server/explainer/limits";
-import { isNarrationAvailable } from "~/server/explainer/narration";
+import { isVideoCreditLeft } from "~/server/explainer/narration";
 import { errorText, logEvent } from "~/server/log";
 import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 
@@ -50,7 +49,6 @@ const RECLAIM_AFTER_MS = 30_000;
 const SWEEP_WINDOW_SECONDS = 3 * 86_400;
 
 let client: Stripe | null = null;
-let stripeModule: Promise<typeof StripeSdk> | null = null;
 
 function secretKey(): string | null {
   return process.env.STRIPE_SECRET_KEY?.trim() || null;
@@ -70,8 +68,7 @@ async function stripe(): Promise<Stripe> {
   if (client) return client;
   const key = secretKey();
   if (!key) throw new Error("STRIPE_SECRET_KEY is not set.");
-  stripeModule ??= import("stripe");
-  const { default: StripeClient } = await stripeModule;
+  const { default: StripeClient } = await import("stripe");
   // Workers report a made-up Node version (process.version is "v22.19.0"),
   // which the Node build sends to Stripe, so Stripe's telemetry kept warning
   // that the account runs a vulnerable Node. Leave it out, as Stripe's own
@@ -220,7 +217,6 @@ async function refundSession(
 }
 
 export interface ClaimedPayment {
-  sessionId: string;
   /** The run stored its video: the payment is spent. */
   done(): Promise<void>;
   /**
@@ -332,7 +328,6 @@ export async function claimVideoPayment(
   return {
     ok: true,
     payment: {
-      sessionId: session.id,
       async done() {
         await upstashCommand([
           "SET",
@@ -477,7 +472,7 @@ export async function canSellVideos(): Promise<boolean> {
   try {
     const [controls, voice] = await Promise.all([
       readAdmissionControls(),
-      isNarrationAvailable(),
+      isVideoCreditLeft(),
     ]);
     return controls.paidVideos && voice;
   } catch {

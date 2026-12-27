@@ -30,7 +30,9 @@ interface FirstPaintConfig {
   storageKey: string;
   ownerPattern: string;
   repoPattern: string;
-  placeholders: readonly (readonly [query: string, text: string])[];
+  /** The media query of a screen that gets the narrow placeholder. */
+  narrow: string;
+  narrowPlaceholder: string;
   widePlaceholder: string;
   /** Class names, as main-card.tsx gives them. */
   classes: {
@@ -58,13 +60,11 @@ function drawFirstPaint(script: HTMLScriptElement | null, c: FirstPaintConfig) {
 
   try {
     const input = card.querySelector("input");
-    let text = c.widePlaceholder;
-    if (typeof window.matchMedia === "function")
-      for (const [query, narrow] of c.placeholders)
-        if (window.matchMedia(query).matches) {
-          text = narrow;
-          break;
-        }
+    const text =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(c.narrow).matches
+        ? c.narrowPlaceholder
+        : c.widePlaceholder;
     if (input) {
       input.setAttribute("placeholder", text);
       drawn.placeholder = text;

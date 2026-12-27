@@ -4,7 +4,7 @@
 //
 //   node scripts/cf-usage.mjs               period to date + projection from the last 24 h
 //   node scripts/cf-usage.mjs --hours 6     project from the last 6 hours instead
-//   node scripts/cf-usage.mjs --site        without test and staging Workers
+//   node scripts/cf-usage.mjs --site        without test, staging and preview Workers
 //   node scripts/cf-usage.mjs --json        the same numbers as JSON
 //   node scripts/cf-usage.mjs --hours 6 --fail-above 150
 //                                           fail above $150 when run manually
@@ -21,10 +21,6 @@ import { join } from "node:path";
 
 const ACCOUNT =
   process.env.CLOUDFLARE_ACCOUNT_ID ?? "8a4f309f2639721dc9f4f0d1790fd6d5";
-// gitdiagram.com moved from Vercel to Cloudflare at this moment; a projection
-// never looks further back.
-const LIVE_SINCE = Date.parse("2026-10-02T10:13:00Z");
-const VERCEL_MONTHLY = 102.56; // the last full Vercel bill: $82.56 usage + $20 Pro
 const MONTH_HOURS = 730;
 const GIB = 2 ** 30;
 
@@ -121,11 +117,14 @@ async function dataset(name, selection, from, to, extraFilter = "") {
     body: JSON.stringify({ query }),
   });
   const body = await response.json().catch(() => null);
-  if (body?.errors?.length) {
-    problems.push(`${name}: ${body.errors[0].message}`);
+  const rows = body?.data?.viewer?.accounts?.[0]?.[name];
+  if (body?.errors?.length || !rows) {
+    problems.push(
+      `${name}: ${body?.errors?.[0]?.message ?? `no data (${response.status})`}`,
+    );
     return [];
   }
-  return body?.data?.viewer?.accounts?.[0]?.[name] ?? [];
+  return rows;
 }
 
 const problems = [];
@@ -185,10 +184,10 @@ async function names() {
 }
 
 const named = await names();
-// --site: leave out test and staging Workers (and their containers, Durable
+// --site: leave out test, staging and preview Workers (and their containers, Durable
 // Objects, buckets and logs), which are billed but are not the site's cost.
 const SITE_ONLY = flag("--site");
-const NOT_THE_SITE = /staging|perf|test|egress|xreq/;
+const NOT_THE_SITE = /staging|preview|perf|test|egress|xreq/;
 // A deleted container application or Durable Object class keeps its id and
 // loses its name; tonight every deleted one was a test.
 const DELETED =
@@ -489,12 +488,7 @@ async function billed() {
 const now = Date.now();
 const period = await billingPeriod(now);
 const hours = Number(option("--hours", "24"));
-// The cost watch looks at the whole window whatever happened in it: a short
-// window would turn one test burst into a month's alarm.
-const windowStart = option("--fail-above")
-  ? now - hours * 3600_000
-  : Math.max(now - hours * 3600_000, LIVE_SINCE);
-const windowHours = (now - windowStart) / 3600_000;
+const windowStart = now - hours * 3600_000;
 
 const [toDate, recent, buckets, charged, kvStorage] = await Promise.all([
   usage(period.start, now),
@@ -517,7 +511,7 @@ toDate.totals.kvStorageGb =
 const storedGb = sum(Object.values(buckets), (gb) => gb);
 toDate.totals.r2StorageGb =
   (storedGb * (now - period.start)) / (period.end - period.start);
-const scale = MONTH_HOURS / windowHours;
+const scale = MONTH_HOURS / hours;
 const monthly = Object.fromEntries(
   Object.entries(recent.totals).map(([line, used]) => [line, used * scale]),
 );
@@ -536,21 +530,26 @@ const siteCpuMs = sum(
 
 const ceiling = Number(option("--fail-above", "0"));
 if (ceiling > 0) {
-  // The watch must not pass because it could not see.
-  if (problems.some((problem) => /^(workers|kv)/.test(problem))) {
+  // The watch must not pass because it could not see. What is billed so far
+  // is not in the projection, the period falls back to the calendar month,
+  // and names only sort the site's use from the rest (--site).
+  const unneeded = SITE_ONLY
+    ? /^(billing|subscriptions):/
+    : /^(billing|subscriptions|names):/;
+  if (problems.some((problem) => !unneeded.test(problem))) {
     console.log(`Cost watch could not read usage: ${problems.join("; ")}`);
     process.exit(2);
   }
   const over = projected.total > ceiling;
   const worst = [...projected.lines].sort((a, b) => b.cost - a.cost)[0];
   console.log(
-    `A month at the pace of the last ${windowHours.toFixed(1)} h would cost ${money(projected.total)} ` +
+    `A month at the pace of the last ${hours.toFixed(1)} h would cost ${money(projected.total)} ` +
       `(alarm above ${money(ceiling)}; largest line: ${LABELS[worst.line]}, ${money(worst.cost)}; ` +
-      `${number(siteRequests / windowHours)} site requests an hour).`,
+      `${number(siteRequests / hours)} site requests an hour).`,
   );
   if (over)
     console.log(
-      "Over the ceiling: run `bun run cf:usage --hours 2` for the table, and see CLAUDE.md (Cloudflare, Cost).",
+      "Over the ceiling: run `bun run cf:usage --hours 2` for the table, and see docs/operations/agent-guide.md (hosting on cloudflare, credits).",
     );
   process.exit(over ? 1 : 0);
 } else if (flag("--json")) {
@@ -560,11 +559,10 @@ if (ceiling > 0) {
         at: iso(now),
         period: { start: iso(period.start), end: iso(period.end) },
         toDate: { ...toDate, cost: soFar },
-        window: { start: iso(windowStart), hours: windowHours, ...recent },
+        window: { start: iso(windowStart), hours, ...recent },
         projectedMonth: { usage: monthly, cost: projected },
         storageGbByBucket: buckets,
         billed: charged,
-        vercelMonthly: VERCEL_MONTHLY,
         problems,
       },
       null,
@@ -573,7 +571,7 @@ if (ceiling > 0) {
   );
 } else {
   if (SITE_ONLY)
-    console.log("Site only: test and staging Workers are left out.");
+    console.log("Site only: test, staging and preview Workers are left out.");
   console.log(
     `Cloudflare usage for account ${ACCOUNT.slice(0, 8)}…, ${iso(now)}`,
   );
@@ -582,18 +580,14 @@ if (ceiling > 0) {
     soFar,
   );
   table(
-    `A month at the pace of the last ${windowHours.toFixed(1)} h (estimate: ${iso(windowStart)} to now, x${scale.toFixed(1)}):`,
+    `A month at the pace of the last ${hours.toFixed(1)} h (estimate: ${iso(windowStart)} to now, x${scale.toFixed(1)}):`,
     projected,
   );
   console.log(
-    `\n  Site Worker in that window: ${number(siteRequests)} requests, ${number(siteRequests / windowHours)} an hour, ` +
+    `\n  Site Worker in that window: ${number(siteRequests)} requests, ${number(siteRequests / hours)} an hour, ` +
       `${siteRequests ? (siteCpuMs / siteRequests).toFixed(1) : "0"} ms CPU a request.`,
   );
-  console.log(
-    `  Vercel's last bill: ${money(VERCEL_MONTHLY)}. Projected Cloudflare: ${money(projected.total)} ` +
-      `(${projected.total < VERCEL_MONTHLY ? "cheaper by" : "DEARER by"} ${money(Math.abs(VERCEL_MONTHLY - projected.total))}).`,
-  );
-  if (windowHours < 20)
+  if (hours < 20)
     console.log(
       "  The window is under a day, so it misses part of the daily cycle; treat the projection as rough.",
     );

@@ -19,6 +19,7 @@ import { toRepoKey } from "../src/features/browse/catalog";
 import { sameRepositoryName } from "../src/lib/repository-name";
 import { setPublicArtifactGithubName } from "../src/server/storage/artifact-store";
 import { readBrowseIndexEntries } from "../src/server/storage/browse-diagrams";
+import { askGitHub } from "./github-graphql";
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
@@ -63,55 +64,17 @@ console.log(
   `${entries.length} entries, ${wanted.length} wanted, ${missing.length} to ask GitHub.`,
 );
 
-async function lookUp(keys: string[], attempt = 1): Promise<void> {
+async function lookUp(keys: string[]): Promise<void> {
   const fields = keys
     .map((key, index) => {
       const [owner, name] = key.split("/");
       return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { nameWithOwner }`;
     })
     .join("\n");
-  let response: Response;
-  try {
-    response = await fetch("https://api.github.com/graphql", {
-      signal: AbortSignal.timeout(30_000),
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-        "user-agent": "gitdiagram-backfill",
-      },
-      body: JSON.stringify({ query: `query {\n${fields}\n}` }),
-    });
-  } catch (error) {
-    if (attempt > 8) throw error;
-    console.log(`GitHub request failed (${String(error)}); retrying`);
-    await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
-    return lookUp(keys, attempt + 1);
-  }
-  if (!response.ok) {
-    if (attempt <= 8 && (response.status >= 500 || response.status === 403)) {
-      const reset = Number(response.headers.get("x-ratelimit-reset"));
-      const retryAfter = Number(response.headers.get("retry-after"));
-      const wait =
-        response.headers.get("x-ratelimit-remaining") === "0" && reset
-          ? Math.max(1000, reset * 1000 - Date.now() + 1000)
-          : retryAfter > 0
-            ? retryAfter * 1000
-            : attempt * 30_000;
-      console.log(
-        `GitHub ${response.status}; waiting ${Math.round(wait / 1000)} s: ${(await response.text()).slice(0, 200)}`,
-      );
-      await new Promise((resolve) => setTimeout(resolve, wait));
-      return lookUp(keys, attempt + 1);
-    }
-    throw new Error(
-      `GitHub GraphQL ${response.status}: ${await response.text()}`,
-    );
-  }
-  const body = (await response.json()) as {
-    data?: Record<string, { nameWithOwner: string } | null> | null;
-    errors?: Array<{ type?: string; path?: unknown[] }>;
-  };
+  const body = await askGitHub<{ nameWithOwner: string }>(
+    token!,
+    `query {\n${fields}\n}`,
+  );
   const notFound = new Set(
     (body.errors ?? [])
       .filter((error) => error.type === "NOT_FOUND")
@@ -120,7 +83,7 @@ async function lookUp(keys: string[], attempt = 1): Promise<void> {
   let unanswered = 0;
   keys.forEach((key, index) => {
     const alias = `r${index}`;
-    const repository = body.data?.[alias];
+    const repository = body.data[alias];
     if (repository) answered[key] = repository.nameWithOwner;
     else if (notFound.has(alias)) answered[key] = "";
     else unanswered++;
@@ -174,7 +137,13 @@ for (let start = 0; start < earlier.length; start += BATCH) {
 let done = 0;
 for (let start = 0; start < missing.length; start += BATCH) {
   const batch = missing.slice(start, start + BATCH);
-  await lookUp(batch);
+  try {
+    await lookUp(batch);
+  } catch (error) {
+    // A run that stops early keeps what it was told.
+    writeFileSync(cachePath, JSON.stringify(answered));
+    throw error;
+  }
   await write(batch);
   done += batch.length;
   if (done % 2000 < BATCH) {

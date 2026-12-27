@@ -1,15 +1,14 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import type { SfxCue } from "~/features/explainer/audio-mixer";
 import type { VideoArtifact } from "~/features/explainer/types";
+import { untilAborted, wait } from "~/lib/abort";
 import { readIntEnv } from "~/server/env";
-import {
-  githubRepoSchema,
-  githubUsernameSchema,
-} from "~/server/generate/types";
-import { logEvent } from "~/server/log";
+import { repositoryFields } from "~/server/generate/types";
+import { sameText } from "~/server/http/shared-secret";
+import { errorText, logEvent } from "~/server/log";
 import { readRequiredEnv } from "~/server/storage/config";
 import type { TimeEdit } from "./feed-edit";
 import {
@@ -17,7 +16,6 @@ import {
   mixSoundtrack,
   planVerticalEdit,
   segmentRanges,
-  untilAborted,
   type RenderFormat,
 } from "./ffmpeg";
 
@@ -37,8 +35,7 @@ import {
 // film or store it under the wrong engine version.
 
 export const segmentJobSchema = z.strictObject({
-  username: githubUsernameSchema,
-  repo: githubRepoSchema,
+  ...repositoryFields,
   v: z.iso.datetime(),
   format: z.enum(["landscape", "vertical", "poster"]),
   from: z.number().int().min(0),
@@ -57,10 +54,10 @@ export const segmentJobSchema = z.strictObject({
 
 export type SegmentJob = z.infer<typeof segmentJobSchema>;
 
-// The render route runs for at most 800 s. The whole render (segments, the
-// soundtrack, joining and storing) has one deadline inside that; segments get
-// a shorter one, leaving time to join the film and store it, and their
-// signatures stay valid until then, so a retry late in a render still passes.
+// The whole render (segments, the soundtrack, joining and storing) has one
+// deadline; segments get a shorter one, leaving time to join the film and
+// store it, and their signatures stay valid until then, so a retry late in a
+// render still passes.
 /** How long a whole render has, from the first segment to the stored file. */
 export const RENDER_TOTAL_DEADLINE_MS = 780_000;
 /** How long every segment of a render has, retries included. */
@@ -88,6 +85,19 @@ export const SEGMENT_BUSY_HEADER = "X-Video-Segment-Busy";
  * already been turned away, so a lone render never wakes them.
  */
 const SEGMENT_WAITED_HEADER = "X-Video-Segment-Waited";
+
+/**
+ * Marks a segment of an MP4 nobody is waiting for (render-ahead.ts). It only
+ * ever lowers a job's priority, so it is not signed: such a segment never
+ * wakes an overflow instance, and it is stopped ("yielded") as soon as a
+ * segment of another film reaches its instance.
+ */
+export const SEGMENT_AHEAD_HEADER = "X-Video-Segment-Ahead";
+/**
+ * Busy answers one such segment waits out (about 8 s) before its render gives
+ * way. Something short, like a new video's poster, has gone by then.
+ */
+const AHEAD_BUSY_ANSWERS = 5;
 
 /**
  * The key segment jobs are signed with: derived from CACHE_KEY_SECRET for
@@ -118,17 +128,15 @@ function sign(job: SegmentJob): string {
 
 export function verifySegmentJob(job: SegmentJob, signature: string): boolean {
   if (job.exp < Date.now() || job.to <= job.from) return false;
-  const expected = Buffer.from(sign(job));
-  const presented = Buffer.from(signature);
-  return (
-    presented.length === expected.length && timingSafeEqual(presented, expected)
-  );
+  return sameText(signature, sign(job));
 }
 
 export type SegmentEvent =
   | { type: "ready"; sfx: SfxCue[] }
   | { type: "frames"; done: number }
   | { type: "done"; mp4: string }
+  /** Stopped to make room for another film's segment, or for a poster. */
+  | { type: "yielded"; to: "film" | "poster" }
   | { type: "error" };
 
 export function encodeSegmentEvent(event: SegmentEvent): string {
@@ -139,13 +147,14 @@ export function encodeSegmentEvent(event: SegmentEvent): string {
  * A failed attempt and whether another could work: "busy" (the instance was
  * full, or the platform asked us to slow down; free to retry), "retry" (a
  * network error, a timeout, a 5xx, a crash mid-render), "stale" (the video
- * was replaced while it rendered) or "final" (a forbidden job, or the render
- * was called off).
+ * was replaced while it rendered), "gave way" (nobody was waiting for this
+ * render and someone else needs the instances) or "final" (a forbidden job,
+ * or the render was called off).
  */
 export class SegmentFailure extends Error {
   constructor(
     message: string,
-    readonly kind: "busy" | "retry" | "stale" | "final",
+    readonly kind: "busy" | "retry" | "stale" | "gave way" | "final",
     /** How long the server asked us to wait before trying again. */
     readonly retryAfterMs?: number,
   ) {
@@ -158,11 +167,17 @@ export function isStaleRender(error: unknown): boolean {
   return error instanceof SegmentFailure && error.kind === "stale";
 }
 
+/** Whether a render nobody was waiting for stopped to make room. */
+export function gaveWay(error: unknown): boolean {
+  return error instanceof SegmentFailure && error.kind === "gave way";
+}
+
 function postJob(
   origin: string,
   job: SegmentJob,
   signal: AbortSignal,
   waited = 0,
+  ahead = false,
 ): Promise<Response> {
   return fetch(`${origin}/api/video/render/segment`, {
     method: "POST",
@@ -170,6 +185,7 @@ function postJob(
       "Content-Type": "application/json",
       "X-Video-Segment": sign(job),
       [SEGMENT_WAITED_HEADER]: String(waited),
+      ...(ahead ? { [SEGMENT_AHEAD_HEADER]: "1" } : {}),
     },
     body: JSON.stringify(job),
     signal,
@@ -214,10 +230,17 @@ async function renderRemotely(
   onEvent: (event: SegmentEvent) => void,
   signal: AbortSignal,
   waited = 0,
+  /** Whether nobody is waiting for this render (asked again on a refusal). */
+  ahead: () => boolean = () => false,
 ): Promise<Buffer> {
   const what = `Segment ${job.from}-${job.to}`;
-  const response = await postJob(origin, job, signal, waited);
-  if (!response.ok || !response.body) throw failureFor(response, what);
+  const response = await postJob(origin, job, signal, waited, ahead());
+  if (!response.ok || !response.body) {
+    const failure = failureFor(response, what);
+    if (failure.kind === "busy" && ahead() && waited + 1 >= AHEAD_BUSY_ANSWERS)
+      throw new SegmentFailure(`${what} found no room`, "gave way");
+    throw failure;
+  }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
@@ -234,24 +257,20 @@ async function renderRemotely(
       if (event.type === "done") return Buffer.from(event.mp4, "base64");
       if (event.type === "error")
         throw new SegmentFailure(`${what} failed (render)`, "retry");
+      // A poster takes a moment, so its place is worth waiting for. Another
+      // film gets the instances to itself, unless a visitor has started to
+      // wait for this one meanwhile.
+      if (event.type === "yielded")
+        throw new SegmentFailure(
+          `${what} made room for a ${event.to}`,
+          event.to === "film" && ahead() ? "gave way" : "busy",
+        );
       onEvent(event);
       newline = buffer.indexOf("\n");
     }
   }
   throw new SegmentFailure(`${what} failed (stream ended early)`, "retry");
 }
-
-const pause = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(done, ms);
-    function done() {
-      signal.removeEventListener("abort", done);
-      clearTimeout(timer);
-      if (signal.aborted) reject(signal.reason as Error);
-      else resolve();
-    }
-    signal.addEventListener("abort", done);
-  });
 
 /**
  * Run `attempt` until it works, the failure is final, real failures use up
@@ -286,7 +305,8 @@ export async function withSegmentRetries<T>(
       if (signal.aborted) throw error;
       // A timed-out attempt or a dropped connection is worth another try.
       const kind = error instanceof SegmentFailure ? error.kind : "retry";
-      if (kind === "final" || kind === "stale") throw error;
+      if (kind === "final" || kind === "stale" || kind === "gave way")
+        throw error;
       if (
         kind === "retry" &&
         ++failures >= (options.attempts ?? SEGMENT_ATTEMPTS)
@@ -299,10 +319,7 @@ export async function withSegmentRetries<T>(
           : 1_000 * failures;
       const asked =
         error instanceof SegmentFailure ? (error.retryAfterMs ?? 0) : 0;
-      await pause(
-        Math.max(backoff * (0.75 + Math.random() / 2), asked),
-        signal,
-      );
+      await wait(Math.max(backoff * (0.75 + Math.random() / 2), asked), signal);
     }
   }
 }
@@ -360,6 +377,8 @@ export async function renderMp4InSegments(params: {
   onProgress?: (progress: RenderProgress) => void;
   /** The first segment request is about to go out: compute is being spent. */
   onStarted?: () => void;
+  /** True while nobody is waiting for this MP4: it then gives way (see gaveWay). */
+  ahead?: () => boolean;
 }): Promise<Buffer> {
   const { artifact, format, origin } = params;
   const segmentOrigin = params.segmentOrigin ?? origin;
@@ -439,7 +458,14 @@ export async function renderMp4InSegments(params: {
           }
           const mp4 = await withSegmentRetries(
             (attempt, waited) =>
-              renderRemotely(segmentOrigin, job, onEvent, attempt, waited),
+              renderRemotely(
+                segmentOrigin,
+                job,
+                onEvent,
+                attempt,
+                waited,
+                params.ahead,
+              ),
             {
               deadline,
               signal,
@@ -478,8 +504,8 @@ export async function renderMp4InSegments(params: {
 
 /**
  * Remake a video's poster and gallery still on a render instance, through the
- * segment route; resolves whether they were stored. `timeoutMs` (default two
- * minutes) bounds the wait, retries included.
+ * segment route; resolves whether they were stored, and logs why when they were
+ * not. `timeoutMs` (default two minutes) bounds the wait, retries included.
  */
 export async function remakePosterRemotely(
   artifact: VideoArtifact,
@@ -497,7 +523,7 @@ export async function remakePosterRemotely(
     exp: deadline + 60_000,
   };
   try {
-    return await withSegmentRetries(
+    const stored = await withSegmentRetries(
       async (signal, waited) => {
         const response = await postJob(origin, job, signal, waited);
         if (!response.ok) throw failureFor(response, "Poster");
@@ -507,7 +533,13 @@ export async function remakePosterRemotely(
       // A poster render retries itself once already.
       { deadline, signal: new AbortController().signal, attempts: 1 },
     );
-  } catch {
+    if (!stored) throw new Error("The render instance could not store it.");
+    return true;
+  } catch (error) {
+    logEvent("error", "video.poster.remote_failed", {
+      repository: artifact.repository,
+      error: errorText(error),
+    });
     return false;
   }
 }

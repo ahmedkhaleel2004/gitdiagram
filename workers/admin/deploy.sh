@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Ships the dashboard on ahmed-vps (vps.ahmedkhaleel.com/gitdiagram/): copies
-# workers/admin and the site code it imports (src/features/admin) from a
-# commit (default origin/main) into ~/releases/gitdiagram-admin, installs,
-# runs the tests, then restarts the user service gitdiagram-admin.
+# workers/admin, the site code it imports (src/features/admin) and the
+# Cloudflare cost script it runs from a commit (default origin/main) into
+# ~/releases/gitdiagram-admin, installs, runs the tests, then restarts the
+# user service gitdiagram-admin.
 #
 #   workers/admin/deploy.sh [commit]
 set -euo pipefail
@@ -12,7 +13,7 @@ ref="${1:-origin/main}"
 git -C "$repo" fetch -q origin
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-git -C "$repo" archive "$ref" workers/admin src/features/admin src/server/storage/hash-snapshot.ts | tar -x -C "$tmp"
+git -C "$repo" archive "$ref" workers/admin src/features/admin src/server/storage/hash-snapshot.ts scripts/cf-usage.mjs | tar -x -C "$tmp"
 (cd "$tmp/workers/admin" && bun install --frozen-lockfile --silent && bun test >/dev/null)
 mkdir -p "$dest"
 rsync -a --delete "$tmp/" "$dest/"

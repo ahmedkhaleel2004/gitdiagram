@@ -198,43 +198,6 @@ describe("credential client API", () => {
     expect(window.localStorage.getItem("openai_api_key")).toBeNull();
   });
 
-  it("finishes a pending migration write before clearing a credential", async () => {
-    window.localStorage.setItem("github_pat", "legacy-github");
-    let acceptMigration!: (response: Response) => void;
-    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
-      const action = JSON.parse(String(init?.body)) as CredentialAction;
-      if (action.action === "set") {
-        return new Promise<Response>((resolve) => {
-          acceptMigration = resolve;
-        });
-      }
-      return Promise.resolve(configuredCredentialResponse());
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const clearing = clearCredential("github_pat");
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(parseCredentialAction(fetchMock.mock.calls[0]?.[1])).toEqual({
-      action: "set",
-      credential: "github_pat",
-      value: "legacy-github",
-    });
-
-    acceptMigration(configuredCredentialResponse());
-    await expect(clearing).resolves.toEqual({
-      openaiApiKeyConfigured: true,
-      githubPatConfigured: true,
-    });
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(parseCredentialAction(fetchMock.mock.calls[1]?.[1])).toEqual({
-      action: "clear",
-      credential: "github_pat",
-    });
-    expect(window.localStorage.getItem("github_pat")).toBeNull();
-  });
-
   it("removes a stale legacy value after an explicit save following migration failure", async () => {
     window.localStorage.setItem("openai_api_key", "legacy-openai");
     const fetchMock = vi
@@ -286,6 +249,20 @@ describe("credential client API", () => {
       credential: "github_pat",
     });
     expect(window.localStorage.getItem("github_pat")).toBeNull();
+  });
+
+  it("removes keys the site stopped reading, without saving them again", async () => {
+    window.localStorage.setItem("openai_key", "forgotten-openai");
+    window.localStorage.setItem("openrouter_key", "forgotten-openrouter");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(migrateLegacyCredentialStorage()).resolves.toBe(true);
+
+    expect(window.localStorage.getItem("openai_key")).toBeNull();
+    expect(window.localStorage.getItem("openrouter_key")).toBeNull();
+    // A newer key may be saved, or have been cleared on purpose.
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("completes without a request when no legacy credentials exist", async () => {

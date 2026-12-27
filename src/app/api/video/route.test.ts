@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   readVideoArtifact: vi.fn(),
   isVideoLockHeld: vi.fn(),
   videoLimitReached: vi.fn(),
-  isNarrationAvailable: vi.fn(),
+  isVideoCreditLeft: vi.fn(),
   canSellVideos: vi.fn(),
 }));
 
@@ -34,7 +34,7 @@ vi.mock("~/server/explainer/run-journal", () => ({
   reapOrphanedRuns: async () => 0,
 }));
 vi.mock("~/server/explainer/narration", () => ({
-  isNarrationAvailable: mocks.isNarrationAvailable,
+  isVideoCreditLeft: mocks.isVideoCreditLeft,
 }));
 vi.mock("~/server/explainer/store", async (importOriginal) => ({
   publicVideoArtifact: (await importOriginal<typeof Store>())
@@ -65,7 +65,7 @@ beforeEach(() => {
   mocks.readVideoArtifact.mockResolvedValue(null);
   mocks.isVideoLockHeld.mockResolvedValue(false);
   mocks.videoLimitReached.mockResolvedValue(null);
-  mocks.isNarrationAvailable.mockResolvedValue(true);
+  mocks.isVideoCreditLeft.mockResolvedValue(true);
   mocks.canSellVideos.mockResolvedValue(true);
 });
 
@@ -98,13 +98,18 @@ describe("GET /api/video", () => {
     expect(cached.headers.get("set-cookie")).toBeNull();
   });
 
-  it("offers no new video when the live controls cannot be read", async () => {
-    mocks.readAdmissionControls.mockRejectedValue(new Error("redis down"));
-    expect(await (await get()).json()).toMatchObject({
-      canGenerate: false,
-      paused: "limit",
-      generating: false,
-    });
+  it("says new videos are unavailable, and logs why, when Redis cannot be read", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const read of [mocks.readAdmissionControls, mocks.videoLimitReached]) {
+      read.mockRejectedValueOnce(new Error("redis down"));
+      expect(await (await get()).json()).toMatchObject({
+        canGenerate: false,
+        paused: "unavailable",
+        generating: false,
+      });
+      expect(logged.mock.lastCall![0]).toContain("redis down");
+    }
+    logged.mockRestore();
   });
 
   it("offers no new video once this visitor's own or connection's budget is spent", async () => {
@@ -136,10 +141,10 @@ describe("GET /api/video", () => {
   });
 
   it("reports a paused narrator as the reason when the budgets have room", async () => {
-    mocks.isNarrationAvailable.mockResolvedValue(false);
+    mocks.isVideoCreditLeft.mockResolvedValue(false);
     expect(await (await get()).json()).toMatchObject({
       canGenerate: false,
-      paused: "limit",
+      paused: "voice",
     });
     expect(mocks.reportHeldBack).toHaveBeenCalledWith(
       expect.any(Request),
@@ -191,7 +196,7 @@ describe("GET /api/video", () => {
     });
     expect(await (await get()).json()).toMatchObject({
       canGenerate: false,
-      paused: "limit",
+      paused: "paused",
       payable: true,
       priceCents: 300,
     });

@@ -57,12 +57,7 @@ export function ArticleDiagram({
   const view = useMemo(() => {
     if (!measure || width <= 0) return null;
     const sizes = width < NARROW ? PHONE : WIDE;
-    return frameDiagram(
-      layout,
-      measure,
-      width,
-      crop ? { ...sizes, readable: Infinity } : sizes,
-    );
+    return frameDiagram(layout, measure, width, { ...sizes, crop });
   }, [layout, measure, width, crop]);
 
   const mask = view ? edgeFade(view.cut, width < NARROW ? 56 : 40) : undefined;
@@ -72,7 +67,6 @@ export function ArticleDiagram({
       <div
         ref={frameRef}
         className={styles.frame}
-        data-cropped={view?.cropped || undefined}
         style={
           view
             ? { height: view.height + PAD * 2 }
@@ -119,7 +113,7 @@ export function ArticleDiagram({
           <span className={styles.mouse}>Click</span> a part to open its file on
           GitHub.
         </span>
-        <Link href={`/${repo}`} className={`e6-key-quiet ${styles.key}`}>
+        <Link href={`/${repo}`} className={`e6-key-quiet ${editorial.openKey}`}>
           <Expand aria-hidden="true" className={styles.touch} />
           Explore the diagram
           <ArrowRight aria-hidden="true" className={styles.mouse} />

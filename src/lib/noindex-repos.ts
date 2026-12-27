@@ -1,3 +1,5 @@
+import { safeDecode } from "./safe-decode";
+
 /**
  * Repository pages kept out of search engines because the repository's owner
  * asked. The page stays reachable for anyone with the link; it gets `noindex`
@@ -22,14 +24,8 @@ export function isNoindexRepository(owner: string, repo: string): boolean {
 export function isNoindexRepositoryPath(pathname: string): boolean {
   const [, owner, repo] = pathname.split("/");
   if (!owner || !repo) return false;
-  let decodedOwner = owner;
-  let decodedRepo = repo;
-  try {
-    decodedOwner = decodeURIComponent(owner);
-    decodedRepo = decodeURIComponent(repo);
-  } catch {
-    // A malformed escape compares as written.
-  }
+  const decodedOwner = safeDecode(owner);
+  const decodedRepo = safeDecode(repo);
   return (
     isNoindexRepository(decodedOwner, decodedRepo) ||
     isNoindexRepository(decodedOwner, decodedRepo.replace(/\.md$/i, ""))

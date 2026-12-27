@@ -33,7 +33,7 @@ const sections: TextPageSection[] = [
       {
         question: "The diagram is wrong or out of date",
         answer:
-          "A diagram is made by an AI model from the repository's file tree, its README and up to 12 source files, and it shows the repository as it was when it was made. Regenerate, in the ⋯\u00a0menu on the diagram's page, draws it again from the latest code; the featured examples (FastAPI, Flask, Monkeytype and GitDiagram itself) can't be regenerated. If a part is still wrong, email ahmed@gitdiagram.com with the repository and what is off.",
+          "A diagram is made by an AI model from the repository's README and a map of its source files and which use which, and it shows the repository as it was when it was made. Regenerate, in the ⋯\u00a0menu on the diagram's page, draws it again from the latest code; the featured examples (FastAPI, Flask, Monkeytype and GitDiagram itself) can't be regenerated. If a part is still wrong, email ahmed@gitdiagram.com with the repository and what is off.",
       },
       {
         question: "Can I take my repository's page out of search results?",
@@ -60,7 +60,7 @@ const sections: TextPageSection[] = [
     heading: "Using GitDiagram in ChatGPT and Codex",
     body: [
       'Add the GitDiagram plugin, then ask about a public GitHub repository, for example "Show me the architecture of fastapi/fastapi". In ChatGPT the diagram appears in the conversation: drag to move it, pinch or use the buttons to zoom, choose Expand for full screen, and click a component to open its code on GitHub.',
-      "The plugin reads diagrams GitDiagram has already made. If a repository has none yet, open the link it gives you: GitDiagram makes the diagram in about a minute, and the plugin can read it after that. The plugin works with public repositories only and needs no account.",
+      "The plugin reads diagrams GitDiagram has already made. If a repository has none yet, open the link it gives you: GitDiagram makes the diagram in about 10 seconds, and the plugin can read it after that. The plugin works with public repositories only and needs no account.",
     ],
   },
   {

@@ -347,6 +347,40 @@ describe("MCP endpoint", () => {
     await client.close();
   });
 
+  it("answers without the video or suggestions it could not read, and logs why", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const client = await connect();
+    const ask = () =>
+      client.callTool({
+        name: "get_repository_diagram",
+        arguments: { repository: "fastapi/fastapi" },
+      });
+    mocks.getPublicDiagramArtifact.mockResolvedValue(ARTIFACT);
+    mocks.readVideoArtifact.mockRejectedValue(new Error("R2 down"));
+    expect((await ask()).isError).toBeFalsy();
+    mocks.getPublicDiagramArtifact.mockResolvedValue(null);
+    mocks.readVideoArtifact.mockResolvedValue(null);
+    mocks.getCachedBrowsePage.mockRejectedValue(new Error("No manifest"));
+    expect((await ask()).isError).toBeFalsy();
+    const logged = warn.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.startsWith('{"event":"mcp.'))
+      .map((line) => JSON.parse(line) as unknown);
+    expect(logged).toEqual([
+      {
+        event: "mcp.video_lookup_failed",
+        repository: "fastapi/fastapi",
+        error: "R2 down",
+      },
+      {
+        event: "mcp.similar_lookup_failed",
+        repository: "fastapi/fastapi",
+        error: "No manifest",
+      },
+    ]);
+    await client.close();
+  });
+
   it("reports an unreadable store as a tool error, not a crash", async () => {
     mocks.getPublicDiagramArtifact.mockRejectedValue(new Error("R2 down"));
     const client = await connect();

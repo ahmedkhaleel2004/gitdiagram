@@ -102,16 +102,16 @@ describe("credential dialogs", () => {
       await screen.findByText("Key saved. Paste a new one to replace it."),
     ).toBeInTheDocument();
 
-    credentialStatus.resolve({
-      githubPatConfigured: false,
-      openaiApiKeyConfigured: false,
-    });
-
-    await waitFor(() =>
-      expect(
-        screen.getByText("Key saved. Paste a new one to replace it."),
-      ).toBeInTheDocument(),
+    await act(async () =>
+      credentialStatus.resolve({
+        githubPatConfigured: false,
+        openaiApiKeyConfigured: false,
+      }),
     );
+
+    expect(
+      screen.getByText("Key saved. Paste a new one to replace it."),
+    ).toBeInTheDocument();
   });
 
   it("accepts fine-grained GitHub PATs and clears only through the API", async () => {

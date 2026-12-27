@@ -4,6 +4,10 @@ Dated background that used to sit in `CLAUDE.md`. Nothing here is a rule or a st
 
 The longer `CLAUDE.md` from before the cleanup of 2026-10-06, with more detail per feature (model choices, limits and their defaults, render timings, cache internals), is in git: `git show 3bb4210:CLAUDE.md`. Its statements about hosting ("Vercel serves gitdiagram.com until the DNS cutover") were already out of date when it was replaced.
 
+## The site before the E6 redesign
+
+The old site's source was kept in `legacy/` until 2026-12-25. It is the tag `pre-e6` (commit `ea997a71`): `git checkout pre-e6` runs it, `git show pre-e6:src/<file>` reads one file.
+
 ## 2026-10-20: deploys made faster
 
 Measured on GitHub's runner (4 processors), whole Cloudflare workflow from push to done.

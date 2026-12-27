@@ -182,7 +182,7 @@ export function PrivateReposDialog({
             {repository ? (
               <strong className="break-all">{repository}</strong>
             ) : (
-              "your repository"
+              <span>your repository</span>
             )}
             ; <strong>Contents: Read-only</strong> is already set.
           </>

@@ -10,8 +10,6 @@ import {
 } from "~/lib/agent-families";
 import { upstashPipeline } from "~/server/storage/upstash";
 
-export { agentFamily } from "~/lib/agent-families";
-
 // Counts fetches by search-engine crawlers and AI agents, per UTC day and bot
 // family, in one Redis hash a day: `<family>` is the day's total and
 // `<family>@<surface>` the part one route saw. src/proxy.ts counts search and
@@ -52,6 +50,8 @@ export async function readAgentFetches(
   const results = await upstashPipeline(
     dates.map((day) => ["HGETALL", agentFetchKey(day)]),
   );
+  const failed = results.find((result) => result.error);
+  if (failed) throw new Error(`Upstash command failed: ${failed.error}`);
   return dates.map((date, index) => {
     const flat = (results[index]?.result ?? []) as string[];
     const families: Record<string, number> = {};

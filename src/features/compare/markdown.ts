@@ -1,5 +1,10 @@
 import { SITE_URL } from "~/lib/site";
-import { guidePlainText } from "~/features/guide/content";
+import { codeBlock } from "~/features/diagram/markdown";
+import {
+  absoluteHref,
+  guideMarkdownText as markdownText,
+  guidePlainText,
+} from "~/features/guide/content";
 import {
   COMPARE_CHECKED,
   COMPARE_PAGES,
@@ -18,17 +23,6 @@ import {
 
 // The comparison pages as Markdown: /compare/{slug}.md (the proxy rewrites it
 // to ./llms.txt like a repository's twin) and the end of /llms-full.txt.
-
-function absolute(href: string): string {
-  return href.startsWith("/") ? `${SITE_URL}${href}` : href;
-}
-
-function markdownText(text: string): string {
-  return text.replace(
-    /\[([^\]]+)\]\(([^)]+)\)/g,
-    (_, label: string, href: string) => `[${label}](${absolute(href)})`,
-  );
-}
 
 /** A table cell: one line, no pipes. */
 function cell(text: string): string {
@@ -70,15 +64,7 @@ export function comparePageMarkdown(page: ComparePage, level = 1): string {
     lines.push(`${h(2)} ${section.heading}`, "");
     for (const paragraph of section.paragraphs)
       lines.push(markdownText(paragraph), "");
-    if (section.code)
-      lines.push(
-        `${section.code.caption}:`,
-        "",
-        "```",
-        section.code.text,
-        "```",
-        "",
-      );
+    if (section.code) lines.push(...codeBlock(section.code));
   }
   lines.push(`${h(2)} Questions`, "");
   for (const { question, answer } of page.questions)
@@ -106,7 +92,7 @@ export function roundupMarkdown(level = 1): string {
     "| --- | --- | --- | --- |",
     ...ROUNDUP_TOOLS.map(
       (tool) =>
-        `| [${tool.name}](${absolute(tool.href)}) | ${cell(tool.bestFor)} | ${cell(tool.readsCode)} | ${cell(tool.price)} |`,
+        `| [${tool.name}](${absoluteHref(tool.href)}) | ${cell(tool.bestFor)} | ${cell(tool.readsCode)} | ${cell(tool.price)} |`,
     ),
     "",
   ];

@@ -473,9 +473,7 @@ export class Presence extends DurableObject<Env> {
     } catch {
       return new Response("Bad JSON", { status: 400 });
     }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      return new Response("Not an event", { status: 400 });
-    if (!isEvent(parsed)) return new Response("Missing kind", { status: 400 });
+    if (!isEvent(parsed)) return new Response("Not an event", { status: 400 });
     await this.ingest(parsed, Date.now());
     return Response.json({ ok: true });
   }

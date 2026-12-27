@@ -22,17 +22,20 @@ export interface LiveControls {
   /** Videos a day for someone in a priority place. */
   videoPriorityPersonDailyLimit: number | null;
   videoNetworkDailyLimit: number | null;
+  /** Draw new diagrams only while OpenAI's free daily tokens last. */
+  freeDiagramsOnly: boolean;
+  /** Draw new diagrams on Sarvam once OpenAI's free daily tokens are used. */
+  sarvamDiagrams: boolean;
+  /** Make a new video's landscape MP4 before anyone presses Download. */
+  mp4sAhead: boolean;
 }
 
 interface DailyBudget {
   used: number;
   limit: number;
-  personLimit: number;
-  networkLimit: number;
 }
 
 interface VideoBudget extends DailyBudget {
-  priorityPersonLimit: number;
   /** The deployment's limits, in force wherever no live override is set. */
   defaults?: {
     daily: number;
@@ -68,12 +71,19 @@ export interface AdminState {
    */
   videoHealth?: Record<
     "generate" | "render",
-    { started: number; complete: number; error: number; lost: number }
+    {
+      started: number;
+      complete: number;
+      error: number;
+      lost: number;
+      stopped: number;
+    }
   > | null;
   /** When new videos can be voiced again (ms); null when they can now or unknown. */
   voicePausedUntil: number | null;
-  /** The voice's prepaid OpenRouter balance in USD; null when unreadable. */
+  /** Remaining Vertex narration budget in USD, or null if unset or unreadable. */
   voiceCreditUsd: number | null;
+  voiceEndsAt?: number | null;
   /**
    * "no-key" without ANTHROPIC_ADMIN_KEY; "unreadable" when the balance or a
    * spend report failed or was too slow this time.

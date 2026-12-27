@@ -1,17 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
+import { cronRefusal } from "~/server/http/shared-secret";
 import { relayModelRequest } from "~/server/model-fetch";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
-
-function authorized(request: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return false;
-  const given = Buffer.from(request.headers.get("authorization") ?? "");
-  const wanted = Buffer.from(`Bearer ${secret}`);
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
-}
 
 const PROVIDERS = {
   openai: { origin: "https://api.openai.com/v1", key: "OPENAI_API_KEY" },
@@ -29,11 +19,8 @@ const PROVIDERS = {
  */
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };
-  if (!authorized(request))
-    return Response.json(
-      { ok: false, error: "Unauthorized." },
-      { status: 401, headers },
-    );
+  const refused = cronRefusal(request);
+  if (refused) return refused;
   const query = new URL(request.url).searchParams;
   const provider = query.get("provider") === "meta" ? "meta" : "openai";
   const { origin, key } = PROVIDERS[provider];

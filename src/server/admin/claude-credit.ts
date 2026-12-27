@@ -6,6 +6,7 @@ import {
   claudePrice,
   HIGHEST_CLAUDE_PRICE,
 } from "~/server/anthropic-pricing";
+import { errorText, logEvent } from "~/server/log";
 import { outliveRequest } from "~/server/shared-read";
 import { upstashCommand } from "~/server/storage/upstash";
 
@@ -166,8 +167,9 @@ async function readAnchor(): Promise<{ usd: number; at: number } | null> {
 
 // The credit last worked out, from which entered balance (its `setAt`, so an
 // instance notices a balance entered through another one), and when.
-// Failures are kept for the minute too: an invalid key or a 429 must not turn
-// into a report request on every poll.
+// Failures are kept too, here for a minute and for every instance as long as a
+// success (SHARED_MS): an invalid key or a 429 must not turn into a report
+// request on every poll.
 let cache: {
   at: number;
   setAt: number | null;
@@ -217,7 +219,7 @@ const SHARED_LOCK = "admin:v1:claude-credit-read:lock";
 interface SharedRead {
   at: number;
   setAt: number | null;
-  /** Null: the read failed (kept for the minute, like a success). */
+  /** Null: the read failed (kept for SHARED_MS, like a success). */
   spentUsd: number | null;
 }
 
@@ -232,7 +234,7 @@ async function readShared(): Promise<SharedRead | null> {
 
 function fromShared(read: SharedRead, anchor: { usd: number; at: number }) {
   if (read.spentUsd === null)
-    throw new Error("The Claude spend report failed in the last minute.");
+    throw new Error("The last read of the Claude spend report failed.");
   return { setUsd: anchor.usd, setAt: anchor.at, spentUsd: read.spentUsd };
 }
 
@@ -268,6 +270,10 @@ async function sharedCredit(
     await store(credit.spentUsd);
     return credit;
   } catch (error) {
+    // Once per read, not per poll: the dashboard only says "unreadable".
+    logEvent("warn", "admin.claude_credit.report_failed", {
+      error: errorText(error),
+    });
     await store(null);
     throw error;
   }

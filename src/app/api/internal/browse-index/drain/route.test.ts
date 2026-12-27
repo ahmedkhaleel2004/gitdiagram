@@ -5,6 +5,7 @@ const { drainPendingBrowseIndex } = vi.hoisted(() => ({
   drainPendingBrowseIndex: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("~/server/storage/browse-diagrams", () => ({
   drainPendingBrowseIndex,
 }));

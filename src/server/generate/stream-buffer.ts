@@ -1,26 +1,5 @@
-const DEFAULT_MAX_WAIT_MS = 24;
-const DEFAULT_MAX_CHARACTERS = 2_048;
-
-interface CoalesceTextChunksOptions {
-  maxWaitMs?: number;
-  maxCharacters?: number;
-}
-
-export function canWriteStreamMessage(params: {
-  abortCause: "client" | "deadline" | null;
-  aborted: boolean;
-  allowDeadlineTerminal: boolean;
-  streamClosed: boolean;
-}): boolean {
-  if (params.streamClosed) {
-    return false;
-  }
-  if (!params.aborted) {
-    return true;
-  }
-
-  return params.allowDeadlineTerminal && params.abortCause === "deadline";
-}
+const MAX_WAIT_MS = 24;
+const MAX_CHARACTERS = 2_048;
 
 type NextChunkResult =
   { type: "chunk"; result: IteratorResult<string, void> } | { type: "timeout" };
@@ -36,13 +15,7 @@ type NextChunkResult =
  */
 export async function* coalesceTextChunks(
   source: AsyncIterable<string>,
-  options: CoalesceTextChunksOptions = {},
 ): AsyncGenerator<string, void, void> {
-  const maxWaitMs = Math.max(options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS, 0);
-  const maxCharacters = Math.max(
-    options.maxCharacters ?? DEFAULT_MAX_CHARACTERS,
-    1,
-  );
   const iterator = source[Symbol.asyncIterator]();
   let pendingNext: Promise<IteratorResult<string, void>> | null = null;
   let timeout: ReturnType<typeof setTimeout> | null = null;
@@ -72,12 +45,12 @@ export async function* coalesceTextChunks(
       }));
       let next: NextChunkResult;
 
-      if (!buffer || maxWaitMs === 0) {
+      if (!buffer) {
         next = await nextPromise;
       } else {
         const remainingMs = Math.max(
           0,
-          maxWaitMs - (performance.now() - batchStartedAt),
+          MAX_WAIT_MS - (performance.now() - batchStartedAt),
         );
         next = await Promise.race([
           nextPromise,
@@ -96,11 +69,9 @@ export async function* coalesceTextChunks(
       }
 
       if (next.type === "timeout") {
-        if (buffer) {
-          const batch = buffer;
-          buffer = "";
-          yield batch;
-        }
+        const batch = buffer;
+        buffer = "";
+        yield batch;
         continue;
       }
 
@@ -121,7 +92,7 @@ export async function* coalesceTextChunks(
       }
       buffer += chunk;
 
-      if (buffer.length >= maxCharacters || maxWaitMs === 0) {
+      if (buffer.length >= MAX_CHARACTERS) {
         const batch = buffer;
         buffer = "";
         yield batch;

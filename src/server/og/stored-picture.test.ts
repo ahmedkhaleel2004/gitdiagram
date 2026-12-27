@@ -115,6 +115,23 @@ describe("README picture storage", () => {
     expect(mocks.putBinaryObject).not.toHaveBeenCalled();
   });
 
+  it("answers a picture without its emoji, but does not keep it", async () => {
+    mocks.getBinaryObject.mockResolvedValue(null);
+    mocks.createDiagramPicture
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(new Response(new Uint8Array(drawn)));
+    const node = { id: "a", label: "🚀 Launcher" };
+    const response = await diagramPictureResponse({
+      ...data,
+      graph: { ...graph, nodes: [node] } as never,
+    });
+    expect(await response.text()).toBe("drawn png");
+    expect(mocks.createDiagramPicture.mock.lastCall![0].graph.nodes).toEqual([
+      { id: "a", label: "Launcher" },
+    ]);
+    expect(mocks.putBinaryObject).not.toHaveBeenCalled();
+  });
+
   it("never touches storage off Cloudflare", async () => {
     mocks.context = undefined;
     const response = await diagramPictureResponse(data);

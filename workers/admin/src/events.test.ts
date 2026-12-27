@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import { describeEvent, eventTopic, movesCounters } from "./events";
-import { since, tally } from "../../../src/features/admin/format";
+import { describeEvent, movesCounters } from "./events";
+import { tally } from "../../../src/features/admin/format";
 
 const event = (kind: string, details: Record<string, unknown> = {}) => ({
   id: 1,
@@ -113,26 +113,9 @@ describe("the live feed's words", () => {
     ).toBe("API token");
     expect(describeEvent(event("admin.sign_in_failed")).detail).toBe("");
   });
-
-  it("sorts events into the diagram and video filters", () => {
-    expect(eventTopic("diagram.started")).toBe("diagrams");
-    expect(eventTopic("diagram.finished")).toBe("diagrams");
-    expect(eventTopic("video.gated")).toBe("videos");
-    expect(eventTopic("render.finished")).toBe("videos");
-    expect(eventTopic("limits.reset")).toBe("videos");
-    expect(eventTopic("control.changed")).toBeNull();
-    expect(eventTopic("admin.signed_in")).toBeNull();
-  });
 });
 
 describe("formatting", () => {
-  it("counts time since", () => {
-    expect(since(0, 42_000)).toBe("42s");
-    expect(since(0, 303_000)).toBe("5m 3s");
-    expect(since(0, 8_040_000)).toBe("2h 14m");
-    expect(since(10_000, 0)).toBe("0s");
-  });
-
   it("tallies the largest first and folds the rest into Other", () => {
     expect(tally(["a", "b", "a", "c", "a", "b"], (x) => x, 2)).toEqual([
       ["a", 3],

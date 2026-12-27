@@ -80,8 +80,8 @@ export interface AgentFetchDay {
 }
 
 export interface VisibilityReport {
-  /** Newest first. */
-  summaries: AiVisibilitySummary[];
+  /** Newest first; null when Redis could not be read, empty when none ran. */
+  summaries: AiVisibilitySummary[] | null;
   latest: AiVisibilityDetail | null;
   /** Newest first; null when Redis could not be read. */
   agents: AgentFetchDay[] | null;

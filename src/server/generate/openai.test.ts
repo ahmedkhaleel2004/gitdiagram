@@ -61,6 +61,54 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+describe("prompt caching", () => {
+  const request = { systemPrompt: "instructions", userPrompt: "repository" };
+
+  it("saves only the instructions, never the repository's part", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-managed-test");
+    openAiMocks.responsesCreate.mockResolvedValue(completedEvents());
+    const { stream } = await streamCompletion({
+      provider: "openai",
+      model: "gpt-6-luna",
+      ...request,
+    });
+    await consume(stream);
+    expect(openAiMocks.responsesCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prompt_cache_options: { mode: "explicit" },
+        input: [
+          {
+            role: "system",
+            content: [
+              {
+                type: "input_text",
+                text: "instructions",
+                prompt_cache_breakpoint: { mode: "explicit" },
+              },
+            ],
+          },
+          { role: "user", content: "repository" },
+        ],
+      }),
+      undefined,
+    );
+  });
+
+  it.each([
+    ["openai", "gpt-5.4"],
+    ["meta", "muse-ember-1.1"],
+  ] as const)("sends %s %s no cache options", async (provider, model) => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-managed-test");
+    vi.stubEnv("META_API_KEY", "meta-test");
+    openAiMocks.responsesCreate.mockResolvedValue(completedEvents());
+    const { stream } = await streamCompletion({ provider, model, ...request });
+    await consume(stream);
+    const sent = openAiMocks.responsesCreate.mock.calls[0]![0];
+    expect(sent).not.toHaveProperty("prompt_cache_options");
+    expect(sent.input[0]).toEqual({ role: "system", content: "instructions" });
+  });
+});
+
 describe("OpenAI Responses text verbosity", () => {
   it.each(["gpt-5.6-luna", "gpt-6-luna"])(
     "requests Fast for managed %s and retains the tier actually served",

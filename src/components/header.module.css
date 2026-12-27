@@ -277,8 +277,7 @@
   color: var(--e6-accent);
 }
 
-/* The light switch lives in the menu on phones (the header keeps only
-   the name, Browse and ☰). */
+/* The light switch lives in the menu on phones. */
 .menuTheme {
   display: flex !important;
 }
