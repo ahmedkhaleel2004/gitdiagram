@@ -1,12 +1,13 @@
 import { readEnv } from "~/server/storage/config";
 
 export type AIProvider =
-  "openai" | "openrouter" | "meta" | "bedrock" | "sarvam";
+  "openai" | "openrouter" | "trustedrouter" | "meta" | "bedrock" | "sarvam";
 export type GenerationServiceTier = "default" | "priority";
 
 const DEFAULT_PROVIDER: AIProvider = "openai";
 const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 const DEFAULT_OPENROUTER_MODEL = "openai/gpt-5.6-terra";
+const DEFAULT_TRUSTEDROUTER_MODEL = "openai/gpt-5.6-terra";
 const DEFAULT_META_MODEL = "muse-ember-1.0";
 // See bedrock.ts. Never a configured provider, only the backup.
 const BEDROCK_MODEL = "qwen.qwen3-coder-480b-a35b-instruct";
@@ -22,15 +23,17 @@ const MANAGED_OPENAI_MODEL_PATTERN =
 
 export function getProvider(): AIProvider {
   const provider = readEnv("AI_PROVIDER")?.toLowerCase();
-  return provider === "openrouter" || provider === "meta"
+  return provider === "openrouter" ||
+    provider === "trustedrouter" ||
+    provider === "meta"
     ? provider
     : DEFAULT_PROVIDER;
 }
 
 /**
- * The provider one generation runs on. Sarvam and Meta only ever run on
- * GitDiagram's own keys: the key a visitor saves is an OpenAI key, so their
- * generation goes to OpenAI whatever the server uses for its own.
+ * The provider one generation runs on. Sarvam, Meta and TrustedRouter only ever
+ * run on GitDiagram's own keys: the key a visitor saves is an OpenAI key, so
+ * their generation goes to OpenAI whatever the server uses for its own.
  */
 export function getGenerationProvider(params: {
   apiKey?: string;
@@ -38,7 +41,10 @@ export function getGenerationProvider(params: {
   sarvamDiagrams?: boolean;
 }): AIProvider {
   const provider = getProvider();
-  if (params.apiKey?.trim()) return provider === "meta" ? "openai" : provider;
+  if (params.apiKey?.trim())
+    return provider === "meta" || provider === "trustedrouter"
+      ? "openai"
+      : provider;
   if (
     provider === "openai" &&
     params.sarvamDiagrams &&
@@ -63,6 +69,7 @@ export function getProviderLabel(provider: AIProvider): string {
   if (provider === "bedrock") return "Amazon Bedrock";
   if (provider === "sarvam") return "Sarvam";
   if (provider === "meta") return "Meta";
+  if (provider === "trustedrouter") return "TrustedRouter";
   return provider === "openrouter" ? "OpenRouter" : "OpenAI";
 }
 
@@ -135,6 +142,9 @@ export function getModel(provider = getProvider()): string {
   if (provider === "sarvam") return SARVAM_MODEL;
   if (provider === "openrouter") {
     return readEnv("OPENROUTER_MODEL") ?? DEFAULT_OPENROUTER_MODEL;
+  }
+  if (provider === "trustedrouter") {
+    return readEnv("TRUSTEDROUTER_MODEL") ?? DEFAULT_TRUSTEDROUTER_MODEL;
   }
   if (provider === "meta") {
     return readEnv("META_MODEL") ?? DEFAULT_META_MODEL;

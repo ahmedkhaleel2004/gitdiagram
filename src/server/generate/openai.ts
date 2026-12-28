@@ -30,6 +30,7 @@ const AI_MAX_RETRIES = 0;
 const API_KEY_ENV: Record<AIProvider, string> = {
   openai: "OPENAI_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
+  trustedrouter: "TRUSTEDROUTER_API_KEY",
   meta: "META_API_KEY",
   bedrock: "BEDROCK_API_KEY",
   sarvam: "SARVAM_API_KEY",
@@ -63,6 +64,17 @@ function createClient(provider: AIProvider, apiKey: string): OpenAI {
       apiKey,
       baseURL: "https://openrouter.ai/api/v1",
       defaultHeaders: getOpenRouterHeaders(),
+      maxRetries: AI_MAX_RETRIES,
+      timeout: AI_REQUEST_TIMEOUT_MS,
+      ...modelFetchOption(),
+    });
+  }
+
+  if (provider === "trustedrouter") {
+    return new OpenAI({
+      apiKey,
+      baseURL: "https://api.trustedrouter.com/v1",
+      defaultHeaders: { "X-Title": "GitDiagram" },
       maxRetries: AI_MAX_RETRIES,
       timeout: AI_REQUEST_TIMEOUT_MS,
       ...modelFetchOption(),
@@ -218,8 +230,8 @@ interface StreamCompletionResult {
 const NO_PARSED_STRUCTURED_PAYLOAD_ERROR =
   "Structured output parsing returned no parsed payload.";
 
-// OpenRouter fronts many models, and only some honor the strict json_schema
-// response format the graph stage requires. Only a request rejected over the
+// OpenRouter and TrustedRouter front many models, and only some honor the strict
+// json_schema response format the graph stage requires. Only a request rejected over the
 // schema itself (a 4xx that names the response format) or a response that
 // ignored it entirely indicates a capability problem; rate limits, auth
 // failures, and transient network faults must keep their own meaning so
@@ -544,9 +556,12 @@ export async function generateStructuredOutput<T>({
       usage: normalizeGenerationUsage(response.usage, response.service_tier),
     };
   } catch (error) {
-    if (provider === "openrouter" && isStructuredOutputRejection(error)) {
+    if (
+      (provider === "openrouter" || provider === "trustedrouter") &&
+      isStructuredOutputRejection(error)
+    ) {
       throw new UpstreamProviderError(
-        `OpenRouter model does not support the required structured graph output: ${error.message}`,
+        `${getProviderLabel(provider)} model does not support the required structured graph output: ${error.message}`,
         { cause: error },
       );
     }

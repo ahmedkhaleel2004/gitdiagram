@@ -349,6 +349,58 @@ describe("OpenAI Responses incomplete streams", () => {
   });
 });
 
+describe("TrustedRouter", () => {
+  it("sends the server's TrustedRouter key and the app title to TrustedRouter", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-managed-test");
+    vi.stubEnv("OPENROUTER_API_KEY", "sk-or-test");
+    vi.stubEnv("TRUSTEDROUTER_API_KEY", "tr-test");
+    openAiMocks.responsesCreate.mockResolvedValue(completedEvents());
+
+    const { stream } = await streamCompletion({
+      provider: "trustedrouter",
+      model: "openai/gpt-5.6-terra",
+      systemPrompt: "system",
+      userPrompt: "user",
+      textVerbosity: "low",
+    });
+    await consume(stream);
+
+    expect(openAiMocks.clientOptions).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        apiKey: "tr-test",
+        baseURL: "https://api.trustedrouter.com/v1",
+        defaultHeaders: { "X-Title": "GitDiagram" },
+      }),
+    );
+    const [body] = openAiMocks.responsesCreate.mock.calls[0]!;
+    expect(body.model).toBe("openai/gpt-5.6-terra");
+    expect(body).not.toHaveProperty("service_tier");
+    expect(body).not.toHaveProperty("text");
+  });
+
+  it("names TrustedRouter when a model rejects the graph schema", async () => {
+    openAiMocks.responsesParse.mockRejectedValue(
+      Object.assign(new Error("400 response_format is not supported."), {
+        status: 400,
+      }),
+    );
+
+    await expect(
+      generateStructuredOutput({
+        provider: "trustedrouter",
+        model: "some/model",
+        systemPrompt: "system",
+        userPrompt: "user",
+        schema: z.object({ value: z.string() }),
+        schemaName: "payload",
+        apiKey: "tr-test",
+      }),
+    ).rejects.toThrow(
+      "TrustedRouter model does not support the required structured graph output: 400 response_format is not supported.",
+    );
+  });
+});
+
 describe("generateStructuredOutput error classification", () => {
   const schema = z.object({ value: z.string() });
 

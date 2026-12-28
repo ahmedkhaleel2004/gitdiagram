@@ -49,6 +49,7 @@ Choose one AI provider:
 
 - OpenAI: `AI_PROVIDER=openai` and `OPENAI_API_KEY`
 - OpenRouter: `AI_PROVIDER=openrouter` and `OPENROUTER_API_KEY`
+- [TrustedRouter](https://trustedrouter.com/?utm_source=gitdiagram): `AI_PROVIDER=trustedrouter` and `TRUSTEDROUTER_API_KEY`
 - Meta: `AI_PROVIDER=meta` and `META_API_KEY` (Muse Ember unless `META_MODEL` names another)
 
 The models, the Sarvam and Bedrock keys, the complimentary token gate, the rate limits and the MCP settings are optional; `.env.example` explains each next to its default.

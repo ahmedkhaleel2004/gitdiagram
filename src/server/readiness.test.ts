@@ -76,6 +76,22 @@ describe("checkReadiness", () => {
     vi.unstubAllEnvs();
   });
 
+  it("asks for the TrustedRouter key when diagrams run on TrustedRouter", async () => {
+    vi.stubEnv("AI_PROVIDER", "trustedrouter");
+    vi.stubEnv("TRUSTEDROUTER_API_KEY", "");
+    await expect(checkReadiness()).resolves.toMatchObject({
+      ok: false,
+      checks: { provider: false },
+    });
+
+    vi.stubEnv("TRUSTEDROUTER_API_KEY", "trustedrouter-key");
+    await expect(checkReadiness()).resolves.toMatchObject({
+      ok: true,
+      checks: { provider: true },
+    });
+    vi.unstubAllEnvs();
+  });
+
   it("fails readiness without calling dependencies when configuration is incomplete", async () => {
     delete process.env.R2_ACCESS_KEY_ID;
 

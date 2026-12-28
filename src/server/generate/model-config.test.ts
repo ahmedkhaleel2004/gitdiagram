@@ -8,6 +8,7 @@ import {
   shouldUseExactInputTokenCount,
   usesSinglePassArchitecture,
 } from "~/server/generate/model-config";
+import { resolvePricingModel } from "~/server/generate/pricing";
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -66,6 +67,13 @@ describe("getGenerationProvider", () => {
     expect(getGenerationProvider({ apiKey: "sk-user" })).toBe("openai");
   });
 
+  it("sends a visitor's own key to OpenAI while the server runs on TrustedRouter", () => {
+    process.env.AI_PROVIDER = "trustedrouter";
+
+    expect(getGenerationProvider({})).toBe("trustedrouter");
+    expect(getGenerationProvider({ apiKey: "sk-user" })).toBe("openai");
+  });
+
   it("leaves the other providers as configured", () => {
     process.env.AI_PROVIDER = "openrouter";
     expect(getGenerationProvider({ apiKey: "sk-user" })).toBe("openrouter");
@@ -88,6 +96,19 @@ describe("getModel", () => {
 
     process.env.META_MODEL = "muse-spark-1.3";
     expect(getModel("meta")).toBe("muse-spark-1.3");
+  });
+});
+
+describe("TrustedRouter model", () => {
+  it("uses TRUSTEDROUTER_MODEL, else a model with a known price", () => {
+    delete process.env.TRUSTEDROUTER_MODEL;
+    expect(getModel("trustedrouter")).toBe("openai/gpt-5.6-terra");
+    expect(resolvePricingModel(getModel("trustedrouter"))).toBe(
+      "gpt-5.6-terra",
+    );
+
+    process.env.TRUSTEDROUTER_MODEL = "openai/gpt-6-luna";
+    expect(getModel("trustedrouter")).toBe("openai/gpt-6-luna");
   });
 });
 
