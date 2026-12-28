@@ -46,9 +46,9 @@ git: `git show e95ca7c0:experiments/distribution-hillclimb/`.
   re-crawl the pages first). Apply decisions only outside the 500 pages
   reserved for t2. From Dec 11 the report excludes all 500 from both periods
   and adds clicks and impressions across spellings of each URL.
-- Still open. The old ±4% chance range was invalid: changing the prefix of
+- The old ±4% chance range was invalid: changing the prefix of
   an FNV hash and taking its last bit only repeated or flipped the same
-  split. The live t1 groups stay fixed; every other draw mixes the hash.
+  split. The t1 groups stayed fixed; every other draw mixes the hash.
 - Dec 14 readout (Nov 27–Dec 3 against Dec 7–12, t2's 500 pages out of both):
   199 matched pages (93 control, 106 variant). Variant −15.8% against
   control, chance range −19.7% to +23.0%: no clear difference, leaning
@@ -64,13 +64,13 @@ git: `git show e95ca7c0:experiments/distribution-hillclimb/`.
   −8.4% to +9.6%). Pages with a click +19.9% (chance −12.1% to +14.2%). It
   also led on clicks in Dec 7–12 and Dec 13–19 taken alone, and the same
   check on the days before launch shows nothing.
-- Clicks were chosen after seeing the data, and the variant's lead could be
-  a passing boost for a changed title. So nothing ships yet. Decided Dec 21,
-  before the data exists: score only fresh days with
-  `title-test-report.ts --from 2026-12-20`, at least seven of them, and go by
-  the verdict on clicks. Variant wins: it becomes the title everywhere
-  outside t2. Control wins: back to the control and a new variant. Neither:
-  another week.
+- Result: void. A check on fresh days from Dec 20 was planned before anything
+  shipped, but Google's drop landed on its first day and the test ended Dec 25.
+  The +35.6% was never confirmed.
+- The title did not single out its pages in the drop. Impressions a day, at
+  most 500 a page over each period, Dec 13–19 against Dec 21–24: control
+  22,582 to 1,715 (−92%), variant 41,641 to 2,568 (−94%). This can't rule out
+  the changed titles hurting the whole site at once.
 - Judge every title round on clicks. t2's report compares click rates, so
   read its impressions and total clicks beside them.
 
