@@ -40,8 +40,10 @@ next-env.d.ts
 /.open-next/
 /.open-next-history/
 
-# local tool state
-/.agents/
+# local tool state (keep the committed agent-skills marketplace)
+/.agents/*
+!/.agents/plugins/
+!/.agents/plugins/**
 /.railway/
 /.ruff_cache/
 
