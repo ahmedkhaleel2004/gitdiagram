@@ -30,9 +30,9 @@ const strings = (value: unknown, max: number, limit: number): string[] =>
   (Array.isArray(value) ? value : [])
     .slice(0, max)
     .map((item) => clip(item, limit));
-const number = (value: unknown, fallback: number) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
+const numericValue = (value: unknown) => {
+  const raw = text(value).trim();
+  return raw && Number.isFinite(Number(raw)) ? Number(raw) : null;
 };
 const words = (sentence: string) =>
   sentence.split(/\s+/).map(normalizeWord).filter(Boolean);
@@ -145,17 +145,6 @@ function normalizeElement(
       element.title = clip(raw.title, 60);
       element.lines = lines;
       element.focus = numbers(raw.focus, lines.length);
-      const substantive = lines.filter((line) => line.trim().length > 6);
-      const verbatim = substantive.filter((line) =>
-        facts.sourceText.includes(line.trim().replace(/…$/, "")),
-      );
-      if (substantive.length && verbatim.length / substantive.length < 0.5) {
-        warnings.push(
-          `code not verbatim (${verbatim.length}/${substantive.length}) in ${where}`,
-        );
-        // Never pass paraphrase off as source: say so on the panel.
-        element.title = `${clip(raw.title, 46) || "code"} · simplified`;
-      }
       break;
     }
     case "terminal":
@@ -213,17 +202,28 @@ function normalizeElement(
         .slice(0, 6)
         .map((row) => strings(row, 4, 24));
       break;
-    case "bars":
-      element.items = list(raw.items)
+    case "bars": {
+      const bars = list(raw.items)
         .slice(0, 6)
-        .map((item) => ({
-          label: clip(item.label, 20),
-          value: number(item.value, 0),
-        }));
+        .flatMap((item) => {
+          const value = numericValue(item.value);
+          if (value === null) {
+            warnings.push(`dropped bar without a value (${where})`);
+            return [];
+          }
+          return [{ label: clip(item.label, 20), value }];
+        });
+      if (!bars.length) return null;
+      element.items = bars;
       element.unit = clip(raw.unit, 6);
       break;
+    }
     case "number":
-      element.value = number(raw.value, 0);
+      element.value = numericValue(raw.value);
+      if (element.value === null) {
+        warnings.push(`dropped number without a value (${where})`);
+        return null;
+      }
       element.prefix = clip(raw.prefix, 3);
       element.suffix = clip(raw.suffix, 6);
       element.label = clip(raw.label, 32);
@@ -238,10 +238,7 @@ function normalizeElement(
     case "request":
       element.method = clip(raw.method, 7).toUpperCase() || "GET";
       element.url = clip(raw.url, 60);
-      element.status =
-        raw.status === null || raw.status === undefined
-          ? null
-          : number(raw.status, 200);
+      element.status = numericValue(raw.status);
       element.lines = strings(raw.lines, 6, 60);
       break;
     case "list":
@@ -264,6 +261,86 @@ function normalizeElement(
     where,
   );
   return element;
+}
+
+/** What can carry the opening on its own, after repository checks and clipping. */
+function subject(element: ShotElement): boolean {
+  const hasText = (value: unknown) => !!text(value).trim();
+  const hasLines = (value: unknown) =>
+    Array.isArray(value) && value.some(hasText);
+  switch (element.kind) {
+    case "arrow":
+    case "browser": // A frame still needs something inside it.
+      return false;
+    case "heading":
+    case "text":
+    case "chip":
+    case "stamp":
+      return hasText(element.text);
+    case "box":
+      return hasText(element.label) || hasText(element.sub);
+    case "terminal":
+    case "code":
+      return hasLines(element.lines);
+    case "request":
+      return hasText(element.url) || hasLines(element.lines);
+    case "list":
+      return hasLines(element.items);
+    case "bars":
+      return list(element.items).some((item) => hasText(item.label));
+    case "table":
+      return (
+        hasLines(element.columns) ||
+        (Array.isArray(element.rows) && element.rows.some(hasLines))
+      );
+    default:
+      return true;
+  }
+}
+
+/** Check a designer's reply before spending the scene's retry. */
+export function hasSceneSubject(
+  shot: Json | undefined,
+  narration: string,
+  facts: PlanRepositoryFacts,
+): boolean {
+  const warnings = new Warnings();
+  return list(shot?.elements)
+    .slice(0, MAX_ELEMENTS_PER_BEAT)
+    .some((raw) => {
+      const element = normalizeElement(
+        raw,
+        narration,
+        facts,
+        warnings,
+        "opening",
+      );
+      return element && subject(element);
+    });
+}
+
+/** Check the finished panel, including lines typed into it on later beats. */
+function checkCode(beats: ShotBeat[], source: string, warnings: Warnings) {
+  const actions = beats.flatMap((beat) => beat.actions);
+  for (const beat of beats) {
+    for (const element of beat.elements) {
+      if (element.kind !== "code") continue;
+      const lines = [
+        ...(element.lines as string[]),
+        ...actions
+          .filter((a) => a.do === "type" && a.target.includes(element.id))
+          .map((a) => text(a.line)),
+      ]
+        .map((line) => line.trim().replace(/…$/, ""))
+        .filter(Boolean);
+      const verbatim = lines.filter((line) => source.includes(line));
+      if (verbatim.length === lines.length) continue;
+      warnings.push(
+        `code not verbatim (${verbatim.length}/${lines.length}) in ${beat.scene}/${element.id}`,
+      );
+      element.title = `${clip(element.title, 46) || "code"} · simplified`;
+    }
+  }
 }
 
 // Every on-screen field that can carry free text.
@@ -363,6 +440,7 @@ function displayPath(path: string): string {
 
 function normalizeAction(
   raw: Json,
+  known: string,
   narration: string,
   warnings: Warnings,
   where: string,
@@ -382,9 +460,22 @@ function normalizeAction(
   };
   if (Array.isArray(raw.lines)) action.lines = numbers(raw.lines, 99);
   if (Array.isArray(raw.rows)) action.rows = numbers(raw.rows, 99);
-  if (kind === "replace") action.text = clip(raw.text, 60);
-  if (kind === "count") action.value = number(raw.value, 0);
-  if (kind === "type") action.line = clip(raw.line, 72);
+  if (kind === "replace" || kind === "type") {
+    const field = kind === "type" ? "line" : "text";
+    const original = text(raw[field]);
+    const kept = withoutStrangeAddresses(original, known);
+    if (kept !== original)
+      warnings.push(`removed an unknown web address from ${kind} (${where})`);
+    if (!kept.trim()) return null;
+    action[field] = clip(kept, kind === "type" ? 72 : 60);
+  }
+  if (kind === "count") {
+    action.value = numericValue(raw.value);
+    if (action.value === null) {
+      warnings.push(`dropped count without a value (${where})`);
+      return null;
+    }
+  }
   return action;
 }
 
@@ -474,7 +565,13 @@ export function normalizeShots(
     for (const element of kept) present.set(element.id, element);
     const actions: ShotAction[] = [];
     for (const raw of rawActions.slice(0, MAX_ACTIONS_PER_BEAT)) {
-      const action = normalizeAction(raw, beat.narration, warnings, where);
+      const action = normalizeAction(
+        raw,
+        facts.material ?? facts.sourceText,
+        beat.narration,
+        warnings,
+        where,
+      );
       if (!action) continue;
       const targets = (action.target as string[])
         .map(resolve)
@@ -503,12 +600,23 @@ export function normalizeShots(
     });
   });
   sceneLayouts.forEach((layout, scene) => {
-    layOut(
-      beats.filter((_, index) => sceneOf[index] === scene),
-      layout,
-      facts,
-      warnings,
-    );
+    const group = beats.filter((_, index) => sceneOf[index] === scene);
+    const opening = group[0]!;
+    if (!opening.elements.some(subject)) {
+      // An entirely missing scene already gets plain type on stage. For a
+      // partial design, bring its first surviving subject in at the cut.
+      const later = group.find((beat) => beat.elements.some(subject));
+      if (later) {
+        const [first] = later.elements.splice(
+          later.elements.findIndex(subject),
+          1,
+        );
+        opening.elements.push({ ...first!, at: "" });
+        warnings.push(`advanced ${first!.id} to open scene ${scene}`);
+      }
+    }
+    layOut(group, layout, facts, warnings);
+    checkCode(group, facts.sourceText, warnings);
   });
   return {
     plan: { title: script.title, outro: script.outro, beats },

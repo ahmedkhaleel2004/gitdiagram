@@ -160,7 +160,7 @@ const PAUSE_SECONDS = 0.12;
 const PAUSE_PEAK = 32_768 * 10 ** (-30 / 20);
 const PAUSE_FRAMES_PER_SECOND = 100;
 
-/** The pauses in mono 16-bit little-endian PCM. */
+/** Pauses followed by speech in mono 16-bit little-endian PCM. */
 export function findPauses(pcm: Buffer, sampleRate: number): Pause[] {
   const frame = Math.round(sampleRate / PAUSE_FRAMES_PER_SECOND);
   const frames = Math.floor(pcm.length / 2 / frame);
@@ -171,8 +171,10 @@ export function findPauses(pcm: Buffer, sampleRate: number): Pause[] {
   };
   const pauses: Pause[] = [];
   let from = -1;
-  for (let index = 0; index <= frames; index++) {
-    if (index < frames && quiet(index)) {
+  // Only a loud frame closes a pause. Snapping to trailing silence would
+  // push the last word all the way to the end of the recording.
+  for (let index = 0; index < frames; index++) {
+    if (quiet(index)) {
       if (from < 0) from = index;
       continue;
     }

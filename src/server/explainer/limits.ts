@@ -14,7 +14,7 @@ import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 // public path is budgeted per UTC day: overall, per person (one browser, see
 // visitor.ts), and per internet connection. The per-person limit is the one
 // people normally meet; people in the priority places get a higher one, and
-// their first video of the day is made with the premium model (see
+// can have a separate premium allowance, off by default (see
 // takePremiumVideo). The per-connection limit is a looser backstop, high
 // enough that an office or a university can share one connection, and it
 // stops one person from clearing cookies for more. Unlike the diagram limiter
@@ -280,6 +280,9 @@ export async function takePremiumVideo({
   visitorId,
   clientIp,
 }: Requester): Promise<{ refund: () => Promise<void>; keys: string[] } | null> {
+  const person = premiumPerPerson();
+  const network = premiumPerNetwork();
+  if (person <= 0 || network <= 0) return null;
   const [epoch] = await currentEpochs(["generate"]);
   const suffix = period(today(), epoch!);
   const keys = [
@@ -289,7 +292,7 @@ export async function takePremiumVideo({
   const taken = await upstashEval<number>({
     script: TAKE_PREMIUM_SCRIPT,
     keys,
-    args: [premiumPerPerson(), premiumPerNetwork(), DAY_SECONDS * 2],
+    args: [person, network, DAY_SECONDS * 2],
   });
   if (taken !== 1) return null;
   return {

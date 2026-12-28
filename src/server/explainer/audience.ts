@@ -76,7 +76,7 @@ export function anyDeviceHere(
 /**
  * How the limited countries rule (features/admin/limited-countries.ts) treats
  * this visitor: null when it does not apply, "limited" when they may make one
- * standard video today, "blocked" when they may not make any. It applies on
+ * free video today, "blocked" when they may not make any. It applies on
  * top of the audience rule, whatever the audience.
  *
  * Under "some", the day's draw is by connection, not by browser, so clearing

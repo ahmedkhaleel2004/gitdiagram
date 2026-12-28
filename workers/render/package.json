@@ -10,7 +10,7 @@
     "@cloudflare/containers": "0.3.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261217.1",
+    "@cloudflare/workers-types": "5.20261223.1",
     "@types/node": "26.6.12",
     "typescript": "7.1.2",
     "vitest": "5.1.2"

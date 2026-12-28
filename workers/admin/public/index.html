@@ -786,6 +786,174 @@
         color: var(--fg);
         font-weight: 600;
       }
+      /* What diagrams cost, by who was paid. One colour each, everywhere. */
+      #costs {
+        --c-free: #2f9c74;
+        --c-sarvam: #4f7fe8;
+        --c-openai: #c4812a;
+      }
+      .c-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        margin: 22px 0 14px;
+      }
+      .c-key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        font-size: 12px;
+        color: var(--mute);
+      }
+      .c-key span,
+      .c-tip p {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .c-key i,
+      .c-tip i {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        flex: none;
+      }
+      .c-plot {
+        position: relative;
+        height: 200px;
+        padding: 0 0 22px 40px;
+      }
+      .c-grid {
+        position: absolute;
+        inset: 0 0 22px 40px;
+      }
+      .c-grid span {
+        position: absolute;
+        left: 0;
+        right: 0;
+        border-top: 1px solid var(--line);
+      }
+      .c-grid em {
+        position: absolute;
+        right: calc(100% + 8px);
+        top: -8px;
+        font: 500 11px/16px var(--sans);
+        color: var(--faint);
+      }
+      .c-days {
+        position: relative;
+        display: flex;
+        height: 100%;
+        list-style: none;
+      }
+      .c-days li {
+        position: relative;
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column-reverse;
+        align-items: center;
+        gap: 2px;
+      }
+      .c-days li > i {
+        width: min(72%, 22px);
+        flex: none;
+      }
+      .c-days li > i:last-of-type {
+        border-radius: 4px 4px 0 0;
+      }
+      .c-days li.on::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: var(--fg);
+        opacity: 0.06;
+        border-radius: 4px;
+      }
+      .c-days em {
+        position: absolute;
+        top: calc(100% + 5px);
+        font: 500 11px/16px var(--sans);
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      .c-days em.last {
+        right: 0;
+      }
+      .c-switch {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-left: 1.5px dashed var(--faint);
+        pointer-events: none;
+      }
+      .c-switch b {
+        position: absolute;
+        top: 0;
+        right: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mute);
+        white-space: nowrap;
+        background: var(--card);
+        padding: 0 4px;
+      }
+      .c-tip {
+        position: absolute;
+        top: 0;
+        z-index: 3;
+        pointer-events: none;
+        width: 222px;
+        background: #222225;
+        border: 1px solid #333337;
+        border-radius: 10px;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+        padding: 8px 11px 9px;
+        font-size: 12.5px;
+        color: var(--mute);
+      }
+      .c-tip b {
+        margin-left: auto;
+        color: var(--fg);
+        font-weight: 650;
+      }
+      .c-tip small {
+        display: block;
+        margin-top: 4px;
+        font-size: 11.5px;
+        color: var(--faint);
+      }
+      .c-table {
+        margin-top: 14px;
+        font-size: 13px;
+        color: var(--mute);
+      }
+      .c-table summary {
+        cursor: pointer;
+        padding: 6px 0;
+        width: fit-content;
+      }
+      .c-table > div {
+        overflow-x: auto;
+      }
+      .c-table table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      .c-table :is(th, td) {
+        padding: 6px 0 6px 14px;
+        border-top: 1px solid var(--line);
+        text-align: right;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .c-table :is(th, td):first-child {
+        padding-left: 0;
+        text-align: left;
+      }
       .two {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3147,6 +3315,28 @@
       </section>
 
       <section id="tab-money" hidden>
+        <div class="card" id="costs">
+          <div class="head">
+            <h2>Drawing diagrams</h2>
+            <span class="meta" id="costs-meta"></span>
+          </div>
+          <div class="big3" id="costs-now">
+            <p class="empty">Adding it up…</p>
+          </div>
+          <div class="c-head">
+            <div class="seg" id="c-mode" role="group" aria-label="Show">
+              <button data-c="usd" aria-pressed="true">Cost a day</button>
+              <button data-c="n" aria-pressed="false">Diagrams a day</button>
+            </div>
+            <div class="c-key" id="c-key"></div>
+          </div>
+          <div class="c-plot" id="c-plot"></div>
+          <details class="c-table">
+            <summary>Every day as a table</summary>
+            <div id="c-table"></div>
+          </details>
+          <p class="line" id="c-cloudflare" hidden></p>
+        </div>
         <div class="two" id="balances"></div>
         <div class="card">
           <div class="head">
@@ -3900,8 +4090,180 @@
       }
 
       // ---- money -----------------------------------------------------------------
-      let creditOpen = false;
+      /** Which balance is being typed in: "claude", "sarvam" or none. */
+      let creditOpen = null;
+      let costMode = "usd",
+        costDay = -1;
+      const COST_PARTS = {
+        free: ["OpenAI's free tokens", "var(--c-free)"],
+        sarvam: ["Sarvam credit", "var(--c-sarvam)"],
+        openai: ["Billed by OpenAI", "var(--c-openai)"],
+      };
+      /** One day's parts, bottom up, in dollars or diagrams. */
+      function costParts(d) {
+        return costMode === "usd"
+          ? [
+              ["sarvam", d.sarvam?.usd ?? 0],
+              ["openai", d.openaiUsd],
+            ]
+          : [
+              ["free", d.free],
+              ["sarvam", d.sarvam?.diagrams ?? 0],
+              ["openai", d.billed],
+            ];
+      }
+      function drawCosts() {
+        const c = money?.costs;
+        if (!c) return;
+        put(
+          "costs-meta",
+          (c.unread.length
+            ? `<span class="warn">Couldn't read ${esc(c.unread.join(", "))} just now</span> · `
+            : "") + `days are UTC · updated ${esc(time(c.at))}`,
+        );
+        const today = new Date(c.at).toISOString().slice(0, 10);
+        const last = c.days.filter((d) => d.date < today).at(-1);
+        if (last) {
+          const s = last.sarvam;
+          const f = c.freeTokens;
+          put(
+            "costs-now",
+            [
+              `<div><b>${usd(last.openaiUsd)}</b><span>billed by OpenAI on ${esc(isoDay(last.date))}</span><p>${c.beforeUsd === null ? "" : `It was ${usd(c.beforeUsd)} a day in the five days before the switch.`}</p></div>`,
+              `<div><b>${num(last.free)}</b><span>diagrams on OpenAI's free tokens</span><p>${f ? (f.used >= f.limit * 0.945 ? `Today's ${num(f.limit / 1e6)}M tokens are used. Sarvam draws the rest until ${esc(dayStart().replace("since ", ""))}.` : `Today: ${(f.used / 1e6).toFixed(1)}M of ${num(f.limit / 1e6)}M tokens used. Sarvam takes over at 9.5M.`) : ""}</p>${f ? meter(f.used, f.limit * 0.95) : ""}</div>`,
+              s
+                ? `<div><b>~${num(s.diagrams)}</b><span>diagrams on Sarvam</span><p>${usd(s.usd)} of free credit${s.diagrams ? `, about ${((s.usd / s.diagrams) * 100).toFixed(2)}¢ each` : ""}.</p></div>`
+                : `<div><b class="z">–</b><span>diagrams on Sarvam</span></div>`,
+            ].join(""),
+          );
+        }
+        for (const b of document.querySelectorAll("#c-mode button"))
+          b.setAttribute("aria-pressed", String(b.dataset.c === costMode));
+        put(
+          "c-key",
+          (costMode === "usd"
+            ? ["sarvam", "openai"]
+            : ["free", "sarvam", "openai"]
+          )
+            .map(
+              (k) =>
+                `<span><i style="background:${COST_PARTS[k][1]}"></i>${COST_PARTS[k][0]}</span>`,
+            )
+            .join(""),
+        );
+        drawCostPlot(c, today);
+        put(
+          "c-table",
+          `<table><thead><tr><th>Day</th><th>OpenAI billed</th><th>Sarvam credit</th><th>Free diagrams</th><th>On Sarvam</th><th>Billed diagrams</th></tr></thead><tbody>${[
+            ...c.days,
+          ]
+            .reverse()
+            .map(
+              (d) =>
+                `<tr><td>${esc(isoDay(d.date))}</td><td>${usd(d.openaiUsd)}</td><td>${d.sarvam ? usd(d.sarvam.usd) : "–"}</td><td>${num(d.free)}</td><td>${d.sarvam ? "~" + num(d.sarvam.diagrams) : "–"}</td><td>${num(d.billed)}</td></tr>`,
+            )
+            .join("")}</tbody></table>`,
+        );
+        const cf = $("#c-cloudflare");
+        cf.hidden = !c.cloudflare;
+        if (c.cloudflare)
+          put(
+            "c-cloudflare",
+            `Cloudflare, which runs the whole site, is at about <b>${usd(c.cloudflare.monthUsd).replace(/\.\d+$/, "")}</b> a month at the last day's traffic. The startup credit pays it until October 2027.`,
+          );
+      }
+      function drawCostPlot(c, today) {
+        const totals = c.days.map((d) =>
+          costParts(d).reduce((n, [, v]) => n + v, 0),
+        );
+        const most = Math.max(...totals, 0.01);
+        const step = [0.5, 1, 2, 5, 10, 20, 50, 1e3, 2e3, 5e3, 1e4, 2e4].find(
+          (x) => most / x <= 4.5 && (costMode === "usd" || x >= 1e3),
+        );
+        if (!step) return;
+        const top = Math.ceil(most / step) * step;
+        const lines = Array.from(
+          { length: Math.round(top / step) + 1 },
+          (_, i) => i * step,
+        );
+        const every = small() ? 10 : 5;
+        const n = c.days.length;
+        const at = c.days.findIndex((d) => d.date === c.switchedOn);
+        const d = c.days[costDay];
+        let tip = "";
+        if (d) {
+          const note =
+            d.date === today
+              ? "So far"
+              : d.date < c.switchedOn && d.luna < 300
+                ? "Meta's free model drew most that day"
+                : "";
+          const x = ((costDay + 0.5) / n) * 100;
+          tip = `<div class="c-tip" style="left:clamp(0px, calc(40px + (100% - 40px) * ${x / 100} ${x > 50 ? "- 234px" : "+ 12px"}), calc(100% - 222px))">${esc(isoDay(d.date))}${costParts(
+            d,
+          )
+            .reverse()
+            .map(
+              ([k, v]) =>
+                `<p><i style="background:${COST_PARTS[k][1]}"></i>${COST_PARTS[k][0]}<b>${k === "sarvam" && !d.sarvam ? "–" : costMode === "usd" ? usd(v) : num(v)}</b></p>`,
+            )
+            .join("")}${note ? `<small>${esc(note)}</small>` : ""}</div>`;
+        }
+        put(
+          "c-plot",
+          `<div class="c-grid">${lines
+            .map(
+              (v) =>
+                `<span style="bottom:${(v / top) * 100}%"><em>${costMode === "usd" ? "$" + v : num(v)}</em></span>`,
+            )
+            .join("")}</div><ol class="c-days">${c.days
+            .map(
+              (day, i) =>
+                `<li data-i="${i}"${i === costDay ? ' class="on"' : ""}>${costParts(
+                  day,
+                )
+                  .filter(([, v]) => v / top > 0.002)
+                  .map(
+                    ([k, v]) =>
+                      `<i style="height:calc(${((v / top) * 100).toFixed(2)}% - 1px);background:${COST_PARTS[k][1]}"></i>`,
+                  )
+                  .join(
+                    "",
+                  )}${(n - 1 - i) % every === 0 ? `<em${i === n - 1 ? ' class="last"' : ""}>${esc(isoDay(day.date))}</em>` : ""}</li>`,
+            )
+            .join(
+              "",
+            )}</ol>${at > 0 ? `<div class="c-grid" style="pointer-events:none"><div class="c-switch" style="left:${(at / n) * 100}%"><b>Switched ${esc(isoDay(c.switchedOn))}</b></div></div>` : ""}${tip}`,
+        );
+      }
+      onPress($("#c-mode"), (e) => {
+        const b = e.target.closest("[data-c]");
+        if (!b || b.dataset.c === costMode) return;
+        costMode = b.dataset.c;
+        drawCosts();
+      });
+      {
+        const plot = $("#c-plot");
+        const hover = (e) => {
+          const box = plot.getBoundingClientRect();
+          const n = money?.costs?.days.length ?? 0;
+          const i = Math.floor(
+            ((e.clientX - box.left - 40) / (box.width - 40)) * n,
+          );
+          const next = i >= 0 && i < n ? i : -1;
+          if (next === costDay) return;
+          costDay = next;
+          drawCosts();
+        };
+        plot.addEventListener("pointermove", hover);
+        plot.addEventListener("pointerdown", hover);
+        plot.addEventListener("pointerleave", () => {
+          costDay = -1;
+          drawCosts();
+        });
+      }
       function drawMoney() {
+        drawCosts();
         const m = money?.view;
         const v = st?.view;
         if (money?.error && !m)
@@ -3945,9 +4307,10 @@
           "leftUsd" in c
             ? `<b>${usd(c.leftUsd)}</b><span>Claude credit left</span><p>${claudeDays !== null ? `About ${num(claudeDays)} days at the last 30 days' video pace. ` : ""}${c.spentUsd > 0.005 ? `${usd(c.spentUsd)} used since` : "Nothing used yet since"} you entered ${usd(c.setUsd)} ${new Date(c.setAt).toDateString() === new Date().toDateString() ? "at " + esc(time(c.setAt)) : "on " + esc(day(c.setAt))}. The weekly AI check uses it too.</p>`
             : `<b class="na">–</b><span>Claude credit left</span><p>${c.missing === "no-key" ? "No admin key on the site." : c.missing === "unset" ? "Enter the balance the Console shows." : "Can't be read right now; it retries every few minutes."}</p>`;
-        const form = creditOpen
-          ? `<form class="credit-form" id="credit-form"><input inputmode="decimal" enterkeyhint="done" placeholder="Balance the Console shows" aria-label="Claude balance in dollars"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="credit-cancel">Cancel</button></form>`
-          : `<div class="actions" style="margin-top:auto"><button class="btn small" id="credit-edit" style="margin-top:0">Set balance</button><a class="btn small" style="margin-top:0;text-decoration:none;display:inline-flex;align-items:center" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Anthropic console</span></a></div>`;
+        const form =
+          creditOpen === "claude"
+            ? `<form class="credit-form" id="credit-form"><input inputmode="decimal" enterkeyhint="done" placeholder="Balance the Console shows" aria-label="Claude balance in dollars"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="credit-cancel">Cancel</button></form>`
+            : `<div class="actions" style="margin-top:auto"><button class="btn small" data-credit="claude" style="margin-top:0">Set balance</button><a class="btn small" style="margin-top:0;text-decoration:none;display:inline-flex;align-items:center" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Anthropic console</span></a></div>`;
         const low = v.voiceUsd !== null && v.voiceUsd < 3;
         const voice =
           v.voiceUsd === null
@@ -3959,10 +4322,23 @@
             : `${voiceEnd ? `Ends ${voiceEnd} UTC. ` : ""}Google Cloud credits are shared across projects.`;
         const keep =
           creditOpen && document.activeElement?.closest?.("#credit-form");
+        const spend = money?.costs;
+        const sv = spend?.sarvam;
+        const sarvam = `<div class="tile${sv ? "" : " dead"}">${
+          sv
+            ? `<b>₹${num(Math.round(sv.leftInr))}</b><span>Sarvam credit left, about $${num(Math.round(sv.leftUsd))}</span><p>${sv.days !== null ? `About ${sv.days > 730 ? `${(sv.days / 365).toFixed(1)} years` : `${num(sv.days)} days`} at the last three days' pace. ` : ""}Worked out from the ₹${num(sv.setInr)} read on ${esc(day(sv.setAt))}, less the site and the walkthroughs.</p>`
+            : `<b class="na">–</b><span>Sarvam credit left</span><p>Enter the balance Sarvam's billing page shows.</p>`
+        }${
+          creditOpen === "sarvam"
+            ? `<form class="credit-form" id="credit-form"><input inputmode="decimal" enterkeyhint="done" placeholder="Balance in rupees" aria-label="Sarvam balance in rupees"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="credit-cancel">Cancel</button></form>`
+            : `<div class="actions" style="margin-top:auto"><button class="btn small" data-credit="sarvam" style="margin-top:0">Set balance</button><a class="btn small" style="margin-top:0;text-decoration:none;display:inline-flex;align-items:center" href="https://indus.sarvam.ai/token-factory/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Sarvam billing</span></a></div>`
+        }</div>`;
+        const oa = spend?.openai;
+        const openai = `<div class="tile">${oa ? `<b class="${oa.leftUsd < 20 ? "warn" : ""}">${usd(oa.leftUsd)}</b>` : `<b class="z">–</b>`}<span>OpenAI credit left</span><p>Diagrams don't touch it now, but the free tokens stop if it reaches zero. At $15 the site switches to free diagrams only.${oa ? ` Read ${esc(time(oa.at))}.` : ""}</p><a class="btn small" style="text-decoration:none" href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer"><span class="ext">OpenAI billing</span></a></div>`;
         if (!keep)
           put(
             "balances",
-            `<div class="tile">${voice}<span>voice budget left</span><p>${paused}</p><a class="btn small" style="text-decoration:none" href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Google Cloud billing</span></a></div><div class="tile${"leftUsd" in c ? "" : " dead"}">${claude}${form}</div>`,
+            `${sarvam}${openai}<div class="tile">${voice}<span>voice budget left</span><p>${paused}</p><a class="btn small" style="text-decoration:none" href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer"><span class="ext">Google Cloud billing</span></a></div><div class="tile${"leftUsd" in c ? "" : " dead"}">${claude}${form}</div>`,
           );
         if (creditOpen && !keep) $("#credit-form input")?.focus();
         const h = v.health;
@@ -4299,13 +4675,13 @@
                     ? on
                       ? "Draw new diagrams on Sarvam once the day's free tokens are used?"
                       : "Stop using Sarvam? GPT-6 Luna draws every new diagram."
-                  : key === "mp4sAhead"
-                    ? on
-                      ? "Make each new video's MP4 before anyone asks for it?"
-                      : "Stop making MP4s ahead? The first download of a new video takes about 40 seconds."
-                    : on
-                      ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`
-                      : "Pause free videos for everyone? Watching and downloading keep working.";
+                    : key === "mp4sAhead"
+                      ? on
+                        ? "Make each new video's MP4 before anyone asks for it?"
+                        : "Stop making MP4s ahead? The first download of a new video takes about 40 seconds."
+                      : on
+                        ? `Turn free videos on for ${c ? { priority: "the priority places", desktop: "the priority places and any desktop", everyone: "everyone" }[c.videoAudience] : "the people chosen below"}?`
+                        : "Pause free videos for everyone? Watching and downloading keep working.";
           } else {
             key = t.closest(".opts").dataset.key;
             value = t.dataset.v;
@@ -4349,11 +4725,11 @@
               toast(err.message, true);
             }
           });
-        } else if (t.id === "credit-edit") {
-          creditOpen = true;
+        } else if (t.dataset.credit) {
+          creditOpen = t.dataset.credit;
           drawMoney();
         } else if (t.id === "credit-cancel") {
-          creditOpen = false;
+          creditOpen = null;
           document.activeElement?.blur();
           drawMoney();
         } else if (t.id === "operator") {
@@ -4399,14 +4775,21 @@
         if (e.target.id !== "credit-form") return;
         e.preventDefault();
         const raw = e.target.querySelector("input").value;
-        const value = Number(raw.replace(/[$,\s]/g, ""));
+        const value = Number(raw.replace(/[$₹,\s]/g, ""));
+        const sarvam = creditOpen === "sarvam";
         if (!raw.trim() || !Number.isFinite(value) || value < 0) {
-          toast("Type the dollar amount the Console shows.", true);
+          toast(
+            sarvam
+              ? "Type the rupees Sarvam's billing page shows."
+              : "Type the dollar amount the Console shows.",
+            true,
+          );
           return;
         }
         try {
-          await post("claude-credit", { usd: value });
-          creditOpen = false;
+          if (sarvam) await post("sarvam-balance", { rupees: value });
+          else await post("claude-credit", { usd: value });
+          creditOpen = null;
           document.activeElement?.blur();
           toast("Saved.");
           drawMoney();
@@ -4434,7 +4817,7 @@
         }
         if (box && e.key === "Escape") restoreLimit(box);
         if (e.key === "Escape" && creditOpen) {
-          creditOpen = false;
+          creditOpen = null;
           document.activeElement?.blur();
           drawMoney();
         }

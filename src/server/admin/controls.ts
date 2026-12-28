@@ -17,7 +17,7 @@ import { upstashCommand, upstashEval } from "~/server/storage/upstash";
 //   device ("priority"), those plus any desktop, or everyone.
 // - priorityPlaces: which places are priority: a few cities and states, or
 //   all of the US, Canada and the UK. People there may make more videos a
-//   day, the first of them with the premium model.
+//   day, with an optional premium allowance (off by default).
 // - limitedCountryAccess, limitedCountryShare: how limited making videos is
 //   in the limited countries (features/admin/limited-countries.ts): blocked,
 //   a daily draw letting in limitedCountryShare percent of connections

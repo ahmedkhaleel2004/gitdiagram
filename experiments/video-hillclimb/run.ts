@@ -35,9 +35,9 @@ export const REPOS = [
 ];
 const SCRIPTS = process.env.SCRIPTS ?? "s1";
 const VARIANT = process.env.VARIANT ?? "v1";
-const DIRECTOR = { model: "claude-opus-5-5", effort: "low" } as const;
+const DIRECTOR = { model: "claude-sonnet-5-6", effort: "medium" } as const;
 const DESIGNER = {
-  model: process.env.DESIGNER ?? "claude-haiku-5-5",
+  model: process.env.DESIGNER ?? "claude-sonnet-5-6",
   effort: (process.env.EFFORT ?? "medium") as "low" | "medium" | "high",
 };
 const BUDGET_USD = Number(process.env.BUDGET ?? 12);
@@ -103,7 +103,7 @@ async function direct(repo: string) {
     createFilmWriters(
       repository.prompt,
       { ...DIRECTOR, designer: DESIGNER },
-      { images: repository.pictures },
+      { images: repository.pictures, facts: repository.facts },
     ).direct(),
   );
   const ms = Date.now() - started;
@@ -208,8 +208,7 @@ async function design(repo: string) {
   const saved = savedScript.script;
   const store: Parameters<typeof withScope>[0] = {
     calls: [],
-    phase: "direct",
-    replay: saved,
+    phase: "design",
     raws: [],
   };
   let designed = new Map<number, Record<string, unknown>>();
@@ -219,13 +218,11 @@ async function design(repo: string) {
     const writers = createFilmWriters(
       repository.prompt,
       { ...DIRECTOR, designer: DESIGNER },
-      { images: repository.pictures },
+      { images: repository.pictures, facts: repository.facts },
     );
-    const script = await writers.direct();
-    if (JSON.stringify(script) !== JSON.stringify(saved))
-      throw new Error("The replayed script differs from the saved one.");
-    store.replay = undefined;
-    store.phase = "design";
+    // Design the saved script directly. A replay tied to a particular
+    // director model could accidentally send a paid script request.
+    const script = saved;
     const started = Date.now();
     try {
       designed = await writers.design(script, AbortSignal.timeout(240_000));

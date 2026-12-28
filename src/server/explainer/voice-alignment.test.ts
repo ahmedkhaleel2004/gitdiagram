@@ -174,6 +174,21 @@ describe("pauses", () => {
     expect(snapped[2]!.start).toBeCloseTo(1.78);
   });
 
+  it("keeps a pause before the last word separate from silence after it", () => {
+    const pauses = findPauses(
+      pcm([true, 1.6], [false, 0.3], [true, 0.3], [false, 0.15]),
+      RATE,
+    );
+    const snapped = snapToPauses(text, words, pauses, 0.08);
+    expect(snapped[1]!.end).toBe(1.6);
+    expect(snapped[2]).toMatchObject({ start: 1.9, end: 2.2 });
+  });
+
+  it("leaves the final word in place when the take ends in silence", () => {
+    const pauses = findPauses(pcm([true, 2.2], [false, 0.15]), RATE);
+    expect(snapToPauses(text, words, pauses)).toEqual(words);
+  });
+
   it("move nothing when no gap between words is near", () => {
     expect(snapToPauses(text, words, [{ start: 5, end: 6 }])).toEqual(words);
   });

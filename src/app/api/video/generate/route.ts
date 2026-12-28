@@ -186,11 +186,11 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
   const requester = { visitorId: visitor.id, clientIp };
   const gated = (reason: string) =>
     reportHeldBack(request, { username, repo, reason, step: "start" });
-  // Someone in a priority place may make more videos a day, and their first
-  // is made with the premium model (see planner.ts).
+  // Someone in a priority place may make more videos a day, and may have a
+  // separate premium allowance (see planner.ts).
   let priority = false;
-  // Someone let in from a limited country makes at most one video a day, with
-  // the standard models (see features/admin/limited-countries.ts).
+  // Someone let in from a limited country makes at most one video a day
+  // without a personal premium allowance (see features/admin/limited-countries.ts).
   let limited = false;
   if (!trusted && !paidSession) {
     // The page's first request (GET /api/video) names the browser. Without
@@ -415,7 +415,7 @@ async function generate(request: Request, visitor: Visitor): Promise<Response> {
             operator: trusted,
             stars,
             priority,
-            standardOnly: limited,
+            limited,
             bought: Boolean(paidSession),
             allOpus,
             takePremium: async () => {
