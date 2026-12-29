@@ -106,6 +106,12 @@ export function peekCachedBrowsePage(
   return getCachedBrowsePage(getBrowsePageUrl(query));
 }
 
+/** An explicit retry needn't wait for a cached 404 to expire. */
+export function forgetMissingBrowsePage(query: BrowseQuery) {
+  const url = getBrowsePageUrl(query);
+  if (browsePageCache.get(url)?.page === null) browsePageCache.delete(url);
+}
+
 /** Seeds the client cache with a page already rendered on the server. */
 export function seedBrowsePageCache(
   query: BrowseQuery,
