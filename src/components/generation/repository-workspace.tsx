@@ -288,6 +288,7 @@ export function RepositoryWorkspace({
           inert={!toolbarVisible}
         >
           <RepositoryToolbar
+            generated={presented.lastGenerated}
             repository={repository}
             diagram={diagram}
             historyId={historyId}

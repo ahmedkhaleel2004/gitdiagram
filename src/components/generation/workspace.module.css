@@ -135,6 +135,13 @@
   color: var(--e6-ink);
   overflow-wrap: break-word;
 }
+.repositoryTitle .generatedTime {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--e6-muted);
+}
 .repositoryTitle a {
   border-radius: 6px;
   text-decoration: none;
