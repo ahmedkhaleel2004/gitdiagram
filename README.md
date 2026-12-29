@@ -11,6 +11,8 @@ Visualize any codebase: turn any public or private GitHub repository into an int
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-F16061.svg?logo=ko-fi&logoColor=white)](https://ko-fi.com/ahmedkhaleel2004)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-ahmedkhaleel2004-gitdiagram-ac4d5c9b/badge.svg)](https://www.tensorblock.co/mcp/servers/github-ahmedkhaleel2004-gitdiagram-ac4d5c9b)
+
 <!-- sponsor:start -->
 
 > **Ad space** · [Advertise your product here.](https://gitdiagram.com/advertise)
