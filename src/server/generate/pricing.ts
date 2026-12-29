@@ -35,14 +35,18 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
   "gpt-6.1-sol": { inputPerMillionUsd: 2.0, outputPerMillionUsd: 10.0 },
   "gpt-6-sol": { inputPerMillionUsd: 2.0, outputPerMillionUsd: 10.0 },
   "gpt-6-luna": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5 },
-  "gpt-5.6-sol": { inputPerMillionUsd: 4.0, outputPerMillionUsd: 20.0 },
+  "gpt-5.6-sol": { inputPerMillionUsd: 5.0, outputPerMillionUsd: 30.0 },
   "gpt-5.6-terra": { inputPerMillionUsd: 2.0, outputPerMillionUsd: 12.0 },
   "gpt-5.6-luna": { inputPerMillionUsd: 0.2, outputPerMillionUsd: 1.2 },
+  "gpt-5.5": { inputPerMillionUsd: 5.0, outputPerMillionUsd: 30.0 },
+  "gpt-5.5-pro": { inputPerMillionUsd: 30.0, outputPerMillionUsd: 180.0 },
   "gpt-5.4": { inputPerMillionUsd: 2.5, outputPerMillionUsd: 15.0 },
   "gpt-5.4-pro": { inputPerMillionUsd: 30.0, outputPerMillionUsd: 180.0 },
+  "gpt-5.4-mini": { inputPerMillionUsd: 0.75, outputPerMillionUsd: 4.5 },
   "gpt-5.4-nano": { inputPerMillionUsd: 0.2, outputPerMillionUsd: 1.25 },
 
   // Retain pricing entries for older model ids that may still appear in stored data or requests.
+  "gpt-5.3-codex": { inputPerMillionUsd: 1.75, outputPerMillionUsd: 14.0 },
   "gpt-5.2": { inputPerMillionUsd: 1.75, outputPerMillionUsd: 14.0 },
   "gpt-5.2-chat-latest": {
     inputPerMillionUsd: 1.75,
@@ -52,6 +56,7 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
   "gpt-5.2-pro": { inputPerMillionUsd: 21.0, outputPerMillionUsd: 168.0 },
 
   "gpt-5.1": { inputPerMillionUsd: 1.25, outputPerMillionUsd: 10.0 },
+  "gpt-5.1-codex-mini": { inputPerMillionUsd: 0.25, outputPerMillionUsd: 2.0 },
   "gpt-5": { inputPerMillionUsd: 1.25, outputPerMillionUsd: 10.0 },
   "gpt-5-mini": { inputPerMillionUsd: 0.25, outputPerMillionUsd: 2.0 },
   "gpt-5-nano": { inputPerMillionUsd: 0.05, outputPerMillionUsd: 0.4 },
