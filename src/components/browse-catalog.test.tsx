@@ -424,6 +424,30 @@ describe("BrowseCatalog", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("retries the same search immediately when the index returns 404", async () => {
+    const requests: string[] = [];
+    mockFetch((url) => {
+      requests.push(url.search);
+      if (requests.length === 1) return null;
+      return createBrowseResult([createEntry("next.js")], {
+        q: "next",
+        minStars: 100,
+      });
+    });
+    window.history.replaceState(null, "", "/browse?q=next&minStars=100");
+    render(<BrowseCatalog initialQuery={{ q: "next", minStars: 100 }} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("unavailable in storage");
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    expect(
+      await screen.findByText(repoName("vercel/next.js")),
+    ).toBeInTheDocument();
+    expect(requests).toEqual(["?q=next&minStars=100", "?q=next&minStars=100"]);
+    expect(screen.getByRole("searchbox")).toHaveValue("next");
+  });
+
   it("renders an empty state when no browse results match", async () => {
     mockFetch(() => createBrowseResult([], { total: 0 }));
 

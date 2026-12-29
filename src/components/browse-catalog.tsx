@@ -19,6 +19,7 @@ import type {
   BrowseSort,
 } from "~/features/browse/catalog";
 import {
+  forgetMissingBrowsePage,
   getBrowsePageUrl,
   loadBrowsePage,
   peekCachedBrowsePage,
@@ -399,7 +400,10 @@ export function BrowseCatalog({
             className={`e6-key-quiet ${styles.noticeKey}`}
             aria-disabled={retrying || undefined}
             onClick={() => {
-              if (!retrying) setAttempt((count) => count + 1);
+              if (retrying) return;
+              loadedQueryKeyRef.current = null;
+              forgetMissingBrowsePage(query);
+              setAttempt((count) => count + 1);
             }}
           >
             {retrying ? "Retrying..." : "Retry"}
