@@ -45,6 +45,69 @@ export function GeneratedTime({ date }: { date: Date }) {
   );
 }
 
+/**
+ * How old a diagram is, in plain words: "Generated 3 months ago".
+ * Returns null for a missing, invalid, or implausibly future date.
+ */
+export function diagramAgeLabel(date: Date, now = new Date()): string | null {
+  const generatedAt = date.getTime();
+  const currentTime = now.getTime();
+  if (!Number.isFinite(generatedAt) || !Number.isFinite(currentTime))
+    return null;
+
+  const elapsedMs = currentTime - generatedAt;
+  // Allow a little clock skew, but do not present a future date as an age.
+  if (elapsedMs < -5 * 60_000) return null;
+  if (elapsedMs < 60_000) return "Generated just now";
+
+  const minutes = Math.floor(elapsedMs / 60_000);
+  if (minutes < 60)
+    return `Generated ${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24)
+    return `Generated ${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `Generated ${days} ${days === 1 ? "day" : "days"} ago`;
+
+  if (days < 365) {
+    const months = Math.min(11, Math.max(1, Math.round(days / 30.44)));
+    return `Generated ${months} ${months === 1 ? "month" : "months"} ago`;
+  }
+
+  const years = Math.max(1, Math.floor(days / 365.25));
+  return `Generated ${years} ${years === 1 ? "year" : "years"} ago`;
+}
+
+/**
+ * The diagram age shown under the repository name, so a stored diagram
+ * does not look current just because its exact date is in Info.
+ */
+export function DiagramAge({ date }: { date?: Date }) {
+  const hydrated = useHydrated();
+  if (!date || !diagramAgeLabel(date)) return null;
+
+  return (
+    <p
+      className={styles.diagramAge}
+      data-hydrated={hydrated}
+      aria-hidden={!hydrated}
+    >
+      <time
+        dateTime={date.toISOString()}
+        title={
+          hydrated
+            ? `Generated ${generatedTimeFormatter.format(date)}`
+            : date.toISOString()
+        }
+      >
+        {hydrated ? diagramAgeLabel(date) : null}
+      </time>
+    </p>
+  );
+}
+
 const tokenFormatter = new Intl.NumberFormat("en");
 
 /** "$0.0026": the stored display, without the currency code. */
