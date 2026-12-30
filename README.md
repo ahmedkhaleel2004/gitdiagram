@@ -34,6 +34,7 @@ GitDiagram can now turn a repository into a narrated video of about a minute. Th
 - **A short written explanation** of how the parts work together, and for many repositories a narrated video.
 - **Use private repositories** via **Private Repos** in the header: sign in with GitHub and pick which ones it may read, or use a GitHub token.
 - **Export diagrams** as PNG or copy the Mermaid source.
+- **Instant Browser Shortcut:** Replace `github.com` with `gitdiagram.com` in your browser's URL address bar on any repository page to instantly load its interactive layout.
 
 It's free. New diagrams share a daily limit, and after that you can use your own OpenAI API key.
 
