@@ -69,11 +69,17 @@ export async function paintPicture(
     context.font = `500 ${footer.fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
     context.textAlign = "right";
     context.textBaseline = "middle";
-    context.fillText(
-      footerText,
-      width - footer.fontSize * 1.2,
-      height + footer.height / 2,
-    );
+    // Shrink a long link around its right edge. fillText's maxWidth can
+    // squeeze just the horizontal axis, making the address hard to read.
+    const inset = Math.min(footer.fontSize * 1.2, width / 4);
+    const room = width - 2 * inset;
+    const textWidth = context.measureText(footerText).width;
+    context.translate(width - inset, height + footer.height / 2);
+    if (textWidth > room) {
+      const fit = room / textWidth;
+      context.scale(fit, fit);
+    }
+    context.fillText(footerText, 0, 0);
     return canvas;
   } catch (error) {
     release(canvas);

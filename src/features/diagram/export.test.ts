@@ -17,6 +17,8 @@ function setup({
   const context = {
     fillRect: vi.fn(),
     fillText: vi.fn(),
+    measureText: vi.fn(() => ({ width: 160 })),
+    translate: vi.fn(),
     fillStyle: "",
     font: "",
     textAlign: "",
@@ -89,32 +91,65 @@ describe("exportDiagramPng", () => {
   });
 
   it("adds a link strip under the diagram, in the background's own colors", async () => {
-    const page = setup();
+    const page = setup({ width: 300 });
     const filled: string[] = [];
     page.context.fillRect.mockImplementation(() =>
       filled.push(page.context.fillStyle),
     );
     await exportDiagramPng(page.drawing, "rgb(31, 38, 49)", "acme/demo");
 
-    const footer = getExportFooter(100, 50);
+    const footer = getExportFooter(300, 50);
     expect(page.sizes[0]!.height).toBe((50 + footer.height) * 4);
     // One fill, in the background's color, covers diagram and strip alike.
     expect(page.context.fillRect).toHaveBeenCalledWith(
       0,
       0,
-      400,
+      1200,
       (50 + footer.height) * 4,
     );
     expect(filled).toEqual(["rgb(31, 38, 49)"]);
-    expect(page.context.fillText).toHaveBeenCalledWith(
-      "gitdiagram.com/acme/demo",
-      100 - footer.fontSize * 1.2,
+    expect(page.context.translate).toHaveBeenCalledWith(
+      300 - footer.fontSize * 1.2,
       50 + footer.height / 2,
     );
+    expect(page.context.fillText).toHaveBeenCalledWith(
+      "gitdiagram.com/acme/demo",
+      0,
+      0,
+    );
+    expect(page.context.scale).toHaveBeenCalledTimes(1);
     expect(page.context.textAlign).toBe("right");
     // Light text on a dark background.
     expect(page.context.fillStyle).toBe("rgba(255, 255, 255, 0.6)");
   });
+
+  it.each([
+    { width: 136, height: 316, linkWidth: 268, right: 121.6, fit: 0.4 },
+    // On a tall drawing the usual margins can be wider than the drawing.
+    { width: 48, height: 3600, linkWidth: 480, right: 36, fit: 0.05 },
+  ])(
+    "fits the whole link without distortion on a $width × $height drawing",
+    async ({ width, height, linkWidth, right, fit }) => {
+      const { drawing, context } = setup({ width, height });
+      context.measureText.mockReturnValue({ width: linkWidth });
+      const repository = "acme/architecture-diagram-generator";
+      await exportDiagramPng(drawing, "white", repository);
+
+      expect(context.translate).toHaveBeenCalledWith(
+        right,
+        height + getExportFooter(width, height).height / 2,
+      );
+      expect(context.scale.mock.calls).toEqual([
+        [4, 4],
+        [expect.closeTo(fit), expect.closeTo(fit)],
+      ]);
+      expect(context.fillText).toHaveBeenCalledWith(
+        `gitdiagram.com/${repository}`,
+        0,
+        0,
+      );
+    },
+  );
 
   it("uses muted dark text on a light background", async () => {
     const page = setup();
